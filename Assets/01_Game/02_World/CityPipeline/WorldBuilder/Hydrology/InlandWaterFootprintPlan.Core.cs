@@ -16,40 +16,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     /// </summary>
     public sealed partial class InlandWaterFootprintPlan
     {
-        public enum FeatureKind : byte
-        {
-            River = 0,
-            Lake = 1
-        }
-
-        /// <summary>Why a control point exists. Pinned roles survive simplification.</summary>
-        [Flags]
-        public enum PointRole : byte
-        {
-            None = 0,
-            Source = 1 << 0,
-            Mouth = 1 << 1,
-            Junction = 1 << 2,
-            LakeConnection = 1 << 3,
-            MajorBend = 1 << 4,
-            WidthExtremum = 1 << 5,
-            ElevationTransition = 1 << 6,
-            /// <summary>Added while fitting/repairing; free to be simplified away later.</summary>
-            Inserted = 1 << 7
-        }
-
-        /// <summary>Roles that must not be removed by control-point simplification.</summary>
-        public const PointRole PinnedRoleMask =
-            PointRole.Source | PointRole.Mouth | PointRole.Junction |
-            PointRole.LakeConnection | PointRole.MajorBend |
-            PointRole.WidthExtremum | PointRole.ElevationTransition;
-
-        /// <summary>Turn angle above which a river vertex counts as a major bend.</summary>
-        public const float MajorBendDegrees = 25f;
-
-        /// <summary>Minimum vertical step over a segment that counts as an elevation transition.</summary>
-        public const float ElevationTransitionMeters = 2f;
-
         [Serializable]
         public sealed class Point
         {
@@ -61,6 +27,28 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             public float BankShoulderMeters;
             public float RequestedBedClearanceMeters;
+
+            /// <summary>
+            /// Concealed edge band at this control point, measured inward from the rendered spline
+            /// edge: terrain is raised above the water surface across this band so the Crest ribbon
+            /// ends buried in land rather than in open air. Zero means "use the profile default".
+            /// </summary>
+            public float ConcealedEdgeMeters;
+
+            /// <summary>
+            /// Minimum height of raised perimeter terrain above the water surface at this control
+            /// point. Zero means "use the profile default".
+            /// </summary>
+            public float BankFreeboardMeters;
+
+            /// <summary>
+            /// Interior bed radius: full clearance is held inside this radius and the underwater rise
+            /// occupies the band between it and the shoreline. Resolved once at build time (with the
+            /// shore blend capped to half the shoreline) so the carver and the validator cannot
+            /// disagree, and so validation does not need the profile. Zero means "not yet resolved".
+            /// </summary>
+            public float BedHalfWidthMeters;
+
             public bool IsJunction;
             public PointRole Role;
 
@@ -99,6 +87,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 TargetWetHalfWidthMeters = TargetWetHalfWidthMeters,
                 BankShoulderMeters = BankShoulderMeters,
                 RequestedBedClearanceMeters = RequestedBedClearanceMeters,
+                ConcealedEdgeMeters = ConcealedEdgeMeters,
+                BankFreeboardMeters = BankFreeboardMeters,
+                BedHalfWidthMeters = BedHalfWidthMeters,
                 IsJunction = IsJunction,
                 Role = Role,
                 SourceIndex = SourceIndex,
@@ -115,37 +106,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 MeasuredRightMeters = 0f;
                 LeftBankMissing = false;
                 RightBankMissing = false;
-            }
-        }
-
-        [Serializable]
-        public sealed class Feature
-        {
-            public ulong StableId;
-            public FeatureKind Kind;
-            public bool Closed;
-            public readonly List<Point> Points = new();
-            public float SurfaceWorldY;
-
-            public bool IsRiver => Kind == FeatureKind.River;
-
-            /// <summary>
-            /// Resolves a source <see cref="RiverPolyline"/> index to its control point. River points
-            /// are reordered upstream-to-mouth and the list is then simplified, spaced and repaired, so
-            /// this scans rather than caching a map that any edit would invalidate (build-time only).
-            /// </summary>
-            public bool TryGetPointBySourceIndex(int sourceIndex, out Point point)
-            {
-                for (var i = 0; i < Points.Count; i++)
-                {
-                    if (Points[i].SourceIndex != sourceIndex)
-                        continue;
-                    point = Points[i];
-                    return true;
-                }
-
-                point = null;
-                return false;
             }
         }
 
@@ -221,6 +181,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             AddRivers(result, plan, profile);
             AddLakes(result, plan, profile);
             result.ApplyAdaptiveControlPoints(options);
+            result.ApplyProfileEdgeDefaults(profile);
             return result;
         }
 

@@ -26,6 +26,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             List<int>[] upstream,
             bool[] oceanMask,
             bool[] lakeMask,
+            bool[] exclusionMask,
             List<int> candidates,
             HydrologyProfile profile)
         {
@@ -48,6 +49,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     maxLandY,
                     profile.ValleyFlowPreference,
                     null,
+                    exclusionMask,
                     out _);
                 if (path.Count < 2)
                     continue;
@@ -119,6 +121,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                         maxLandY,
                         profile.ValleyFlowPreference,
                         null,
+                        exclusionMask,
                         out _));
                 Debug.Log(
                     $"[RiverNetworkBuilder] primary below target length={kept:0}m " +

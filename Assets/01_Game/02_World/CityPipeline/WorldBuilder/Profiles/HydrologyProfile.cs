@@ -61,6 +61,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private bool requireLakeRiverConnection = true;
         [SerializeField] private float shoreBlendWidthMeters = 18f;
         [SerializeField] private float carveShoulderWidthMeters = 36f;
+        [Tooltip(
+            "Concealed edge band at every exposed rendered perimeter: terrain is raised above the " +
+            "water surface inside this band so the Crest mesh ends on land, not in open air. " +
+            "0 = INERT, and 0 is the DECIDED value, not an unset placeholder. The band can only " +
+            "exist by shrinking the waterline below TargetWetHalfWidthMeters, but Crest renders " +
+            "that field (CrestInlandSplineFactory -> ResolveRadiusMultiplier) and RibbonDrift " +
+            "adopts the measured waterline back into it - so any positive value narrows visible " +
+            "water and feeds back into a narrower ribbon. Making it positive without that " +
+            "regression needs the ribbon to render Target + 2x this band, i.e. the river-width / " +
+            "RadiusMultiplier work the plan defers. Do not raise this without doing that first; " +
+            "freeboard and the raised perimeter are already active at 0.")]
+        [SerializeField, Min(0f)] private float inlandWaterEdgeBurialMeters;
+        [Tooltip("Minimum height of raised perimeter terrain above an inland water surface.")]
+        [SerializeField, Min(0f)] private float inlandWaterBankFreeboardMeters = 1f;
         [SerializeField] private float riverCarveStrength = 0.9f;
         [SerializeField, Min(1f)] private float riverMouthFlareMultiplier = 1.5f;
         [SerializeField, Range(0f, 1f)] private float riverMouthFlareFraction = 0.08f;
@@ -80,7 +94,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             "Only applied on cells within MaxRiverLandElevationAboveSea.")]
         [SerializeField, Min(0.25f)] private float minRiverBedDepthBelowSea = 2f;
         [Tooltip("Bumped when carve/bathymetry policy changes so fingerprints invalidate old seeds.")]
-        [SerializeField] private int hydrologyAlgorithmVersion = 10;
+        [SerializeField] private int hydrologyAlgorithmVersion = 14;
         [Tooltip("Bumped when ocean water-crossing scan/policy changes so fingerprints invalidate old seeds.")]
         [SerializeField] private int waterCrossingAlgorithmVersion = 3;
 
@@ -140,6 +154,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public bool RequireLakeRiverConnection => requireLakeRiverConnection;
         public float ShoreBlendWidthMeters => shoreBlendWidthMeters;
         public float CarveShoulderWidthMeters => carveShoulderWidthMeters;
+        public float InlandWaterEdgeBurialMeters => inlandWaterEdgeBurialMeters;
+        public float InlandWaterBankFreeboardMeters => inlandWaterBankFreeboardMeters;
         public float RiverCarveStrength => riverCarveStrength;
         public float RiverMouthFlareMultiplier => riverMouthFlareMultiplier;
         public float RiverMouthFlareFraction => riverMouthFlareFraction;

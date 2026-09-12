@@ -131,13 +131,20 @@ namespace Zombera.Tests.Editor.WorldBuilder
             var plan = new HydrologyPlan(size, size, cell, Vector2.zero);
             WorldBuilderTestFixtures.FillHydrologyDefaults(plan);
 
-            var centers = new[]
+            // A lake must span several cells: the carve now rasterises the footprint's medial spline
+            // rather than stamping BasinCellCentersXZ directly (the plan's matched-ribbon contract),
+            // so a sub-cell lake has no cell centre inside its waterline. Production lakes are gated by
+            // lakeMinAreaMetersSq (40,000 m2 ~ 12x12 cells), so this is a fixture constraint, not a
+            // behavioural limit. The original 2x2 / 16 m fixture also degenerated PCA (square point
+            // set), dropping the plan to BuildBoundsSpine with an unset BoundsXZ and a 0.5 m width.
+            var centers = new Vector2[12];
+            var nextCenter = 0;
+            for (var gx = 0; gx < 4; gx++)
             {
-                new Vector2(cell * 2.5f, cell * 2.5f),
-                new Vector2(cell * 3.5f, cell * 2.5f),
-                new Vector2(cell * 2.5f, cell * 3.5f),
-                new Vector2(cell * 3.5f, cell * 3.5f)
-            };
+                for (var gy = 0; gy < 3; gy++)
+                    centers[nextCenter++] = new Vector2((1.5f + gx) * cell, (2.5f + gy) * cell);
+            }
+
             var lake = new LakeRecord
             {
                 StableId = 9,
@@ -147,7 +154,11 @@ namespace Zombera.Tests.Editor.WorldBuilder
                 BasinCellCentersXZ = centers,
                 OutlineXZ = new[]
                 {
-                    centers[0], centers[1], centers[3], centers[2], centers[0]
+                    new Vector2(1.5f * cell, 2.5f * cell),
+                    new Vector2(4.5f * cell, 2.5f * cell),
+                    new Vector2(4.5f * cell, 4.5f * cell),
+                    new Vector2(1.5f * cell, 4.5f * cell),
+                    new Vector2(1.5f * cell, 2.5f * cell)
                 },
                 ConnectedRiverSystemStableId = 1
             };

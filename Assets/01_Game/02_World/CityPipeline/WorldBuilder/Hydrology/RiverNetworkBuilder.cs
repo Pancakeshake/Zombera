@@ -24,7 +24,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var lakeCells = BuildLakeCellMap(field, lakes);
             var outlets = FindOceanOutlets(field, accumulation, flowTo, oceanMask, profile);
             var systems = SelectOutlets(
-                field, accumulation, upstream, oceanMask, lakeMask, outlets, profile);
+                field, accumulation, upstream, oceanMask, lakeMask, exclusionMask, outlets, profile);
             var result = new List<RiverPolyline>(profile.MaxVisibleRiverBranches);
 
             for (var i = 0; i < systems.Count && result.Count < profile.MaxVisibleRiverBranches; i++)
@@ -33,6 +33,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     field,
                     accumulation,
                     flowTo,
+                    exclusionMask,
                     oceanMask,
                     lakeMask,
                     lakes,
@@ -74,6 +75,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             LandformField field,
             float[] accumulation,
             int[] flowTo,
+            bool[] exclusionMask,
             bool[] oceanMask,
             bool[] lakeMask,
             LakeRecord[] lakes,
@@ -94,6 +96,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 maxLandY,
                 profile.ValleyFlowPreference,
                 lakeCells,
+                exclusionMask,
                 out var sourceLake);
             mainDownstreamFirst.Reverse();
             // Outlet selection already enforced length / longest-stem guarantee.
@@ -139,6 +142,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     maxLandY,
                     profile.ValleyFlowPreference,
                     lakeCells,
+                    exclusionMask,
                     out var branchLake);
                 branchDownstreamFirst.Reverse();
                 if (branchDownstreamFirst.Count < 2 ||
@@ -180,6 +184,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float maxLandWorldY,
             float valleyFlowPreference,
             Dictionary<int, ulong> lakeCells,
+            bool[] exclusionMask,
             out ulong sourceLake)
         {
             sourceLake = 0;
@@ -195,7 +200,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     lakeMask,
                     field,
                     maxLandWorldY,
-                    valleyFlowPreference);
+                    valleyFlowPreference,
+                    exclusionMask);
                 if (predecessor < 0)
                 {
                     sourceLake = lakeCells != null
@@ -211,6 +217,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return path;
         }
 
+        /// <summary>
+        /// Chooses the next upstream cell. City-pad protection is a <b>preference, not a wall</b>: a
+        /// protected route is only taken when every predecessor is protected, so a trace is never
+        /// truncated at a pad boundary. Genuine conflicts are handled by whole-branch rejection.
+        /// </summary>
         private static int SelectPredecessor(
             List<int> candidates,
             float[] accumulation,
@@ -218,7 +229,33 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             bool[] lakeMask,
             LandformField field,
             float maxLandWorldY,
-            float valleyFlowPreference)
+            float valleyFlowPreference,
+            bool[] exclusionMask)
+        {
+            if (candidates == null || candidates.Count == 0)
+                return -1;
+
+            var avoiding = SelectPredecessorInternal(
+                candidates, accumulation, oceanMask, lakeMask, field, maxLandWorldY,
+                valleyFlowPreference, exclusionMask, avoidProtected: true);
+            if (avoiding >= 0)
+                return avoiding;
+
+            return SelectPredecessorInternal(
+                candidates, accumulation, oceanMask, lakeMask, field, maxLandWorldY,
+                valleyFlowPreference, exclusionMask, avoidProtected: false);
+        }
+
+        private static int SelectPredecessorInternal(
+            List<int> candidates,
+            float[] accumulation,
+            bool[] oceanMask,
+            bool[] lakeMask,
+            LandformField field,
+            float maxLandWorldY,
+            float valleyFlowPreference,
+            bool[] exclusionMask,
+            bool avoidProtected)
         {
             if (candidates == null || candidates.Count == 0)
                 return -1;
@@ -228,7 +265,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             {
                 var candidate = candidates[i];
                 if (!IsValidUpstreamCandidate(
-                        candidate, accumulation, oceanMask, lakeMask, field, maxLandWorldY))
+                        candidate, accumulation, oceanMask, lakeMask, field, maxLandWorldY,
+                        exclusionMask, avoidProtected))
                     continue;
                 if (accumulation[candidate] > maxFlow)
                     maxFlow = accumulation[candidate];
@@ -245,7 +283,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             {
                 var candidate = candidates[i];
                 if (!IsValidUpstreamCandidate(
-                        candidate, accumulation, oceanMask, lakeMask, field, maxLandWorldY))
+                        candidate, accumulation, oceanMask, lakeMask, field, maxLandWorldY,
+                        exclusionMask, avoidProtected))
                     continue;
                 var flow = accumulation[candidate];
                 if (flow < flowFloor)
@@ -253,6 +292,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 var height = field != null && candidate < field.WorldHeights.Length
                     ? field.WorldHeights[candidate]
                     : 0f;
+                // The two-pass form above is all-or-nothing: it excludes protected cells only while an
+                // unprotected predecessor exists, so one forced step inside a pad puts the trace on a
+                // protected course it then follows for as long as that stays cheapest. Charging a
+                // height-equivalent penalty keeps avoidance continuous - the tracer will climb this much
+                // rather than enter a pad - which is what actually routes a river AROUND a city instead
+                // of through it. Measured before this: one seed-1 river ran 57% of its control points
+                // inside pad cores.
+                if (!avoidProtected && IsProtected(exclusionMask, candidate))
+                    height += ProtectedCellPenaltyMeters;
                 if (height < bestHeight - 0.01f ||
                     (Mathf.Abs(height - bestHeight) <= 0.01f && flow > bestFlow) ||
                     (Mathf.Abs(height - bestHeight) <= 0.01f &&
@@ -274,7 +322,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             bool[] oceanMask,
             bool[] lakeMask,
             LandformField field,
-            float maxLandWorldY)
+            float maxLandWorldY,
+            bool[] exclusionMask,
+            bool avoidProtected)
         {
             if (candidate < 0 || candidate >= accumulation.Length)
                 return false;
@@ -282,12 +332,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return false;
             if (lakeMask != null && lakeMask[candidate])
                 return false;
+            if (avoidProtected && IsProtected(exclusionMask, candidate))
+                return false;
             if (field != null &&
                 candidate < field.WorldHeights.Length &&
                 field.WorldHeights[candidate] > maxLandWorldY)
                 return false;
             return true;
         }
+
+        /// <summary>
+        /// Height-equivalent cost of stepping inside city-pad protection. Inland water lives below
+        /// <c>sea + MaxRiverLandElevationAboveSeaMeters</c> (120 m on the shipped profile) and river
+        /// valleys are far flatter than that, so 30 m is a decisive detour preference without
+        /// forbidding a crossing the topography forces.
+        /// </summary>
+        private const float ProtectedCellPenaltyMeters = 30f;
+
+        private static bool IsProtected(bool[] exclusionMask, int cell) =>
+            exclusionMask != null && cell >= 0 && cell < exclusionMask.Length && exclusionMask[cell];
 
         private static List<int> CollectTributaryCandidates(
             List<int> main,

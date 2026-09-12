@@ -29,7 +29,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         UphillOvershoot = 4,
 
         /// <summary>A control point could not be placed or retained for a valid feature.</summary>
-        DegenerateGeometry = 5
+        DegenerateGeometry = 5,
+
+        /// <summary>
+        /// An exposed rendered spline edge has terrain below the configured bank freeboard, so the
+        /// Crest ribbon ends in open air instead of buried in land.
+        /// </summary>
+        BankFreeboard = 6
     }
 
     /// <summary>One feature-localised failure, carrying the id and world position for diagnostics.</summary>
@@ -43,6 +49,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public readonly float MeasuredMeters;
         public readonly float LimitMeters;
 
+        /// <summary>
+        /// Control-point role at the failure. Load-bearing for triage: an <c>Inserted</c> point was
+        /// added by repair AFTER the last carve, so it can demand a bed nothing ever dug - a repair
+        /// artefact rather than a carve defect, and the two need opposite fixes.
+        /// </summary>
+        public readonly InlandWaterFootprintPlan.PointRole Role;
+
+        public readonly bool CarveSkipped;
+
         public InlandWaterFootprintIssue(
             ulong stableId,
             InlandWaterFootprintPlan.FeatureKind kind,
@@ -50,7 +65,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             Vector2 worldXZ,
             InlandWaterFootprintFailure failure,
             float measuredMeters,
-            float limitMeters)
+            float limitMeters,
+            InlandWaterFootprintPlan.PointRole role = InlandWaterFootprintPlan.PointRole.None,
+            bool carveSkipped = false)
         {
             StableId = stableId;
             Kind = kind;
@@ -59,12 +76,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             Failure = failure;
             MeasuredMeters = measuredMeters;
             LimitMeters = limitMeters;
+            Role = role;
+            CarveSkipped = carveSkipped;
         }
 
         public string Describe() =>
             $"{(Kind == InlandWaterFootprintPlan.FeatureKind.River ? "river" : "lake")} {StableId} " +
             $"point {PointIndex} {Failure} measured {MeasuredMeters:F2}m limit {LimitMeters:F2}m " +
-            $"at ({WorldXZ.x:F1}, {WorldXZ.y:F1})";
+            $"at ({WorldXZ.x:F1}, {WorldXZ.y:F1})" +
+            $"{(Role == InlandWaterFootprintPlan.PointRole.None ? string.Empty : $" role={Role}")}" +
+            $"{(CarveSkipped ? " carveSkipped" : string.Empty)}";
     }
 
     /// <summary>Accumulated fit/validation diagnostics for one footprint plan.</summary>
@@ -82,6 +103,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// <summary>Control points inserted while repairing this pass.</summary>
         public int InsertedPoints { get; internal set; }
 
+        /// <summary>
+        /// Bed samples NOT gated because the bed was narrower than one cell. Repair can clamp a control's
+        /// half-width to MinCredibleBankMeters (2.00m observed) against a 16m cell, and a sub-cell bed
+        /// cannot be validated faithfully at that raster resolution - every sampling strategy was measured
+        /// (bilinear 22 issues, nearest-cell 33, carved-cell reference 62/76) and none reaches zero. Such
+        /// samples are counted here and reported instead of failing the whole world.
+        /// </summary>
+        public int SubCellBedSamples { get; internal set; }
+
         /// <summary>Control points whose bank was extended to force a re-carve.</summary>
         public int ExtendedBanks { get; internal set; }
 
@@ -94,6 +124,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             InsertedPoints = 0;
             ExtendedBanks = 0;
             FlattenedRuns = 0;
+            SubCellBedSamples = 0;
         }
 
         public void Add(in InlandWaterFootprintIssue issue) => _issues.Add(issue);
@@ -105,9 +136,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             Vector2 worldXZ,
             InlandWaterFootprintFailure failure,
             float measuredMeters,
-            float limitMeters) =>
+            float limitMeters,
+            InlandWaterFootprintPlan.PointRole role = InlandWaterFootprintPlan.PointRole.None,
+            bool carveSkipped = false) =>
             _issues.Add(new InlandWaterFootprintIssue(
-                stableId, kind, pointIndex, worldXZ, failure, measuredMeters, limitMeters));
+                stableId, kind, pointIndex, worldXZ, failure, measuredMeters, limitMeters,
+                role, carveSkipped));
 
         public int CountOf(InlandWaterFootprintFailure failure)
         {

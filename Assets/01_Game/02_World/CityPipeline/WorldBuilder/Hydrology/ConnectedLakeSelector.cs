@@ -59,13 +59,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     .CompareTo(a.EstimatedVolumeMetersCubed * a.MaxDepthMeters);
                 return score != 0 ? score : a.StableId.CompareTo(b.StableId);
             });
-            var totalLimit = CountPlayable(field, oceanMask) * field.CellSize * field.CellSize *
-                             Mathf.Clamp01(profile.LakeMaximumTotalAreaFraction);
+            var playableArea = CountPlayable(field, oceanMask) * field.CellSize * field.CellSize;
+            var perLakeLimit = playableArea * Mathf.Clamp01(profile.LakeMaximumAreaFraction);
+            var totalLimit = playableArea * Mathf.Clamp01(profile.LakeMaximumTotalAreaFraction);
             var result = new List<LakeRecord>(profile.MaxVisibleLakes);
             var usedArea = 0f;
             for (var i = 0; i < valid.Count && result.Count < profile.MaxVisibleLakes; i++)
             {
                 var lake = valid[i];
+                // Authored per-lake cap. It was declared, exposed, fingerprinted and referenced by tests
+                // but never consulted by any runtime code, so a single basin could eat the entire total
+                // budget: seed 1 shipped a 4.2 km2 "lake" 5.4 km across and 221 m deep.
+                if (lake.AreaMetersSq > perLakeLimit + 0.01f)
+                    continue;
                 if (usedArea + lake.AreaMetersSq > totalLimit + 0.01f)
                     continue;
                 usedArea += lake.AreaMetersSq;
@@ -88,6 +94,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             FindSpill(field, field.WorldHeights, sourceCells, out var outlet);
             // Prefer extractor fill surface; neighbour spill alone can empty the wet set.
             var spill = source.SurfaceWorldY;
+            // Inland water above this height is unsupported end to end: HydrologyInlandCarver declines
+            // to dig it and ApplyInlandBathymetry refuses to maintain a bed there. Selection was the one
+            // stage not enforcing it, which is how a basin with a 275 m surface and 221 m depth got
+            // picked - its flat surface plane then sat on uncarved mountains.
+            if (spill > profile.SeaLevelWorldY + profile.MaxRiverLandElevationAboveSeaMeters)
+                return null;
             var wet = new List<int>(sourceCells.Count);
             var sum = Vector2.zero;
             var maxDepth = 0f;
@@ -111,7 +123,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (area < profile.LakeMinAreaMetersSq ||
                 maxDepth < profile.LakeMinimumDepthMeters || volume < profile.LakeMinimumVolumeMetersCubed)
                 return null;
-            // Individual max-area fraction is a soft budget hint only; total area cap below applies.
+            // Area is capped per lake by the caller (Select), against LakeMaximumAreaFraction.
             var bounds = ComputeBounds(field, wet);
             var shortest = Mathf.Max(1f, Mathf.Min(bounds.width, bounds.height));
             if (Mathf.Max(bounds.width, bounds.height) / shortest > profile.LakeMaximumAspectRatio)

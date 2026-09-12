@@ -278,6 +278,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             hasher.Append(hydrology.RequireLakeRiverConnection ? 1 : 0);
             hasher.Append(hydrology.ShoreBlendWidthMeters);
             hasher.Append(hydrology.CarveShoulderWidthMeters);
+            hasher.Append(hydrology.InlandWaterEdgeBurialMeters);
+            hasher.Append(hydrology.InlandWaterBankFreeboardMeters);
             hasher.Append(hydrology.RiverCarveStrength);
             hasher.Append(hydrology.RiverMouthFlareMultiplier);
             hasher.Append(hydrology.RiverMouthFlareFraction);

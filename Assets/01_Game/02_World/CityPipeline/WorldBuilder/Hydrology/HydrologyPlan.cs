@@ -79,6 +79,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// <summary>Shared carve/Crest/road footprint, created once per hydrology plan.</summary>
         public InlandWaterFootprintPlan FootprintPlan { get; private set; }
 
+        /// <summary>
+        /// City-pad protection (pad core + apron + <c>CityWaterSetbackMeters</c>) resolved during
+        /// solve. Rivers and lakes are rejected against this mask before rasterisation, so it
+        /// describes pads that failed to repel water; carving consumes it as a defensive net.
+        /// Empty when the map has no city pads.
+        /// </summary>
+        public bool[] PadProtectionMask { get; private set; } = Array.Empty<bool>();
+
+        public void SetPadProtectionMask(bool[] mask) =>
+            PadProtectionMask = mask ?? Array.Empty<bool>();
+
         public void SetCrossings(IReadOnlyList<WaterCrossing> crossings) =>
             Crossings = crossings ?? Array.Empty<WaterCrossing>();
 

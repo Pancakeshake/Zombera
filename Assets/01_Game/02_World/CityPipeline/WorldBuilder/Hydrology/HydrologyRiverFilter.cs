@@ -20,7 +20,125 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             RiverPolyline[] rivers,
             bool[] placementMask,
             bool[] oceanMask,
-            HydrologyProfile profile)
+            HydrologyProfile profile) =>
+            Filter(field, rivers, placementMask, oceanMask, profile, rejected: null);
+
+        /// <summary>
+        /// Rejects only rivers that are FULLY obstructed — at least
+        /// <paramref name="blockedPointFraction"/> of their control points inside protection — which is
+        /// the plan's wording ("reject fully-obstructed candidates"). Rejecting on ANY touch is
+        /// unusable: cities are sited near water by design
+        /// (<see cref="HydrologyProfile.WaterfrontPreferenceDistanceMeters"/>), so every river touches a
+        /// pad core, and rejecting on touch produced rivers=0 on both test seeds while the stage still
+        /// reported success.
+        /// </summary>
+        public static RiverPolyline[] FilterFullyObstructed(
+            LandformField field,
+            RiverPolyline[] rivers,
+            bool[] placementMask,
+            bool[] oceanMask,
+            HydrologyProfile profile,
+            float blockedPointFraction,
+            List<string> rejected)
+        {
+            if (rivers == null || rivers.Length == 0 || field == null || placementMask == null || profile == null)
+                return rivers ?? System.Array.Empty<RiverPolyline>();
+
+            var threshold = Mathf.Clamp01(blockedPointFraction);
+            var kept = new List<RiverPolyline>(rivers.Length);
+            RiverPolyline leastObstructed = null;
+            var leastFraction = float.PositiveInfinity;
+            var leastBlocked = 0;
+            var leastTotal = 0;
+            for (var i = 0; i < rivers.Length; i++)
+            {
+                var river = rivers[i];
+                // Degenerate branches are left alone: they are not this filter's business and the
+                // carver skips them anyway.
+                if (river?.PointsXZ == null || river.PointsXZ.Length == 0)
+                {
+                    if (river != null)
+                        kept.Add(river);
+                    continue;
+                }
+
+                var blocked = CountBlockedPoints(river, field, placementMask, oceanMask);
+                if (blocked / (float)river.PointsXZ.Length < threshold)
+                {
+                    kept.Add(river);
+                    continue;
+                }
+
+                // Track the closest near-miss so a network can never be emptied. Topography decides
+                // where a river may flow, so when the terrain funnels every candidate through a city
+                // there is no pad-free river to find; deleting the whole network is a worse outcome
+                // than shipping the least-obstructed one with a diagnostic. Without this, seed 1 lost
+                // BOTH rivers to this rule and rendered a world with no rivers at all.
+                //
+                // Ranked by blocked FRACTION, not blocked count: an absolute count favours the shortest
+                // branch, and seed 1 has a 3-control stub that is 3/3 obstructed next to a real 61-control
+                // river at 33/61. The stub won on count and was kept, which is the opposite of useful.
+                var fraction = blocked / (float)river.PointsXZ.Length;
+                if (leastObstructed == null ||
+                    fraction < leastFraction - 0.0001f ||
+                    (Mathf.Abs(fraction - leastFraction) <= 0.0001f && river.PointsXZ.Length > leastTotal))
+                {
+                    leastObstructed = river;
+                    leastFraction = fraction;
+                    leastBlocked = blocked;
+                    leastTotal = river.PointsXZ.Length;
+                }
+
+                rejected?.Add(
+                    $"river {river.StableId} is fully obstructed ({blocked}/{river.PointsXZ.Length} " +
+                    "control points inside city pad protection)");
+            }
+
+            if (kept.Count == 0 && leastObstructed != null)
+            {
+                kept.Add(leastObstructed);
+                rejected?.Add(
+                    $"kept river {leastObstructed.StableId} as the least-obstructed candidate " +
+                    $"({leastBlocked}/{leastTotal} control points inside city pad protection): rejecting " +
+                    "it too would leave the world with no rivers, and river courses are set by topography " +
+                    "rather than by pad placement");
+            }
+
+            return kept.ToArray();
+        }
+
+        private static int CountBlockedPoints(
+            RiverPolyline river,
+            LandformField field,
+            bool[] placementMask,
+            bool[] oceanMask)
+        {
+            var blocked = 0;
+            for (var p = 0; p < river.PointsXZ.Length; p++)
+            {
+                var width = p < river.WidthMeters.Length ? river.WidthMeters[p] : 8f;
+                var allowOcean = river.HasOceanMouth && p == river.PointsXZ.Length - 1;
+                if (DiscOverlapsMask(
+                        river.PointsXZ[p], Mathf.Max(1f, width) * 0.5f,
+                        field, placementMask, oceanMask, allowOcean))
+                    blocked++;
+            }
+
+            return blocked;
+        }
+
+        /// <summary>
+        /// Overload that records why each branch was dropped. Rejection is silent in the returned
+        /// array by design, so a caller that needs to report it (the solver's diagnostics) must ask -
+        /// without this, dropped rivers are indistinguishable from rivers that were never built.
+        /// </summary>
+        public static RiverPolyline[] Filter(
+            LandformField field,
+            RiverPolyline[] rivers,
+            bool[] placementMask,
+            bool[] oceanMask,
+            HydrologyProfile profile,
+            List<string> rejected)
         {
             if (rivers == null || rivers.Length == 0 || field == null || placementMask == null || profile == null)
                 return rivers ?? System.Array.Empty<RiverPolyline>();
@@ -28,9 +146,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var kept = new List<RiverPolyline>(rivers.Length);
             for (var i = 0; i < rivers.Length; i++)
             {
-                if (RiverFitsMask(rivers[i], field, placementMask, oceanMask))
-                    kept.Add(rivers[i]);
+                var river = rivers[i];
+                if (RiverFitsMask(river, field, placementMask, oceanMask))
+                {
+                    kept.Add(river);
+                    continue;
+                }
+
+                rejected?.Add($"river {(river == null ? 0UL : river.StableId)} intersects a city pad protection area");
             }
+
             return kept.ToArray();
         }
 

@@ -104,8 +104,8 @@ MonoBehaviour:
   lakeMinAreaMetersSq: 8000
   lakeMinFillDepthMeters: 0.35
   lakeMinimumVolumeMetersCubed: 8000
-  lakeMaximumAreaFraction: 0.08
-  lakeMaximumTotalAreaFraction: 0.15
+  lakeMaximumAreaFraction: 0.02
+  lakeMaximumTotalAreaFraction: 0.04
   lakeMaximumAspectRatio: 8
   maxVisibleLakes: 3
   lakeMinimumDepthMeters: 0.75
@@ -113,6 +113,8 @@ MonoBehaviour:
   requireLakeRiverConnection: 0
   shoreBlendWidthMeters: 80
   carveShoulderWidthMeters: 96
+  inlandWaterEdgeBurialMeters: 0
+  inlandWaterBankFreeboardMeters: 1
   riverCarveStrength: 0.65
   riverMouthFlareMultiplier: 1.5
   riverMouthFlareFraction: 0.08
@@ -122,7 +124,7 @@ MonoBehaviour:
   maxRiverLandElevationAboveSeaMeters: 120
   minLakeBedDepthBelowSea: 4
   minRiverBedDepthBelowSea: 2
-  hydrologyAlgorithmVersion: 10
+  hydrologyAlgorithmVersion: 14
   waterCrossingAlgorithmVersion: 3
   fordMaxDepthMeters: 0.3
   fordMaxWidthMeters: 12

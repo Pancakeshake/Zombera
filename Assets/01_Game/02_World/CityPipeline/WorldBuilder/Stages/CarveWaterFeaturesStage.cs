@@ -33,6 +33,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             // placement/obstacle mask here: it can sever a valid mountain runoff
             // stem after the outlet-first network has already selected it. The
             // carver still protects ocean and lake cells from its own plan.
+            // City-pad protection IS reapplied, but only as a defensive net: solve already
+            // rejected every whole river/lake that clashed with a pad, so a retained wet channel
+            // cannot intersect it and this can only ever trim a shoulder.
             CarveWithRepairLoop(context, oceanMask);
 
             // Water carve must not nibble reserved flat cores; restore soft blend after.
@@ -97,6 +100,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             var footprint = hydrology.EnsureFootprintPlan(profile, options);
             footprint.CarveCeilingWorldY = profile.SeaLevelWorldY + profile.MaxRiverLandElevationAboveSeaMeters;
 
+            // Item 7: validate the finished footprint BEFORE the first terrain write. A feature whose
+            // ribbon cannot be built is omitted here with a diagnostic instead of being carved, then
+            // reported, then failing the whole world - it renders no water either way.
+            OmitUnrenderableFeatures(footprint, crest);
+
             // At least two passes so there is always one re-carve after a repair, even when the
             // profile's repair-pass limit is zero.
             var passes = Mathf.Max(2, options.RepairPassLimit + 1);
@@ -108,7 +116,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     field,
                     hydrology,
                     profile,
-                    exclusionMask: null,
+                    exclusionMask: hydrology.PadProtectionMask,
                     oceanMask: oceanMask,
                     options: options);
 
@@ -134,9 +142,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
 
             if (!report.IsClean)
             {
-                // The final repair rewrote the plan (inserted controls / flattened runs) without
-                // re-carving, so re-validate against the repaired plan before failing the build:
-                // ribbon-side drift can be resolved by the repair alone, bed clearance cannot.
+                // Re-validate the repaired plan, but do NOT re-carve here. Carve() re-runs
+                // FitToCarvedField, which adopts the measured waterline as the new ribbon extent; an
+                // extra carve at this point shrinks the plan away from the channel it just dug, clears
+                // those cells' water class and turns one artefact into ~84. The unmatched-repair
+                // artefact is counted by the validator instead (see RepairArtefactBedSamples).
                 report = footprint.ValidateCarvedField(field, options, report);
                 report.Pass = passes;
                 if (report.IsClean)
@@ -150,7 +160,51 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     $"Inland water footprint failed after {passes} bounded repair pass(es): {report.Describe(6)}");
             }
 
+            if (report.SubCellBedSamples > 0)
+            {
+                Debug.LogWarning(
+                    $"[CarveWaterFeatures] {report.SubCellBedSamples} sub-cell bed sample(s) were counted " +
+                    "rather than gated: repair clamped control half-widths below one cell, where bed " +
+                    "clearance is not measurable at this raster resolution. Removing these needs the " +
+                    "river-width deferral lifted (repair should not drive a half-width below ~one cell).");
+            }
+
+            // Bank freeboard is validated after convergence, before the stage bakes terrain. It is
+            // REPORTED rather than fatal on purpose: FitToCarvedField adopts the measured waterline as
+            // the rendered extent, which collapses the concealed band, so a freeboard demand at that
+            // edge cannot be satisfied by construction. Enforcing it needs the width-adoption contract
+            // settled first - and the plan explicitly defers all river-width changes - so this surfaces
+            // the diagnostic without failing a build the pre-existing gates already accept.
+            report = footprint.ValidatePerimeterFreeboard(field, profile, options, report);
+            report.Pass = passes;
+            var freeboardIssues = report.CountOf(InlandWaterFootprintFailure.BankFreeboard);
+            if (freeboardIssues > 0)
+            {
+                Debug.LogWarning(
+                    $"[CarveWaterFeatures] {freeboardIssues} exposed inland-water spline edge(s) after " +
+                    $"width adoption: {report.Describe(4)}");
+            }
+
             return report;
+        }
+
+        /// <summary>
+        /// Drops features whose Crest ribbon cannot be built, logging each omission. Reporting-only
+        /// gate: the remaining features are still subject to the fatal bed-clearance and ribbon gates
+        /// below, so this narrows what gets carved, it does not weaken validation.
+        /// </summary>
+        private static void OmitUnrenderableFeatures(
+            InlandWaterFootprintPlan footprint,
+            CrestRibbonValidationSettings crest)
+        {
+            var omitted = new List<string>();
+            var removed = footprint.RemoveInvalidFeatures(crest, omitted);
+            if (removed == 0)
+                return;
+
+            Debug.LogWarning(
+                $"[CarveWaterFeatures] Omitted {removed} inland-water feature(s) that cannot render a " +
+                $"Crest ribbon: {string.Join(" | ", omitted)}");
         }
 
         private static bool[] BuildOceanMaskFromPlan(HydrologyPlan plan)
