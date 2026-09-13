@@ -36,6 +36,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             // City-pad protection IS reapplied, but only as a defensive net: solve already
             // rejected every whole river/lake that clashed with a pad, so a retained wet channel
             // cannot intersect it and this can only ever trim a shoulder.
+            //
+            // Lift flooded pads BEFORE the carve: the parcel below clears inland water class on pad
+            // cores, so this is the last point where the solver's classification still says how deep
+            // the water over a pad is.
+            RaiseFloodedPads(context, context.Artifacts.Hydrology, context.Profile.Hydrology);
             CarveWithRepairLoop(context, oceanMask);
 
             // Water carve must not nibble reserved flat cores; restore soft blend after.
@@ -106,8 +111,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             OmitUnrenderableFeatures(footprint, crest);
 
             // At least two passes so there is always one re-carve after a repair, even when the
-            // profile's repair-pass limit is zero.
-            var passes = Mathf.Max(2, options.RepairPassLimit + 1);
+            // profile's repair-pass limit is zero. Raised to three minimum and one spare pass because the
+            // ribbon's uphill-overshoot fixpoint is iterative: raising the bank now moves terrain on far
+            // more cells (measured 109k -> 187k applied), which shifts where the carved waterline is
+            // measured, which changes the controls width repair inserts - and a repaired plan that has
+            // not been re-carved and re-repaired cannot flatten the runs that introduces. Two overshoots
+            // of 0.52 m and 0.29 m against a 0.25 m tolerance survived the old budget.
+            var passes = Mathf.Max(3, options.RepairPassLimit + 2);
             InlandWaterFootprintReport report = null;
             for (var pass = 1; pass <= passes; pass++)
             {
@@ -205,6 +215,85 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             Debug.LogWarning(
                 $"[CarveWaterFeatures] Omitted {removed} inland-water feature(s) that cannot render a " +
                 $"Crest ribbon: {string.Join(" | ", omitted)}");
+        }
+
+        /// <summary>
+        /// Lifts any city pad whose plateau sits below the water surface it is inside, so the city
+        /// becomes dry land at the water's edge instead of a hole beneath it.
+        /// <para>
+        /// Pad cores are carve-excluded and their inland water class is cleared after the carve, which
+        /// stops water being rendered over the city - but on its own that leaves the plateau as a dry pit
+        /// under a lake that is still all around it (measured: pad18 at 53.8 m under a 90.0 m lake
+        /// surface). Raising the plateau to water + <c>InlandWaterBankFreeboardMeters</c> makes it a
+        /// genuine waterfront parcel. The core stamp at the end of this stage applies the new height;
+        /// approaches and highways graded to the old height are expected to span the difference.
+        /// </para>
+        /// </summary>
+        private static void RaiseFloodedPads(
+            WorldBuildContext context,
+            HydrologyPlan plan,
+            HydrologyProfile profile)
+        {
+            var pads = context.Artifacts.CityPads;
+            var field = context.Artifacts.Landforms;
+            if (pads == null || plan == null || field == null || profile == null)
+                return;
+
+            var freeboard = Mathf.Max(0f, profile.InlandWaterBankFreeboardMeters);
+            for (var p = 0; p < pads.Count; p++)
+            {
+                var pad = pads[p];
+                if (pad == null)
+                    continue;
+
+                var surface = ResolvePadWaterSurface(field, plan, pad);
+                if (float.IsNegativeInfinity(surface))
+                    continue;
+
+                var required = surface + freeboard;
+                if (pad.TargetHeightWorldY >= required)
+                    continue;
+
+                Debug.LogWarning(
+                    $"[CarveWaterFeatures] City pad at ({pad.CenterXZ.x:F0}, {pad.CenterXZ.y:F0}) sat " +
+                    $"{(required - pad.TargetHeightWorldY):F1} m below the water around it; raising its " +
+                    $"plateau {pad.TargetHeightWorldY:F1} -> {required:F1} m so the city is dry land at " +
+                    "the water's edge rather than a hole under it.");
+                pad.TargetHeightWorldY = required;
+            }
+        }
+
+        /// <summary>
+        /// Highest water surface over a pad plateau, or negative infinity when the pad is dry. Sampled
+        /// against the pad core plus two cells of margin so a pad whose own cells were already cleared
+        /// still sees the water lapping at its edge.
+        /// </summary>
+        private static float ResolvePadWaterSurface(
+            LandformField field,
+            HydrologyPlan plan,
+            CityFlattenPad pad)
+        {
+            var bounds = pad.HydrologyPruneBoundsXZ;
+            var margin = field.CellSize * 2f;
+            var x0 = Mathf.Max(0, Mathf.FloorToInt((bounds.xMin - margin - field.OriginXZ.x) / field.CellSize));
+            var x1 = Mathf.Min(field.Width - 1, Mathf.CeilToInt((bounds.xMax + margin - field.OriginXZ.x) / field.CellSize));
+            var z0 = Mathf.Max(0, Mathf.FloorToInt((bounds.yMin - margin - field.OriginXZ.y) / field.CellSize));
+            var z1 = Mathf.Min(field.Height - 1, Mathf.CeilToInt((bounds.yMax + margin - field.OriginXZ.y) / field.CellSize));
+
+            var surface = float.NegativeInfinity;
+            for (var z = z0; z <= z1 && z < plan.Height; z++)
+            {
+                for (var x = x0; x <= x1 && x < plan.Width; x++)
+                {
+                    var waterClass = plan.WaterClass[plan.Index(x, z)];
+                    if (waterClass != WorldWaterClass.Lake && waterClass != WorldWaterClass.River &&
+                        waterClass != WorldWaterClass.Ocean)
+                        continue;
+                    surface = Mathf.Max(surface, plan.SurfaceWorldY[plan.Index(x, z)]);
+                }
+            }
+
+            return surface;
         }
 
         private static bool[] BuildOceanMaskFromPlan(HydrologyPlan plan)

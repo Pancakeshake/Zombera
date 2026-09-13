@@ -228,8 +228,83 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 var river = plan.Rivers[r];
                 if (river?.PointsXZ == null || river.PointsXZ.Length == 0)
                     continue;
-                AddFeature(result, BuildRiverFeature(plan, river, profile));
+                var feature = BuildRiverFeature(plan, river, profile);
+                if (feature != null)
+                    AddRiverRuns(result, plan, feature);
             }
+        }
+
+        /// <summary>
+        /// Adds a river feature, split wherever its course enters city-pad protection.
+        /// <para>
+        /// Pad cores are carve-excluded, so no water is dug there - yet the ribbon was built straight
+        /// across them, which drew a Crest spline over a town with no water beneath it. That is the
+        /// "spline exists but there is no lake or river" artifact. Splitting the control polyline at the
+        /// protected runs makes the rendered river stop exactly where the water stops: it ends at the city
+        /// and resumes downstream, instead of crossing the town as a line over dry ground.
+        /// </para>
+        /// <para>
+        /// This terminates runs deliberately in the feature's own geometry rather than masking cells during
+        /// rasterisation, so the plan and the ribbon still agree on what exists. A run of fewer than two
+        /// controls cannot build a ribbon, so it is dropped; the omission diagnostic path covers that.
+        /// </para>
+        /// </summary>
+        private static void AddRiverRuns(
+            InlandWaterFootprintPlan result,
+            HydrologyPlan plan,
+            Feature source)
+        {
+            var mask = plan.PadProtectionMask;
+            if (mask == null || mask.Length == 0)
+            {
+                AddFeature(result, source);
+                return;
+            }
+
+            var run = new List<Point>();
+            for (var i = 0; i <= source.Points.Count; i++)
+            {
+                var keep = i < source.Points.Count && !IsProtectedPoint(plan, mask, source.Points[i]);
+                if (keep)
+                {
+                    run.Add(source.Points[i]);
+                    continue;
+                }
+
+                AddRiverRun(result, source, run);
+                run.Clear();
+            }
+        }
+
+        private static void AddRiverRun(
+            InlandWaterFootprintPlan result,
+            Feature source,
+            List<Point> run)
+        {
+            if (run.Count < 2)
+                return;
+
+            var feature = new Feature
+            {
+                StableId = source.StableId,
+                Kind = source.Kind,
+                Closed = false,
+                SurfaceWorldY = source.SurfaceWorldY
+            };
+            for (var i = 0; i < run.Count; i++)
+                feature.Points.Add(run[i]);
+            AddFeature(result, feature);
+        }
+
+        private static bool IsProtectedPoint(HydrologyPlan plan, bool[] mask, Point point)
+        {
+            var x = Mathf.FloorToInt((point.CenterXZ.x - plan.OriginXZ.x) / plan.CellSizeMeters);
+            var z = Mathf.FloorToInt((point.CenterXZ.y - plan.OriginXZ.y) / plan.CellSizeMeters);
+            if (x < 0 || z < 0 || x >= plan.Width || z >= plan.Height)
+                return false;
+
+            var index = plan.Index(x, z);
+            return index >= 0 && index < mask.Length && mask[index];
         }
 
         private static Feature BuildRiverFeature(

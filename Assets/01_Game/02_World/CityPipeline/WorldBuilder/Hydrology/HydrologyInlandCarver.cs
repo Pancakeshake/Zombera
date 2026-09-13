@@ -65,7 +65,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             var context = new CarveContext(
                 field, plan, profile, footprint, exclusionMask,
-                Mathf.Clamp01(carveStrength), markWater, stampedMask, null);
+                Mathf.Clamp01(carveStrength), markWater, stampedMask, null,
+                CarvePhase.Dig, null);
             context = context.WithConnectionMask(BuildConnectionMask(in context));
 
             for (var f = 0; f < features.Count; f++)
@@ -97,11 +98,86 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     var point = points[p];
                     if (!IsConnection(point))
                         continue;
+                    // Suppress the raised bank only where two water bodies ACTUALLY meet. The roles are
+                    // authored on the control regardless of geography - a river's last control is tagged
+                    // Mouth whenever HasOceanMouth is set, and lake ends are always tagged LakeConnection -
+                    // so suppressing on the role alone stripped the bank from stretches that join nothing.
+                    // That left the water plane standing proud of the terrain with a vertical wall where a
+                    // shoreline belongs, because the raise that lifts terrain to the water surface was
+                    // skipped there. A confluence stays unconditional: it is a real topological event
+                    // inside the network.
+                    if (!IsRealJunction(in context, feature, point))
+                        continue;
                     StampDisc(mask, field, point.CenterXZ, ResolveBankRadius(point, context.Profile));
                 }
             }
 
             return mask;
+        }
+
+        /// <summary>
+        /// True when a connection-flagged control genuinely meets other water: a confluence, ocean within
+        /// the bank radius, or another feature's control within the bank radius.
+        /// </summary>
+        private static bool IsRealJunction(
+            in CarveContext context,
+            InlandWaterFootprintPlan.Feature feature,
+            InlandWaterFootprintPlan.Point point)
+        {
+            if (point.IsJunction)
+                return true;
+
+            var reach = ResolveBankRadius(point, context.Profile);
+            if (OceanWithin(context.Plan, context.Field, point.CenterXZ, reach))
+                return true;
+
+            var features = context.Footprint.Features;
+            if (features == null)
+                return false;
+
+            var reachSq = reach * reach;
+            for (var f = 0; f < features.Count; f++)
+            {
+                var other = features[f];
+                if (other == null || ReferenceEquals(other, feature))
+                    continue;
+
+                var points = other.Points;
+                for (var i = 0; i < points.Count; i++)
+                {
+                    if ((points[i].CenterXZ - point.CenterXZ).sqrMagnitude <= reachSq)
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool OceanWithin(
+            HydrologyPlan plan,
+            LandformField field,
+            Vector2 centerXZ,
+            float radius)
+        {
+            if (plan?.WaterClass == null)
+                return false;
+
+            var minX = Mathf.FloorToInt((centerXZ.x - radius - field.OriginXZ.x) / field.CellSize);
+            var maxX = Mathf.CeilToInt((centerXZ.x + radius - field.OriginXZ.x) / field.CellSize);
+            var minZ = Mathf.FloorToInt((centerXZ.y - radius - field.OriginXZ.y) / field.CellSize);
+            var maxZ = Mathf.CeilToInt((centerXZ.y + radius - field.OriginXZ.y) / field.CellSize);
+            for (var z = minZ; z <= maxZ; z++)
+            {
+                for (var x = minX; x <= maxX; x++)
+                {
+                    if (x < 0 || z < 0 || x >= plan.Width || z >= plan.Height)
+                        continue;
+                    if (plan.WaterClass[plan.Index(x, z)] == WorldWaterClass.Ocean)
+                        return true;
+                }
+            }
+
+            return false;
         }
 
         private static bool IsConnection(InlandWaterFootprintPlan.Point point) =>
@@ -137,6 +213,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
 
         /// <summary>Immutable per-run state, so the segment/cell helpers stay parameter-light.</summary>
+        /// <summary>Which half of a feature's carve is running.</summary>
+        private enum CarvePhase
+        {
+            /// <summary>Dig the bed, classify water, and record the wet bed.</summary>
+            Dig = 0,
+
+            /// <summary>Raise the bank everywhere that is not recorded wet bed.</summary>
+            Raise = 1
+        }
+
         private readonly struct CarveContext
         {
             public readonly LandformField Field;
@@ -151,6 +237,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             /// <summary>Receives every cell this carve claims as water (nullable).</summary>
             public readonly bool[] StampedMask;
 
+            /// <summary>Which half of a feature's carve is running. See <see cref="ApplyFeature"/>.</summary>
+            public readonly CarvePhase Phase;
+
+            /// <summary>Cells this feature dug below the water surface, i.e. its actual wet bed.</summary>
+            public readonly bool[] BedMask;
+
             public CarveContext(
                 LandformField field,
                 HydrologyPlan plan,
@@ -160,7 +252,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 float strength,
                 bool markWater,
                 bool[] stampedMask,
-                bool[] connectionMask)
+                bool[] connectionMask,
+                CarvePhase phase,
+                bool[] bedMask)
             {
                 Field = field;
                 Plan = plan;
@@ -171,13 +265,38 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 MarkWater = markWater;
                 ConnectionMask = connectionMask;
                 StampedMask = stampedMask;
+                Phase = phase;
+                BedMask = bedMask;
             }
 
             /// <summary>Same context plus the resolved connection mask.</summary>
             public CarveContext WithConnectionMask(bool[] connectionMask) =>
-                new(Field, Plan, Profile, Footprint, ExclusionMask, Strength, MarkWater, StampedMask, connectionMask);
+                new(Field, Plan, Profile, Footprint, ExclusionMask, Strength, MarkWater, StampedMask,
+                    connectionMask, Phase, BedMask);
+
+            /// <summary>Same context in another carve phase, sharing the feature's bed mask.</summary>
+            public CarveContext WithPhase(CarvePhase phase, bool[] bedMask) =>
+                new(Field, Plan, Profile, Footprint, ExclusionMask, Strength, MarkWater, StampedMask,
+                    ConnectionMask, phase, bedMask);
         }
 
+        /// <summary>
+        /// Carves one feature in two phases.
+        /// <para>
+        /// Phase 1 digs (and classifies) every segment and control disc, recording each cell it put below
+        /// the water surface. Phase 2 walks the same geometry again and raises the bank, skipping only the
+        /// cells phase 1 recorded as wet bed.
+        /// </para>
+        /// <para>
+        /// The split exists because digging and raising are per segment while the interpolated sections
+        /// differ. In one pass, a cell inside a WIDE segment's bed can sit beyond a NARROWER neighbouring
+        /// segment's <c>raiseStart</c> and be lifted back above the water; the earlier attempt to guard
+        /// that per section could only choose between never firing and firing almost always, and it
+        /// suppressed 78% of all bank raises (measured: computed 597,254, applied 109,454) - which is why
+        /// lake shorelines went missing and the water plane stood proud of the ground. A bed mask recorded
+        /// across the whole feature is the only test that can tell "my bed" from "a neighbour's bed".
+        /// </para>
+        /// </summary>
         private static void ApplyFeature(
             in CarveContext context,
             InlandWaterFootprintPlan.Feature feature)
@@ -186,6 +305,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (points == null || points.Count == 0)
                 return;
 
+            var bedMask = new bool[context.Plan.WaterClass.Length];
+            var dig = context.WithPhase(CarvePhase.Dig, bedMask);
+            ApplyFeatureGeometry(in dig, feature, points);
+            var raise = context.WithPhase(CarvePhase.Raise, bedMask);
+            ApplyFeatureGeometry(in raise, feature, points);
+        }
+
+        /// <summary>Runs every segment and control disc of a feature in the context's current phase.</summary>
+        private static void ApplyFeatureGeometry(
+            in CarveContext context,
+            InlandWaterFootprintPlan.Feature feature,
+            System.Collections.Generic.List<InlandWaterFootprintPlan.Point> points)
+        {
             if (points.Count == 1)
             {
                 ApplySegment(in context, feature, points[0], points[0]);
@@ -198,6 +330,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 ApplySegment(
                     in context, feature, points[i], points[(i + 1) % points.Count]);
             }
+
+            // Also stamp a disc at every control. The ribbon is otherwise a union of capsules along the
+            // spine, and a capsule union does not cover the OUTSIDE of a sharp bend: with controls 26-61 m
+            // apart and a 17 m interior bed radius, cells beside a control can sit further than the bed
+            // radius from both adjacent segments, so nothing ever digs them - while validation, which
+            // probes around the control itself, correctly expects a bed there. Digging and raising are both
+            // monotone, so the overlap is harmless.
+            for (var i = 0; i < points.Count; i++)
+                ApplySegment(in context, feature, points[i], points[i]);
         }
 
         private static void ApplySegment(
@@ -277,6 +418,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
 
         /// <summary>
+        /// Diagnostic counters for the bank raise decision, accumulated across every carve pass of a run.
+        /// Temporary instrumentation: if <see cref="DiagRaiseComputed"/> is large while
+        /// <see cref="DiagRaiseApplied"/> is zero, the raise is being suppressed rather than mis-tuned.
+        /// </summary>
+        public static int DiagRaiseComputed;
+        public static int DiagRaiseApplied;
+        public static int DiagRaiseSkippedWetBed;
+        public static int DiagRaiseSkippedConnection;
+
+        /// <summary>
         /// Applies the dig and the bank raise for one cell. They are deliberately independent: a dig
         /// only lowers, a raise only lifts, so overlapping segments cannot fight each other.
         /// <paramref name="ownedByOtherKind"/> means another inland feature already classifies this cell
@@ -294,6 +445,37 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             bool ownedByOtherKind)
         {
             var field = context.Field;
+            if (context.Phase == CarvePhase.Raise)
+            {
+                // Raise only. Bank raising deliberately ignores carveStrength: RiverCarveStrength tunes how
+                // hard the bed is dug, but the freeboard guarantee is a correctness requirement, not a look
+                // - scaling it would leave low perimeter terrain short of the surface and fail the
+                // perimeter gate.
+                var raiseTo = ResolveRaiseTarget(distance, in section, out var raisesOnly);
+                if (!raisesOnly)
+                    return;
+
+                DiagRaiseComputed++;
+                if (IsConnectionCell(in context, cellIndex))
+                {
+                    DiagRaiseSkippedConnection++;
+                    return;
+                }
+
+                // The feature's own wet bed, recorded across ALL of its segments in phase 1. Raising it
+                // would lift the channel back above the water.
+                if (context.BedMask != null && cellIndex < context.BedMask.Length &&
+                    context.BedMask[cellIndex])
+                {
+                    DiagRaiseSkippedWetBed++;
+                    return;
+                }
+
+                DiagRaiseApplied++;
+                field.WorldHeights[cellIndex] = Mathf.Max(field.WorldHeights[cellIndex], raiseTo);
+                return;
+            }
+
             var target = ResolveDigTarget(distance, in section, out var digs, out var hardFloor);
             if (digs)
             {
@@ -302,14 +484,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 // surface - clearance unconditionally, and bed-clearance validation depends on it.
                 var dug = hardFloor ? target : Mathf.Lerp(before, target, context.Strength);
                 field.WorldHeights[cellIndex] = Mathf.Min(field.WorldHeights[cellIndex], dug);
-            }
 
-            // The bank raise deliberately ignores carveStrength. RiverCarveStrength tunes how hard the
-            // bed is dug; the freeboard guarantee is a correctness requirement, not a look. Scaling it
-            // would leave low perimeter terrain short of the surface and fail the perimeter gate.
-            var raiseTo = ResolveRaiseTarget(distance, in section, out var raises);
-            if (raises && !IsConnectionCell(in context, cellIndex))
-                field.WorldHeights[cellIndex] = Mathf.Max(field.WorldHeights[cellIndex], raiseTo);
+                // Record the feature's actual wet bed for the raise phase. Measured after digging, so a
+                // graded shore cell that RiverCarveStrength left above the surface does not count.
+                if (context.BedMask != null && cellIndex < context.BedMask.Length &&
+                    field.WorldHeights[cellIndex] < section.SurfaceWorldY)
+                    context.BedMask[cellIndex] = true;
+            }
 
             if (ownedByOtherKind || !context.MarkWater || distance > section.ShorelineRadius)
                 return;
@@ -329,6 +510,30 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             plan.DepthMeters[planIndex] = Mathf.Max(
                 plan.DepthMeters[planIndex],
                 section.SurfaceWorldY - field.WorldHeights[cellIndex]);
+        }
+
+        /// <summary>
+        /// True when the plan already classifies this cell as THIS feature kind's water, i.e. a segment of
+        /// this same feature has already made it wet bed.
+        /// <para>
+        /// The bank raise exists to bury the ribbon EDGE in land, so it must never lift wet bed back above
+        /// the water. Digging and raising are applied per segment and the interpolated sections differ, so
+        /// a cell inside a WIDE segment's bed can sit beyond a NARROWER neighbouring segment's
+        /// <c>raiseStart</c> and be lifted - leaving land inside the water. Measured on seed 1: river
+        /// 9624064397226516888 control 28, 2.35 m short, its cell 0.35 m above its own surface and above
+        /// the 120 m land-elevation ceiling so the bathymetry pass would not re-dig it. That was the last
+        /// thing blocking the classification reconcile.
+        /// </para>
+        /// </summary>
+        private static bool IsWetBedForOwner(in CarveContext context, int planIndex, bool isRiver)
+        {
+            if (!context.MarkWater || context.Plan?.WaterClass == null)
+                return false;
+            if (planIndex < 0 || planIndex >= context.Plan.WaterClass.Length)
+                return false;
+
+            var waterClass = context.Plan.WaterClass[planIndex];
+            return isRiver ? waterClass == WorldWaterClass.River : waterClass == WorldWaterClass.Lake;
         }
 
         /// <summary>True inside a river mouth / lake connection / confluence, where banks stay open.</summary>

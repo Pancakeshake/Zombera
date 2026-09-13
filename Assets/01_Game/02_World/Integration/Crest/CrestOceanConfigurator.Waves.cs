@@ -313,6 +313,17 @@ namespace Zombera.World.Crest
                    && mesh.uv3 != null && mesh.uv3.Length == mesh.vertexCount;
         }
 
+        /// <summary>
+        /// Project path of the persisted coastal-wave input material. This has to be a real asset:
+        /// the material is assigned to a MeshRenderer that lives in a saved scene, and a runtime
+        /// <c>new Material(...)</c> with <see cref="HideFlags.HideAndDontSave"/> is not serialised with
+        /// it. Saving the scene then stored a null reference, and the next reload left
+        /// <c>ShapeWaves._matGenerateWaves</c> null, which spams NullReferenceException out of
+        /// <c>ShapeWaves.CrestUpdate</c> on every editor update (ShapeWaves.cs:293).
+        /// </summary>
+        private const string LocalWaveMaterialPath =
+            "Assets/02_Shared/Materials/Water/CrestCoastalWaveInput.mat";
+
         private static Material ResolveLocalWaveMaterial()
         {
             if (IsValidLocalWaveMaterial(_localWaveMaterial))
@@ -328,6 +339,22 @@ namespace Zombera.World.Crest
                     "'; coastal ShapeFFT cannot init.");
                 return null;
             }
+
+#if UNITY_EDITOR
+            // In edit mode the material becomes part of a saved scene, so it must be an asset.
+            if (!Application.isPlaying)
+            {
+                _localWaveMaterial =
+                    UnityEditor.AssetDatabase.LoadAssetAtPath<Material>(LocalWaveMaterialPath);
+                if (!IsValidLocalWaveMaterial(_localWaveMaterial))
+                {
+                    _localWaveMaterial = new Material(shader) { name = "CrestCoastalWaveInput" };
+                    UnityEditor.AssetDatabase.CreateAsset(_localWaveMaterial, LocalWaveMaterialPath);
+                }
+
+                return _localWaveMaterial;
+            }
+#endif
 
             _localWaveMaterial = new Material(shader)
             {

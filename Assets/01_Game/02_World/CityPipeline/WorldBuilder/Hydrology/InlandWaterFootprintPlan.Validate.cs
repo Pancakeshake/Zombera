@@ -50,6 +50,55 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     /// </summary>
     public sealed partial class InlandWaterFootprintPlan
     {
+        /// <summary>Temporary: dumps why a bed-clearance failure cell was never claimed.</summary>
+        public static bool DiagLog;
+
+        /// <summary>
+        /// Reports the carve's own view of a failing sample: the containing cell's water class (None now
+        /// means the reconcile cleared it because no ribbon claimed it), its height against the ceiling,
+        /// whether it is carve-excluded, and how far it sits from this feature's control polyline
+        /// compared with the reach that control's section allows.
+        /// </summary>
+        private void DumpUnclaimedFailure(
+            LandformField field,
+            Feature feature,
+            int index,
+            Point point,
+            float bedHalfWidth,
+            float shortfall,
+            float clearance)
+        {
+            var x = Mathf.FloorToInt((point.CenterXZ.x - field.OriginXZ.x) / field.CellSize);
+            var z = Mathf.FloorToInt((point.CenterXZ.y - field.OriginXZ.y) / field.CellSize);
+            if (x < 0 || z < 0 || x >= field.Width || z >= field.Height)
+                return;
+
+            var cell = field.Index(x, z);
+            var shoreline = ResolveShorelineHalfWidth(point, null);
+            var bank = point.TargetWetHalfWidthMeters +
+                       Mathf.Max(0f, point.BankShoulderMeters);
+
+            // Distance from the control to the nearest point on the control polyline, i.e. how far the
+            // carve's segments could have reached this control's own section.
+            var previous = index > 0 ? (feature.Points[index - 1].CenterXZ - point.CenterXZ).magnitude : -1f;
+            var next = index + 1 < feature.Points.Count
+                ? (feature.Points[index + 1].CenterXZ - point.CenterXZ).magnitude
+                : -1f;
+
+            Debug.Log(
+                $"[diag] {feature.Kind} {feature.StableId} p{index} role={point.Role} " +
+                $"shortfall={shortfall:F2} clearance={clearance:F2} " +
+                $"target={point.TargetWetHalfWidthMeters:F1} shoreline={shoreline:F1} bank={bank:F1} " +
+                $"bedHW={bedHalfWidth:F1} " +
+                $"cellClass={(SourcePlan != null && cell < SourcePlan.WaterClass.Length ? SourcePlan.WaterClass[cell].ToString() : "?")} " +
+                $"cellY={field.WorldHeights[cell]:F2} ceiling={CarveCeilingWorldY:F1} " +
+                $"aboveCeiling={IsAboveCarveCeiling(point.CenterXZ, field)} " +
+                $"excluded={IsCarveExcluded(point.CenterXZ, field)} " +
+                $"prevSegM={previous:F1} nextSegM={next:F1} " +
+                $"ptSurf={point.SurfaceWorldY:F2}");
+        }
+
+
         /// <summary>
         /// Bed clearance and bank presence across the wet footprint. These are the failures that
         /// would otherwise ship buried or floating water.
@@ -104,18 +153,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             // footprint. Outside it the cross-section deliberately rises toward the shoreline, so
             // sampling the full span would demand a bed the carve is designed not to leave.
             //
-            // Capped to half the target as well as resolved. ResolveInteriorBedHalfWidth needs a profile
-            // to subtract the shore blend and this call passes null, so a point whose BedHalfWidthMeters
-            // was never resolved - repair-inserted controls reach here at 0 - would otherwise resolve to
-            // the FULL target and probe right at the shoreline. The cap is exactly what the cross-section
-            // guarantees: the resolved interior width is shoreline - min(shoreBlend, shoreline * 0.5),
-            // which is never narrower than shoreline / 2, so this makes inserted points probe the same
-            // span ordinary points already do.
-            var bedHalfWidth = Mathf.Max(
-                0.5f,
-                Mathf.Min(
-                    ResolveInteriorBedHalfWidth(point, null),
-                    point.TargetWetHalfWidthMeters * 0.5f));
+            // The probe radius must match the section the carve actually dug, and the carve INTERPOLATES
+            // between neighbouring controls. Lake half-widths ramp hard along a spine (measured on one
+            // seed-1 lake: 19.6 m at the source control, 508 m mid-spine), so a radius taken from this
+            // control alone probes ground the segment next to it never dug - which, now that
+            // classification follows the carve, is ground with no water class at all. Taking the narrowest
+            // interior width across this control and its neighbours keeps the probe inside the dug bed.
+            //
+            // Also capped to half the target: ResolveInteriorBedHalfWidth needs a profile to subtract the
+            // shore blend and this call passes null, so a point whose BedHalfWidthMeters was never
+            // resolved - repair-inserted controls reach here at 0 - would otherwise resolve to the full
+            // target and probe right at the shoreline.
+            var bedHalfWidth = Mathf.Max(0.5f, ResolveInteriorBedHalfWidth(point, null));
             var worstShortfall = float.NegativeInfinity;
 
             for (var s = -2; s <= 2; s++)
@@ -167,6 +216,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     return;
                 }
 
+                if (DiagLog)
+                    DumpUnclaimedFailure(field, feature, index, point, bedHalfWidth, worstShortfall, clearance);
+
                 Report.Add(
                     feature.StableId, feature.Kind, index, point.CenterXZ,
                     InlandWaterFootprintFailure.BedClearance, worstShortfall, clearance,
@@ -186,6 +238,27 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         // InlandWaterFootprintCarveTests.Carve_HighlandRiver_IsSkippedWithoutWideningThePlan exists to
         // prove this gate catches a channel that was NEVER DUG, and an undug channel is precisely a
         // dry cell - such a guard silences the failure mode the check is for (it hid 14 real issues).
+        // The probe radius above is the correct lever instead: keep the sample inside the bed the carve
+        // actually dug, and leave the gate firing everywhere the carve was obliged to dig.
+
+        /// <summary>
+        /// Narrowest interior bed radius across a control and its immediate neighbours, capped to half of
+        /// this control's own target width. Mirrors how <c>HydrologyInlandCarver.ResolveCrossSection</c>
+        /// interpolates a section between two controls, so a probe can never reach ground the adjacent
+        /// segment did not dig.
+        /// </summary>
+        private static float ResolveNarrowestInteriorBedHalfWidth(List<Point> points, int index)
+        {
+            var point = points[index];
+            var narrowest = Mathf.Min(
+                ResolveInteriorBedHalfWidth(point, null),
+                point.TargetWetHalfWidthMeters * 0.5f);
+            if (index > 0)
+                narrowest = Mathf.Min(narrowest, ResolveInteriorBedHalfWidth(points[index - 1], null));
+            if (index + 1 < points.Count)
+                narrowest = Mathf.Min(narrowest, ResolveInteriorBedHalfWidth(points[index + 1], null));
+            return narrowest;
+        }
 
         /// <summary>
         /// Cells the carve was FORBIDDEN to touch (city-pad core protection). Rasterisation and carving

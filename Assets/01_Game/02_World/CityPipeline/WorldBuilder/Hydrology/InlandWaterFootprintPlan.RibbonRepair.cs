@@ -72,6 +72,31 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// The returned report is measured from the repaired plan, never from the sample the sweeps
         /// started out with.
         /// </summary>
+        /// <summary>
+        /// Re-establishes the downstream-monotone surface invariant across every feature's controls.
+        /// <para>
+        /// Control order is upstream&#8594;mouth, so an upstream control must never be LOWER than the one
+        /// downstream of it, or the ribbon renders water flowing uphill. Repair inserts controls after that
+        /// invariant was established, so it has to be re-applied. A lake is unaffected: every one of its
+        /// controls already carries the same surface, so the loop is a no-op there.
+        /// </para>
+        /// </summary>
+        private void EnforceDownhillHeights()
+        {
+            for (var f = 0; f < _features.Count; f++)
+            {
+                var points = _features[f]?.Points;
+                if (points == null || points.Count < 2)
+                    continue;
+
+                for (var i = points.Count - 2; i >= 0; i--)
+                {
+                    points[i].SurfaceWorldY = Mathf.Max(
+                        points[i].SurfaceWorldY, points[i + 1].SurfaceWorldY);
+                }
+            }
+        }
+
         public InlandWaterFootprintReport RepairCrestRibbon(
             LandformField field,
             InlandWaterFootprintOptions options,
@@ -110,6 +135,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     break;
                 current = measured;
             }
+
+            // Repair INSERTS controls - width drift first, then overshoot fixes - with heights taken from
+            // the sampled spline, and that can leave an uphill step: a control sitting higher than the one
+            // upstream of it. The invariant that guarantees water runs downhill (an upstream control is
+            // never lower than the one downstream of it) is established once, when the river feature is
+            // built, and nothing re-applied it after repair. Re-establish it here, before measuring. It is
+            // O(n), cannot oscillate the way an iterative sweep can, and the next carve pass re-digs to the
+            // corrected surfaces. Measured: the overshoot sweeps alone left 2 controls at 0.35 m and 0.82 m
+            // against a 0.25 m tolerance, and MORE passes made one of them worse.
+            EnforceDownhillHeights();
 
             var report = ValidateCrestRibbon(field, resolved, crest);
             report.InsertedPoints = inserted + overshootInserts;
@@ -282,11 +317,50 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var from = Mathf.Max(0, ResolveControlIndex(startSample - 1, sampler) - 1);
             var to = Mathf.Min(feature.Points.Count - 1, ResolveControlIndex(endSample, sampler) + 1);
             var lowered = LowerControlsAboveNeighbourMidpoint(feature, from, to);
-            if (lowered > 0 || inserts.Count >= insertBudget)
+            if (lowered > 0)
                 return lowered;
 
-            QueueClampedControl(feature, sampler, startSample, endSample, baseWorldY, inserts);
-            return lowered;
+            // Pure curvature: every mapped control already sits at or below the midpoint of its neighbours,
+            // so the rise is the cubic bulging BETWEEN them. The previous fallback inserted a NEW clamped
+            // control at the crest, and that made things worse rather than better - measured on seed 1:
+            // overshoots went 1 -> 2 with excess climbing 0.17 m -> 0.47 m across the last two sweeps, which
+            // is why the repair converged to 2 and then diverged instead of reaching 0. An insert adds a
+            // sample to the subdivided ribbon and so perturbs the very cubic it is meant to clamp. Clamp the
+            // EXISTING control under the crest instead: it can only lower the surface, and it removes the
+            // bulge's source without adding geometry.
+            return LowerCrestControlToRunBase(feature, sampler, startSample, endSample, baseWorldY);
+        }
+
+        /// <summary>
+        /// Lowers the control under a run's crest to the level the water had before the run. Never raises:
+        /// its caller is the pure-curvature branch, where that control already sits at or below the midpoint
+        /// of its neighbours, so lowering it to the run's base removes the bulge without inverting the
+        /// downstream gradient.
+        /// </summary>
+        private static int LowerCrestControlToRunBase(
+            Feature feature,
+            CrestRibbonSampler sampler,
+            int startSample,
+            int endSample,
+            float baseWorldY)
+        {
+            var crest = startSample;
+            for (var i = startSample; i <= endSample; i++)
+            {
+                if (sampler.Center(i).y > sampler.Center(crest).y)
+                    crest = i;
+            }
+
+            var control = ResolveControlIndex(crest, sampler);
+            if (control < 0 || control >= feature.Points.Count)
+                return 0;
+
+            var point = feature.Points[control];
+            if (point.SurfaceWorldY <= baseWorldY)
+                return 0;
+
+            point.SurfaceWorldY = baseWorldY;
+            return 1;
         }
 
         /// <summary>

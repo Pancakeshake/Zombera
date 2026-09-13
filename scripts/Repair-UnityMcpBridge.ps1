@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-    Repairs the DSH -> Unity (ai-game-developer) MCP bridge after a server restart.
+    Repairs the DSH -> Unity (ai-game-developer) MCP bridge when mcp__unity__* tools
+    fail with "Session not found" (server restart or idle session expiry).
 
 .DESCRIPTION
     The Unity plugin hosts "gamedev-mcp-server", which restarts whenever the Editor
@@ -12,15 +13,22 @@
 
     DSH hot-reloads its profile patch layer on long-lived surfaces, and the MCP client
     HMR-swaps by disposing and recreating the plugin instance (which performs a fresh
-    initialize). So rewriting the patch file with a changed "session-stamp" comment is
-    enough to force a new session.
+    initialize). The patch must change in a way that alters the PARSED config: DSH
+    skips re-instantiating a plugin whose config is unchanged, so a comment-only
+    rewrite is silently ignored. This script therefore toggles toolCallTimeoutMs by
+    1 ms - a real, semantically neutral config delta - on every run.
 
-    This script detects that the server instance is newer than the last known good
-    stamp and re-stamps the patch file. It is a no-op when nothing changed.
+    Two independent things kill the session, and only one is detectable locally:
+      * the gamedev-mcp-server process restarts (PID changes), and
+      * the server expires the session while idle (PID unchanged - observed after
+        ~16 h, so process identity alone is not a health check).
+    Repairs are therefore unconditional: running this script always re-initializes,
+    which is cheap and safe. Run it whenever mcp__unity__* tools report
+    "Session not found".
 
 .PARAMETER Force
-    Re-stamp unconditionally. Use when mcp__unity__* tools fail but -Status reports
-    the server as reachable (i.e. a stale session with no server restart detected).
+    Accepted for explicitness; repair is already the default. Kept so existing
+    invocations keep working.
 
 .PARAMETER Status
     Report only; never writes. Exits 0 when the bridge endpoint answers, 1 when not.
@@ -97,6 +105,28 @@ function Wait-BridgeEndpoint([string]$Url, [int]$Seconds) {
 function Update-BridgeStamp([string]$Path) {
     $kept = [System.IO.File]::ReadAllLines($Path) | Where-Object { $_ -notmatch $stampPattern }
     $stamp = (Get-Date).ToString('o')
+
+    # A comment-only change leaves the parsed config identical, and DSH skips
+    # re-instantiating a plugin whose config did not change - so the repair would
+    # silently do nothing. Toggle the tool-call timeout by 1 ms: a real config
+    # delta that forces dispose + fresh initialize, yet is semantically neutral.
+    $toggled = $false
+    for ($i = 0; $i -lt $kept.Count; $i++) {
+        if ($kept[$i] -match '^(\s*toolCallTimeoutMs:\s*)(\d+)\s*$') {
+            $current = [int]$Matches[2]
+            $next = 120000
+            if ($current -eq 120000) { $next = 120001 }
+            $kept[$i] = "$($Matches[1])$next"
+            Write-Host "Config delta  : toolCallTimeoutMs $current -> $next"
+            $toggled = $true
+            break
+        }
+    }
+
+    if (-not $toggled) {
+        throw "No 'toolCallTimeoutMs' key found in $Path - cannot guarantee a config delta, so DSH would ignore the repair. Add it under config: and retry."
+    }
+
     $written = @($kept) + @("# session-stamp: $stamp")
     [System.IO.File]::WriteAllLines($Path, $written, (New-Object System.Text.UTF8Encoding($false)))
 
@@ -155,8 +185,9 @@ Write-Host "Last stamp    : $(if ($state) { $state.lastStampLocal } else { '<nev
 if ($Status) {
     if ($reachable) {
         Write-Host ''
-        Write-Host 'Bridge endpoint is healthy. If mcp__unity__* tools still fail, the session is' -ForegroundColor Yellow
-        Write-Host 'stale without a server restart - re-run this script with -Force.' -ForegroundColor Yellow
+        Write-Host 'Bridge endpoint is healthy, but that does not prove the DSH session is valid:' -ForegroundColor Yellow
+        Write-Host 'the server can expire a session while idle with this PID unchanged.' -ForegroundColor Yellow
+        Write-Host 'If mcp__unity__* tools report "Session not found", re-run without -Status.' -ForegroundColor Yellow
         exit 0
     }
 
@@ -171,25 +202,18 @@ if (-not $reachable) {
     exit 1
 }
 
-$serverChanged = $state -and (
-    $state.lastServerPid -ne $(if ($server) { $server.Id } else { $null }) -or
-    $state.lastServerStart -ne $(if ($server) { $server.StartTime.ToString('o') } else { $null })
-)
-$neverStamped = -not $state
-
-if (-not $Force -and -not $serverChanged -and -not $neverStamped) {
-    Write-Host ''
-    Write-Host 'No server restart detected since the last stamp - nothing to do.'
-    Write-Host 'If tools still fail, re-run with -Force to re-initialize DSH anyway.'
-    exit 0
+$serverChanged = $false
+if ($state -and $server) {
+    $serverChanged = $state.lastServerPid -ne $server.Id -or $state.lastServerStart -ne $server.StartTime.ToString('o')
 }
+if ($serverChanged) { Write-Host 'Note          : server restarted since the last repair' }
+elseif ($state) { Write-Host 'Note          : same server process as the last repair (idle expiry is still possible)' }
 
-$reason = if ($Force) { 'forced' } elseif ($neverStamped) { 'first run' } else { 'server restarted' }
 $stamp = Update-BridgeStamp $PatchPath
 Write-BridgeState $server $url $stamp
 
 Write-Host ''
-Write-Host "Re-stamped DSH profile patch ($reason)." -ForegroundColor Green
+Write-Host 'Re-stamped DSH profile patch.' -ForegroundColor Green
 Write-Host "Stamp: $stamp"
 Write-Host 'DSH hot-reloads this file, disposes the old MCP client and initializes a fresh'
 Write-Host 'session. Verify with any mcp__unity__* tool (e.g. editor-application-get-state).'

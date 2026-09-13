@@ -342,12 +342,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
 
         /// <summary>
-        /// Height-equivalent cost of stepping inside city-pad protection. Inland water lives below
-        /// <c>sea + MaxRiverLandElevationAboveSeaMeters</c> (120 m on the shipped profile) and river
-        /// valleys are far flatter than that, so 30 m is a decisive detour preference without
-        /// forbidding a crossing the topography forces.
+        /// Height-equivalent cost of stepping inside city-pad protection.
+        /// <para>
+        /// Set to dominate the whole inland-water elevation band rather than merely rival local relief:
+        /// inland water lives below <c>sea + MaxRiverLandElevationAboveSeaMeters</c> (120 m on the shipped
+        /// profile) and a city pad is flattened to its own site height, so a pad is frequently the locally
+        /// cheapest ground and a competitive penalty loses to it. A crossing that topography forces still
+        /// happens, because the penalty applies to every candidate equally when all of them are protected.
+        /// </para>
+        /// <para>
+        /// MEASURED, and the limit of what routing can do: raising this from 30 m to 250 m moved a seed-1
+        /// river from 83/107 to 82/107 controls inside pad cores - one control out of 107. Routing cannot
+        /// avoid a pad on its own, because <c>SelectPredecessor</c> only chooses among the upstream donors
+        /// that already flow into the current cell. The flow network is a tree fixed by the DEM, so when a
+        /// valley's course runs through a pad there is no alternative branch to take. Avoiding a pad
+        /// therefore needs pad placement to know the river course, or a deliberate decision to let the
+        /// river cross the city.
+        /// </para>
         /// </summary>
-        private const float ProtectedCellPenaltyMeters = 30f;
+        private const float ProtectedCellPenaltyMeters = 250f;
 
         private static bool IsProtected(bool[] exclusionMask, int cell) =>
             exclusionMask != null && cell >= 0 && cell < exclusionMask.Length && exclusionMask[cell];

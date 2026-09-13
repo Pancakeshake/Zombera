@@ -43,6 +43,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var resolved = options.Normalized();
             var footprint = plan.EnsureFootprintPlan(profile, resolved);
 
+            // Fit lakes to the terrain's own waterline BEFORE carving. The rendered ribbon under-covers its
+            // basin - measured: ground at the ribbon edge still sat a mean 15.4 m below the water surface -
+            // so the water plane ended inside the basin and stood proud as a vertical wall. Fitting against
+            // the natural terrain is the only time this is well defined: after a carve the waterline has
+            // already been pulled to wherever the previous ribbon ended.
+            footprint.WidenLakesToWaterline(field, Mathf.Max(256f, profile.CarveShoulderWidthMeters * 4f));
+
             CarveOcean(field, plan, profile.SeaLevelWorldY, oceanMask);
             CarveInland(field, plan, profile, footprint, exclusionMask, markWater: true);
             ApplyInlandBathymetry(field, plan, profile, updatePlanDepths: true);
@@ -89,6 +96,53 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 exclusionMask,
                 Mathf.Clamp(profile.RiverCarveStrength, 0f, 1f),
                 markWater);
+
+            var stamped = markWater ? new bool[plan.WaterClass.Length] : null;
+
+            HydrologyInlandCarver.Apply(
+                field,
+                plan,
+                profile,
+                footprint,
+                exclusionMask,
+                Mathf.Clamp(profile.RiverCarveStrength, 0f, 1f),
+                markWater,
+                stamped);
+
+            if (stamped != null)
+                ReconcileInlandWaterClasses(plan, stamped);
+        }
+
+        /// <summary>
+        /// Drops inland water class from every cell no rendered ribbon claimed, so the plan's water and the
+        /// water the Crest ribbon renders cannot disagree.
+        /// <para>
+        /// The solver marks water by rasterising whole basins and full river courses; the carve floods only
+        /// the rendered ribbon, and only where it is not carve-excluded or above the land-elevation ceiling.
+        /// The difference used to stay classified as water on terrain nothing had dug, and
+        /// <see cref="ApplyInlandBathymetry"/> then excavated that whole basin to clearance - so the pit was
+        /// basin-shaped while the water was ribbon-shaped, leaving a stepped band of dry carved basin floor
+        /// around every lake and river cells rendering water over undug ground.
+        /// </para>
+        /// <para>
+        /// Cells the carve DID claim are kept unconditionally: the carve claims a cell whenever it is inside
+        /// the rendered ribbon regardless of how deep that pass dug, so a channel that was never dug is
+        /// still classified and is still caught by the bed-clearance gate.
+        /// </para>
+        /// </summary>
+        private static void ReconcileInlandWaterClasses(HydrologyPlan plan, bool[] stamped)
+        {
+            var count = Mathf.Min(plan.WaterClass.Length, stamped.Length);
+            for (var i = 0; i < count; i++)
+            {
+                var waterClass = plan.WaterClass[i];
+                if (waterClass != WorldWaterClass.River && waterClass != WorldWaterClass.Lake)
+                    continue;
+                if (stamped[i])
+                    continue;
+
+                plan.WaterClass[i] = WorldWaterClass.None;
+            }
         }
 
         /// <summary>
