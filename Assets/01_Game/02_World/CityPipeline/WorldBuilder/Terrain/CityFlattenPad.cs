@@ -8,6 +8,21 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     /// </summary>
     public sealed class CityFlattenPad
     {
+        /// <summary>
+        ///     Index into <see cref="WorldSitePlan.CitySites"/> this pad was derived from, or -1 for a
+        ///     synthetic pad that has no site (highway corridor anchors, tests).
+        /// </summary>
+        /// <remarks>
+        ///     Load-bearing identity. <see cref="CityPadCoreUtility.BuildCityCorePads"/> skips sites
+        ///     (arterial bounds unresolved, hydrology setback), so the pad list is NOT guaranteed to be
+        ///     index-parallel with the site list. Every site↔pad pairing must go through
+        ///     <see cref="CityPadLookup"/>, never through a shared loop index.
+        /// </remarks>
+        public int SiteIndex = CityPadLookup.NoSiteIndex;
+
+        /// <summary><see cref="WorldCitySite.StableId"/> when known, else 0.</summary>
+        public ulong SiteStableId;
+
         public Rect PlateauBoundsXZ;
         public Vector2 CenterXZ;
         public float TargetHeightWorldY;
@@ -44,6 +59,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             TargetHeightWorldY = targetHeightWorldY;
             FalloffMeters = Mathf.Max(1f, falloffMeters);
         }
+
+        /// <summary>True when this pad was derived from a real city site.</summary>
+        public bool HasSite => SiteIndex >= 0;
 
         /// <summary>Plateau expanded by max of inland/seaward falloff.</summary>
         public Rect OuterBoundsXZ

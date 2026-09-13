@@ -75,6 +75,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField, Min(0f)] private float inlandWaterEdgeBurialMeters;
         [Tooltip("Minimum height of raised perimeter terrain above an inland water surface.")]
         [SerializeField, Min(0f)] private float inlandWaterBankFreeboardMeters = 1f;
+        [Tooltip(
+            "How far a city pad beside water is raised above that water. A pad core is carve-excluded and " +
+            "has its inland water class cleared, so nothing digs it - but the plateau still has to sit above " +
+            "the surface around it or the city is a pit under the water, and the water plane has to pass " +
+            "BELOW the parcel, not through it. Deliberately much larger than InlandWaterBankFreeboardMeters: " +
+            "the bank freeboard only has to seal a shoreline, whereas a whole district sits on this, so it " +
+            "needs the extra height for the approaches, the shore blend and the water's own mesh.")]
+        [SerializeField, Min(0f)] private float cityPadWaterClearanceMeters = 5f;
         [SerializeField] private float riverCarveStrength = 0.9f;
         [SerializeField, Min(1f)] private float riverMouthFlareMultiplier = 1.5f;
         [SerializeField, Range(0f, 1f)] private float riverMouthFlareFraction = 0.08f;
@@ -89,6 +97,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             "Low-land Crest flood: lake basin bed floor is at most sea − this. " +
             "Only applied on cells within MaxRiverLandElevationAboveSea.")]
         [SerializeField, Min(0.5f)] private float minLakeBedDepthBelowSea = 4f;
+        [Tooltip(
+            "THE ideal carve radius for every lake: the half-width the basin is excavated to and the Crest " +
+            "ribbon is rendered at. One value per world, deliberately NOT fitted per lake - a lake is carved " +
+            "to one radius and that radius is a design value, not a measurement. Hand-measured from the " +
+            "authored seed-1 lake: Crest Spline radius 20 x RadiusMultiplier 24.6 = 492 m rendered width = " +
+            "246 m half-width, with the terrain around it carved to 480 m measured. Zero falls back to the " +
+            "area-derived estimate.")]
+        [SerializeField, Min(0f)] private float lakeIdealHalfWidthMeters = 246f;
         [Tooltip(
             "Low-land Crest flood: river bed floor is at most sea − this. " +
             "Only applied on cells within MaxRiverLandElevationAboveSea.")]
@@ -156,6 +172,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public float CarveShoulderWidthMeters => carveShoulderWidthMeters;
         public float InlandWaterEdgeBurialMeters => inlandWaterEdgeBurialMeters;
         public float InlandWaterBankFreeboardMeters => inlandWaterBankFreeboardMeters;
+        public float CityPadWaterClearanceMeters => cityPadWaterClearanceMeters;
         public float RiverCarveStrength => riverCarveStrength;
         public float RiverMouthFlareMultiplier => riverMouthFlareMultiplier;
         public float RiverMouthFlareFraction => riverMouthFlareFraction;
@@ -164,6 +181,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public float MeanderWavelengthMeters => meanderWavelengthMeters;
         public float MaxRiverLandElevationAboveSeaMeters => maxRiverLandElevationAboveSeaMeters;
         public float MinLakeBedDepthBelowSea => minLakeBedDepthBelowSea;
+        public float LakeIdealHalfWidthMeters => lakeIdealHalfWidthMeters;
         public float MinRiverBedDepthBelowSea => minRiverBedDepthBelowSea;
         public int HydrologyAlgorithmVersion => hydrologyAlgorithmVersion;
         public int WaterCrossingAlgorithmVersion => waterCrossingAlgorithmVersion;

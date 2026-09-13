@@ -250,6 +250,24 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var footprintRadius = Mathf.Max(city.HalfWidthMeters, city.HalfDepthMeters);
             var apronGuard = WorldSiteSpacing.ApronGuardMeters(city.SiteType, ctx.FalloffGuard);
             var clearance = footprintRadius + apronGuard + ctx.RoadPad;
+
+            // A reserved pad is already-carved terrain: erosion froze it and hydrology solved over it, so
+            // this city may not be moved off it. Rerolling here is what left a city 600 m from the flat
+            // built for it — the pad was right and the city had wandered. The edge simply stays failed and
+            // is reported; the road network must adapt to the terrain, never the other way round.
+            var reservedPad = ResolveReservedPad(args.ReservedPads, city, indexToReroll);
+            if (reservedPad != null)
+            {
+                _diagnostics.Add(new WorldSiteDiagnostic(
+                    "highway_edge_locked",
+                    $"Highway edge {edge.Item1}->{edge.Item2} could not be routed, and city " +
+                    $"{indexToReroll} cannot be moved because its pad is already carved at " +
+                    $"({reservedPad.CenterXZ.x:F0}, {reservedPad.CenterXZ.y:F0}). The edge stays unrouted.",
+                    city.CenterXZ,
+                    isError: false));
+                return false;
+            }
+
             if (!TryRerollCitySite(
                     new TryRerollCitySiteArgs
                     {
@@ -274,6 +292,21 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             ApplyRerolledCitySite(args, ctx, indexToReroll, newCenter, rerollCounts);
             InvalidateIncidentEdgeCache(edgeCache, indexToReroll, args.Cities.Count);
             return true;
+        }
+
+        /// <summary>
+        ///     The already-carved pad the city at <paramref name="siteIndex"/> must stay on, or null.
+        /// </summary>
+        private static CityFlattenPad ResolveReservedPad(
+            IReadOnlyList<CityFlattenPad> reservedPads,
+            WorldCitySite city,
+            int siteIndex)
+        {
+            if (reservedPads == null || reservedPads.Count == 0 || city == null)
+                return null;
+
+            var offset = CityPadCoreUtility.ResolveReservedOffset(reservedPads, city, siteIndex);
+            return offset >= 0 ? reservedPads[offset] : null;
         }
 
         private void ApplyRerolledCitySite(

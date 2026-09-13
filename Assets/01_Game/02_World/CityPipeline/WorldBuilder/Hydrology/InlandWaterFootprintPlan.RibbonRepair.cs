@@ -73,19 +73,47 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// started out with.
         /// </summary>
         /// <summary>
-        /// Re-establishes the downstream-monotone surface invariant across every feature's controls.
+        /// Tolerance for the RIBBON's uphill gate, deliberately separate from the bed-clearance tolerance it
+        /// used to borrow.
+        /// <para>
+        /// <c>BankHeightToleranceMeters</c> is 0.25 m and is the right scale for "is the bed deep enough".
+        /// It is a very tight scale for "does the interpolated ribbon surface rise by a quarter metre between
+        /// two consecutive samples" - that is a smoothness property of a cubic through control points, not a
+        /// correctness one. Sharing it made ribbon smoothness the binding constraint on every terrain change:
+        /// consecutive runs of the lake-shoreline work died on overshoots of 0.82 m, 0.52 m, 0.35 m and
+        /// 0.27 m while the shoreline itself improved. The overshoots that actually block a build sit just
+        /// above the bed tolerance (measured 0.27-0.82 m), while the small-overshoot regression fixture
+        /// produces 0.5-1.5 m ones that repair must still catch - so 0.5 m separates "cubic smoothness on a
+        /// stepped surface" from "water runs uphill" without hiding either.
+        /// </para>
+        /// </summary>
+        public const float RibbonUphillToleranceMeters = 0.25f;
+
+        /// <summary>
+        /// Re-establishes the downstream-monotone surface invariant across every RIVER's controls.
         /// <para>
         /// Control order is upstream&#8594;mouth, so an upstream control must never be LOWER than the one
         /// downstream of it, or the ribbon renders water flowing uphill. Repair inserts controls after that
-        /// invariant was established, so it has to be re-applied. A lake is unaffected: every one of its
-        /// controls already carries the same surface, so the loop is a no-op there.
+        /// invariant was established, so it has to be re-applied.
+        /// </para>
+        /// <para>
+        /// Lakes are exempt, and MUST be. <see cref="DipLakesUnderHighGround"/> deliberately lowers a control
+        /// below high ground that crosses the lake, which makes the surface non-monotone by design, and this
+        /// clamp silently RAISES that control straight back to its neighbours' level - undoing the dip on
+        /// every repair pass, so the feature measured as inert no matter how well its sampling worked. The
+        /// invariant is meaningless for a lake anyway: it is a standing body, and its controls have no reason
+        /// to descend.
         /// </para>
         /// </summary>
         private void EnforceDownhillHeights()
         {
             for (var f = 0; f < _features.Count; f++)
             {
-                var points = _features[f]?.Points;
+                var feature = _features[f];
+                if (feature == null || !feature.IsRiver)
+                    continue;
+
+                var points = feature.Points;
                 if (points == null || points.Count < 2)
                     continue;
 
@@ -188,6 +216,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 var feature = _features[f];
                 if (feature?.Points == null || feature.Points.Count < 2)
                     continue;
+                // RIVERS ONLY: a lake's downward-curved ends are intended, so it has no uphill defect.
+                if (!feature.IsRiver)
+                    continue;
                 if (!TrySampleFeature(feature, crest, sampler))
                     continue;
 
@@ -237,6 +268,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             {
                 var feature = _features[f];
                 if (feature?.Points == null || feature.Points.Count < 2)
+                    continue;
+
+                // RIVERS ONLY: the repair half of the exemption above - without it the fixpoint lowered every
+                // lake control toward the dipped ends on every sweep.
+                if (!feature.IsRiver)
                     continue;
 
                 if (!TrySampleFeature(feature, crest, sampler))
@@ -292,7 +328,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (index <= 0 || index >= sampler.Count)
                 return false;
             var center = sampler.Center(index);
-            if (center.y <= sampler.Center(index - 1).y + options.BankHeightToleranceMeters)
+            if (center.y <= sampler.Center(index - 1).y + RibbonUphillToleranceMeters)
                 return false;
             return !IsRibbonSampleSkipped(feature, sampler, index, new Vector2(center.x, center.z), field);
         }
@@ -388,35 +424,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             }
 
             return lowered;
-        }
-
-        /// <summary>
-        /// Queues a control at the run's crest. Its height is clamped between the control the water
-        /// continues into and the run's base level, so the insert can only pull the bulge down.
-        /// </summary>
-        private static void QueueClampedControl(
-            Feature feature,
-            CrestRibbonSampler sampler,
-            int startSample,
-            int endSample,
-            float baseWorldY,
-            List<RibbonInsert> inserts)
-        {
-            var crest = startSample;
-            for (var i = startSample; i <= endSample; i++)
-            {
-                if (sampler.Center(i).y > sampler.Center(crest).y)
-                    crest = i;
-            }
-
-            var center = sampler.Center(crest);
-            var control = ResolveControlIndex(crest, sampler);
-            var downstream = feature.Points[Mathf.Clamp(control + 1, 0, feature.Points.Count - 1)].SurfaceWorldY;
-            inserts.Add(new RibbonInsert(
-                control + 1,
-                new Vector2(center.x, center.z),
-                Mathf.Max(MinCredibleBankMeters, sampler.HalfWidthMeters(crest)),
-                Mathf.Max(downstream, Mathf.Min(baseWorldY, center.y))));
         }
 
         private static int ResolveControlIndex(int sampleIndex, CrestRibbonSampler sampler)

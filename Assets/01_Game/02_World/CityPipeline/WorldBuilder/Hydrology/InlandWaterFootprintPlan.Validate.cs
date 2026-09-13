@@ -268,6 +268,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// </summary>
         public bool[] CarveExclusionMask { get; set; }
 
+        /// <summary>
+        /// Cells the dig took to the interior bed's hard floor, i.e. where bed clearance is genuinely
+        /// required. <see cref="HydrologyInlandCarver"/> publishes them during the dig and
+        /// <c>HydrologyCarver.ApplyInlandBathymetry</c> scopes its top-up to them, so the shore blend that
+        /// rises back to the water surface is not flattened by a second pass over the whole wet footprint.
+        /// <para>
+        /// Cells an end control's disc dug ONLY to keep its bed-clearance sample kernel whole are
+        /// deliberately kept out: they lie beyond the ribbon's cut, the raise closure lifts them above the
+        /// water, and re-digging them to the lake clearance is what put a flat pit strip in front of every
+        /// lake end - leaving the water plane standing proud of the ground.
+        /// </para>
+        /// </summary>
+        public bool[] InteriorBedMask { get; set; }
+
         private bool IsCarveExcluded(Vector2 worldXZ, LandformField field)
         {
             var mask = CarveExclusionMask;

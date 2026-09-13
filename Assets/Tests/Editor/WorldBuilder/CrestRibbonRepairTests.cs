@@ -112,7 +112,9 @@ namespace Zombera.Tests.Editor.WorldBuilder
                     if (issue.Failure != InlandWaterFootprintFailure.UphillOvershoot)
                         continue;
                     Assert.Greater(
-                        issue.MeasuredMeters, options.BankHeightToleranceMeters, issue.Describe());
+                        issue.MeasuredMeters,
+                        InlandWaterFootprintPlan.RibbonUphillToleranceMeters,
+                        issue.Describe());
                     Assert.Less(
                         issue.MeasuredMeters, 1.5f,
                         "The regression must reproduce SMALL overshoots. " + issue.Describe());

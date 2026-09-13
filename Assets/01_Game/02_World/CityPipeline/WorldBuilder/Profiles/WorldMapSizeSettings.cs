@@ -36,13 +36,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         [Header("Large Hierarchy")]
         [Tooltip("Guaranteed metropolises on Large maps.")]
-        [SerializeField] private int largeMetropolisCount = 2;
+        [SerializeField] private int largeMetropolisCount = 1;
         [Tooltip("Guaranteed cities on Large maps.")]
-        [SerializeField] private int largeCityCount = 5;
+        [SerializeField] private int largeCityCount = 2;
         [Tooltip("Minimum villages / small towns / towns on Large maps.")]
-        [SerializeField] private int largeSettlementMinCount = 13;
+        [SerializeField] private int largeSettlementMinCount = 10;
         [Tooltip("Maximum villages / small towns / towns on Large maps.")]
-        [SerializeField] private int largeSettlementMaxCount = 18;
+        [SerializeField] private int largeSettlementMaxCount = 10;
 
         [SerializeField] private int initialPlayAreaRadiusTiles = 1;
 

@@ -22,6 +22,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     /// </summary>
     public static class HydrologyInlandCarver
     {
+        /// <summary>
+        /// How far the raise phase reaches to close ground that sits below the water surface outside the
+        /// rendered ribbon. Bounded so a deep basin cannot flatten an unbounded area, and generous enough to
+        /// cover the measured worst case (a sample 61.6 m below the surface just outside the waterline).
+        /// </summary>
+        /// <summary>
+        /// How far beyond the bank the raise closure reaches to seal the ground around a ribbon. The water only
+        /// exists inside the ribbon, so this only has to cover the ring immediately around it - including past
+        /// the end caps, where the lateral concealed band does not reach. It used to be 512 m, which moved
+        /// terrain half a kilometre out and was disabled for it.
+        /// </summary>
+        private const float RaiseClosureReachMeters = 64f;
+
         /// <summary>Rasterises every feature at full strength.</summary>
         public static void Apply(
             LandformField field,
@@ -30,8 +43,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             InlandWaterFootprintPlan footprint,
             bool[] exclusionMask,
             bool markWater,
-            bool[] stampedMask = null) =>
-            Apply(field, plan, profile, footprint, exclusionMask, 1f, markWater, stampedMask);
+            bool[] stampedMask = null,
+            bool[] interiorBedMask = null) =>
+            Apply(field, plan, profile, footprint, exclusionMask, 1f, markWater, stampedMask, interiorBedMask);
 
         /// <summary>
         /// Rasterises every feature in <paramref name="footprint"/> into the field.
@@ -54,7 +68,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             bool[] exclusionMask,
             float carveStrength,
             bool markWater,
-            bool[] stampedMask = null)
+            bool[] stampedMask = null,
+            bool[] interiorBedMask = null)
         {
             if (field == null || plan == null || profile == null || footprint == null)
                 return;
@@ -66,7 +81,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var context = new CarveContext(
                 field, plan, profile, footprint, exclusionMask,
                 Mathf.Clamp01(carveStrength), markWater, stampedMask, null,
-                CarvePhase.Dig, null);
+                CarvePhase.Dig, null, interiorBedMask);
             context = context.WithConnectionMask(BuildConnectionMask(in context));
 
             for (var f = 0; f < features.Count; f++)
@@ -243,6 +258,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             /// <summary>Cells this feature dug below the water surface, i.e. its actual wet bed.</summary>
             public readonly bool[] BedMask;
 
+            /// <summary>Cells dug as the interior bed, where clearance is required (nullable).</summary>
+            public readonly bool[] InteriorBedMask;
+
             public CarveContext(
                 LandformField field,
                 HydrologyPlan plan,
@@ -254,7 +272,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 bool[] stampedMask,
                 bool[] connectionMask,
                 CarvePhase phase,
-                bool[] bedMask)
+                bool[] bedMask,
+                bool[] interiorBedMask)
             {
                 Field = field;
                 Plan = plan;
@@ -267,17 +286,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 StampedMask = stampedMask;
                 Phase = phase;
                 BedMask = bedMask;
+                InteriorBedMask = interiorBedMask;
             }
 
             /// <summary>Same context plus the resolved connection mask.</summary>
             public CarveContext WithConnectionMask(bool[] connectionMask) =>
                 new(Field, Plan, Profile, Footprint, ExclusionMask, Strength, MarkWater, StampedMask,
-                    connectionMask, Phase, BedMask);
+                    connectionMask, Phase, BedMask, InteriorBedMask);
 
             /// <summary>Same context in another carve phase, sharing the feature's bed mask.</summary>
             public CarveContext WithPhase(CarvePhase phase, bool[] bedMask) =>
                 new(Field, Plan, Profile, Footprint, ExclusionMask, Strength, MarkWater, StampedMask,
-                    ConnectionMask, phase, bedMask);
+                    ConnectionMask, phase, bedMask, InteriorBedMask);
         }
 
         /// <summary>
@@ -337,21 +357,44 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             // radius from both adjacent segments, so nothing ever digs them - while validation, which
             // probes around the control itself, correctly expects a bed there. Digging and raising are both
             // monotone, so the overlap is harmless.
+            var spineOrigin = points[0].CenterXZ;
+            var spine = points[points.Count - 1].CenterXZ - spineOrigin;
+            var spineLength = spine.magnitude;
+            var spineAxis = spineLength > 0.0001f ? spine / spineLength : Vector2.zero;
             for (var i = 0; i < points.Count; i++)
-                ApplySegment(in context, feature, points[i], points[i]);
+            {
+                ApplySegment(
+                    in context, feature, points[i], points[i],
+                    spineOrigin, spineAxis, spineLength,
+                    clipStart: !feature.Closed && i == 0,
+                    clipEnd: !feature.Closed && i == points.Count - 1);
+            }
         }
 
         private static void ApplySegment(
             in CarveContext context,
             InlandWaterFootprintPlan.Feature feature,
             InlandWaterFootprintPlan.Point a,
-            InlandWaterFootprintPlan.Point b)
+            InlandWaterFootprintPlan.Point b,
+            Vector2 spineOriginXZ = default,
+            Vector2 spineAxisXZ = default,
+            float spineLengthMeters = 0f,
+            bool clipStart = false,
+            bool clipEnd = false)
         {
             var field = context.Field;
             var profile = context.Profile;
             var outerRadius = Mathf.Max(ResolveBankRadius(a, profile), ResolveBankRadius(b, profile));
             if (outerRadius <= 0f)
                 return;
+
+            // The raise phase reaches much further than the dig. Its job is to close the ring of basin floor
+            // that sits below the water surface outside the rendered ribbon, so the water's edge lands on
+            // ground at the water's own level rather than on a step. The dig must NOT be widened with it:
+            // that would excavate beyond the wet footprint. Bounded, because a deep basin could otherwise
+            // flatten an unbounded area.
+            if (context.Phase == CarvePhase.Raise)
+                outerRadius = Mathf.Max(outerRadius, RaiseClosureReachMeters);
 
             var segment = b.CenterXZ - a.CenterXZ;
             var lengthSq = segment.sqrMagnitude;
@@ -401,35 +444,122 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                         continue;
 
                     var center = field.CellCenterXZ(x, z);
-                    var t = lengthSq <= 0.0001f
+                    var spanLength = Mathf.Sqrt(lengthSq);
+                    var along = spanLength <= 0.0001f
                         ? 0f
-                        : Mathf.Clamp01(Vector2.Dot(center - a.CenterXZ, segment) / lengthSq);
+                        : Vector2.Dot(center - a.CenterXZ, segment / spanLength);
+                    var t = spanLength <= 0.0001f ? 0f : Mathf.Clamp01(along / spanLength);
                     var distance = (center - (a.CenterXZ + segment * t)).magnitude;
 
+                    // LAKES ONLY. `distance` is measured to the CLAMPED segment, so applying a lake's
+                    // cross-section beyond an endpoint excavates a DISC of the bed radius out past the end cap -
+                    // measured on seed 1, 246 m of bed dug 4 m under the water beyond each end, which the raise
+                    // closure then refuses to fill because it is the feature's own wet bed. The water only exists
+                    // along the ribbon, so the bed only has to exist there. Rivers keep the old behaviour: their
+                    // corridor is expected to reach past a segment end (a mouth, a confluence).
+                    if (!isRiver && context.Phase != CarvePhase.Raise && spanLength > 0.0001f)
+                    {
+                        var endBand = field.CellSize;
+                        if (along < -endBand || along > spanLength + endBand)
+                            continue;
+                    }
+
+                    // END CONTROL DISCS (lakes): a degenerate disc has no axis of its own, so this pass used to
+                    // excavate a FULL disc around every control - including the two END controls, where the
+                    // outward half lies outside the rendered ribbon entirely. Measured on seed 1: a flat shelf
+                    // exactly `surface - MinLakeBedDepthBelowSea` (4 m under the water) running the whole bed
+                    // radius past every lake end, recorded as the feature's own wet bed, so the raise closure
+                    // refused to fill it back and the level water plane stood proud of the ground at the ends -
+                    // "the water is higher than terrain".
+                    //
+                    // The DISC keeps one cell of margin past the cut: the end control's bed-clearance gate samples
+                    // a bilinear kernel, so dropping the cells just outside the cut pulls natural ground into the
+                    // sample and fails the gate (measured: lake 16866478259999836511 point 0 read 1.51 m against a
+                    // 4.00 m limit). The CLAIM, however, stops exactly at the cut - a claimed cell beyond it is
+                    // interior-bed flagged and ApplyInlandBathymetry re-digs it to the lake clearance after the
+                    // closure raise, which is what left a 4 m pit strip in front of every lake end.
+                    var pastCut = false;
+                    if (!isRiver && spineLengthMeters > 0.0001f && (clipStart || clipEnd))
+                    {
+                        var spineAlong = Vector2.Dot(center - spineOriginXZ, spineAxisXZ);
+                        var endBand = field.CellSize;
+                        if ((clipStart && spineAlong < -endBand) ||
+                            (clipEnd && spineAlong > spineLengthMeters + endBand))
+                            continue;
+
+                        pastCut = (clipStart && spineAlong < 0f) || (clipEnd && spineAlong > spineLengthMeters);
+                    }
+
                     var section = ResolveCrossSection(a, b, t, profile, field.CellSize);
+                    var outside = ResolveOutsideWaterMeters(along, spanLength, distance, in section);
+                    // The ribbon only exists between its two end caps, so that is the only place a lake may be
+                    // claimed as water (see the claim guard in ApplyCell). Rivers span past their segment ends.
+                    // NO end band here: the dig reaches one cell past the cut so the rasterised bed stays whole,
+                    // but a cell beyond the cut that is CLAIMED is then interior-bed flagged and
+                    // ApplyInlandBathymetry re-digs it to `surface - MinLakeBedDepthBelowSea` AFTER the closure
+                    // raise - which is exactly the 16 m pit strip left in front of every lake end. Claimed water
+                    // stops at the cut; the ground beyond it belongs to the raise.
+                    var insideSpan = isRiver || (along >= 0f && along <= spanLength);
+                    // Cells the end disc dug only to keep the bed-clearance kernel whole are still claimed (so a
+                    // neighbouring segment's raise keeps treating them as this feature's bed), but they are kept
+                    // OUT of the interior-bed mask: that mask is what lets ApplyInlandBathymetry re-dig a cell to
+                    // `surface - MinLakeBedDepthBelowSea`, and re-digging these after the closure raised them is
+                    // exactly the 4 m pit strip that left the water standing proud of the ground at the ends.
+                    var claimInside = insideSpan;
                     if (distance > section.BankRadius)
-                        continue;
+                    {
+                        // The raise phase must reach past the shoulder to close ground sitting below the
+                        // water surface outside the ribbon - that ring is the vertical face at the lake's
+                        // edge. The dig phase keeps the shoulder limit, since widening it would excavate
+                        // beyond the wet footprint. Without this the closure code in ApplyCell is
+                        // unreachable: this guard discards the cell first.
+                        if (context.Phase != CarvePhase.Raise || outside > RaiseClosureReachMeters)
+                            continue;
+                    }
 
                     ApplyCell(
-                        in context, cellIndex, planIndex, before, distance, in section, isRiver,
-                        ownedByOtherKind);
+                        in context, cellIndex, planIndex, before, distance, outside, claimInside, pastCut,
+                        in section, isRiver, ownedByOtherKind);
                 }
             }
         }
 
         /// <summary>
-        /// Diagnostic counters for the bank raise decision, accumulated across every carve pass of a run.
-        /// Temporary instrumentation: if <see cref="DiagRaiseComputed"/> is large while
-        /// <see cref="DiagRaiseApplied"/> is zero, the raise is being suppressed rather than mis-tuned.
+        /// Distance in metres from this cell to the EDGE of the rendered wet footprint, zero inside it.
+        /// <para>
+        /// The raise closure has to seal the ground around the whole water boundary, and the boundary is not a
+        /// line: it is the ribbon's two sides PLUS the flat cut across the full width at each end cap. Measuring
+        /// from the clamped centreline (plain <paramref name="distance"/>) collapses to the end POINT beyond a
+        /// cap, so the closure covered only a 64 m disc around the tip and refused the rest of the cut face -
+        /// measured on seed 1, a level lake whose water stood proud of a shelf 4 m below it for 200 m past each
+        /// end while the sides were sealed. Here the forward offset past the cap and the lateral offset past the
+        /// side are combined, so a cell just in front of the cut is 1-64 m from the edge at every width.
+        /// </para>
         /// </summary>
-        public static int DiagRaiseComputed;
-        public static int DiagRaiseApplied;
-        public static int DiagRaiseSkippedWetBed;
-        public static int DiagRaiseSkippedConnection;
+        private static float ResolveOutsideWaterMeters(
+            float along,
+            float spanLength,
+            float distanceToSegment,
+            in CrossSection section)
+        {
+            var beyond = along < 0f ? -along : along > spanLength ? along - spanLength : 0f;
+            var lateral = Mathf.Sqrt(Mathf.Max(0f, distanceToSegment * distanceToSegment - beyond * beyond));
+            var edge = Mathf.Max(section.ConcealedRadius, section.ShorelineRadius);
+            if (lateral <= edge)
+                return beyond;
+
+            var overshoot = lateral - edge;
+            return Mathf.Sqrt(beyond * beyond + overshoot * overshoot);
+        }
 
         /// <summary>
         /// Applies the dig and the bank raise for one cell. They are deliberately independent: a dig
         /// only lowers, a raise only lifts, so overlapping segments cannot fight each other.
+        /// <paramref name="outsideWaterMeters"/> is the distance to the water's edge (zero inside it) and is
+        /// what the closure reach is measured against, so the ring is sealed around the end faces too.
+        /// <paramref name="insideSpan"/> is false past a segment end, where the ribbon renders no water.
+        /// <paramref name="endKernelOnly"/> marks a cell an end control's disc dug past the cut purely to keep the
+        /// bed-clearance kernel whole - it must not be published as interior bed.
         /// <paramref name="ownedByOtherKind"/> means another inland feature already classifies this cell
         /// as its water; the dig still applies (the deeper requirement must win) but the classification,
         /// surface and depth stay with the owner.
@@ -440,6 +570,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             int planIndex,
             float before,
             float distance,
+            float outsideWaterMeters,
+            bool insideSpan,
+            bool endKernelOnly,
             in CrossSection section,
             bool isRiver,
             bool ownedByOtherKind)
@@ -453,25 +586,48 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 // perimeter gate.
                 var raiseTo = ResolveRaiseTarget(distance, in section, out var raisesOnly);
                 if (!raisesOnly)
-                    return;
-
-                DiagRaiseComputed++;
-                if (IsConnectionCell(in context, cellIndex))
                 {
-                    DiagRaiseSkippedConnection++;
-                    return;
+                    // RAISE CLOSURE, beyond the bank. The cross-section has no raise of its own out here, so
+                    // ground sitting below the water surface just outside the ribbon is what lets a level water
+                    // plane stand proud of the terrain as a wall - including past the end caps, where there is no
+                    // lateral concealed band at all, and over a plateau that happens to sit flush with the lake's
+                    // level. Lift it to the water plus freeboard so the shore contains the water.
+                    //
+                    // This was disabled because it introduced a fresh 0.27 m uphill overshoot that ribbon repair
+                    // could not flatten. That reason is gone: lakes are now exempt from the ribbon uphill gate and
+                    // its fixpoint (their surface is deliberately level and their samples are skipped anyway), so
+                    // nothing consumes the runs this creates.
+                    //
+                    // Bounded well short of the old 512 m: the water only exists inside the ribbon, so the ring
+                    // that has to be sealed is the one immediately around it, not half a kilometre of terrain.
+                    // Measured from the water's EDGE, so the ring closes across the full width in front of each
+                    // end cap as well as along the sides.
+                    //
+                    // LAKES ONLY. The closure exists to contain a LEVEL water plane over a wide ribbon; a river's
+                    // corridor is expected to leave its shoulder untouched (Carve_RiverCorridor_KeepsWetFootprint-
+                    // ClearAndShoulderUntouched asserts exactly that), and lifting a river's shoulder changes its
+                    // graded banks.
+                    if (isRiver || section.Freeboard <= 0f || outsideWaterMeters > RaiseClosureReachMeters)
+                        return;
+
+                    raiseTo = section.SurfaceWorldY + section.Freeboard;
                 }
+
+                if (IsConnectionCell(in context, cellIndex))
+                    return;
 
                 // The feature's own wet bed, recorded across ALL of its segments in phase 1. Raising it
                 // would lift the channel back above the water.
+                //
+                // Scoped to the water's OWN footprint: the dig reaches one cell past the end cut to keep the
+                // rasterised bed whole there, and those cells - outside the footprint, so not wet at all - were
+                // recorded as bed and then refused a raise. Measured on seed 1 that left a 4 m pit strip right in
+                // front of a lake's end cut, i.e. the water's edge standing proud of it. Outside the footprint the
+                // veto has nothing to protect, so the closure is allowed to seal it.
                 if (context.BedMask != null && cellIndex < context.BedMask.Length &&
-                    context.BedMask[cellIndex])
-                {
-                    DiagRaiseSkippedWetBed++;
+                    context.BedMask[cellIndex] && outsideWaterMeters <= 0f)
                     return;
-                }
 
-                DiagRaiseApplied++;
                 field.WorldHeights[cellIndex] = Mathf.Max(field.WorldHeights[cellIndex], raiseTo);
                 return;
             }
@@ -485,6 +641,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 var dug = hardFloor ? target : Mathf.Lerp(before, target, context.Strength);
                 field.WorldHeights[cellIndex] = Mathf.Min(field.WorldHeights[cellIndex], dug);
 
+                // Publish the interior bed - cells dug to the hard floor, i.e. where clearance is genuinely
+                // required - so bathymetry can scope its top-up there instead of re-digging the whole wet
+                // footprint and flattening the shore blend that rises back to the water surface. Cells the end
+                // disc dug ONLY to keep the end control's bed-clearance kernel whole are excluded: they lie
+                // beyond the ribbon's cut, the closure raises them above the water, and re-digging them to the
+                // lake clearance is what put a 4 m pit strip in front of every lake end.
+                if (hardFloor && !endKernelOnly && context.InteriorBedMask != null &&
+                    planIndex < context.InteriorBedMask.Length)
+                    context.InteriorBedMask[planIndex] = true;
+
                 // Record the feature's actual wet bed for the raise phase. Measured after digging, so a
                 // graded shore cell that RiverCarveStrength left above the surface does not count.
                 if (context.BedMask != null && cellIndex < context.BedMask.Length &&
@@ -492,7 +658,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     context.BedMask[cellIndex] = true;
             }
 
-            if (ownedByOtherKind || !context.MarkWater || distance > section.ShorelineRadius)
+            // LAKES ONLY: never claim a cell beyond the segment's own span. `distance` is measured to the
+            // CLAMPED segment, so a cell sitting out past an end cap is within the shoreline radius and used to be
+            // claimed as this lake's water - the plan then believed water existed where the ribbon renders none,
+            // ApplyInlandBathymetry dug it to exactly `surface - MinLakeBedDepthBelowSea` (measured on seed 1: a flat
+            // 4 m shelf running 200 m past every lake end), and the raise closure refused to fill it back because
+            // the cell was the feature's OWN wet bed. That shelf is the ground the water plane stood proud of.
+            // Rivers keep the old behaviour: their corridor is expected to reach past a segment end.
+            if (ownedByOtherKind || !context.MarkWater || distance > section.ShorelineRadius || !insideSpan)
                 return;
 
             // Claim the cell for this feature's ribbon. Reaching here means the carve was allowed to

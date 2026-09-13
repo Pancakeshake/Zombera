@@ -113,8 +113,9 @@ MonoBehaviour:
   requireLakeRiverConnection: 0
   shoreBlendWidthMeters: 80
   carveShoulderWidthMeters: 96
-  inlandWaterEdgeBurialMeters: 0
+  inlandWaterEdgeBurialMeters: 16
   inlandWaterBankFreeboardMeters: 1
+  cityPadWaterClearanceMeters: 5
   riverCarveStrength: 0.65
   riverMouthFlareMultiplier: 1.5
   riverMouthFlareFraction: 0.08
@@ -123,8 +124,9 @@ MonoBehaviour:
   meanderWavelengthMeters: 420
   maxRiverLandElevationAboveSeaMeters: 120
   minLakeBedDepthBelowSea: 4
+  lakeIdealHalfWidthMeters: 246
   minRiverBedDepthBelowSea: 2
-  hydrologyAlgorithmVersion: 14
+  hydrologyAlgorithmVersion: 15
   waterCrossingAlgorithmVersion: 3
   fordMaxDepthMeters: 0.3
   fordMaxWidthMeters: 12

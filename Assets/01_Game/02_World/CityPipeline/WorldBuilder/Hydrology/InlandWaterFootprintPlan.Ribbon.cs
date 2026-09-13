@@ -94,7 +94,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (IsRibbonSampleSkipped(feature, sampler, i, originXZ, field))
                     continue;
 
-                if (i > 0 && center.y > sampler.Center(i - 1).y + options.BankHeightToleranceMeters)
+                // RIVERS ONLY. A lake's surface is deliberately curved DOWN at the ends - the end controls sink
+                // under the ground that hides the ribbon's end caps while the middle controls hold the spill
+                // level - so the rise from an end back up to the middle is the intended shape, not a defect.
+                // Left on for lakes, this gate flagged that curve as an uphill run and repair then "fixed" it
+                // by dragging the middle controls down into the dipped ends, sweep after sweep, until the whole
+                // lake sat far below its own spill level (measured: 88.95 m walked down to -73.60 m).
+                if (feature.IsRiver && i > 0 &&
+                    center.y > sampler.Center(i - 1).y + RibbonUphillToleranceMeters)
                 {
                     Report.Add(
                         feature.StableId, feature.Kind, i, originXZ,
@@ -115,6 +122,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             int index,
             in InlandWaterFootprintOptions options)
         {
+            // LAKES ARE NOT FITTED TO A MEASURED CHANNEL, so this gate does not apply to them. A lake's width is
+            // the profile's ideal carve radius and its shore is shaped to meet a LEVEL surface (the raise
+            // closure), which means the water sits at or below the ground right at the ribbon's edge BY DESIGN.
+            // Every measurement below therefore reads a "channel" narrower than the ribbon, and the repair it
+            // drives - CapFeatureHalfWidth, which is shrink-only - collapses the whole lake. Measured on seed 1
+            // with a pinned 246 m radius: the gate shrank one lake to 2.6 m and another to 11.2 m.
+            //
+            // Rivers keep it: a river's course and width genuinely ARE fitted to its measured banks.
+            if (!feature.IsRiver)
+                return;
+
             var center = sampler.Center(index);
             var originXZ = new Vector2(center.x, center.z);
             if (IsRibbonSampleSkipped(feature, sampler, index, originXZ, field))
@@ -123,6 +141,28 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var normal = ResolveRibbonNormal(sampler, index);
             var clearance = ResolveRibbonClearance(feature, sampler, index, options);
             var surfaceY = ResolveControlSurfaceY(feature, sampler, index, center.y);
+            var centerHeight = LandformFieldSampling.SampleBilinear(field, originXZ.x, originXZ.y);
+
+            // CONCEALED WATER HAS NO WATERLINE, and a lake sample can be concealed in two ways:
+            //
+            //   * the ribbon's own centre sits UNDER the terrain, so it is not water at all; or
+            //   * the SPLINE itself is below the lake's spill level, i.e. the sample lies on a span running
+            //     down into a dipped end (DipLakesUnderHighGround sinks the ends under the ground that hides
+            //     the ribbon's end caps). This test deliberately uses the sampled spline height (center.y)
+            //     and NOT the control's surface: ResolveControlSurfaceY snaps a sample to its nearest control,
+            //     so samples on the dipped SLOPE still report the middle control's spill level while the water
+            //     there is tens of metres lower. Testing the control surface missed them, and one such sample
+            //     reported a 3.3 m channel which THIS method then applied to the whole lake via
+            //     CapFeatureHalfWidth(feature, measuredHalf) below - taking lake 13308609463662049896 from a
+            //     361 m half-width down to 3.3 m, the thin straight sliver that ruined it.
+            //
+            // Skipping is correct rather than a loophole: a concealed sample has no edge to validate in
+            // either direction, and its width was never fitted to a waterline in the first place.
+            if (centerHeight > surfaceY)
+                return;
+            if (!feature.IsRiver && center.y < feature.SurfaceWorldY - 0.01f)
+                return;
+
             var crossingTarget = surfaceY - clearance + options.BankHeightToleranceMeters;
             var halfWidth = sampler.HalfWidthMeters(index);
             var reach = Mathf.Max(halfWidth * 2f, halfWidth + options.MaximumBankExtensionMeters);
@@ -135,7 +175,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (!IsOwnedRibbonCrossing(originXZ, normal, -1f, right))
                 right = (false, 0f);
 
-            var centerHeight = LandformFieldSampling.SampleBilinear(field, originXZ.x, originXZ.y);
             var softLeft = (found: false, distance: 0f);
             var softRight = (found: false, distance: 0f);
             TryResolveSoftBanks(

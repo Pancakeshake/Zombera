@@ -281,13 +281,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     site.CenterXZ.y - halfD,
                     site.CenterXZ.x + halfW,
                     site.CenterXZ.y + halfD);
-                pads.Add(new CityFlattenPad(bounds, site.PadHeightWorldY)
+                var pad = new CityFlattenPad(bounds, site.PadHeightWorldY)
                 {
                     IsCoastal = true,
                     SeawardNormalXZ = site.SeawardNormalXZ,
                     CoastExposure01 = site.CoastExposure01,
                     FalloffMetersSeaward = quay
-                });
+                };
+                CityPadLookup.BindSite(pad, site, i);
+                pads.Add(pad);
             }
 
             if (pads.Count == 0)

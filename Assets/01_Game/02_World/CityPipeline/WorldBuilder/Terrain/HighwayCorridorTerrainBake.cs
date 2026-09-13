@@ -142,7 +142,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     site.CenterXZ.y - halfD,
                     site.CenterXZ.x + halfW,
                     site.CenterXZ.y + halfD);
-                pads.Add(new CityFlattenPad(bounds, site.PadHeightWorldY, falloffMeters: 32f));
+                var pad = new CityFlattenPad(bounds, site.PadHeightWorldY, falloffMeters: 32f);
+                CityPadLookup.BindSite(pad, site, i);
+                pads.Add(pad);
             }
         }
     }

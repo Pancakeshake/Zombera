@@ -24,8 +24,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var resolved = options.Normalized();
             for (var i = 0; i < _features.Count; i++)
             {
-                SimplifyFeature(_features[i], resolved);
-                EnforceSpacing(_features[i], resolved);
+                var feature = _features[i];
+                // RIVERS ONLY for simplification. A lake's small, fixed set of straight-spine controls IS
+                // the design, and simplification collapses collinear controls - which on a perfectly straight
+                // spine means every interior one, leaving just the two endpoints. That silently changed the
+                // lake's SHAPE: with only two controls left, dipping one of them (DipLakesUnderHighGround)
+                // tilts the ENTIRE water plane instead of producing a local dip, because there is no interior
+                // control left to hold the lake's level. Measured on seed 1: lake 13308609463662049896 came
+                // out as 2 controls with surfaces 72.64 and 80.36 against a spill level of 88.95 - a 7.7 m
+                // slope running the length of the lake, where the hand-authored reference kept four controls
+                // and dipped only the one over the city.
+                if (feature.IsRiver)
+                    SimplifyFeature(feature, resolved);
+                EnforceSpacing(feature, resolved);
             }
         }
 
@@ -54,6 +65,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 TargetWetHalfWidthMeters = Mathf.Max(0.5f, halfWidthMeters),
                 BankShoulderMeters = template.BankShoulderMeters,
                 RequestedBedClearanceMeters = template.RequestedBedClearanceMeters,
+                // The concealed band and the resolved interior bed radius have to come across too. An insert
+                // sits BETWEEN two existing controls and has to be measured like them; leaving these at zero
+                // gave every repair-inserted control no burial band and an unresolved bed radius, so the
+                // carve and the validator disagreed about the same control. Measured on seed 1: every residual
+                // bed-clearance failure after the lake-spine work was on a role=Inserted control.
+                ConcealedEdgeMeters = template.ConcealedEdgeMeters,
+                BankFreeboardMeters = template.BankFreeboardMeters,
+                BedHalfWidthMeters = template.BedHalfWidthMeters,
                 Role = role,
                 SourceIndex = sourceIndex
             });
@@ -181,7 +200,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (points.Count < 2)
                 return;
 
-            RefineLongSegments(points, options.MaxPointSpacingMeters);
+            // RIVERS ONLY for the refinement half. A lake's controls are deliberately few and far apart -
+            // the straight spine along the major axis IS the design - so a long span between two of them is
+            // not a defect to refine away. RefineLongSegments subdivided those ~380 m spans straight back
+            // into the many-controls-per-lake shape the straight spine replaced, and each inserted control
+            // landed in bed the carve (driven by the original four) had never dug. Measured on seed 1: every
+            // residual bed-clearance failure after the lake-spine work was a role=Inserted LAKE control,
+            // with a shortfall that DIVERGED across the repair passes (1.44 -> 2.97 -> 3.49 -> 3.67 m)
+            // because every pass re-subdivided and re-measured. Merging below still applies to both kinds.
+            if (feature.IsRiver)
+                RefineLongSegments(points, options.MaxPointSpacingMeters);
             MergeShortSegments(points, options.MinPointSpacingMeters);
         }
 

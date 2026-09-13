@@ -13,6 +13,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     /// </summary>
     public static class HydrologyCarver
     {
+        /// <summary>
+        /// How far below the surrounding ground an INTERIOR lake control's surface is placed when that ground
+        /// stands at or above the lake's level. Taken from the hand-authored seed 1 spline, which lowered its
+        /// control to 79.9 m where the pad beneath it was flattened to 88.9 m.
+        /// <para>
+        /// The END controls are not dipped at all any more: the terrain-derived span fit places them where the
+        /// ground meets the lake's level and buries them there, so they need no dip - and dipping them as well
+        /// sank an already-hidden end 50 m deeper.
+        /// </para>
+        /// </summary>
+        private const float LakeDipBelowGroundMeters = 9f;
+
         public static void Carve(LandformField field, HydrologyPlan plan, HydrologyProfile profile) =>
             Carve(field, plan, profile, InlandWaterFootprintOptions.Default);
 
@@ -43,16 +55,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var resolved = options.Normalized();
             var footprint = plan.EnsureFootprintPlan(profile, resolved);
 
-            // Fit lakes to the terrain's own waterline BEFORE carving. The rendered ribbon under-covers its
-            // basin - measured: ground at the ribbon edge still sat a mean 15.4 m below the water surface -
-            // so the water plane ended inside the basin and stood proud as a vertical wall. Fitting against
-            // the natural terrain is the only time this is well defined: after a carve the waterline has
-            // already been pulled to wherever the previous ribbon ended.
-            footprint.WidenLakesToWaterline(field, Mathf.Max(256f, profile.CarveShoulderWidthMeters * 4f));
+            // Lake widths are the profile's IDEAL carve radius and nothing here re-fits them. Widening a lake to
+            // the terrain's own waterline was tried and removed: it ratcheted the width out to whatever the
+            // outward search reached (361 m -> 616 m on seed 1), and every measurement-based width fed the
+            // uphill-overshoot repair. The ribbon's edge is sealed instead by the concealed band plus the raise
+            // closure below, which shape the GROUND around a level lake rather than moving the water.
 
             CarveOcean(field, plan, profile.SeaLevelWorldY, oceanMask);
             CarveInland(field, plan, profile, footprint, exclusionMask, markWater: true);
-            ApplyInlandBathymetry(field, plan, profile, updatePlanDepths: true);
+            ApplyInlandBathymetry(field, plan, profile, updatePlanDepths: true, footprint.InteriorBedMask);
             footprint.FitToCarvedField(field, resolved);
             RefreshDistanceField(plan);
         }
@@ -98,6 +109,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 markWater);
 
             var stamped = markWater ? new bool[plan.WaterClass.Length] : null;
+            var interiorBed = markWater ? new bool[plan.WaterClass.Length] : null;
 
             HydrologyInlandCarver.Apply(
                 field,
@@ -107,10 +119,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 exclusionMask,
                 Mathf.Clamp(profile.RiverCarveStrength, 0f, 1f),
                 markWater,
-                stamped);
+                stamped,
+                interiorBed);
 
             if (stamped != null)
                 ReconcileInlandWaterClasses(plan, stamped);
+
+            footprint.InteriorBedMask = interiorBed;
         }
 
         /// <summary>
@@ -154,7 +169,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             LandformField field,
             HydrologyPlan plan,
             HydrologyProfile profile,
-            bool updatePlanDepths)
+            bool updatePlanDepths,
+            bool[] interiorBedMask = null)
         {
             var sea = profile.SeaLevelWorldY;
             var maxLandY = sea + profile.MaxRiverLandElevationAboveSeaMeters;
@@ -169,6 +185,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (waterClass != WorldWaterClass.River && waterClass != WorldWaterClass.Lake)
                     continue;
                 if (field.WorldHeights[i] > maxLandY)
+                    continue;
+
+                // Top up clearance ONLY where the carve excavated the interior bed. Digging every classified
+                // cell flattens the shore blend - the cross-section deliberately rises back to the water
+                // surface between the bed and the shoreline - so the water's edge ends up standing above
+                // flat excavated ground instead of meeting rising land. Measured on seed 1 lake
+                // 13308609463662049896: ground at the rendered edge read 84.9 = surface 88.9 minus the 4 m
+                // lake clearance on nearly every control, i.e. bed floor right out to the waterline.
+                if (interiorBedMask != null && i < interiorBedMask.Length && !interiorBedMask[i])
                     continue;
 
                 var clearance = waterClass == WorldWaterClass.Lake ? lakeClearance : riverClearance;

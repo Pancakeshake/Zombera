@@ -215,7 +215,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             point.RightBankMissing = false;
             point.MeasuredLeftMeters = plannedHalf;
             point.MeasuredRightMeters = plannedHalf;
-            ExtendForRecarve(point, options);
+            // RIVERS ONLY. A lake has ONE pinned uniform half-width (LakeIdealHalfWidthMeters) and the spline
+            // radius is that width, so widening a single lake control destroys the uniform radius without
+            // changing the carve at all - measured on seed 1: one lake finished 246.0..310.0 on its last
+            // control. Rivers grow per control on purpose; lakes re-carve at the same width instead.
+            if (feature.IsRiver)
+                ExtendForRecarve(point, options);
             Report.Add(
                 feature.StableId, feature.Kind, index, point.CenterXZ,
                 InlandWaterFootprintFailure.BedClearance, shortfall, clearance);
@@ -237,6 +242,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float bedLevel,
             in InlandWaterFootprintOptions options)
         {
+            // RIVERS ONLY. A lake carries ONE uniform half-width computed from its own area and axis, and its
+            // controls sit on a straight axis; neither survives this per-control fit. The shrink CASCADES -
+            // measured on seed 1 it walked lake 13308609463662049896 from a 361 m half-width down to 3.3 m
+            // over the four carve passes, each pass capping a control and its neighbours - which is the thin
+            // straight sliver that ruined the lake. The recentre below would also pull the straight spine back
+            // into the zig-zag it replaced. Skipping only this call: the measured banks were already recorded
+            // by the caller, so the bank-presence gate is unaffected.
+            if (!feature.IsRiver)
+                return;
+
             var recentreLimit = ResolveRecentreLimit(feature.Points, index);
             point.CenterXZ += normal * Mathf.Clamp(
                 (leftDistance - rightDistance) * 0.5f, -recentreLimit, recentreLimit);

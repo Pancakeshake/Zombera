@@ -193,6 +193,56 @@ namespace Zombera.World.Roads
             PrepareActiveRegionSites(region, scatterSeedOverride, regionSeed);
         }
 
+        /// <summary>
+        ///     Re-points the live region's hubs at the plan's site centres.
+        /// </summary>
+        /// <remarks>
+        ///     The session region is built from a <b>copy</b> of the plan
+        ///     (<see cref="WorldSitePlanCityRegionAdapter"/> → <c>BuildHubSite</c>), and the city content —
+        ///     roads, districts, lots, buildings — is built from the <b>hub</b>, not from the plan. So any
+        ///     stage that repositions <see cref="WorldSitePlan.CitySites"/> must call this afterwards, or the
+        ///     city is generated where the hub still points.
+        ///     <para>
+        ///         Expected to be a no-op today: nothing relocates a city after reservation
+        ///         (<c>ImproveHighwayConnectivity</c> refuses to reroll a site that owns a carved pad), so the
+        ///         hubs are created from already-final centres. It is kept as the guard for the next stage that
+        ///         moves a site.
+        ///     </para>
+        /// </remarks>
+        /// <returns>Number of hubs moved.</returns>
+        public int SyncRegionSiteCentresFromPlan(WorldSitePlan plan)
+        {
+            var sites = plan?.CitySites;
+            var region = ActiveRegionAsset;
+            if (sites == null || region?.sites == null)
+                return 0;
+
+            var moved = 0;
+            for (var i = 0; i < region.sites.Count && i < sites.Count; i++)
+            {
+                var hub = region.sites[i];
+                var site = sites[i];
+                if (hub == null || site == null)
+                    continue;
+
+                if ((hub.centerXZ - site.CenterXZ).sqrMagnitude <= 0.0001f)
+                    continue;
+
+                hub.centerXZ = site.CenterXZ;
+                moved++;
+            }
+
+            if (moved > 0)
+            {
+                // Every consumer of the region layout must rebuild from the corrected centres.
+                InvalidateRoadCache("region site centres synced from the world plan");
+                _lastGeneratedRoadNetwork = null;
+                _lastGeneratedBounds = default;
+            }
+
+            return moved;
+        }
+
         private WorldMapSizeSettings ResolveMapSizeSettings()
         {
             var stack = transform.Find("WorldBuilderStack");

@@ -51,7 +51,7 @@ namespace Zombera.World.Roads
         }
 
         /// <summary>
-        ///     Arterial pad with a tight outer fade band — not the full city footprint.
+        ///     Arterial pad with a tight outer fade band — the ring, not the whole city.
         /// </summary>
         public static bool TryResolveArterialPadBounds(
             CityMathRoadLayout template,
@@ -73,6 +73,32 @@ namespace Zombera.World.Roads
 
             outerBoundsXZ = ExpandRect(innerBoundsXZ, Mathf.Max(1f, outerMarginMeters));
             return true;
+        }
+
+        /// <summary>
+        ///     The city's full terrain footprint — the area the city actually occupies.
+        /// </summary>
+        /// <remarks>
+        ///     This is the size a <b>city pad</b> must be carved to. The arterial ring
+        ///     (<see cref="TryResolveArterialPadBounds"/>) is a street-layout feature — the loop road inside
+        ///     the city — and is deliberately smaller, so a pad sized to the ring leaves the outer city
+        ///     standing on unflattened ground (measured: pads 1194x1154 carrying a 1520x1320 city, a 239 m
+        ///     shortfall on a metropolis). Highway anchors still want the ring, because a highway terminates
+        ///     at the ring edge rather than out on the footprint.
+        /// </remarks>
+        public static bool TryResolveCityFootprintBounds(
+            CityMathRoadLayout template,
+            CityHubSite site,
+            int siteSeed,
+            out Rect footprintBoundsXZ)
+        {
+            footprintBoundsXZ = default;
+            if (template == null || site == null)
+                return false;
+
+            var siteLayout = ApplySiteToLayout(template, site);
+            siteLayout.GetTerrainFlattenBounds(site.centerXZ, siteSeed, out _, out footprintBoundsXZ);
+            return footprintBoundsXZ.width > 0f && footprintBoundsXZ.height > 0f;
         }
 
         public static Rect ExpandRect(Rect rect, float meters) =>

@@ -77,6 +77,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             {
                 var rng = new DeterministicRng(context.Session.Seed ^ unchecked((int)0xC17E51E5));
                 var planner = new WorldSitePlanner();
+                LogPadDrift(context, "before ImproveHighwayConnectivity");
                 planner.ImproveHighwayConnectivity(new ImproveHighwayConnectivityArgs
                 {
                     Cities = plan.CitySites,
@@ -86,8 +87,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     Rng = rng,
                     Bounds = siteBounds,
                     TileCatalog = catalog,
-                    Orogen = context.Artifacts.Orogen
+                    Orogen = context.Artifacts.Orogen,
+                    // Reserved pads are already-carved terrain, so no reroll may move a city off one.
+                    ReservedPads = context.Artifacts.CityPads
                 });
+                LogPadDrift(context, "after ImproveHighwayConnectivity");
             }
 
             if (context.CityBuilder == null)
@@ -99,13 +103,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
 
             try
             {
+                LogPadDrift(context, "before ApplyCitySitePlan");
                 context.WorldBuilder.ApplyCitySitePlan(
                     context.CityBuilder,
                     plan,
                     siteBounds);
+                LogPadDrift(context, "after ApplyCitySitePlan");
                 context.CityBuilder.FinalizeRegionSitesForWorldBuild(
                     context.Session,
                     context.WorldBuilder?.TileCatalog);
+                LogPadDrift(context, "after FinalizeRegionSitesForWorldBuild");
             }
             catch (System.Exception ex)
             {
@@ -120,6 +127,27 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 1f,
                 $"Sites cities={plan.CitySites.Count} landmarks={plan.LandmarkSites?.Count ?? 0}");
             yield break;
+        }
+
+        /// <summary>
+        ///     Logs how far the city sites have moved off their reserved (already-carved) pads, so a stage
+        ///     that relocates a site after the pads were carved is identified instead of compensated for
+        ///     downstream. Reserved pads are carved terrain — a site that moves off one leaves the city
+        ///     beside the ground built for it.
+        /// </summary>
+        private static void LogPadDrift(WorldBuildContext context, string phase)
+        {
+            CityPadCoreUtility.MeasureReservedPadDrift(
+                context.Artifacts?.Sites?.CitySites,
+                context.Artifacts?.CityPads,
+                out var matched,
+                out var unmatched,
+                out var worstDrift,
+                out var worstSite);
+
+            Debug.Log(
+                $"[SelectCitySites:drift] {phase}: matched={matched} unmatched={unmatched} " +
+                $"worstDrift={worstDrift:F1}m" + (worstSite >= 0 ? $" (site {worstSite})" : string.Empty));
         }
 
         private void PublishSites(WorldBuildContext context, WorldSitePlan plan)

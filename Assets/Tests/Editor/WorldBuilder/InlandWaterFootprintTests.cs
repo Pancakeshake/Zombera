@@ -205,7 +205,7 @@ namespace Zombera.Tests.Editor.WorldBuilder
         }
 
         [Test]
-        public void Build_LakeOutline_YieldsVaryingWidthMedialSpine()
+        public void Build_LakeOutline_YieldsUniformWidthLakeRibbon()
         {
             var profile = WorldBuilderTestFixtures.CreateInlandWaterHydrologyProfile();
             try
@@ -238,18 +238,33 @@ namespace Zombera.Tests.Editor.WorldBuilder
                 Assert.GreaterOrEqual(feature.Points.Count, 2);
                 Assert.AreEqual(lake.SurfaceWorldY, feature.SurfaceWorldY, 0.001f);
 
-                var distinctWidths = new List<float>();
+                // ONE rendered half-width for every control of the lake, and it is the profile's IDEAL carve
+                // radius - a design value, NOT the lake's own area-derived estimate.
+                //
+                // This assertion has been through two revisions. It first demanded a VARYING per-control
+                // cross-section, and that variation is what put seed 1's lake at 62 m at the thin end and 448 m
+                // mid-basin. It then demanded the area-derived average, which under-covers an elliptical basin
+                // (area / (2 * length) is the RECTANGLE relation) and left the ribbon edge standing in open
+                // water. The radius is now pinned by the profile, which is what the authored seed-1 lake
+                // measures: Crest radius 20 x RadiusMultiplier 24.6 = 246 m half-width.
+                var widths = new List<float>();
                 for (var i = 0; i < feature.Points.Count; i++)
                 {
                     var point = feature.Points[i];
                     Assert.AreEqual(lake.SurfaceWorldY, point.SurfaceWorldY, 0.001f,
                         "Every lake control shares one constant surface height.");
-                    if (!ContainsApproximately(distinctWidths, point.TargetWetHalfWidthMeters))
-                        distinctWidths.Add(point.TargetWetHalfWidthMeters);
+                    if (!ContainsApproximately(widths, point.TargetWetHalfWidthMeters))
+                        widths.Add(point.TargetWetHalfWidthMeters);
                 }
 
-                Assert.Greater(distinctWidths.Count, 1,
-                    "An ordered shoreline loop must reproduce a varying cross-section.");
+                Assert.AreEqual(1, widths.Count,
+                    "Every lake control must carry the same rendered half-width.");
+
+                Assert.AreEqual(
+                    profile.LakeIdealHalfWidthMeters,
+                    widths[0],
+                    0.5f,
+                    "The uniform half-width must be the profile's ideal carve radius.");
 
                 var first = feature.Points[0].Role;
                 var last = feature.Points[feature.Points.Count - 1].Role;

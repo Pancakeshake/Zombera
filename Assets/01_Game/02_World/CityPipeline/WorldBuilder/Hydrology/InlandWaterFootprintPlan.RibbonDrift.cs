@@ -29,6 +29,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (feature?.Points == null || feature.Points.Count < 2)
                     continue;
 
+                // RIVERS ONLY. This repair exists to make the ribbon follow the carved waterline, and for a
+                // lake it fights both remaining ingredients of the lake recipe at once:
+                //   * it SHRINKS the owning control to the measured bed (AdoptControlHalfWidth below), which is
+                //     what broke the uniform half-width - measured 64.4 m against 616.0 m on seed 1;
+                //   * it INSERTS a control at the drifted position, which re-creates the off-axis zig-zag the
+                //     straight spine was adopted to remove. Measured: those inserts landed up to 63 m off-axis,
+                //     in bed the straight carve never dug, and their bed-clearance shortfall DIVERGED across the
+                //     repair passes (1.44 -> 2.97 -> 3.49 -> 3.67 m) until the stage failed closed.
+                // Nothing is lost by leaving a lake alone: the insert is only queued when the measured channel
+                // is NARROWER than the rendered ribbon, and only that direction is a failure. A lake whose
+                // ribbon is wider than its carved bed is the buried edge the design is aiming for.
+                if (!feature.IsRiver)
+                    continue;
+
                 if (!TrySampleFeature(feature, crest, sampler))
                     continue;
 

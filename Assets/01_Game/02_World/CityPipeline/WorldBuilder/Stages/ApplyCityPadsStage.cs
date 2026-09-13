@@ -34,12 +34,21 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             ResolvePads(context, _pads);
 
             var landforms = context.Artifacts.Landforms;
+
+            // Reconcile BEFORE anything reads the pads: the highway-approach carve uses them as anchors
+            // (CarveHighwayApproaches → PadAnchors). Pads were reserved in the Planning Field, before the
+            // region relocated any site (ConstrainSitesToScatterZone / EnsureSpacedSites) and before
+            // Select City Sites stopped rerolling them, so a pad can still be sitting at a pre-relocation
+            // centre that is not under its city any more.
+            ReconcilePadsWithSites(context, landforms);
+
             var wallSw = Stopwatch.StartNew();
             long padApplyMs = 0, highwayCarveMs = 0, bakeMs = 0;
+            var padSync = default(CityPadSiteSync.Result);
 
             if (landforms?.WorldHeights != null && _pads.Count > 0)
             {
-                RunPadCorePhases(context, landforms, out padApplyMs, out highwayCarveMs);
+                RunPadCorePhases(context, landforms, out padApplyMs, out highwayCarveMs, out padSync);
                 yield return null;
             }
 
@@ -75,19 +84,59 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             wallSw.Stop();
             Debug.Log(
                 $"[ApplyCityPads] pads={_pads.Count} wall={wallSw.ElapsedMilliseconds}ms " +
-                $"coreReassert={padApplyMs}ms highwayCarve={highwayCarveMs}ms bake={bakeMs}ms");
+                $"coreReassert={padApplyMs}ms highwayCarve={highwayCarveMs}ms bake={bakeMs}ms " +
+                $"paired={padSync.Paired} citiesWithoutPad={padSync.MissingPads} orphanPads={padSync.OrphanPads}");
+
+            if (!padSync.IsClean)
+            {
+                var sites = context.Artifacts?.Sites;
+                ThrowOnUnpaddedCities(
+                    Descriptor.Id,
+                    sites != null ? sites.CitySites.Count : 0,
+                    _pads.Count,
+                    padSync);
+            }
 
             context.Progress?.Report(Descriptor.Id, 1f, $"Reasserted {_pads.Count} city pad cores");
         }
+
+        /// <summary>
+        ///     A city without a pad is built on unflattened terrain and is a silent, expensive-to-diagnose
+        ///     defect downstream (lots, footpaths, paint and roads all grade to a pad that is not there).
+        ///     Fail the stage instead of producing a broken world.
+        /// </summary>
+        private static void ThrowOnUnpaddedCities(
+            WorldBuildStageId stageId,
+            int cityCount,
+            int padCount,
+            in CityPadSiteSync.Result padSync)
+        {
+            throw new WorldBuildStageException(
+                stageId,
+                $"City pad pairing is incomplete: {cityCount} city site(s), {padCount} pad(s), " +
+                $"{padSync.Paired} paired, {padSync.MissingPads} without a pad, {padSync.OrphanPads} orphaned. " +
+                "Every city must own exactly one pad; a missing pad means its footprint could not be resolved.");
+        }
+
+        /// <summary>
+        ///     How far a city site may sit from the centre of its own reserved pad before the build is
+        ///     failed. The residual is only the arterial-ring asymmetry from reservation time (measured
+        ///     0-44 m); a stage that relocates a city produces hundreds of metres.
+        /// </summary>
+        private const float MaxSitePadDriftMeters = 64f;
 
         private void RunPadCorePhases(
             WorldBuildContext context,
             LandformField landforms,
             out long padApplyMs,
-            out long highwayCarveMs)
+            out long highwayCarveMs,
+            out CityPadSiteSync.Result padSync)
         {
             var seaLevel = context.Profile?.Hydrology != null
                 ? context.Profile.Hydrology.SeaLevelWorldY
+                : 0f;
+            var clearance = context.Profile?.Hydrology != null
+                ? context.Profile.Hydrology.CityPadWaterClearanceMeters
                 : 0f;
             var maxReclaimDepth = CityPadReclaimPolicy.MaxReclaimDepthMeters(context.Profile?.Landforms);
 
@@ -97,18 +146,121 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
 
             context.Progress?.Report(Descriptor.Id, 0.55f, "Reasserting flat cores");
             var phaseSw = Stopwatch.StartNew();
-            CityPadCoreUtility.StampCoresWithBlend(
+            // Repair only. This stage re-flattens pads that the carve, the highway carve and the waterfront
+            // raise have already been shaped around, so it must NOT redefine their apron: going through the
+            // full blend here re-noised the escarpment and re-ran talus relaxation on pads whose shape was
+            // decided at ReserveCityPads, which compounds rather than converges (measured: a second full
+            // stamp moved 151 341 cells by up to 32.1 m on an unchanged field).
+            CityPadCoreUtility.StampCoresWithBlendRepaired(
                 landforms,
                 _pads,
                 context.Profile?.Landforms,
-                context.Profile?.RoadNetworkSettings,
                 context.Artifacts.Hydrology,
-                seaLevel);
-            SyncSitePadHeights(context.Artifacts.Sites, _pads);
+                seaLevel,
+                clearance);
+            padSync = CityPadSiteSync.SyncSitePadHeights(context.Artifacts.Sites, _pads);
             context.Artifacts.SetCityPads(new List<CityFlattenPad>(_pads));
             padApplyMs = phaseSw.ElapsedMilliseconds;
-            LogPadDiagnostics(_pads, builderPath: context.CityBuilder != null &&
-                context.CityBuilder.RegionModeActive ? "region" : "worldbuilder");
+            LogPadDiagnostics(
+                _pads,
+                context.Artifacts?.Sites,
+                builderPath: context.CityBuilder != null && context.CityBuilder.RegionModeActive
+                    ? "region"
+                    : "worldbuilder");
+        }
+
+        /// <summary>
+        ///     Rebuilds the pad list from the sites while <b>keeping each reserved pad's already-carved
+        ///     plateau verbatim</b>, so the city is built on the ground erosion and hydrology froze for it.
+        /// </summary>
+        /// <remarks>
+        ///     The carve is the authority: `ReserveCityPads` stamps the core, `ErodeLandforms` freezes it and
+        ///     `SolveHydrology` prunes water against it, so the flat on disk is where the city must go.
+        ///     Re-deriving the arterial rect from the current site centre instead lets the pad slide off its
+        ///     own carved flat whenever the centre moved after reservation (region `EnsureSpacedSites` /
+        ///     `ConstrainSitesToScatterZone`, or the site rerolls in `Select City Sites`). Sites therefore get
+        ///     re-pinned to the carved centre here — that is what makes the placement drift-free.
+        /// </remarks>
+        private void ReconcilePadsWithSites(WorldBuildContext context, LandformField landforms)
+        {
+            var sites = context.Artifacts?.Sites;
+            if (sites?.CitySites == null || sites.CitySites.Count == 0 || _pads.Count == 0)
+                return;
+
+            var reserved = new List<CityFlattenPad>(_pads);
+            var pruneMargin = context.Profile?.Landforms != null
+                ? context.Profile.Landforms.CityPadHydrologyPruneMarginMeters
+                : 16f;
+
+            // Diagnostic only: the residual offset is the arterial-ring asymmetry from reservation time.
+            // Nothing re-pins it any more, so it is reported, not repaired.
+            var residual = 0f;
+            var residualSite = -1;
+            CityPadCoreUtility.MeasureReservedPadDrift(
+                sites.CitySites,
+                reserved,
+                out _,
+                out _,
+                out residual,
+                out residualSite);
+
+            var rebuilt = new List<CityFlattenPad>(sites.CitySites.Count);
+            CityPadCoreUtility.BuildCityCorePads(
+                sites,
+                context.CityBuilder,
+                landforms,
+                context.Profile?.Landforms,
+                pruneMargin,
+                context.Artifacts?.Hydrology,
+                context.Profile?.Hydrology?.CityWaterSetbackMeters ?? 64f,
+                rebuilt,
+                reserved,
+                out var droppedSites);
+
+            if (rebuilt.Count == 0)
+            {
+                Debug.LogWarning(
+                    "[ApplyCityPads] pad reconciliation produced no pads from " +
+                    sites.CitySites.Count + " city site(s); keeping the reserved pads.");
+                return;
+            }
+
+            _pads.Clear();
+            _pads.AddRange(rebuilt);
+
+            // A city must never be off its own carved pad. Nothing should move a reserved site any more
+            // (ImproveHighwayConnectivity refuses to reroll one), so this is a gate rather than a repair:
+            // if a future stage starts relocating sites again, fail here instead of compensating silently.
+            CityPadCoreUtility.MeasureReservedPadDrift(
+                sites.CitySites,
+                _pads,
+                out var matched,
+                out var unmatched,
+                out var worstDrift,
+                out var worstDriftSite);
+            if (worstDrift > MaxSitePadDriftMeters || unmatched > 0)
+            {
+                throw new WorldBuildStageException(
+                    Descriptor.Id,
+                    $"City sites have moved off their carved pads: {matched} matched, {unmatched} unmatched, " +
+                    $"worst drift {worstDrift:F0} m" +
+                    (worstDriftSite >= 0 ? $" (site {worstDriftSite})" : string.Empty) +
+                    ". A pad is carved terrain (erosion froze it, hydrology solved over it), so whatever " +
+                    "moved the site must be stopped rather than corrected here. Check the stages between " +
+                    "ReserveCityPads and ApplyCityPads.");
+            }
+
+            if (droppedSites > 0)
+            {
+                Debug.LogWarning(
+                    $"[ApplyCityPads] {droppedSites} city site(s) have no resolvable pad footprint " +
+                    $"(no reserved core and the arterial bounds are unavailable). Those cities get no flattened core.");
+            }
+
+            Debug.Log(
+                $"[ApplyCityPads] pads carried forward from the carve: {rebuilt.Count}/{sites.CitySites.Count} " +
+                $"pad(s); site residual off its carved centre = {residual:F1}m" +
+                (residualSite >= 0 ? $" (site {residualSite})" : string.Empty));
         }
 
         private long CarveHighwayApproaches(
@@ -218,40 +370,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 pads);
         }
 
-        private static void SyncSitePadHeights(WorldSitePlan sites, IReadOnlyList<CityFlattenPad> pads)
-        {
-            if (sites?.CitySites == null || pads == null)
-                return;
-
-            for (var i = 0; i < sites.CitySites.Count && i < pads.Count; i++)
-            {
-                var site = sites.CitySites[i];
-                var pad = pads[i];
-                if (site == null || pad == null)
-                    continue;
-                site.PadHeightWorldY = pad.TargetHeightWorldY;
-                if (pad.HasHighwayEntry)
-                {
-                    site.HighwayEntryXZ = pad.HighwayEntryXZ;
-                    site.HighwayEntryHeightWorldY = pad.TargetHeightWorldY;
-                    pad.HighwayEntryHeightWorldY = pad.TargetHeightWorldY;
-                    if (site.HighwayEntryEdgeLengthMeters < 0.01f)
-                        site.HighwayEntryEdgeLengthMeters = 1f;
-                }
-                else if (site.HasHighwayEntry)
-                {
-                    site.HighwayEntryHeightWorldY = pad.TargetHeightWorldY;
-                }
-                if (pad.IsCoastal)
-                {
-                    site.IsCoastal = true;
-                    site.SeawardNormalXZ = pad.SeawardNormalXZ;
-                    site.CoastExposure01 = pad.CoastExposure01;
-                }
-            }
-        }
-
-        private static void LogPadDiagnostics(IReadOnlyList<CityFlattenPad> pads, string builderPath)
+        private static void LogPadDiagnostics(
+            IReadOnlyList<CityFlattenPad> pads,
+            WorldSitePlan sites,
+            string builderPath)
         {
             if (pads == null || pads.Count == 0)
                 return;
@@ -260,8 +382,28 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             {
                 var pad = pads[i];
                 if (pad == null) continue;
+
+                // siteOffset must be 0: the site is pinned to its carved pad centre in
+                // ReconcilePadsWithSites, so any non-zero value means the city is being built off its own
+                // flat. plateauOffset catches a pad whose stored centre no longer matches its rectangle.
+                var siteIndex = CityPadLookup.ResolveSiteIndex(sites?.CitySites, pad);
+                var site = siteIndex >= 0 ? sites.CitySites[siteIndex] : null;
+                var siteOffset = site != null
+                    ? Vector2.Distance(site.CenterXZ, pad.CenterXZ)
+                    : -1f;
+                var plateauOffset = Vector2.Distance(pad.CenterXZ, pad.PlateauBoundsXZ.center);
+                var cityOverhang = site != null
+                    ? Mathf.Max(
+                        Mathf.Abs(site.CenterXZ.x - pad.CenterXZ.x) + site.HalfWidthMeters -
+                        pad.PlateauBoundsXZ.width * 0.5f,
+                        Mathf.Abs(site.CenterXZ.y - pad.CenterXZ.y) + site.HalfDepthMeters -
+                        pad.PlateauBoundsXZ.height * 0.5f)
+                    : -1f;
+
                 Debug.Log(
-                    $"[ApplyCityPads:diag] path={builderPath} pad={i} coastal={pad.IsCoastal} " +
+                    $"[ApplyCityPads:diag] path={builderPath} pad={i} site={siteIndex} " +
+                    $"coastal={pad.IsCoastal} siteOffset={siteOffset:F2} plateauOffset={plateauOffset:F2} " +
+                    $"cityOverhang={cityOverhang:F0} " +
                     $"maxDelta={pad.DiagnosticsInlandMaxDelta:F1} falloff={pad.FalloffMeters:F0} " +
                     $"quayFalloff={pad.FalloffMetersSeaward:F0} cone={pad.ConeSlopeRatio:F3} " +
                     $"capExceeded={pad.DiagnosticsExceedsContinuityCap} " +

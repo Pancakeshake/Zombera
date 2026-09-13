@@ -27,6 +27,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (!_byId.TryGetValue(issue.StableId, out var feature))
                     continue;
 
+                // RIVERS ONLY. This caps the feature to the waterline the validator MEASURED, and a lake's
+                // dipped end has no meaningful waterline: the water there is deliberately buried under the
+                // ground that hides the ribbon's end cap, so the outward search meets ground above the surface
+                // on its first step and reports a near-zero channel. Measured on seed 1 with the end curve in
+                // place: lake 13308609463662049896 collapsed from a 361 m half-width to 3.3 m - every control
+                // capped to the "waterline" of a concealed end, which is the thin straight sliver that ruined
+                // the lake. A lake's width is one uniform half-width from its own area and axis; it is not
+                // something to re-fit per control against a measurement that is designed not to exist there.
+                if (!feature.IsRiver)
+                    continue;
+
                 var before = MaxFeatureHalfWidth(feature);
                 CapFeatureHalfWidth(feature, issue.MeasuredMeters);
                 SyncSourceRiverWidths(feature);

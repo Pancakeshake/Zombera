@@ -114,7 +114,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 hydrology: context.Artifacts.Hydrology,
                 seaLevel);
 
-            SyncSitePadHeights(plan, _pads);
+            var padSync = CityPadSiteSync.SyncSitePadHeights(plan, _pads);
             context.Artifacts.SetCityPads(new List<CityFlattenPad>(_pads));
             context.Artifacts.SetLandforms(context.Artifacts.Landforms);
             context.WorldBuilder?.BindArtifactFields(
@@ -123,6 +123,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 context.Artifacts.Hydrology);
 
             PublishSites(context, plan);
+            if (!padSync.IsClean)
+            {
+                Debug.LogWarning(
+                    $"[ReserveCityPads] pad pairing not clean: paired={padSync.Paired} " +
+                    $"citiesWithoutPad={padSync.MissingPads} orphanPads={padSync.OrphanPads} " +
+                    $"(cities={plan.CitySites.Count} pads={_pads.Count})");
+            }
+
             context.Progress?.Report(
                 Descriptor.Id,
                 1f,
@@ -155,21 +163,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     Debug.LogWarning($"[ReserveCityPads] {d.Code}: {d.Message}");
                 else
                     Debug.Log($"[ReserveCityPads] {d.Code}: {d.Message}");
-            }
-        }
-
-        private static void SyncSitePadHeights(WorldSitePlan sites, IReadOnlyList<CityFlattenPad> pads)
-        {
-            if (sites?.CitySites == null || pads == null)
-                return;
-
-            for (var i = 0; i < sites.CitySites.Count && i < pads.Count; i++)
-            {
-                var site = sites.CitySites[i];
-                var pad = pads[i];
-                if (site == null || pad == null)
-                    continue;
-                site.PadHeightWorldY = pad.TargetHeightWorldY;
             }
         }
 

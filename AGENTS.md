@@ -238,7 +238,22 @@ Unity work often has **no immediate feedback**. Always verify:
 - **Code execution** → check console for errors
 - **Multi-step task** → verify after each logical phase
 
-### Unity MCP (IvanMurzak) stdio Tools
+### Unity MCP (IvanMurzak) Tools
 
-- Unity tools are also available as stdio MCP tools (prefix `mcp_gamedev-mcp-s_*`, e.g. `assets-find`, `gameobject-find`, `console-get-logs`). Prefer calling these MCP tools over spawning `unity-mcp-cli` in a terminal when verifying work.
-- These tools require the `ai-game-developer` stdio server from `.vscode/mcp.json` to be running (port `24566`). If Unity logs show connection-refused errors against `localhost:24566`, start the MCP server in the IDE rather than changing code.
+- Unity tools are exposed as MCP tools (in DSH they register as `mcp__unity__*`, e.g. `assets-find`, `gameobject-find`, `console-get-logs`; the prefix is host-specific). Prefer these over spawning `unity-mcp-cli` in a terminal when verifying work.
+- The bridge is `Library/mcp-server/win-x64/gamedev-mcp-server.exe`, speaking **streamable HTTP** at `http://localhost:24566/p/<projectPin>` — not stdio. `.vscode/mcp.json` points clients at it. If Unity logs show connection-refused errors against `localhost:24566`, start the MCP server in the IDE rather than changing code.
+
+#### Bridge session drops (`Session not found`)
+
+Tool calls fail with `Streamable HTTP error ... {"code":-32001,"message":"Session not found"}` whenever the client's cached session id is orphaned. That happens on **every Unity restart** (the plugin respawns the server with a new PID) and on **idle expiry** (server PID unchanged). The client never self-heals: the server answers a stale session with HTTP 200 + `-32001` instead of the spec's `404`, so `@modelcontextprotocol/sdk` never treats it as session expiry and never reconnects.
+
+```powershell
+pwsh -File scripts\Repair-UnityMcpBridge.ps1          # re-initialize the session
+pwsh -File scripts\Repair-UnityMcpBridge.ps1 -Status  # diagnose only, writes nothing
+```
+
+Do not respond by editing game code or restarting Unity repeatedly — the *session* is stale, not the project. The script writes the DSH profile patch under `~/.dsh`, which is outside the repo, so a sandboxed agent needs write access there.
+
+#### Log retrieval when the console cache is stuck
+
+`console-get-logs` reads a plugin cache at `Temp/mcp-server/ai-editor-logs.txt`, capped at a **hardcoded 512 MB**. If a stray process holds that file open, it cannot rotate, so `console-get-logs` returns history **with gaps** (`console-clear-logs` fails outright with "being used by another process"). Unity's own `%LOCALAPPDATA%\Unity\Editor\Editor.log` is the complete, live alternative and needs no plugin.

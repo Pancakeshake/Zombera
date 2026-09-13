@@ -54,6 +54,20 @@ namespace Zombera.Editor
             return WorldBuilderStackProvisioner.EnsureForBuilder(builder);
         }
 
+        /// <summary>
+        ///     Overrides the hub's map tier + world seed for an automated run. The vertical-slice preset
+        ///     (<see cref="ApplyVerticalSliceTestConfiguration"/>) forces Medium/seed 16, which is not the
+        ///     world the city-pad defects were measured on; verification runs need Large/seed 1.
+        /// </summary>
+        internal void SetVerificationWorldConfig(WorldMapSizeTier tier, int worldSeed)
+        {
+            editorMapTier = tier;
+            editorWorldSeed = worldSeed == 0 ? 1 : worldSeed;
+            Debug.Log(
+                "[WorldBuilderHub] Verification world config: tier=" + editorMapTier +
+                " seed=" + editorWorldSeed);
+        }
+
         internal WorldStateManager ResolveStateManager() =>
             ResolveWorldBuilderService()?.StateManager;
 

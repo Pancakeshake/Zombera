@@ -29,6 +29,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public Rect Bounds { get; init; }
         public WorldTileCatalog TileCatalog { get; init; }
         public OrogenPlan Orogen { get; init; }
+
+        /// <summary>
+        ///     Pads already carved for these cities. A reroll may <b>not</b> move a city off its reserved pad:
+        ///     the pad is frozen terrain (erosion and hydrology were shaped around it), so relocating the site
+        ///     afterwards leaves the city off the ground built for it. Leave null before reservation.
+        /// </summary>
+        public IReadOnlyList<CityFlattenPad> ReservedPads { get; init; }
     }
 
     /// <summary>Parameter bundles for site placement / acceptance (Sonar S107).</summary>
@@ -125,6 +132,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public float DeepWaterDepth { get; init; }
             public float MaxReclaimDepth { get; init; }
             public WorldTileCatalog TileCatalog { get; init; }
+
+            /// <summary>Already-carved pad this city must stay on, or null when it has none.</summary>
+            public CityFlattenPad ReservedPad { get; init; }
         }
 
         private sealed class HighwayImproveContext
