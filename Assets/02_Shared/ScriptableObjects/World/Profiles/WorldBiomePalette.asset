@@ -175,6 +175,16 @@ MonoBehaviour:
     - SurfaceSemantic: Dirt
       Weight: 0.1
     IsCityAreaOverlay: 0
+    MinLandSharePercent: 0
+    MaxLandSharePercent: 0
+    CliffSemantic: CliffDark
+    HighRockSemantic: CliffBright
+    PeakSemantic: 
+    MidRockSemantic: CliffPink
+    CliffBandOffsetMeters: 0
+    PeakCapStrength: 0
+    ShoreSandSemantic: Sand
+    ShoreWetSandSemantic: WetSand
   - StableId: Shore
     TemperatureCurve:
       serializedVersion: 2
@@ -328,6 +338,16 @@ MonoBehaviour:
     - SurfaceSemantic: Dirt
       Weight: 0.15
     IsCityAreaOverlay: 0
+    MinLandSharePercent: 0
+    MaxLandSharePercent: 0
+    CliffSemantic: CliffDark
+    HighRockSemantic: CliffBright
+    PeakSemantic: 
+    MidRockSemantic: CliffPink
+    CliffBandOffsetMeters: 0
+    PeakCapStrength: 0
+    ShoreSandSemantic: Sand
+    ShoreWetSandSemantic: WetSand
   - StableId: Plains
     TemperatureCurve:
       serializedVersion: 2
@@ -479,6 +499,16 @@ MonoBehaviour:
     - SurfaceSemantic: GrassYellow
       Weight: 0.45
     IsCityAreaOverlay: 0
+    MinLandSharePercent: 8
+    MaxLandSharePercent: 14
+    CliffSemantic: CliffDark
+    HighRockSemantic: CliffBright
+    PeakSemantic: 
+    MidRockSemantic: CliffPink
+    CliffBandOffsetMeters: 0
+    PeakCapStrength: 0
+    ShoreSandSemantic: Sand
+    ShoreWetSandSemantic: WetSand
   - StableId: Hills
     TemperatureCurve:
       serializedVersion: 2
@@ -619,8 +649,20 @@ MonoBehaviour:
     - SurfaceSemantic: GrassGreen
       Weight: 0.5
     - SurfaceSemantic: GrassYellow
-      Weight: 0.5
+      Weight: 0.35
+    - SurfaceSemantic: SparseGrass
+      Weight: 0.15
     IsCityAreaOverlay: 0
+    MinLandSharePercent: 8
+    MaxLandSharePercent: 14
+    CliffSemantic: CliffDark
+    HighRockSemantic: CliffBright
+    PeakSemantic: 
+    MidRockSemantic: CliffPink
+    CliffBandOffsetMeters: 0
+    PeakCapStrength: 0
+    ShoreSandSemantic: Sand
+    ShoreWetSandSemantic: WetSand
   - StableId: Mountains
     TemperatureCurve:
       serializedVersion: 2
@@ -777,12 +819,22 @@ MonoBehaviour:
     RoadCostMultiplier: 2.2
     SurfaceWeights:
     - SurfaceSemantic: CliffDark
-      Weight: 0.4
+      Weight: 0.45
     - SurfaceSemantic: SnowRock
       Weight: 0.35
     - SurfaceSemantic: Snow
-      Weight: 0.25
+      Weight: 0.2
     IsCityAreaOverlay: 0
+    MinLandSharePercent: 4
+    MaxLandSharePercent: 10
+    CliffSemantic: CliffDark
+    HighRockSemantic: SnowRock
+    PeakSemantic: Snow
+    MidRockSemantic: CliffPink
+    CliffBandOffsetMeters: 0
+    PeakCapStrength: 1
+    ShoreSandSemantic: Sand
+    ShoreWetSandSemantic: WetSand
   - StableId: Desert
     TemperatureCurve:
       serializedVersion: 2
@@ -947,13 +999,23 @@ MonoBehaviour:
     BuildabilityMultiplier: 0.4
     RoadCostMultiplier: 1.5
     SurfaceWeights:
-    - SurfaceSemantic: Sand
-      Weight: 0.55
     - SurfaceSemantic: DesertSand
-      Weight: 0.35
+      Weight: 0.6
+    - SurfaceSemantic: Sand
+      Weight: 0.3
     - SurfaceSemantic: SandCracks
       Weight: 0.1
     IsCityAreaOverlay: 0
+    MinLandSharePercent: 4
+    MaxLandSharePercent: 10
+    CliffSemantic: CliffPink
+    HighRockSemantic: CliffRed
+    PeakSemantic: 
+    MidRockSemantic: 
+    CliffBandOffsetMeters: 200
+    PeakCapStrength: 0
+    ShoreSandSemantic: DesertSand
+    ShoreWetSandSemantic: WetSand
   - StableId: Snow
     TemperatureCurve:
       serializedVersion: 2
@@ -1121,10 +1183,20 @@ MonoBehaviour:
     - SurfaceSemantic: Snow
       Weight: 0.5
     - SurfaceSemantic: SnowRock
-      Weight: 0.3
+      Weight: 0.35
     - SurfaceSemantic: CliffDark
-      Weight: 0.2
+      Weight: 0.15
     IsCityAreaOverlay: 0
+    MinLandSharePercent: 2
+    MaxLandSharePercent: 7
+    CliffSemantic: SnowRock
+    HighRockSemantic: CliffDark
+    PeakSemantic: Snow
+    MidRockSemantic: CliffPink
+    CliffBandOffsetMeters: 0
+    PeakCapStrength: 1
+    ShoreSandSemantic: WetSand
+    ShoreWetSandSemantic: WetSand
   - StableId: Forest
     TemperatureCurve:
       serializedVersion: 2
@@ -1287,6 +1359,16 @@ MonoBehaviour:
     - SurfaceSemantic: Dirt
       Weight: 0.15
     IsCityAreaOverlay: 0
+    MinLandSharePercent: 8
+    MaxLandSharePercent: 14
+    CliffSemantic: CliffDark
+    HighRockSemantic: CliffBright
+    PeakSemantic: 
+    MidRockSemantic: CliffPink
+    CliffBandOffsetMeters: 0
+    PeakCapStrength: 0
+    ShoreSandSemantic: WetSand
+    ShoreWetSandSemantic: WetSand
   - StableId: Wetland
     TemperatureCurve:
       serializedVersion: 2
@@ -1442,13 +1524,23 @@ MonoBehaviour:
     BuildabilityMultiplier: 0.25
     RoadCostMultiplier: 1.6
     SurfaceWeights:
-    - SurfaceSemantic: WetSand
-      Weight: 0.4
     - SurfaceSemantic: SwampMud
-      Weight: 0.35
+      Weight: 0.45
+    - SurfaceSemantic: WetSand
+      Weight: 0.3
     - SurfaceSemantic: GrassGreen
       Weight: 0.25
     IsCityAreaOverlay: 0
+    MinLandSharePercent: 4
+    MaxLandSharePercent: 10
+    CliffSemantic: WetRock
+    HighRockSemantic: CliffDark
+    PeakSemantic: 
+    MidRockSemantic: WetRock
+    CliffBandOffsetMeters: 0
+    PeakCapStrength: 0
+    ShoreSandSemantic: WetSand
+    ShoreWetSandSemantic: WetSand
   - StableId: Badlands
     TemperatureCurve:
       serializedVersion: 2
@@ -1613,13 +1705,23 @@ MonoBehaviour:
     BuildabilityMultiplier: 0.25
     RoadCostMultiplier: 1.7
     SurfaceWeights:
-    - SurfaceSemantic: CliffRed
-      Weight: 0.45
     - SurfaceSemantic: BlackDirt
+      Weight: 0.4
+    - SurfaceSemantic: CliffRed
       Weight: 0.35
-    - SurfaceSemantic: CliffDark
-      Weight: 0.2
+    - SurfaceSemantic: SandCracks
+      Weight: 0.25
     IsCityAreaOverlay: 0
+    MinLandSharePercent: 4
+    MaxLandSharePercent: 10
+    CliffSemantic: CliffRed
+    HighRockSemantic: CliffPink
+    PeakSemantic: 
+    MidRockSemantic: CliffPink
+    CliffBandOffsetMeters: 260
+    PeakCapStrength: 0
+    ShoreSandSemantic: Sand
+    ShoreWetSandSemantic: WetSand
   - StableId: Dunes
     TemperatureCurve:
       serializedVersion: 2
@@ -1776,12 +1878,22 @@ MonoBehaviour:
     RoadCostMultiplier: 1.4
     SurfaceWeights:
     - SurfaceSemantic: DesertSand
-      Weight: 0.65
+      Weight: 0.7
     - SurfaceSemantic: Sand
       Weight: 0.25
     - SurfaceSemantic: SandCracks
-      Weight: 0.1
+      Weight: 0.05
     IsCityAreaOverlay: 0
+    MinLandSharePercent: 2
+    MaxLandSharePercent: 7
+    CliffSemantic: CliffPink
+    HighRockSemantic: DesertSand
+    PeakSemantic: 
+    MidRockSemantic: 
+    CliffBandOffsetMeters: 200
+    PeakCapStrength: 0
+    ShoreSandSemantic: DesertSand
+    ShoreWetSandSemantic: WetSand
   - StableId: AlpineSnow
     TemperatureCurve:
       serializedVersion: 2
@@ -1947,12 +2059,22 @@ MonoBehaviour:
     RoadCostMultiplier: 2
     SurfaceWeights:
     - SurfaceSemantic: Snow
-      Weight: 0.45
+      Weight: 0.6
     - SurfaceSemantic: SnowRock
-      Weight: 0.35
+      Weight: 0.3
     - SurfaceSemantic: CliffDark
-      Weight: 0.2
+      Weight: 0.1
     IsCityAreaOverlay: 0
+    MinLandSharePercent: 2
+    MaxLandSharePercent: 7
+    CliffSemantic: SnowRock
+    HighRockSemantic: CliffDark
+    PeakSemantic: Snow
+    MidRockSemantic: CliffPink
+    CliffBandOffsetMeters: 0
+    PeakCapStrength: 1
+    ShoreSandSemantic: WetSand
+    ShoreWetSandSemantic: WetSand
   - StableId: Savanna
     TemperatureCurve:
       serializedVersion: 2
@@ -2109,10 +2231,20 @@ MonoBehaviour:
     RoadCostMultiplier: 1.05
     SurfaceWeights:
     - SurfaceSemantic: MeadowGrass
-      Weight: 0.55
+      Weight: 0.6
     - SurfaceSemantic: SparseGrass
-      Weight: 0.45
+      Weight: 0.4
     IsCityAreaOverlay: 0
+    MinLandSharePercent: 4
+    MaxLandSharePercent: 10
+    CliffSemantic: CliffRed
+    HighRockSemantic: CliffBright
+    PeakSemantic: 
+    MidRockSemantic: CliffPink
+    CliffBandOffsetMeters: 0
+    PeakCapStrength: 0
+    ShoreSandSemantic: Sand
+    ShoreWetSandSemantic: WetSand
   - StableId: Taiga
     TemperatureCurve:
       serializedVersion: 2
@@ -2273,6 +2405,16 @@ MonoBehaviour:
     - SurfaceSemantic: SparseGrass
       Weight: 0.4
     IsCityAreaOverlay: 0
+    MinLandSharePercent: 4
+    MaxLandSharePercent: 10
+    CliffSemantic: CliffDark
+    HighRockSemantic: CliffBright
+    PeakSemantic: Snow
+    MidRockSemantic: CliffPink
+    CliffBandOffsetMeters: 0
+    PeakCapStrength: 0.4
+    ShoreSandSemantic: WetSand
+    ShoreWetSandSemantic: WetSand
   - StableId: Swamp
     TemperatureCurve:
       serializedVersion: 2
@@ -2438,10 +2580,20 @@ MonoBehaviour:
     RoadCostMultiplier: 1.75
     SurfaceWeights:
     - SurfaceSemantic: SwampMud
-      Weight: 0.65
+      Weight: 0.7
     - SurfaceSemantic: JungleFloor
-      Weight: 0.35
+      Weight: 0.3
     IsCityAreaOverlay: 0
+    MinLandSharePercent: 2
+    MaxLandSharePercent: 7
+    CliffSemantic: WetRock
+    HighRockSemantic: CliffDark
+    PeakSemantic: 
+    MidRockSemantic: WetRock
+    CliffBandOffsetMeters: 0
+    PeakCapStrength: 0
+    ShoreSandSemantic: WetSand
+    ShoreWetSandSemantic: WetSand
   - StableId: Scrubland
     TemperatureCurve:
       serializedVersion: 2
@@ -2597,13 +2749,23 @@ MonoBehaviour:
     BuildabilityMultiplier: 0.55
     RoadCostMultiplier: 1.35
     SurfaceWeights:
-    - SurfaceSemantic: MeadowGrass
-      Weight: 0.35
     - SurfaceSemantic: SparseGrass
-      Weight: 0.35
+      Weight: 0.4
+    - SurfaceSemantic: MeadowGrass
+      Weight: 0.3
     - SurfaceSemantic: BlackDirt
       Weight: 0.3
     IsCityAreaOverlay: 0
+    MinLandSharePercent: 4
+    MaxLandSharePercent: 10
+    CliffSemantic: CliffRed
+    HighRockSemantic: CliffDark
+    PeakSemantic: 
+    MidRockSemantic: CliffPink
+    CliffBandOffsetMeters: 0
+    PeakCapStrength: 0
+    ShoreSandSemantic: Sand
+    ShoreWetSandSemantic: WetSand
   - StableId: Ashlands
     TemperatureCurve:
       serializedVersion: 2
@@ -2759,13 +2921,25 @@ MonoBehaviour:
     BuildabilityMultiplier: 0.3
     RoadCostMultiplier: 1.9
     SurfaceWeights:
-    - SurfaceSemantic: LavaRock
-      Weight: 0.5
-    - SurfaceSemantic: LavaGround
-      Weight: 0.35
     - SurfaceSemantic: BlackDirt
+      Weight: 0.45
+    - SurfaceSemantic: BlackSand
+      Weight: 0.2
+    - SurfaceSemantic: LavaGround
+      Weight: 0.2
+    - SurfaceSemantic: LavaRock
       Weight: 0.15
     IsCityAreaOverlay: 0
+    MinLandSharePercent: 1
+    MaxLandSharePercent: 3
+    CliffSemantic: LavaRock
+    HighRockSemantic: LavaGround
+    PeakSemantic: 
+    MidRockSemantic: LavaGround
+    CliffBandOffsetMeters: 320
+    PeakCapStrength: 0
+    ShoreSandSemantic: BlackSand
+    ShoreWetSandSemantic: BlackSand
   - StableId: CityArea
     TemperatureCurve:
       serializedVersion: 2
@@ -2904,3 +3078,13 @@ MonoBehaviour:
     RoadCostMultiplier: 1
     SurfaceWeights: []
     IsCityAreaOverlay: 1
+    MinLandSharePercent: 0
+    MaxLandSharePercent: 0
+    CliffSemantic: CliffDark
+    HighRockSemantic: CliffBright
+    PeakSemantic: 
+    MidRockSemantic: CliffPink
+    CliffBandOffsetMeters: 0
+    PeakCapStrength: 0
+    ShoreSandSemantic: Sand
+    ShoreWetSandSemantic: WetSand

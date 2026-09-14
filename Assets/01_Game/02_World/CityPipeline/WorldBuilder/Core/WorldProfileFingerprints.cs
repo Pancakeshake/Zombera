@@ -22,7 +22,56 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             AppendWater(ref hasher, profile.Water);
             AppendEnvironment(ref hasher, profile.Environment);
             AppendNature(ref hasher, profile.Nature);
+            AppendBiomes(ref hasher, profile.Biomes);
             return hasher.Finalize();
+        }
+
+        /// <summary>
+        /// Biome identity, surface weights, and the authored land-share budget that drives the
+        /// region allocator. Any of these changing must invalidate cached worlds.
+        /// </summary>
+        public static void AppendBiomes(ref StableHash64 hasher, WorldBiomePalette palette)
+        {
+            var records = palette?.Biomes;
+            if (records == null) return;
+
+            hasher.Append(records.Count);
+            for (var i = 0; i < records.Count; i++)
+            {
+                var record = records[i];
+                if (record == null) continue;
+
+                hasher.Append(record.StableId);
+                hasher.Append(record.Priority);
+                hasher.Append(record.BuildabilityMultiplier);
+                hasher.Append(record.RoadCostMultiplier);
+                hasher.Append(record.MinLandSharePercent);
+                hasher.Append(record.MaxLandSharePercent);
+                hasher.Append(record.CliffSemantic);
+                hasher.Append(record.HighRockSemantic);
+                hasher.Append(record.PeakSemantic);
+                hasher.Append(record.PeakCapStrength);
+                hasher.Append(record.MidRockSemantic);
+                hasher.Append(record.CliffBandOffsetMeters);
+                hasher.Append(record.ShoreSandSemantic);
+                hasher.Append(record.ShoreWetSandSemantic);
+                hasher.Append(record.IsCityAreaOverlay ? 1 : 0);
+                AppendCurve(ref hasher, record.TemperatureCurve);
+                AppendCurve(ref hasher, record.MoistureCurve);
+                AppendCurve(ref hasher, record.ElevationCurve);
+                AppendCurve(ref hasher, record.SlopeCurve);
+
+                var surfaces = record.SurfaceWeights;
+                if (surfaces == null) continue;
+                hasher.Append(surfaces.Count);
+                for (var s = 0; s < surfaces.Count; s++)
+                {
+                    var surface = surfaces[s];
+                    if (surface == null) continue;
+                    hasher.Append(surface.SurfaceSemantic);
+                    hasher.Append(surface.Weight);
+                }
+            }
         }
 
         public static void AppendMapSize(ref StableHash64 hasher, WorldMapSizeSettings settings)
@@ -100,7 +149,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             hasher.Append(landforms.ForceOceanOnAllEdges ? 1 : 0);
             hasher.Append(landforms.OceanEdgeChance);
             hasher.Append(landforms.AllowLandlockedMaps ? 1 : 0);
-            hasher.Append(landforms.UseMacroBiomeRegions ? 1 : 0);
+            hasher.Append(landforms.UseBiomeRegionAllocation ? 1 : 0);
+            hasher.Append(landforms.BiomeRegionMinPatchKm2);
+            hasher.Append(landforms.BiomeRegionCompactnessBias);
+            hasher.Append(landforms.BiomeRegionSinglePatchPerBiome ? 1 : 0);
+            hasher.Append(landforms.BiomeBorderFeatherCells);
             hasher.Append(landforms.BiomeForcedBoostScale);
             hasher.Append(landforms.BiomeDominantThreshold);
             hasher.Append(landforms.EdgeBarrierDepthMeters);

@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace Zombera.World.CityPipeline.WorldBuilder
 {
@@ -45,7 +46,27 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             "When false (default), Resolve forces at least one ocean edge so hydrology/Crest always have an outlet. " +
             "Set true only for explicit continental / landlocked experiments.")]
         [SerializeField] private bool allowLandlockedMaps;
-        [SerializeField] private bool useMacroBiomeRegions = true;
+        [Tooltip(
+            "When true, BiomeClassifier hands every allocatable land cell to the quota-aware biome " +
+            "region allocator, which guarantees each land biome a contiguous region inside its " +
+            "authored land-share range. When false, biomes fall back to per-cell curve suitability.")]
+        [FormerlySerializedAs("useMacroBiomeRegions")]
+        [SerializeField] private bool useBiomeRegionAllocation = true;
+        [Tooltip("Smallest visible biome patch in km2. Patches below this are absorbed into their neighbour.")]
+        [SerializeField, Min(0f)] private float biomeRegionMinPatchKm2 = 0.2f;
+        [Tooltip(
+            "How strongly region growth prefers shape over habitat fit. Higher values give more solid " +
+            "blobs that transition cleanly; 0 falls back to pure habitat competition.")]
+        [SerializeField, Range(0f, 3f)] private float biomeRegionCompactnessBias = 1.2f;
+        [Tooltip(
+            "When true each biome collapses to a single region (its largest patch), so biomes read as " +
+            "solid areas rather than scattered slivers.")]
+        [SerializeField] private bool biomeRegionSinglePatchPerBiome = true;
+        [Tooltip(
+            "How many planning cells of a biome region feather into its neighbour. 0 keeps the hard " +
+            "one-hot cut. At 3 cells (~48 m on the Large tier) the boundary is a gradient that " +
+            "blends both authored ground stacks instead of a visible seam.")]
+        [SerializeField, Range(0, 12)] private int biomeBorderFeatherCells = 3;
         [SerializeField, Min(0.5f)] private float biomeForcedBoostScale = 1.2f;
         [SerializeField, Range(0.7f, 0.98f)] private float biomeDominantThreshold = 0.88f;
         [SerializeField] private float edgeBarrierDepthMeters = 2200f;
@@ -185,7 +206,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public bool ForceOceanOnAllEdges => forceOceanOnAllEdges;
         public float OceanEdgeChance => oceanEdgeChance;
         public bool AllowLandlockedMaps => allowLandlockedMaps;
-        public bool UseMacroBiomeRegions => useMacroBiomeRegions;
+        public bool UseBiomeRegionAllocation => useBiomeRegionAllocation;
+        public float BiomeRegionMinPatchKm2 => Mathf.Max(0f, biomeRegionMinPatchKm2);
+        public float BiomeRegionCompactnessBias => Mathf.Clamp(biomeRegionCompactnessBias, 0f, 3f);
+        public bool BiomeRegionSinglePatchPerBiome => biomeRegionSinglePatchPerBiome;
+        public int BiomeBorderFeatherCells => Mathf.Clamp(biomeBorderFeatherCells, 0, 12);
         public float BiomeForcedBoostScale => biomeForcedBoostScale;
         public float BiomeDominantThreshold => biomeDominantThreshold;
 

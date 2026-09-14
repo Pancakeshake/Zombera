@@ -45,6 +45,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public bool PreferBlackSand;
             public bool PreferRedCliff;
             public bool PreferDryDesert;
+            /// <summary>Dry beach sand layer. Zero or negative falls back to <see cref="CoastalLayerIndices.Sand"/>.</summary>
+            public int DrySandLayer;
+            /// <summary>Waterline sand layer. Zero or negative falls back to <see cref="CoastalLayerIndices.WetSand"/>.</summary>
+            public int WetSandLayer;
+            /// <summary>Black sand layer. Zero or negative falls back to <see cref="CoastalLayerIndices.BlackSand"/>.</summary>
+            public int BlackSandLayer;
         }
         public struct BeachStrengthArgs
         {
@@ -180,15 +186,28 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             {
                 wetBias = Mathf.Max(wetBias, Mathf.Lerp(0.35f, 0.95f, nearSeaElev));
                 dryBias *= Mathf.Lerp(1f, 0.3f, nearSeaElev);
+                // Submerged margin: fade the forced wet carpet out with depth so the sea floor keeps
+                // the backing biome's authored sand (DesertSand off a desert, BlackSand off Ashlands)
+                // instead of one uniform WetSand ring around the whole map. The waterline itself is
+                // untouched, so the wet strip stays wet.
+                if (p.ElevAbove < 0f)
+                {
+                    var depthFade = 1f - Mathf.Clamp01(-p.ElevAbove / 12f);
+                    wetBias = Mathf.Lerp(wetBias, wet, depthFade);
+                    dryBias = Mathf.Lerp(dryBias, dryBias * 2.2f, depthFade);
+                }
             }
             var cap = PerLayerCapScale * t;
+            var wetSandLayer = ResolveLayer(p.WetSandLayer, layers.WetSand);
+            var drySandLayer = ResolveLayer(p.DrySandLayer, layers.Sand);
+            var blackSandLayer = ResolveLayer(p.BlackSandLayer, layers.BlackSand);
             // Waterline / spray
-            Add(map, z, x, layerCount, layers.WetSand, Mathf.Min(cap, t * flat * wetBias * 0.85f));
+            Add(map, z, x, layerCount, wetSandLayer, Mathf.Min(cap, t * flat * wetBias * 0.85f));
             Add(map, z, x, layerCount, layers.WetRock, Mathf.Min(cap, t * Mathf.Max(steep * 0.55f, wetBias * 0.35f) * 0.45f));
             // Flat beach — dry sand only on gentle shelves (no sand carpet on cliffs).
             var drySand = t * flat * dryBias * (1f - wetBias * 0.45f);
-            Add(map, z, x, layerCount, layers.Sand, Mathf.Min(cap, drySand * 0.85f));
-            Add(map, z, x, layerCount, layers.BlackSand, Mathf.Min(cap, drySand * blackBias));
+            Add(map, z, x, layerCount, drySandLayer, Mathf.Min(cap, drySand * 0.85f));
+            Add(map, z, x, layerCount, blackSandLayer, Mathf.Min(cap, drySand * blackBias));
             // Rocky shelf — yellow cliff accent
             var shelf = t * midSlope * Mathf.Lerp(0.45f, 0.9f, detail);
             Add(map, z, x, layerCount, layers.CliffBright, Mathf.Min(cap, shelf * 0.55f));
@@ -233,6 +252,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             Add(map, z, x, layerCount, layers.Sand01, wetSand);
             Add(map, z, x, layerCount, layers.Dirt, dirt);
         }
+        /// <summary>
+        /// Per-call layer override. Unset (0, the struct default) and unresolved (negative) both fall
+        /// back to the shared <see cref="CoastalLayerIndices"/> entry so existing callers keep working.
+        /// </summary>
+        private static int ResolveLayer(int overrideLayer, int fallback) =>
+            overrideLayer > 0 ? overrideLayer : fallback;
         private static void ScaleLayer(float[,,] map, int z, int x, int layer, float keep)
         {
             if (layer < 0)

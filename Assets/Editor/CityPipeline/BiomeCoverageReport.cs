@@ -59,7 +59,11 @@ namespace Zombera.Editor
 
         // ---------------------------------------------------------------- live field lookup
 
-        private static BiomeField TryGetLiveBiomes(out LandformField landforms, out float seaLevel, out string reason)
+        /// <summary>
+        /// Live classified field for the open scene, plus the planning grid it belongs to. Shared with
+        /// the coastline segmentation so both reports read the same field.
+        /// </summary>
+        internal static BiomeField TryGetLiveBiomes(out LandformField landforms, out float seaLevel, out string reason)
         {
             landforms = null;
             seaLevel = ResolveSeaLevel();

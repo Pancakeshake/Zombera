@@ -76,15 +76,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             AddLayerByIndex(target.Map, target.Z, target.X, target.Layers, _layerCliffBright, bright);
             var dark = coastalRock *
                        Mathf.Max(Mathf.InverseLerp(28f, 48f, args.Slope), coastalRock * 0.5f) * 0.85f;
-            AddLayerByIndex(target.Map, target.Z, target.X, target.Layers, _layerCliffDark, dark);
+            // Barrier faces use the biome's own authored cliff rock (Desert shows canyon pink,
+            // Ashlands shows lava) instead of the shared dark alpine rock.
+            AddLayerByIndex(target.Map, target.Z, target.X, target.Layers, args.Layers.Cliff, dark);
             return coastalRock;
         }
         private float ApplyInteriorCliffTiers(in CliffTierArgs args, float interiorGate, float patch)
         {
             if (interiorGate <= 0f)
                 return 0f;
-            var elevRock = Mathf.InverseLerp(
-                _rockMinElevationMeters - 10f, _rockFullElevationMeters, args.ElevAbove);
+            var rockStart = args.Layers.RockBandStart(_rockMinElevationMeters, _rockFullElevationMeters);
+            var rockFull = args.Layers.RockBandFull(_rockMinElevationMeters, _rockFullElevationMeters);
+            var elevRock = Mathf.InverseLerp(rockStart - 10f, rockFull, args.ElevAbove);
             var slopeRock = Mathf.Max(Mathf.InverseLerp(24f, 48f, args.Slope), elevRock * 0.2f);
             var interiorRock = elevRock * slopeRock * interiorGate;
             var tierSum = ApplyInteriorRockLayers(in args, interiorRock, patch);
@@ -99,33 +102,35 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var target = args.Target;
             SuppressVegetationForElevationBand(target.Map, target.Z, target.X, interiorRock * 0.45f);
             AddLayerByIndex(
-                target.Map, target.Z, target.X, target.Layers, _layerCliffDark,
+                target.Map, target.Z, target.X, target.Layers, args.Layers.Cliff,
                 interiorRock * Mathf.Lerp(0.65f, 1f, patch));
-            if ((args.DominantId is "Plains" or "Hills" or "Forest") && interiorRock > 0.12f)
-            {
-                if (_layerGrassGreen >= 0)
-                    target.Map[target.Z, target.X, _layerGrassGreen] *= 1f - interiorRock * 0.35f;
-                if (_layerGrassYellow >= 0)
-                    target.Map[target.Z, target.X, _layerGrassYellow] *= 1f - interiorRock * 0.35f;
-            }
+            // Exposed interior rock thins soft ground (grass family and Dirt) in every biome, so no
+            // biome keeps a dirt cap on its rock. Biomes that author neither are unaffected.
+            if (interiorRock > 0.12f)
+                DampSoftGroundLayers(target.Map, target.Z, target.X, 1f - interiorRock * 0.35f);
             return interiorRock;
         }
         private float ApplyInteriorPinkBand(in CliffTierArgs args, float interiorGate, float interiorRock)
         {
+            var rockStart = args.Layers.RockBandStart(_rockMinElevationMeters, _rockFullElevationMeters);
             var pinkElev = Mathf.InverseLerp(
-                _dirtBandMinElevationMeters, _rockMinElevationMeters - 20f, args.ElevAbove);
+                _dirtBandMinElevationMeters + args.Layers.RockBandOffset, rockStart - 20f, args.ElevAbove);
             var pinkSlope = Mathf.InverseLerp(28f, 12f, args.Slope) *
                             Mathf.Clamp01(Mathf.InverseLerp(10f, 18f, args.Slope));
             var pink = interiorGate * pinkElev * pinkSlope * (1f - interiorRock * 0.85f) * 0.4f;
-            if (pink <= 0.02f || args.ElevAbove >= _peakExclusiveMinElevationMeters)
+            // Negative when this biome's authored cliff already is CliffPink — one band owns the surface.
+            if (pink <= 0.02f || args.ElevAbove >= _peakExclusiveMinElevationMeters ||
+                args.Layers.PinkBand < 0)
                 return 0f;
             var target = args.Target;
-            AddLayerByIndex(target.Map, target.Z, target.X, target.Layers, _layerCliffPink, pink);
+            AddLayerByIndex(target.Map, target.Z, target.X, target.Layers, args.Layers.PinkBand, pink);
             return pink;
         }
         private float ApplyInteriorSnowRockCap(in CliffTierArgs args, float interiorRock, float patch)
         {
-            if (args.ElevAbove < _snowMinElevationMeters - 50f || interiorRock <= 0.08f)
+            // Biomes that author no summit cap (Desert, Dunes, Badlands, Ashlands) never show snow-rock.
+            if (!args.Layers.AllowsSnow ||
+                args.ElevAbove < _snowMinElevationMeters - 50f || interiorRock <= 0.08f)
                 return 0f;
             var snowMin = _snowMinElevationMeters + SampleSnowLineOffsetMeters(args.WorldX, args.WorldZ);
             var snowFull = Mathf.Max(
@@ -141,11 +146,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 _rockFullElevationMeters,
                 snowMin,
                 snowFull);
-            var snowRock = interiorRock * blend.y * Mathf.Lerp(0.85f, 1.1f, patch);
+            var snowRock = interiorRock * blend.y * Mathf.Lerp(0.85f, 1.1f, patch) *
+                           args.Layers.PeakStrength;
             if (snowRock <= 0.01f)
                 return 0f;
             var target = args.Target;
-            AddLayerByIndex(target.Map, target.Z, target.X, target.Layers, _layerSnowRock, snowRock);
+            AddLayerByIndex(target.Map, target.Z, target.X, target.Layers, args.Layers.HighRock, snowRock);
             return snowRock;
         }
     }

@@ -42,6 +42,9 @@ Shader "MicroSplat/ZomberaTerrain"
 
       _TerrainHeightmapTexture("", 2D) = "black" {}
       _TerrainNormalmapTexture("", 2D) = "bump" {}
+      _SSSDistance("SSS Distance", Float) = 1
+      _SSSScale("SSS Scale", Float) = 4
+      _SSSPower("SSS Power", Float) = 4
 
 
 
@@ -187,21 +190,37 @@ Shader "MicroSplat/ZomberaTerrain"
             
       #define _MICROSPLAT 1
       #define _MICROTERRAIN 1
+      #define _PERTEXMICROSHADOWS 1
+      #define _PERTEXOUTLINECOLOR 1
       #define _SURFACENORMALS 1
       #define _USEGRADMIP 1
       #define _MAX32TEXTURES 1
+      #define _PERTEXUVROTATION 1
+      #define _PERTEXSSS 1
+      #define _PERTEXHEIGHTOFFSET 1
+      #define _PERTEXHEIGHTCONTRAST 1
       #define _PERTEXSATURATION 1
+      #define _PERTEXINTERPCONTRAST 1
+      #define _PERTEXTINT 1
+      #define _PERTEXBRIGHTNESS 1
+      #define _PERTEXCOLORINTENSITY 1
       #define _PERTEXCONTRAST 1
+      #define _PERTEXAOSTR 1
       #define _PERTEXNORMSTR 1
       #define _PERTEXSMOOTHSTR 1
+      #define _PERTEXMETALLIC 1
+      #define _PERTEXCURVEWEIGHT 1
       #define _BRANCHSAMPLES 1
       #define _BRANCHSAMPLESAGR 1
       #define _ALPHAHOLETEXTURE 1
       #define _DETAILNOISE 1
+      #define _PERTEXDETAILNOISESTRENGTH 1
       #define _DISTANCENOISE 1
       #define _PERTEXDISTANCENOISESTRENGTH 1
       #define _NOISEHEIGHT 1
       #define _NOISEHEIGHTFBM 1
+      #define _PERTEXNOISEHEIGHTFREQ 1
+      #define _PERTEXNOISEHEIGHTAMP 1
       #define _DISTANCERESAMPLE 1
       #define _DISTANCERESAMPLENORMAL 1
       #define _PERTEXDISTANCERESAMPLESTRENGTH 1
@@ -210,6 +229,7 @@ Shader "MicroSplat/ZomberaTerrain"
       #define _PERTEXDISTANCERESAMPLEUVSCALE 1
       #define _DISTANCERESAMPLEMAXLAYER4 1
       #define _NORMALNOISE 1
+      #define _PERTEXNORMALNOISESTRENGTH 1
       #define _NORMALNOISE2 1
       #define _NORMALNOISE3 1
       #define _ANTITILEARRAYNORMAL 1
@@ -224,6 +244,7 @@ Shader "MicroSplat/ZomberaTerrain"
       #define _TRAXSINGLE 1
       #define _TRIPLANAR 1
       #define _PERTEXTRIPLANAR 1
+      #define _MSRENDERLOOP_UNITYURP6P3 1
       #define _MSRENDERLOOP_UNITYLD 1
       #define _MSRENDERLOOP_UNITYURP2020 1
       #define _MSRENDERLOOP_UNITYURP2021 1
@@ -673,6 +694,9 @@ Shader "MicroSplat/ZomberaTerrain"
             TEXTURE2D(_TerrainNormalmapTexture);
          #endif
       #endif
+      half _SSSScale;
+      half _SSSPower;
+      half _SSSDistance;
 
       float2 _AlphaData;
       
@@ -7406,21 +7430,37 @@ float3 GetTessFactors ()
             
       #define _MICROSPLAT 1
       #define _MICROTERRAIN 1
+      #define _PERTEXMICROSHADOWS 1
+      #define _PERTEXOUTLINECOLOR 1
       #define _SURFACENORMALS 1
       #define _USEGRADMIP 1
       #define _MAX32TEXTURES 1
+      #define _PERTEXUVROTATION 1
+      #define _PERTEXSSS 1
+      #define _PERTEXHEIGHTOFFSET 1
+      #define _PERTEXHEIGHTCONTRAST 1
       #define _PERTEXSATURATION 1
+      #define _PERTEXINTERPCONTRAST 1
+      #define _PERTEXTINT 1
+      #define _PERTEXBRIGHTNESS 1
+      #define _PERTEXCOLORINTENSITY 1
       #define _PERTEXCONTRAST 1
+      #define _PERTEXAOSTR 1
       #define _PERTEXNORMSTR 1
       #define _PERTEXSMOOTHSTR 1
+      #define _PERTEXMETALLIC 1
+      #define _PERTEXCURVEWEIGHT 1
       #define _BRANCHSAMPLES 1
       #define _BRANCHSAMPLESAGR 1
       #define _ALPHAHOLETEXTURE 1
       #define _DETAILNOISE 1
+      #define _PERTEXDETAILNOISESTRENGTH 1
       #define _DISTANCENOISE 1
       #define _PERTEXDISTANCENOISESTRENGTH 1
       #define _NOISEHEIGHT 1
       #define _NOISEHEIGHTFBM 1
+      #define _PERTEXNOISEHEIGHTFREQ 1
+      #define _PERTEXNOISEHEIGHTAMP 1
       #define _DISTANCERESAMPLE 1
       #define _DISTANCERESAMPLENORMAL 1
       #define _PERTEXDISTANCERESAMPLESTRENGTH 1
@@ -7429,6 +7469,7 @@ float3 GetTessFactors ()
       #define _PERTEXDISTANCERESAMPLEUVSCALE 1
       #define _DISTANCERESAMPLEMAXLAYER4 1
       #define _NORMALNOISE 1
+      #define _PERTEXNORMALNOISESTRENGTH 1
       #define _NORMALNOISE2 1
       #define _NORMALNOISE3 1
       #define _ANTITILEARRAYNORMAL 1
@@ -7443,6 +7484,7 @@ float3 GetTessFactors ()
       #define _TRAXSINGLE 1
       #define _TRIPLANAR 1
       #define _PERTEXTRIPLANAR 1
+      #define _MSRENDERLOOP_UNITYURP6P3 1
       #define _MSRENDERLOOP_UNITYLD 1
       #define _MSRENDERLOOP_UNITYURP2020 1
       #define _MSRENDERLOOP_UNITYURP2021 1
@@ -7888,6 +7930,9 @@ float3 GetTessFactors ()
             TEXTURE2D(_TerrainNormalmapTexture);
          #endif
       #endif
+      half _SSSScale;
+      half _SSSPower;
+      half _SSSDistance;
 
       float2 _AlphaData;
       
@@ -14567,21 +14612,37 @@ float3 GetTessFactors ()
             
       #define _MICROSPLAT 1
       #define _MICROTERRAIN 1
+      #define _PERTEXMICROSHADOWS 1
+      #define _PERTEXOUTLINECOLOR 1
       #define _SURFACENORMALS 1
       #define _USEGRADMIP 1
       #define _MAX32TEXTURES 1
+      #define _PERTEXUVROTATION 1
+      #define _PERTEXSSS 1
+      #define _PERTEXHEIGHTOFFSET 1
+      #define _PERTEXHEIGHTCONTRAST 1
       #define _PERTEXSATURATION 1
+      #define _PERTEXINTERPCONTRAST 1
+      #define _PERTEXTINT 1
+      #define _PERTEXBRIGHTNESS 1
+      #define _PERTEXCOLORINTENSITY 1
       #define _PERTEXCONTRAST 1
+      #define _PERTEXAOSTR 1
       #define _PERTEXNORMSTR 1
       #define _PERTEXSMOOTHSTR 1
+      #define _PERTEXMETALLIC 1
+      #define _PERTEXCURVEWEIGHT 1
       #define _BRANCHSAMPLES 1
       #define _BRANCHSAMPLESAGR 1
       #define _ALPHAHOLETEXTURE 1
       #define _DETAILNOISE 1
+      #define _PERTEXDETAILNOISESTRENGTH 1
       #define _DISTANCENOISE 1
       #define _PERTEXDISTANCENOISESTRENGTH 1
       #define _NOISEHEIGHT 1
       #define _NOISEHEIGHTFBM 1
+      #define _PERTEXNOISEHEIGHTFREQ 1
+      #define _PERTEXNOISEHEIGHTAMP 1
       #define _DISTANCERESAMPLE 1
       #define _DISTANCERESAMPLENORMAL 1
       #define _PERTEXDISTANCERESAMPLESTRENGTH 1
@@ -14590,6 +14651,7 @@ float3 GetTessFactors ()
       #define _PERTEXDISTANCERESAMPLEUVSCALE 1
       #define _DISTANCERESAMPLEMAXLAYER4 1
       #define _NORMALNOISE 1
+      #define _PERTEXNORMALNOISESTRENGTH 1
       #define _NORMALNOISE2 1
       #define _NORMALNOISE3 1
       #define _ANTITILEARRAYNORMAL 1
@@ -14604,6 +14666,7 @@ float3 GetTessFactors ()
       #define _TRAXSINGLE 1
       #define _TRIPLANAR 1
       #define _PERTEXTRIPLANAR 1
+      #define _MSRENDERLOOP_UNITYURP6P3 1
       #define _MSRENDERLOOP_UNITYLD 1
       #define _MSRENDERLOOP_UNITYURP2020 1
       #define _MSRENDERLOOP_UNITYURP2021 1
@@ -15036,6 +15099,9 @@ float3 GetTessFactors ()
             TEXTURE2D(_TerrainNormalmapTexture);
          #endif
       #endif
+      half _SSSScale;
+      half _SSSPower;
+      half _SSSDistance;
 
       float2 _AlphaData;
       
@@ -21635,21 +21701,37 @@ float3 GetTessFactors ()
             
       #define _MICROSPLAT 1
       #define _MICROTERRAIN 1
+      #define _PERTEXMICROSHADOWS 1
+      #define _PERTEXOUTLINECOLOR 1
       #define _SURFACENORMALS 1
       #define _USEGRADMIP 1
       #define _MAX32TEXTURES 1
+      #define _PERTEXUVROTATION 1
+      #define _PERTEXSSS 1
+      #define _PERTEXHEIGHTOFFSET 1
+      #define _PERTEXHEIGHTCONTRAST 1
       #define _PERTEXSATURATION 1
+      #define _PERTEXINTERPCONTRAST 1
+      #define _PERTEXTINT 1
+      #define _PERTEXBRIGHTNESS 1
+      #define _PERTEXCOLORINTENSITY 1
       #define _PERTEXCONTRAST 1
+      #define _PERTEXAOSTR 1
       #define _PERTEXNORMSTR 1
       #define _PERTEXSMOOTHSTR 1
+      #define _PERTEXMETALLIC 1
+      #define _PERTEXCURVEWEIGHT 1
       #define _BRANCHSAMPLES 1
       #define _BRANCHSAMPLESAGR 1
       #define _ALPHAHOLETEXTURE 1
       #define _DETAILNOISE 1
+      #define _PERTEXDETAILNOISESTRENGTH 1
       #define _DISTANCENOISE 1
       #define _PERTEXDISTANCENOISESTRENGTH 1
       #define _NOISEHEIGHT 1
       #define _NOISEHEIGHTFBM 1
+      #define _PERTEXNOISEHEIGHTFREQ 1
+      #define _PERTEXNOISEHEIGHTAMP 1
       #define _DISTANCERESAMPLE 1
       #define _DISTANCERESAMPLENORMAL 1
       #define _PERTEXDISTANCERESAMPLESTRENGTH 1
@@ -21658,6 +21740,7 @@ float3 GetTessFactors ()
       #define _PERTEXDISTANCERESAMPLEUVSCALE 1
       #define _DISTANCERESAMPLEMAXLAYER4 1
       #define _NORMALNOISE 1
+      #define _PERTEXNORMALNOISESTRENGTH 1
       #define _NORMALNOISE2 1
       #define _NORMALNOISE3 1
       #define _ANTITILEARRAYNORMAL 1
@@ -21672,6 +21755,7 @@ float3 GetTessFactors ()
       #define _TRAXSINGLE 1
       #define _TRIPLANAR 1
       #define _PERTEXTRIPLANAR 1
+      #define _MSRENDERLOOP_UNITYURP6P3 1
       #define _MSRENDERLOOP_UNITYLD 1
       #define _MSRENDERLOOP_UNITYURP2020 1
       #define _MSRENDERLOOP_UNITYURP2021 1
@@ -22106,6 +22190,9 @@ float3 GetTessFactors ()
             TEXTURE2D(_TerrainNormalmapTexture);
          #endif
       #endif
+      half _SSSScale;
+      half _SSSPower;
+      half _SSSDistance;
 
       float2 _AlphaData;
       
@@ -28699,21 +28786,37 @@ float3 GetTessFactors ()
             
       #define _MICROSPLAT 1
       #define _MICROTERRAIN 1
+      #define _PERTEXMICROSHADOWS 1
+      #define _PERTEXOUTLINECOLOR 1
       #define _SURFACENORMALS 1
       #define _USEGRADMIP 1
       #define _MAX32TEXTURES 1
+      #define _PERTEXUVROTATION 1
+      #define _PERTEXSSS 1
+      #define _PERTEXHEIGHTOFFSET 1
+      #define _PERTEXHEIGHTCONTRAST 1
       #define _PERTEXSATURATION 1
+      #define _PERTEXINTERPCONTRAST 1
+      #define _PERTEXTINT 1
+      #define _PERTEXBRIGHTNESS 1
+      #define _PERTEXCOLORINTENSITY 1
       #define _PERTEXCONTRAST 1
+      #define _PERTEXAOSTR 1
       #define _PERTEXNORMSTR 1
       #define _PERTEXSMOOTHSTR 1
+      #define _PERTEXMETALLIC 1
+      #define _PERTEXCURVEWEIGHT 1
       #define _BRANCHSAMPLES 1
       #define _BRANCHSAMPLESAGR 1
       #define _ALPHAHOLETEXTURE 1
       #define _DETAILNOISE 1
+      #define _PERTEXDETAILNOISESTRENGTH 1
       #define _DISTANCENOISE 1
       #define _PERTEXDISTANCENOISESTRENGTH 1
       #define _NOISEHEIGHT 1
       #define _NOISEHEIGHTFBM 1
+      #define _PERTEXNOISEHEIGHTFREQ 1
+      #define _PERTEXNOISEHEIGHTAMP 1
       #define _DISTANCERESAMPLE 1
       #define _DISTANCERESAMPLENORMAL 1
       #define _PERTEXDISTANCERESAMPLESTRENGTH 1
@@ -28722,6 +28825,7 @@ float3 GetTessFactors ()
       #define _PERTEXDISTANCERESAMPLEUVSCALE 1
       #define _DISTANCERESAMPLEMAXLAYER4 1
       #define _NORMALNOISE 1
+      #define _PERTEXNORMALNOISESTRENGTH 1
       #define _NORMALNOISE2 1
       #define _NORMALNOISE3 1
       #define _ANTITILEARRAYNORMAL 1
@@ -28736,6 +28840,7 @@ float3 GetTessFactors ()
       #define _TRAXSINGLE 1
       #define _TRIPLANAR 1
       #define _PERTEXTRIPLANAR 1
+      #define _MSRENDERLOOP_UNITYURP6P3 1
       #define _MSRENDERLOOP_UNITYLD 1
       #define _MSRENDERLOOP_UNITYURP2020 1
       #define _MSRENDERLOOP_UNITYURP2021 1
@@ -29170,6 +29275,9 @@ float3 GetTessFactors ()
             TEXTURE2D(_TerrainNormalmapTexture);
          #endif
       #endif
+      half _SSSScale;
+      half _SSSPower;
+      half _SSSDistance;
 
       float2 _AlphaData;
       
@@ -35763,21 +35871,37 @@ float3 GetTessFactors ()
             
       #define _MICROSPLAT 1
       #define _MICROTERRAIN 1
+      #define _PERTEXMICROSHADOWS 1
+      #define _PERTEXOUTLINECOLOR 1
       #define _SURFACENORMALS 1
       #define _USEGRADMIP 1
       #define _MAX32TEXTURES 1
+      #define _PERTEXUVROTATION 1
+      #define _PERTEXSSS 1
+      #define _PERTEXHEIGHTOFFSET 1
+      #define _PERTEXHEIGHTCONTRAST 1
       #define _PERTEXSATURATION 1
+      #define _PERTEXINTERPCONTRAST 1
+      #define _PERTEXTINT 1
+      #define _PERTEXBRIGHTNESS 1
+      #define _PERTEXCOLORINTENSITY 1
       #define _PERTEXCONTRAST 1
+      #define _PERTEXAOSTR 1
       #define _PERTEXNORMSTR 1
       #define _PERTEXSMOOTHSTR 1
+      #define _PERTEXMETALLIC 1
+      #define _PERTEXCURVEWEIGHT 1
       #define _BRANCHSAMPLES 1
       #define _BRANCHSAMPLESAGR 1
       #define _ALPHAHOLETEXTURE 1
       #define _DETAILNOISE 1
+      #define _PERTEXDETAILNOISESTRENGTH 1
       #define _DISTANCENOISE 1
       #define _PERTEXDISTANCENOISESTRENGTH 1
       #define _NOISEHEIGHT 1
       #define _NOISEHEIGHTFBM 1
+      #define _PERTEXNOISEHEIGHTFREQ 1
+      #define _PERTEXNOISEHEIGHTAMP 1
       #define _DISTANCERESAMPLE 1
       #define _DISTANCERESAMPLENORMAL 1
       #define _PERTEXDISTANCERESAMPLESTRENGTH 1
@@ -35786,6 +35910,7 @@ float3 GetTessFactors ()
       #define _PERTEXDISTANCERESAMPLEUVSCALE 1
       #define _DISTANCERESAMPLEMAXLAYER4 1
       #define _NORMALNOISE 1
+      #define _PERTEXNORMALNOISESTRENGTH 1
       #define _NORMALNOISE2 1
       #define _NORMALNOISE3 1
       #define _ANTITILEARRAYNORMAL 1
@@ -35800,6 +35925,7 @@ float3 GetTessFactors ()
       #define _TRAXSINGLE 1
       #define _TRIPLANAR 1
       #define _PERTEXTRIPLANAR 1
+      #define _MSRENDERLOOP_UNITYURP6P3 1
       #define _MSRENDERLOOP_UNITYLD 1
       #define _MSRENDERLOOP_UNITYURP2020 1
       #define _MSRENDERLOOP_UNITYURP2021 1
@@ -36243,6 +36369,9 @@ float3 GetTessFactors ()
             TEXTURE2D(_TerrainNormalmapTexture);
          #endif
       #endif
+      half _SSSScale;
+      half _SSSPower;
+      half _SSSDistance;
 
       float2 _AlphaData;
       
@@ -42853,7 +42982,7 @@ float3 GetTessFactors ()
 
         UsePass "Hidden/Nature/Terrain/Utilities/PICKING"
    }
-   Dependency "BaseMapShader" =  "Hidden/MicroSplat/ZomberaTerrain_Base995001703"
-   Fallback "Hidden/MicroSplat/ZomberaTerrain_Base995001703"
+   Dependency "BaseMapShader" =  "Hidden/MicroSplat/ZomberaTerrain_Base1827587997"
+   Fallback "Hidden/MicroSplat/ZomberaTerrain_Base1827587997"
    CustomEditor "MicroSplatShaderGUI"
 }

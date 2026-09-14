@@ -65,6 +65,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public float SeaLevel;
             public PaintCellSnapshot Snapshot;
             public BiomeBilinearCoords BiomeCoords;
+            public BiomeElevationLayers ElevationLayers;
+            public CoastalSandLayers SandLayers;
         }
 
         private struct CoastalBlendApplyArgs
@@ -81,6 +83,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public WorldWaterClass WaterClass;
             public string DominantId;
             public bool PreferWetSand;
+            public int DrySandLayer;
+            public int WetSandLayer;
+            public int BlackSandLayer;
         }
 
         private struct BeachStrengthQueryArgs
@@ -143,6 +148,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public float SnowBiomeWeight;
             public float SnowMin;
             public float SnowFull;
+            public BiomeElevationLayers Layers;
         }
 
         private struct ElevationSnowBandArgs
@@ -156,6 +162,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public float RockStrength;
             public float SnowMin;
             public float SnowFull;
+            public BiomeElevationLayers Layers;
         }
 
         private struct HighlandGrassArgs
@@ -167,6 +174,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public float ElevAbove;
             public float SnowMin;
             public float SnowFull;
+            public BiomeElevationLayers Layers;
         }
 
         private struct MainGrassMixArgs
@@ -190,6 +198,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public bool InOceanBarrierStrip;
             public bool NearOceanCoast;
             public string DominantId;
+            public BiomeElevationLayers Layers;
         }
 
         private struct PlanningFieldSampleArgs

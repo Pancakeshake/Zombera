@@ -32,7 +32,10 @@ namespace Zombera.Tests.Editor.BiomeCoverage
             var (biomes, landforms) = Build(8, 8);
             Fill(biomes, 2);                       // all Plains
 
-            var data = BiomeCoverageAnalyzer.Analyze(biomes, landforms, 0f, "uniform", "scene");
+            // This fixture asserts coverage/missing classification, not patch visibility: an 8x8 grid at
+            // 16 m cells is only 0.016 km2, so the production 0.2 km2 visible-patch floor must be lifted.
+            var data = BiomeCoverageAnalyzer.Analyze(
+                biomes, landforms, 0f, "uniform", "scene", minVisiblePatchKm2: 0f);
 
             var plains = Find(data, "Plains");
             Assert.AreEqual(64, plains.dominantCells);

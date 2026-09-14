@@ -154,7 +154,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 PreferWet = args.PreferWetSand || args.WaterClass == WorldWaterClass.Ocean,
                 PreferBlackSand = IsBlackSandCoastBiome(args.DominantId),
                 PreferRedCliff = args.DominantId is "Badlands" or "Ashlands",
-                PreferDryDesert = args.DominantId is "Desert" or "Dunes"
+                PreferDryDesert = args.DominantId is "Desert" or "Dunes",
+                // Backing biome's authored sand, so Ashlands coasts publish BlackSand and deserts
+                // keep DesertSand instead of one global beach mix.
+                DrySandLayer = args.DrySandLayer,
+                WetSandLayer = args.WetSandLayer,
+                BlackSandLayer = args.BlackSandLayer
             };
             CoastalSurfaceBlendUtility.AccumulateCoastalLayers(
                 target.Map, target.Z, target.X, target.Layers, indices, blend);

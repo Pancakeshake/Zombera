@@ -45,7 +45,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 Elev = elev,
                 SeaLevel = args.SeaLevel,
                 Snapshot = snapshot,
-                BiomeCoords = biomeCoords
+                BiomeCoords = biomeCoords,
+                ElevationLayers = ResolveBiomeElevationLayers(args.NaturalRecords, snapshot.DominantId),
+                SandLayers = ResolveCoastalSandLayers(
+                    args.Biomes, cell, args.NaturalRecords, snapshot.DominantId)
             });
             NormalizeNatural(target.Map, target.Z, target.X, target.Layers);
         }
@@ -56,8 +59,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (TryApplyOceanCoastal(in args, in decision))
                 return;
 
-            var macroZonePainted = TryPaintInlandBase(in args, in decision);
-            ApplyElevationOverlays(in args, in decision, macroZonePainted);
+            TryPaintInlandBase(in args, in decision);
+            ApplyElevationOverlays(in args, in decision);
             TryApplyEdgeCoastalOverlay(in args, in decision);
         }
 
@@ -119,6 +122,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (decision.WaterClass != WorldWaterClass.Ocean)
                 return false;
 
+            var sand = args.SandLayers;
             ApplyCoastalBlend(new CoastalBlendApplyArgs
             {
                 Target = args.Target,
@@ -132,22 +136,21 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 Moisture = decision.Moisture,
                 WaterClass = decision.WaterClass,
                 DominantId = decision.DominantId,
-                PreferWetSand = true
+                PreferWetSand = true,
+                DrySandLayer = sand.DrySand,
+                WetSandLayer = sand.WetSand,
+                BlackSandLayer = sand.BlackSand
             });
             return true;
         }
 
-        private bool TryPaintInlandBase(in AccumulatePaintArgs args, in BeachDecision decision)
+        /// <summary>
+        /// Inland base paint. The allocated <see cref="BiomeField"/> is the single authority here:
+        /// the winning record's authored <see cref="WorldBiomeRecord.SurfaceWeights"/> always drive
+        /// the base layers on every inland cell.
+        /// </summary>
+        private void TryPaintInlandBase(in AccumulatePaintArgs args, in BeachDecision decision)
         {
-            var macroZonePainted = !UseFastPaintSampling &&
-                !decision.OnEdgeBeachBand &&
-                TryApplyMacroZoneSurfaces(
-                    args.Target.Map, args.Target.Z, args.Target.X, args.Target.Layers,
-                    args.WorldX, args.WorldZ);
-
-            if (macroZonePainted)
-                return true;
-
             if (!decision.ForceBeachSand)
             {
                 ApplyBlendedBiomeSurfaces(new BiomeBlendPaintArgs
@@ -167,7 +170,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             }
 
             FillSparseNaturalBase(in args, in decision);
-            return false;
         }
 
         private void FillSparseNaturalBase(in AccumulatePaintArgs args, in BeachDecision decision)
@@ -181,6 +183,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             if (decision.ForceBeachSand)
                 return;
+
+            // Vegetation belongs to the biome: a record whose authored ground carries no grass
+            // family never receives the shared main-grass mix, whatever its moisture says.
+            if (!args.ElevationLayers.GroundHasGrass)
+            {
+                ApplyDominantSpecialtySurfaces(
+                    target.Map, target.Z, target.X, target.Layers,
+                    args.NaturalRecords, decision.DominantId);
+                return;
+            }
 
             if (ShouldUseMainGrassBase(
                     decision.WaterClass, decision.CoastalT, decision.DominantId,
@@ -208,6 +220,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             if (decision.ForceBeachSand)
                 return;
+            if (!args.ElevationLayers.GroundHasGrass)
+                return;
             if (!ShouldUseMainGrassBase(
                     decision.WaterClass, decision.CoastalT, decision.DominantId,
                     decision.NearOceanCoast, decision.Moisture))
@@ -228,14 +242,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         private void ApplyElevationOverlays(
             in AccumulatePaintArgs args,
-            in BeachDecision decision,
-            bool macroZonePainted)
+            in BeachDecision decision)
         {
-            // Macro zones paint base colors only. Always run the full elevation ladder
-            // (dirt → highland grass → cliffs → rock/snow → peak exclusive) so Quality /
-            // Balanced do not skip ApplyPeakSnow when useMacroBiomeRegions is on.
-            _ = macroZonePainted;
-
+            // The elevation ladder (dirt → highland grass → cliffs → rock/snow → peak exclusive)
+            // always runs on top of the allocated biome base paint.
             var target = args.Target;
             var snowBiomeWeight = SampleSnowBiomeWeight(args.Biomes, args.BiomeCoords);
             if (decision.ForceBeachSand)
@@ -257,7 +267,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 target.Map, target.Z, target.X, target.Layers,
                 args.WorldX, args.WorldZ, args.Slope, args.Elev, args.SeaLevel,
                 decision.DominantId, snowBiomeWeight, decision.InteriorMask,
-                decision.InOceanBarrier, decision.NearOceanCoast);
+                decision.InOceanBarrier, decision.NearOceanCoast, args.ElevationLayers);
         }
 
         private void TryApplyEdgeCoastalOverlay(in AccumulatePaintArgs args, in BeachDecision decision)
@@ -281,6 +291,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (overlayT <= 0.02f)
                 return;
 
+            var sand = args.SandLayers;
             ApplyCoastalBlend(new CoastalBlendApplyArgs
             {
                 Target = args.Target,
@@ -294,7 +305,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 Moisture = decision.Moisture,
                 WaterClass = decision.WaterClass,
                 DominantId = decision.DominantId,
-                PreferWetSand = decision.WaterDist < 5f || decision.ElevAbove < 2.5f
+                PreferWetSand = decision.WaterDist < 5f || decision.ElevAbove < 2.5f,
+                DrySandLayer = sand.DrySand,
+                WetSandLayer = sand.WetSand,
+                BlackSandLayer = sand.BlackSand
             });
         }
     }

@@ -41,7 +41,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float snowBiomeWeight,
             float interiorMask,
             bool inOceanBarrierStrip,
-            bool nearOceanCoast)
+            bool nearOceanCoast,
+            BiomeElevationLayers biomeLayers)
         {
             var elevAbove = elev - seaLevel;
             if (!ShouldPaintMountainElevationBands(
@@ -54,11 +55,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (exclusiveT >= 0.95f)
             {
                 ApplyTallPeakExclusiveMix(
-                    map, z, x, layers, worldX, worldZ, slope, elevAbove, 1f, snowMin, snowFull);
+                    map, z, x, layers, worldX, worldZ, slope, elevAbove, 1f, snowMin, snowFull,
+                    biomeLayers);
                 return;
             }
             var target = new AlphamapWriteTarget(map, z, x, layers);
-            ApplyElevationDirtBand(map, z, x, layers, slope, elevAbove);
+            ApplyElevationDirtBand(map, z, x, layers, slope, elevAbove, biomeLayers);
             ApplyHighlandGrass(new HighlandGrassArgs
             {
                 Target = target,
@@ -67,9 +69,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 Slope = slope,
                 ElevAbove = elevAbove,
                 SnowMin = snowMin,
-                SnowFull = snowFull
+                SnowFull = snowFull,
+                Layers = biomeLayers
             });
-            var tierWeight = ApplyPartitionedCliffTiers(new CliffTierArgs
+            var tierArgs = new CliffTierArgs
             {
                 Target = target,
                 WorldX = worldX,
@@ -79,8 +82,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 InteriorMask = interiorMask,
                 InOceanBarrierStrip = inOceanBarrierStrip,
                 NearOceanCoast = nearOceanCoast,
-                DominantId = dominantId
-            });
+                DominantId = dominantId,
+                Layers = biomeLayers
+            };
+            var tierWeight = ApplyPartitionedCliffTiers(in tierArgs);
             var rockStrength = tierWeight;
             if (tierWeight < 0.08f)
             {
@@ -94,7 +99,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     DominantId = dominantId,
                     SnowBiomeWeight = snowBiomeWeight,
                     SnowMin = snowMin,
-                    SnowFull = snowFull
+                    SnowFull = snowFull,
+                    Layers = biomeLayers
                 });
             }
             ApplyElevationSnowBand(new ElevationSnowBandArgs
@@ -107,17 +113,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 SnowBiomeWeight = snowBiomeWeight,
                 RockStrength = Mathf.Max(rockStrength, tierWeight),
                 SnowMin = snowMin,
-                SnowFull = snowFull
+                SnowFull = snowFull,
+                Layers = biomeLayers
             });
             if (exclusiveT > 0.12f)
             {
                 ApplyTallPeakExclusiveMix(
                     map, z, x, layers, worldX, worldZ, slope, elevAbove, exclusiveT,
-                    snowMin, snowFull);
+                    snowMin, snowFull, biomeLayers);
             }
         }
         /// <summary>
-        /// Tall peaks: exclusive mix of CliffDark (dark rock), SnowRock (dark rock with snow), and Snow.
+        /// Tall peaks: exclusive mix of the biome's cliff rock, its high-rock cap surface, and its
+        /// authored summit cap (Snow for alpine biomes, none for deserts and ashlands).
         /// </summary>
         private void ApplyTallPeakExclusiveMix(
             float[,,] map,
@@ -128,12 +136,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float worldZ,
             float slope,
             float elevAbove,
-            float exclusiveT)
+            float exclusiveT,
+            BiomeElevationLayers biomeLayers)
         {
             ResolveSnowElevationBands(
                 worldX, worldZ, out var snowMin, out var snowFull, out _, out _);
             ApplyTallPeakExclusiveMix(
-                map, z, x, layers, worldX, worldZ, slope, elevAbove, exclusiveT, snowMin, snowFull);
+                map, z, x, layers, worldX, worldZ, slope, elevAbove, exclusiveT, snowMin, snowFull,
+                biomeLayers);
         }
         private void ApplyTallPeakExclusiveMix(
             float[,,] map,
@@ -146,12 +156,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float elevAbove,
             float exclusiveT,
             float snowMin,
-            float snowFull)
+            float snowFull,
+            BiomeElevationLayers biomeLayers)
         {
             exclusiveT = Mathf.Clamp01(exclusiveT);
             if (exclusiveT <= 0.01f)
                 return;
-            if (_layerCliffDark < 0 && _layerSnowRock < 0 && _layerSnow < 0)
+            var snowWeight = biomeLayers.AllowsSnow ? biomeLayers.PeakStrength : 0f;
+            if (biomeLayers.Cliff < 0 && biomeLayers.HighRock < 0 && snowWeight <= 0f)
                 return;
             var blend = EvaluateMountainSurfaceWeights(
                 worldX,
@@ -167,19 +179,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (exclusiveT >= 0.95f)
             {
                 ClearNatural(map, z, x, layers);
-                AddLayerByIndex(map, z, x, layers, _layerCliffDark, blend.x);
-                AddLayerByIndex(map, z, x, layers, _layerSnowRock, blend.y);
-                AddLayerByIndex(map, z, x, layers, _layerSnow, blend.z);
+                AddLayerByIndex(map, z, x, layers, biomeLayers.Cliff, blend.x);
+                AddLayerByIndex(map, z, x, layers, biomeLayers.HighRock, blend.y);
+                AddLayerByIndex(map, z, x, layers, biomeLayers.Peak, blend.z * snowWeight);
                 return;
             }
-            SuppressAllNaturalExceptPeakTrio(map, z, x, layers, exclusiveT);
-            AddLayerByIndex(map, z, x, layers, _layerCliffDark, blend.x * exclusiveT);
-            AddLayerByIndex(map, z, x, layers, _layerSnowRock, blend.y * exclusiveT);
-            AddLayerByIndex(map, z, x, layers, _layerSnow, blend.z * exclusiveT);
+            SuppressAllNaturalExceptPeakTrio(map, z, x, layers, exclusiveT, biomeLayers);
+            AddLayerByIndex(map, z, x, layers, biomeLayers.Cliff, blend.x * exclusiveT);
+            AddLayerByIndex(map, z, x, layers, biomeLayers.HighRock, blend.y * exclusiveT);
+            AddLayerByIndex(
+                map, z, x, layers, biomeLayers.Peak, blend.z * exclusiveT * snowWeight);
         }
 
         /// <summary>
-        ///     Returns normalized CliffDark, SnowRock, and Snow weights. Elevation and slope
+        ///     Returns normalized cliff-rock, high-rock cap, and summit-cap weights. Elevation and slope
         ///     responses are smooth so nearby texels do not form hard rings around mountains.
         /// </summary>
         private Vector3 EvaluateMountainSurfaceWeights(
@@ -252,16 +265,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 ? new Vector3(darkRock / sum, snowRock / sum, snow / sum)
                 : Vector3.zero;
         }
-        private void SuppressAllNaturalExceptPeakTrio(
+        private static void SuppressAllNaturalExceptPeakTrio(
             float[,,] map,
             int z,
             int x,
             int layers,
-            float exclusiveT)
+            float exclusiveT,
+            BiomeElevationLayers biomeLayers)
         {
             var keep = 1f - Mathf.Clamp01(exclusiveT);
             ScaleNaturalExceptLayers(
-                map, z, x, layers, keep, _layerCliffDark, _layerSnowRock, _layerSnow);
+                map, z, x, layers, keep, biomeLayers.Cliff, biomeLayers.HighRock, biomeLayers.Peak);
         }
     }
 }

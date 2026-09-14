@@ -40,21 +40,69 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
         private bool TryApplyFastOrStrongDominant(in BiomeBlendPaintArgs args)
         {
+            if (!TryResolveDominantStableId(in args, out var dominantStableId))
+                return false;
+            if (TryApplyFeatheredBorder(in args, dominantStableId))
+                return true;
+            ApplyBiomeRecordWithElevation(BuildRecordElevationArgs(in args, dominantStableId, 1f));
+            return true;
+        }
+
+        /// <summary>
+        /// Resolves the one-hot dominant stable id exactly as the hard-cut path did: the fast sampler
+        /// first, then the authored strong-dominant threshold. Returns false when neither applies, in
+        /// which case the caller falls through to the soft multi-biome blend loop.
+        /// </summary>
+        private bool TryResolveDominantStableId(
+            in BiomeBlendPaintArgs args,
+            out string dominantStableId)
+        {
+            dominantStableId = null;
             if (UseFastPaintSampling &&
                 args.Biomes.TryGetDominantStableId(args.Cell, out var fastDominant) &&
                 !string.IsNullOrEmpty(fastDominant))
             {
-                ApplyBiomeRecordWithElevation(BuildRecordElevationArgs(in args, fastDominant, 1f));
+                dominantStableId = fastDominant;
                 return true;
             }
-            var useMacroSoftBlend = _paintLandformProfile != null &&
-                                    _paintLandformProfile.UseMacroBiomeRegions;
-            if (useMacroSoftBlend)
+
+            return TryGetStrongDominantStableId(
+                args.Biomes, args.Cell, StrongDominantBiomeThreshold, out dominantStableId);
+        }
+
+        private int BiomeBorderFeatherCells =>
+            _paintLandformProfile != null ? _paintLandformProfile.BiomeBorderFeatherCells : 3;
+
+        /// <summary>
+        /// Feathers an allocated region seam. Inside <see cref="BiomeBorderFeatherCells"/> cells of a
+        /// foreign biome the cell paints BOTH authored records, the dominant with weight
+        /// <c>w = 0.5 + 0.5 * distance / (feather + 1)</c> and the nearest foreign biome with
+        /// <c>1 - w</c>, so the seam becomes a gradient of the two ground stacks instead of a cut.
+        /// Returns false for interior cells so the fast path stays untouched.
+        /// </summary>
+        private bool TryApplyFeatheredBorder(in BiomeBlendPaintArgs args, string dominantStableId)
+        {
+            var feather = BiomeBorderFeatherCells;
+            if (feather <= 0 || args.Biomes == null)
                 return false;
-            if (!TryGetStrongDominantStableId(
-                    args.Biomes, args.Cell, StrongDominantBiomeThreshold, out var dominantStableId))
+            var borderDistance = args.Biomes.BiomeBorderDistance;
+            var borderNeighbor = args.Biomes.BiomeBorderNeighbor;
+            var cell = args.Cell;
+            if (borderDistance == null || borderNeighbor == null ||
+                cell < 0 || cell >= borderDistance.Length || cell >= borderNeighbor.Length)
                 return false;
-            ApplyBiomeRecordWithElevation(BuildRecordElevationArgs(in args, dominantStableId, 1f));
+            if (borderDistance[cell] > feather)
+                return false;
+            var neighbourIndex = borderNeighbor[cell];
+            if (neighbourIndex < 0 || neighbourIndex >= args.Biomes.BiomeStableIds.Length)
+                return false;
+            var neighbourId = args.Biomes.BiomeStableIds[neighbourIndex];
+            if (string.IsNullOrEmpty(neighbourId) || neighbourId == dominantStableId)
+                return false;
+
+            var weight = 0.5f + 0.5f * borderDistance[cell] / (feather + 1f);
+            ApplyBiomeRecordWithElevation(BuildRecordElevationArgs(in args, dominantStableId, weight));
+            ApplyBiomeRecordWithElevation(BuildRecordElevationArgs(in args, neighbourId, 1f - weight));
             return true;
         }
         private void ApplySoftBiomeBlendLoop(in BiomeBlendPaintArgs args)

@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: WorldGenerationProfile
   m_EditorClassIdentifier: Zombera.World.City::Zombera.World.CityPipeline.WorldBuilder.WorldGenerationProfile
   profileVersion: 3
-  surfacePaintAlgorithmVersion: 6
+  surfacePaintAlgorithmVersion: 8
   mapSizeSettings: {fileID: 11400000, guid: 62ce1c1388940644a900fc076eebc8d0, type: 2}
   terrainGrid: {fileID: 11400000, guid: e714860227e719f4ca27f6cd1f08d923, type: 2}
   landforms: {fileID: 11400000, guid: 6533ac7462cf6494ca4379dc484a448f, type: 2}

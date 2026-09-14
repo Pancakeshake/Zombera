@@ -49,9 +49,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             int x,
             int layers,
             float slope,
-            float elevAbove)
+            float elevAbove,
+            in BiomeElevationLayers biomeLayers)
         {
-            if (elevAbove < _dirtBandMinElevationMeters || elevAbove >= _rockMinElevationMeters + 40f)
+            // The shared dirt band only deposits on biomes whose authored ground already carries
+            // dirt or grass; a pure rock / sand / ash biome keeps its own ground.
+            if (!biomeLayers.GroundHasDirt && !biomeLayers.GroundHasGrass)
+                return;
+            // Never let the dirt band reach its own rock band: above this the biome's authored rock
+            // ladder owns the surface, so high mountains show cliff instead of a dirt cap.
+            var rockStart = biomeLayers.RockBandStart(_rockMinElevationMeters, _rockFullElevationMeters);
+            if (elevAbove < _dirtBandMinElevationMeters || elevAbove >= rockStart)
                 return;
             var elevDirt = Mathf.InverseLerp(_dirtBandMinElevationMeters, _dirtBandFullElevationMeters, elevAbove);
             var slopeDamp = Mathf.InverseLerp(38f, 16f, slope);
@@ -60,11 +68,43 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return;
             AddLayerByIndex(map, z, x, layers, _layerDirt, amount);
         }
+        /// <summary>
+        /// Scales every soft ground layer (grass family plus Dirt) by <paramref name="keep"/> on one
+        /// texel. Used by the interior rock tiers so exposed rock thins vegetation and dirt in every
+        /// biome, not just the flatland ones.
+        /// </summary>
+        private void DampSoftGroundLayers(float[,,] map, int z, int x, float keep)
+        {
+            if (keep >= 0.999f)
+                return;
+            if (_layerDirt >= 0)
+                map[z, x, _layerDirt] *= keep;
+            if (_layerGrassGreen >= 0)
+                map[z, x, _layerGrassGreen] *= keep;
+            if (_layerGrassYellow >= 0)
+                map[z, x, _layerGrassYellow] *= keep;
+            if (_layerGrass >= 0)
+                map[z, x, _layerGrass] *= keep;
+            if (_layerSparseGrass >= 0)
+                map[z, x, _layerSparseGrass] *= keep;
+            if (_layerMeadowGrass >= 0)
+                map[z, x, _layerMeadowGrass] *= keep;
+            if (_layerDryForestFloor >= 0)
+                map[z, x, _layerDryForestFloor] *= keep;
+            if (_layerJungleFloor >= 0)
+                map[z, x, _layerJungleFloor] *= keep;
+        }
+
         private float ApplyElevationRockBand(in ElevationRockBandArgs args)
         {
-            var elevRock = args.ElevAbove <= _rockMinElevationMeters
+            // Each biome starts its cliff rock at its own elevation, so biomes whose normal ground is
+            // already rock or ash keep that ground until real high ground / steep faces appear.
+            var rockLayers = args.Layers;
+            var rockStart = rockLayers.RockBandStart(_rockMinElevationMeters, _rockFullElevationMeters);
+            var rockFull = rockLayers.RockBandFull(_rockMinElevationMeters, _rockFullElevationMeters);
+            var elevRock = args.ElevAbove <= rockStart
                 ? 0f
-                : Mathf.InverseLerp(_rockMinElevationMeters, _rockFullElevationMeters, args.ElevAbove);
+                : Mathf.InverseLerp(rockStart, rockFull, args.ElevAbove);
             var slopeRock = Mathf.InverseLerp(20f, 48f, args.Slope);
             var slopeExposure = Mathf.InverseLerp(14f, 32f, args.Slope);
             var combined = Mathf.Max(elevRock * slopeExposure, slopeRock * 0.5f);
@@ -80,8 +120,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 args.WorldZ,
                 args.Slope,
                 args.ElevAbove,
-                _rockMinElevationMeters,
-                _rockFullElevationMeters,
+                rockStart,
+                rockFull,
                 args.SnowMin,
                 args.SnowFull);
             var exposedRock = blend.x + blend.y;
@@ -91,13 +131,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             SuppressVegetationForElevationBand(
                 target.Map, target.Z, target.X, combined * Mathf.Lerp(0.45f, 0.8f, exposedRock));
             AddLayerByIndex(
-                target.Map, target.Z, target.X, target.Layers, _layerCliffDark, combined * blend.x);
+                target.Map, target.Z, target.X, target.Layers, rockLayers.Cliff, combined * blend.x);
+            // The authored high-rock surface always lands, so high ground reads as the biome's light
+            // rock instead of leftover dirt. Only the deposit strength scales with a summit cap.
+            var highRockWeight = rockLayers.AllowsSnow ? rockLayers.PeakStrength : 1f;
             AddLayerByIndex(
-                target.Map, target.Z, target.X, target.Layers, _layerSnowRock, combined * blend.y);
+                target.Map, target.Z, target.X, target.Layers, rockLayers.HighRock,
+                combined * blend.y * highRockWeight);
             return combined * exposedRock;
         }
         private void ApplyElevationSnowBand(in ElevationSnowBandArgs args)
         {
+            // No authored summit cap in this biome means no snow at any elevation.
+            if (!args.Layers.AllowsSnow)
+                return;
             if (args.ElevAbove < args.SnowMin)
                 return;
             var elevFactor = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(args.SnowMin, args.SnowFull, args.ElevAbove));
@@ -112,25 +159,30 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 _rockFullElevationMeters,
                 args.SnowMin,
                 args.SnowFull);
-            var snowAmount = blend.z * Mathf.Lerp(0.7f, 1.2f, elevFactor);
+            var snowAmount = blend.z * Mathf.Lerp(0.7f, 1.2f, elevFactor) * args.Layers.PeakStrength;
             if (args.SnowBiomeWeight > 0.12f)
             {
                 snowAmount = Mathf.Max(
                     snowAmount,
-                    blend.z * args.SnowBiomeWeight * (_cliffSnowMaxWeight + 0.4f));
+                    blend.z * args.SnowBiomeWeight * (_cliffSnowMaxWeight + 0.4f) *
+                    args.Layers.PeakStrength);
             }
             if (snowAmount <= 0.02f)
                 return;
             var suppress = Mathf.Max(snowAmount * 0.75f, args.RockStrength * 0.35f, elevFactor * 0.55f);
             var target = args.Target;
             SuppressVegetationForElevationBand(target.Map, target.Z, target.X, suppress);
-            AddLayerByIndex(target.Map, target.Z, target.X, target.Layers, _layerSnow, snowAmount);
+            AddLayerByIndex(target.Map, target.Z, target.X, target.Layers, args.Layers.Peak, snowAmount);
         }
         /// <summary>
         ///     Keeps meadow / sparse grass on higher gentle slopes until snow/rock take over.
+        ///     Fires only for biomes whose authored ground contains grass, so gullies in Badlands,
+        ///     Ashlands, and Mountains never catch green streaks down their rock faces.
         /// </summary>
         private void ApplyHighlandGrass(in HighlandGrassArgs args)
         {
+            if (!args.Layers.GroundHasGrass)
+                return;
             if (args.ElevAbove < 25f || args.ElevAbove >= args.SnowFull)
                 return;
             if (args.Slope > 42f)
@@ -169,6 +221,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             if (args.Scale <= 0f)
                 return;
+
             var noiseScale = Mathf.Max(8f, _mainGrassNoiseScaleMeters);
             var noise = MainGrassNoise;
             var macro = noise.Fbm(args.WorldX / noiseScale, args.WorldZ / noiseScale, 1);

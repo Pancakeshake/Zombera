@@ -26,6 +26,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private int _layerSparseGrass = -1;
         private int _layerMeadowGrass = -1;
         private int _layerDryForestFloor = -1;
+        private int _layerJungleFloor = -1;
         private int _layerSnow = -1;
         private int _layerSnowRock = -1;
         private int _layerCliffBright = -1;
@@ -63,6 +64,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             _layerSparseGrass = ResolveLayerIndex("SparseGrass");
             _layerMeadowGrass = ResolveLayerIndex("MeadowGrass");
             _layerDryForestFloor = ResolveLayerIndex("DryForestFloor");
+            _layerJungleFloor = ResolveLayerIndex("JungleFloor");
             _layerSnow = ResolveLayerIndex("Snow");
             _layerSnowRock = ResolveLayerIndex("SnowRock");
             _layerCliffBright = ResolveLayerIndex("CliffBright");

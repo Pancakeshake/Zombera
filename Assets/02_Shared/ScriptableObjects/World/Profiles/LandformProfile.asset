@@ -65,6 +65,10 @@ MonoBehaviour:
   oceanEdgeChance: 0.55
   allowLandlockedMaps: 0
   useMacroBiomeRegions: 1
+  biomeRegionMinPatchKm2: 0.2
+  biomeRegionCompactnessBias: 1.2
+  biomeRegionSinglePatchPerBiome: 1
+  biomeBorderFeatherCells: 3
   biomeForcedBoostScale: 1.2
   biomeDominantThreshold: 0.62
   edgeBarrierDepthMeters: 2200

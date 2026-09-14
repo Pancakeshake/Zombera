@@ -38,7 +38,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private float _snowLineNoiseScaleMeters = 220f;
         [Tooltip("Snow line height jitter amplitude (±meters).")]
         [SerializeField] private float _snowLineNoiseAmplitudeMeters = 50f;
-        [Tooltip("Above this elev (m above sea), peak surfaces begin replacing other layers with dark rock / snow-rock / snow only. Starts after snowFull so mid-slope keeps grass/dirt.")]
+        [Tooltip("Above this elev (m above sea), peak surfaces begin replacing other layers with only the biome's own cliff rock, high-rock cap and summit cap. Starts after snowFull so mid-slope keeps grass/dirt.")]
         [SerializeField] private float _peakExclusiveMinElevationMeters = 780f;
         [Tooltip("Above this elev (m above sea), peaks are painted entirely with CliffDark + SnowRock + Snow.")]
         [SerializeField] private float _peakExclusiveFullElevationMeters = 980f;
@@ -267,13 +267,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             while (flush.MoveNext())
                 yield return flush.Current;
         }
-        private void AddLayer(float[,,] map, int z, int x, int layers, string semantic, float amount)
-        {
-            AddLayerForMacro(map, z, x, layers, semantic, amount);
-        }
-
-        /// <summary>Non-allocating macro paint entry (avoids per-texel lambda).</summary>
-        internal void AddLayerForMacro(
+        /// <summary>Non-allocating paint entry (avoids per-texel lambda).</summary>
+        private void AddLayer(
             float[,,] map,
             int z,
             int x,

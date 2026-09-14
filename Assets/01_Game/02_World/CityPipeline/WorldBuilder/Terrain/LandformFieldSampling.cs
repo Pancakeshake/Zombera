@@ -35,6 +35,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return field.WorldHeights[field.Index(x, z)];
         }
 
+        /// <summary>
+        /// Central-difference slope in degrees. The sample span is 2 x CellSize because the left and
+        /// right samples sit one full cell either side of the centre.
+        /// </summary>
         public static float EstimateSlopeDegrees(LandformField field, int x, int z)
         {
             if (field == null) return 0f;
@@ -42,7 +46,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var hR = SampleClamped(field, x + 1, z);
             var hD = SampleClamped(field, x, z - 1);
             var hU = SampleClamped(field, x, z + 1);
-            return SlopeFromHeightDeltas(field.CellSize, hL, hR, hD, hU);
+            return SlopeFromHeightDeltas(field.CellSize * 2f, hL, hR, hD, hU);
         }
 
         public static float EstimateSlopeDegreesBilinear(LandformField field, float worldX, float worldZ)

@@ -35,7 +35,7 @@ namespace Zombera.Editor.StyleMatch
             var so = new SerializedObject(profile);
             so.FindProperty("biomeForcedBoostScale").floatValue = 2.6f;
             so.FindProperty("biomeDominantThreshold").floatValue = 0.62f;
-            so.FindProperty("useMacroBiomeRegions").boolValue = true;
+            so.FindProperty("useBiomeRegionAllocation").boolValue = true;
             so.FindProperty("interiorMountainPeakMeters").floatValue = 1700f;
             so.FindProperty("interiorRollingAmplitudeMeters").floatValue = 200f;
             so.FindProperty("plainsBias").floatValue = 0.08f;

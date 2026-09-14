@@ -11,7 +11,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     {
         [SerializeField] private int profileVersion = 3;
         [Tooltip("Bump when natural alphamap paint algorithm / band / soft policy changes identity.")]
-        [SerializeField] private int surfacePaintAlgorithmVersion = 6;
+        [SerializeField] private int surfacePaintAlgorithmVersion = 7;
 
         [Header("Sub-profiles")]
         [SerializeField] private WorldMapSizeSettings mapSizeSettings;

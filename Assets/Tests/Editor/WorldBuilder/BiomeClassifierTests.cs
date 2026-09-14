@@ -25,6 +25,12 @@ namespace Zombera.Tests.Editor.WorldBuilder
             var landforms = WorldBuilderTestFixtures.CreateFlatLandforms(8, 8, 125f, 50f);
             var hydrology = new HydrologyPlan(8, 8, 125f, Vector2.zero);
             WorldBuilderTestFixtures.FillHydrologyDefaults(hydrology);
+            // Ocean is hydrology-owned: in production the all-ocean edge setting carves the ocean
+            // trench, and hydrology marks those cells Ocean. The synthetic flat plan has no trench,
+            // so mirror that here — otherwise the fixture is dry land the curve model merely called
+            // "Ocean", which the biome region allocator correctly reclaims for a land biome.
+            for (var z = 0; z < hydrology.Height; z++)
+                hydrology.WaterClass[hydrology.Index(0, z)] = WorldWaterClass.Ocean;
 
             var field = BiomeClassifier.Classify(new BiomeClassifier.ClassifyArgs(landforms, hydrology, new BiomeClassifier.ClassifyProfiles(palette, hydrologyProfile, landformProfile, null), session, 7));
 

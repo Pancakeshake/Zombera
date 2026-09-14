@@ -72,6 +72,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public float InvTempScale;
             public float InvMoistScale;
             public int NoiseOctaves;
+
+            /// <summary>Cells owned by coastal hydrology (Ocean, Shore); the allocator never retakes them.</summary>
+            public bool[] LockedCells;
+
+            /// <summary>Terrain-only buildability before the allocated biome's multiplier is applied.</summary>
+            public float[] BaseBuildability;
+
+            /// <summary>True when the quota-aware region allocator owns land biome assignment.</summary>
+            public bool UseRegionAllocation;
         }
 
         private readonly struct ForcedBiomeBoostArgs

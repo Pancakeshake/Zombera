@@ -86,22 +86,31 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 BoostBiome(in args, 2f, "Forest");
         }
 
+        /// <summary>
+        /// Desert, Dunes, and Badlands each get their own gate. They used to share one narrow
+        /// aridity window and then compete for it through mutually exclusive branches, which left
+        /// two of the three with almost no habitat.
+        /// </summary>
         private static void ApplyAridBiomeBoosts(in ForcedBiomeBoostArgs args)
         {
             var s = args.Scalars;
             var temp = args.Field.Temperature[args.Cell];
             var moist = args.Field.Moisture[args.Cell];
 
-            if (temp <= 0.74f || moist >= 0.2f || s.ElevNorm >= 0.32f ||
-                s.WaterDist <= s.ShoreBand * 2.5f)
+            if (temp <= 0.60f || moist >= 0.32f || s.WaterDist <= s.ShoreBand * 2.5f)
                 return;
 
-            if (s.Slope >= 18f && s.ElevNorm >= 0.28f)
-                BoostBiome(in args, 3.5f, "Badlands");
-            else if (s.Slope >= 8f && s.Slope < 22f && s.ElevNorm < 0.38f)
-                BoostBiome(in args, 3.25f, "Dunes");
-            else if (s.Slope < 12f)
+            // Desert: hot, flat, low ground.
+            if (temp > 0.66f && moist < 0.24f && s.ElevNorm < 0.40f && s.Slope < 14f)
                 BoostBiome(in args, 3f, "Desert");
+
+            // Dunes: hot, gently rolling sand well inland.
+            if (temp > 0.62f && moist < 0.28f && s.ElevNorm < 0.46f && s.Slope >= 5f && s.Slope < 24f)
+                BoostBiome(in args, 3.25f, "Dunes");
+
+            // Badlands: hot, broken, higher ground.
+            if (temp > 0.60f && moist < 0.32f && s.ElevNorm >= 0.24f && s.ElevNorm < 0.62f && s.Slope >= 12f)
+                BoostBiome(in args, 3.5f, "Badlands");
         }
 
         private static void ApplyColdHighBiomeBoosts(in ForcedBiomeBoostArgs args)
@@ -112,10 +121,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (s.Elev <= s.SeaLevel + 480f || s.ElevNorm <= 0.64f)
                 return;
 
+            // AlpineSnow owns the summit band, but Snow is boosted alongside it rather than being
+            // short-circuited: the old early return left Snow with no habitat above the AlpineSnow
+            // threshold, which starved it out of the field entirely.
             if (s.ElevNorm > 0.74f || (s.Elev > s.SeaLevel + 620f && s.ElevNorm > 0.78f))
             {
                 BoostBiome(in args, 7f, "AlpineSnow");
-                return;
+                BoostBiome(in args, 3f, "Snow");
             }
 
             if (s.Slope < 24f && s.ElevNorm > 0.66f)

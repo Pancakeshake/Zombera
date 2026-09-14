@@ -24,6 +24,87 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [Min(0.01f)] public float RoadCostMultiplier = 1f;
         public List<WorldBiomeSurfaceWeight> SurfaceWeights = new();
         public bool IsCityAreaOverlay;
+
+        /// <summary>
+        /// Authored floor for this biome's share of allocatable land, in percent. The region
+        /// allocator guarantees at least this much contiguous land so the biome is always visible.
+        /// Coast-driven biomes (Ocean, Shore) and the CityArea overlay leave this at zero.
+        /// </summary>
+        [Tooltip("Minimum share of allocatable land this biome must receive (percent). " +
+                 "Leave 0 for coast-driven biomes and the CityArea overlay.")]
+        [Range(0f, 100f)] public float MinLandSharePercent;
+
+        /// <summary>Authored ceiling for this biome's share of allocatable land, in percent.</summary>
+        [Tooltip("Maximum share of allocatable land this biome may receive (percent).")]
+        [Range(0f, 100f)] public float MaxLandSharePercent;
+
+        /// <summary>
+        /// Surface semantic used on steep faces inside this biome. Replaces the shared rock ladder,
+        /// so Desert gets yellow/red canyon rock instead of dark alpine rock.
+        /// </summary>
+        [Tooltip("Surface painted on steep faces in this biome (e.g. CliffDark, CliffRed, CliffPink, LavaRock).")]
+        public string CliffSemantic = "CliffDark";
+
+        /// <summary>Surface used for high, less steep ground. Blank reuses <see cref="CliffSemantic"/>.</summary>
+        [Tooltip("Surface painted on high, less steep ground. Leave blank to reuse Cliff Surface.")]
+        public string HighRockSemantic = string.Empty;
+
+        /// <summary>Summit cap surface. Blank means this biome never caps its peaks.</summary>
+        [Tooltip("Summit cap surface (e.g. Snow). Leave blank so this biome never caps with snow.")]
+        public string PeakSemantic = string.Empty;
+
+        /// <summary>
+        /// Warm-rock accent for mid elevations. Blank disables the accent, which is what a biome
+        /// whose own cliff already uses that surface wants.
+        /// </summary>
+        [Tooltip("Mid-elevation warm-rock accent (e.g. CliffPink). Leave blank to skip the accent.")]
+        public string MidRockSemantic = "CliffPink";
+
+        /// <summary>
+        /// Raises where this biome's cliff rock starts, in metres above the shared rock band.
+        /// Biomes whose normal ground is itself rock or ash (Ashlands, Badlands, the sand seas) use
+        /// this so their authored ground survives lower down and the rock only takes over on real
+        /// high ground and steep faces.
+        /// </summary>
+        [Tooltip("Metres added to the shared rock-band start/full elevations for this biome.")]
+        [Min(0f)] public float CliffBandOffsetMeters;
+
+        /// <summary>How strongly the summit cap takes hold; 0 disables it entirely.</summary>
+        [Tooltip("Summit cap strength multiplier. 0 disables the cap even when a cap surface is set.")]
+        [Range(0f, 1f)] public float PeakCapStrength;
+
+        /// <summary>Dry beach sand this biome lays down when it meets the sea.</summary>
+        [Tooltip("Beach sand painted on this biome's coastline (e.g. BlackSand for Ashlands).")]
+        public string ShoreSandSemantic = "Sand";
+
+        /// <summary>Waterline sand this biome lays down where the beach meets the water.</summary>
+        [Tooltip("Waterline sand painted on this biome's coastline.")]
+        public string ShoreWetSandSemantic = "WetSand";
+
+        /// <summary>
+        /// Resolved high-rock semantic: the authored value, or the cliff semantic when left blank.
+        /// </summary>
+        public string ResolvedHighRockSemantic =>
+            string.IsNullOrEmpty(HighRockSemantic) ? CliffSemantic : HighRockSemantic;
+
+        /// <summary>True when this biome may cap its summits with <see cref="PeakSemantic"/>.</summary>
+        public bool HasPeakCap =>
+            PeakCapStrength > 0f && !string.IsNullOrEmpty(PeakSemantic);
+
+        /// <summary>True when the record takes part in quota-based land allocation.</summary>
+        public bool IsAllocatedLandBiome =>
+            !IsCityAreaOverlay &&
+            !string.Equals(StableId, WorldBiomeIds.Ocean, StringComparison.Ordinal) &&
+            !string.Equals(StableId, WorldBiomeIds.Shore, StringComparison.Ordinal);
+    }
+
+    /// <summary>Stable identifiers shared by the palette, classifier, and painter.</summary>
+    public static class WorldBiomeIds
+    {
+        public const string Ocean = "Ocean";
+        public const string Shore = "Shore";
+        public const string Mountains = "Mountains";
+        public const string CityArea = "CityArea";
     }
 
     /// <summary>Biome classification rules and natural surface weight tables.</summary>

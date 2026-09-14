@@ -21,6 +21,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var moistNoise = new DeterministicNoise2D(args.BiomeSeed ^ 0x5F3759DF);
             var landformSeed = WorldSubsystemSeeds.Derive(
                 args.Session.Seed, args.Session.ProfileVersion, WorldSubsystemSeeds.Landforms);
+            var cellCount = field.Width * field.Height;
             var ctx = new ClassifyLoopContext
             {
                 Field = field,
@@ -46,6 +47,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 Bounds = args.Session.WorldBoundsXZ,
                 BoundaryLayout = WorldMapBoundaryLayout.Resolve(args.Session, landformProfile),
                 LandformProfile = landformProfile,
+                LockedCells = new bool[cellCount],
+                BaseBuildability = new float[cellCount],
+                UseRegionAllocation = landformProfile == null || landformProfile.UseBiomeRegionAllocation,
                 InvTempScale = 1f / TempNoiseScale,
                 InvMoistScale = 1f / MoistNoiseScale,
                 NoiseOctaves = args.FastClassify ? 2 : 3
@@ -57,7 +61,99 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     ClassifyCell(ctx, x, z);
             }
 
+            if (ctx.UseRegionAllocation)
+            {
+                var landform = ctx.LandformProfile;
+                BiomeRegionAllocator.Allocate(new BiomeRegionAllocationArgs(
+                    field,
+                    records,
+                    ctx.LockedCells,
+                    args.BiomeSeed,
+                    args.Landforms.CellSize,
+                    landform != null ? landform.BiomeRegionMinPatchKm2 : 0.2f,
+                    landform != null ? landform.BiomeRegionCompactnessBias : 1.2f,
+                    landform == null || landform.BiomeRegionSinglePatchPerBiome));
+                ApplyAllocatedBuildability(ctx);
+            }
+
+            ResolveShoreHosts(ctx);
             return field;
+        }
+
+        /// <summary>
+        /// Gives every Shore cell the biome of the inland cell it borders, so coastal paint fuses
+        /// with the region behind it (Ashlands coasts sand black, desert coasts sand desert) instead
+        /// of falling back to one global beach mix.
+        /// </summary>
+        private static void ResolveShoreHosts(ClassifyLoopContext ctx)
+        {
+            var field = ctx.Field;
+            var cellCount = field.Width * field.Height;
+            var ocean = IndexOfStableId(field, WorldBiomeIds.Ocean);
+            var shore = IndexOfStableId(field, WorldBiomeIds.Shore);
+            if (shore < 0)
+                return;
+
+            var queue = new int[cellCount];
+            var tail = 0;
+            for (var cell = 0; cell < cellCount; cell++)
+            {
+                if (ctx.LockedCells[cell])
+                    continue;
+                var dominant = field.DominantBiomeIndex[cell];
+                if (dominant < 0 || dominant == ocean || dominant == shore)
+                    continue;
+                field.ShoreHostBiomeIndex[cell] = dominant;
+                queue[tail++] = cell;
+            }
+
+            var width = field.Width;
+            var height = field.Height;
+            var head = 0;
+            while (head < tail)
+            {
+                var cell = queue[head++];
+                var host = field.ShoreHostBiomeIndex[cell];
+                var x = cell % width;
+                var z = cell / width;
+                if (x > 0)
+                    TrySeedShoreHost(field, ctx, shore, queue, ref tail, cell - 1, host);
+                if (x < width - 1)
+                    TrySeedShoreHost(field, ctx, shore, queue, ref tail, cell + 1, host);
+                if (z > 0)
+                    TrySeedShoreHost(field, ctx, shore, queue, ref tail, cell - width, host);
+                if (z < height - 1)
+                    TrySeedShoreHost(field, ctx, shore, queue, ref tail, cell + width, host);
+            }
+        }
+
+        private static void TrySeedShoreHost(
+            BiomeField field,
+            ClassifyLoopContext ctx,
+            int shoreIndex,
+            int[] queue,
+            ref int tail,
+            int neighbour,
+            int host)
+        {
+            if (field.ShoreHostBiomeIndex[neighbour] >= 0)
+                return;
+            if (!ctx.LockedCells[neighbour] || field.DominantBiomeIndex[neighbour] != shoreIndex)
+                return;
+
+            field.ShoreHostBiomeIndex[neighbour] = host;
+            queue[tail++] = neighbour;
+        }
+
+        private static int IndexOfStableId(BiomeField field, string stableId)
+        {
+            for (var i = 0; i < field.BiomeStableIds.Length; i++)
+            {
+                if (field.BiomeStableIds[i] == stableId)
+                    return i;
+            }
+
+            return -1;
         }
 
         private static List<WorldBiomeRecord> CollectNaturalBiomes(WorldBiomePalette palette)
@@ -98,21 +194,21 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var cell = z * ctx.Field.Width + x;
             ctx.Landforms.TryGetHeight(x, z, out var elev);
             var waterClass = SampleWaterClass(ctx.Hydrology, cell);
-
-            if (TryClassifyOceanCell(ctx.Field, ctx.BiomeIndexById, cell, waterClass))
-                return;
-
             var slope = LandformFieldSampling.EstimateSlopeDegrees(ctx.Landforms, x, z);
             var center = ctx.Landforms.CellCenterXZ(x, z);
             var elevNorm = Mathf.Clamp01((elev - (ctx.SeaLevel - 20f)) / 720f);
-            SampleClimate(ctx, cell, center, elevNorm, out var waterDist);
 
+            // Climate and slope are sampled for every cell — including Ocean — before the locked
+            // coastal classification runs, so downstream sampling never sees empty columns.
+            SampleClimate(ctx, cell, center, elevNorm, out var waterDist);
             ctx.Field.Slope[cell] = slope;
+
+            if (TryClassifyOceanCell(ctx, cell, waterClass))
+                return;
+
             var depth = SampleDepth(ctx.Hydrology, cell);
             var edgeDist = WorldMapBoundaryUtility.DistanceToRectEdge(center.x, center.y, ctx.Bounds);
-
-            if (TryClassifyMountainBarrier(ctx, cell, center))
-                return;
+            var onMountainBarrier = IsMountainBarrierCell(ctx, center);
 
             if (TryClassifyOceanShore(ctx, cell, center, elevNorm, slope))
                 return;
@@ -125,23 +221,22 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 elevNorm,
                 slope,
                 ctx.LandformProfile?.BiomeForcedBoostScale ?? 1f);
-            FinalizeCellBiome(ctx, x, z, cell, in scalars);
-            FinalizeBuildability(ctx, cell, waterClass, depth, edgeDist, slope);
+            FinalizeCellBiome(ctx, cell, in scalars, onMountainBarrier);
+            FinalizeBuildability(ctx, cell, waterClass, depth, edgeDist, slope, onMountainBarrier);
         }
 
         private static bool TryClassifyOceanCell(
-            BiomeField field,
-            Dictionary<string, int> biomeIndexById,
+            ClassifyLoopContext ctx,
             int cell,
             WorldWaterClass waterClass)
         {
             if (waterClass != WorldWaterClass.Ocean)
                 return false;
 
-            ForceExclusiveBiome(field, biomeIndexById, cell, "Ocean");
-            field.NoBuild[cell] = true;
-            field.Buildability[cell] = 0f;
-            field.Slope[cell] = 0f;
+            ForceExclusiveBiome(ctx.Field, ctx.BiomeIndexById, cell, WorldBiomeIds.Ocean);
+            ctx.Field.NoBuild[cell] = true;
+            ctx.Field.Buildability[cell] = 0f;
+            ctx.LockedCells[cell] = true;
             return true;
         }
 
@@ -163,31 +258,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             moist += Mathf.Exp(-waterDist / 80f) * 0.45f;
             moist += Mathf.Clamp01(Mathf.Log10(flow + 1f) / 4f) * 0.25f;
 
-            if (ctx.LandformProfile != null && ctx.LandformProfile.UseMacroBiomeRegions)
-            {
-                BiomeMacroRegionBias.ApplyMacroClimateOffsets(
-                    ctx.Bounds, center.x, center.y, out var tempOffset, out var moistOffset);
-                temp += tempOffset;
-                moist += moistOffset;
-            }
-
             ctx.Field.Temperature[cell] = Mathf.Clamp01(temp);
             ctx.Field.Moisture[cell] = Mathf.Clamp01(moist);
         }
 
-        private static bool TryClassifyMountainBarrier(ClassifyLoopContext ctx, int cell, Vector2 center)
-        {
-            if (!WorldMapBoundaryUtility.TryGetEdgeBarrier(
-                    center.x, center.y, ctx.Bounds, ctx.EdgeDepth, ctx.BoundaryLayout,
-                    out var boundaryKind) ||
-                boundaryKind != WorldMapBoundaryKind.Mountains)
-                return false;
-
-            ForceExclusiveBiome(ctx.Field, ctx.BiomeIndexById, cell, "Mountains");
-            ctx.Field.NoBuild[cell] = true;
-            ctx.Field.Buildability[cell] = 0f;
-            return true;
-        }
+        /// <summary>
+        /// Structural edge mountains. The region allocator treats this as a bounded Mountains
+        /// suitability preference; it never overrides an allocated quota.
+        /// </summary>
+        private static bool IsMountainBarrierCell(ClassifyLoopContext ctx, Vector2 center) =>
+            WorldMapBoundaryUtility.TryGetEdgeBarrier(
+                center.x, center.y, ctx.Bounds, ctx.EdgeDepth, ctx.BoundaryLayout,
+                out var boundaryKind) &&
+            boundaryKind == WorldMapBoundaryKind.Mountains;
 
         private static bool TryClassifyOceanShore(
             ClassifyLoopContext ctx,
@@ -220,32 +303,34 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return false;
 
             EvaluateWeights(ctx.Field, ctx.Records, cell, elevNorm, slope);
-            BlendExclusiveBiome(ctx.Field, ctx.BiomeIndexById, cell, shoreStrength, "Shore");
+            BlendExclusiveBiome(ctx.Field, ctx.BiomeIndexById, cell, shoreStrength, WorldBiomeIds.Shore);
             NormalizeWeights(ctx.Field, cell);
             ComputeDominantBiome(ctx.Field, cell);
             ctx.Field.NoBuild[cell] = oceanEdgeDist < beachInner + ctx.ShoreBand * 0.35f;
             ctx.Field.Buildability[cell] =
                 Mathf.Clamp01(1f - slope / 35f) * 0.85f * shoreStrength;
+            ctx.LockedCells[cell] = true;
             return true;
         }
 
         private static void FinalizeCellBiome(
             ClassifyLoopContext ctx,
-            int x,
-            int z,
             int cell,
-            in ForcedBiomeScalars scalars)
+            in ForcedBiomeScalars scalars,
+            bool onMountainBarrier)
         {
             EvaluateWeights(ctx.Field, ctx.Records, cell, scalars.ElevNorm, scalars.Slope);
             ApplyForcedBiomes(new ForcedBiomeBoostArgs(
                 ctx.Field, ctx.BiomeIndexById, cell, in scalars));
 
-            if (ctx.LandformProfile != null && ctx.LandformProfile.UseMacroBiomeRegions)
+            // Structural edge mountains stay a bounded preference so the allocator still owns the
+            // cell; the elevation/slope samples plus this boost keep the wall looking like Mountains.
+            if (onMountainBarrier)
             {
-                var center = ctx.Landforms.CellCenterXZ(x, z);
-                BiomeMacroZonePriors.ApplyMacroZoneBiomePriors(
-                    ctx.Bounds, center.x, center.y, ctx.Field, ctx.BiomeIndexById, cell,
-                    ctx.LandformProfile.BiomeForcedBoostScale);
+                BoostBiome(
+                    new ForcedBiomeBoostArgs(ctx.Field, ctx.BiomeIndexById, cell, in scalars),
+                    6f,
+                    WorldBiomeIds.Mountains);
             }
 
             NormalizeWeights(ctx.Field, cell);
@@ -258,17 +343,42 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             WorldWaterClass waterClass,
             float depth,
             float edgeDist,
-            float slope)
+            float slope,
+            bool onMountainBarrier)
         {
             var slopeSuit = Mathf.Clamp01(1f - slope / 35f);
             var waterSuit = waterClass == WorldWaterClass.None ? 1f : 0f;
             var edgeSuit = Mathf.Clamp01(edgeDist / Mathf.Max(1f, ctx.EdgeClearance));
-            var biomeMult = SampleDominantBuildability(ctx.Field, ctx.Records, cell);
-            ctx.Field.Buildability[cell] = Mathf.Clamp01(slopeSuit * waterSuit * edgeSuit * biomeMult);
-            ctx.Field.NoBuild[cell] =
+            var baseValue = onMountainBarrier ? 0f : slopeSuit * waterSuit * edgeSuit;
+            ctx.BaseBuildability[cell] = baseValue;
+
+            var biomeMult = ctx.UseRegionAllocation
+                ? 1f
+                : SampleDominantBuildability(ctx.Field, ctx.Records, cell);
+            ctx.Field.Buildability[cell] = Mathf.Clamp01(baseValue * biomeMult);
+            ctx.Field.NoBuild[cell] = onMountainBarrier ||
                 waterClass == WorldWaterClass.Lake ||
                 (waterClass == WorldWaterClass.River && depth > 1.25f) ||
                 edgeDist < 40f;
+        }
+
+        /// <summary>
+        /// Re-derives buildability from the allocated biome, so the same authority that decides the
+        /// visual biome also decides buildability and road costs.
+        /// </summary>
+        private static void ApplyAllocatedBuildability(ClassifyLoopContext ctx)
+        {
+            for (var cell = 0; cell < ctx.BaseBuildability.Length; cell++)
+            {
+                if (ctx.LockedCells[cell])
+                    continue;
+
+                var index = ctx.Field.DominantBiomeIndex[cell];
+                var multiplier = index >= 0 && index < ctx.Records.Count
+                    ? ctx.Records[index].BuildabilityMultiplier
+                    : 1f;
+                ctx.Field.Buildability[cell] = Mathf.Clamp01(ctx.BaseBuildability[cell] * multiplier);
+            }
         }
 
         private static WorldWaterClass SampleWaterClass(HydrologyPlan hydrology, int cell) =>
