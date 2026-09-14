@@ -58,6 +58,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         public readonly bool CarveSkipped;
 
+        /// <summary>
+        ///     Optional triage detail for one sample, rendered by <see cref="Describe"/>. For
+        ///     <see cref="InlandWaterFootprintFailure.BedClearance"/> it carries the numbers the gate and the
+        ///     carver each used, because "the bed is 2.68 m too high" is not actionable on its own: the cause
+        ///     is either a carve that never dug, a gate probing outside the dug bed, or an uncarvable kernel
+        ///     cell — and those need opposite fixes.
+        /// </summary>
+        public readonly string Note;
+
         public InlandWaterFootprintIssue(
             ulong stableId,
             InlandWaterFootprintPlan.FeatureKind kind,
@@ -67,7 +76,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float measuredMeters,
             float limitMeters,
             InlandWaterFootprintPlan.PointRole role = InlandWaterFootprintPlan.PointRole.None,
-            bool carveSkipped = false)
+            bool carveSkipped = false,
+            string note = null)
         {
             StableId = stableId;
             Kind = kind;
@@ -78,6 +88,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             LimitMeters = limitMeters;
             Role = role;
             CarveSkipped = carveSkipped;
+            Note = note;
         }
 
         public string Describe() =>
@@ -85,7 +96,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             $"point {PointIndex} {Failure} measured {MeasuredMeters:F2}m limit {LimitMeters:F2}m " +
             $"at ({WorldXZ.x:F1}, {WorldXZ.y:F1})" +
             $"{(Role == InlandWaterFootprintPlan.PointRole.None ? string.Empty : $" role={Role}")}" +
-            $"{(CarveSkipped ? " carveSkipped" : string.Empty)}";
+            $"{(CarveSkipped ? " carveSkipped" : string.Empty)}" +
+            $"{(string.IsNullOrEmpty(Note) ? string.Empty : " [" + Note + "]")}";
     }
 
     /// <summary>Accumulated fit/validation diagnostics for one footprint plan.</summary>
@@ -138,10 +150,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float measuredMeters,
             float limitMeters,
             InlandWaterFootprintPlan.PointRole role = InlandWaterFootprintPlan.PointRole.None,
-            bool carveSkipped = false) =>
+            bool carveSkipped = false,
+            string note = null) =>
             _issues.Add(new InlandWaterFootprintIssue(
                 stableId, kind, pointIndex, worldXZ, failure, measuredMeters, limitMeters,
-                role, carveSkipped));
+                role, carveSkipped, note));
 
         public int CountOf(InlandWaterFootprintFailure failure)
         {

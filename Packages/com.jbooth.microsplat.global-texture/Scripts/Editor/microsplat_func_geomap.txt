@@ -1,4 +1,4 @@
-﻿
+
 
       TEXTURE2D(_GeoTex);
       TEXTURE2D(_GeoNormal);
@@ -148,7 +148,7 @@
             #if _GEONORMAL
                half3 geoNorm = UnpackNormal(SAMPLE_TEXTURE2D(_GeoNormal, sampler_Diffuse, geoUV));
                #if _SURFACENORMALS
-                  surfGrad += ConvertNormalToGradient(geoNormal) * geoStr * _GeoNormalStrength;
+                  surfGrad += ConvertNormalToGradient(geoNorm) * geoStr * _GeoNormalStrength;
                #else
                   normalSAO.xy = lerp(normalSAO.xy, BlendNormal2(geoNorm.xy * _GeoNormalStrength, normalSAO.xy), geoStr);
                #endif

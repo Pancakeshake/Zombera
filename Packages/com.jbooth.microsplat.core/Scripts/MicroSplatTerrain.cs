@@ -1,4 +1,4 @@
-﻿//////////////////////////////////////////////////////
+//////////////////////////////////////////////////////
 // MicroSplat
 // Copyright (c) Jason Booth
 //////////////////////////////////////////////////////
@@ -298,7 +298,10 @@ namespace JBooth.MicroSplat
                basemapDistance = d;
          }
 
-         terrain.basemapDistance = basemapDistance > 0 ? basemapDistance : 99999;
+         // Patched (Zombera): the stock line used the detail noise "Fade Distance" as the basemap
+         // distance, whose shipping default is 5 - so every terrain beyond 5 metres rendered through
+         // the cheap base shader ("green LOD" when viewing the whole map). Floor it at 20km instead.
+         terrain.basemapDistance = Mathf.Max(basemapDistance, 20000f);
 #endif
 
          ApplyBlendMap();

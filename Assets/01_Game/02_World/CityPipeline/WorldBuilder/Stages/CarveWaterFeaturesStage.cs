@@ -200,13 +200,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     report = footprint.ValidateCrestRibbon(field, options, crest, report);
             }
 
+            // Diagnose any residual bed-clearance failure against the SETTLED field. This has to run after
+            // the loop, not inside it: the carve mutates the field on every pass, so a probe run mid-loop
+            // describes a field state the final validation never judged (measured: the same cell read 41.82 m
+            // on one pass and 36.82 m on the next). Record-only - it cannot change the build's verdict.
+            ProbeUndugKernelCells(field, hydrology, profile, footprint, report);
+
             if (!report.IsClean)
             {
                 throw new WorldBuildStageException(
                     Descriptor.Id,
                     $"Inland water footprint failed after {passes} bounded repair pass(es): {report.Describe(6)}");
             }
-
             if (report.SubCellBedSamples > 0)
             {
                 Debug.LogWarning(
@@ -249,6 +254,83 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             }
 
             return report;
+        }
+
+        /// <summary>
+        /// Re-runs the carve geometry in record-only mode for every residual bed-clearance failure and logs
+        /// each primitive's verdict per kernel cell. Answers the one question the gate cannot: a cell it
+        /// judged undug was either never reached by the dig or was lifted afterwards, and those need opposite
+        /// fixes. Diagnostics only - writes nothing, and allocates nothing when there is no failure.
+        /// </summary>
+        internal static void ProbeUndugKernelCells(
+            LandformField field,
+            HydrologyPlan plan,
+            HydrologyProfile profile,
+            InlandWaterFootprintPlan footprint,
+            InlandWaterFootprintReport report)
+        {
+            if (field == null || plan == null || profile == null || footprint == null ||
+                report == null || report.IsClean)
+                return;
+
+            var probe = new InlandWaterCarveProbe(field);
+            var probed = 0;
+            for (var i = 0; i < report.Issues.Count; i++)
+            {
+                var issue = report.Issues[i];
+                if (issue.Failure != InlandWaterFootprintFailure.BedClearance)
+                    continue;
+                if (!TryFindPoint(footprint, issue.StableId, issue.PointIndex, out var point))
+                    continue;
+
+                // An uncarvable kernel cell explains itself and the gate already skipped it, so only the
+                // cells the gate actually judged are worth the carver's time.
+                InlandWaterFootprintPlan.ResolveKernelOrigin(field, point.CenterXZ, out var x0, out var z0);
+                for (var z = z0; z <= z0 + 1; z++)
+                {
+                    for (var x = x0; x <= x0 + 1; x++)
+                    {
+                        if (x < 0 || z < 0 || x >= field.Width || z >= field.Height)
+                            continue;
+
+                        probe.Probe(x, z, $"K{issue.PointIndex}");
+                        probed++;
+                    }
+                }
+            }
+
+            if (probed == 0)
+                return;
+
+            HydrologyInlandCarver.ApplyWithProbe(
+                field, plan, profile, footprint, plan.PadProtectionMask, probe);
+            Debug.Log($"[CarveWaterFeatures:probe] {probe.Describe()}");
+        }
+
+        private static bool TryFindPoint(
+            InlandWaterFootprintPlan footprint,
+            ulong stableId,
+            int pointIndex,
+            out InlandWaterFootprintPlan.Point point)
+        {
+            point = null;
+            var features = footprint.Features;
+            if (features == null)
+                return false;
+
+            for (var f = 0; f < features.Count; f++)
+            {
+                var feature = features[f];
+                if (feature == null || feature.StableId != stableId)
+                    continue;
+                if (pointIndex < 0 || pointIndex >= feature.Points.Count)
+                    return false;
+
+                point = feature.Points[pointIndex];
+                return true;
+            }
+
+            return false;
         }
 
         /// <summary>

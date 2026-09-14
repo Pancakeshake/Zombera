@@ -3919,7 +3919,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                half2 noise0 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv0.z), tc, scale, suvdx, suvdy));
                ANTITILECOUNTSAMPLE
                #if _SURFACENORMALS
-                  o.surf0 += ConvertNormal2ToGradient(noise0) * _AntiTileNormalNoiseScaleStr.y * strs0.x);
+                  o.surf0 += ConvertNormal2ToGradient(noise0) * _AntiTileNormalNoiseScaleStr.y * strs0.x;
                #else
                   o.normSAO0.xy = lerp(o.normSAO0.xy, BlendNormal2(o.normSAO0.xy, noise0.xy), _AntiTileNormalNoiseScaleStr.y * strs0.x);
                #endif
@@ -3929,7 +3929,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                   half2 noise1 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv1.z), tc, scale, suvdx, suvdy));
                   ANTITILECOUNTSAMPLE
                   #if _SURFACENORMALS
-                     o.surf1 += ConvertNormal2ToGradient(noise1) * _AntiTileNormalNoiseScaleStr.y * strs1.x);
+                     o.surf1 += ConvertNormal2ToGradient(noise1) * _AntiTileNormalNoiseScaleStr.y * strs1.x;
                   #else
                      o.normSAO1.xy = lerp(o.normSAO1.xy, BlendNormal2(o.normSAO1.xy, noise1.xy), _AntiTileNormalNoiseScaleStr.y * strs1.x);
                   #endif
@@ -3941,7 +3941,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                      half2 noise2 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv2.z), tc, scale, suvdx, suvdy));
                      ANTITILECOUNTSAMPLE
                      #if _SURFACENORMALS
-                        o.surf2 += ConvertNormal2ToGradient(noise2) * _AntiTileNormalNoiseScaleStr.y * strs2.x);
+                        o.surf2 += ConvertNormal2ToGradient(noise2) * _AntiTileNormalNoiseScaleStr.y * strs2.x;
                      #else
                         o.normSAO2.xy = lerp(o.normSAO2.xy, BlendNormal2(o.normSAO2.xy, noise2.xy), _AntiTileNormalNoiseScaleStr.y * strs2.x);
                      #endif
@@ -3954,7 +3954,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                      ANTITILECOUNTSAMPLE
                      
                      #if _SURFACENORMALS
-                        o.surf3 += ConvertNormal2ToGradient(noise3) * _AntiTileNormalNoiseScaleStr.y * strs3.x);
+                        o.surf3 += ConvertNormal2ToGradient(noise3) * _AntiTileNormalNoiseScaleStr.y * strs3.x;
                      #else
                         o.normSAO3.xy = lerp(o.normSAO3.xy, BlendNormal2(o.normSAO3.xy, noise3.xy), _AntiTileNormalNoiseScaleStr.y * strs3.x);
                      #endif
@@ -4118,7 +4118,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
             #if _GEONORMAL
                half3 geoNorm = UnpackNormal(SAMPLE_TEXTURE2D(_GeoNormal, sampler_Diffuse, geoUV));
                #if _SURFACENORMALS
-                  surfGrad += ConvertNormalToGradient(geoNormal) * geoStr * _GeoNormalStrength;
+                  surfGrad += ConvertNormalToGradient(geoNorm) * geoStr * _GeoNormalStrength;
                #else
                   normalSAO.xy = lerp(normalSAO.xy, BlendNormal2(geoNorm.xy * _GeoNormalStrength, normalSAO.xy), geoStr);
                #endif
@@ -11131,7 +11131,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                half2 noise0 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv0.z), tc, scale, suvdx, suvdy));
                ANTITILECOUNTSAMPLE
                #if _SURFACENORMALS
-                  o.surf0 += ConvertNormal2ToGradient(noise0) * _AntiTileNormalNoiseScaleStr.y * strs0.x);
+                  o.surf0 += ConvertNormal2ToGradient(noise0) * _AntiTileNormalNoiseScaleStr.y * strs0.x;
                #else
                   o.normSAO0.xy = lerp(o.normSAO0.xy, BlendNormal2(o.normSAO0.xy, noise0.xy), _AntiTileNormalNoiseScaleStr.y * strs0.x);
                #endif
@@ -11141,7 +11141,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                   half2 noise1 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv1.z), tc, scale, suvdx, suvdy));
                   ANTITILECOUNTSAMPLE
                   #if _SURFACENORMALS
-                     o.surf1 += ConvertNormal2ToGradient(noise1) * _AntiTileNormalNoiseScaleStr.y * strs1.x);
+                     o.surf1 += ConvertNormal2ToGradient(noise1) * _AntiTileNormalNoiseScaleStr.y * strs1.x;
                   #else
                      o.normSAO1.xy = lerp(o.normSAO1.xy, BlendNormal2(o.normSAO1.xy, noise1.xy), _AntiTileNormalNoiseScaleStr.y * strs1.x);
                   #endif
@@ -11153,7 +11153,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                      half2 noise2 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv2.z), tc, scale, suvdx, suvdy));
                      ANTITILECOUNTSAMPLE
                      #if _SURFACENORMALS
-                        o.surf2 += ConvertNormal2ToGradient(noise2) * _AntiTileNormalNoiseScaleStr.y * strs2.x);
+                        o.surf2 += ConvertNormal2ToGradient(noise2) * _AntiTileNormalNoiseScaleStr.y * strs2.x;
                      #else
                         o.normSAO2.xy = lerp(o.normSAO2.xy, BlendNormal2(o.normSAO2.xy, noise2.xy), _AntiTileNormalNoiseScaleStr.y * strs2.x);
                      #endif
@@ -11166,7 +11166,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                      ANTITILECOUNTSAMPLE
                      
                      #if _SURFACENORMALS
-                        o.surf3 += ConvertNormal2ToGradient(noise3) * _AntiTileNormalNoiseScaleStr.y * strs3.x);
+                        o.surf3 += ConvertNormal2ToGradient(noise3) * _AntiTileNormalNoiseScaleStr.y * strs3.x;
                      #else
                         o.normSAO3.xy = lerp(o.normSAO3.xy, BlendNormal2(o.normSAO3.xy, noise3.xy), _AntiTileNormalNoiseScaleStr.y * strs3.x);
                      #endif
@@ -11330,7 +11330,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
             #if _GEONORMAL
                half3 geoNorm = UnpackNormal(SAMPLE_TEXTURE2D(_GeoNormal, sampler_Diffuse, geoUV));
                #if _SURFACENORMALS
-                  surfGrad += ConvertNormalToGradient(geoNormal) * geoStr * _GeoNormalStrength;
+                  surfGrad += ConvertNormalToGradient(geoNorm) * geoStr * _GeoNormalStrength;
                #else
                   normalSAO.xy = lerp(normalSAO.xy, BlendNormal2(geoNorm.xy * _GeoNormalStrength, normalSAO.xy), geoStr);
                #endif
@@ -18235,7 +18235,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                half2 noise0 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv0.z), tc, scale, suvdx, suvdy));
                ANTITILECOUNTSAMPLE
                #if _SURFACENORMALS
-                  o.surf0 += ConvertNormal2ToGradient(noise0) * _AntiTileNormalNoiseScaleStr.y * strs0.x);
+                  o.surf0 += ConvertNormal2ToGradient(noise0) * _AntiTileNormalNoiseScaleStr.y * strs0.x;
                #else
                   o.normSAO0.xy = lerp(o.normSAO0.xy, BlendNormal2(o.normSAO0.xy, noise0.xy), _AntiTileNormalNoiseScaleStr.y * strs0.x);
                #endif
@@ -18245,7 +18245,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                   half2 noise1 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv1.z), tc, scale, suvdx, suvdy));
                   ANTITILECOUNTSAMPLE
                   #if _SURFACENORMALS
-                     o.surf1 += ConvertNormal2ToGradient(noise1) * _AntiTileNormalNoiseScaleStr.y * strs1.x);
+                     o.surf1 += ConvertNormal2ToGradient(noise1) * _AntiTileNormalNoiseScaleStr.y * strs1.x;
                   #else
                      o.normSAO1.xy = lerp(o.normSAO1.xy, BlendNormal2(o.normSAO1.xy, noise1.xy), _AntiTileNormalNoiseScaleStr.y * strs1.x);
                   #endif
@@ -18257,7 +18257,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                      half2 noise2 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv2.z), tc, scale, suvdx, suvdy));
                      ANTITILECOUNTSAMPLE
                      #if _SURFACENORMALS
-                        o.surf2 += ConvertNormal2ToGradient(noise2) * _AntiTileNormalNoiseScaleStr.y * strs2.x);
+                        o.surf2 += ConvertNormal2ToGradient(noise2) * _AntiTileNormalNoiseScaleStr.y * strs2.x;
                      #else
                         o.normSAO2.xy = lerp(o.normSAO2.xy, BlendNormal2(o.normSAO2.xy, noise2.xy), _AntiTileNormalNoiseScaleStr.y * strs2.x);
                      #endif
@@ -18270,7 +18270,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                      ANTITILECOUNTSAMPLE
                      
                      #if _SURFACENORMALS
-                        o.surf3 += ConvertNormal2ToGradient(noise3) * _AntiTileNormalNoiseScaleStr.y * strs3.x);
+                        o.surf3 += ConvertNormal2ToGradient(noise3) * _AntiTileNormalNoiseScaleStr.y * strs3.x;
                      #else
                         o.normSAO3.xy = lerp(o.normSAO3.xy, BlendNormal2(o.normSAO3.xy, noise3.xy), _AntiTileNormalNoiseScaleStr.y * strs3.x);
                      #endif
@@ -18434,7 +18434,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
             #if _GEONORMAL
                half3 geoNorm = UnpackNormal(SAMPLE_TEXTURE2D(_GeoNormal, sampler_Diffuse, geoUV));
                #if _SURFACENORMALS
-                  surfGrad += ConvertNormalToGradient(geoNormal) * geoStr * _GeoNormalStrength;
+                  surfGrad += ConvertNormalToGradient(geoNorm) * geoStr * _GeoNormalStrength;
                #else
                   normalSAO.xy = lerp(normalSAO.xy, BlendNormal2(geoNorm.xy * _GeoNormalStrength, normalSAO.xy), geoStr);
                #endif

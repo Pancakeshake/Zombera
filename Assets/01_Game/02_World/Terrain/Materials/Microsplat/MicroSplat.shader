@@ -69,6 +69,10 @@ Shader "MicroSplat/ZomberaTerrain"
       [NoScaleOffset]_NormalNoise("Normal Noise", 2D) = "bump" {}
       _NormalNoiseScaleStrength("Normal Scale", Vector) = (8, 0.5, 0, 0)
 
+      [NoScaleOffset]_NormalNoise2("Normal Noise 2", 2D) = "bump" {}
+      _NormalNoiseScaleStrength2("Normal Scale 2", Vector) = (8, 0.5, 0, 0)
+      [NoScaleOffset]_NormalNoise3("Normal Noise 3", 2D) = "bump" {}
+      _NormalNoiseScaleStrength3("Normal Scale 3", Vector) = (8, 0.5, 0, 0)
 
          [NoScaleOffset]_AntiTileArray ("AntiTile Array", 2DArray) = "white" {}
          _AntiTileDetailNoiseScaleFadeStr ("AntiTile DetailScaleFadeStr", Vector) = (8, 5, 1.0, 0)
@@ -76,15 +80,30 @@ Shader "MicroSplat/ZomberaTerrain"
          _AntiTileNormalNoiseScaleStr("AntiTile Noise Normal", Vector) = (0.1, 1.0, 0, 0)
 
 
+      _SplatFade("Splat Fade", Vector) = (200, 400, 0, 0)
 
 
 
 
 
+      _TraxFXThresholds("Trax FX Thresholds", Vector) = (0,0,0,0)
+      _StreamControl("Stream Control", 2D) = "black" {}
+      _GlobalPorosity("Porosity", Range(0.0, 1.0)) = 0.4
+      // wetness
+      _WetnessParams("Min/Max Wetness", Vector) = (0, 1, 0, 0)
+
+
+      _HeightWetness("Height Wetness Params", Vector) = (1, 0.1, 1, 1)
 
 
 
 
+      _TraxNormalStrength("Normal Shape Strength", Range(0, 2.5)) = 1
+      _TraxDiff("Track Diffuse", 2D) = "white" {}
+      _TraxNSAO("Track NSAO", 2D) = "white" {}
+      _TraxUVScales("UV scale", Vector) = (1,1,0,0)
+      _TraxTextureBlend("Texture Blend", Range(0, 1)) = 1
+      _TraxInterpContrast("Interpolation Contrast", Range(0, 1)) = 0.7
 
       _TriplanarContrast("Triplanar Contrast", Range(1.0, 8)) = 4
       _TriplanarUVScale("Triplanar UV Scale", Vector) = (1, 1, 0, 0)
@@ -168,11 +187,15 @@ Shader "MicroSplat/ZomberaTerrain"
             
       #define _MICROSPLAT 1
       #define _MICROTERRAIN 1
+      #define _SURFACENORMALS 1
       #define _USEGRADMIP 1
       #define _MAX32TEXTURES 1
+      #define _PERTEXSATURATION 1
+      #define _PERTEXCONTRAST 1
+      #define _PERTEXNORMSTR 1
+      #define _PERTEXSMOOTHSTR 1
       #define _BRANCHSAMPLES 1
       #define _BRANCHSAMPLESAGR 1
-      #define _OBJECTSHADER 1
       #define _ALPHAHOLETEXTURE 1
       #define _DETAILNOISE 1
       #define _DISTANCENOISE 1
@@ -182,17 +205,25 @@ Shader "MicroSplat/ZomberaTerrain"
       #define _DISTANCERESAMPLE 1
       #define _DISTANCERESAMPLENORMAL 1
       #define _PERTEXDISTANCERESAMPLESTRENGTH 1
+      #define _RESAMPLECLUSTERS 1
+      #define _DISTANCERESAMPLEHEIGHTBLEND 1
       #define _PERTEXDISTANCERESAMPLEUVSCALE 1
-      #define _DISTANCERESAMPLEMAXLAYER3 1
+      #define _DISTANCERESAMPLEMAXLAYER4 1
       #define _NORMALNOISE 1
+      #define _NORMALNOISE2 1
+      #define _NORMALNOISE3 1
       #define _ANTITILEARRAYNORMAL 1
       #define _ANTITILEARRAYDETAIL 1
       #define _ANTITILEARRAYDISTANCE 1
       #define _ANTITILEPERTEX 1
       #define _ANTITILETRIPLANAR 1
+      #define _SPLATFADE 1
+      #define _WETNESS 1
+      #define _HEIGHTWETNESS 1
+      #define _SNOWFOOTSTEPS 1
+      #define _TRAXSINGLE 1
       #define _TRIPLANAR 1
       #define _PERTEXTRIPLANAR 1
-      #define _MSRENDERLOOP_UNITYURP6P3 1
       #define _MSRENDERLOOP_UNITYLD 1
       #define _MSRENDERLOOP_UNITYURP2020 1
       #define _MSRENDERLOOP_UNITYURP2021 1
@@ -701,7 +732,99 @@ Shader "MicroSplat/ZomberaTerrain"
 
 
 
-      float _TriplanarContrast;
+      float4 _SplatFade;
+
+         half _GlobalPorosity;
+         
+         #if _WETNESS
+            #if _GLOBALWETNESS
+            half2 _Global_WetnessParams;
+            #else
+            half2 _WetnessParams;
+            #endif
+
+            #if _HEIGHTWETNESS
+            float4 _HeightWetness;
+            #endif
+
+            #if _DISTANCEWETNESS
+            float4 _DistanceWetness;
+            #endif
+         #endif
+
+         #if _PUDDLES
+            half2 _PuddleParams;
+            #if _GLOBALPUDDLES
+            half _Global_PuddleParams;
+            #endif
+         #endif
+
+         #if _STREAMS
+            half _StreamBlend;
+            half4 _StreamFlowParams;
+            half2 _StreamNormalFoam;
+            float2 _StreamUVScales;
+            #if _GLOBALSTREAMS
+               half _Global_StreamMax;
+            #else
+               half _StreamMax;
+            #endif
+            half3 _StreamTint;
+            #if _STREAMHEIGHTFILTER
+               float4 _StreamFades;
+            #endif
+         #endif
+
+         #if _LAVA
+            half4 _LavaParams;
+            half4 _LavaParams2;
+            half3 _LavaEdgeColor;
+            half3 _LavaColorLow;
+            half3 _LavaColorHighlight;
+            float2 _LavaUVScale;
+            half _LavaDislacementScale;
+            #if _LAVAHEIGHTFILTER
+               float4 _LavaFades;
+            #endif
+            half _LavaEmissiveMult;
+
+            #if _LAVASTOCHASTIC
+               half _LavaStochasticSize;
+               half _LavaStochasticContrast;
+            #endif
+         #endif
+
+         #if _RAINDROPS
+            float2 _RainIntensityScale;
+            #if _GLOBALRAIN
+               float _Global_RainIntensity;
+            #endif
+         #endif
+
+      half4 _TraxFXThresholds;
+
+         float3 _GMSTraxBufferPosition;
+         float _GMSTraxBufferWorldSize;
+         float4 _GMSTraxBuffer_TexelSize;
+         float _GMSTraxFudgeFactor;
+         half _TraxInterpContrast;
+
+         #if _SNOWFOOTSTEPS
+            float _TraxSnowAge;
+            float _TraxSnowErosion;
+            float _TraxSnowHeight;
+            half3 _TraxSnowTint;
+            half _TraxSnowRemoval;
+         #endif
+
+         #if _TRAXSINGLE || _TRAXARRAY || _TRAXNOTEXTURE || _SNOWFOOTSTEPS
+            float2 _TraxUVScales;
+            float _TraxTextureBlend;
+            float _TraxNormalStrength;
+         #endif
+         
+         
+               float _TriplanarContrast;
       float4 _TriplanarUVScale;
 
 
@@ -2119,6 +2242,348 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
    weights = half3(w1, w2, w3);
    
 }
+
+
+
+         
+         TEXTURE2D_FLOAT(_GMSTraxBuffer);
+
+         #if _TRAXSINGLE
+         TEXTURE2D(_TraxDiff);
+         TEXTURE2D(_TraxNSAO);
+         #endif
+
+         #if _TRAXARRAY
+         TEXTURE2D_ARRAY(_TraxArrayDiff);
+         TEXTURE2D_ARRAY(_TraxArrayNSAO);
+         #endif
+
+         #define TRAXSAMPLEQUADRATIC2D(tex, uv, texelSize, ret) \
+         { \
+            float2 q = frac(uv * texelSize.zw); \
+            float2 c = (q*(q - 1.0) + 0.5) / texelSize.zw; \
+            float2 w0 = uv - c; \
+            float2 w1 = uv + c; \
+            half4 s = SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w0.x, w0.y)) \
+              + SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w0.x, w1.y)) \
+              + SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w1.x, w1.y)) \
+              + SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w1.x, w0.y)); \
+            ret = s / 4.0; \
+         } \
+        
+         
+         float SampleTraxBufferLOD(float3 worldPos, float3 vertexNormal, float h)
+         {
+            
+            // generate UVs for the buffer, which is moving
+            float2 uv = worldPos.xz;
+            uv -= _GMSTraxBufferPosition.xz;
+            uv /= max(_GMSTraxBufferWorldSize, 1);
+            float fade = saturate(distance(uv, float2(0.0, 0.0)));
+            fade = 1 - pow(fade, 8);
+            uv *= 0.5;
+            uv += 0.5;
+
+            float vn = saturate(sign(dot(vertexNormal, float3(0, 1, 0))));
+            
+            #if _TRAXQUADRATIC
+               float2 q = frac(uv * _GMSTraxBuffer_TexelSize.zw);
+               float2 c = (q*(q - 1.0) + 0.5) / _GMSTraxBuffer_TexelSize.zw; 
+               float2 w0 = uv - c; 
+               float2 w1 = uv + c; 
+               half s = SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, w0.xy, 0).r + 
+              + SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, float2(w0.x, w1.y), 0).r
+              + SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, float2(w1.x, w1.y), 0).r
+              + SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, float2(w1.x, w0.y), 0).r;
+
+              s /= 4;
+            #else
+               float s = SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, uv, 0).r;
+            #endif
+            return 1.0 - saturate((worldPos.y + _GMSTraxFudgeFactor) - s) * fade * vn;
+         }
+         
+        
+         float SampleTraxBuffer(float3 worldPos, float3 vertexNormal, out float3 norm)
+         {
+            float2 uv = worldPos.xz;
+            uv -= _GMSTraxBufferPosition.xz;
+            uv /= max(_GMSTraxBufferWorldSize, 1);
+            float fade = saturate(distance(uv, float2(0.0, 0.0)));
+            fade = 1 - pow(fade, 3);
+            uv *= 0.5;
+            uv += 0.5;
+            
+
+            float2 offset = _GMSTraxBuffer_TexelSize.xy;
+
+            float vn = saturate(sign(dot(vertexNormal, float3(0, 1, 0))));
+
+            #if _TRAXQUADRATIC
+               float4 sr, sr1, sr2, sr3, sr4;
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv, _GMSTraxBuffer_TexelSize, sr);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(0, -1), _GMSTraxBuffer_TexelSize, sr1);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(-1, 0), _GMSTraxBuffer_TexelSize, sr2);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(1, 0), _GMSTraxBuffer_TexelSize, sr3);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(0, 1), _GMSTraxBuffer_TexelSize, sr4);
+
+               float s = sr.r;
+               float s1 = sr1.r;
+               float s2 = sr2.r;
+               float s3 = sr3.r;
+               float s4 = sr4.r;
+
+            #else
+               float s = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv).r;
+               
+               float s1 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(0, -1)).r;
+               float s2 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(-1, 0)).r;
+               float s3 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(1, 0)).r;
+               float s4 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(0, 1)).r;
+            #endif
+            float r = 1 - saturate((worldPos.y + _GMSTraxFudgeFactor) - s) * fade * vn;
+ 
+
+            // generate normals
+            
+            
+
+            norm.x = (s1 - s4) * 0.25; 
+            norm.y = (s2 - s3) * 0.25;
+            norm.z = 2;
+            norm = normalize(norm);
+     
+            norm.xy *= 1 - r;
+            
+            return r;
+        
+         }
+
+
+         #if _TRAXSINGLE || _TRAXARRAY || _TRAXNOTEXTURE || _SNOWFOOTSTEPS
+         void ApplyTrax(inout RawSamples samples, Config config, float3 worldPos, float traxBuffer, float3 traxNormal)
+         {
+            #if _PERTEXTRAXOPACITY || _PERTEXTRAXNORMALSTR
+               SAMPLE_PER_TEX(strs, 20.5, config, half4(1.0, 1.0, 1.0, 0.0));
+            #else
+               half4 strs0 = half4(1,1,1,1);
+               half4 strs1 = half4(1,1,1,1);
+               half4 strs2 = half4(1,1,1,1);
+               half4 strs3 = half4(1,1,1,1);
+            #endif
+
+            #if _PERTEXTRAXTINT
+               SAMPLE_PER_TEX(ptTint, 21.5, config, half4(0.5, 0.5, 0.5, 1.0));
+               ptTint0 *= 2;
+               ptTint1 *= 2;
+               ptTint2 *= 2;
+               ptTint3 *= 2;
+            #else
+               half4 ptTint0 = half4(1,1,1,1);
+               half4 ptTint1 = half4(1,1,1,1);
+               half4 ptTint2 = half4(1,1,1,1);
+               half4 ptTint3 = half4(1,1,1,1);
+            #endif
+
+            half texBlend = _TraxTextureBlend;
+            #if _TRAXNOTEXTURE
+               texBlend = 1;
+            #endif
+
+            float traxBuffer0 = 1 - ((1 - traxBuffer) * texBlend * strs0.y);
+            float traxBuffer1 = 1 - ((1 - traxBuffer) * texBlend * strs1.y);
+            float traxBuffer2 = 1 - ((1 - traxBuffer) * texBlend * strs2.y);
+            float traxBuffer3 = 1 - ((1 - traxBuffer) * texBlend * strs3.y);
+            
+            float3 traxNormal0 = traxNormal * _TraxNormalStrength * strs0.z;
+            float3 traxNormal1 = traxNormal * _TraxNormalStrength * strs1.z;
+            float3 traxNormal2 = traxNormal * _TraxNormalStrength * strs2.z;
+            float3 traxNormal3 = traxNormal * _TraxNormalStrength * strs3.z;
+
+         #if _TRAXNOTEXTURE // just tint..
+            samples.albedo0 = lerp(samples.albedo0 * ptTint0, samples.albedo0, traxBuffer0);
+            samples.albedo1 = lerp(samples.albedo1 * ptTint1, samples.albedo1, traxBuffer1);
+            samples.albedo2 = lerp(samples.albedo2 * ptTint2, samples.albedo2, traxBuffer2);
+            samples.albedo3 = lerp(samples.albedo3 * ptTint3, samples.albedo3, traxBuffer3);
+            
+            samples.normSAO0 = lerp(samples.normSAO0 + half4(traxNormal0.xy, 0, 0), samples.normSAO0, traxBuffer0);
+            samples.normSAO1 = lerp(samples.normSAO1 + half4(traxNormal1.xy, 0, 0), samples.normSAO1, traxBuffer1);
+            samples.normSAO2 = lerp(samples.normSAO2 + half4(traxNormal2.xy, 0, 0), samples.normSAO2, traxBuffer2);
+            samples.normSAO3 = lerp(samples.normSAO3 + half4(traxNormal3.xy, 0, 0), samples.normSAO3, traxBuffer3);
+
+
+            #if _SURFACENORMALS
+               samples.surf0 = lerp(samples.surf0 + ConvertNormal2ToGradient(traxNormal0.xy), traxBuffer0);
+               samples.surf1 = lerp(samples.surf1 + ConvertNormal2ToGradient(traxNormal1.xy), traxBuffer1);
+               samples.surf2 = lerp(samples.surf2 + ConvertNormal2ToGradient(traxNormal2.xy), traxBuffer2);
+               samples.surf3 = lerp(samples.surf3 + ConvertNormal2ToGradient(traxNormal3.xy), traxBuffer3);
+            #endif
+
+         #elif _TRAXSINGLE
+            float2 uv = config.uv * _TraxUVScales;
+            float2 fsdx = ddx(config.uv) * _TraxUVScales;
+            float2 fsdy = ddy(config.uv) * _TraxUVScales;
+
+            
+            half4 albedo = SAMPLE_TEXTURE2D_GRAD(_TraxDiff, sampler_Diffuse, uv, fsdx, fsdy);
+            half4 normSAO = SAMPLE_TEXTURE2D_GRAD(_TraxNSAO, sampler_NormalSAO, uv, fsdx, fsdy).agrb;
+            normSAO.xy = normSAO.xy * 2 - 1;
+
+            COUNTSAMPLE
+            COUNTSAMPLE
+            
+            half h0 = HeightBlend(albedo.a, samples.albedo0.a, traxBuffer0, _Contrast);
+            half h1 = HeightBlend(albedo.a, samples.albedo1.a, traxBuffer1, _Contrast);
+            half h2 = HeightBlend(albedo.a, samples.albedo2.a, traxBuffer2, _Contrast);
+            half h3 = HeightBlend(albedo.a, samples.albedo3.a, traxBuffer3, _Contrast);
+
+            h0 = lerp(traxBuffer0, h0, _TraxInterpContrast);
+            h1 = lerp(traxBuffer1, h1, _TraxInterpContrast);
+            h2 = lerp(traxBuffer2, h2, _TraxInterpContrast);
+            h3 = lerp(traxBuffer3, h3, _TraxInterpContrast);
+
+            samples.albedo0.rgba = lerp(albedo * ptTint0, samples.albedo0, h0);
+            samples.normSAO0.rgba = lerp(normSAO + half4(traxNormal0.xy, 0, 0), samples.normSAO0, h0);
+            samples.albedo1.rgba = lerp(albedo * ptTint1, samples.albedo1, h1);
+            samples.normSAO1.rgba = lerp(normSAO + half4(traxNormal1.xy, 0, 0), samples.normSAO1, h1);
+            samples.albedo2.rgba = lerp(albedo * ptTint2, samples.albedo2, h2);
+            samples.normSAO2.rgba = lerp(normSAO + half4(traxNormal2.xy, 0, 0), samples.normSAO2, h2);
+            samples.albedo3.rgba = lerp(albedo * ptTint3, samples.albedo3, h3);
+            samples.normSAO3.rgba = lerp(normSAO + half4(traxNormal3.xy, 0, 0), samples.normSAO3, h3);
+
+            #if _SURFACENORMALS
+               samples.surf0 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal0.xy), samples.surf0, h0);
+               samples.surf1 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal1.xy), samples.surf1, h1);
+               samples.surf2 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal2.xy), samples.surf2, h2);
+               samples.surf3 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal3.xy), samples.surf3, h3);
+            #endif
+
+         #elif _TRAXARRAY
+            float2 uv = config.uv * _TraxUVScales;
+            float2 fsdx = ddx(config.uv) * _TraxUVScales;
+            float2 fsdy = ddy(config.uv) * _TraxUVScales;
+            
+            half4 albedo0 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv0.z, fsdx, fsdy);
+            half4 normSAO0 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv0.z, fsdx, fsdy).agrb;
+            normSAO0.xy = normSAO0.xy * 2 - 1;
+            half4 albedo1 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv1.z, fsdx, fsdy);
+            half4 normSAO1 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv1.z, fsdx, fsdy).agrb;
+            normSAO1.xy = normSAO1.xy * 2 - 1;
+            COUNTSAMPLE
+            COUNTSAMPLE
+            COUNTSAMPLE
+            COUNTSAMPLE
+            half h0 = HeightBlend(albedo0.a, samples.albedo0.a, traxBuffer0, _Contrast);
+            half h1 = HeightBlend(albedo1.a, samples.albedo1.a, traxBuffer1, _Contrast);
+            h0 = lerp(traxBuffer0, h0, _TraxInterpContrast);
+            h1 = lerp(traxBuffer1, h1, _TraxInterpContrast);
+
+            #if !_MAX2LAYER
+               half4 albedo2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv2.z, fsdx, fsdy);
+               half4 normSAO2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv2.z, fsdx, fsdy).agrb;
+               half h2 = HeightBlend(albedo2.a, samples.albedo2.a, traxBuffer2, _Contrast);
+               h2 = lerp(traxBuffer2, h2, _TraxInterpContrast);
+               normSAO2.xy = normSAO2.xy * 2 - 1;
+               COUNTSAMPLE
+               COUNTSAMPLE
+            #endif
+            #if !_MAX3LAYER || !_MAX2LAYER
+               half4 albedo3 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv3.z, fsdx, fsdy);
+               half4 normSAO3 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv3.z, fsdx, fsdy).agrb;
+               normSAO3.xy = normSAO3.xy * 2 - 1;
+               half h3 = HeightBlend(albedo3.a, samples.albedo3.a, traxBuffer3, _Contrast);
+               h3 = lerp(traxBuffer3, h3, _TraxInterpContrast);
+               COUNTSAMPLE
+               COUNTSAMPLE
+            #endif
+
+            
+
+            samples.albedo0.rgba = lerp(albedo0 * ptTint0, samples.albedo0, h0);
+            samples.normSAO0.rgba = lerp(normSAO0 + half4(traxNormal0.xy, 0, 0), samples.normSAO0, h0);
+            samples.albedo1.rgba = lerp(albedo1 * ptTint1, samples.albedo1, h1);
+            samples.normSAO1.rgba = lerp(normSAO0 + half4(traxNormal1.xy, 0, 0), samples.normSAO1, h1);
+
+            #if !_MAX2LAYER
+               samples.albedo2.rgba = lerp(albedo2 * ptTint2, samples.albedo2, h2);
+               samples.normSAO2.rgba = lerp(normSAO2 + half4(traxNormal2.xy, 0, 0), samples.normSAO2, h2);
+            #endif
+            #if !_MAX3LAYER || !_MAX2LAYER
+               samples.albedo3.rgba = lerp(albedo3 * ptTint3, samples.albedo3, h3);
+               samples.normSAO3.rgba = lerp(normSAO3 + half4(traxNormal3.xy, 0, 0), samples.normSAO3, h3);
+            #endif
+
+            #if _SURFACENORMALS
+               samples.surf0 = lerp(ConvertNormal2ToGradient(normSAO0.xy + traxNormal0.xy), samples.surf0, h0);
+               samples.surf1 = lerp(ConvertNormal2ToGradient(normSAO1.xy + traxNormal1.xy), samples.surf1, h1);
+               #if !_MAX2LAYER
+               samples.surf2 = lerp(ConvertNormal2ToGradient(normSAO2.xy + traxNormal2.xy), samples.surf2, h2);
+               #endif
+               #if !_MAX3LAYER || !_MAX2LAYER
+               samples.surf3 = lerp(ConvertNormal2ToGradient(normSAO3.xy + traxNormal3.xy), samples.surf3, h3);
+               #endif
+            #endif
+         #endif
+            
+         }
+
+         void ApplyTraxTess(inout half h0, inout half h1, inout half h2, inout half h3, Config config, float3 worldPos, float traxBuffer, float mipLevel, float offset)
+         {
+            #if (_PERTEXTRAXDIGDEPTH || _PERTEXTRAXOPACITY)
+               SAMPLE_PER_TEX(strs, 20.5, config, half4(1.0, 1.0, 1.0, 0.0));
+            #else
+               half4 strs0 = half4(1,1,1,1);
+               half4 strs1 = half4(1,1,1,1);
+               half4 strs2 = half4(1,1,1,1);
+               half4 strs3 = half4(1,1,1,1);
+            #endif
+
+            float traxBuffer0 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs0.y);
+            float traxBuffer1 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs1.y);
+            float traxBuffer2 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs2.y);
+            float traxBuffer3 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs3.y);
+            
+            float offset0 = offset - strs0.r;
+            float offset1 = offset - strs1.r;
+            float offset2 = offset - strs2.r;
+            float offset3 = offset - strs3.r;
+         
+         #if _TRAXNOTEXTURE
+            h0 = lerp(h0 - offset, h0, traxBuffer0);
+            h1 = lerp(h1 - offset, h1, traxBuffer1);
+            h2 = lerp(h2 - offset, h2, traxBuffer2);
+            h3 = lerp(h3 - offset, h3, traxBuffer3);
+         #elif _TRAXSINGLE
+            float2 uv = config.uv * _TraxUVScales.xy;
+
+            half albedo = SAMPLE_TEXTURE2D_LOD(_TraxDiff, sampler_Diffuse, uv, mipLevel).a;
+            
+
+            h0 = lerp(albedo - offset0, h0, traxBuffer0);
+            h1 = lerp(albedo - offset1, h1, traxBuffer1);
+            h2 = lerp(albedo - offset2, h2, traxBuffer2);
+            h3 = lerp(albedo - offset3, h3, traxBuffer3);
+         #elif _TRAXARRAY
+            float2 uv = config.uv * _TraxUVScales.xy;
+            traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend);
+
+            
+            half albedo0 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv0.z, mipLevel).a;
+            half albedo1 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv1.z, mipLevel).a;
+            half albedo2 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv2.z, mipLevel).a;
+            half albedo3 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv3.z, mipLevel).a;
+            
+
+            h0 = lerp(albedo0 - offset0, h0, traxBuffer0);
+            h1 = lerp(albedo1 - offset1, h1, traxBuffer1);
+            h2 = lerp(albedo2 - offset2, h2, traxBuffer2);
+            h3 = lerp(albedo3 - offset3, h3, traxBuffer3);
+         #endif
+            
+         }
+
+
+         #endif
 
 
 
@@ -3822,7 +4287,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                half2 noise0 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv0.z), tc, scale, suvdx, suvdy));
                ANTITILECOUNTSAMPLE
                #if _SURFACENORMALS
-                  o.surf0 += ConvertNormal2ToGradient(noise0) * _AntiTileNormalNoiseScaleStr.y * strs0.x);
+                  o.surf0 += ConvertNormal2ToGradient(noise0) * _AntiTileNormalNoiseScaleStr.y * strs0.x;
                #else
                   o.normSAO0.xy = lerp(o.normSAO0.xy, BlendNormal2(o.normSAO0.xy, noise0.xy), _AntiTileNormalNoiseScaleStr.y * strs0.x);
                #endif
@@ -3832,7 +4297,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                   half2 noise1 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv1.z), tc, scale, suvdx, suvdy));
                   ANTITILECOUNTSAMPLE
                   #if _SURFACENORMALS
-                     o.surf1 += ConvertNormal2ToGradient(noise1) * _AntiTileNormalNoiseScaleStr.y * strs1.x);
+                     o.surf1 += ConvertNormal2ToGradient(noise1) * _AntiTileNormalNoiseScaleStr.y * strs1.x;
                   #else
                      o.normSAO1.xy = lerp(o.normSAO1.xy, BlendNormal2(o.normSAO1.xy, noise1.xy), _AntiTileNormalNoiseScaleStr.y * strs1.x);
                   #endif
@@ -3844,7 +4309,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                      half2 noise2 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv2.z), tc, scale, suvdx, suvdy));
                      ANTITILECOUNTSAMPLE
                      #if _SURFACENORMALS
-                        o.surf2 += ConvertNormal2ToGradient(noise2) * _AntiTileNormalNoiseScaleStr.y * strs2.x);
+                        o.surf2 += ConvertNormal2ToGradient(noise2) * _AntiTileNormalNoiseScaleStr.y * strs2.x;
                      #else
                         o.normSAO2.xy = lerp(o.normSAO2.xy, BlendNormal2(o.normSAO2.xy, noise2.xy), _AntiTileNormalNoiseScaleStr.y * strs2.x);
                      #endif
@@ -3857,7 +4322,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                      ANTITILECOUNTSAMPLE
                      
                      #if _SURFACENORMALS
-                        o.surf3 += ConvertNormal2ToGradient(noise3) * _AntiTileNormalNoiseScaleStr.y * strs3.x);
+                        o.surf3 += ConvertNormal2ToGradient(noise3) * _AntiTileNormalNoiseScaleStr.y * strs3.x;
                      #else
                         o.normSAO3.xy = lerp(o.normSAO3.xy, BlendNormal2(o.normSAO3.xy, noise3.xy), _AntiTileNormalNoiseScaleStr.y * strs3.x);
                      #endif
@@ -3871,6 +4336,530 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
          }
 
 
+
+
+         TEXTURE2D(_StreamControl);
+
+         #if _DYNAMICFLOWS
+            TEXTURE2D(_DynamicStreamControl);
+         #endif
+
+         #if _STREAMS
+            TEXTURE2D(_StreamNormal);
+         #endif
+
+         #if _LAVA
+            TEXTURE2D(_LavaDiffuse);
+         #endif
+
+         #if _RAINDROPS
+            TEXTURE2D(_RainDropTexture);
+         #endif
+
+
+
+         half4 ProcessFXLevels(half4 fxLevels, half traxBuffer)
+         {
+            #if _STREAMS
+               #if _GLOBALSTREAMS
+                  fxLevels.b *= _Global_StreamMax;
+               #else
+                  fxLevels.b *= _StreamMax;
+               #endif
+            #endif
+
+            #if _LAVA
+               fxLevels.a *= _LavaParams.y;
+            #endif
+
+            #if _TRAXSINGLE || _TRAXARRAY || _TRAXNOTEXTURE
+               fxLevels = saturate(max(fxLevels, _TraxFXThresholds * (1 - saturate(traxBuffer))));
+            #endif
+            return fxLevels;
+         }
+
+         half4 SampleFXLevels(float2 uv, out half wetness, out half burnLevel, half traxBuffer)
+         {
+            half4 fxLevels = half4(0,0,0,0);
+            burnLevel = 0;
+            wetness = 0;
+            #if _WETNESS || _PUDDLES || _STREAMS || _LAVA
+               fxLevels = SAMPLE_TEXTURE2D(_StreamControl, shared_linear_clamp_sampler, uv);
+
+               COUNTSAMPLE
+
+               #if _DYNAMICFLOWS
+               half4 flows = SAMPLE_TEXTURE2D(_DynamicStreamControl, shared_linear_clamp_sampler, uv);
+               COUNTSAMPLE
+
+               wetness = flows.x;
+               burnLevel = flows.y;
+
+               flows.zw = saturate(flows.zw*3);
+               fxLevels.zw = max(fxLevels.zw, flows.zw);
+               #endif
+
+               
+
+            #endif
+            return ProcessFXLevels(fxLevels, traxBuffer);
+         }
+
+
+         half4 SampleFXLevelsLOD(float2 uv, half traxBuffer)
+         {
+            half4 fxLevels = half4(0,0,0,0);
+            #if _WETNESS || _PUDDLES || _STREAMS || _LAVA
+            fxLevels = SAMPLE_TEXTURE2D_LOD(_StreamControl, shared_linear_clamp_sampler, uv, 0);
+               #if _DYNAMICFLOWS
+               half4 flows = SAMPLE_TEXTURE2D_LOD(_DynamicStreamControl, shared_linear_clamp_sampler, uv, 0);
+               flows.xy = 0;
+               fxLevels = max(fxLevels, flows);
+               #endif
+
+               #if _LAVA
+                  fxLevels.w *= _LavaDislacementScale;
+               #endif
+
+            #endif
+            return ProcessFXLevels(fxLevels, 1.0 - traxBuffer);
+         }
+
+
+         void WaterBRDF (inout half3 Albedo, inout half Smoothness, half metalness, half wetFactor, half surfPorosity) 
+         {
+            half porosity = saturate((( (1 - Smoothness) - 0.5)) / max(surfPorosity, 0.001));
+            half factor = lerp(1, 0.2, (1 - metalness) * porosity);
+            Albedo *= lerp(1.0, factor, wetFactor);
+            Smoothness = lerp(Smoothness, 0.92f, wetFactor);
+         }
+
+         void Flow(float2 uv, half2 flow, half speed, float intensity, out float2 uv1, out float2 uv2, out half interp)
+         {
+            float2 flowVector = flow * intensity;
+            
+            float timeScale = _Time.y * speed;
+            float2 phase = frac(float2(timeScale, timeScale + .5));
+
+            uv1.xy = (uv.xy - flowVector * half2(phase.x, phase.x));
+            uv2.xy = (uv.xy - flowVector * half2(phase.y, phase.y));
+
+            interp = abs(0.5 - phase.x) / 0.5;
+         }
+
+
+         #if _RAINDROPS
+         half2 ComputeRipple(float2 uv, half time, half weight)
+         {
+            half4 ripple = SAMPLE_TEXTURE2D(_RainDropTexture, sampler_Diffuse, uv);
+            ripple.yz = ripple.yz * 2 - 1;
+
+            half dropFrac = frac(ripple.w + time);
+            half timeFrac = dropFrac - 1.0 + ripple.x;
+            half dropFactor = saturate(0.2f + weight * 0.8 - dropFrac);
+            half finalFactor = dropFactor * ripple.x * 
+                                 sin( clamp(timeFrac * 9.0f, 0.0f, 3.0f) * 3.14159265359);
+
+            return half2(ripple.yz * finalFactor);
+         }
+         #endif
+
+         half2 DoRain(half2 waterNorm, float2 uv)
+         {
+         #if _RAINDROPS
+            #if _GLOBALRAIN
+               float rainIntensity = _Global_RainIntensity.x;
+            #else
+               float rainIntensity = _RainIntensityScale.x;
+            #endif
+            half dropStrength = rainIntensity;
+            const float4 timeMul = float4(1.0f, 0.85f, 0.93f, 1.13f); 
+            half4 timeAdd = float4(0.0f, 0.2f, 0.45f, 0.7f);
+            half4 times = _Time.yyyy;
+            times = frac((times * float4(1, 0.85, 0.93, 1.13) + float4(0, 0.2, 0.45, 0.7)) * 1.6);
+
+            float2 ruv1 = uv * _RainIntensityScale.yy;
+            float2 ruv2 = ruv1;
+
+            half4 weights = rainIntensity.xxxx - float4(0, 0.25, 0.5, 0.75);
+            half2 ripple1 = ComputeRipple(ruv1 + float2( 0.25f,0.0f), times.x, weights.x);
+            half2 ripple2 = ComputeRipple(ruv2 + float2(-0.55f,0.3f), times.y, weights.y);
+            half2 ripple3 = ComputeRipple(ruv1 + float2(0.6f, 0.85f), times.z, weights.z);
+            half2 ripple4 = ComputeRipple(ruv2 + float2(0.5f,-0.75f), times.w, weights.w);
+            weights = saturate(weights * 4);
+
+            half2 rippleNormal = half2( weights.x * ripple1.xy +
+                        weights.y * ripple2.xy + 
+                        weights.z * ripple3.xy + 
+                        weights.w * ripple4.xy);
+
+            waterNorm = lerp(waterNorm, BlendNormal2(rippleNormal, waterNorm), rainIntensity * dropStrength); 
+            return waterNorm;                        
+         #else
+            return waterNorm;
+         #endif
+         }
+
+
+         #if _WETNESS
+         float DoWetness(inout MicroSplatLayer o, half wetLevel, half porosity, float3 worldPos)
+         {
+            #if _GLOBALWETNESS
+               wetLevel = clamp(wetLevel, _Global_WetnessParams.x, _Global_WetnessParams.y);
+            #else
+               wetLevel = clamp(wetLevel, _WetnessParams.x, _WetnessParams.y);
+            #endif
+            #if _HEIGHTWETNESS
+               float l = _HeightWetness.x;
+               l += sin(_Time.y * _HeightWetness.z) * _HeightWetness.w;
+               half hw = saturate((l - worldPos.y) * _HeightWetness.y);
+               wetLevel = max(hw, wetLevel);
+            #endif
+
+            #if _DISTANCEWETNESS
+               float camDist = distance(_WorldSpaceCameraPos, worldPos);
+               float fade = saturate((camDist - _DistanceWetness.x) / _DistanceWetness.z);
+
+               wetLevel *= lerp(_DistanceWetness.y, _DistanceWetness.w, fade);
+            #endif
+            
+            return wetLevel;
+         }
+         #endif
+
+
+         #if _PUDDLES
+         // modity lighting terms for water..
+         float DoPuddles(inout MicroSplatLayer o, half puddleLevel, half porosity, float2 uv)
+         {
+            float2 pudParams = _PuddleParams;
+            #if _GLOBALPUDDLES
+            pudParams.y = _Global_PuddleParams;
+            #endif
+
+            puddleLevel *= pudParams.y;
+            float waterBlend = saturate((puddleLevel - o.Height) * pudParams.x);
+            return waterBlend;
+         }
+         #endif
+
+         float3 W2TVec(Input i, float3 normal) 
+         {
+            float3x3 t2w = GetTBN(i);
+            return normalize(mul(t2w, normal));
+         }
+         
+         float2 FlowVecFromWNV(Input i, float2 uv, float3 worldNormalVertex)
+         {
+            float2 ret = lerp(worldNormalVertex.xz, normalize(worldNormalVertex.xz), max(0.1, worldNormalVertex.z));
+            #if _MICROMESH || _MICROVERTEXMESH
+            ret = W2TVec(i, float3(0,-1,0)).xy;
+            #elif _MICRODIGGERMESH
+            ret = W2TVec(i, float3(0,1,0)).xy;
+            #endif
+            return ret;
+         }
+
+         #if _STREAMS
+         half3 GetWaterNormal(Input i, float2 uv, float3 worldNormalVertex)
+         {
+            float2 flowDir = FlowVecFromWNV(i, uv, worldNormalVertex);
+            float2 uv1;
+            float2 uv2;
+            half interp;
+            Flow(uv * _StreamUVScales.xy, flowDir, _StreamFlowParams.y, _StreamFlowParams.z, uv1, uv2, interp);
+
+            half3 fd = lerp(SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, uv1), SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, uv2), interp).xyz;
+            COUNTSAMPLE
+            COUNTSAMPLE
+
+            fd.xy = fd.xy * 2 - 1;
+            return fd;
+         }
+
+         // water normal only
+         void DoStreamRefract(inout Config config, inout TriplanarConfig tc, float3 waterNorm, half puddleLevel, half height)
+         {
+            #if _GLOBALSTREAMS
+               puddleLevel *= _Global_StreamMax;
+            #else
+               puddleLevel *= _StreamMax;
+            #endif
+
+            #if _STREAMHEIGHTFILTER
+            {
+               float shf = saturate((height - _StreamFades.x) / max(_StreamFades.y - _StreamFades.x, 0.0001));
+               shf *= 1.0 - saturate((height - _StreamFades.z) / max(_StreamFades.w - _StreamFades.z, 0.0001));
+               puddleLevel *= shf;
+            }
+            #endif
+
+            float waterBlend = saturate((puddleLevel - height) * _StreamBlend);
+            waterBlend *= waterBlend;
+
+            waterNorm.xy *= puddleLevel * waterBlend;
+            float2 offset = lerp(waterNorm.xy, waterNorm.xy * height, _StreamFlowParams.w);
+            offset *= _StreamFlowParams.x;
+            #if !_TRIPLANAR
+            config.uv0.xy += offset;
+            config.uv1.xy += offset;
+            config.uv2.xy += offset;
+            config.uv3.xy += offset;
+            #else
+            tc.uv0[0].xy += offset;
+            tc.uv0[1].xy += offset;
+            tc.uv0[2].xy += offset;
+            tc.uv1[0].xy += offset;
+            tc.uv1[1].xy += offset;
+            tc.uv1[2].xy += offset;
+            tc.uv2[0].xy += offset;
+            tc.uv2[1].xy += offset;
+            tc.uv2[2].xy += offset;
+            tc.uv3[0].xy += offset;
+            tc.uv3[1].xy += offset;
+            tc.uv3[2].xy += offset;
+            #endif
+         }  
+
+
+
+
+         float DoStream(inout MicroSplatLayer o, float2 uv, half porosity, half3 waterNormFoam, 
+            half2 flowDir, half puddleLevel, half foamStrength, half wetTrail,
+            inout half foam)
+         {
+            
+            float waterBlend = saturate((puddleLevel - o.Height) * _StreamBlend);
+            if (waterBlend + wetTrail > 0)
+            {
+               half2 waterNorm = waterNormFoam.xy;
+
+               half pmh = puddleLevel - o.Height;
+               // refactor to compute flow UVs in previous step?
+               float2 foamUV0 = 0;
+               float2 foamUV1 = 0;
+               half foamInterp = 0;
+               Flow(uv * 1.75 + waterNormFoam.xy * waterNormFoam.b, flowDir, _StreamFlowParams.y/3, _StreamFlowParams.z/3, foamUV0, foamUV1, foamInterp);
+               half foam0 = SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, foamUV0).b;
+               half foam1 = SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, foamUV1).b;
+               COUNTSAMPLE
+               COUNTSAMPLE
+               foam = lerp(foam0, foam1, foamInterp);
+               foam = foam * abs(pmh) + (foam * o.Height);
+               foam *= 1.0 - (saturate(pmh * 1.5));
+               foam *= foam;
+               foam *= _StreamNormalFoam.y * foamStrength;
+
+               
+
+               #if _DYNAMICFLOWS
+                  #if _GLOBALSTREAMS
+                     float streamMax = _Global_StreamMax;
+                  #else
+                     float streamMax = _StreamMax;
+                  #endif
+                  half waterBlend2 = max(waterBlend, saturate((wetTrail * streamMax - o.Height) * _StreamBlend) * 0.85);
+                  return waterBlend2;
+               #endif
+               return waterBlend;   
+            }
+            return 0;
+         }
+
+         #endif
+
+
+         #if _LAVA
+
+         half4 SampleLava(float2 uv, float2 dx, float2 dy)
+         {
+            #if _LAVASTOCHASTIC
+               float2 uv1, uv2, uv3;
+               half3 w;
+               PrepareStochasticUVs(_LavaStochasticSize, uv, uv1, uv2, uv3, w);
+               
+               half4 S1 = SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv1, dx, dy);
+               half4 S2 = SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv2, dx, dy);
+               half4 S3 = SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv3, dx, dy);
+               COUNTSAMPLE
+               COUNTSAMPLE
+               COUNTSAMPLE
+               
+               half3 cw = BaryWeightBlend(w, S1.r, S2.r, S3.r, _LavaStochasticContrast);
+               return S1 * cw.x + S2 * cw.y + S3 * cw.z;
+            #else
+               COUNTSAMPLE
+               return SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv, dx, dy);
+            #endif
+         }
+
+         float DoLava(inout MicroSplatLayer o, float2 uv, half lavaLevel, half2 flowDir)
+         {
+            uv *= _LavaUVScale;
+            float lvh = lavaLevel - o.Height;
+            float lavaBlend = saturate(lvh * _LavaParams.x);
+
+            float2 dx = ddx(uv);
+            float2 dy = ddy(uv);
+            UNITY_BRANCH
+            if (lavaBlend > 0)
+            {
+               half distortionSize = _LavaParams2.x;
+               half distortionRate = _LavaParams2.y;
+               half distortionScale = _LavaParams2.z;
+               half darkening = _LavaParams2.w;
+               half3 edgeColor = _LavaEdgeColor;
+               half3 lavaColorLow = _LavaColorLow;
+               half3 lavaColorHighlight = _LavaColorHighlight;
+
+
+               half lavaSpeed = _LavaParams.z;
+               half lavaInterp = _LavaParams.w;
+
+               float2 uv1 = 0;
+               float2 uv2 = 0;
+               half interp = 0;
+               half drag = lerp(0.1, 1, saturate(lvh));
+               Flow(uv, flowDir, lavaInterp, lavaSpeed * drag, uv1, uv2, interp);
+
+               float2 dist_uv1;
+               float2 dist_uv2;
+               half dist_interp;
+               Flow(uv * distortionScale, flowDir, distortionRate, distortionSize, dist_uv1, dist_uv2, dist_interp);
+
+               half4 lavaDist = lerp(SampleLava(dist_uv1*0.51, dx, dy), SampleLava(dist_uv2, dx, dy), dist_interp);
+               half4 dist = lavaDist * (distortionSize * 2) - distortionSize;
+
+               half4 lavaTex = lerp(SampleLava(uv1*1.1 + dist.xy, dx, dy), SampleLava(uv2 + dist.zw, dx, dy), interp);
+
+               // base lava color, based on heights
+               half3 lavaColor = lerp(lavaColorLow, lavaColorHighlight, lavaTex.b);
+
+               // edges
+               float lavaBlendWide = saturate((lavaLevel - o.Height) * _LavaParams.x * 0.5);
+               float edge = saturate((1 - lavaBlendWide) * 3);
+
+               // darkening
+               darkening = saturate(lavaTex.a * darkening * saturate(lvh*2));
+               lavaColor *= 1.0 - darkening;
+               // edges
+               lavaColor = lerp(lavaColor, edgeColor, edge);
+
+               o.Albedo = lerp(o.Albedo, lavaColor, lavaBlend);
+               o.Normal.xy = lerp(o.Normal.xy, lavaTex.xy * 2 - 1, lavaBlend);
+               o.Smoothness = lerp(o.Smoothness, 0.3, lavaBlend * darkening);
+
+               half3 emis = lavaColor * lavaBlend;
+               o.Emission = lerp(o.Emission, emis * _LavaEmissiveMult, lavaBlend);
+               // bleed
+               o.Emission += edgeColor * 0.3 * (saturate((lavaLevel*1.2 - o.Height) * _LavaParams.x) - lavaBlend);
+               return saturate(lavaBlend*3);
+            }
+            return 0;
+         }
+
+
+         #endif
+
+
+
+
+
+         float DoStreams(Input i, inout MicroSplatLayer o, half4 fxLevels, float2 uv, half porosity, 
+            half3 waterNormalFoam, float3 worldNormalVertex, half streamFoam, half wetLevel, half burnLevel, float3 worldPos)
+         {
+            float pud = 0;
+            float wetness = 0;
+            half foam = 0;
+            half streamPud = 0;
+
+            #if _WETNESS
+            wetness = DoWetness(o, fxLevels.x, porosity, worldPos);
+            #endif
+
+
+            #if _PUDDLES
+            pud = DoPuddles(o, fxLevels.g, porosity, uv);
+            #endif
+
+            
+
+            #if _STREAMS || _LAVA
+            float2 flowDir = FlowVecFromWNV(i, uv, worldNormalVertex);
+            #endif
+
+            
+            #if _STREAMS
+               #if _STREAMHEIGHTFILTER
+               {
+                  float shf = saturate((worldPos.y - _StreamFades.x) / max(_StreamFades.y - _StreamFades.x, 0.0001));
+                  shf *= 1.0 - saturate((worldPos.y - _StreamFades.z) / max(_StreamFades.w - _StreamFades.z, 0.0001));
+                  fxLevels.z *= shf;
+                  wetLevel *= shf;
+               }
+               #endif
+
+            half foamStr = min(length(worldNormalVertex.xz) * 18, 1) * streamFoam;
+            streamPud = DoStream(o, uv, porosity, waterNormalFoam, flowDir, fxLevels.z, foamStr, wetLevel, foam);
+            o.Albedo = lerp(o.Albedo, o.Albedo * _StreamTint * 2.0, streamPud);
+            //pud -= streamPud;
+            #endif
+
+            #if _WETNESS || _PUDDLES || _STREAMS
+               half3 waterNorm = half3(0,0,1);
+               half3 wetAlbedo = o.Albedo;
+               half wetSmoothness = o.Smoothness;
+
+               float wetBlend = max(max(pud, wetness), streamPud);
+
+               WaterBRDF(wetAlbedo, wetSmoothness, o.Metallic, wetBlend, porosity);
+               
+               wetAlbedo += foam;
+               wetSmoothness -= foam;
+
+               float foamNormStr = 1; 
+               #if _STREAMS
+                  foamNormStr = _StreamNormalFoam.x;
+               #endif
+
+               #if _RAINDROPS
+               waterNorm.xy = DoRain(waterNorm.xy, uv) * pud;
+               #endif
+
+               
+
+
+               o.Normal = lerp(o.Normal, waterNorm, pud * foamNormStr);
+               o.Occlusion = lerp(o.Occlusion, 1, wetBlend);
+               o.Smoothness = lerp(o.Smoothness, wetSmoothness, wetBlend);
+               o.Albedo = lerp(o.Albedo, wetAlbedo, wetBlend);
+
+            #endif
+
+
+            #if _LAVA
+               #if _LAVAHEIGHTFILTER
+               {
+                  float lhf = saturate((worldPos.y - _LavaFades.x) / max(_LavaFades.y - _LavaFades.x, 0.0001));
+                  lhf *= 1.0 - saturate((worldPos.y - _LavaFades.z) / max(_LavaFades.w - _LavaFades.z, 0.0001));
+                  fxLevels.a *= lhf;
+                  burnLevel *= lhf;
+               }
+               #endif
+
+            float burn = 1 - burnLevel * 0.85;
+            o.Albedo *= burn;
+            o.Smoothness *= burn;
+            pud = max(streamPud, DoLava(o, uv, fxLevels.a, flowDir));
+            #endif
+
+            pud = max(max(pud, streamPud), wetness);
+            #if _WETNESSMASKSNOW
+            pud = max(pud, 1-fxLevels.x);
+            #endif
+
+            return pud;
+         }
 
 
       void SampleAlbedo(inout Config config, inout TriplanarConfig tc, inout RawSamples s, MIPFORMAT mipLevel, half4 weights)
@@ -6417,11 +7406,15 @@ float3 GetTessFactors ()
             
       #define _MICROSPLAT 1
       #define _MICROTERRAIN 1
+      #define _SURFACENORMALS 1
       #define _USEGRADMIP 1
       #define _MAX32TEXTURES 1
+      #define _PERTEXSATURATION 1
+      #define _PERTEXCONTRAST 1
+      #define _PERTEXNORMSTR 1
+      #define _PERTEXSMOOTHSTR 1
       #define _BRANCHSAMPLES 1
       #define _BRANCHSAMPLESAGR 1
-      #define _OBJECTSHADER 1
       #define _ALPHAHOLETEXTURE 1
       #define _DETAILNOISE 1
       #define _DISTANCENOISE 1
@@ -6431,17 +7424,25 @@ float3 GetTessFactors ()
       #define _DISTANCERESAMPLE 1
       #define _DISTANCERESAMPLENORMAL 1
       #define _PERTEXDISTANCERESAMPLESTRENGTH 1
+      #define _RESAMPLECLUSTERS 1
+      #define _DISTANCERESAMPLEHEIGHTBLEND 1
       #define _PERTEXDISTANCERESAMPLEUVSCALE 1
-      #define _DISTANCERESAMPLEMAXLAYER3 1
+      #define _DISTANCERESAMPLEMAXLAYER4 1
       #define _NORMALNOISE 1
+      #define _NORMALNOISE2 1
+      #define _NORMALNOISE3 1
       #define _ANTITILEARRAYNORMAL 1
       #define _ANTITILEARRAYDETAIL 1
       #define _ANTITILEARRAYDISTANCE 1
       #define _ANTITILEPERTEX 1
       #define _ANTITILETRIPLANAR 1
+      #define _SPLATFADE 1
+      #define _WETNESS 1
+      #define _HEIGHTWETNESS 1
+      #define _SNOWFOOTSTEPS 1
+      #define _TRAXSINGLE 1
       #define _TRIPLANAR 1
       #define _PERTEXTRIPLANAR 1
-      #define _MSRENDERLOOP_UNITYURP6P3 1
       #define _MSRENDERLOOP_UNITYLD 1
       #define _MSRENDERLOOP_UNITYURP2020 1
       #define _MSRENDERLOOP_UNITYURP2021 1
@@ -6946,7 +7947,99 @@ float3 GetTessFactors ()
 
 
 
-      float _TriplanarContrast;
+      float4 _SplatFade;
+
+         half _GlobalPorosity;
+         
+         #if _WETNESS
+            #if _GLOBALWETNESS
+            half2 _Global_WetnessParams;
+            #else
+            half2 _WetnessParams;
+            #endif
+
+            #if _HEIGHTWETNESS
+            float4 _HeightWetness;
+            #endif
+
+            #if _DISTANCEWETNESS
+            float4 _DistanceWetness;
+            #endif
+         #endif
+
+         #if _PUDDLES
+            half2 _PuddleParams;
+            #if _GLOBALPUDDLES
+            half _Global_PuddleParams;
+            #endif
+         #endif
+
+         #if _STREAMS
+            half _StreamBlend;
+            half4 _StreamFlowParams;
+            half2 _StreamNormalFoam;
+            float2 _StreamUVScales;
+            #if _GLOBALSTREAMS
+               half _Global_StreamMax;
+            #else
+               half _StreamMax;
+            #endif
+            half3 _StreamTint;
+            #if _STREAMHEIGHTFILTER
+               float4 _StreamFades;
+            #endif
+         #endif
+
+         #if _LAVA
+            half4 _LavaParams;
+            half4 _LavaParams2;
+            half3 _LavaEdgeColor;
+            half3 _LavaColorLow;
+            half3 _LavaColorHighlight;
+            float2 _LavaUVScale;
+            half _LavaDislacementScale;
+            #if _LAVAHEIGHTFILTER
+               float4 _LavaFades;
+            #endif
+            half _LavaEmissiveMult;
+
+            #if _LAVASTOCHASTIC
+               half _LavaStochasticSize;
+               half _LavaStochasticContrast;
+            #endif
+         #endif
+
+         #if _RAINDROPS
+            float2 _RainIntensityScale;
+            #if _GLOBALRAIN
+               float _Global_RainIntensity;
+            #endif
+         #endif
+
+      half4 _TraxFXThresholds;
+
+         float3 _GMSTraxBufferPosition;
+         float _GMSTraxBufferWorldSize;
+         float4 _GMSTraxBuffer_TexelSize;
+         float _GMSTraxFudgeFactor;
+         half _TraxInterpContrast;
+
+         #if _SNOWFOOTSTEPS
+            float _TraxSnowAge;
+            float _TraxSnowErosion;
+            float _TraxSnowHeight;
+            half3 _TraxSnowTint;
+            half _TraxSnowRemoval;
+         #endif
+
+         #if _TRAXSINGLE || _TRAXARRAY || _TRAXNOTEXTURE || _SNOWFOOTSTEPS
+            float2 _TraxUVScales;
+            float _TraxTextureBlend;
+            float _TraxNormalStrength;
+         #endif
+         
+         
+               float _TriplanarContrast;
       float4 _TriplanarUVScale;
 
 
@@ -8364,6 +9457,348 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
    weights = half3(w1, w2, w3);
    
 }
+
+
+
+         
+         TEXTURE2D_FLOAT(_GMSTraxBuffer);
+
+         #if _TRAXSINGLE
+         TEXTURE2D(_TraxDiff);
+         TEXTURE2D(_TraxNSAO);
+         #endif
+
+         #if _TRAXARRAY
+         TEXTURE2D_ARRAY(_TraxArrayDiff);
+         TEXTURE2D_ARRAY(_TraxArrayNSAO);
+         #endif
+
+         #define TRAXSAMPLEQUADRATIC2D(tex, uv, texelSize, ret) \
+         { \
+            float2 q = frac(uv * texelSize.zw); \
+            float2 c = (q*(q - 1.0) + 0.5) / texelSize.zw; \
+            float2 w0 = uv - c; \
+            float2 w1 = uv + c; \
+            half4 s = SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w0.x, w0.y)) \
+              + SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w0.x, w1.y)) \
+              + SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w1.x, w1.y)) \
+              + SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w1.x, w0.y)); \
+            ret = s / 4.0; \
+         } \
+        
+         
+         float SampleTraxBufferLOD(float3 worldPos, float3 vertexNormal, float h)
+         {
+            
+            // generate UVs for the buffer, which is moving
+            float2 uv = worldPos.xz;
+            uv -= _GMSTraxBufferPosition.xz;
+            uv /= max(_GMSTraxBufferWorldSize, 1);
+            float fade = saturate(distance(uv, float2(0.0, 0.0)));
+            fade = 1 - pow(fade, 8);
+            uv *= 0.5;
+            uv += 0.5;
+
+            float vn = saturate(sign(dot(vertexNormal, float3(0, 1, 0))));
+            
+            #if _TRAXQUADRATIC
+               float2 q = frac(uv * _GMSTraxBuffer_TexelSize.zw);
+               float2 c = (q*(q - 1.0) + 0.5) / _GMSTraxBuffer_TexelSize.zw; 
+               float2 w0 = uv - c; 
+               float2 w1 = uv + c; 
+               half s = SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, w0.xy, 0).r + 
+              + SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, float2(w0.x, w1.y), 0).r
+              + SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, float2(w1.x, w1.y), 0).r
+              + SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, float2(w1.x, w0.y), 0).r;
+
+              s /= 4;
+            #else
+               float s = SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, uv, 0).r;
+            #endif
+            return 1.0 - saturate((worldPos.y + _GMSTraxFudgeFactor) - s) * fade * vn;
+         }
+         
+        
+         float SampleTraxBuffer(float3 worldPos, float3 vertexNormal, out float3 norm)
+         {
+            float2 uv = worldPos.xz;
+            uv -= _GMSTraxBufferPosition.xz;
+            uv /= max(_GMSTraxBufferWorldSize, 1);
+            float fade = saturate(distance(uv, float2(0.0, 0.0)));
+            fade = 1 - pow(fade, 3);
+            uv *= 0.5;
+            uv += 0.5;
+            
+
+            float2 offset = _GMSTraxBuffer_TexelSize.xy;
+
+            float vn = saturate(sign(dot(vertexNormal, float3(0, 1, 0))));
+
+            #if _TRAXQUADRATIC
+               float4 sr, sr1, sr2, sr3, sr4;
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv, _GMSTraxBuffer_TexelSize, sr);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(0, -1), _GMSTraxBuffer_TexelSize, sr1);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(-1, 0), _GMSTraxBuffer_TexelSize, sr2);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(1, 0), _GMSTraxBuffer_TexelSize, sr3);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(0, 1), _GMSTraxBuffer_TexelSize, sr4);
+
+               float s = sr.r;
+               float s1 = sr1.r;
+               float s2 = sr2.r;
+               float s3 = sr3.r;
+               float s4 = sr4.r;
+
+            #else
+               float s = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv).r;
+               
+               float s1 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(0, -1)).r;
+               float s2 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(-1, 0)).r;
+               float s3 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(1, 0)).r;
+               float s4 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(0, 1)).r;
+            #endif
+            float r = 1 - saturate((worldPos.y + _GMSTraxFudgeFactor) - s) * fade * vn;
+ 
+
+            // generate normals
+            
+            
+
+            norm.x = (s1 - s4) * 0.25; 
+            norm.y = (s2 - s3) * 0.25;
+            norm.z = 2;
+            norm = normalize(norm);
+     
+            norm.xy *= 1 - r;
+            
+            return r;
+        
+         }
+
+
+         #if _TRAXSINGLE || _TRAXARRAY || _TRAXNOTEXTURE || _SNOWFOOTSTEPS
+         void ApplyTrax(inout RawSamples samples, Config config, float3 worldPos, float traxBuffer, float3 traxNormal)
+         {
+            #if _PERTEXTRAXOPACITY || _PERTEXTRAXNORMALSTR
+               SAMPLE_PER_TEX(strs, 20.5, config, half4(1.0, 1.0, 1.0, 0.0));
+            #else
+               half4 strs0 = half4(1,1,1,1);
+               half4 strs1 = half4(1,1,1,1);
+               half4 strs2 = half4(1,1,1,1);
+               half4 strs3 = half4(1,1,1,1);
+            #endif
+
+            #if _PERTEXTRAXTINT
+               SAMPLE_PER_TEX(ptTint, 21.5, config, half4(0.5, 0.5, 0.5, 1.0));
+               ptTint0 *= 2;
+               ptTint1 *= 2;
+               ptTint2 *= 2;
+               ptTint3 *= 2;
+            #else
+               half4 ptTint0 = half4(1,1,1,1);
+               half4 ptTint1 = half4(1,1,1,1);
+               half4 ptTint2 = half4(1,1,1,1);
+               half4 ptTint3 = half4(1,1,1,1);
+            #endif
+
+            half texBlend = _TraxTextureBlend;
+            #if _TRAXNOTEXTURE
+               texBlend = 1;
+            #endif
+
+            float traxBuffer0 = 1 - ((1 - traxBuffer) * texBlend * strs0.y);
+            float traxBuffer1 = 1 - ((1 - traxBuffer) * texBlend * strs1.y);
+            float traxBuffer2 = 1 - ((1 - traxBuffer) * texBlend * strs2.y);
+            float traxBuffer3 = 1 - ((1 - traxBuffer) * texBlend * strs3.y);
+            
+            float3 traxNormal0 = traxNormal * _TraxNormalStrength * strs0.z;
+            float3 traxNormal1 = traxNormal * _TraxNormalStrength * strs1.z;
+            float3 traxNormal2 = traxNormal * _TraxNormalStrength * strs2.z;
+            float3 traxNormal3 = traxNormal * _TraxNormalStrength * strs3.z;
+
+         #if _TRAXNOTEXTURE // just tint..
+            samples.albedo0 = lerp(samples.albedo0 * ptTint0, samples.albedo0, traxBuffer0);
+            samples.albedo1 = lerp(samples.albedo1 * ptTint1, samples.albedo1, traxBuffer1);
+            samples.albedo2 = lerp(samples.albedo2 * ptTint2, samples.albedo2, traxBuffer2);
+            samples.albedo3 = lerp(samples.albedo3 * ptTint3, samples.albedo3, traxBuffer3);
+            
+            samples.normSAO0 = lerp(samples.normSAO0 + half4(traxNormal0.xy, 0, 0), samples.normSAO0, traxBuffer0);
+            samples.normSAO1 = lerp(samples.normSAO1 + half4(traxNormal1.xy, 0, 0), samples.normSAO1, traxBuffer1);
+            samples.normSAO2 = lerp(samples.normSAO2 + half4(traxNormal2.xy, 0, 0), samples.normSAO2, traxBuffer2);
+            samples.normSAO3 = lerp(samples.normSAO3 + half4(traxNormal3.xy, 0, 0), samples.normSAO3, traxBuffer3);
+
+
+            #if _SURFACENORMALS
+               samples.surf0 = lerp(samples.surf0 + ConvertNormal2ToGradient(traxNormal0.xy), traxBuffer0);
+               samples.surf1 = lerp(samples.surf1 + ConvertNormal2ToGradient(traxNormal1.xy), traxBuffer1);
+               samples.surf2 = lerp(samples.surf2 + ConvertNormal2ToGradient(traxNormal2.xy), traxBuffer2);
+               samples.surf3 = lerp(samples.surf3 + ConvertNormal2ToGradient(traxNormal3.xy), traxBuffer3);
+            #endif
+
+         #elif _TRAXSINGLE
+            float2 uv = config.uv * _TraxUVScales;
+            float2 fsdx = ddx(config.uv) * _TraxUVScales;
+            float2 fsdy = ddy(config.uv) * _TraxUVScales;
+
+            
+            half4 albedo = SAMPLE_TEXTURE2D_GRAD(_TraxDiff, sampler_Diffuse, uv, fsdx, fsdy);
+            half4 normSAO = SAMPLE_TEXTURE2D_GRAD(_TraxNSAO, sampler_NormalSAO, uv, fsdx, fsdy).agrb;
+            normSAO.xy = normSAO.xy * 2 - 1;
+
+            COUNTSAMPLE
+            COUNTSAMPLE
+            
+            half h0 = HeightBlend(albedo.a, samples.albedo0.a, traxBuffer0, _Contrast);
+            half h1 = HeightBlend(albedo.a, samples.albedo1.a, traxBuffer1, _Contrast);
+            half h2 = HeightBlend(albedo.a, samples.albedo2.a, traxBuffer2, _Contrast);
+            half h3 = HeightBlend(albedo.a, samples.albedo3.a, traxBuffer3, _Contrast);
+
+            h0 = lerp(traxBuffer0, h0, _TraxInterpContrast);
+            h1 = lerp(traxBuffer1, h1, _TraxInterpContrast);
+            h2 = lerp(traxBuffer2, h2, _TraxInterpContrast);
+            h3 = lerp(traxBuffer3, h3, _TraxInterpContrast);
+
+            samples.albedo0.rgba = lerp(albedo * ptTint0, samples.albedo0, h0);
+            samples.normSAO0.rgba = lerp(normSAO + half4(traxNormal0.xy, 0, 0), samples.normSAO0, h0);
+            samples.albedo1.rgba = lerp(albedo * ptTint1, samples.albedo1, h1);
+            samples.normSAO1.rgba = lerp(normSAO + half4(traxNormal1.xy, 0, 0), samples.normSAO1, h1);
+            samples.albedo2.rgba = lerp(albedo * ptTint2, samples.albedo2, h2);
+            samples.normSAO2.rgba = lerp(normSAO + half4(traxNormal2.xy, 0, 0), samples.normSAO2, h2);
+            samples.albedo3.rgba = lerp(albedo * ptTint3, samples.albedo3, h3);
+            samples.normSAO3.rgba = lerp(normSAO + half4(traxNormal3.xy, 0, 0), samples.normSAO3, h3);
+
+            #if _SURFACENORMALS
+               samples.surf0 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal0.xy), samples.surf0, h0);
+               samples.surf1 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal1.xy), samples.surf1, h1);
+               samples.surf2 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal2.xy), samples.surf2, h2);
+               samples.surf3 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal3.xy), samples.surf3, h3);
+            #endif
+
+         #elif _TRAXARRAY
+            float2 uv = config.uv * _TraxUVScales;
+            float2 fsdx = ddx(config.uv) * _TraxUVScales;
+            float2 fsdy = ddy(config.uv) * _TraxUVScales;
+            
+            half4 albedo0 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv0.z, fsdx, fsdy);
+            half4 normSAO0 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv0.z, fsdx, fsdy).agrb;
+            normSAO0.xy = normSAO0.xy * 2 - 1;
+            half4 albedo1 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv1.z, fsdx, fsdy);
+            half4 normSAO1 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv1.z, fsdx, fsdy).agrb;
+            normSAO1.xy = normSAO1.xy * 2 - 1;
+            COUNTSAMPLE
+            COUNTSAMPLE
+            COUNTSAMPLE
+            COUNTSAMPLE
+            half h0 = HeightBlend(albedo0.a, samples.albedo0.a, traxBuffer0, _Contrast);
+            half h1 = HeightBlend(albedo1.a, samples.albedo1.a, traxBuffer1, _Contrast);
+            h0 = lerp(traxBuffer0, h0, _TraxInterpContrast);
+            h1 = lerp(traxBuffer1, h1, _TraxInterpContrast);
+
+            #if !_MAX2LAYER
+               half4 albedo2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv2.z, fsdx, fsdy);
+               half4 normSAO2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv2.z, fsdx, fsdy).agrb;
+               half h2 = HeightBlend(albedo2.a, samples.albedo2.a, traxBuffer2, _Contrast);
+               h2 = lerp(traxBuffer2, h2, _TraxInterpContrast);
+               normSAO2.xy = normSAO2.xy * 2 - 1;
+               COUNTSAMPLE
+               COUNTSAMPLE
+            #endif
+            #if !_MAX3LAYER || !_MAX2LAYER
+               half4 albedo3 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv3.z, fsdx, fsdy);
+               half4 normSAO3 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv3.z, fsdx, fsdy).agrb;
+               normSAO3.xy = normSAO3.xy * 2 - 1;
+               half h3 = HeightBlend(albedo3.a, samples.albedo3.a, traxBuffer3, _Contrast);
+               h3 = lerp(traxBuffer3, h3, _TraxInterpContrast);
+               COUNTSAMPLE
+               COUNTSAMPLE
+            #endif
+
+            
+
+            samples.albedo0.rgba = lerp(albedo0 * ptTint0, samples.albedo0, h0);
+            samples.normSAO0.rgba = lerp(normSAO0 + half4(traxNormal0.xy, 0, 0), samples.normSAO0, h0);
+            samples.albedo1.rgba = lerp(albedo1 * ptTint1, samples.albedo1, h1);
+            samples.normSAO1.rgba = lerp(normSAO0 + half4(traxNormal1.xy, 0, 0), samples.normSAO1, h1);
+
+            #if !_MAX2LAYER
+               samples.albedo2.rgba = lerp(albedo2 * ptTint2, samples.albedo2, h2);
+               samples.normSAO2.rgba = lerp(normSAO2 + half4(traxNormal2.xy, 0, 0), samples.normSAO2, h2);
+            #endif
+            #if !_MAX3LAYER || !_MAX2LAYER
+               samples.albedo3.rgba = lerp(albedo3 * ptTint3, samples.albedo3, h3);
+               samples.normSAO3.rgba = lerp(normSAO3 + half4(traxNormal3.xy, 0, 0), samples.normSAO3, h3);
+            #endif
+
+            #if _SURFACENORMALS
+               samples.surf0 = lerp(ConvertNormal2ToGradient(normSAO0.xy + traxNormal0.xy), samples.surf0, h0);
+               samples.surf1 = lerp(ConvertNormal2ToGradient(normSAO1.xy + traxNormal1.xy), samples.surf1, h1);
+               #if !_MAX2LAYER
+               samples.surf2 = lerp(ConvertNormal2ToGradient(normSAO2.xy + traxNormal2.xy), samples.surf2, h2);
+               #endif
+               #if !_MAX3LAYER || !_MAX2LAYER
+               samples.surf3 = lerp(ConvertNormal2ToGradient(normSAO3.xy + traxNormal3.xy), samples.surf3, h3);
+               #endif
+            #endif
+         #endif
+            
+         }
+
+         void ApplyTraxTess(inout half h0, inout half h1, inout half h2, inout half h3, Config config, float3 worldPos, float traxBuffer, float mipLevel, float offset)
+         {
+            #if (_PERTEXTRAXDIGDEPTH || _PERTEXTRAXOPACITY)
+               SAMPLE_PER_TEX(strs, 20.5, config, half4(1.0, 1.0, 1.0, 0.0));
+            #else
+               half4 strs0 = half4(1,1,1,1);
+               half4 strs1 = half4(1,1,1,1);
+               half4 strs2 = half4(1,1,1,1);
+               half4 strs3 = half4(1,1,1,1);
+            #endif
+
+            float traxBuffer0 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs0.y);
+            float traxBuffer1 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs1.y);
+            float traxBuffer2 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs2.y);
+            float traxBuffer3 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs3.y);
+            
+            float offset0 = offset - strs0.r;
+            float offset1 = offset - strs1.r;
+            float offset2 = offset - strs2.r;
+            float offset3 = offset - strs3.r;
+         
+         #if _TRAXNOTEXTURE
+            h0 = lerp(h0 - offset, h0, traxBuffer0);
+            h1 = lerp(h1 - offset, h1, traxBuffer1);
+            h2 = lerp(h2 - offset, h2, traxBuffer2);
+            h3 = lerp(h3 - offset, h3, traxBuffer3);
+         #elif _TRAXSINGLE
+            float2 uv = config.uv * _TraxUVScales.xy;
+
+            half albedo = SAMPLE_TEXTURE2D_LOD(_TraxDiff, sampler_Diffuse, uv, mipLevel).a;
+            
+
+            h0 = lerp(albedo - offset0, h0, traxBuffer0);
+            h1 = lerp(albedo - offset1, h1, traxBuffer1);
+            h2 = lerp(albedo - offset2, h2, traxBuffer2);
+            h3 = lerp(albedo - offset3, h3, traxBuffer3);
+         #elif _TRAXARRAY
+            float2 uv = config.uv * _TraxUVScales.xy;
+            traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend);
+
+            
+            half albedo0 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv0.z, mipLevel).a;
+            half albedo1 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv1.z, mipLevel).a;
+            half albedo2 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv2.z, mipLevel).a;
+            half albedo3 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv3.z, mipLevel).a;
+            
+
+            h0 = lerp(albedo0 - offset0, h0, traxBuffer0);
+            h1 = lerp(albedo1 - offset1, h1, traxBuffer1);
+            h2 = lerp(albedo2 - offset2, h2, traxBuffer2);
+            h3 = lerp(albedo3 - offset3, h3, traxBuffer3);
+         #endif
+            
+         }
+
+
+         #endif
 
 
 
@@ -10067,7 +11502,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                half2 noise0 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv0.z), tc, scale, suvdx, suvdy));
                ANTITILECOUNTSAMPLE
                #if _SURFACENORMALS
-                  o.surf0 += ConvertNormal2ToGradient(noise0) * _AntiTileNormalNoiseScaleStr.y * strs0.x);
+                  o.surf0 += ConvertNormal2ToGradient(noise0) * _AntiTileNormalNoiseScaleStr.y * strs0.x;
                #else
                   o.normSAO0.xy = lerp(o.normSAO0.xy, BlendNormal2(o.normSAO0.xy, noise0.xy), _AntiTileNormalNoiseScaleStr.y * strs0.x);
                #endif
@@ -10077,7 +11512,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                   half2 noise1 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv1.z), tc, scale, suvdx, suvdy));
                   ANTITILECOUNTSAMPLE
                   #if _SURFACENORMALS
-                     o.surf1 += ConvertNormal2ToGradient(noise1) * _AntiTileNormalNoiseScaleStr.y * strs1.x);
+                     o.surf1 += ConvertNormal2ToGradient(noise1) * _AntiTileNormalNoiseScaleStr.y * strs1.x;
                   #else
                      o.normSAO1.xy = lerp(o.normSAO1.xy, BlendNormal2(o.normSAO1.xy, noise1.xy), _AntiTileNormalNoiseScaleStr.y * strs1.x);
                   #endif
@@ -10089,7 +11524,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                      half2 noise2 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv2.z), tc, scale, suvdx, suvdy));
                      ANTITILECOUNTSAMPLE
                      #if _SURFACENORMALS
-                        o.surf2 += ConvertNormal2ToGradient(noise2) * _AntiTileNormalNoiseScaleStr.y * strs2.x);
+                        o.surf2 += ConvertNormal2ToGradient(noise2) * _AntiTileNormalNoiseScaleStr.y * strs2.x;
                      #else
                         o.normSAO2.xy = lerp(o.normSAO2.xy, BlendNormal2(o.normSAO2.xy, noise2.xy), _AntiTileNormalNoiseScaleStr.y * strs2.x);
                      #endif
@@ -10102,7 +11537,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                      ANTITILECOUNTSAMPLE
                      
                      #if _SURFACENORMALS
-                        o.surf3 += ConvertNormal2ToGradient(noise3) * _AntiTileNormalNoiseScaleStr.y * strs3.x);
+                        o.surf3 += ConvertNormal2ToGradient(noise3) * _AntiTileNormalNoiseScaleStr.y * strs3.x;
                      #else
                         o.normSAO3.xy = lerp(o.normSAO3.xy, BlendNormal2(o.normSAO3.xy, noise3.xy), _AntiTileNormalNoiseScaleStr.y * strs3.x);
                      #endif
@@ -10116,6 +11551,530 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
          }
 
 
+
+
+         TEXTURE2D(_StreamControl);
+
+         #if _DYNAMICFLOWS
+            TEXTURE2D(_DynamicStreamControl);
+         #endif
+
+         #if _STREAMS
+            TEXTURE2D(_StreamNormal);
+         #endif
+
+         #if _LAVA
+            TEXTURE2D(_LavaDiffuse);
+         #endif
+
+         #if _RAINDROPS
+            TEXTURE2D(_RainDropTexture);
+         #endif
+
+
+
+         half4 ProcessFXLevels(half4 fxLevels, half traxBuffer)
+         {
+            #if _STREAMS
+               #if _GLOBALSTREAMS
+                  fxLevels.b *= _Global_StreamMax;
+               #else
+                  fxLevels.b *= _StreamMax;
+               #endif
+            #endif
+
+            #if _LAVA
+               fxLevels.a *= _LavaParams.y;
+            #endif
+
+            #if _TRAXSINGLE || _TRAXARRAY || _TRAXNOTEXTURE
+               fxLevels = saturate(max(fxLevels, _TraxFXThresholds * (1 - saturate(traxBuffer))));
+            #endif
+            return fxLevels;
+         }
+
+         half4 SampleFXLevels(float2 uv, out half wetness, out half burnLevel, half traxBuffer)
+         {
+            half4 fxLevels = half4(0,0,0,0);
+            burnLevel = 0;
+            wetness = 0;
+            #if _WETNESS || _PUDDLES || _STREAMS || _LAVA
+               fxLevels = SAMPLE_TEXTURE2D(_StreamControl, shared_linear_clamp_sampler, uv);
+
+               COUNTSAMPLE
+
+               #if _DYNAMICFLOWS
+               half4 flows = SAMPLE_TEXTURE2D(_DynamicStreamControl, shared_linear_clamp_sampler, uv);
+               COUNTSAMPLE
+
+               wetness = flows.x;
+               burnLevel = flows.y;
+
+               flows.zw = saturate(flows.zw*3);
+               fxLevels.zw = max(fxLevels.zw, flows.zw);
+               #endif
+
+               
+
+            #endif
+            return ProcessFXLevels(fxLevels, traxBuffer);
+         }
+
+
+         half4 SampleFXLevelsLOD(float2 uv, half traxBuffer)
+         {
+            half4 fxLevels = half4(0,0,0,0);
+            #if _WETNESS || _PUDDLES || _STREAMS || _LAVA
+            fxLevels = SAMPLE_TEXTURE2D_LOD(_StreamControl, shared_linear_clamp_sampler, uv, 0);
+               #if _DYNAMICFLOWS
+               half4 flows = SAMPLE_TEXTURE2D_LOD(_DynamicStreamControl, shared_linear_clamp_sampler, uv, 0);
+               flows.xy = 0;
+               fxLevels = max(fxLevels, flows);
+               #endif
+
+               #if _LAVA
+                  fxLevels.w *= _LavaDislacementScale;
+               #endif
+
+            #endif
+            return ProcessFXLevels(fxLevels, 1.0 - traxBuffer);
+         }
+
+
+         void WaterBRDF (inout half3 Albedo, inout half Smoothness, half metalness, half wetFactor, half surfPorosity) 
+         {
+            half porosity = saturate((( (1 - Smoothness) - 0.5)) / max(surfPorosity, 0.001));
+            half factor = lerp(1, 0.2, (1 - metalness) * porosity);
+            Albedo *= lerp(1.0, factor, wetFactor);
+            Smoothness = lerp(Smoothness, 0.92f, wetFactor);
+         }
+
+         void Flow(float2 uv, half2 flow, half speed, float intensity, out float2 uv1, out float2 uv2, out half interp)
+         {
+            float2 flowVector = flow * intensity;
+            
+            float timeScale = _Time.y * speed;
+            float2 phase = frac(float2(timeScale, timeScale + .5));
+
+            uv1.xy = (uv.xy - flowVector * half2(phase.x, phase.x));
+            uv2.xy = (uv.xy - flowVector * half2(phase.y, phase.y));
+
+            interp = abs(0.5 - phase.x) / 0.5;
+         }
+
+
+         #if _RAINDROPS
+         half2 ComputeRipple(float2 uv, half time, half weight)
+         {
+            half4 ripple = SAMPLE_TEXTURE2D(_RainDropTexture, sampler_Diffuse, uv);
+            ripple.yz = ripple.yz * 2 - 1;
+
+            half dropFrac = frac(ripple.w + time);
+            half timeFrac = dropFrac - 1.0 + ripple.x;
+            half dropFactor = saturate(0.2f + weight * 0.8 - dropFrac);
+            half finalFactor = dropFactor * ripple.x * 
+                                 sin( clamp(timeFrac * 9.0f, 0.0f, 3.0f) * 3.14159265359);
+
+            return half2(ripple.yz * finalFactor);
+         }
+         #endif
+
+         half2 DoRain(half2 waterNorm, float2 uv)
+         {
+         #if _RAINDROPS
+            #if _GLOBALRAIN
+               float rainIntensity = _Global_RainIntensity.x;
+            #else
+               float rainIntensity = _RainIntensityScale.x;
+            #endif
+            half dropStrength = rainIntensity;
+            const float4 timeMul = float4(1.0f, 0.85f, 0.93f, 1.13f); 
+            half4 timeAdd = float4(0.0f, 0.2f, 0.45f, 0.7f);
+            half4 times = _Time.yyyy;
+            times = frac((times * float4(1, 0.85, 0.93, 1.13) + float4(0, 0.2, 0.45, 0.7)) * 1.6);
+
+            float2 ruv1 = uv * _RainIntensityScale.yy;
+            float2 ruv2 = ruv1;
+
+            half4 weights = rainIntensity.xxxx - float4(0, 0.25, 0.5, 0.75);
+            half2 ripple1 = ComputeRipple(ruv1 + float2( 0.25f,0.0f), times.x, weights.x);
+            half2 ripple2 = ComputeRipple(ruv2 + float2(-0.55f,0.3f), times.y, weights.y);
+            half2 ripple3 = ComputeRipple(ruv1 + float2(0.6f, 0.85f), times.z, weights.z);
+            half2 ripple4 = ComputeRipple(ruv2 + float2(0.5f,-0.75f), times.w, weights.w);
+            weights = saturate(weights * 4);
+
+            half2 rippleNormal = half2( weights.x * ripple1.xy +
+                        weights.y * ripple2.xy + 
+                        weights.z * ripple3.xy + 
+                        weights.w * ripple4.xy);
+
+            waterNorm = lerp(waterNorm, BlendNormal2(rippleNormal, waterNorm), rainIntensity * dropStrength); 
+            return waterNorm;                        
+         #else
+            return waterNorm;
+         #endif
+         }
+
+
+         #if _WETNESS
+         float DoWetness(inout MicroSplatLayer o, half wetLevel, half porosity, float3 worldPos)
+         {
+            #if _GLOBALWETNESS
+               wetLevel = clamp(wetLevel, _Global_WetnessParams.x, _Global_WetnessParams.y);
+            #else
+               wetLevel = clamp(wetLevel, _WetnessParams.x, _WetnessParams.y);
+            #endif
+            #if _HEIGHTWETNESS
+               float l = _HeightWetness.x;
+               l += sin(_Time.y * _HeightWetness.z) * _HeightWetness.w;
+               half hw = saturate((l - worldPos.y) * _HeightWetness.y);
+               wetLevel = max(hw, wetLevel);
+            #endif
+
+            #if _DISTANCEWETNESS
+               float camDist = distance(_WorldSpaceCameraPos, worldPos);
+               float fade = saturate((camDist - _DistanceWetness.x) / _DistanceWetness.z);
+
+               wetLevel *= lerp(_DistanceWetness.y, _DistanceWetness.w, fade);
+            #endif
+            
+            return wetLevel;
+         }
+         #endif
+
+
+         #if _PUDDLES
+         // modity lighting terms for water..
+         float DoPuddles(inout MicroSplatLayer o, half puddleLevel, half porosity, float2 uv)
+         {
+            float2 pudParams = _PuddleParams;
+            #if _GLOBALPUDDLES
+            pudParams.y = _Global_PuddleParams;
+            #endif
+
+            puddleLevel *= pudParams.y;
+            float waterBlend = saturate((puddleLevel - o.Height) * pudParams.x);
+            return waterBlend;
+         }
+         #endif
+
+         float3 W2TVec(Input i, float3 normal) 
+         {
+            float3x3 t2w = GetTBN(i);
+            return normalize(mul(t2w, normal));
+         }
+         
+         float2 FlowVecFromWNV(Input i, float2 uv, float3 worldNormalVertex)
+         {
+            float2 ret = lerp(worldNormalVertex.xz, normalize(worldNormalVertex.xz), max(0.1, worldNormalVertex.z));
+            #if _MICROMESH || _MICROVERTEXMESH
+            ret = W2TVec(i, float3(0,-1,0)).xy;
+            #elif _MICRODIGGERMESH
+            ret = W2TVec(i, float3(0,1,0)).xy;
+            #endif
+            return ret;
+         }
+
+         #if _STREAMS
+         half3 GetWaterNormal(Input i, float2 uv, float3 worldNormalVertex)
+         {
+            float2 flowDir = FlowVecFromWNV(i, uv, worldNormalVertex);
+            float2 uv1;
+            float2 uv2;
+            half interp;
+            Flow(uv * _StreamUVScales.xy, flowDir, _StreamFlowParams.y, _StreamFlowParams.z, uv1, uv2, interp);
+
+            half3 fd = lerp(SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, uv1), SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, uv2), interp).xyz;
+            COUNTSAMPLE
+            COUNTSAMPLE
+
+            fd.xy = fd.xy * 2 - 1;
+            return fd;
+         }
+
+         // water normal only
+         void DoStreamRefract(inout Config config, inout TriplanarConfig tc, float3 waterNorm, half puddleLevel, half height)
+         {
+            #if _GLOBALSTREAMS
+               puddleLevel *= _Global_StreamMax;
+            #else
+               puddleLevel *= _StreamMax;
+            #endif
+
+            #if _STREAMHEIGHTFILTER
+            {
+               float shf = saturate((height - _StreamFades.x) / max(_StreamFades.y - _StreamFades.x, 0.0001));
+               shf *= 1.0 - saturate((height - _StreamFades.z) / max(_StreamFades.w - _StreamFades.z, 0.0001));
+               puddleLevel *= shf;
+            }
+            #endif
+
+            float waterBlend = saturate((puddleLevel - height) * _StreamBlend);
+            waterBlend *= waterBlend;
+
+            waterNorm.xy *= puddleLevel * waterBlend;
+            float2 offset = lerp(waterNorm.xy, waterNorm.xy * height, _StreamFlowParams.w);
+            offset *= _StreamFlowParams.x;
+            #if !_TRIPLANAR
+            config.uv0.xy += offset;
+            config.uv1.xy += offset;
+            config.uv2.xy += offset;
+            config.uv3.xy += offset;
+            #else
+            tc.uv0[0].xy += offset;
+            tc.uv0[1].xy += offset;
+            tc.uv0[2].xy += offset;
+            tc.uv1[0].xy += offset;
+            tc.uv1[1].xy += offset;
+            tc.uv1[2].xy += offset;
+            tc.uv2[0].xy += offset;
+            tc.uv2[1].xy += offset;
+            tc.uv2[2].xy += offset;
+            tc.uv3[0].xy += offset;
+            tc.uv3[1].xy += offset;
+            tc.uv3[2].xy += offset;
+            #endif
+         }  
+
+
+
+
+         float DoStream(inout MicroSplatLayer o, float2 uv, half porosity, half3 waterNormFoam, 
+            half2 flowDir, half puddleLevel, half foamStrength, half wetTrail,
+            inout half foam)
+         {
+            
+            float waterBlend = saturate((puddleLevel - o.Height) * _StreamBlend);
+            if (waterBlend + wetTrail > 0)
+            {
+               half2 waterNorm = waterNormFoam.xy;
+
+               half pmh = puddleLevel - o.Height;
+               // refactor to compute flow UVs in previous step?
+               float2 foamUV0 = 0;
+               float2 foamUV1 = 0;
+               half foamInterp = 0;
+               Flow(uv * 1.75 + waterNormFoam.xy * waterNormFoam.b, flowDir, _StreamFlowParams.y/3, _StreamFlowParams.z/3, foamUV0, foamUV1, foamInterp);
+               half foam0 = SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, foamUV0).b;
+               half foam1 = SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, foamUV1).b;
+               COUNTSAMPLE
+               COUNTSAMPLE
+               foam = lerp(foam0, foam1, foamInterp);
+               foam = foam * abs(pmh) + (foam * o.Height);
+               foam *= 1.0 - (saturate(pmh * 1.5));
+               foam *= foam;
+               foam *= _StreamNormalFoam.y * foamStrength;
+
+               
+
+               #if _DYNAMICFLOWS
+                  #if _GLOBALSTREAMS
+                     float streamMax = _Global_StreamMax;
+                  #else
+                     float streamMax = _StreamMax;
+                  #endif
+                  half waterBlend2 = max(waterBlend, saturate((wetTrail * streamMax - o.Height) * _StreamBlend) * 0.85);
+                  return waterBlend2;
+               #endif
+               return waterBlend;   
+            }
+            return 0;
+         }
+
+         #endif
+
+
+         #if _LAVA
+
+         half4 SampleLava(float2 uv, float2 dx, float2 dy)
+         {
+            #if _LAVASTOCHASTIC
+               float2 uv1, uv2, uv3;
+               half3 w;
+               PrepareStochasticUVs(_LavaStochasticSize, uv, uv1, uv2, uv3, w);
+               
+               half4 S1 = SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv1, dx, dy);
+               half4 S2 = SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv2, dx, dy);
+               half4 S3 = SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv3, dx, dy);
+               COUNTSAMPLE
+               COUNTSAMPLE
+               COUNTSAMPLE
+               
+               half3 cw = BaryWeightBlend(w, S1.r, S2.r, S3.r, _LavaStochasticContrast);
+               return S1 * cw.x + S2 * cw.y + S3 * cw.z;
+            #else
+               COUNTSAMPLE
+               return SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv, dx, dy);
+            #endif
+         }
+
+         float DoLava(inout MicroSplatLayer o, float2 uv, half lavaLevel, half2 flowDir)
+         {
+            uv *= _LavaUVScale;
+            float lvh = lavaLevel - o.Height;
+            float lavaBlend = saturate(lvh * _LavaParams.x);
+
+            float2 dx = ddx(uv);
+            float2 dy = ddy(uv);
+            UNITY_BRANCH
+            if (lavaBlend > 0)
+            {
+               half distortionSize = _LavaParams2.x;
+               half distortionRate = _LavaParams2.y;
+               half distortionScale = _LavaParams2.z;
+               half darkening = _LavaParams2.w;
+               half3 edgeColor = _LavaEdgeColor;
+               half3 lavaColorLow = _LavaColorLow;
+               half3 lavaColorHighlight = _LavaColorHighlight;
+
+
+               half lavaSpeed = _LavaParams.z;
+               half lavaInterp = _LavaParams.w;
+
+               float2 uv1 = 0;
+               float2 uv2 = 0;
+               half interp = 0;
+               half drag = lerp(0.1, 1, saturate(lvh));
+               Flow(uv, flowDir, lavaInterp, lavaSpeed * drag, uv1, uv2, interp);
+
+               float2 dist_uv1;
+               float2 dist_uv2;
+               half dist_interp;
+               Flow(uv * distortionScale, flowDir, distortionRate, distortionSize, dist_uv1, dist_uv2, dist_interp);
+
+               half4 lavaDist = lerp(SampleLava(dist_uv1*0.51, dx, dy), SampleLava(dist_uv2, dx, dy), dist_interp);
+               half4 dist = lavaDist * (distortionSize * 2) - distortionSize;
+
+               half4 lavaTex = lerp(SampleLava(uv1*1.1 + dist.xy, dx, dy), SampleLava(uv2 + dist.zw, dx, dy), interp);
+
+               // base lava color, based on heights
+               half3 lavaColor = lerp(lavaColorLow, lavaColorHighlight, lavaTex.b);
+
+               // edges
+               float lavaBlendWide = saturate((lavaLevel - o.Height) * _LavaParams.x * 0.5);
+               float edge = saturate((1 - lavaBlendWide) * 3);
+
+               // darkening
+               darkening = saturate(lavaTex.a * darkening * saturate(lvh*2));
+               lavaColor *= 1.0 - darkening;
+               // edges
+               lavaColor = lerp(lavaColor, edgeColor, edge);
+
+               o.Albedo = lerp(o.Albedo, lavaColor, lavaBlend);
+               o.Normal.xy = lerp(o.Normal.xy, lavaTex.xy * 2 - 1, lavaBlend);
+               o.Smoothness = lerp(o.Smoothness, 0.3, lavaBlend * darkening);
+
+               half3 emis = lavaColor * lavaBlend;
+               o.Emission = lerp(o.Emission, emis * _LavaEmissiveMult, lavaBlend);
+               // bleed
+               o.Emission += edgeColor * 0.3 * (saturate((lavaLevel*1.2 - o.Height) * _LavaParams.x) - lavaBlend);
+               return saturate(lavaBlend*3);
+            }
+            return 0;
+         }
+
+
+         #endif
+
+
+
+
+
+         float DoStreams(Input i, inout MicroSplatLayer o, half4 fxLevels, float2 uv, half porosity, 
+            half3 waterNormalFoam, float3 worldNormalVertex, half streamFoam, half wetLevel, half burnLevel, float3 worldPos)
+         {
+            float pud = 0;
+            float wetness = 0;
+            half foam = 0;
+            half streamPud = 0;
+
+            #if _WETNESS
+            wetness = DoWetness(o, fxLevels.x, porosity, worldPos);
+            #endif
+
+
+            #if _PUDDLES
+            pud = DoPuddles(o, fxLevels.g, porosity, uv);
+            #endif
+
+            
+
+            #if _STREAMS || _LAVA
+            float2 flowDir = FlowVecFromWNV(i, uv, worldNormalVertex);
+            #endif
+
+            
+            #if _STREAMS
+               #if _STREAMHEIGHTFILTER
+               {
+                  float shf = saturate((worldPos.y - _StreamFades.x) / max(_StreamFades.y - _StreamFades.x, 0.0001));
+                  shf *= 1.0 - saturate((worldPos.y - _StreamFades.z) / max(_StreamFades.w - _StreamFades.z, 0.0001));
+                  fxLevels.z *= shf;
+                  wetLevel *= shf;
+               }
+               #endif
+
+            half foamStr = min(length(worldNormalVertex.xz) * 18, 1) * streamFoam;
+            streamPud = DoStream(o, uv, porosity, waterNormalFoam, flowDir, fxLevels.z, foamStr, wetLevel, foam);
+            o.Albedo = lerp(o.Albedo, o.Albedo * _StreamTint * 2.0, streamPud);
+            //pud -= streamPud;
+            #endif
+
+            #if _WETNESS || _PUDDLES || _STREAMS
+               half3 waterNorm = half3(0,0,1);
+               half3 wetAlbedo = o.Albedo;
+               half wetSmoothness = o.Smoothness;
+
+               float wetBlend = max(max(pud, wetness), streamPud);
+
+               WaterBRDF(wetAlbedo, wetSmoothness, o.Metallic, wetBlend, porosity);
+               
+               wetAlbedo += foam;
+               wetSmoothness -= foam;
+
+               float foamNormStr = 1; 
+               #if _STREAMS
+                  foamNormStr = _StreamNormalFoam.x;
+               #endif
+
+               #if _RAINDROPS
+               waterNorm.xy = DoRain(waterNorm.xy, uv) * pud;
+               #endif
+
+               
+
+
+               o.Normal = lerp(o.Normal, waterNorm, pud * foamNormStr);
+               o.Occlusion = lerp(o.Occlusion, 1, wetBlend);
+               o.Smoothness = lerp(o.Smoothness, wetSmoothness, wetBlend);
+               o.Albedo = lerp(o.Albedo, wetAlbedo, wetBlend);
+
+            #endif
+
+
+            #if _LAVA
+               #if _LAVAHEIGHTFILTER
+               {
+                  float lhf = saturate((worldPos.y - _LavaFades.x) / max(_LavaFades.y - _LavaFades.x, 0.0001));
+                  lhf *= 1.0 - saturate((worldPos.y - _LavaFades.z) / max(_LavaFades.w - _LavaFades.z, 0.0001));
+                  fxLevels.a *= lhf;
+                  burnLevel *= lhf;
+               }
+               #endif
+
+            float burn = 1 - burnLevel * 0.85;
+            o.Albedo *= burn;
+            o.Smoothness *= burn;
+            pud = max(streamPud, DoLava(o, uv, fxLevels.a, flowDir));
+            #endif
+
+            pud = max(max(pud, streamPud), wetness);
+            #if _WETNESSMASKSNOW
+            pud = max(pud, 1-fxLevels.x);
+            #endif
+
+            return pud;
+         }
 
 
       void SampleAlbedo(inout Config config, inout TriplanarConfig tc, inout RawSamples s, MIPFORMAT mipLevel, half4 weights)
@@ -12608,11 +14567,15 @@ float3 GetTessFactors ()
             
       #define _MICROSPLAT 1
       #define _MICROTERRAIN 1
+      #define _SURFACENORMALS 1
       #define _USEGRADMIP 1
       #define _MAX32TEXTURES 1
+      #define _PERTEXSATURATION 1
+      #define _PERTEXCONTRAST 1
+      #define _PERTEXNORMSTR 1
+      #define _PERTEXSMOOTHSTR 1
       #define _BRANCHSAMPLES 1
       #define _BRANCHSAMPLESAGR 1
-      #define _OBJECTSHADER 1
       #define _ALPHAHOLETEXTURE 1
       #define _DETAILNOISE 1
       #define _DISTANCENOISE 1
@@ -12622,17 +14585,25 @@ float3 GetTessFactors ()
       #define _DISTANCERESAMPLE 1
       #define _DISTANCERESAMPLENORMAL 1
       #define _PERTEXDISTANCERESAMPLESTRENGTH 1
+      #define _RESAMPLECLUSTERS 1
+      #define _DISTANCERESAMPLEHEIGHTBLEND 1
       #define _PERTEXDISTANCERESAMPLEUVSCALE 1
-      #define _DISTANCERESAMPLEMAXLAYER3 1
+      #define _DISTANCERESAMPLEMAXLAYER4 1
       #define _NORMALNOISE 1
+      #define _NORMALNOISE2 1
+      #define _NORMALNOISE3 1
       #define _ANTITILEARRAYNORMAL 1
       #define _ANTITILEARRAYDETAIL 1
       #define _ANTITILEARRAYDISTANCE 1
       #define _ANTITILEPERTEX 1
       #define _ANTITILETRIPLANAR 1
+      #define _SPLATFADE 1
+      #define _WETNESS 1
+      #define _HEIGHTWETNESS 1
+      #define _SNOWFOOTSTEPS 1
+      #define _TRAXSINGLE 1
       #define _TRIPLANAR 1
       #define _PERTEXTRIPLANAR 1
-      #define _MSRENDERLOOP_UNITYURP6P3 1
       #define _MSRENDERLOOP_UNITYLD 1
       #define _MSRENDERLOOP_UNITYURP2020 1
       #define _MSRENDERLOOP_UNITYURP2021 1
@@ -13124,7 +15095,99 @@ float3 GetTessFactors ()
 
 
 
-      float _TriplanarContrast;
+      float4 _SplatFade;
+
+         half _GlobalPorosity;
+         
+         #if _WETNESS
+            #if _GLOBALWETNESS
+            half2 _Global_WetnessParams;
+            #else
+            half2 _WetnessParams;
+            #endif
+
+            #if _HEIGHTWETNESS
+            float4 _HeightWetness;
+            #endif
+
+            #if _DISTANCEWETNESS
+            float4 _DistanceWetness;
+            #endif
+         #endif
+
+         #if _PUDDLES
+            half2 _PuddleParams;
+            #if _GLOBALPUDDLES
+            half _Global_PuddleParams;
+            #endif
+         #endif
+
+         #if _STREAMS
+            half _StreamBlend;
+            half4 _StreamFlowParams;
+            half2 _StreamNormalFoam;
+            float2 _StreamUVScales;
+            #if _GLOBALSTREAMS
+               half _Global_StreamMax;
+            #else
+               half _StreamMax;
+            #endif
+            half3 _StreamTint;
+            #if _STREAMHEIGHTFILTER
+               float4 _StreamFades;
+            #endif
+         #endif
+
+         #if _LAVA
+            half4 _LavaParams;
+            half4 _LavaParams2;
+            half3 _LavaEdgeColor;
+            half3 _LavaColorLow;
+            half3 _LavaColorHighlight;
+            float2 _LavaUVScale;
+            half _LavaDislacementScale;
+            #if _LAVAHEIGHTFILTER
+               float4 _LavaFades;
+            #endif
+            half _LavaEmissiveMult;
+
+            #if _LAVASTOCHASTIC
+               half _LavaStochasticSize;
+               half _LavaStochasticContrast;
+            #endif
+         #endif
+
+         #if _RAINDROPS
+            float2 _RainIntensityScale;
+            #if _GLOBALRAIN
+               float _Global_RainIntensity;
+            #endif
+         #endif
+
+      half4 _TraxFXThresholds;
+
+         float3 _GMSTraxBufferPosition;
+         float _GMSTraxBufferWorldSize;
+         float4 _GMSTraxBuffer_TexelSize;
+         float _GMSTraxFudgeFactor;
+         half _TraxInterpContrast;
+
+         #if _SNOWFOOTSTEPS
+            float _TraxSnowAge;
+            float _TraxSnowErosion;
+            float _TraxSnowHeight;
+            half3 _TraxSnowTint;
+            half _TraxSnowRemoval;
+         #endif
+
+         #if _TRAXSINGLE || _TRAXARRAY || _TRAXNOTEXTURE || _SNOWFOOTSTEPS
+            float2 _TraxUVScales;
+            float _TraxTextureBlend;
+            float _TraxNormalStrength;
+         #endif
+         
+         
+               float _TriplanarContrast;
       float4 _TriplanarUVScale;
 
 
@@ -14542,6 +16605,348 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
    weights = half3(w1, w2, w3);
    
 }
+
+
+
+         
+         TEXTURE2D_FLOAT(_GMSTraxBuffer);
+
+         #if _TRAXSINGLE
+         TEXTURE2D(_TraxDiff);
+         TEXTURE2D(_TraxNSAO);
+         #endif
+
+         #if _TRAXARRAY
+         TEXTURE2D_ARRAY(_TraxArrayDiff);
+         TEXTURE2D_ARRAY(_TraxArrayNSAO);
+         #endif
+
+         #define TRAXSAMPLEQUADRATIC2D(tex, uv, texelSize, ret) \
+         { \
+            float2 q = frac(uv * texelSize.zw); \
+            float2 c = (q*(q - 1.0) + 0.5) / texelSize.zw; \
+            float2 w0 = uv - c; \
+            float2 w1 = uv + c; \
+            half4 s = SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w0.x, w0.y)) \
+              + SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w0.x, w1.y)) \
+              + SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w1.x, w1.y)) \
+              + SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w1.x, w0.y)); \
+            ret = s / 4.0; \
+         } \
+        
+         
+         float SampleTraxBufferLOD(float3 worldPos, float3 vertexNormal, float h)
+         {
+            
+            // generate UVs for the buffer, which is moving
+            float2 uv = worldPos.xz;
+            uv -= _GMSTraxBufferPosition.xz;
+            uv /= max(_GMSTraxBufferWorldSize, 1);
+            float fade = saturate(distance(uv, float2(0.0, 0.0)));
+            fade = 1 - pow(fade, 8);
+            uv *= 0.5;
+            uv += 0.5;
+
+            float vn = saturate(sign(dot(vertexNormal, float3(0, 1, 0))));
+            
+            #if _TRAXQUADRATIC
+               float2 q = frac(uv * _GMSTraxBuffer_TexelSize.zw);
+               float2 c = (q*(q - 1.0) + 0.5) / _GMSTraxBuffer_TexelSize.zw; 
+               float2 w0 = uv - c; 
+               float2 w1 = uv + c; 
+               half s = SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, w0.xy, 0).r + 
+              + SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, float2(w0.x, w1.y), 0).r
+              + SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, float2(w1.x, w1.y), 0).r
+              + SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, float2(w1.x, w0.y), 0).r;
+
+              s /= 4;
+            #else
+               float s = SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, uv, 0).r;
+            #endif
+            return 1.0 - saturate((worldPos.y + _GMSTraxFudgeFactor) - s) * fade * vn;
+         }
+         
+        
+         float SampleTraxBuffer(float3 worldPos, float3 vertexNormal, out float3 norm)
+         {
+            float2 uv = worldPos.xz;
+            uv -= _GMSTraxBufferPosition.xz;
+            uv /= max(_GMSTraxBufferWorldSize, 1);
+            float fade = saturate(distance(uv, float2(0.0, 0.0)));
+            fade = 1 - pow(fade, 3);
+            uv *= 0.5;
+            uv += 0.5;
+            
+
+            float2 offset = _GMSTraxBuffer_TexelSize.xy;
+
+            float vn = saturate(sign(dot(vertexNormal, float3(0, 1, 0))));
+
+            #if _TRAXQUADRATIC
+               float4 sr, sr1, sr2, sr3, sr4;
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv, _GMSTraxBuffer_TexelSize, sr);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(0, -1), _GMSTraxBuffer_TexelSize, sr1);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(-1, 0), _GMSTraxBuffer_TexelSize, sr2);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(1, 0), _GMSTraxBuffer_TexelSize, sr3);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(0, 1), _GMSTraxBuffer_TexelSize, sr4);
+
+               float s = sr.r;
+               float s1 = sr1.r;
+               float s2 = sr2.r;
+               float s3 = sr3.r;
+               float s4 = sr4.r;
+
+            #else
+               float s = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv).r;
+               
+               float s1 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(0, -1)).r;
+               float s2 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(-1, 0)).r;
+               float s3 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(1, 0)).r;
+               float s4 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(0, 1)).r;
+            #endif
+            float r = 1 - saturate((worldPos.y + _GMSTraxFudgeFactor) - s) * fade * vn;
+ 
+
+            // generate normals
+            
+            
+
+            norm.x = (s1 - s4) * 0.25; 
+            norm.y = (s2 - s3) * 0.25;
+            norm.z = 2;
+            norm = normalize(norm);
+     
+            norm.xy *= 1 - r;
+            
+            return r;
+        
+         }
+
+
+         #if _TRAXSINGLE || _TRAXARRAY || _TRAXNOTEXTURE || _SNOWFOOTSTEPS
+         void ApplyTrax(inout RawSamples samples, Config config, float3 worldPos, float traxBuffer, float3 traxNormal)
+         {
+            #if _PERTEXTRAXOPACITY || _PERTEXTRAXNORMALSTR
+               SAMPLE_PER_TEX(strs, 20.5, config, half4(1.0, 1.0, 1.0, 0.0));
+            #else
+               half4 strs0 = half4(1,1,1,1);
+               half4 strs1 = half4(1,1,1,1);
+               half4 strs2 = half4(1,1,1,1);
+               half4 strs3 = half4(1,1,1,1);
+            #endif
+
+            #if _PERTEXTRAXTINT
+               SAMPLE_PER_TEX(ptTint, 21.5, config, half4(0.5, 0.5, 0.5, 1.0));
+               ptTint0 *= 2;
+               ptTint1 *= 2;
+               ptTint2 *= 2;
+               ptTint3 *= 2;
+            #else
+               half4 ptTint0 = half4(1,1,1,1);
+               half4 ptTint1 = half4(1,1,1,1);
+               half4 ptTint2 = half4(1,1,1,1);
+               half4 ptTint3 = half4(1,1,1,1);
+            #endif
+
+            half texBlend = _TraxTextureBlend;
+            #if _TRAXNOTEXTURE
+               texBlend = 1;
+            #endif
+
+            float traxBuffer0 = 1 - ((1 - traxBuffer) * texBlend * strs0.y);
+            float traxBuffer1 = 1 - ((1 - traxBuffer) * texBlend * strs1.y);
+            float traxBuffer2 = 1 - ((1 - traxBuffer) * texBlend * strs2.y);
+            float traxBuffer3 = 1 - ((1 - traxBuffer) * texBlend * strs3.y);
+            
+            float3 traxNormal0 = traxNormal * _TraxNormalStrength * strs0.z;
+            float3 traxNormal1 = traxNormal * _TraxNormalStrength * strs1.z;
+            float3 traxNormal2 = traxNormal * _TraxNormalStrength * strs2.z;
+            float3 traxNormal3 = traxNormal * _TraxNormalStrength * strs3.z;
+
+         #if _TRAXNOTEXTURE // just tint..
+            samples.albedo0 = lerp(samples.albedo0 * ptTint0, samples.albedo0, traxBuffer0);
+            samples.albedo1 = lerp(samples.albedo1 * ptTint1, samples.albedo1, traxBuffer1);
+            samples.albedo2 = lerp(samples.albedo2 * ptTint2, samples.albedo2, traxBuffer2);
+            samples.albedo3 = lerp(samples.albedo3 * ptTint3, samples.albedo3, traxBuffer3);
+            
+            samples.normSAO0 = lerp(samples.normSAO0 + half4(traxNormal0.xy, 0, 0), samples.normSAO0, traxBuffer0);
+            samples.normSAO1 = lerp(samples.normSAO1 + half4(traxNormal1.xy, 0, 0), samples.normSAO1, traxBuffer1);
+            samples.normSAO2 = lerp(samples.normSAO2 + half4(traxNormal2.xy, 0, 0), samples.normSAO2, traxBuffer2);
+            samples.normSAO3 = lerp(samples.normSAO3 + half4(traxNormal3.xy, 0, 0), samples.normSAO3, traxBuffer3);
+
+
+            #if _SURFACENORMALS
+               samples.surf0 = lerp(samples.surf0 + ConvertNormal2ToGradient(traxNormal0.xy), traxBuffer0);
+               samples.surf1 = lerp(samples.surf1 + ConvertNormal2ToGradient(traxNormal1.xy), traxBuffer1);
+               samples.surf2 = lerp(samples.surf2 + ConvertNormal2ToGradient(traxNormal2.xy), traxBuffer2);
+               samples.surf3 = lerp(samples.surf3 + ConvertNormal2ToGradient(traxNormal3.xy), traxBuffer3);
+            #endif
+
+         #elif _TRAXSINGLE
+            float2 uv = config.uv * _TraxUVScales;
+            float2 fsdx = ddx(config.uv) * _TraxUVScales;
+            float2 fsdy = ddy(config.uv) * _TraxUVScales;
+
+            
+            half4 albedo = SAMPLE_TEXTURE2D_GRAD(_TraxDiff, sampler_Diffuse, uv, fsdx, fsdy);
+            half4 normSAO = SAMPLE_TEXTURE2D_GRAD(_TraxNSAO, sampler_NormalSAO, uv, fsdx, fsdy).agrb;
+            normSAO.xy = normSAO.xy * 2 - 1;
+
+            COUNTSAMPLE
+            COUNTSAMPLE
+            
+            half h0 = HeightBlend(albedo.a, samples.albedo0.a, traxBuffer0, _Contrast);
+            half h1 = HeightBlend(albedo.a, samples.albedo1.a, traxBuffer1, _Contrast);
+            half h2 = HeightBlend(albedo.a, samples.albedo2.a, traxBuffer2, _Contrast);
+            half h3 = HeightBlend(albedo.a, samples.albedo3.a, traxBuffer3, _Contrast);
+
+            h0 = lerp(traxBuffer0, h0, _TraxInterpContrast);
+            h1 = lerp(traxBuffer1, h1, _TraxInterpContrast);
+            h2 = lerp(traxBuffer2, h2, _TraxInterpContrast);
+            h3 = lerp(traxBuffer3, h3, _TraxInterpContrast);
+
+            samples.albedo0.rgba = lerp(albedo * ptTint0, samples.albedo0, h0);
+            samples.normSAO0.rgba = lerp(normSAO + half4(traxNormal0.xy, 0, 0), samples.normSAO0, h0);
+            samples.albedo1.rgba = lerp(albedo * ptTint1, samples.albedo1, h1);
+            samples.normSAO1.rgba = lerp(normSAO + half4(traxNormal1.xy, 0, 0), samples.normSAO1, h1);
+            samples.albedo2.rgba = lerp(albedo * ptTint2, samples.albedo2, h2);
+            samples.normSAO2.rgba = lerp(normSAO + half4(traxNormal2.xy, 0, 0), samples.normSAO2, h2);
+            samples.albedo3.rgba = lerp(albedo * ptTint3, samples.albedo3, h3);
+            samples.normSAO3.rgba = lerp(normSAO + half4(traxNormal3.xy, 0, 0), samples.normSAO3, h3);
+
+            #if _SURFACENORMALS
+               samples.surf0 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal0.xy), samples.surf0, h0);
+               samples.surf1 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal1.xy), samples.surf1, h1);
+               samples.surf2 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal2.xy), samples.surf2, h2);
+               samples.surf3 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal3.xy), samples.surf3, h3);
+            #endif
+
+         #elif _TRAXARRAY
+            float2 uv = config.uv * _TraxUVScales;
+            float2 fsdx = ddx(config.uv) * _TraxUVScales;
+            float2 fsdy = ddy(config.uv) * _TraxUVScales;
+            
+            half4 albedo0 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv0.z, fsdx, fsdy);
+            half4 normSAO0 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv0.z, fsdx, fsdy).agrb;
+            normSAO0.xy = normSAO0.xy * 2 - 1;
+            half4 albedo1 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv1.z, fsdx, fsdy);
+            half4 normSAO1 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv1.z, fsdx, fsdy).agrb;
+            normSAO1.xy = normSAO1.xy * 2 - 1;
+            COUNTSAMPLE
+            COUNTSAMPLE
+            COUNTSAMPLE
+            COUNTSAMPLE
+            half h0 = HeightBlend(albedo0.a, samples.albedo0.a, traxBuffer0, _Contrast);
+            half h1 = HeightBlend(albedo1.a, samples.albedo1.a, traxBuffer1, _Contrast);
+            h0 = lerp(traxBuffer0, h0, _TraxInterpContrast);
+            h1 = lerp(traxBuffer1, h1, _TraxInterpContrast);
+
+            #if !_MAX2LAYER
+               half4 albedo2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv2.z, fsdx, fsdy);
+               half4 normSAO2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv2.z, fsdx, fsdy).agrb;
+               half h2 = HeightBlend(albedo2.a, samples.albedo2.a, traxBuffer2, _Contrast);
+               h2 = lerp(traxBuffer2, h2, _TraxInterpContrast);
+               normSAO2.xy = normSAO2.xy * 2 - 1;
+               COUNTSAMPLE
+               COUNTSAMPLE
+            #endif
+            #if !_MAX3LAYER || !_MAX2LAYER
+               half4 albedo3 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv3.z, fsdx, fsdy);
+               half4 normSAO3 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv3.z, fsdx, fsdy).agrb;
+               normSAO3.xy = normSAO3.xy * 2 - 1;
+               half h3 = HeightBlend(albedo3.a, samples.albedo3.a, traxBuffer3, _Contrast);
+               h3 = lerp(traxBuffer3, h3, _TraxInterpContrast);
+               COUNTSAMPLE
+               COUNTSAMPLE
+            #endif
+
+            
+
+            samples.albedo0.rgba = lerp(albedo0 * ptTint0, samples.albedo0, h0);
+            samples.normSAO0.rgba = lerp(normSAO0 + half4(traxNormal0.xy, 0, 0), samples.normSAO0, h0);
+            samples.albedo1.rgba = lerp(albedo1 * ptTint1, samples.albedo1, h1);
+            samples.normSAO1.rgba = lerp(normSAO0 + half4(traxNormal1.xy, 0, 0), samples.normSAO1, h1);
+
+            #if !_MAX2LAYER
+               samples.albedo2.rgba = lerp(albedo2 * ptTint2, samples.albedo2, h2);
+               samples.normSAO2.rgba = lerp(normSAO2 + half4(traxNormal2.xy, 0, 0), samples.normSAO2, h2);
+            #endif
+            #if !_MAX3LAYER || !_MAX2LAYER
+               samples.albedo3.rgba = lerp(albedo3 * ptTint3, samples.albedo3, h3);
+               samples.normSAO3.rgba = lerp(normSAO3 + half4(traxNormal3.xy, 0, 0), samples.normSAO3, h3);
+            #endif
+
+            #if _SURFACENORMALS
+               samples.surf0 = lerp(ConvertNormal2ToGradient(normSAO0.xy + traxNormal0.xy), samples.surf0, h0);
+               samples.surf1 = lerp(ConvertNormal2ToGradient(normSAO1.xy + traxNormal1.xy), samples.surf1, h1);
+               #if !_MAX2LAYER
+               samples.surf2 = lerp(ConvertNormal2ToGradient(normSAO2.xy + traxNormal2.xy), samples.surf2, h2);
+               #endif
+               #if !_MAX3LAYER || !_MAX2LAYER
+               samples.surf3 = lerp(ConvertNormal2ToGradient(normSAO3.xy + traxNormal3.xy), samples.surf3, h3);
+               #endif
+            #endif
+         #endif
+            
+         }
+
+         void ApplyTraxTess(inout half h0, inout half h1, inout half h2, inout half h3, Config config, float3 worldPos, float traxBuffer, float mipLevel, float offset)
+         {
+            #if (_PERTEXTRAXDIGDEPTH || _PERTEXTRAXOPACITY)
+               SAMPLE_PER_TEX(strs, 20.5, config, half4(1.0, 1.0, 1.0, 0.0));
+            #else
+               half4 strs0 = half4(1,1,1,1);
+               half4 strs1 = half4(1,1,1,1);
+               half4 strs2 = half4(1,1,1,1);
+               half4 strs3 = half4(1,1,1,1);
+            #endif
+
+            float traxBuffer0 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs0.y);
+            float traxBuffer1 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs1.y);
+            float traxBuffer2 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs2.y);
+            float traxBuffer3 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs3.y);
+            
+            float offset0 = offset - strs0.r;
+            float offset1 = offset - strs1.r;
+            float offset2 = offset - strs2.r;
+            float offset3 = offset - strs3.r;
+         
+         #if _TRAXNOTEXTURE
+            h0 = lerp(h0 - offset, h0, traxBuffer0);
+            h1 = lerp(h1 - offset, h1, traxBuffer1);
+            h2 = lerp(h2 - offset, h2, traxBuffer2);
+            h3 = lerp(h3 - offset, h3, traxBuffer3);
+         #elif _TRAXSINGLE
+            float2 uv = config.uv * _TraxUVScales.xy;
+
+            half albedo = SAMPLE_TEXTURE2D_LOD(_TraxDiff, sampler_Diffuse, uv, mipLevel).a;
+            
+
+            h0 = lerp(albedo - offset0, h0, traxBuffer0);
+            h1 = lerp(albedo - offset1, h1, traxBuffer1);
+            h2 = lerp(albedo - offset2, h2, traxBuffer2);
+            h3 = lerp(albedo - offset3, h3, traxBuffer3);
+         #elif _TRAXARRAY
+            float2 uv = config.uv * _TraxUVScales.xy;
+            traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend);
+
+            
+            half albedo0 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv0.z, mipLevel).a;
+            half albedo1 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv1.z, mipLevel).a;
+            half albedo2 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv2.z, mipLevel).a;
+            half albedo3 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv3.z, mipLevel).a;
+            
+
+            h0 = lerp(albedo0 - offset0, h0, traxBuffer0);
+            h1 = lerp(albedo1 - offset1, h1, traxBuffer1);
+            h2 = lerp(albedo2 - offset2, h2, traxBuffer2);
+            h3 = lerp(albedo3 - offset3, h3, traxBuffer3);
+         #endif
+            
+         }
+
+
+         #endif
 
 
 
@@ -16245,7 +18650,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                half2 noise0 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv0.z), tc, scale, suvdx, suvdy));
                ANTITILECOUNTSAMPLE
                #if _SURFACENORMALS
-                  o.surf0 += ConvertNormal2ToGradient(noise0) * _AntiTileNormalNoiseScaleStr.y * strs0.x);
+                  o.surf0 += ConvertNormal2ToGradient(noise0) * _AntiTileNormalNoiseScaleStr.y * strs0.x;
                #else
                   o.normSAO0.xy = lerp(o.normSAO0.xy, BlendNormal2(o.normSAO0.xy, noise0.xy), _AntiTileNormalNoiseScaleStr.y * strs0.x);
                #endif
@@ -16255,7 +18660,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                   half2 noise1 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv1.z), tc, scale, suvdx, suvdy));
                   ANTITILECOUNTSAMPLE
                   #if _SURFACENORMALS
-                     o.surf1 += ConvertNormal2ToGradient(noise1) * _AntiTileNormalNoiseScaleStr.y * strs1.x);
+                     o.surf1 += ConvertNormal2ToGradient(noise1) * _AntiTileNormalNoiseScaleStr.y * strs1.x;
                   #else
                      o.normSAO1.xy = lerp(o.normSAO1.xy, BlendNormal2(o.normSAO1.xy, noise1.xy), _AntiTileNormalNoiseScaleStr.y * strs1.x);
                   #endif
@@ -16267,7 +18672,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                      half2 noise2 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv2.z), tc, scale, suvdx, suvdy));
                      ANTITILECOUNTSAMPLE
                      #if _SURFACENORMALS
-                        o.surf2 += ConvertNormal2ToGradient(noise2) * _AntiTileNormalNoiseScaleStr.y * strs2.x);
+                        o.surf2 += ConvertNormal2ToGradient(noise2) * _AntiTileNormalNoiseScaleStr.y * strs2.x;
                      #else
                         o.normSAO2.xy = lerp(o.normSAO2.xy, BlendNormal2(o.normSAO2.xy, noise2.xy), _AntiTileNormalNoiseScaleStr.y * strs2.x);
                      #endif
@@ -16280,7 +18685,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                      ANTITILECOUNTSAMPLE
                      
                      #if _SURFACENORMALS
-                        o.surf3 += ConvertNormal2ToGradient(noise3) * _AntiTileNormalNoiseScaleStr.y * strs3.x);
+                        o.surf3 += ConvertNormal2ToGradient(noise3) * _AntiTileNormalNoiseScaleStr.y * strs3.x;
                      #else
                         o.normSAO3.xy = lerp(o.normSAO3.xy, BlendNormal2(o.normSAO3.xy, noise3.xy), _AntiTileNormalNoiseScaleStr.y * strs3.x);
                      #endif
@@ -16294,6 +18699,530 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
          }
 
 
+
+
+         TEXTURE2D(_StreamControl);
+
+         #if _DYNAMICFLOWS
+            TEXTURE2D(_DynamicStreamControl);
+         #endif
+
+         #if _STREAMS
+            TEXTURE2D(_StreamNormal);
+         #endif
+
+         #if _LAVA
+            TEXTURE2D(_LavaDiffuse);
+         #endif
+
+         #if _RAINDROPS
+            TEXTURE2D(_RainDropTexture);
+         #endif
+
+
+
+         half4 ProcessFXLevels(half4 fxLevels, half traxBuffer)
+         {
+            #if _STREAMS
+               #if _GLOBALSTREAMS
+                  fxLevels.b *= _Global_StreamMax;
+               #else
+                  fxLevels.b *= _StreamMax;
+               #endif
+            #endif
+
+            #if _LAVA
+               fxLevels.a *= _LavaParams.y;
+            #endif
+
+            #if _TRAXSINGLE || _TRAXARRAY || _TRAXNOTEXTURE
+               fxLevels = saturate(max(fxLevels, _TraxFXThresholds * (1 - saturate(traxBuffer))));
+            #endif
+            return fxLevels;
+         }
+
+         half4 SampleFXLevels(float2 uv, out half wetness, out half burnLevel, half traxBuffer)
+         {
+            half4 fxLevels = half4(0,0,0,0);
+            burnLevel = 0;
+            wetness = 0;
+            #if _WETNESS || _PUDDLES || _STREAMS || _LAVA
+               fxLevels = SAMPLE_TEXTURE2D(_StreamControl, shared_linear_clamp_sampler, uv);
+
+               COUNTSAMPLE
+
+               #if _DYNAMICFLOWS
+               half4 flows = SAMPLE_TEXTURE2D(_DynamicStreamControl, shared_linear_clamp_sampler, uv);
+               COUNTSAMPLE
+
+               wetness = flows.x;
+               burnLevel = flows.y;
+
+               flows.zw = saturate(flows.zw*3);
+               fxLevels.zw = max(fxLevels.zw, flows.zw);
+               #endif
+
+               
+
+            #endif
+            return ProcessFXLevels(fxLevels, traxBuffer);
+         }
+
+
+         half4 SampleFXLevelsLOD(float2 uv, half traxBuffer)
+         {
+            half4 fxLevels = half4(0,0,0,0);
+            #if _WETNESS || _PUDDLES || _STREAMS || _LAVA
+            fxLevels = SAMPLE_TEXTURE2D_LOD(_StreamControl, shared_linear_clamp_sampler, uv, 0);
+               #if _DYNAMICFLOWS
+               half4 flows = SAMPLE_TEXTURE2D_LOD(_DynamicStreamControl, shared_linear_clamp_sampler, uv, 0);
+               flows.xy = 0;
+               fxLevels = max(fxLevels, flows);
+               #endif
+
+               #if _LAVA
+                  fxLevels.w *= _LavaDislacementScale;
+               #endif
+
+            #endif
+            return ProcessFXLevels(fxLevels, 1.0 - traxBuffer);
+         }
+
+
+         void WaterBRDF (inout half3 Albedo, inout half Smoothness, half metalness, half wetFactor, half surfPorosity) 
+         {
+            half porosity = saturate((( (1 - Smoothness) - 0.5)) / max(surfPorosity, 0.001));
+            half factor = lerp(1, 0.2, (1 - metalness) * porosity);
+            Albedo *= lerp(1.0, factor, wetFactor);
+            Smoothness = lerp(Smoothness, 0.92f, wetFactor);
+         }
+
+         void Flow(float2 uv, half2 flow, half speed, float intensity, out float2 uv1, out float2 uv2, out half interp)
+         {
+            float2 flowVector = flow * intensity;
+            
+            float timeScale = _Time.y * speed;
+            float2 phase = frac(float2(timeScale, timeScale + .5));
+
+            uv1.xy = (uv.xy - flowVector * half2(phase.x, phase.x));
+            uv2.xy = (uv.xy - flowVector * half2(phase.y, phase.y));
+
+            interp = abs(0.5 - phase.x) / 0.5;
+         }
+
+
+         #if _RAINDROPS
+         half2 ComputeRipple(float2 uv, half time, half weight)
+         {
+            half4 ripple = SAMPLE_TEXTURE2D(_RainDropTexture, sampler_Diffuse, uv);
+            ripple.yz = ripple.yz * 2 - 1;
+
+            half dropFrac = frac(ripple.w + time);
+            half timeFrac = dropFrac - 1.0 + ripple.x;
+            half dropFactor = saturate(0.2f + weight * 0.8 - dropFrac);
+            half finalFactor = dropFactor * ripple.x * 
+                                 sin( clamp(timeFrac * 9.0f, 0.0f, 3.0f) * 3.14159265359);
+
+            return half2(ripple.yz * finalFactor);
+         }
+         #endif
+
+         half2 DoRain(half2 waterNorm, float2 uv)
+         {
+         #if _RAINDROPS
+            #if _GLOBALRAIN
+               float rainIntensity = _Global_RainIntensity.x;
+            #else
+               float rainIntensity = _RainIntensityScale.x;
+            #endif
+            half dropStrength = rainIntensity;
+            const float4 timeMul = float4(1.0f, 0.85f, 0.93f, 1.13f); 
+            half4 timeAdd = float4(0.0f, 0.2f, 0.45f, 0.7f);
+            half4 times = _Time.yyyy;
+            times = frac((times * float4(1, 0.85, 0.93, 1.13) + float4(0, 0.2, 0.45, 0.7)) * 1.6);
+
+            float2 ruv1 = uv * _RainIntensityScale.yy;
+            float2 ruv2 = ruv1;
+
+            half4 weights = rainIntensity.xxxx - float4(0, 0.25, 0.5, 0.75);
+            half2 ripple1 = ComputeRipple(ruv1 + float2( 0.25f,0.0f), times.x, weights.x);
+            half2 ripple2 = ComputeRipple(ruv2 + float2(-0.55f,0.3f), times.y, weights.y);
+            half2 ripple3 = ComputeRipple(ruv1 + float2(0.6f, 0.85f), times.z, weights.z);
+            half2 ripple4 = ComputeRipple(ruv2 + float2(0.5f,-0.75f), times.w, weights.w);
+            weights = saturate(weights * 4);
+
+            half2 rippleNormal = half2( weights.x * ripple1.xy +
+                        weights.y * ripple2.xy + 
+                        weights.z * ripple3.xy + 
+                        weights.w * ripple4.xy);
+
+            waterNorm = lerp(waterNorm, BlendNormal2(rippleNormal, waterNorm), rainIntensity * dropStrength); 
+            return waterNorm;                        
+         #else
+            return waterNorm;
+         #endif
+         }
+
+
+         #if _WETNESS
+         float DoWetness(inout MicroSplatLayer o, half wetLevel, half porosity, float3 worldPos)
+         {
+            #if _GLOBALWETNESS
+               wetLevel = clamp(wetLevel, _Global_WetnessParams.x, _Global_WetnessParams.y);
+            #else
+               wetLevel = clamp(wetLevel, _WetnessParams.x, _WetnessParams.y);
+            #endif
+            #if _HEIGHTWETNESS
+               float l = _HeightWetness.x;
+               l += sin(_Time.y * _HeightWetness.z) * _HeightWetness.w;
+               half hw = saturate((l - worldPos.y) * _HeightWetness.y);
+               wetLevel = max(hw, wetLevel);
+            #endif
+
+            #if _DISTANCEWETNESS
+               float camDist = distance(_WorldSpaceCameraPos, worldPos);
+               float fade = saturate((camDist - _DistanceWetness.x) / _DistanceWetness.z);
+
+               wetLevel *= lerp(_DistanceWetness.y, _DistanceWetness.w, fade);
+            #endif
+            
+            return wetLevel;
+         }
+         #endif
+
+
+         #if _PUDDLES
+         // modity lighting terms for water..
+         float DoPuddles(inout MicroSplatLayer o, half puddleLevel, half porosity, float2 uv)
+         {
+            float2 pudParams = _PuddleParams;
+            #if _GLOBALPUDDLES
+            pudParams.y = _Global_PuddleParams;
+            #endif
+
+            puddleLevel *= pudParams.y;
+            float waterBlend = saturate((puddleLevel - o.Height) * pudParams.x);
+            return waterBlend;
+         }
+         #endif
+
+         float3 W2TVec(Input i, float3 normal) 
+         {
+            float3x3 t2w = GetTBN(i);
+            return normalize(mul(t2w, normal));
+         }
+         
+         float2 FlowVecFromWNV(Input i, float2 uv, float3 worldNormalVertex)
+         {
+            float2 ret = lerp(worldNormalVertex.xz, normalize(worldNormalVertex.xz), max(0.1, worldNormalVertex.z));
+            #if _MICROMESH || _MICROVERTEXMESH
+            ret = W2TVec(i, float3(0,-1,0)).xy;
+            #elif _MICRODIGGERMESH
+            ret = W2TVec(i, float3(0,1,0)).xy;
+            #endif
+            return ret;
+         }
+
+         #if _STREAMS
+         half3 GetWaterNormal(Input i, float2 uv, float3 worldNormalVertex)
+         {
+            float2 flowDir = FlowVecFromWNV(i, uv, worldNormalVertex);
+            float2 uv1;
+            float2 uv2;
+            half interp;
+            Flow(uv * _StreamUVScales.xy, flowDir, _StreamFlowParams.y, _StreamFlowParams.z, uv1, uv2, interp);
+
+            half3 fd = lerp(SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, uv1), SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, uv2), interp).xyz;
+            COUNTSAMPLE
+            COUNTSAMPLE
+
+            fd.xy = fd.xy * 2 - 1;
+            return fd;
+         }
+
+         // water normal only
+         void DoStreamRefract(inout Config config, inout TriplanarConfig tc, float3 waterNorm, half puddleLevel, half height)
+         {
+            #if _GLOBALSTREAMS
+               puddleLevel *= _Global_StreamMax;
+            #else
+               puddleLevel *= _StreamMax;
+            #endif
+
+            #if _STREAMHEIGHTFILTER
+            {
+               float shf = saturate((height - _StreamFades.x) / max(_StreamFades.y - _StreamFades.x, 0.0001));
+               shf *= 1.0 - saturate((height - _StreamFades.z) / max(_StreamFades.w - _StreamFades.z, 0.0001));
+               puddleLevel *= shf;
+            }
+            #endif
+
+            float waterBlend = saturate((puddleLevel - height) * _StreamBlend);
+            waterBlend *= waterBlend;
+
+            waterNorm.xy *= puddleLevel * waterBlend;
+            float2 offset = lerp(waterNorm.xy, waterNorm.xy * height, _StreamFlowParams.w);
+            offset *= _StreamFlowParams.x;
+            #if !_TRIPLANAR
+            config.uv0.xy += offset;
+            config.uv1.xy += offset;
+            config.uv2.xy += offset;
+            config.uv3.xy += offset;
+            #else
+            tc.uv0[0].xy += offset;
+            tc.uv0[1].xy += offset;
+            tc.uv0[2].xy += offset;
+            tc.uv1[0].xy += offset;
+            tc.uv1[1].xy += offset;
+            tc.uv1[2].xy += offset;
+            tc.uv2[0].xy += offset;
+            tc.uv2[1].xy += offset;
+            tc.uv2[2].xy += offset;
+            tc.uv3[0].xy += offset;
+            tc.uv3[1].xy += offset;
+            tc.uv3[2].xy += offset;
+            #endif
+         }  
+
+
+
+
+         float DoStream(inout MicroSplatLayer o, float2 uv, half porosity, half3 waterNormFoam, 
+            half2 flowDir, half puddleLevel, half foamStrength, half wetTrail,
+            inout half foam)
+         {
+            
+            float waterBlend = saturate((puddleLevel - o.Height) * _StreamBlend);
+            if (waterBlend + wetTrail > 0)
+            {
+               half2 waterNorm = waterNormFoam.xy;
+
+               half pmh = puddleLevel - o.Height;
+               // refactor to compute flow UVs in previous step?
+               float2 foamUV0 = 0;
+               float2 foamUV1 = 0;
+               half foamInterp = 0;
+               Flow(uv * 1.75 + waterNormFoam.xy * waterNormFoam.b, flowDir, _StreamFlowParams.y/3, _StreamFlowParams.z/3, foamUV0, foamUV1, foamInterp);
+               half foam0 = SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, foamUV0).b;
+               half foam1 = SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, foamUV1).b;
+               COUNTSAMPLE
+               COUNTSAMPLE
+               foam = lerp(foam0, foam1, foamInterp);
+               foam = foam * abs(pmh) + (foam * o.Height);
+               foam *= 1.0 - (saturate(pmh * 1.5));
+               foam *= foam;
+               foam *= _StreamNormalFoam.y * foamStrength;
+
+               
+
+               #if _DYNAMICFLOWS
+                  #if _GLOBALSTREAMS
+                     float streamMax = _Global_StreamMax;
+                  #else
+                     float streamMax = _StreamMax;
+                  #endif
+                  half waterBlend2 = max(waterBlend, saturate((wetTrail * streamMax - o.Height) * _StreamBlend) * 0.85);
+                  return waterBlend2;
+               #endif
+               return waterBlend;   
+            }
+            return 0;
+         }
+
+         #endif
+
+
+         #if _LAVA
+
+         half4 SampleLava(float2 uv, float2 dx, float2 dy)
+         {
+            #if _LAVASTOCHASTIC
+               float2 uv1, uv2, uv3;
+               half3 w;
+               PrepareStochasticUVs(_LavaStochasticSize, uv, uv1, uv2, uv3, w);
+               
+               half4 S1 = SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv1, dx, dy);
+               half4 S2 = SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv2, dx, dy);
+               half4 S3 = SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv3, dx, dy);
+               COUNTSAMPLE
+               COUNTSAMPLE
+               COUNTSAMPLE
+               
+               half3 cw = BaryWeightBlend(w, S1.r, S2.r, S3.r, _LavaStochasticContrast);
+               return S1 * cw.x + S2 * cw.y + S3 * cw.z;
+            #else
+               COUNTSAMPLE
+               return SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv, dx, dy);
+            #endif
+         }
+
+         float DoLava(inout MicroSplatLayer o, float2 uv, half lavaLevel, half2 flowDir)
+         {
+            uv *= _LavaUVScale;
+            float lvh = lavaLevel - o.Height;
+            float lavaBlend = saturate(lvh * _LavaParams.x);
+
+            float2 dx = ddx(uv);
+            float2 dy = ddy(uv);
+            UNITY_BRANCH
+            if (lavaBlend > 0)
+            {
+               half distortionSize = _LavaParams2.x;
+               half distortionRate = _LavaParams2.y;
+               half distortionScale = _LavaParams2.z;
+               half darkening = _LavaParams2.w;
+               half3 edgeColor = _LavaEdgeColor;
+               half3 lavaColorLow = _LavaColorLow;
+               half3 lavaColorHighlight = _LavaColorHighlight;
+
+
+               half lavaSpeed = _LavaParams.z;
+               half lavaInterp = _LavaParams.w;
+
+               float2 uv1 = 0;
+               float2 uv2 = 0;
+               half interp = 0;
+               half drag = lerp(0.1, 1, saturate(lvh));
+               Flow(uv, flowDir, lavaInterp, lavaSpeed * drag, uv1, uv2, interp);
+
+               float2 dist_uv1;
+               float2 dist_uv2;
+               half dist_interp;
+               Flow(uv * distortionScale, flowDir, distortionRate, distortionSize, dist_uv1, dist_uv2, dist_interp);
+
+               half4 lavaDist = lerp(SampleLava(dist_uv1*0.51, dx, dy), SampleLava(dist_uv2, dx, dy), dist_interp);
+               half4 dist = lavaDist * (distortionSize * 2) - distortionSize;
+
+               half4 lavaTex = lerp(SampleLava(uv1*1.1 + dist.xy, dx, dy), SampleLava(uv2 + dist.zw, dx, dy), interp);
+
+               // base lava color, based on heights
+               half3 lavaColor = lerp(lavaColorLow, lavaColorHighlight, lavaTex.b);
+
+               // edges
+               float lavaBlendWide = saturate((lavaLevel - o.Height) * _LavaParams.x * 0.5);
+               float edge = saturate((1 - lavaBlendWide) * 3);
+
+               // darkening
+               darkening = saturate(lavaTex.a * darkening * saturate(lvh*2));
+               lavaColor *= 1.0 - darkening;
+               // edges
+               lavaColor = lerp(lavaColor, edgeColor, edge);
+
+               o.Albedo = lerp(o.Albedo, lavaColor, lavaBlend);
+               o.Normal.xy = lerp(o.Normal.xy, lavaTex.xy * 2 - 1, lavaBlend);
+               o.Smoothness = lerp(o.Smoothness, 0.3, lavaBlend * darkening);
+
+               half3 emis = lavaColor * lavaBlend;
+               o.Emission = lerp(o.Emission, emis * _LavaEmissiveMult, lavaBlend);
+               // bleed
+               o.Emission += edgeColor * 0.3 * (saturate((lavaLevel*1.2 - o.Height) * _LavaParams.x) - lavaBlend);
+               return saturate(lavaBlend*3);
+            }
+            return 0;
+         }
+
+
+         #endif
+
+
+
+
+
+         float DoStreams(Input i, inout MicroSplatLayer o, half4 fxLevels, float2 uv, half porosity, 
+            half3 waterNormalFoam, float3 worldNormalVertex, half streamFoam, half wetLevel, half burnLevel, float3 worldPos)
+         {
+            float pud = 0;
+            float wetness = 0;
+            half foam = 0;
+            half streamPud = 0;
+
+            #if _WETNESS
+            wetness = DoWetness(o, fxLevels.x, porosity, worldPos);
+            #endif
+
+
+            #if _PUDDLES
+            pud = DoPuddles(o, fxLevels.g, porosity, uv);
+            #endif
+
+            
+
+            #if _STREAMS || _LAVA
+            float2 flowDir = FlowVecFromWNV(i, uv, worldNormalVertex);
+            #endif
+
+            
+            #if _STREAMS
+               #if _STREAMHEIGHTFILTER
+               {
+                  float shf = saturate((worldPos.y - _StreamFades.x) / max(_StreamFades.y - _StreamFades.x, 0.0001));
+                  shf *= 1.0 - saturate((worldPos.y - _StreamFades.z) / max(_StreamFades.w - _StreamFades.z, 0.0001));
+                  fxLevels.z *= shf;
+                  wetLevel *= shf;
+               }
+               #endif
+
+            half foamStr = min(length(worldNormalVertex.xz) * 18, 1) * streamFoam;
+            streamPud = DoStream(o, uv, porosity, waterNormalFoam, flowDir, fxLevels.z, foamStr, wetLevel, foam);
+            o.Albedo = lerp(o.Albedo, o.Albedo * _StreamTint * 2.0, streamPud);
+            //pud -= streamPud;
+            #endif
+
+            #if _WETNESS || _PUDDLES || _STREAMS
+               half3 waterNorm = half3(0,0,1);
+               half3 wetAlbedo = o.Albedo;
+               half wetSmoothness = o.Smoothness;
+
+               float wetBlend = max(max(pud, wetness), streamPud);
+
+               WaterBRDF(wetAlbedo, wetSmoothness, o.Metallic, wetBlend, porosity);
+               
+               wetAlbedo += foam;
+               wetSmoothness -= foam;
+
+               float foamNormStr = 1; 
+               #if _STREAMS
+                  foamNormStr = _StreamNormalFoam.x;
+               #endif
+
+               #if _RAINDROPS
+               waterNorm.xy = DoRain(waterNorm.xy, uv) * pud;
+               #endif
+
+               
+
+
+               o.Normal = lerp(o.Normal, waterNorm, pud * foamNormStr);
+               o.Occlusion = lerp(o.Occlusion, 1, wetBlend);
+               o.Smoothness = lerp(o.Smoothness, wetSmoothness, wetBlend);
+               o.Albedo = lerp(o.Albedo, wetAlbedo, wetBlend);
+
+            #endif
+
+
+            #if _LAVA
+               #if _LAVAHEIGHTFILTER
+               {
+                  float lhf = saturate((worldPos.y - _LavaFades.x) / max(_LavaFades.y - _LavaFades.x, 0.0001));
+                  lhf *= 1.0 - saturate((worldPos.y - _LavaFades.z) / max(_LavaFades.w - _LavaFades.z, 0.0001));
+                  fxLevels.a *= lhf;
+                  burnLevel *= lhf;
+               }
+               #endif
+
+            float burn = 1 - burnLevel * 0.85;
+            o.Albedo *= burn;
+            o.Smoothness *= burn;
+            pud = max(streamPud, DoLava(o, uv, fxLevels.a, flowDir));
+            #endif
+
+            pud = max(max(pud, streamPud), wetness);
+            #if _WETNESSMASKSNOW
+            pud = max(pud, 1-fxLevels.x);
+            #endif
+
+            return pud;
+         }
 
 
       void SampleAlbedo(inout Config config, inout TriplanarConfig tc, inout RawSamples s, MIPFORMAT mipLevel, half4 weights)
@@ -18706,11 +21635,15 @@ float3 GetTessFactors ()
             
       #define _MICROSPLAT 1
       #define _MICROTERRAIN 1
+      #define _SURFACENORMALS 1
       #define _USEGRADMIP 1
       #define _MAX32TEXTURES 1
+      #define _PERTEXSATURATION 1
+      #define _PERTEXCONTRAST 1
+      #define _PERTEXNORMSTR 1
+      #define _PERTEXSMOOTHSTR 1
       #define _BRANCHSAMPLES 1
       #define _BRANCHSAMPLESAGR 1
-      #define _OBJECTSHADER 1
       #define _ALPHAHOLETEXTURE 1
       #define _DETAILNOISE 1
       #define _DISTANCENOISE 1
@@ -18720,17 +21653,25 @@ float3 GetTessFactors ()
       #define _DISTANCERESAMPLE 1
       #define _DISTANCERESAMPLENORMAL 1
       #define _PERTEXDISTANCERESAMPLESTRENGTH 1
+      #define _RESAMPLECLUSTERS 1
+      #define _DISTANCERESAMPLEHEIGHTBLEND 1
       #define _PERTEXDISTANCERESAMPLEUVSCALE 1
-      #define _DISTANCERESAMPLEMAXLAYER3 1
+      #define _DISTANCERESAMPLEMAXLAYER4 1
       #define _NORMALNOISE 1
+      #define _NORMALNOISE2 1
+      #define _NORMALNOISE3 1
       #define _ANTITILEARRAYNORMAL 1
       #define _ANTITILEARRAYDETAIL 1
       #define _ANTITILEARRAYDISTANCE 1
       #define _ANTITILEPERTEX 1
       #define _ANTITILETRIPLANAR 1
+      #define _SPLATFADE 1
+      #define _WETNESS 1
+      #define _HEIGHTWETNESS 1
+      #define _SNOWFOOTSTEPS 1
+      #define _TRAXSINGLE 1
       #define _TRIPLANAR 1
       #define _PERTEXTRIPLANAR 1
-      #define _MSRENDERLOOP_UNITYURP6P3 1
       #define _MSRENDERLOOP_UNITYLD 1
       #define _MSRENDERLOOP_UNITYURP2020 1
       #define _MSRENDERLOOP_UNITYURP2021 1
@@ -19224,7 +22165,99 @@ float3 GetTessFactors ()
 
 
 
-      float _TriplanarContrast;
+      float4 _SplatFade;
+
+         half _GlobalPorosity;
+         
+         #if _WETNESS
+            #if _GLOBALWETNESS
+            half2 _Global_WetnessParams;
+            #else
+            half2 _WetnessParams;
+            #endif
+
+            #if _HEIGHTWETNESS
+            float4 _HeightWetness;
+            #endif
+
+            #if _DISTANCEWETNESS
+            float4 _DistanceWetness;
+            #endif
+         #endif
+
+         #if _PUDDLES
+            half2 _PuddleParams;
+            #if _GLOBALPUDDLES
+            half _Global_PuddleParams;
+            #endif
+         #endif
+
+         #if _STREAMS
+            half _StreamBlend;
+            half4 _StreamFlowParams;
+            half2 _StreamNormalFoam;
+            float2 _StreamUVScales;
+            #if _GLOBALSTREAMS
+               half _Global_StreamMax;
+            #else
+               half _StreamMax;
+            #endif
+            half3 _StreamTint;
+            #if _STREAMHEIGHTFILTER
+               float4 _StreamFades;
+            #endif
+         #endif
+
+         #if _LAVA
+            half4 _LavaParams;
+            half4 _LavaParams2;
+            half3 _LavaEdgeColor;
+            half3 _LavaColorLow;
+            half3 _LavaColorHighlight;
+            float2 _LavaUVScale;
+            half _LavaDislacementScale;
+            #if _LAVAHEIGHTFILTER
+               float4 _LavaFades;
+            #endif
+            half _LavaEmissiveMult;
+
+            #if _LAVASTOCHASTIC
+               half _LavaStochasticSize;
+               half _LavaStochasticContrast;
+            #endif
+         #endif
+
+         #if _RAINDROPS
+            float2 _RainIntensityScale;
+            #if _GLOBALRAIN
+               float _Global_RainIntensity;
+            #endif
+         #endif
+
+      half4 _TraxFXThresholds;
+
+         float3 _GMSTraxBufferPosition;
+         float _GMSTraxBufferWorldSize;
+         float4 _GMSTraxBuffer_TexelSize;
+         float _GMSTraxFudgeFactor;
+         half _TraxInterpContrast;
+
+         #if _SNOWFOOTSTEPS
+            float _TraxSnowAge;
+            float _TraxSnowErosion;
+            float _TraxSnowHeight;
+            half3 _TraxSnowTint;
+            half _TraxSnowRemoval;
+         #endif
+
+         #if _TRAXSINGLE || _TRAXARRAY || _TRAXNOTEXTURE || _SNOWFOOTSTEPS
+            float2 _TraxUVScales;
+            float _TraxTextureBlend;
+            float _TraxNormalStrength;
+         #endif
+         
+         
+               float _TriplanarContrast;
       float4 _TriplanarUVScale;
 
 
@@ -20642,6 +23675,348 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
    weights = half3(w1, w2, w3);
    
 }
+
+
+
+         
+         TEXTURE2D_FLOAT(_GMSTraxBuffer);
+
+         #if _TRAXSINGLE
+         TEXTURE2D(_TraxDiff);
+         TEXTURE2D(_TraxNSAO);
+         #endif
+
+         #if _TRAXARRAY
+         TEXTURE2D_ARRAY(_TraxArrayDiff);
+         TEXTURE2D_ARRAY(_TraxArrayNSAO);
+         #endif
+
+         #define TRAXSAMPLEQUADRATIC2D(tex, uv, texelSize, ret) \
+         { \
+            float2 q = frac(uv * texelSize.zw); \
+            float2 c = (q*(q - 1.0) + 0.5) / texelSize.zw; \
+            float2 w0 = uv - c; \
+            float2 w1 = uv + c; \
+            half4 s = SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w0.x, w0.y)) \
+              + SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w0.x, w1.y)) \
+              + SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w1.x, w1.y)) \
+              + SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w1.x, w0.y)); \
+            ret = s / 4.0; \
+         } \
+        
+         
+         float SampleTraxBufferLOD(float3 worldPos, float3 vertexNormal, float h)
+         {
+            
+            // generate UVs for the buffer, which is moving
+            float2 uv = worldPos.xz;
+            uv -= _GMSTraxBufferPosition.xz;
+            uv /= max(_GMSTraxBufferWorldSize, 1);
+            float fade = saturate(distance(uv, float2(0.0, 0.0)));
+            fade = 1 - pow(fade, 8);
+            uv *= 0.5;
+            uv += 0.5;
+
+            float vn = saturate(sign(dot(vertexNormal, float3(0, 1, 0))));
+            
+            #if _TRAXQUADRATIC
+               float2 q = frac(uv * _GMSTraxBuffer_TexelSize.zw);
+               float2 c = (q*(q - 1.0) + 0.5) / _GMSTraxBuffer_TexelSize.zw; 
+               float2 w0 = uv - c; 
+               float2 w1 = uv + c; 
+               half s = SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, w0.xy, 0).r + 
+              + SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, float2(w0.x, w1.y), 0).r
+              + SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, float2(w1.x, w1.y), 0).r
+              + SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, float2(w1.x, w0.y), 0).r;
+
+              s /= 4;
+            #else
+               float s = SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, uv, 0).r;
+            #endif
+            return 1.0 - saturate((worldPos.y + _GMSTraxFudgeFactor) - s) * fade * vn;
+         }
+         
+        
+         float SampleTraxBuffer(float3 worldPos, float3 vertexNormal, out float3 norm)
+         {
+            float2 uv = worldPos.xz;
+            uv -= _GMSTraxBufferPosition.xz;
+            uv /= max(_GMSTraxBufferWorldSize, 1);
+            float fade = saturate(distance(uv, float2(0.0, 0.0)));
+            fade = 1 - pow(fade, 3);
+            uv *= 0.5;
+            uv += 0.5;
+            
+
+            float2 offset = _GMSTraxBuffer_TexelSize.xy;
+
+            float vn = saturate(sign(dot(vertexNormal, float3(0, 1, 0))));
+
+            #if _TRAXQUADRATIC
+               float4 sr, sr1, sr2, sr3, sr4;
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv, _GMSTraxBuffer_TexelSize, sr);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(0, -1), _GMSTraxBuffer_TexelSize, sr1);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(-1, 0), _GMSTraxBuffer_TexelSize, sr2);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(1, 0), _GMSTraxBuffer_TexelSize, sr3);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(0, 1), _GMSTraxBuffer_TexelSize, sr4);
+
+               float s = sr.r;
+               float s1 = sr1.r;
+               float s2 = sr2.r;
+               float s3 = sr3.r;
+               float s4 = sr4.r;
+
+            #else
+               float s = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv).r;
+               
+               float s1 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(0, -1)).r;
+               float s2 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(-1, 0)).r;
+               float s3 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(1, 0)).r;
+               float s4 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(0, 1)).r;
+            #endif
+            float r = 1 - saturate((worldPos.y + _GMSTraxFudgeFactor) - s) * fade * vn;
+ 
+
+            // generate normals
+            
+            
+
+            norm.x = (s1 - s4) * 0.25; 
+            norm.y = (s2 - s3) * 0.25;
+            norm.z = 2;
+            norm = normalize(norm);
+     
+            norm.xy *= 1 - r;
+            
+            return r;
+        
+         }
+
+
+         #if _TRAXSINGLE || _TRAXARRAY || _TRAXNOTEXTURE || _SNOWFOOTSTEPS
+         void ApplyTrax(inout RawSamples samples, Config config, float3 worldPos, float traxBuffer, float3 traxNormal)
+         {
+            #if _PERTEXTRAXOPACITY || _PERTEXTRAXNORMALSTR
+               SAMPLE_PER_TEX(strs, 20.5, config, half4(1.0, 1.0, 1.0, 0.0));
+            #else
+               half4 strs0 = half4(1,1,1,1);
+               half4 strs1 = half4(1,1,1,1);
+               half4 strs2 = half4(1,1,1,1);
+               half4 strs3 = half4(1,1,1,1);
+            #endif
+
+            #if _PERTEXTRAXTINT
+               SAMPLE_PER_TEX(ptTint, 21.5, config, half4(0.5, 0.5, 0.5, 1.0));
+               ptTint0 *= 2;
+               ptTint1 *= 2;
+               ptTint2 *= 2;
+               ptTint3 *= 2;
+            #else
+               half4 ptTint0 = half4(1,1,1,1);
+               half4 ptTint1 = half4(1,1,1,1);
+               half4 ptTint2 = half4(1,1,1,1);
+               half4 ptTint3 = half4(1,1,1,1);
+            #endif
+
+            half texBlend = _TraxTextureBlend;
+            #if _TRAXNOTEXTURE
+               texBlend = 1;
+            #endif
+
+            float traxBuffer0 = 1 - ((1 - traxBuffer) * texBlend * strs0.y);
+            float traxBuffer1 = 1 - ((1 - traxBuffer) * texBlend * strs1.y);
+            float traxBuffer2 = 1 - ((1 - traxBuffer) * texBlend * strs2.y);
+            float traxBuffer3 = 1 - ((1 - traxBuffer) * texBlend * strs3.y);
+            
+            float3 traxNormal0 = traxNormal * _TraxNormalStrength * strs0.z;
+            float3 traxNormal1 = traxNormal * _TraxNormalStrength * strs1.z;
+            float3 traxNormal2 = traxNormal * _TraxNormalStrength * strs2.z;
+            float3 traxNormal3 = traxNormal * _TraxNormalStrength * strs3.z;
+
+         #if _TRAXNOTEXTURE // just tint..
+            samples.albedo0 = lerp(samples.albedo0 * ptTint0, samples.albedo0, traxBuffer0);
+            samples.albedo1 = lerp(samples.albedo1 * ptTint1, samples.albedo1, traxBuffer1);
+            samples.albedo2 = lerp(samples.albedo2 * ptTint2, samples.albedo2, traxBuffer2);
+            samples.albedo3 = lerp(samples.albedo3 * ptTint3, samples.albedo3, traxBuffer3);
+            
+            samples.normSAO0 = lerp(samples.normSAO0 + half4(traxNormal0.xy, 0, 0), samples.normSAO0, traxBuffer0);
+            samples.normSAO1 = lerp(samples.normSAO1 + half4(traxNormal1.xy, 0, 0), samples.normSAO1, traxBuffer1);
+            samples.normSAO2 = lerp(samples.normSAO2 + half4(traxNormal2.xy, 0, 0), samples.normSAO2, traxBuffer2);
+            samples.normSAO3 = lerp(samples.normSAO3 + half4(traxNormal3.xy, 0, 0), samples.normSAO3, traxBuffer3);
+
+
+            #if _SURFACENORMALS
+               samples.surf0 = lerp(samples.surf0 + ConvertNormal2ToGradient(traxNormal0.xy), traxBuffer0);
+               samples.surf1 = lerp(samples.surf1 + ConvertNormal2ToGradient(traxNormal1.xy), traxBuffer1);
+               samples.surf2 = lerp(samples.surf2 + ConvertNormal2ToGradient(traxNormal2.xy), traxBuffer2);
+               samples.surf3 = lerp(samples.surf3 + ConvertNormal2ToGradient(traxNormal3.xy), traxBuffer3);
+            #endif
+
+         #elif _TRAXSINGLE
+            float2 uv = config.uv * _TraxUVScales;
+            float2 fsdx = ddx(config.uv) * _TraxUVScales;
+            float2 fsdy = ddy(config.uv) * _TraxUVScales;
+
+            
+            half4 albedo = SAMPLE_TEXTURE2D_GRAD(_TraxDiff, sampler_Diffuse, uv, fsdx, fsdy);
+            half4 normSAO = SAMPLE_TEXTURE2D_GRAD(_TraxNSAO, sampler_NormalSAO, uv, fsdx, fsdy).agrb;
+            normSAO.xy = normSAO.xy * 2 - 1;
+
+            COUNTSAMPLE
+            COUNTSAMPLE
+            
+            half h0 = HeightBlend(albedo.a, samples.albedo0.a, traxBuffer0, _Contrast);
+            half h1 = HeightBlend(albedo.a, samples.albedo1.a, traxBuffer1, _Contrast);
+            half h2 = HeightBlend(albedo.a, samples.albedo2.a, traxBuffer2, _Contrast);
+            half h3 = HeightBlend(albedo.a, samples.albedo3.a, traxBuffer3, _Contrast);
+
+            h0 = lerp(traxBuffer0, h0, _TraxInterpContrast);
+            h1 = lerp(traxBuffer1, h1, _TraxInterpContrast);
+            h2 = lerp(traxBuffer2, h2, _TraxInterpContrast);
+            h3 = lerp(traxBuffer3, h3, _TraxInterpContrast);
+
+            samples.albedo0.rgba = lerp(albedo * ptTint0, samples.albedo0, h0);
+            samples.normSAO0.rgba = lerp(normSAO + half4(traxNormal0.xy, 0, 0), samples.normSAO0, h0);
+            samples.albedo1.rgba = lerp(albedo * ptTint1, samples.albedo1, h1);
+            samples.normSAO1.rgba = lerp(normSAO + half4(traxNormal1.xy, 0, 0), samples.normSAO1, h1);
+            samples.albedo2.rgba = lerp(albedo * ptTint2, samples.albedo2, h2);
+            samples.normSAO2.rgba = lerp(normSAO + half4(traxNormal2.xy, 0, 0), samples.normSAO2, h2);
+            samples.albedo3.rgba = lerp(albedo * ptTint3, samples.albedo3, h3);
+            samples.normSAO3.rgba = lerp(normSAO + half4(traxNormal3.xy, 0, 0), samples.normSAO3, h3);
+
+            #if _SURFACENORMALS
+               samples.surf0 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal0.xy), samples.surf0, h0);
+               samples.surf1 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal1.xy), samples.surf1, h1);
+               samples.surf2 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal2.xy), samples.surf2, h2);
+               samples.surf3 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal3.xy), samples.surf3, h3);
+            #endif
+
+         #elif _TRAXARRAY
+            float2 uv = config.uv * _TraxUVScales;
+            float2 fsdx = ddx(config.uv) * _TraxUVScales;
+            float2 fsdy = ddy(config.uv) * _TraxUVScales;
+            
+            half4 albedo0 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv0.z, fsdx, fsdy);
+            half4 normSAO0 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv0.z, fsdx, fsdy).agrb;
+            normSAO0.xy = normSAO0.xy * 2 - 1;
+            half4 albedo1 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv1.z, fsdx, fsdy);
+            half4 normSAO1 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv1.z, fsdx, fsdy).agrb;
+            normSAO1.xy = normSAO1.xy * 2 - 1;
+            COUNTSAMPLE
+            COUNTSAMPLE
+            COUNTSAMPLE
+            COUNTSAMPLE
+            half h0 = HeightBlend(albedo0.a, samples.albedo0.a, traxBuffer0, _Contrast);
+            half h1 = HeightBlend(albedo1.a, samples.albedo1.a, traxBuffer1, _Contrast);
+            h0 = lerp(traxBuffer0, h0, _TraxInterpContrast);
+            h1 = lerp(traxBuffer1, h1, _TraxInterpContrast);
+
+            #if !_MAX2LAYER
+               half4 albedo2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv2.z, fsdx, fsdy);
+               half4 normSAO2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv2.z, fsdx, fsdy).agrb;
+               half h2 = HeightBlend(albedo2.a, samples.albedo2.a, traxBuffer2, _Contrast);
+               h2 = lerp(traxBuffer2, h2, _TraxInterpContrast);
+               normSAO2.xy = normSAO2.xy * 2 - 1;
+               COUNTSAMPLE
+               COUNTSAMPLE
+            #endif
+            #if !_MAX3LAYER || !_MAX2LAYER
+               half4 albedo3 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv3.z, fsdx, fsdy);
+               half4 normSAO3 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv3.z, fsdx, fsdy).agrb;
+               normSAO3.xy = normSAO3.xy * 2 - 1;
+               half h3 = HeightBlend(albedo3.a, samples.albedo3.a, traxBuffer3, _Contrast);
+               h3 = lerp(traxBuffer3, h3, _TraxInterpContrast);
+               COUNTSAMPLE
+               COUNTSAMPLE
+            #endif
+
+            
+
+            samples.albedo0.rgba = lerp(albedo0 * ptTint0, samples.albedo0, h0);
+            samples.normSAO0.rgba = lerp(normSAO0 + half4(traxNormal0.xy, 0, 0), samples.normSAO0, h0);
+            samples.albedo1.rgba = lerp(albedo1 * ptTint1, samples.albedo1, h1);
+            samples.normSAO1.rgba = lerp(normSAO0 + half4(traxNormal1.xy, 0, 0), samples.normSAO1, h1);
+
+            #if !_MAX2LAYER
+               samples.albedo2.rgba = lerp(albedo2 * ptTint2, samples.albedo2, h2);
+               samples.normSAO2.rgba = lerp(normSAO2 + half4(traxNormal2.xy, 0, 0), samples.normSAO2, h2);
+            #endif
+            #if !_MAX3LAYER || !_MAX2LAYER
+               samples.albedo3.rgba = lerp(albedo3 * ptTint3, samples.albedo3, h3);
+               samples.normSAO3.rgba = lerp(normSAO3 + half4(traxNormal3.xy, 0, 0), samples.normSAO3, h3);
+            #endif
+
+            #if _SURFACENORMALS
+               samples.surf0 = lerp(ConvertNormal2ToGradient(normSAO0.xy + traxNormal0.xy), samples.surf0, h0);
+               samples.surf1 = lerp(ConvertNormal2ToGradient(normSAO1.xy + traxNormal1.xy), samples.surf1, h1);
+               #if !_MAX2LAYER
+               samples.surf2 = lerp(ConvertNormal2ToGradient(normSAO2.xy + traxNormal2.xy), samples.surf2, h2);
+               #endif
+               #if !_MAX3LAYER || !_MAX2LAYER
+               samples.surf3 = lerp(ConvertNormal2ToGradient(normSAO3.xy + traxNormal3.xy), samples.surf3, h3);
+               #endif
+            #endif
+         #endif
+            
+         }
+
+         void ApplyTraxTess(inout half h0, inout half h1, inout half h2, inout half h3, Config config, float3 worldPos, float traxBuffer, float mipLevel, float offset)
+         {
+            #if (_PERTEXTRAXDIGDEPTH || _PERTEXTRAXOPACITY)
+               SAMPLE_PER_TEX(strs, 20.5, config, half4(1.0, 1.0, 1.0, 0.0));
+            #else
+               half4 strs0 = half4(1,1,1,1);
+               half4 strs1 = half4(1,1,1,1);
+               half4 strs2 = half4(1,1,1,1);
+               half4 strs3 = half4(1,1,1,1);
+            #endif
+
+            float traxBuffer0 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs0.y);
+            float traxBuffer1 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs1.y);
+            float traxBuffer2 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs2.y);
+            float traxBuffer3 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs3.y);
+            
+            float offset0 = offset - strs0.r;
+            float offset1 = offset - strs1.r;
+            float offset2 = offset - strs2.r;
+            float offset3 = offset - strs3.r;
+         
+         #if _TRAXNOTEXTURE
+            h0 = lerp(h0 - offset, h0, traxBuffer0);
+            h1 = lerp(h1 - offset, h1, traxBuffer1);
+            h2 = lerp(h2 - offset, h2, traxBuffer2);
+            h3 = lerp(h3 - offset, h3, traxBuffer3);
+         #elif _TRAXSINGLE
+            float2 uv = config.uv * _TraxUVScales.xy;
+
+            half albedo = SAMPLE_TEXTURE2D_LOD(_TraxDiff, sampler_Diffuse, uv, mipLevel).a;
+            
+
+            h0 = lerp(albedo - offset0, h0, traxBuffer0);
+            h1 = lerp(albedo - offset1, h1, traxBuffer1);
+            h2 = lerp(albedo - offset2, h2, traxBuffer2);
+            h3 = lerp(albedo - offset3, h3, traxBuffer3);
+         #elif _TRAXARRAY
+            float2 uv = config.uv * _TraxUVScales.xy;
+            traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend);
+
+            
+            half albedo0 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv0.z, mipLevel).a;
+            half albedo1 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv1.z, mipLevel).a;
+            half albedo2 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv2.z, mipLevel).a;
+            half albedo3 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv3.z, mipLevel).a;
+            
+
+            h0 = lerp(albedo0 - offset0, h0, traxBuffer0);
+            h1 = lerp(albedo1 - offset1, h1, traxBuffer1);
+            h2 = lerp(albedo2 - offset2, h2, traxBuffer2);
+            h3 = lerp(albedo3 - offset3, h3, traxBuffer3);
+         #endif
+            
+         }
+
+
+         #endif
 
 
 
@@ -22345,7 +25720,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                half2 noise0 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv0.z), tc, scale, suvdx, suvdy));
                ANTITILECOUNTSAMPLE
                #if _SURFACENORMALS
-                  o.surf0 += ConvertNormal2ToGradient(noise0) * _AntiTileNormalNoiseScaleStr.y * strs0.x);
+                  o.surf0 += ConvertNormal2ToGradient(noise0) * _AntiTileNormalNoiseScaleStr.y * strs0.x;
                #else
                   o.normSAO0.xy = lerp(o.normSAO0.xy, BlendNormal2(o.normSAO0.xy, noise0.xy), _AntiTileNormalNoiseScaleStr.y * strs0.x);
                #endif
@@ -22355,7 +25730,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                   half2 noise1 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv1.z), tc, scale, suvdx, suvdy));
                   ANTITILECOUNTSAMPLE
                   #if _SURFACENORMALS
-                     o.surf1 += ConvertNormal2ToGradient(noise1) * _AntiTileNormalNoiseScaleStr.y * strs1.x);
+                     o.surf1 += ConvertNormal2ToGradient(noise1) * _AntiTileNormalNoiseScaleStr.y * strs1.x;
                   #else
                      o.normSAO1.xy = lerp(o.normSAO1.xy, BlendNormal2(o.normSAO1.xy, noise1.xy), _AntiTileNormalNoiseScaleStr.y * strs1.x);
                   #endif
@@ -22367,7 +25742,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                      half2 noise2 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv2.z), tc, scale, suvdx, suvdy));
                      ANTITILECOUNTSAMPLE
                      #if _SURFACENORMALS
-                        o.surf2 += ConvertNormal2ToGradient(noise2) * _AntiTileNormalNoiseScaleStr.y * strs2.x);
+                        o.surf2 += ConvertNormal2ToGradient(noise2) * _AntiTileNormalNoiseScaleStr.y * strs2.x;
                      #else
                         o.normSAO2.xy = lerp(o.normSAO2.xy, BlendNormal2(o.normSAO2.xy, noise2.xy), _AntiTileNormalNoiseScaleStr.y * strs2.x);
                      #endif
@@ -22380,7 +25755,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                      ANTITILECOUNTSAMPLE
                      
                      #if _SURFACENORMALS
-                        o.surf3 += ConvertNormal2ToGradient(noise3) * _AntiTileNormalNoiseScaleStr.y * strs3.x);
+                        o.surf3 += ConvertNormal2ToGradient(noise3) * _AntiTileNormalNoiseScaleStr.y * strs3.x;
                      #else
                         o.normSAO3.xy = lerp(o.normSAO3.xy, BlendNormal2(o.normSAO3.xy, noise3.xy), _AntiTileNormalNoiseScaleStr.y * strs3.x);
                      #endif
@@ -22394,6 +25769,530 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
          }
 
 
+
+
+         TEXTURE2D(_StreamControl);
+
+         #if _DYNAMICFLOWS
+            TEXTURE2D(_DynamicStreamControl);
+         #endif
+
+         #if _STREAMS
+            TEXTURE2D(_StreamNormal);
+         #endif
+
+         #if _LAVA
+            TEXTURE2D(_LavaDiffuse);
+         #endif
+
+         #if _RAINDROPS
+            TEXTURE2D(_RainDropTexture);
+         #endif
+
+
+
+         half4 ProcessFXLevels(half4 fxLevels, half traxBuffer)
+         {
+            #if _STREAMS
+               #if _GLOBALSTREAMS
+                  fxLevels.b *= _Global_StreamMax;
+               #else
+                  fxLevels.b *= _StreamMax;
+               #endif
+            #endif
+
+            #if _LAVA
+               fxLevels.a *= _LavaParams.y;
+            #endif
+
+            #if _TRAXSINGLE || _TRAXARRAY || _TRAXNOTEXTURE
+               fxLevels = saturate(max(fxLevels, _TraxFXThresholds * (1 - saturate(traxBuffer))));
+            #endif
+            return fxLevels;
+         }
+
+         half4 SampleFXLevels(float2 uv, out half wetness, out half burnLevel, half traxBuffer)
+         {
+            half4 fxLevels = half4(0,0,0,0);
+            burnLevel = 0;
+            wetness = 0;
+            #if _WETNESS || _PUDDLES || _STREAMS || _LAVA
+               fxLevels = SAMPLE_TEXTURE2D(_StreamControl, shared_linear_clamp_sampler, uv);
+
+               COUNTSAMPLE
+
+               #if _DYNAMICFLOWS
+               half4 flows = SAMPLE_TEXTURE2D(_DynamicStreamControl, shared_linear_clamp_sampler, uv);
+               COUNTSAMPLE
+
+               wetness = flows.x;
+               burnLevel = flows.y;
+
+               flows.zw = saturate(flows.zw*3);
+               fxLevels.zw = max(fxLevels.zw, flows.zw);
+               #endif
+
+               
+
+            #endif
+            return ProcessFXLevels(fxLevels, traxBuffer);
+         }
+
+
+         half4 SampleFXLevelsLOD(float2 uv, half traxBuffer)
+         {
+            half4 fxLevels = half4(0,0,0,0);
+            #if _WETNESS || _PUDDLES || _STREAMS || _LAVA
+            fxLevels = SAMPLE_TEXTURE2D_LOD(_StreamControl, shared_linear_clamp_sampler, uv, 0);
+               #if _DYNAMICFLOWS
+               half4 flows = SAMPLE_TEXTURE2D_LOD(_DynamicStreamControl, shared_linear_clamp_sampler, uv, 0);
+               flows.xy = 0;
+               fxLevels = max(fxLevels, flows);
+               #endif
+
+               #if _LAVA
+                  fxLevels.w *= _LavaDislacementScale;
+               #endif
+
+            #endif
+            return ProcessFXLevels(fxLevels, 1.0 - traxBuffer);
+         }
+
+
+         void WaterBRDF (inout half3 Albedo, inout half Smoothness, half metalness, half wetFactor, half surfPorosity) 
+         {
+            half porosity = saturate((( (1 - Smoothness) - 0.5)) / max(surfPorosity, 0.001));
+            half factor = lerp(1, 0.2, (1 - metalness) * porosity);
+            Albedo *= lerp(1.0, factor, wetFactor);
+            Smoothness = lerp(Smoothness, 0.92f, wetFactor);
+         }
+
+         void Flow(float2 uv, half2 flow, half speed, float intensity, out float2 uv1, out float2 uv2, out half interp)
+         {
+            float2 flowVector = flow * intensity;
+            
+            float timeScale = _Time.y * speed;
+            float2 phase = frac(float2(timeScale, timeScale + .5));
+
+            uv1.xy = (uv.xy - flowVector * half2(phase.x, phase.x));
+            uv2.xy = (uv.xy - flowVector * half2(phase.y, phase.y));
+
+            interp = abs(0.5 - phase.x) / 0.5;
+         }
+
+
+         #if _RAINDROPS
+         half2 ComputeRipple(float2 uv, half time, half weight)
+         {
+            half4 ripple = SAMPLE_TEXTURE2D(_RainDropTexture, sampler_Diffuse, uv);
+            ripple.yz = ripple.yz * 2 - 1;
+
+            half dropFrac = frac(ripple.w + time);
+            half timeFrac = dropFrac - 1.0 + ripple.x;
+            half dropFactor = saturate(0.2f + weight * 0.8 - dropFrac);
+            half finalFactor = dropFactor * ripple.x * 
+                                 sin( clamp(timeFrac * 9.0f, 0.0f, 3.0f) * 3.14159265359);
+
+            return half2(ripple.yz * finalFactor);
+         }
+         #endif
+
+         half2 DoRain(half2 waterNorm, float2 uv)
+         {
+         #if _RAINDROPS
+            #if _GLOBALRAIN
+               float rainIntensity = _Global_RainIntensity.x;
+            #else
+               float rainIntensity = _RainIntensityScale.x;
+            #endif
+            half dropStrength = rainIntensity;
+            const float4 timeMul = float4(1.0f, 0.85f, 0.93f, 1.13f); 
+            half4 timeAdd = float4(0.0f, 0.2f, 0.45f, 0.7f);
+            half4 times = _Time.yyyy;
+            times = frac((times * float4(1, 0.85, 0.93, 1.13) + float4(0, 0.2, 0.45, 0.7)) * 1.6);
+
+            float2 ruv1 = uv * _RainIntensityScale.yy;
+            float2 ruv2 = ruv1;
+
+            half4 weights = rainIntensity.xxxx - float4(0, 0.25, 0.5, 0.75);
+            half2 ripple1 = ComputeRipple(ruv1 + float2( 0.25f,0.0f), times.x, weights.x);
+            half2 ripple2 = ComputeRipple(ruv2 + float2(-0.55f,0.3f), times.y, weights.y);
+            half2 ripple3 = ComputeRipple(ruv1 + float2(0.6f, 0.85f), times.z, weights.z);
+            half2 ripple4 = ComputeRipple(ruv2 + float2(0.5f,-0.75f), times.w, weights.w);
+            weights = saturate(weights * 4);
+
+            half2 rippleNormal = half2( weights.x * ripple1.xy +
+                        weights.y * ripple2.xy + 
+                        weights.z * ripple3.xy + 
+                        weights.w * ripple4.xy);
+
+            waterNorm = lerp(waterNorm, BlendNormal2(rippleNormal, waterNorm), rainIntensity * dropStrength); 
+            return waterNorm;                        
+         #else
+            return waterNorm;
+         #endif
+         }
+
+
+         #if _WETNESS
+         float DoWetness(inout MicroSplatLayer o, half wetLevel, half porosity, float3 worldPos)
+         {
+            #if _GLOBALWETNESS
+               wetLevel = clamp(wetLevel, _Global_WetnessParams.x, _Global_WetnessParams.y);
+            #else
+               wetLevel = clamp(wetLevel, _WetnessParams.x, _WetnessParams.y);
+            #endif
+            #if _HEIGHTWETNESS
+               float l = _HeightWetness.x;
+               l += sin(_Time.y * _HeightWetness.z) * _HeightWetness.w;
+               half hw = saturate((l - worldPos.y) * _HeightWetness.y);
+               wetLevel = max(hw, wetLevel);
+            #endif
+
+            #if _DISTANCEWETNESS
+               float camDist = distance(_WorldSpaceCameraPos, worldPos);
+               float fade = saturate((camDist - _DistanceWetness.x) / _DistanceWetness.z);
+
+               wetLevel *= lerp(_DistanceWetness.y, _DistanceWetness.w, fade);
+            #endif
+            
+            return wetLevel;
+         }
+         #endif
+
+
+         #if _PUDDLES
+         // modity lighting terms for water..
+         float DoPuddles(inout MicroSplatLayer o, half puddleLevel, half porosity, float2 uv)
+         {
+            float2 pudParams = _PuddleParams;
+            #if _GLOBALPUDDLES
+            pudParams.y = _Global_PuddleParams;
+            #endif
+
+            puddleLevel *= pudParams.y;
+            float waterBlend = saturate((puddleLevel - o.Height) * pudParams.x);
+            return waterBlend;
+         }
+         #endif
+
+         float3 W2TVec(Input i, float3 normal) 
+         {
+            float3x3 t2w = GetTBN(i);
+            return normalize(mul(t2w, normal));
+         }
+         
+         float2 FlowVecFromWNV(Input i, float2 uv, float3 worldNormalVertex)
+         {
+            float2 ret = lerp(worldNormalVertex.xz, normalize(worldNormalVertex.xz), max(0.1, worldNormalVertex.z));
+            #if _MICROMESH || _MICROVERTEXMESH
+            ret = W2TVec(i, float3(0,-1,0)).xy;
+            #elif _MICRODIGGERMESH
+            ret = W2TVec(i, float3(0,1,0)).xy;
+            #endif
+            return ret;
+         }
+
+         #if _STREAMS
+         half3 GetWaterNormal(Input i, float2 uv, float3 worldNormalVertex)
+         {
+            float2 flowDir = FlowVecFromWNV(i, uv, worldNormalVertex);
+            float2 uv1;
+            float2 uv2;
+            half interp;
+            Flow(uv * _StreamUVScales.xy, flowDir, _StreamFlowParams.y, _StreamFlowParams.z, uv1, uv2, interp);
+
+            half3 fd = lerp(SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, uv1), SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, uv2), interp).xyz;
+            COUNTSAMPLE
+            COUNTSAMPLE
+
+            fd.xy = fd.xy * 2 - 1;
+            return fd;
+         }
+
+         // water normal only
+         void DoStreamRefract(inout Config config, inout TriplanarConfig tc, float3 waterNorm, half puddleLevel, half height)
+         {
+            #if _GLOBALSTREAMS
+               puddleLevel *= _Global_StreamMax;
+            #else
+               puddleLevel *= _StreamMax;
+            #endif
+
+            #if _STREAMHEIGHTFILTER
+            {
+               float shf = saturate((height - _StreamFades.x) / max(_StreamFades.y - _StreamFades.x, 0.0001));
+               shf *= 1.0 - saturate((height - _StreamFades.z) / max(_StreamFades.w - _StreamFades.z, 0.0001));
+               puddleLevel *= shf;
+            }
+            #endif
+
+            float waterBlend = saturate((puddleLevel - height) * _StreamBlend);
+            waterBlend *= waterBlend;
+
+            waterNorm.xy *= puddleLevel * waterBlend;
+            float2 offset = lerp(waterNorm.xy, waterNorm.xy * height, _StreamFlowParams.w);
+            offset *= _StreamFlowParams.x;
+            #if !_TRIPLANAR
+            config.uv0.xy += offset;
+            config.uv1.xy += offset;
+            config.uv2.xy += offset;
+            config.uv3.xy += offset;
+            #else
+            tc.uv0[0].xy += offset;
+            tc.uv0[1].xy += offset;
+            tc.uv0[2].xy += offset;
+            tc.uv1[0].xy += offset;
+            tc.uv1[1].xy += offset;
+            tc.uv1[2].xy += offset;
+            tc.uv2[0].xy += offset;
+            tc.uv2[1].xy += offset;
+            tc.uv2[2].xy += offset;
+            tc.uv3[0].xy += offset;
+            tc.uv3[1].xy += offset;
+            tc.uv3[2].xy += offset;
+            #endif
+         }  
+
+
+
+
+         float DoStream(inout MicroSplatLayer o, float2 uv, half porosity, half3 waterNormFoam, 
+            half2 flowDir, half puddleLevel, half foamStrength, half wetTrail,
+            inout half foam)
+         {
+            
+            float waterBlend = saturate((puddleLevel - o.Height) * _StreamBlend);
+            if (waterBlend + wetTrail > 0)
+            {
+               half2 waterNorm = waterNormFoam.xy;
+
+               half pmh = puddleLevel - o.Height;
+               // refactor to compute flow UVs in previous step?
+               float2 foamUV0 = 0;
+               float2 foamUV1 = 0;
+               half foamInterp = 0;
+               Flow(uv * 1.75 + waterNormFoam.xy * waterNormFoam.b, flowDir, _StreamFlowParams.y/3, _StreamFlowParams.z/3, foamUV0, foamUV1, foamInterp);
+               half foam0 = SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, foamUV0).b;
+               half foam1 = SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, foamUV1).b;
+               COUNTSAMPLE
+               COUNTSAMPLE
+               foam = lerp(foam0, foam1, foamInterp);
+               foam = foam * abs(pmh) + (foam * o.Height);
+               foam *= 1.0 - (saturate(pmh * 1.5));
+               foam *= foam;
+               foam *= _StreamNormalFoam.y * foamStrength;
+
+               
+
+               #if _DYNAMICFLOWS
+                  #if _GLOBALSTREAMS
+                     float streamMax = _Global_StreamMax;
+                  #else
+                     float streamMax = _StreamMax;
+                  #endif
+                  half waterBlend2 = max(waterBlend, saturate((wetTrail * streamMax - o.Height) * _StreamBlend) * 0.85);
+                  return waterBlend2;
+               #endif
+               return waterBlend;   
+            }
+            return 0;
+         }
+
+         #endif
+
+
+         #if _LAVA
+
+         half4 SampleLava(float2 uv, float2 dx, float2 dy)
+         {
+            #if _LAVASTOCHASTIC
+               float2 uv1, uv2, uv3;
+               half3 w;
+               PrepareStochasticUVs(_LavaStochasticSize, uv, uv1, uv2, uv3, w);
+               
+               half4 S1 = SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv1, dx, dy);
+               half4 S2 = SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv2, dx, dy);
+               half4 S3 = SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv3, dx, dy);
+               COUNTSAMPLE
+               COUNTSAMPLE
+               COUNTSAMPLE
+               
+               half3 cw = BaryWeightBlend(w, S1.r, S2.r, S3.r, _LavaStochasticContrast);
+               return S1 * cw.x + S2 * cw.y + S3 * cw.z;
+            #else
+               COUNTSAMPLE
+               return SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv, dx, dy);
+            #endif
+         }
+
+         float DoLava(inout MicroSplatLayer o, float2 uv, half lavaLevel, half2 flowDir)
+         {
+            uv *= _LavaUVScale;
+            float lvh = lavaLevel - o.Height;
+            float lavaBlend = saturate(lvh * _LavaParams.x);
+
+            float2 dx = ddx(uv);
+            float2 dy = ddy(uv);
+            UNITY_BRANCH
+            if (lavaBlend > 0)
+            {
+               half distortionSize = _LavaParams2.x;
+               half distortionRate = _LavaParams2.y;
+               half distortionScale = _LavaParams2.z;
+               half darkening = _LavaParams2.w;
+               half3 edgeColor = _LavaEdgeColor;
+               half3 lavaColorLow = _LavaColorLow;
+               half3 lavaColorHighlight = _LavaColorHighlight;
+
+
+               half lavaSpeed = _LavaParams.z;
+               half lavaInterp = _LavaParams.w;
+
+               float2 uv1 = 0;
+               float2 uv2 = 0;
+               half interp = 0;
+               half drag = lerp(0.1, 1, saturate(lvh));
+               Flow(uv, flowDir, lavaInterp, lavaSpeed * drag, uv1, uv2, interp);
+
+               float2 dist_uv1;
+               float2 dist_uv2;
+               half dist_interp;
+               Flow(uv * distortionScale, flowDir, distortionRate, distortionSize, dist_uv1, dist_uv2, dist_interp);
+
+               half4 lavaDist = lerp(SampleLava(dist_uv1*0.51, dx, dy), SampleLava(dist_uv2, dx, dy), dist_interp);
+               half4 dist = lavaDist * (distortionSize * 2) - distortionSize;
+
+               half4 lavaTex = lerp(SampleLava(uv1*1.1 + dist.xy, dx, dy), SampleLava(uv2 + dist.zw, dx, dy), interp);
+
+               // base lava color, based on heights
+               half3 lavaColor = lerp(lavaColorLow, lavaColorHighlight, lavaTex.b);
+
+               // edges
+               float lavaBlendWide = saturate((lavaLevel - o.Height) * _LavaParams.x * 0.5);
+               float edge = saturate((1 - lavaBlendWide) * 3);
+
+               // darkening
+               darkening = saturate(lavaTex.a * darkening * saturate(lvh*2));
+               lavaColor *= 1.0 - darkening;
+               // edges
+               lavaColor = lerp(lavaColor, edgeColor, edge);
+
+               o.Albedo = lerp(o.Albedo, lavaColor, lavaBlend);
+               o.Normal.xy = lerp(o.Normal.xy, lavaTex.xy * 2 - 1, lavaBlend);
+               o.Smoothness = lerp(o.Smoothness, 0.3, lavaBlend * darkening);
+
+               half3 emis = lavaColor * lavaBlend;
+               o.Emission = lerp(o.Emission, emis * _LavaEmissiveMult, lavaBlend);
+               // bleed
+               o.Emission += edgeColor * 0.3 * (saturate((lavaLevel*1.2 - o.Height) * _LavaParams.x) - lavaBlend);
+               return saturate(lavaBlend*3);
+            }
+            return 0;
+         }
+
+
+         #endif
+
+
+
+
+
+         float DoStreams(Input i, inout MicroSplatLayer o, half4 fxLevels, float2 uv, half porosity, 
+            half3 waterNormalFoam, float3 worldNormalVertex, half streamFoam, half wetLevel, half burnLevel, float3 worldPos)
+         {
+            float pud = 0;
+            float wetness = 0;
+            half foam = 0;
+            half streamPud = 0;
+
+            #if _WETNESS
+            wetness = DoWetness(o, fxLevels.x, porosity, worldPos);
+            #endif
+
+
+            #if _PUDDLES
+            pud = DoPuddles(o, fxLevels.g, porosity, uv);
+            #endif
+
+            
+
+            #if _STREAMS || _LAVA
+            float2 flowDir = FlowVecFromWNV(i, uv, worldNormalVertex);
+            #endif
+
+            
+            #if _STREAMS
+               #if _STREAMHEIGHTFILTER
+               {
+                  float shf = saturate((worldPos.y - _StreamFades.x) / max(_StreamFades.y - _StreamFades.x, 0.0001));
+                  shf *= 1.0 - saturate((worldPos.y - _StreamFades.z) / max(_StreamFades.w - _StreamFades.z, 0.0001));
+                  fxLevels.z *= shf;
+                  wetLevel *= shf;
+               }
+               #endif
+
+            half foamStr = min(length(worldNormalVertex.xz) * 18, 1) * streamFoam;
+            streamPud = DoStream(o, uv, porosity, waterNormalFoam, flowDir, fxLevels.z, foamStr, wetLevel, foam);
+            o.Albedo = lerp(o.Albedo, o.Albedo * _StreamTint * 2.0, streamPud);
+            //pud -= streamPud;
+            #endif
+
+            #if _WETNESS || _PUDDLES || _STREAMS
+               half3 waterNorm = half3(0,0,1);
+               half3 wetAlbedo = o.Albedo;
+               half wetSmoothness = o.Smoothness;
+
+               float wetBlend = max(max(pud, wetness), streamPud);
+
+               WaterBRDF(wetAlbedo, wetSmoothness, o.Metallic, wetBlend, porosity);
+               
+               wetAlbedo += foam;
+               wetSmoothness -= foam;
+
+               float foamNormStr = 1; 
+               #if _STREAMS
+                  foamNormStr = _StreamNormalFoam.x;
+               #endif
+
+               #if _RAINDROPS
+               waterNorm.xy = DoRain(waterNorm.xy, uv) * pud;
+               #endif
+
+               
+
+
+               o.Normal = lerp(o.Normal, waterNorm, pud * foamNormStr);
+               o.Occlusion = lerp(o.Occlusion, 1, wetBlend);
+               o.Smoothness = lerp(o.Smoothness, wetSmoothness, wetBlend);
+               o.Albedo = lerp(o.Albedo, wetAlbedo, wetBlend);
+
+            #endif
+
+
+            #if _LAVA
+               #if _LAVAHEIGHTFILTER
+               {
+                  float lhf = saturate((worldPos.y - _LavaFades.x) / max(_LavaFades.y - _LavaFades.x, 0.0001));
+                  lhf *= 1.0 - saturate((worldPos.y - _LavaFades.z) / max(_LavaFades.w - _LavaFades.z, 0.0001));
+                  fxLevels.a *= lhf;
+                  burnLevel *= lhf;
+               }
+               #endif
+
+            float burn = 1 - burnLevel * 0.85;
+            o.Albedo *= burn;
+            o.Smoothness *= burn;
+            pud = max(streamPud, DoLava(o, uv, fxLevels.a, flowDir));
+            #endif
+
+            pud = max(max(pud, streamPud), wetness);
+            #if _WETNESSMASKSNOW
+            pud = max(pud, 1-fxLevels.x);
+            #endif
+
+            return pud;
+         }
 
 
       void SampleAlbedo(inout Config config, inout TriplanarConfig tc, inout RawSamples s, MIPFORMAT mipLevel, half4 weights)
@@ -24800,11 +28699,15 @@ float3 GetTessFactors ()
             
       #define _MICROSPLAT 1
       #define _MICROTERRAIN 1
+      #define _SURFACENORMALS 1
       #define _USEGRADMIP 1
       #define _MAX32TEXTURES 1
+      #define _PERTEXSATURATION 1
+      #define _PERTEXCONTRAST 1
+      #define _PERTEXNORMSTR 1
+      #define _PERTEXSMOOTHSTR 1
       #define _BRANCHSAMPLES 1
       #define _BRANCHSAMPLESAGR 1
-      #define _OBJECTSHADER 1
       #define _ALPHAHOLETEXTURE 1
       #define _DETAILNOISE 1
       #define _DISTANCENOISE 1
@@ -24814,17 +28717,25 @@ float3 GetTessFactors ()
       #define _DISTANCERESAMPLE 1
       #define _DISTANCERESAMPLENORMAL 1
       #define _PERTEXDISTANCERESAMPLESTRENGTH 1
+      #define _RESAMPLECLUSTERS 1
+      #define _DISTANCERESAMPLEHEIGHTBLEND 1
       #define _PERTEXDISTANCERESAMPLEUVSCALE 1
-      #define _DISTANCERESAMPLEMAXLAYER3 1
+      #define _DISTANCERESAMPLEMAXLAYER4 1
       #define _NORMALNOISE 1
+      #define _NORMALNOISE2 1
+      #define _NORMALNOISE3 1
       #define _ANTITILEARRAYNORMAL 1
       #define _ANTITILEARRAYDETAIL 1
       #define _ANTITILEARRAYDISTANCE 1
       #define _ANTITILEPERTEX 1
       #define _ANTITILETRIPLANAR 1
+      #define _SPLATFADE 1
+      #define _WETNESS 1
+      #define _HEIGHTWETNESS 1
+      #define _SNOWFOOTSTEPS 1
+      #define _TRAXSINGLE 1
       #define _TRIPLANAR 1
       #define _PERTEXTRIPLANAR 1
-      #define _MSRENDERLOOP_UNITYURP6P3 1
       #define _MSRENDERLOOP_UNITYLD 1
       #define _MSRENDERLOOP_UNITYURP2020 1
       #define _MSRENDERLOOP_UNITYURP2021 1
@@ -25318,7 +29229,99 @@ float3 GetTessFactors ()
 
 
 
-      float _TriplanarContrast;
+      float4 _SplatFade;
+
+         half _GlobalPorosity;
+         
+         #if _WETNESS
+            #if _GLOBALWETNESS
+            half2 _Global_WetnessParams;
+            #else
+            half2 _WetnessParams;
+            #endif
+
+            #if _HEIGHTWETNESS
+            float4 _HeightWetness;
+            #endif
+
+            #if _DISTANCEWETNESS
+            float4 _DistanceWetness;
+            #endif
+         #endif
+
+         #if _PUDDLES
+            half2 _PuddleParams;
+            #if _GLOBALPUDDLES
+            half _Global_PuddleParams;
+            #endif
+         #endif
+
+         #if _STREAMS
+            half _StreamBlend;
+            half4 _StreamFlowParams;
+            half2 _StreamNormalFoam;
+            float2 _StreamUVScales;
+            #if _GLOBALSTREAMS
+               half _Global_StreamMax;
+            #else
+               half _StreamMax;
+            #endif
+            half3 _StreamTint;
+            #if _STREAMHEIGHTFILTER
+               float4 _StreamFades;
+            #endif
+         #endif
+
+         #if _LAVA
+            half4 _LavaParams;
+            half4 _LavaParams2;
+            half3 _LavaEdgeColor;
+            half3 _LavaColorLow;
+            half3 _LavaColorHighlight;
+            float2 _LavaUVScale;
+            half _LavaDislacementScale;
+            #if _LAVAHEIGHTFILTER
+               float4 _LavaFades;
+            #endif
+            half _LavaEmissiveMult;
+
+            #if _LAVASTOCHASTIC
+               half _LavaStochasticSize;
+               half _LavaStochasticContrast;
+            #endif
+         #endif
+
+         #if _RAINDROPS
+            float2 _RainIntensityScale;
+            #if _GLOBALRAIN
+               float _Global_RainIntensity;
+            #endif
+         #endif
+
+      half4 _TraxFXThresholds;
+
+         float3 _GMSTraxBufferPosition;
+         float _GMSTraxBufferWorldSize;
+         float4 _GMSTraxBuffer_TexelSize;
+         float _GMSTraxFudgeFactor;
+         half _TraxInterpContrast;
+
+         #if _SNOWFOOTSTEPS
+            float _TraxSnowAge;
+            float _TraxSnowErosion;
+            float _TraxSnowHeight;
+            half3 _TraxSnowTint;
+            half _TraxSnowRemoval;
+         #endif
+
+         #if _TRAXSINGLE || _TRAXARRAY || _TRAXNOTEXTURE || _SNOWFOOTSTEPS
+            float2 _TraxUVScales;
+            float _TraxTextureBlend;
+            float _TraxNormalStrength;
+         #endif
+         
+         
+               float _TriplanarContrast;
       float4 _TriplanarUVScale;
 
 
@@ -26736,6 +30739,348 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
    weights = half3(w1, w2, w3);
    
 }
+
+
+
+         
+         TEXTURE2D_FLOAT(_GMSTraxBuffer);
+
+         #if _TRAXSINGLE
+         TEXTURE2D(_TraxDiff);
+         TEXTURE2D(_TraxNSAO);
+         #endif
+
+         #if _TRAXARRAY
+         TEXTURE2D_ARRAY(_TraxArrayDiff);
+         TEXTURE2D_ARRAY(_TraxArrayNSAO);
+         #endif
+
+         #define TRAXSAMPLEQUADRATIC2D(tex, uv, texelSize, ret) \
+         { \
+            float2 q = frac(uv * texelSize.zw); \
+            float2 c = (q*(q - 1.0) + 0.5) / texelSize.zw; \
+            float2 w0 = uv - c; \
+            float2 w1 = uv + c; \
+            half4 s = SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w0.x, w0.y)) \
+              + SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w0.x, w1.y)) \
+              + SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w1.x, w1.y)) \
+              + SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w1.x, w0.y)); \
+            ret = s / 4.0; \
+         } \
+        
+         
+         float SampleTraxBufferLOD(float3 worldPos, float3 vertexNormal, float h)
+         {
+            
+            // generate UVs for the buffer, which is moving
+            float2 uv = worldPos.xz;
+            uv -= _GMSTraxBufferPosition.xz;
+            uv /= max(_GMSTraxBufferWorldSize, 1);
+            float fade = saturate(distance(uv, float2(0.0, 0.0)));
+            fade = 1 - pow(fade, 8);
+            uv *= 0.5;
+            uv += 0.5;
+
+            float vn = saturate(sign(dot(vertexNormal, float3(0, 1, 0))));
+            
+            #if _TRAXQUADRATIC
+               float2 q = frac(uv * _GMSTraxBuffer_TexelSize.zw);
+               float2 c = (q*(q - 1.0) + 0.5) / _GMSTraxBuffer_TexelSize.zw; 
+               float2 w0 = uv - c; 
+               float2 w1 = uv + c; 
+               half s = SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, w0.xy, 0).r + 
+              + SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, float2(w0.x, w1.y), 0).r
+              + SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, float2(w1.x, w1.y), 0).r
+              + SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, float2(w1.x, w0.y), 0).r;
+
+              s /= 4;
+            #else
+               float s = SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, uv, 0).r;
+            #endif
+            return 1.0 - saturate((worldPos.y + _GMSTraxFudgeFactor) - s) * fade * vn;
+         }
+         
+        
+         float SampleTraxBuffer(float3 worldPos, float3 vertexNormal, out float3 norm)
+         {
+            float2 uv = worldPos.xz;
+            uv -= _GMSTraxBufferPosition.xz;
+            uv /= max(_GMSTraxBufferWorldSize, 1);
+            float fade = saturate(distance(uv, float2(0.0, 0.0)));
+            fade = 1 - pow(fade, 3);
+            uv *= 0.5;
+            uv += 0.5;
+            
+
+            float2 offset = _GMSTraxBuffer_TexelSize.xy;
+
+            float vn = saturate(sign(dot(vertexNormal, float3(0, 1, 0))));
+
+            #if _TRAXQUADRATIC
+               float4 sr, sr1, sr2, sr3, sr4;
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv, _GMSTraxBuffer_TexelSize, sr);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(0, -1), _GMSTraxBuffer_TexelSize, sr1);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(-1, 0), _GMSTraxBuffer_TexelSize, sr2);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(1, 0), _GMSTraxBuffer_TexelSize, sr3);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(0, 1), _GMSTraxBuffer_TexelSize, sr4);
+
+               float s = sr.r;
+               float s1 = sr1.r;
+               float s2 = sr2.r;
+               float s3 = sr3.r;
+               float s4 = sr4.r;
+
+            #else
+               float s = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv).r;
+               
+               float s1 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(0, -1)).r;
+               float s2 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(-1, 0)).r;
+               float s3 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(1, 0)).r;
+               float s4 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(0, 1)).r;
+            #endif
+            float r = 1 - saturate((worldPos.y + _GMSTraxFudgeFactor) - s) * fade * vn;
+ 
+
+            // generate normals
+            
+            
+
+            norm.x = (s1 - s4) * 0.25; 
+            norm.y = (s2 - s3) * 0.25;
+            norm.z = 2;
+            norm = normalize(norm);
+     
+            norm.xy *= 1 - r;
+            
+            return r;
+        
+         }
+
+
+         #if _TRAXSINGLE || _TRAXARRAY || _TRAXNOTEXTURE || _SNOWFOOTSTEPS
+         void ApplyTrax(inout RawSamples samples, Config config, float3 worldPos, float traxBuffer, float3 traxNormal)
+         {
+            #if _PERTEXTRAXOPACITY || _PERTEXTRAXNORMALSTR
+               SAMPLE_PER_TEX(strs, 20.5, config, half4(1.0, 1.0, 1.0, 0.0));
+            #else
+               half4 strs0 = half4(1,1,1,1);
+               half4 strs1 = half4(1,1,1,1);
+               half4 strs2 = half4(1,1,1,1);
+               half4 strs3 = half4(1,1,1,1);
+            #endif
+
+            #if _PERTEXTRAXTINT
+               SAMPLE_PER_TEX(ptTint, 21.5, config, half4(0.5, 0.5, 0.5, 1.0));
+               ptTint0 *= 2;
+               ptTint1 *= 2;
+               ptTint2 *= 2;
+               ptTint3 *= 2;
+            #else
+               half4 ptTint0 = half4(1,1,1,1);
+               half4 ptTint1 = half4(1,1,1,1);
+               half4 ptTint2 = half4(1,1,1,1);
+               half4 ptTint3 = half4(1,1,1,1);
+            #endif
+
+            half texBlend = _TraxTextureBlend;
+            #if _TRAXNOTEXTURE
+               texBlend = 1;
+            #endif
+
+            float traxBuffer0 = 1 - ((1 - traxBuffer) * texBlend * strs0.y);
+            float traxBuffer1 = 1 - ((1 - traxBuffer) * texBlend * strs1.y);
+            float traxBuffer2 = 1 - ((1 - traxBuffer) * texBlend * strs2.y);
+            float traxBuffer3 = 1 - ((1 - traxBuffer) * texBlend * strs3.y);
+            
+            float3 traxNormal0 = traxNormal * _TraxNormalStrength * strs0.z;
+            float3 traxNormal1 = traxNormal * _TraxNormalStrength * strs1.z;
+            float3 traxNormal2 = traxNormal * _TraxNormalStrength * strs2.z;
+            float3 traxNormal3 = traxNormal * _TraxNormalStrength * strs3.z;
+
+         #if _TRAXNOTEXTURE // just tint..
+            samples.albedo0 = lerp(samples.albedo0 * ptTint0, samples.albedo0, traxBuffer0);
+            samples.albedo1 = lerp(samples.albedo1 * ptTint1, samples.albedo1, traxBuffer1);
+            samples.albedo2 = lerp(samples.albedo2 * ptTint2, samples.albedo2, traxBuffer2);
+            samples.albedo3 = lerp(samples.albedo3 * ptTint3, samples.albedo3, traxBuffer3);
+            
+            samples.normSAO0 = lerp(samples.normSAO0 + half4(traxNormal0.xy, 0, 0), samples.normSAO0, traxBuffer0);
+            samples.normSAO1 = lerp(samples.normSAO1 + half4(traxNormal1.xy, 0, 0), samples.normSAO1, traxBuffer1);
+            samples.normSAO2 = lerp(samples.normSAO2 + half4(traxNormal2.xy, 0, 0), samples.normSAO2, traxBuffer2);
+            samples.normSAO3 = lerp(samples.normSAO3 + half4(traxNormal3.xy, 0, 0), samples.normSAO3, traxBuffer3);
+
+
+            #if _SURFACENORMALS
+               samples.surf0 = lerp(samples.surf0 + ConvertNormal2ToGradient(traxNormal0.xy), traxBuffer0);
+               samples.surf1 = lerp(samples.surf1 + ConvertNormal2ToGradient(traxNormal1.xy), traxBuffer1);
+               samples.surf2 = lerp(samples.surf2 + ConvertNormal2ToGradient(traxNormal2.xy), traxBuffer2);
+               samples.surf3 = lerp(samples.surf3 + ConvertNormal2ToGradient(traxNormal3.xy), traxBuffer3);
+            #endif
+
+         #elif _TRAXSINGLE
+            float2 uv = config.uv * _TraxUVScales;
+            float2 fsdx = ddx(config.uv) * _TraxUVScales;
+            float2 fsdy = ddy(config.uv) * _TraxUVScales;
+
+            
+            half4 albedo = SAMPLE_TEXTURE2D_GRAD(_TraxDiff, sampler_Diffuse, uv, fsdx, fsdy);
+            half4 normSAO = SAMPLE_TEXTURE2D_GRAD(_TraxNSAO, sampler_NormalSAO, uv, fsdx, fsdy).agrb;
+            normSAO.xy = normSAO.xy * 2 - 1;
+
+            COUNTSAMPLE
+            COUNTSAMPLE
+            
+            half h0 = HeightBlend(albedo.a, samples.albedo0.a, traxBuffer0, _Contrast);
+            half h1 = HeightBlend(albedo.a, samples.albedo1.a, traxBuffer1, _Contrast);
+            half h2 = HeightBlend(albedo.a, samples.albedo2.a, traxBuffer2, _Contrast);
+            half h3 = HeightBlend(albedo.a, samples.albedo3.a, traxBuffer3, _Contrast);
+
+            h0 = lerp(traxBuffer0, h0, _TraxInterpContrast);
+            h1 = lerp(traxBuffer1, h1, _TraxInterpContrast);
+            h2 = lerp(traxBuffer2, h2, _TraxInterpContrast);
+            h3 = lerp(traxBuffer3, h3, _TraxInterpContrast);
+
+            samples.albedo0.rgba = lerp(albedo * ptTint0, samples.albedo0, h0);
+            samples.normSAO0.rgba = lerp(normSAO + half4(traxNormal0.xy, 0, 0), samples.normSAO0, h0);
+            samples.albedo1.rgba = lerp(albedo * ptTint1, samples.albedo1, h1);
+            samples.normSAO1.rgba = lerp(normSAO + half4(traxNormal1.xy, 0, 0), samples.normSAO1, h1);
+            samples.albedo2.rgba = lerp(albedo * ptTint2, samples.albedo2, h2);
+            samples.normSAO2.rgba = lerp(normSAO + half4(traxNormal2.xy, 0, 0), samples.normSAO2, h2);
+            samples.albedo3.rgba = lerp(albedo * ptTint3, samples.albedo3, h3);
+            samples.normSAO3.rgba = lerp(normSAO + half4(traxNormal3.xy, 0, 0), samples.normSAO3, h3);
+
+            #if _SURFACENORMALS
+               samples.surf0 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal0.xy), samples.surf0, h0);
+               samples.surf1 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal1.xy), samples.surf1, h1);
+               samples.surf2 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal2.xy), samples.surf2, h2);
+               samples.surf3 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal3.xy), samples.surf3, h3);
+            #endif
+
+         #elif _TRAXARRAY
+            float2 uv = config.uv * _TraxUVScales;
+            float2 fsdx = ddx(config.uv) * _TraxUVScales;
+            float2 fsdy = ddy(config.uv) * _TraxUVScales;
+            
+            half4 albedo0 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv0.z, fsdx, fsdy);
+            half4 normSAO0 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv0.z, fsdx, fsdy).agrb;
+            normSAO0.xy = normSAO0.xy * 2 - 1;
+            half4 albedo1 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv1.z, fsdx, fsdy);
+            half4 normSAO1 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv1.z, fsdx, fsdy).agrb;
+            normSAO1.xy = normSAO1.xy * 2 - 1;
+            COUNTSAMPLE
+            COUNTSAMPLE
+            COUNTSAMPLE
+            COUNTSAMPLE
+            half h0 = HeightBlend(albedo0.a, samples.albedo0.a, traxBuffer0, _Contrast);
+            half h1 = HeightBlend(albedo1.a, samples.albedo1.a, traxBuffer1, _Contrast);
+            h0 = lerp(traxBuffer0, h0, _TraxInterpContrast);
+            h1 = lerp(traxBuffer1, h1, _TraxInterpContrast);
+
+            #if !_MAX2LAYER
+               half4 albedo2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv2.z, fsdx, fsdy);
+               half4 normSAO2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv2.z, fsdx, fsdy).agrb;
+               half h2 = HeightBlend(albedo2.a, samples.albedo2.a, traxBuffer2, _Contrast);
+               h2 = lerp(traxBuffer2, h2, _TraxInterpContrast);
+               normSAO2.xy = normSAO2.xy * 2 - 1;
+               COUNTSAMPLE
+               COUNTSAMPLE
+            #endif
+            #if !_MAX3LAYER || !_MAX2LAYER
+               half4 albedo3 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv3.z, fsdx, fsdy);
+               half4 normSAO3 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv3.z, fsdx, fsdy).agrb;
+               normSAO3.xy = normSAO3.xy * 2 - 1;
+               half h3 = HeightBlend(albedo3.a, samples.albedo3.a, traxBuffer3, _Contrast);
+               h3 = lerp(traxBuffer3, h3, _TraxInterpContrast);
+               COUNTSAMPLE
+               COUNTSAMPLE
+            #endif
+
+            
+
+            samples.albedo0.rgba = lerp(albedo0 * ptTint0, samples.albedo0, h0);
+            samples.normSAO0.rgba = lerp(normSAO0 + half4(traxNormal0.xy, 0, 0), samples.normSAO0, h0);
+            samples.albedo1.rgba = lerp(albedo1 * ptTint1, samples.albedo1, h1);
+            samples.normSAO1.rgba = lerp(normSAO0 + half4(traxNormal1.xy, 0, 0), samples.normSAO1, h1);
+
+            #if !_MAX2LAYER
+               samples.albedo2.rgba = lerp(albedo2 * ptTint2, samples.albedo2, h2);
+               samples.normSAO2.rgba = lerp(normSAO2 + half4(traxNormal2.xy, 0, 0), samples.normSAO2, h2);
+            #endif
+            #if !_MAX3LAYER || !_MAX2LAYER
+               samples.albedo3.rgba = lerp(albedo3 * ptTint3, samples.albedo3, h3);
+               samples.normSAO3.rgba = lerp(normSAO3 + half4(traxNormal3.xy, 0, 0), samples.normSAO3, h3);
+            #endif
+
+            #if _SURFACENORMALS
+               samples.surf0 = lerp(ConvertNormal2ToGradient(normSAO0.xy + traxNormal0.xy), samples.surf0, h0);
+               samples.surf1 = lerp(ConvertNormal2ToGradient(normSAO1.xy + traxNormal1.xy), samples.surf1, h1);
+               #if !_MAX2LAYER
+               samples.surf2 = lerp(ConvertNormal2ToGradient(normSAO2.xy + traxNormal2.xy), samples.surf2, h2);
+               #endif
+               #if !_MAX3LAYER || !_MAX2LAYER
+               samples.surf3 = lerp(ConvertNormal2ToGradient(normSAO3.xy + traxNormal3.xy), samples.surf3, h3);
+               #endif
+            #endif
+         #endif
+            
+         }
+
+         void ApplyTraxTess(inout half h0, inout half h1, inout half h2, inout half h3, Config config, float3 worldPos, float traxBuffer, float mipLevel, float offset)
+         {
+            #if (_PERTEXTRAXDIGDEPTH || _PERTEXTRAXOPACITY)
+               SAMPLE_PER_TEX(strs, 20.5, config, half4(1.0, 1.0, 1.0, 0.0));
+            #else
+               half4 strs0 = half4(1,1,1,1);
+               half4 strs1 = half4(1,1,1,1);
+               half4 strs2 = half4(1,1,1,1);
+               half4 strs3 = half4(1,1,1,1);
+            #endif
+
+            float traxBuffer0 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs0.y);
+            float traxBuffer1 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs1.y);
+            float traxBuffer2 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs2.y);
+            float traxBuffer3 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs3.y);
+            
+            float offset0 = offset - strs0.r;
+            float offset1 = offset - strs1.r;
+            float offset2 = offset - strs2.r;
+            float offset3 = offset - strs3.r;
+         
+         #if _TRAXNOTEXTURE
+            h0 = lerp(h0 - offset, h0, traxBuffer0);
+            h1 = lerp(h1 - offset, h1, traxBuffer1);
+            h2 = lerp(h2 - offset, h2, traxBuffer2);
+            h3 = lerp(h3 - offset, h3, traxBuffer3);
+         #elif _TRAXSINGLE
+            float2 uv = config.uv * _TraxUVScales.xy;
+
+            half albedo = SAMPLE_TEXTURE2D_LOD(_TraxDiff, sampler_Diffuse, uv, mipLevel).a;
+            
+
+            h0 = lerp(albedo - offset0, h0, traxBuffer0);
+            h1 = lerp(albedo - offset1, h1, traxBuffer1);
+            h2 = lerp(albedo - offset2, h2, traxBuffer2);
+            h3 = lerp(albedo - offset3, h3, traxBuffer3);
+         #elif _TRAXARRAY
+            float2 uv = config.uv * _TraxUVScales.xy;
+            traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend);
+
+            
+            half albedo0 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv0.z, mipLevel).a;
+            half albedo1 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv1.z, mipLevel).a;
+            half albedo2 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv2.z, mipLevel).a;
+            half albedo3 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv3.z, mipLevel).a;
+            
+
+            h0 = lerp(albedo0 - offset0, h0, traxBuffer0);
+            h1 = lerp(albedo1 - offset1, h1, traxBuffer1);
+            h2 = lerp(albedo2 - offset2, h2, traxBuffer2);
+            h3 = lerp(albedo3 - offset3, h3, traxBuffer3);
+         #endif
+            
+         }
+
+
+         #endif
 
 
 
@@ -28439,7 +32784,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                half2 noise0 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv0.z), tc, scale, suvdx, suvdy));
                ANTITILECOUNTSAMPLE
                #if _SURFACENORMALS
-                  o.surf0 += ConvertNormal2ToGradient(noise0) * _AntiTileNormalNoiseScaleStr.y * strs0.x);
+                  o.surf0 += ConvertNormal2ToGradient(noise0) * _AntiTileNormalNoiseScaleStr.y * strs0.x;
                #else
                   o.normSAO0.xy = lerp(o.normSAO0.xy, BlendNormal2(o.normSAO0.xy, noise0.xy), _AntiTileNormalNoiseScaleStr.y * strs0.x);
                #endif
@@ -28449,7 +32794,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                   half2 noise1 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv1.z), tc, scale, suvdx, suvdy));
                   ANTITILECOUNTSAMPLE
                   #if _SURFACENORMALS
-                     o.surf1 += ConvertNormal2ToGradient(noise1) * _AntiTileNormalNoiseScaleStr.y * strs1.x);
+                     o.surf1 += ConvertNormal2ToGradient(noise1) * _AntiTileNormalNoiseScaleStr.y * strs1.x;
                   #else
                      o.normSAO1.xy = lerp(o.normSAO1.xy, BlendNormal2(o.normSAO1.xy, noise1.xy), _AntiTileNormalNoiseScaleStr.y * strs1.x);
                   #endif
@@ -28461,7 +32806,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                      half2 noise2 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv2.z), tc, scale, suvdx, suvdy));
                      ANTITILECOUNTSAMPLE
                      #if _SURFACENORMALS
-                        o.surf2 += ConvertNormal2ToGradient(noise2) * _AntiTileNormalNoiseScaleStr.y * strs2.x);
+                        o.surf2 += ConvertNormal2ToGradient(noise2) * _AntiTileNormalNoiseScaleStr.y * strs2.x;
                      #else
                         o.normSAO2.xy = lerp(o.normSAO2.xy, BlendNormal2(o.normSAO2.xy, noise2.xy), _AntiTileNormalNoiseScaleStr.y * strs2.x);
                      #endif
@@ -28474,7 +32819,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                      ANTITILECOUNTSAMPLE
                      
                      #if _SURFACENORMALS
-                        o.surf3 += ConvertNormal2ToGradient(noise3) * _AntiTileNormalNoiseScaleStr.y * strs3.x);
+                        o.surf3 += ConvertNormal2ToGradient(noise3) * _AntiTileNormalNoiseScaleStr.y * strs3.x;
                      #else
                         o.normSAO3.xy = lerp(o.normSAO3.xy, BlendNormal2(o.normSAO3.xy, noise3.xy), _AntiTileNormalNoiseScaleStr.y * strs3.x);
                      #endif
@@ -28488,6 +32833,530 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
          }
 
 
+
+
+         TEXTURE2D(_StreamControl);
+
+         #if _DYNAMICFLOWS
+            TEXTURE2D(_DynamicStreamControl);
+         #endif
+
+         #if _STREAMS
+            TEXTURE2D(_StreamNormal);
+         #endif
+
+         #if _LAVA
+            TEXTURE2D(_LavaDiffuse);
+         #endif
+
+         #if _RAINDROPS
+            TEXTURE2D(_RainDropTexture);
+         #endif
+
+
+
+         half4 ProcessFXLevels(half4 fxLevels, half traxBuffer)
+         {
+            #if _STREAMS
+               #if _GLOBALSTREAMS
+                  fxLevels.b *= _Global_StreamMax;
+               #else
+                  fxLevels.b *= _StreamMax;
+               #endif
+            #endif
+
+            #if _LAVA
+               fxLevels.a *= _LavaParams.y;
+            #endif
+
+            #if _TRAXSINGLE || _TRAXARRAY || _TRAXNOTEXTURE
+               fxLevels = saturate(max(fxLevels, _TraxFXThresholds * (1 - saturate(traxBuffer))));
+            #endif
+            return fxLevels;
+         }
+
+         half4 SampleFXLevels(float2 uv, out half wetness, out half burnLevel, half traxBuffer)
+         {
+            half4 fxLevels = half4(0,0,0,0);
+            burnLevel = 0;
+            wetness = 0;
+            #if _WETNESS || _PUDDLES || _STREAMS || _LAVA
+               fxLevels = SAMPLE_TEXTURE2D(_StreamControl, shared_linear_clamp_sampler, uv);
+
+               COUNTSAMPLE
+
+               #if _DYNAMICFLOWS
+               half4 flows = SAMPLE_TEXTURE2D(_DynamicStreamControl, shared_linear_clamp_sampler, uv);
+               COUNTSAMPLE
+
+               wetness = flows.x;
+               burnLevel = flows.y;
+
+               flows.zw = saturate(flows.zw*3);
+               fxLevels.zw = max(fxLevels.zw, flows.zw);
+               #endif
+
+               
+
+            #endif
+            return ProcessFXLevels(fxLevels, traxBuffer);
+         }
+
+
+         half4 SampleFXLevelsLOD(float2 uv, half traxBuffer)
+         {
+            half4 fxLevels = half4(0,0,0,0);
+            #if _WETNESS || _PUDDLES || _STREAMS || _LAVA
+            fxLevels = SAMPLE_TEXTURE2D_LOD(_StreamControl, shared_linear_clamp_sampler, uv, 0);
+               #if _DYNAMICFLOWS
+               half4 flows = SAMPLE_TEXTURE2D_LOD(_DynamicStreamControl, shared_linear_clamp_sampler, uv, 0);
+               flows.xy = 0;
+               fxLevels = max(fxLevels, flows);
+               #endif
+
+               #if _LAVA
+                  fxLevels.w *= _LavaDislacementScale;
+               #endif
+
+            #endif
+            return ProcessFXLevels(fxLevels, 1.0 - traxBuffer);
+         }
+
+
+         void WaterBRDF (inout half3 Albedo, inout half Smoothness, half metalness, half wetFactor, half surfPorosity) 
+         {
+            half porosity = saturate((( (1 - Smoothness) - 0.5)) / max(surfPorosity, 0.001));
+            half factor = lerp(1, 0.2, (1 - metalness) * porosity);
+            Albedo *= lerp(1.0, factor, wetFactor);
+            Smoothness = lerp(Smoothness, 0.92f, wetFactor);
+         }
+
+         void Flow(float2 uv, half2 flow, half speed, float intensity, out float2 uv1, out float2 uv2, out half interp)
+         {
+            float2 flowVector = flow * intensity;
+            
+            float timeScale = _Time.y * speed;
+            float2 phase = frac(float2(timeScale, timeScale + .5));
+
+            uv1.xy = (uv.xy - flowVector * half2(phase.x, phase.x));
+            uv2.xy = (uv.xy - flowVector * half2(phase.y, phase.y));
+
+            interp = abs(0.5 - phase.x) / 0.5;
+         }
+
+
+         #if _RAINDROPS
+         half2 ComputeRipple(float2 uv, half time, half weight)
+         {
+            half4 ripple = SAMPLE_TEXTURE2D(_RainDropTexture, sampler_Diffuse, uv);
+            ripple.yz = ripple.yz * 2 - 1;
+
+            half dropFrac = frac(ripple.w + time);
+            half timeFrac = dropFrac - 1.0 + ripple.x;
+            half dropFactor = saturate(0.2f + weight * 0.8 - dropFrac);
+            half finalFactor = dropFactor * ripple.x * 
+                                 sin( clamp(timeFrac * 9.0f, 0.0f, 3.0f) * 3.14159265359);
+
+            return half2(ripple.yz * finalFactor);
+         }
+         #endif
+
+         half2 DoRain(half2 waterNorm, float2 uv)
+         {
+         #if _RAINDROPS
+            #if _GLOBALRAIN
+               float rainIntensity = _Global_RainIntensity.x;
+            #else
+               float rainIntensity = _RainIntensityScale.x;
+            #endif
+            half dropStrength = rainIntensity;
+            const float4 timeMul = float4(1.0f, 0.85f, 0.93f, 1.13f); 
+            half4 timeAdd = float4(0.0f, 0.2f, 0.45f, 0.7f);
+            half4 times = _Time.yyyy;
+            times = frac((times * float4(1, 0.85, 0.93, 1.13) + float4(0, 0.2, 0.45, 0.7)) * 1.6);
+
+            float2 ruv1 = uv * _RainIntensityScale.yy;
+            float2 ruv2 = ruv1;
+
+            half4 weights = rainIntensity.xxxx - float4(0, 0.25, 0.5, 0.75);
+            half2 ripple1 = ComputeRipple(ruv1 + float2( 0.25f,0.0f), times.x, weights.x);
+            half2 ripple2 = ComputeRipple(ruv2 + float2(-0.55f,0.3f), times.y, weights.y);
+            half2 ripple3 = ComputeRipple(ruv1 + float2(0.6f, 0.85f), times.z, weights.z);
+            half2 ripple4 = ComputeRipple(ruv2 + float2(0.5f,-0.75f), times.w, weights.w);
+            weights = saturate(weights * 4);
+
+            half2 rippleNormal = half2( weights.x * ripple1.xy +
+                        weights.y * ripple2.xy + 
+                        weights.z * ripple3.xy + 
+                        weights.w * ripple4.xy);
+
+            waterNorm = lerp(waterNorm, BlendNormal2(rippleNormal, waterNorm), rainIntensity * dropStrength); 
+            return waterNorm;                        
+         #else
+            return waterNorm;
+         #endif
+         }
+
+
+         #if _WETNESS
+         float DoWetness(inout MicroSplatLayer o, half wetLevel, half porosity, float3 worldPos)
+         {
+            #if _GLOBALWETNESS
+               wetLevel = clamp(wetLevel, _Global_WetnessParams.x, _Global_WetnessParams.y);
+            #else
+               wetLevel = clamp(wetLevel, _WetnessParams.x, _WetnessParams.y);
+            #endif
+            #if _HEIGHTWETNESS
+               float l = _HeightWetness.x;
+               l += sin(_Time.y * _HeightWetness.z) * _HeightWetness.w;
+               half hw = saturate((l - worldPos.y) * _HeightWetness.y);
+               wetLevel = max(hw, wetLevel);
+            #endif
+
+            #if _DISTANCEWETNESS
+               float camDist = distance(_WorldSpaceCameraPos, worldPos);
+               float fade = saturate((camDist - _DistanceWetness.x) / _DistanceWetness.z);
+
+               wetLevel *= lerp(_DistanceWetness.y, _DistanceWetness.w, fade);
+            #endif
+            
+            return wetLevel;
+         }
+         #endif
+
+
+         #if _PUDDLES
+         // modity lighting terms for water..
+         float DoPuddles(inout MicroSplatLayer o, half puddleLevel, half porosity, float2 uv)
+         {
+            float2 pudParams = _PuddleParams;
+            #if _GLOBALPUDDLES
+            pudParams.y = _Global_PuddleParams;
+            #endif
+
+            puddleLevel *= pudParams.y;
+            float waterBlend = saturate((puddleLevel - o.Height) * pudParams.x);
+            return waterBlend;
+         }
+         #endif
+
+         float3 W2TVec(Input i, float3 normal) 
+         {
+            float3x3 t2w = GetTBN(i);
+            return normalize(mul(t2w, normal));
+         }
+         
+         float2 FlowVecFromWNV(Input i, float2 uv, float3 worldNormalVertex)
+         {
+            float2 ret = lerp(worldNormalVertex.xz, normalize(worldNormalVertex.xz), max(0.1, worldNormalVertex.z));
+            #if _MICROMESH || _MICROVERTEXMESH
+            ret = W2TVec(i, float3(0,-1,0)).xy;
+            #elif _MICRODIGGERMESH
+            ret = W2TVec(i, float3(0,1,0)).xy;
+            #endif
+            return ret;
+         }
+
+         #if _STREAMS
+         half3 GetWaterNormal(Input i, float2 uv, float3 worldNormalVertex)
+         {
+            float2 flowDir = FlowVecFromWNV(i, uv, worldNormalVertex);
+            float2 uv1;
+            float2 uv2;
+            half interp;
+            Flow(uv * _StreamUVScales.xy, flowDir, _StreamFlowParams.y, _StreamFlowParams.z, uv1, uv2, interp);
+
+            half3 fd = lerp(SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, uv1), SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, uv2), interp).xyz;
+            COUNTSAMPLE
+            COUNTSAMPLE
+
+            fd.xy = fd.xy * 2 - 1;
+            return fd;
+         }
+
+         // water normal only
+         void DoStreamRefract(inout Config config, inout TriplanarConfig tc, float3 waterNorm, half puddleLevel, half height)
+         {
+            #if _GLOBALSTREAMS
+               puddleLevel *= _Global_StreamMax;
+            #else
+               puddleLevel *= _StreamMax;
+            #endif
+
+            #if _STREAMHEIGHTFILTER
+            {
+               float shf = saturate((height - _StreamFades.x) / max(_StreamFades.y - _StreamFades.x, 0.0001));
+               shf *= 1.0 - saturate((height - _StreamFades.z) / max(_StreamFades.w - _StreamFades.z, 0.0001));
+               puddleLevel *= shf;
+            }
+            #endif
+
+            float waterBlend = saturate((puddleLevel - height) * _StreamBlend);
+            waterBlend *= waterBlend;
+
+            waterNorm.xy *= puddleLevel * waterBlend;
+            float2 offset = lerp(waterNorm.xy, waterNorm.xy * height, _StreamFlowParams.w);
+            offset *= _StreamFlowParams.x;
+            #if !_TRIPLANAR
+            config.uv0.xy += offset;
+            config.uv1.xy += offset;
+            config.uv2.xy += offset;
+            config.uv3.xy += offset;
+            #else
+            tc.uv0[0].xy += offset;
+            tc.uv0[1].xy += offset;
+            tc.uv0[2].xy += offset;
+            tc.uv1[0].xy += offset;
+            tc.uv1[1].xy += offset;
+            tc.uv1[2].xy += offset;
+            tc.uv2[0].xy += offset;
+            tc.uv2[1].xy += offset;
+            tc.uv2[2].xy += offset;
+            tc.uv3[0].xy += offset;
+            tc.uv3[1].xy += offset;
+            tc.uv3[2].xy += offset;
+            #endif
+         }  
+
+
+
+
+         float DoStream(inout MicroSplatLayer o, float2 uv, half porosity, half3 waterNormFoam, 
+            half2 flowDir, half puddleLevel, half foamStrength, half wetTrail,
+            inout half foam)
+         {
+            
+            float waterBlend = saturate((puddleLevel - o.Height) * _StreamBlend);
+            if (waterBlend + wetTrail > 0)
+            {
+               half2 waterNorm = waterNormFoam.xy;
+
+               half pmh = puddleLevel - o.Height;
+               // refactor to compute flow UVs in previous step?
+               float2 foamUV0 = 0;
+               float2 foamUV1 = 0;
+               half foamInterp = 0;
+               Flow(uv * 1.75 + waterNormFoam.xy * waterNormFoam.b, flowDir, _StreamFlowParams.y/3, _StreamFlowParams.z/3, foamUV0, foamUV1, foamInterp);
+               half foam0 = SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, foamUV0).b;
+               half foam1 = SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, foamUV1).b;
+               COUNTSAMPLE
+               COUNTSAMPLE
+               foam = lerp(foam0, foam1, foamInterp);
+               foam = foam * abs(pmh) + (foam * o.Height);
+               foam *= 1.0 - (saturate(pmh * 1.5));
+               foam *= foam;
+               foam *= _StreamNormalFoam.y * foamStrength;
+
+               
+
+               #if _DYNAMICFLOWS
+                  #if _GLOBALSTREAMS
+                     float streamMax = _Global_StreamMax;
+                  #else
+                     float streamMax = _StreamMax;
+                  #endif
+                  half waterBlend2 = max(waterBlend, saturate((wetTrail * streamMax - o.Height) * _StreamBlend) * 0.85);
+                  return waterBlend2;
+               #endif
+               return waterBlend;   
+            }
+            return 0;
+         }
+
+         #endif
+
+
+         #if _LAVA
+
+         half4 SampleLava(float2 uv, float2 dx, float2 dy)
+         {
+            #if _LAVASTOCHASTIC
+               float2 uv1, uv2, uv3;
+               half3 w;
+               PrepareStochasticUVs(_LavaStochasticSize, uv, uv1, uv2, uv3, w);
+               
+               half4 S1 = SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv1, dx, dy);
+               half4 S2 = SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv2, dx, dy);
+               half4 S3 = SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv3, dx, dy);
+               COUNTSAMPLE
+               COUNTSAMPLE
+               COUNTSAMPLE
+               
+               half3 cw = BaryWeightBlend(w, S1.r, S2.r, S3.r, _LavaStochasticContrast);
+               return S1 * cw.x + S2 * cw.y + S3 * cw.z;
+            #else
+               COUNTSAMPLE
+               return SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv, dx, dy);
+            #endif
+         }
+
+         float DoLava(inout MicroSplatLayer o, float2 uv, half lavaLevel, half2 flowDir)
+         {
+            uv *= _LavaUVScale;
+            float lvh = lavaLevel - o.Height;
+            float lavaBlend = saturate(lvh * _LavaParams.x);
+
+            float2 dx = ddx(uv);
+            float2 dy = ddy(uv);
+            UNITY_BRANCH
+            if (lavaBlend > 0)
+            {
+               half distortionSize = _LavaParams2.x;
+               half distortionRate = _LavaParams2.y;
+               half distortionScale = _LavaParams2.z;
+               half darkening = _LavaParams2.w;
+               half3 edgeColor = _LavaEdgeColor;
+               half3 lavaColorLow = _LavaColorLow;
+               half3 lavaColorHighlight = _LavaColorHighlight;
+
+
+               half lavaSpeed = _LavaParams.z;
+               half lavaInterp = _LavaParams.w;
+
+               float2 uv1 = 0;
+               float2 uv2 = 0;
+               half interp = 0;
+               half drag = lerp(0.1, 1, saturate(lvh));
+               Flow(uv, flowDir, lavaInterp, lavaSpeed * drag, uv1, uv2, interp);
+
+               float2 dist_uv1;
+               float2 dist_uv2;
+               half dist_interp;
+               Flow(uv * distortionScale, flowDir, distortionRate, distortionSize, dist_uv1, dist_uv2, dist_interp);
+
+               half4 lavaDist = lerp(SampleLava(dist_uv1*0.51, dx, dy), SampleLava(dist_uv2, dx, dy), dist_interp);
+               half4 dist = lavaDist * (distortionSize * 2) - distortionSize;
+
+               half4 lavaTex = lerp(SampleLava(uv1*1.1 + dist.xy, dx, dy), SampleLava(uv2 + dist.zw, dx, dy), interp);
+
+               // base lava color, based on heights
+               half3 lavaColor = lerp(lavaColorLow, lavaColorHighlight, lavaTex.b);
+
+               // edges
+               float lavaBlendWide = saturate((lavaLevel - o.Height) * _LavaParams.x * 0.5);
+               float edge = saturate((1 - lavaBlendWide) * 3);
+
+               // darkening
+               darkening = saturate(lavaTex.a * darkening * saturate(lvh*2));
+               lavaColor *= 1.0 - darkening;
+               // edges
+               lavaColor = lerp(lavaColor, edgeColor, edge);
+
+               o.Albedo = lerp(o.Albedo, lavaColor, lavaBlend);
+               o.Normal.xy = lerp(o.Normal.xy, lavaTex.xy * 2 - 1, lavaBlend);
+               o.Smoothness = lerp(o.Smoothness, 0.3, lavaBlend * darkening);
+
+               half3 emis = lavaColor * lavaBlend;
+               o.Emission = lerp(o.Emission, emis * _LavaEmissiveMult, lavaBlend);
+               // bleed
+               o.Emission += edgeColor * 0.3 * (saturate((lavaLevel*1.2 - o.Height) * _LavaParams.x) - lavaBlend);
+               return saturate(lavaBlend*3);
+            }
+            return 0;
+         }
+
+
+         #endif
+
+
+
+
+
+         float DoStreams(Input i, inout MicroSplatLayer o, half4 fxLevels, float2 uv, half porosity, 
+            half3 waterNormalFoam, float3 worldNormalVertex, half streamFoam, half wetLevel, half burnLevel, float3 worldPos)
+         {
+            float pud = 0;
+            float wetness = 0;
+            half foam = 0;
+            half streamPud = 0;
+
+            #if _WETNESS
+            wetness = DoWetness(o, fxLevels.x, porosity, worldPos);
+            #endif
+
+
+            #if _PUDDLES
+            pud = DoPuddles(o, fxLevels.g, porosity, uv);
+            #endif
+
+            
+
+            #if _STREAMS || _LAVA
+            float2 flowDir = FlowVecFromWNV(i, uv, worldNormalVertex);
+            #endif
+
+            
+            #if _STREAMS
+               #if _STREAMHEIGHTFILTER
+               {
+                  float shf = saturate((worldPos.y - _StreamFades.x) / max(_StreamFades.y - _StreamFades.x, 0.0001));
+                  shf *= 1.0 - saturate((worldPos.y - _StreamFades.z) / max(_StreamFades.w - _StreamFades.z, 0.0001));
+                  fxLevels.z *= shf;
+                  wetLevel *= shf;
+               }
+               #endif
+
+            half foamStr = min(length(worldNormalVertex.xz) * 18, 1) * streamFoam;
+            streamPud = DoStream(o, uv, porosity, waterNormalFoam, flowDir, fxLevels.z, foamStr, wetLevel, foam);
+            o.Albedo = lerp(o.Albedo, o.Albedo * _StreamTint * 2.0, streamPud);
+            //pud -= streamPud;
+            #endif
+
+            #if _WETNESS || _PUDDLES || _STREAMS
+               half3 waterNorm = half3(0,0,1);
+               half3 wetAlbedo = o.Albedo;
+               half wetSmoothness = o.Smoothness;
+
+               float wetBlend = max(max(pud, wetness), streamPud);
+
+               WaterBRDF(wetAlbedo, wetSmoothness, o.Metallic, wetBlend, porosity);
+               
+               wetAlbedo += foam;
+               wetSmoothness -= foam;
+
+               float foamNormStr = 1; 
+               #if _STREAMS
+                  foamNormStr = _StreamNormalFoam.x;
+               #endif
+
+               #if _RAINDROPS
+               waterNorm.xy = DoRain(waterNorm.xy, uv) * pud;
+               #endif
+
+               
+
+
+               o.Normal = lerp(o.Normal, waterNorm, pud * foamNormStr);
+               o.Occlusion = lerp(o.Occlusion, 1, wetBlend);
+               o.Smoothness = lerp(o.Smoothness, wetSmoothness, wetBlend);
+               o.Albedo = lerp(o.Albedo, wetAlbedo, wetBlend);
+
+            #endif
+
+
+            #if _LAVA
+               #if _LAVAHEIGHTFILTER
+               {
+                  float lhf = saturate((worldPos.y - _LavaFades.x) / max(_LavaFades.y - _LavaFades.x, 0.0001));
+                  lhf *= 1.0 - saturate((worldPos.y - _LavaFades.z) / max(_LavaFades.w - _LavaFades.z, 0.0001));
+                  fxLevels.a *= lhf;
+                  burnLevel *= lhf;
+               }
+               #endif
+
+            float burn = 1 - burnLevel * 0.85;
+            o.Albedo *= burn;
+            o.Smoothness *= burn;
+            pud = max(streamPud, DoLava(o, uv, fxLevels.a, flowDir));
+            #endif
+
+            pud = max(max(pud, streamPud), wetness);
+            #if _WETNESSMASKSNOW
+            pud = max(pud, 1-fxLevels.x);
+            #endif
+
+            return pud;
+         }
 
 
       void SampleAlbedo(inout Config config, inout TriplanarConfig tc, inout RawSamples s, MIPFORMAT mipLevel, half4 weights)
@@ -30894,11 +35763,15 @@ float3 GetTessFactors ()
             
       #define _MICROSPLAT 1
       #define _MICROTERRAIN 1
+      #define _SURFACENORMALS 1
       #define _USEGRADMIP 1
       #define _MAX32TEXTURES 1
+      #define _PERTEXSATURATION 1
+      #define _PERTEXCONTRAST 1
+      #define _PERTEXNORMSTR 1
+      #define _PERTEXSMOOTHSTR 1
       #define _BRANCHSAMPLES 1
       #define _BRANCHSAMPLESAGR 1
-      #define _OBJECTSHADER 1
       #define _ALPHAHOLETEXTURE 1
       #define _DETAILNOISE 1
       #define _DISTANCENOISE 1
@@ -30908,17 +35781,25 @@ float3 GetTessFactors ()
       #define _DISTANCERESAMPLE 1
       #define _DISTANCERESAMPLENORMAL 1
       #define _PERTEXDISTANCERESAMPLESTRENGTH 1
+      #define _RESAMPLECLUSTERS 1
+      #define _DISTANCERESAMPLEHEIGHTBLEND 1
       #define _PERTEXDISTANCERESAMPLEUVSCALE 1
-      #define _DISTANCERESAMPLEMAXLAYER3 1
+      #define _DISTANCERESAMPLEMAXLAYER4 1
       #define _NORMALNOISE 1
+      #define _NORMALNOISE2 1
+      #define _NORMALNOISE3 1
       #define _ANTITILEARRAYNORMAL 1
       #define _ANTITILEARRAYDETAIL 1
       #define _ANTITILEARRAYDISTANCE 1
       #define _ANTITILEPERTEX 1
       #define _ANTITILETRIPLANAR 1
+      #define _SPLATFADE 1
+      #define _WETNESS 1
+      #define _HEIGHTWETNESS 1
+      #define _SNOWFOOTSTEPS 1
+      #define _TRAXSINGLE 1
       #define _TRIPLANAR 1
       #define _PERTEXTRIPLANAR 1
-      #define _MSRENDERLOOP_UNITYURP6P3 1
       #define _MSRENDERLOOP_UNITYLD 1
       #define _MSRENDERLOOP_UNITYURP2020 1
       #define _MSRENDERLOOP_UNITYURP2021 1
@@ -31421,7 +36302,99 @@ float3 GetTessFactors ()
 
 
 
-      float _TriplanarContrast;
+      float4 _SplatFade;
+
+         half _GlobalPorosity;
+         
+         #if _WETNESS
+            #if _GLOBALWETNESS
+            half2 _Global_WetnessParams;
+            #else
+            half2 _WetnessParams;
+            #endif
+
+            #if _HEIGHTWETNESS
+            float4 _HeightWetness;
+            #endif
+
+            #if _DISTANCEWETNESS
+            float4 _DistanceWetness;
+            #endif
+         #endif
+
+         #if _PUDDLES
+            half2 _PuddleParams;
+            #if _GLOBALPUDDLES
+            half _Global_PuddleParams;
+            #endif
+         #endif
+
+         #if _STREAMS
+            half _StreamBlend;
+            half4 _StreamFlowParams;
+            half2 _StreamNormalFoam;
+            float2 _StreamUVScales;
+            #if _GLOBALSTREAMS
+               half _Global_StreamMax;
+            #else
+               half _StreamMax;
+            #endif
+            half3 _StreamTint;
+            #if _STREAMHEIGHTFILTER
+               float4 _StreamFades;
+            #endif
+         #endif
+
+         #if _LAVA
+            half4 _LavaParams;
+            half4 _LavaParams2;
+            half3 _LavaEdgeColor;
+            half3 _LavaColorLow;
+            half3 _LavaColorHighlight;
+            float2 _LavaUVScale;
+            half _LavaDislacementScale;
+            #if _LAVAHEIGHTFILTER
+               float4 _LavaFades;
+            #endif
+            half _LavaEmissiveMult;
+
+            #if _LAVASTOCHASTIC
+               half _LavaStochasticSize;
+               half _LavaStochasticContrast;
+            #endif
+         #endif
+
+         #if _RAINDROPS
+            float2 _RainIntensityScale;
+            #if _GLOBALRAIN
+               float _Global_RainIntensity;
+            #endif
+         #endif
+
+      half4 _TraxFXThresholds;
+
+         float3 _GMSTraxBufferPosition;
+         float _GMSTraxBufferWorldSize;
+         float4 _GMSTraxBuffer_TexelSize;
+         float _GMSTraxFudgeFactor;
+         half _TraxInterpContrast;
+
+         #if _SNOWFOOTSTEPS
+            float _TraxSnowAge;
+            float _TraxSnowErosion;
+            float _TraxSnowHeight;
+            half3 _TraxSnowTint;
+            half _TraxSnowRemoval;
+         #endif
+
+         #if _TRAXSINGLE || _TRAXARRAY || _TRAXNOTEXTURE || _SNOWFOOTSTEPS
+            float2 _TraxUVScales;
+            float _TraxTextureBlend;
+            float _TraxNormalStrength;
+         #endif
+         
+         
+               float _TriplanarContrast;
       float4 _TriplanarUVScale;
 
 
@@ -32839,6 +37812,348 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
    weights = half3(w1, w2, w3);
    
 }
+
+
+
+         
+         TEXTURE2D_FLOAT(_GMSTraxBuffer);
+
+         #if _TRAXSINGLE
+         TEXTURE2D(_TraxDiff);
+         TEXTURE2D(_TraxNSAO);
+         #endif
+
+         #if _TRAXARRAY
+         TEXTURE2D_ARRAY(_TraxArrayDiff);
+         TEXTURE2D_ARRAY(_TraxArrayNSAO);
+         #endif
+
+         #define TRAXSAMPLEQUADRATIC2D(tex, uv, texelSize, ret) \
+         { \
+            float2 q = frac(uv * texelSize.zw); \
+            float2 c = (q*(q - 1.0) + 0.5) / texelSize.zw; \
+            float2 w0 = uv - c; \
+            float2 w1 = uv + c; \
+            half4 s = SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w0.x, w0.y)) \
+              + SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w0.x, w1.y)) \
+              + SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w1.x, w1.y)) \
+              + SAMPLE_TEXTURE2D(tex, shared_linear_clamp_sampler, float2(w1.x, w0.y)); \
+            ret = s / 4.0; \
+         } \
+        
+         
+         float SampleTraxBufferLOD(float3 worldPos, float3 vertexNormal, float h)
+         {
+            
+            // generate UVs for the buffer, which is moving
+            float2 uv = worldPos.xz;
+            uv -= _GMSTraxBufferPosition.xz;
+            uv /= max(_GMSTraxBufferWorldSize, 1);
+            float fade = saturate(distance(uv, float2(0.0, 0.0)));
+            fade = 1 - pow(fade, 8);
+            uv *= 0.5;
+            uv += 0.5;
+
+            float vn = saturate(sign(dot(vertexNormal, float3(0, 1, 0))));
+            
+            #if _TRAXQUADRATIC
+               float2 q = frac(uv * _GMSTraxBuffer_TexelSize.zw);
+               float2 c = (q*(q - 1.0) + 0.5) / _GMSTraxBuffer_TexelSize.zw; 
+               float2 w0 = uv - c; 
+               float2 w1 = uv + c; 
+               half s = SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, w0.xy, 0).r + 
+              + SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, float2(w0.x, w1.y), 0).r
+              + SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, float2(w1.x, w1.y), 0).r
+              + SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, float2(w1.x, w0.y), 0).r;
+
+              s /= 4;
+            #else
+               float s = SAMPLE_TEXTURE2D_LOD(_GMSTraxBuffer, shared_linear_clamp_sampler, uv, 0).r;
+            #endif
+            return 1.0 - saturate((worldPos.y + _GMSTraxFudgeFactor) - s) * fade * vn;
+         }
+         
+        
+         float SampleTraxBuffer(float3 worldPos, float3 vertexNormal, out float3 norm)
+         {
+            float2 uv = worldPos.xz;
+            uv -= _GMSTraxBufferPosition.xz;
+            uv /= max(_GMSTraxBufferWorldSize, 1);
+            float fade = saturate(distance(uv, float2(0.0, 0.0)));
+            fade = 1 - pow(fade, 3);
+            uv *= 0.5;
+            uv += 0.5;
+            
+
+            float2 offset = _GMSTraxBuffer_TexelSize.xy;
+
+            float vn = saturate(sign(dot(vertexNormal, float3(0, 1, 0))));
+
+            #if _TRAXQUADRATIC
+               float4 sr, sr1, sr2, sr3, sr4;
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv, _GMSTraxBuffer_TexelSize, sr);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(0, -1), _GMSTraxBuffer_TexelSize, sr1);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(-1, 0), _GMSTraxBuffer_TexelSize, sr2);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(1, 0), _GMSTraxBuffer_TexelSize, sr3);
+               TRAXSAMPLEQUADRATIC2D(_GMSTraxBuffer, uv + offset * float2(0, 1), _GMSTraxBuffer_TexelSize, sr4);
+
+               float s = sr.r;
+               float s1 = sr1.r;
+               float s2 = sr2.r;
+               float s3 = sr3.r;
+               float s4 = sr4.r;
+
+            #else
+               float s = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv).r;
+               
+               float s1 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(0, -1)).r;
+               float s2 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(-1, 0)).r;
+               float s3 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(1, 0)).r;
+               float s4 = SAMPLE_TEXTURE2D(_GMSTraxBuffer, shared_linear_clamp_sampler, uv + offset * float2(0, 1)).r;
+            #endif
+            float r = 1 - saturate((worldPos.y + _GMSTraxFudgeFactor) - s) * fade * vn;
+ 
+
+            // generate normals
+            
+            
+
+            norm.x = (s1 - s4) * 0.25; 
+            norm.y = (s2 - s3) * 0.25;
+            norm.z = 2;
+            norm = normalize(norm);
+     
+            norm.xy *= 1 - r;
+            
+            return r;
+        
+         }
+
+
+         #if _TRAXSINGLE || _TRAXARRAY || _TRAXNOTEXTURE || _SNOWFOOTSTEPS
+         void ApplyTrax(inout RawSamples samples, Config config, float3 worldPos, float traxBuffer, float3 traxNormal)
+         {
+            #if _PERTEXTRAXOPACITY || _PERTEXTRAXNORMALSTR
+               SAMPLE_PER_TEX(strs, 20.5, config, half4(1.0, 1.0, 1.0, 0.0));
+            #else
+               half4 strs0 = half4(1,1,1,1);
+               half4 strs1 = half4(1,1,1,1);
+               half4 strs2 = half4(1,1,1,1);
+               half4 strs3 = half4(1,1,1,1);
+            #endif
+
+            #if _PERTEXTRAXTINT
+               SAMPLE_PER_TEX(ptTint, 21.5, config, half4(0.5, 0.5, 0.5, 1.0));
+               ptTint0 *= 2;
+               ptTint1 *= 2;
+               ptTint2 *= 2;
+               ptTint3 *= 2;
+            #else
+               half4 ptTint0 = half4(1,1,1,1);
+               half4 ptTint1 = half4(1,1,1,1);
+               half4 ptTint2 = half4(1,1,1,1);
+               half4 ptTint3 = half4(1,1,1,1);
+            #endif
+
+            half texBlend = _TraxTextureBlend;
+            #if _TRAXNOTEXTURE
+               texBlend = 1;
+            #endif
+
+            float traxBuffer0 = 1 - ((1 - traxBuffer) * texBlend * strs0.y);
+            float traxBuffer1 = 1 - ((1 - traxBuffer) * texBlend * strs1.y);
+            float traxBuffer2 = 1 - ((1 - traxBuffer) * texBlend * strs2.y);
+            float traxBuffer3 = 1 - ((1 - traxBuffer) * texBlend * strs3.y);
+            
+            float3 traxNormal0 = traxNormal * _TraxNormalStrength * strs0.z;
+            float3 traxNormal1 = traxNormal * _TraxNormalStrength * strs1.z;
+            float3 traxNormal2 = traxNormal * _TraxNormalStrength * strs2.z;
+            float3 traxNormal3 = traxNormal * _TraxNormalStrength * strs3.z;
+
+         #if _TRAXNOTEXTURE // just tint..
+            samples.albedo0 = lerp(samples.albedo0 * ptTint0, samples.albedo0, traxBuffer0);
+            samples.albedo1 = lerp(samples.albedo1 * ptTint1, samples.albedo1, traxBuffer1);
+            samples.albedo2 = lerp(samples.albedo2 * ptTint2, samples.albedo2, traxBuffer2);
+            samples.albedo3 = lerp(samples.albedo3 * ptTint3, samples.albedo3, traxBuffer3);
+            
+            samples.normSAO0 = lerp(samples.normSAO0 + half4(traxNormal0.xy, 0, 0), samples.normSAO0, traxBuffer0);
+            samples.normSAO1 = lerp(samples.normSAO1 + half4(traxNormal1.xy, 0, 0), samples.normSAO1, traxBuffer1);
+            samples.normSAO2 = lerp(samples.normSAO2 + half4(traxNormal2.xy, 0, 0), samples.normSAO2, traxBuffer2);
+            samples.normSAO3 = lerp(samples.normSAO3 + half4(traxNormal3.xy, 0, 0), samples.normSAO3, traxBuffer3);
+
+
+            #if _SURFACENORMALS
+               samples.surf0 = lerp(samples.surf0 + ConvertNormal2ToGradient(traxNormal0.xy), traxBuffer0);
+               samples.surf1 = lerp(samples.surf1 + ConvertNormal2ToGradient(traxNormal1.xy), traxBuffer1);
+               samples.surf2 = lerp(samples.surf2 + ConvertNormal2ToGradient(traxNormal2.xy), traxBuffer2);
+               samples.surf3 = lerp(samples.surf3 + ConvertNormal2ToGradient(traxNormal3.xy), traxBuffer3);
+            #endif
+
+         #elif _TRAXSINGLE
+            float2 uv = config.uv * _TraxUVScales;
+            float2 fsdx = ddx(config.uv) * _TraxUVScales;
+            float2 fsdy = ddy(config.uv) * _TraxUVScales;
+
+            
+            half4 albedo = SAMPLE_TEXTURE2D_GRAD(_TraxDiff, sampler_Diffuse, uv, fsdx, fsdy);
+            half4 normSAO = SAMPLE_TEXTURE2D_GRAD(_TraxNSAO, sampler_NormalSAO, uv, fsdx, fsdy).agrb;
+            normSAO.xy = normSAO.xy * 2 - 1;
+
+            COUNTSAMPLE
+            COUNTSAMPLE
+            
+            half h0 = HeightBlend(albedo.a, samples.albedo0.a, traxBuffer0, _Contrast);
+            half h1 = HeightBlend(albedo.a, samples.albedo1.a, traxBuffer1, _Contrast);
+            half h2 = HeightBlend(albedo.a, samples.albedo2.a, traxBuffer2, _Contrast);
+            half h3 = HeightBlend(albedo.a, samples.albedo3.a, traxBuffer3, _Contrast);
+
+            h0 = lerp(traxBuffer0, h0, _TraxInterpContrast);
+            h1 = lerp(traxBuffer1, h1, _TraxInterpContrast);
+            h2 = lerp(traxBuffer2, h2, _TraxInterpContrast);
+            h3 = lerp(traxBuffer3, h3, _TraxInterpContrast);
+
+            samples.albedo0.rgba = lerp(albedo * ptTint0, samples.albedo0, h0);
+            samples.normSAO0.rgba = lerp(normSAO + half4(traxNormal0.xy, 0, 0), samples.normSAO0, h0);
+            samples.albedo1.rgba = lerp(albedo * ptTint1, samples.albedo1, h1);
+            samples.normSAO1.rgba = lerp(normSAO + half4(traxNormal1.xy, 0, 0), samples.normSAO1, h1);
+            samples.albedo2.rgba = lerp(albedo * ptTint2, samples.albedo2, h2);
+            samples.normSAO2.rgba = lerp(normSAO + half4(traxNormal2.xy, 0, 0), samples.normSAO2, h2);
+            samples.albedo3.rgba = lerp(albedo * ptTint3, samples.albedo3, h3);
+            samples.normSAO3.rgba = lerp(normSAO + half4(traxNormal3.xy, 0, 0), samples.normSAO3, h3);
+
+            #if _SURFACENORMALS
+               samples.surf0 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal0.xy), samples.surf0, h0);
+               samples.surf1 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal1.xy), samples.surf1, h1);
+               samples.surf2 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal2.xy), samples.surf2, h2);
+               samples.surf3 = lerp(ConvertNormal2ToGradient(normSAO.xy + traxNormal3.xy), samples.surf3, h3);
+            #endif
+
+         #elif _TRAXARRAY
+            float2 uv = config.uv * _TraxUVScales;
+            float2 fsdx = ddx(config.uv) * _TraxUVScales;
+            float2 fsdy = ddy(config.uv) * _TraxUVScales;
+            
+            half4 albedo0 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv0.z, fsdx, fsdy);
+            half4 normSAO0 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv0.z, fsdx, fsdy).agrb;
+            normSAO0.xy = normSAO0.xy * 2 - 1;
+            half4 albedo1 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv1.z, fsdx, fsdy);
+            half4 normSAO1 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv1.z, fsdx, fsdy).agrb;
+            normSAO1.xy = normSAO1.xy * 2 - 1;
+            COUNTSAMPLE
+            COUNTSAMPLE
+            COUNTSAMPLE
+            COUNTSAMPLE
+            half h0 = HeightBlend(albedo0.a, samples.albedo0.a, traxBuffer0, _Contrast);
+            half h1 = HeightBlend(albedo1.a, samples.albedo1.a, traxBuffer1, _Contrast);
+            h0 = lerp(traxBuffer0, h0, _TraxInterpContrast);
+            h1 = lerp(traxBuffer1, h1, _TraxInterpContrast);
+
+            #if !_MAX2LAYER
+               half4 albedo2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv2.z, fsdx, fsdy);
+               half4 normSAO2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv2.z, fsdx, fsdy).agrb;
+               half h2 = HeightBlend(albedo2.a, samples.albedo2.a, traxBuffer2, _Contrast);
+               h2 = lerp(traxBuffer2, h2, _TraxInterpContrast);
+               normSAO2.xy = normSAO2.xy * 2 - 1;
+               COUNTSAMPLE
+               COUNTSAMPLE
+            #endif
+            #if !_MAX3LAYER || !_MAX2LAYER
+               half4 albedo3 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv3.z, fsdx, fsdy);
+               half4 normSAO3 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_TraxArrayNSAO, sampler_NormalSAO, uv, config.uv3.z, fsdx, fsdy).agrb;
+               normSAO3.xy = normSAO3.xy * 2 - 1;
+               half h3 = HeightBlend(albedo3.a, samples.albedo3.a, traxBuffer3, _Contrast);
+               h3 = lerp(traxBuffer3, h3, _TraxInterpContrast);
+               COUNTSAMPLE
+               COUNTSAMPLE
+            #endif
+
+            
+
+            samples.albedo0.rgba = lerp(albedo0 * ptTint0, samples.albedo0, h0);
+            samples.normSAO0.rgba = lerp(normSAO0 + half4(traxNormal0.xy, 0, 0), samples.normSAO0, h0);
+            samples.albedo1.rgba = lerp(albedo1 * ptTint1, samples.albedo1, h1);
+            samples.normSAO1.rgba = lerp(normSAO0 + half4(traxNormal1.xy, 0, 0), samples.normSAO1, h1);
+
+            #if !_MAX2LAYER
+               samples.albedo2.rgba = lerp(albedo2 * ptTint2, samples.albedo2, h2);
+               samples.normSAO2.rgba = lerp(normSAO2 + half4(traxNormal2.xy, 0, 0), samples.normSAO2, h2);
+            #endif
+            #if !_MAX3LAYER || !_MAX2LAYER
+               samples.albedo3.rgba = lerp(albedo3 * ptTint3, samples.albedo3, h3);
+               samples.normSAO3.rgba = lerp(normSAO3 + half4(traxNormal3.xy, 0, 0), samples.normSAO3, h3);
+            #endif
+
+            #if _SURFACENORMALS
+               samples.surf0 = lerp(ConvertNormal2ToGradient(normSAO0.xy + traxNormal0.xy), samples.surf0, h0);
+               samples.surf1 = lerp(ConvertNormal2ToGradient(normSAO1.xy + traxNormal1.xy), samples.surf1, h1);
+               #if !_MAX2LAYER
+               samples.surf2 = lerp(ConvertNormal2ToGradient(normSAO2.xy + traxNormal2.xy), samples.surf2, h2);
+               #endif
+               #if !_MAX3LAYER || !_MAX2LAYER
+               samples.surf3 = lerp(ConvertNormal2ToGradient(normSAO3.xy + traxNormal3.xy), samples.surf3, h3);
+               #endif
+            #endif
+         #endif
+            
+         }
+
+         void ApplyTraxTess(inout half h0, inout half h1, inout half h2, inout half h3, Config config, float3 worldPos, float traxBuffer, float mipLevel, float offset)
+         {
+            #if (_PERTEXTRAXDIGDEPTH || _PERTEXTRAXOPACITY)
+               SAMPLE_PER_TEX(strs, 20.5, config, half4(1.0, 1.0, 1.0, 0.0));
+            #else
+               half4 strs0 = half4(1,1,1,1);
+               half4 strs1 = half4(1,1,1,1);
+               half4 strs2 = half4(1,1,1,1);
+               half4 strs3 = half4(1,1,1,1);
+            #endif
+
+            float traxBuffer0 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs0.y);
+            float traxBuffer1 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs1.y);
+            float traxBuffer2 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs2.y);
+            float traxBuffer3 = traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend * strs3.y);
+            
+            float offset0 = offset - strs0.r;
+            float offset1 = offset - strs1.r;
+            float offset2 = offset - strs2.r;
+            float offset3 = offset - strs3.r;
+         
+         #if _TRAXNOTEXTURE
+            h0 = lerp(h0 - offset, h0, traxBuffer0);
+            h1 = lerp(h1 - offset, h1, traxBuffer1);
+            h2 = lerp(h2 - offset, h2, traxBuffer2);
+            h3 = lerp(h3 - offset, h3, traxBuffer3);
+         #elif _TRAXSINGLE
+            float2 uv = config.uv * _TraxUVScales.xy;
+
+            half albedo = SAMPLE_TEXTURE2D_LOD(_TraxDiff, sampler_Diffuse, uv, mipLevel).a;
+            
+
+            h0 = lerp(albedo - offset0, h0, traxBuffer0);
+            h1 = lerp(albedo - offset1, h1, traxBuffer1);
+            h2 = lerp(albedo - offset2, h2, traxBuffer2);
+            h3 = lerp(albedo - offset3, h3, traxBuffer3);
+         #elif _TRAXARRAY
+            float2 uv = config.uv * _TraxUVScales.xy;
+            traxBuffer = 1 - ((1 - traxBuffer) * _TraxTextureBlend);
+
+            
+            half albedo0 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv0.z, mipLevel).a;
+            half albedo1 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv1.z, mipLevel).a;
+            half albedo2 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv2.z, mipLevel).a;
+            half albedo3 = SAMPLE_TEXTURE2D_ARRAY_LOD(_TraxArrayDiff, sampler_Diffuse, uv, config.uv3.z, mipLevel).a;
+            
+
+            h0 = lerp(albedo0 - offset0, h0, traxBuffer0);
+            h1 = lerp(albedo1 - offset1, h1, traxBuffer1);
+            h2 = lerp(albedo2 - offset2, h2, traxBuffer2);
+            h3 = lerp(albedo3 - offset3, h3, traxBuffer3);
+         #endif
+            
+         }
+
+
+         #endif
 
 
 
@@ -34542,7 +39857,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                half2 noise0 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv0.z), tc, scale, suvdx, suvdy));
                ANTITILECOUNTSAMPLE
                #if _SURFACENORMALS
-                  o.surf0 += ConvertNormal2ToGradient(noise0) * _AntiTileNormalNoiseScaleStr.y * strs0.x);
+                  o.surf0 += ConvertNormal2ToGradient(noise0) * _AntiTileNormalNoiseScaleStr.y * strs0.x;
                #else
                   o.normSAO0.xy = lerp(o.normSAO0.xy, BlendNormal2(o.normSAO0.xy, noise0.xy), _AntiTileNormalNoiseScaleStr.y * strs0.x);
                #endif
@@ -34552,7 +39867,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                   half2 noise1 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv1.z), tc, scale, suvdx, suvdy));
                   ANTITILECOUNTSAMPLE
                   #if _SURFACENORMALS
-                     o.surf1 += ConvertNormal2ToGradient(noise1) * _AntiTileNormalNoiseScaleStr.y * strs1.x);
+                     o.surf1 += ConvertNormal2ToGradient(noise1) * _AntiTileNormalNoiseScaleStr.y * strs1.x;
                   #else
                      o.normSAO1.xy = lerp(o.normSAO1.xy, BlendNormal2(o.normSAO1.xy, noise1.xy), _AntiTileNormalNoiseScaleStr.y * strs1.x);
                   #endif
@@ -34564,7 +39879,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                      half2 noise2 = UnpackNormal2(AntiTileArrayTriplanarSample(_AntiTileArray, float3(uv, config.uv2.z), tc, scale, suvdx, suvdy));
                      ANTITILECOUNTSAMPLE
                      #if _SURFACENORMALS
-                        o.surf2 += ConvertNormal2ToGradient(noise2) * _AntiTileNormalNoiseScaleStr.y * strs2.x);
+                        o.surf2 += ConvertNormal2ToGradient(noise2) * _AntiTileNormalNoiseScaleStr.y * strs2.x;
                      #else
                         o.normSAO2.xy = lerp(o.normSAO2.xy, BlendNormal2(o.normSAO2.xy, noise2.xy), _AntiTileNormalNoiseScaleStr.y * strs2.x);
                      #endif
@@ -34577,7 +39892,7 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                      ANTITILECOUNTSAMPLE
                      
                      #if _SURFACENORMALS
-                        o.surf3 += ConvertNormal2ToGradient(noise3) * _AntiTileNormalNoiseScaleStr.y * strs3.x);
+                        o.surf3 += ConvertNormal2ToGradient(noise3) * _AntiTileNormalNoiseScaleStr.y * strs3.x;
                      #else
                         o.normSAO3.xy = lerp(o.normSAO3.xy, BlendNormal2(o.normSAO3.xy, noise3.xy), _AntiTileNormalNoiseScaleStr.y * strs3.x);
                      #endif
@@ -34591,6 +39906,530 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
          }
 
 
+
+
+         TEXTURE2D(_StreamControl);
+
+         #if _DYNAMICFLOWS
+            TEXTURE2D(_DynamicStreamControl);
+         #endif
+
+         #if _STREAMS
+            TEXTURE2D(_StreamNormal);
+         #endif
+
+         #if _LAVA
+            TEXTURE2D(_LavaDiffuse);
+         #endif
+
+         #if _RAINDROPS
+            TEXTURE2D(_RainDropTexture);
+         #endif
+
+
+
+         half4 ProcessFXLevels(half4 fxLevels, half traxBuffer)
+         {
+            #if _STREAMS
+               #if _GLOBALSTREAMS
+                  fxLevels.b *= _Global_StreamMax;
+               #else
+                  fxLevels.b *= _StreamMax;
+               #endif
+            #endif
+
+            #if _LAVA
+               fxLevels.a *= _LavaParams.y;
+            #endif
+
+            #if _TRAXSINGLE || _TRAXARRAY || _TRAXNOTEXTURE
+               fxLevels = saturate(max(fxLevels, _TraxFXThresholds * (1 - saturate(traxBuffer))));
+            #endif
+            return fxLevels;
+         }
+
+         half4 SampleFXLevels(float2 uv, out half wetness, out half burnLevel, half traxBuffer)
+         {
+            half4 fxLevels = half4(0,0,0,0);
+            burnLevel = 0;
+            wetness = 0;
+            #if _WETNESS || _PUDDLES || _STREAMS || _LAVA
+               fxLevels = SAMPLE_TEXTURE2D(_StreamControl, shared_linear_clamp_sampler, uv);
+
+               COUNTSAMPLE
+
+               #if _DYNAMICFLOWS
+               half4 flows = SAMPLE_TEXTURE2D(_DynamicStreamControl, shared_linear_clamp_sampler, uv);
+               COUNTSAMPLE
+
+               wetness = flows.x;
+               burnLevel = flows.y;
+
+               flows.zw = saturate(flows.zw*3);
+               fxLevels.zw = max(fxLevels.zw, flows.zw);
+               #endif
+
+               
+
+            #endif
+            return ProcessFXLevels(fxLevels, traxBuffer);
+         }
+
+
+         half4 SampleFXLevelsLOD(float2 uv, half traxBuffer)
+         {
+            half4 fxLevels = half4(0,0,0,0);
+            #if _WETNESS || _PUDDLES || _STREAMS || _LAVA
+            fxLevels = SAMPLE_TEXTURE2D_LOD(_StreamControl, shared_linear_clamp_sampler, uv, 0);
+               #if _DYNAMICFLOWS
+               half4 flows = SAMPLE_TEXTURE2D_LOD(_DynamicStreamControl, shared_linear_clamp_sampler, uv, 0);
+               flows.xy = 0;
+               fxLevels = max(fxLevels, flows);
+               #endif
+
+               #if _LAVA
+                  fxLevels.w *= _LavaDislacementScale;
+               #endif
+
+            #endif
+            return ProcessFXLevels(fxLevels, 1.0 - traxBuffer);
+         }
+
+
+         void WaterBRDF (inout half3 Albedo, inout half Smoothness, half metalness, half wetFactor, half surfPorosity) 
+         {
+            half porosity = saturate((( (1 - Smoothness) - 0.5)) / max(surfPorosity, 0.001));
+            half factor = lerp(1, 0.2, (1 - metalness) * porosity);
+            Albedo *= lerp(1.0, factor, wetFactor);
+            Smoothness = lerp(Smoothness, 0.92f, wetFactor);
+         }
+
+         void Flow(float2 uv, half2 flow, half speed, float intensity, out float2 uv1, out float2 uv2, out half interp)
+         {
+            float2 flowVector = flow * intensity;
+            
+            float timeScale = _Time.y * speed;
+            float2 phase = frac(float2(timeScale, timeScale + .5));
+
+            uv1.xy = (uv.xy - flowVector * half2(phase.x, phase.x));
+            uv2.xy = (uv.xy - flowVector * half2(phase.y, phase.y));
+
+            interp = abs(0.5 - phase.x) / 0.5;
+         }
+
+
+         #if _RAINDROPS
+         half2 ComputeRipple(float2 uv, half time, half weight)
+         {
+            half4 ripple = SAMPLE_TEXTURE2D(_RainDropTexture, sampler_Diffuse, uv);
+            ripple.yz = ripple.yz * 2 - 1;
+
+            half dropFrac = frac(ripple.w + time);
+            half timeFrac = dropFrac - 1.0 + ripple.x;
+            half dropFactor = saturate(0.2f + weight * 0.8 - dropFrac);
+            half finalFactor = dropFactor * ripple.x * 
+                                 sin( clamp(timeFrac * 9.0f, 0.0f, 3.0f) * 3.14159265359);
+
+            return half2(ripple.yz * finalFactor);
+         }
+         #endif
+
+         half2 DoRain(half2 waterNorm, float2 uv)
+         {
+         #if _RAINDROPS
+            #if _GLOBALRAIN
+               float rainIntensity = _Global_RainIntensity.x;
+            #else
+               float rainIntensity = _RainIntensityScale.x;
+            #endif
+            half dropStrength = rainIntensity;
+            const float4 timeMul = float4(1.0f, 0.85f, 0.93f, 1.13f); 
+            half4 timeAdd = float4(0.0f, 0.2f, 0.45f, 0.7f);
+            half4 times = _Time.yyyy;
+            times = frac((times * float4(1, 0.85, 0.93, 1.13) + float4(0, 0.2, 0.45, 0.7)) * 1.6);
+
+            float2 ruv1 = uv * _RainIntensityScale.yy;
+            float2 ruv2 = ruv1;
+
+            half4 weights = rainIntensity.xxxx - float4(0, 0.25, 0.5, 0.75);
+            half2 ripple1 = ComputeRipple(ruv1 + float2( 0.25f,0.0f), times.x, weights.x);
+            half2 ripple2 = ComputeRipple(ruv2 + float2(-0.55f,0.3f), times.y, weights.y);
+            half2 ripple3 = ComputeRipple(ruv1 + float2(0.6f, 0.85f), times.z, weights.z);
+            half2 ripple4 = ComputeRipple(ruv2 + float2(0.5f,-0.75f), times.w, weights.w);
+            weights = saturate(weights * 4);
+
+            half2 rippleNormal = half2( weights.x * ripple1.xy +
+                        weights.y * ripple2.xy + 
+                        weights.z * ripple3.xy + 
+                        weights.w * ripple4.xy);
+
+            waterNorm = lerp(waterNorm, BlendNormal2(rippleNormal, waterNorm), rainIntensity * dropStrength); 
+            return waterNorm;                        
+         #else
+            return waterNorm;
+         #endif
+         }
+
+
+         #if _WETNESS
+         float DoWetness(inout MicroSplatLayer o, half wetLevel, half porosity, float3 worldPos)
+         {
+            #if _GLOBALWETNESS
+               wetLevel = clamp(wetLevel, _Global_WetnessParams.x, _Global_WetnessParams.y);
+            #else
+               wetLevel = clamp(wetLevel, _WetnessParams.x, _WetnessParams.y);
+            #endif
+            #if _HEIGHTWETNESS
+               float l = _HeightWetness.x;
+               l += sin(_Time.y * _HeightWetness.z) * _HeightWetness.w;
+               half hw = saturate((l - worldPos.y) * _HeightWetness.y);
+               wetLevel = max(hw, wetLevel);
+            #endif
+
+            #if _DISTANCEWETNESS
+               float camDist = distance(_WorldSpaceCameraPos, worldPos);
+               float fade = saturate((camDist - _DistanceWetness.x) / _DistanceWetness.z);
+
+               wetLevel *= lerp(_DistanceWetness.y, _DistanceWetness.w, fade);
+            #endif
+            
+            return wetLevel;
+         }
+         #endif
+
+
+         #if _PUDDLES
+         // modity lighting terms for water..
+         float DoPuddles(inout MicroSplatLayer o, half puddleLevel, half porosity, float2 uv)
+         {
+            float2 pudParams = _PuddleParams;
+            #if _GLOBALPUDDLES
+            pudParams.y = _Global_PuddleParams;
+            #endif
+
+            puddleLevel *= pudParams.y;
+            float waterBlend = saturate((puddleLevel - o.Height) * pudParams.x);
+            return waterBlend;
+         }
+         #endif
+
+         float3 W2TVec(Input i, float3 normal) 
+         {
+            float3x3 t2w = GetTBN(i);
+            return normalize(mul(t2w, normal));
+         }
+         
+         float2 FlowVecFromWNV(Input i, float2 uv, float3 worldNormalVertex)
+         {
+            float2 ret = lerp(worldNormalVertex.xz, normalize(worldNormalVertex.xz), max(0.1, worldNormalVertex.z));
+            #if _MICROMESH || _MICROVERTEXMESH
+            ret = W2TVec(i, float3(0,-1,0)).xy;
+            #elif _MICRODIGGERMESH
+            ret = W2TVec(i, float3(0,1,0)).xy;
+            #endif
+            return ret;
+         }
+
+         #if _STREAMS
+         half3 GetWaterNormal(Input i, float2 uv, float3 worldNormalVertex)
+         {
+            float2 flowDir = FlowVecFromWNV(i, uv, worldNormalVertex);
+            float2 uv1;
+            float2 uv2;
+            half interp;
+            Flow(uv * _StreamUVScales.xy, flowDir, _StreamFlowParams.y, _StreamFlowParams.z, uv1, uv2, interp);
+
+            half3 fd = lerp(SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, uv1), SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, uv2), interp).xyz;
+            COUNTSAMPLE
+            COUNTSAMPLE
+
+            fd.xy = fd.xy * 2 - 1;
+            return fd;
+         }
+
+         // water normal only
+         void DoStreamRefract(inout Config config, inout TriplanarConfig tc, float3 waterNorm, half puddleLevel, half height)
+         {
+            #if _GLOBALSTREAMS
+               puddleLevel *= _Global_StreamMax;
+            #else
+               puddleLevel *= _StreamMax;
+            #endif
+
+            #if _STREAMHEIGHTFILTER
+            {
+               float shf = saturate((height - _StreamFades.x) / max(_StreamFades.y - _StreamFades.x, 0.0001));
+               shf *= 1.0 - saturate((height - _StreamFades.z) / max(_StreamFades.w - _StreamFades.z, 0.0001));
+               puddleLevel *= shf;
+            }
+            #endif
+
+            float waterBlend = saturate((puddleLevel - height) * _StreamBlend);
+            waterBlend *= waterBlend;
+
+            waterNorm.xy *= puddleLevel * waterBlend;
+            float2 offset = lerp(waterNorm.xy, waterNorm.xy * height, _StreamFlowParams.w);
+            offset *= _StreamFlowParams.x;
+            #if !_TRIPLANAR
+            config.uv0.xy += offset;
+            config.uv1.xy += offset;
+            config.uv2.xy += offset;
+            config.uv3.xy += offset;
+            #else
+            tc.uv0[0].xy += offset;
+            tc.uv0[1].xy += offset;
+            tc.uv0[2].xy += offset;
+            tc.uv1[0].xy += offset;
+            tc.uv1[1].xy += offset;
+            tc.uv1[2].xy += offset;
+            tc.uv2[0].xy += offset;
+            tc.uv2[1].xy += offset;
+            tc.uv2[2].xy += offset;
+            tc.uv3[0].xy += offset;
+            tc.uv3[1].xy += offset;
+            tc.uv3[2].xy += offset;
+            #endif
+         }  
+
+
+
+
+         float DoStream(inout MicroSplatLayer o, float2 uv, half porosity, half3 waterNormFoam, 
+            half2 flowDir, half puddleLevel, half foamStrength, half wetTrail,
+            inout half foam)
+         {
+            
+            float waterBlend = saturate((puddleLevel - o.Height) * _StreamBlend);
+            if (waterBlend + wetTrail > 0)
+            {
+               half2 waterNorm = waterNormFoam.xy;
+
+               half pmh = puddleLevel - o.Height;
+               // refactor to compute flow UVs in previous step?
+               float2 foamUV0 = 0;
+               float2 foamUV1 = 0;
+               half foamInterp = 0;
+               Flow(uv * 1.75 + waterNormFoam.xy * waterNormFoam.b, flowDir, _StreamFlowParams.y/3, _StreamFlowParams.z/3, foamUV0, foamUV1, foamInterp);
+               half foam0 = SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, foamUV0).b;
+               half foam1 = SAMPLE_TEXTURE2D(_StreamNormal, sampler_NormalSAO, foamUV1).b;
+               COUNTSAMPLE
+               COUNTSAMPLE
+               foam = lerp(foam0, foam1, foamInterp);
+               foam = foam * abs(pmh) + (foam * o.Height);
+               foam *= 1.0 - (saturate(pmh * 1.5));
+               foam *= foam;
+               foam *= _StreamNormalFoam.y * foamStrength;
+
+               
+
+               #if _DYNAMICFLOWS
+                  #if _GLOBALSTREAMS
+                     float streamMax = _Global_StreamMax;
+                  #else
+                     float streamMax = _StreamMax;
+                  #endif
+                  half waterBlend2 = max(waterBlend, saturate((wetTrail * streamMax - o.Height) * _StreamBlend) * 0.85);
+                  return waterBlend2;
+               #endif
+               return waterBlend;   
+            }
+            return 0;
+         }
+
+         #endif
+
+
+         #if _LAVA
+
+         half4 SampleLava(float2 uv, float2 dx, float2 dy)
+         {
+            #if _LAVASTOCHASTIC
+               float2 uv1, uv2, uv3;
+               half3 w;
+               PrepareStochasticUVs(_LavaStochasticSize, uv, uv1, uv2, uv3, w);
+               
+               half4 S1 = SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv1, dx, dy);
+               half4 S2 = SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv2, dx, dy);
+               half4 S3 = SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv3, dx, dy);
+               COUNTSAMPLE
+               COUNTSAMPLE
+               COUNTSAMPLE
+               
+               half3 cw = BaryWeightBlend(w, S1.r, S2.r, S3.r, _LavaStochasticContrast);
+               return S1 * cw.x + S2 * cw.y + S3 * cw.z;
+            #else
+               COUNTSAMPLE
+               return SAMPLE_TEXTURE2D_GRAD(_LavaDiffuse, sampler_Diffuse, uv, dx, dy);
+            #endif
+         }
+
+         float DoLava(inout MicroSplatLayer o, float2 uv, half lavaLevel, half2 flowDir)
+         {
+            uv *= _LavaUVScale;
+            float lvh = lavaLevel - o.Height;
+            float lavaBlend = saturate(lvh * _LavaParams.x);
+
+            float2 dx = ddx(uv);
+            float2 dy = ddy(uv);
+            UNITY_BRANCH
+            if (lavaBlend > 0)
+            {
+               half distortionSize = _LavaParams2.x;
+               half distortionRate = _LavaParams2.y;
+               half distortionScale = _LavaParams2.z;
+               half darkening = _LavaParams2.w;
+               half3 edgeColor = _LavaEdgeColor;
+               half3 lavaColorLow = _LavaColorLow;
+               half3 lavaColorHighlight = _LavaColorHighlight;
+
+
+               half lavaSpeed = _LavaParams.z;
+               half lavaInterp = _LavaParams.w;
+
+               float2 uv1 = 0;
+               float2 uv2 = 0;
+               half interp = 0;
+               half drag = lerp(0.1, 1, saturate(lvh));
+               Flow(uv, flowDir, lavaInterp, lavaSpeed * drag, uv1, uv2, interp);
+
+               float2 dist_uv1;
+               float2 dist_uv2;
+               half dist_interp;
+               Flow(uv * distortionScale, flowDir, distortionRate, distortionSize, dist_uv1, dist_uv2, dist_interp);
+
+               half4 lavaDist = lerp(SampleLava(dist_uv1*0.51, dx, dy), SampleLava(dist_uv2, dx, dy), dist_interp);
+               half4 dist = lavaDist * (distortionSize * 2) - distortionSize;
+
+               half4 lavaTex = lerp(SampleLava(uv1*1.1 + dist.xy, dx, dy), SampleLava(uv2 + dist.zw, dx, dy), interp);
+
+               // base lava color, based on heights
+               half3 lavaColor = lerp(lavaColorLow, lavaColorHighlight, lavaTex.b);
+
+               // edges
+               float lavaBlendWide = saturate((lavaLevel - o.Height) * _LavaParams.x * 0.5);
+               float edge = saturate((1 - lavaBlendWide) * 3);
+
+               // darkening
+               darkening = saturate(lavaTex.a * darkening * saturate(lvh*2));
+               lavaColor *= 1.0 - darkening;
+               // edges
+               lavaColor = lerp(lavaColor, edgeColor, edge);
+
+               o.Albedo = lerp(o.Albedo, lavaColor, lavaBlend);
+               o.Normal.xy = lerp(o.Normal.xy, lavaTex.xy * 2 - 1, lavaBlend);
+               o.Smoothness = lerp(o.Smoothness, 0.3, lavaBlend * darkening);
+
+               half3 emis = lavaColor * lavaBlend;
+               o.Emission = lerp(o.Emission, emis * _LavaEmissiveMult, lavaBlend);
+               // bleed
+               o.Emission += edgeColor * 0.3 * (saturate((lavaLevel*1.2 - o.Height) * _LavaParams.x) - lavaBlend);
+               return saturate(lavaBlend*3);
+            }
+            return 0;
+         }
+
+
+         #endif
+
+
+
+
+
+         float DoStreams(Input i, inout MicroSplatLayer o, half4 fxLevels, float2 uv, half porosity, 
+            half3 waterNormalFoam, float3 worldNormalVertex, half streamFoam, half wetLevel, half burnLevel, float3 worldPos)
+         {
+            float pud = 0;
+            float wetness = 0;
+            half foam = 0;
+            half streamPud = 0;
+
+            #if _WETNESS
+            wetness = DoWetness(o, fxLevels.x, porosity, worldPos);
+            #endif
+
+
+            #if _PUDDLES
+            pud = DoPuddles(o, fxLevels.g, porosity, uv);
+            #endif
+
+            
+
+            #if _STREAMS || _LAVA
+            float2 flowDir = FlowVecFromWNV(i, uv, worldNormalVertex);
+            #endif
+
+            
+            #if _STREAMS
+               #if _STREAMHEIGHTFILTER
+               {
+                  float shf = saturate((worldPos.y - _StreamFades.x) / max(_StreamFades.y - _StreamFades.x, 0.0001));
+                  shf *= 1.0 - saturate((worldPos.y - _StreamFades.z) / max(_StreamFades.w - _StreamFades.z, 0.0001));
+                  fxLevels.z *= shf;
+                  wetLevel *= shf;
+               }
+               #endif
+
+            half foamStr = min(length(worldNormalVertex.xz) * 18, 1) * streamFoam;
+            streamPud = DoStream(o, uv, porosity, waterNormalFoam, flowDir, fxLevels.z, foamStr, wetLevel, foam);
+            o.Albedo = lerp(o.Albedo, o.Albedo * _StreamTint * 2.0, streamPud);
+            //pud -= streamPud;
+            #endif
+
+            #if _WETNESS || _PUDDLES || _STREAMS
+               half3 waterNorm = half3(0,0,1);
+               half3 wetAlbedo = o.Albedo;
+               half wetSmoothness = o.Smoothness;
+
+               float wetBlend = max(max(pud, wetness), streamPud);
+
+               WaterBRDF(wetAlbedo, wetSmoothness, o.Metallic, wetBlend, porosity);
+               
+               wetAlbedo += foam;
+               wetSmoothness -= foam;
+
+               float foamNormStr = 1; 
+               #if _STREAMS
+                  foamNormStr = _StreamNormalFoam.x;
+               #endif
+
+               #if _RAINDROPS
+               waterNorm.xy = DoRain(waterNorm.xy, uv) * pud;
+               #endif
+
+               
+
+
+               o.Normal = lerp(o.Normal, waterNorm, pud * foamNormStr);
+               o.Occlusion = lerp(o.Occlusion, 1, wetBlend);
+               o.Smoothness = lerp(o.Smoothness, wetSmoothness, wetBlend);
+               o.Albedo = lerp(o.Albedo, wetAlbedo, wetBlend);
+
+            #endif
+
+
+            #if _LAVA
+               #if _LAVAHEIGHTFILTER
+               {
+                  float lhf = saturate((worldPos.y - _LavaFades.x) / max(_LavaFades.y - _LavaFades.x, 0.0001));
+                  lhf *= 1.0 - saturate((worldPos.y - _LavaFades.z) / max(_LavaFades.w - _LavaFades.z, 0.0001));
+                  fxLevels.a *= lhf;
+                  burnLevel *= lhf;
+               }
+               #endif
+
+            float burn = 1 - burnLevel * 0.85;
+            o.Albedo *= burn;
+            o.Smoothness *= burn;
+            pud = max(streamPud, DoLava(o, uv, fxLevels.a, flowDir));
+            #endif
+
+            pud = max(max(pud, streamPud), wetness);
+            #if _WETNESSMASKSNOW
+            pud = max(pud, 1-fxLevels.x);
+            #endif
+
+            return pud;
+         }
 
 
       void SampleAlbedo(inout Config config, inout TriplanarConfig tc, inout RawSamples s, MIPFORMAT mipLevel, half4 weights)
@@ -37014,7 +42853,7 @@ float3 GetTessFactors ()
 
         UsePass "Hidden/Nature/Terrain/Utilities/PICKING"
    }
-   Dependency "BaseMapShader" =  "Hidden/MicroSplat/ZomberaTerrain_Base1427968512"
-   Fallback "Hidden/MicroSplat/ZomberaTerrain_Base1427968512"
+   Dependency "BaseMapShader" =  "Hidden/MicroSplat/ZomberaTerrain_Base995001703"
+   Fallback "Hidden/MicroSplat/ZomberaTerrain_Base995001703"
    CustomEditor "MicroSplatShaderGUI"
 }

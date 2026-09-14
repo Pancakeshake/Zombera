@@ -180,7 +180,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     continue;
                 // Cells the carve was forbidden to touch hold no bed by design. Skipping them here does
                 // NOT hide an undug channel: an undug channel is a cell the carve WAS allowed to dig.
-                if (IsCarveExcluded(position, field))
+                //
+                // The whole BILINEAR KERNEL has to be clear, not just the containing cell - a forbidden
+                // neighbour bleeds its uncarved height into this sample through interpolation and the gate
+                // would then demand a bed in ground the carve was told not to excavate. See
+                // IsBilinearKernelUncarvable for the two measured failures this cost.
+                if (IsCarveExcluded(position, field) || IsBilinearKernelUncarvable(position, field))
                     continue;
 
                 // Judge against the control point's own preserved surface. Three variants were measured
@@ -216,13 +221,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     return;
                 }
 
+                var note = DiagLog
+                    ? DescribeKernelDigDecisions(field, feature, index, point)
+                    : null;
                 if (DiagLog)
                     DumpUnclaimedFailure(field, feature, index, point, bedHalfWidth, worstShortfall, clearance);
 
                 Report.Add(
                     feature.StableId, feature.Kind, index, point.CenterXZ,
                     InlandWaterFootprintFailure.BedClearance, worstShortfall, clearance,
-                    point.Role, point.CarveSkipped);
+                    point.Role, point.CarveSkipped, note);
             }
 
             if (!point.HasMissingBank)
@@ -295,6 +303,228 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             var index = field.Index(x, z);
             return index < mask.Length && mask[index];
+        }
+
+        /// <summary>
+        /// True when ANY of the four cells <see cref="LandformFieldSampling.SampleBilinear"/> interpolates at
+        /// <paramref name="worldXZ"/> is ground the carve was FORBIDDEN to excavate: a carve-excluded cell
+        /// (city-pad protection), or one standing above <see cref="CarveCeilingWorldY"/>, where the low-land-only
+        /// policy declines to maintain a bed at all.
+        /// <para>
+        /// The whole KERNEL matters, not just the containing cell. The terrain sample interpolates four cells,
+        /// so ONE forbidden neighbour bleeds its uncarved height into a sample this gate then judges as a
+        /// shortfall - demanding a bed in ground the carve was explicitly told not to excavate, through the
+        /// back door of interpolation. Measured twice on seed 1, and each time it was the last residual
+        /// failure of the entire inland-water gate: a city-pad cell at 90.01 pulled a correctly-dug 86.01
+        /// sample up to 86.33, and a cell above the 120 m ceiling standing at 123.96 pulled a correctly-dug
+        /// 84.89 sample up to 87.39. Both failed every repair pass with nothing left to fix.
+        /// </para>
+        /// <para>
+        /// Mirrors that sampler's kernel exactly - its half-cell offset and its clamp at the field edge - so
+        /// the sampler and this gate can never disagree about which cells a sample depends on.
+        /// </para>
+        /// </summary>
+        private bool IsBilinearKernelUncarvable(Vector2 worldXZ, LandformField field)
+        {
+            if (field == null || field.CellSize <= 0f)
+                return false;
+
+            var invCell = 1f / field.CellSize;
+            var x0 = Mathf.FloorToInt((worldXZ.x - field.OriginXZ.x) * invCell - 0.5f);
+            var z0 = Mathf.FloorToInt((worldXZ.y - field.OriginXZ.y) * invCell - 0.5f);
+            return IsCellUncarvable(x0, z0, field) ||
+                   IsCellUncarvable(x0 + 1, z0, field) ||
+                   IsCellUncarvable(x0, z0 + 1, field) ||
+                   IsCellUncarvable(x0 + 1, z0 + 1, field);
+        }
+
+        private bool IsCellUncarvable(int x, int z, LandformField field)
+        {
+            x = Mathf.Clamp(x, 0, field.Width - 1);
+            z = Mathf.Clamp(z, 0, field.Height - 1);
+            var index = field.Index(x, z);
+            var mask = CarveExclusionMask;
+            if (mask != null && index < mask.Length && mask[index])
+                return true;
+
+            return !float.IsPositiveInfinity(CarveCeilingWorldY) &&
+                   field.WorldHeights[index] > CarveCeilingWorldY;
+        }
+
+        // ---------------------------------------------------------------------------------------------
+        // PER-CELL DIG DECISION DUMP (DiagLog only).
+        //
+        // A BedClearance failure has exactly three causes and they need opposite fixes, so the gate has to
+        // say which one it is looking at:
+        //   * the carve was FORBIDDEN the cell (pad exclusion, above the ceiling)      -> gate bug, skip it;
+        //   * the cell is legitimate bed the carver never reached                      -> carve bug;
+        //   * the cell's target never went below the water on its cross-section        -> plan bug.
+        // Reconstructs the same per-cell arithmetic as HydrologyInlandCarver.ApplySegment / ApplyCell and
+        // prints it for the four cells of the bilinear kernel ProbeCellDecisions reads, one flagged line per
+        // cell so the culprit can be picked out of Editor.log. Keep the two in step when either changes: this
+        // is a reconstruction of that loop, not a shared code path.
+        // ---------------------------------------------------------------------------------------------
+
+        /// <summary>One reconstructed cross-section, matching <c>HydrologyInlandCarver.CrossSection</c>.</summary>
+        private readonly struct KernelSection
+        {
+            public readonly float SurfaceWorldY;
+            public readonly float BedWorldY;
+            public readonly float BedRadius;
+            public readonly float ShorelineRadius;
+
+            public KernelSection(
+                float surfaceWorldY,
+                float bedWorldY,
+                float bedRadius,
+                float shorelineRadius)
+            {
+                SurfaceWorldY = surfaceWorldY;
+                BedWorldY = bedWorldY;
+                BedRadius = bedRadius;
+                ShorelineRadius = shorelineRadius;
+            }
+
+            /// <summary>Where <c>ResolveDigTarget</c> pulls this distance to, or NaN when it never digs.</summary>
+            public float DigTargetAt(float distance)
+            {
+                if (distance <= BedRadius)
+                    return BedWorldY;
+                if (distance > ShorelineRadius)
+                    return float.NaN;
+
+                var rise = SmoothStep(Mathf.InverseLerp(BedRadius, ShorelineRadius, distance));
+                return Mathf.Lerp(BedWorldY, SurfaceWorldY, rise);
+            }
+        }
+
+        /// <summary>
+        /// The bilinear kernel's base cell for a world position, using <c>LandformFieldSampling</c>'s own
+        /// half-cell offset convention. Public so the carver's probe can dump exactly the cells this gate
+        /// judged (see <c>HydrologyInlandCarver.ApplyWithProbe</c>) instead of a second, drifting guess.
+        /// </summary>
+        public static void ResolveKernelOrigin(
+            LandformField field,
+            Vector2 worldXZ,
+            out int x0,
+            out int z0)
+        {
+            x0 = 0;
+            z0 = 0;
+            if (field == null || field.CellSize <= 0f)
+                return;
+
+            var invCell = 1f / field.CellSize;
+            x0 = Mathf.FloorToInt((worldXZ.x - field.OriginXZ.x) * invCell - 0.5f);
+            z0 = Mathf.FloorToInt((worldXZ.y - field.OriginXZ.y) * invCell - 0.5f);
+        }
+
+        /// <summary>
+        /// Per-cell dig decisions for the bilinear kernel the clearance gate samples at, plus the ring of
+        /// cells around it, so a residual failure names its own cause instead of needing a second run.
+        /// </summary>
+        private string DescribeKernelDigDecisions(
+            LandformField field,
+            Feature feature,
+            int pointIndex,
+            Point point)
+        {
+            if (field == null || field.CellSize <= 0f)
+                return "kernel=unavailable(field)";
+
+            // The sampler's index convention, NOT the containing cell: it subtracts the half-cell offset,
+            // so the kernel's z0 is the cell BEHIND the sample - which is the row that used to be missed.
+            ResolveKernelOrigin(field, point.CenterXZ, out var x0, out var z0);
+            var invCell = 1f / field.CellSize;
+            var fx = (point.CenterXZ.x - field.OriginXZ.x) * invCell - 0.5f;
+            var fz = (point.CenterXZ.y - field.OriginXZ.y) * invCell - 0.5f;
+
+            var text =
+                $"sample={point.CenterXZ.x:F1},{point.CenterXZ.y:F1} " +
+                $"kernel=({x0},{z0})..({x0 + 1},{z0 + 1}) tx={fx - x0:F2} tz={fz - z0:F2} " +
+                $"surface={point.SurfaceWorldY:F2} cell={field.CellSize:F1}";
+
+            // One cell of ring beyond the kernel, so an uncarved neighbour is visible even when the sample
+            // sits at a kernel corner and the weight lands on the cell outside it.
+            for (var z = z0 - 1; z <= z0 + 2; z++)
+            {
+                for (var x = x0 - 1; x <= x0 + 2; x++)
+                {
+                    var isKernel = x >= x0 && x <= x0 + 1 && z >= z0 && z <= z0 + 1;
+                    text += " | " + (isKernel ? "K" : "-") +
+                            DescribeCellDigDecision(field, feature, point, pointIndex, x, z);
+                }
+            }
+
+            return text;
+        }
+
+        /// <summary>Reconstructed carver verdict for one cell: distance, section, dig and shortfall.</summary>
+        private string DescribeCellDigDecision(
+            LandformField field,
+            Feature feature,
+            Point point,
+            int pointIndex,
+            int x,
+            int z)
+        {
+            var inBounds = x >= 0 && z >= 0 && x < field.Width && z < field.Height;
+            var cx = Mathf.Clamp(x, 0, field.Width - 1);
+            var cz = Mathf.Clamp(z, 0, field.Height - 1);
+            var cellIndex = field.Index(cx, cz);
+            var label = $"c({x},{z}){(inBounds ? string.Empty : "!OOB")}";
+            if (!inBounds)
+                return label + "=offscreen";
+
+            var before = field.WorldHeights[cellIndex];
+            if (IsCellUncarvable(cx, cz, field))
+                return $"{label}=FORBIDDEN y={before:F2}";
+
+            // The carver measures `distance` to the CLAMPED degenerate segment at the control and to the
+            // spine axis when the clip is active; the component of the offset along that axis is the same
+            // quantity, so it can be recovered from the cell centre.
+            var center = field.CellCenterXZ(cx, cz);
+            var axis = feature.Points.Count > 1
+                ? feature.Points[1].CenterXZ - feature.Points[0].CenterXZ
+                : Vector2.zero;
+            var axisUsable = axis.sqrMagnitude > 1e-8f;
+            var axisDir = axisUsable ? axis.normalized : Vector2.zero;
+            var atEnd = axisUsable && pointIndex == feature.Points.Count - 1;
+
+            var offset = center - point.CenterXZ;
+            var along = atEnd ? Vector2.Dot(offset, axisDir) : 0f;
+            var distance = Mathf.Sqrt(Mathf.Max(0f, offset.sqrMagnitude - along * along));
+            var section = ResolveKernelSection(point, field.CellSize);
+            var target = section.DigTargetAt(distance);
+            if (float.IsNaN(target))
+                return $"{label}=NODIG d={distance:F1} shoreR={section.ShorelineRadius:F1} y={before:F2}";
+
+            return $"{label}={(before - target > 0.05f ? "UNDUG" : "ok")} d={distance:F1} " +
+                   $"bedR={section.BedRadius:F1} shoreR={section.ShorelineRadius:F1} y={before:F2} " +
+                   $"targetY={target:F2} surfY={section.SurfaceWorldY:F2}";
+        }
+
+        /// <summary>
+        /// Rebuilds the interpolated cross-section a degenerate control disc digs with, from the plan's own
+        /// resolved values so no profile is needed. Mirrors <c>HydrologyInlandCarver.ResolveCrossSection</c>.
+        /// </summary>
+        private static KernelSection ResolveKernelSection(Point point, float cellSize)
+        {
+            var surface = point.SurfaceWorldY;
+            var clearance = Mathf.Max(0.25f, point.RequestedBedClearanceMeters);
+            var shoreline = ResolveShorelineHalfWidth(point, null);
+            var concealed = Mathf.Max(0f, point.TargetWetHalfWidthMeters);
+            var bank = concealed + Mathf.Max(0f, point.BankShoulderMeters);
+            var bed = Mathf.Min(ResolveInteriorBedHalfWidth(point, null), shoreline);
+            bed = Mathf.Min(Mathf.Max(bed, cellSize), Mathf.Max(bank, concealed));
+
+            return new KernelSection(surface, surface - clearance, bed, shoreline);
+        }
+
+        private static float SmoothStep(float t)
+        {
+            t = Mathf.Clamp01(t);
+            return t * t * (3f - 2f * t);
         }
 
         // SUB-CELL BEDS ARE NOT VALIDATABLE AT THIS RASTER RESOLUTION, and that is the residual cause of

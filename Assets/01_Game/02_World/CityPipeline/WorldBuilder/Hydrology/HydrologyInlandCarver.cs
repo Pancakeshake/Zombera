@@ -84,8 +84,87 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 CarvePhase.Dig, null, interiorBedMask);
             context = context.WithConnectionMask(BuildConnectionMask(in context));
 
+            // One pass-wide record of every cell a dig took below the water surface, shared by every feature
+            // in this pass (see ApplyFeature). Allocated once per carve, not per feature.
+            var globalBedMask = new bool[plan.WaterClass.Length];
             for (var f = 0; f < features.Count; f++)
-                ApplyFeature(in context, features[f]);
+                ApplyFeature(in context, features[f], globalBedMask);
+        }
+
+        /// <summary>
+        /// Carves one feature: every dig in the pass, then every raise.
+        /// <para>
+        /// The two halves are deliberately SEPARATE SWEEPS over the feature instead of a dig-then-raise pair
+        /// per feature. A feature's raise must not be able to fill in bed that another feature dug, and with
+        /// per-feature pairing an EARLIER feature's raise runs before a LATER feature's dig, so it lifts
+        /// ground the later dig then has to cut through. Measured on seed 1 (lake 11237859066800968921 p0,
+        /// river 12477357174641768620): the river's bank raise lifted the shared cell to 41.82, the lake dug
+        /// its own bed to 36.82 on the same pass, and a neighbouring cell the lake also needed came out at
+        /// 41.82 - a metre PROUD of the 40.82 lake surface - which failed the bed-clearance gate on every
+        /// repair pass. Deferring the raises makes the result order-independent: every dig lands on natural or
+        /// already-dug ground, and every raise then sees the whole pass's bed.
+        /// </para>
+        /// <para>
+        /// <paramref name="globalBedMask"/> records, across the whole pass and every feature, the cells a
+        /// dig took below the water surface. It is the cross-feature authority the raise consults (see the
+        /// wet-bed vetoes in <see cref="ApplyCell"/>) where the per-feature <c>BedMask</c> cannot help.
+        /// </para>
+        /// </summary>
+        private static void ApplyFeature(
+            in CarveContext context,
+            InlandWaterFootprintPlan.Feature feature,
+            bool[] globalBedMask)
+        {
+            var points = feature?.Points;
+            if (points == null || points.Count == 0)
+                return;
+
+            var dig = context.WithPhase(CarvePhase.Dig, globalBedMask);
+            ApplyFeatureGeometry(in dig, feature, points);
+
+            // Raises see EVERY feature's bed, so a bank can never fill in water another feature dug. The
+            // per-feature BedMask is not used: this is the same test widened from one feature to the pass.
+            var raise = context.WithPhase(CarvePhase.Raise, globalBedMask);
+            ApplyFeatureGeometry(in raise, feature, points);
+        }
+
+        /// <summary>
+        /// Re-runs every feature's geometry in RECORD-ONLY mode against an <see cref="InlandWaterCarveProbe"/>,
+        /// so a cell the user of this reports as undug names the primitive, feature and phase responsible.
+        /// <para>
+        /// Writes nothing: no field heights, no plan classes, no masks. The probe decides which cells are
+        /// recorded and nothing is walked for any other cell. Pairs with
+        /// <c>InlandWaterFootprintPlan.DescribeKernelDigDecisions</c>, which says what the gate EXPECTED; this
+        /// says what the carver actually did.
+        /// </para>
+        /// </summary>
+        public static void ApplyWithProbe(
+            LandformField field,
+            HydrologyPlan plan,
+            HydrologyProfile profile,
+            InlandWaterFootprintPlan footprint,
+            bool[] exclusionMask,
+            InlandWaterCarveProbe probe)
+        {
+            if (field == null || plan == null || profile == null || footprint == null || probe == null)
+                return;
+
+            var features = footprint.Features;
+            if (features == null)
+                return;
+
+            // Allocated so the probe reproduces the production context: the interior-bed record is what the
+            // raise consults to avoid filling another feature's bed back in, and a null one would show the
+            // veto as unfired when the real run fires it.
+            var interiorBed = new bool[plan.WaterClass.Length];
+            var context = new CarveContext(
+                field, plan, profile, footprint, exclusionMask,
+                1f, true, null, null, CarvePhase.Dig, null, interiorBed);
+            context = context.WithConnectionMask(BuildConnectionMask(in context)).WithProbe(probe);
+
+            var globalBedMask = new bool[plan.WaterClass.Length];
+            for (var f = 0; f < features.Count; f++)
+                ApplyFeature(in context, features[f], globalBedMask);
         }
 
         /// <summary>
@@ -261,6 +340,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             /// <summary>Cells dug as the interior bed, where clearance is required (nullable).</summary>
             public readonly bool[] InteriorBedMask;
 
+            /// <summary>Optional record-only listener; null in every normal run (see ApplyWithProbe).</summary>
+            public readonly InlandWaterCarveProbe Probe;
+
             public CarveContext(
                 LandformField field,
                 HydrologyPlan plan,
@@ -273,7 +355,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 bool[] connectionMask,
                 CarvePhase phase,
                 bool[] bedMask,
-                bool[] interiorBedMask)
+                bool[] interiorBedMask,
+                InlandWaterCarveProbe probe = null)
             {
                 Field = field;
                 Plan = plan;
@@ -287,49 +370,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 Phase = phase;
                 BedMask = bedMask;
                 InteriorBedMask = interiorBedMask;
+                Probe = probe;
             }
 
             /// <summary>Same context plus the resolved connection mask.</summary>
             public CarveContext WithConnectionMask(bool[] connectionMask) =>
                 new(Field, Plan, Profile, Footprint, ExclusionMask, Strength, MarkWater, StampedMask,
-                    connectionMask, Phase, BedMask, InteriorBedMask);
+                    connectionMask, Phase, BedMask, InteriorBedMask, Probe);
 
             /// <summary>Same context in another carve phase, sharing the feature's bed mask.</summary>
             public CarveContext WithPhase(CarvePhase phase, bool[] bedMask) =>
                 new(Field, Plan, Profile, Footprint, ExclusionMask, Strength, MarkWater, StampedMask,
-                    ConnectionMask, phase, bedMask, InteriorBedMask);
-        }
+                    ConnectionMask, phase, bedMask, InteriorBedMask, Probe);
 
-        /// <summary>
-        /// Carves one feature in two phases.
-        /// <para>
-        /// Phase 1 digs (and classifies) every segment and control disc, recording each cell it put below
-        /// the water surface. Phase 2 walks the same geometry again and raises the bank, skipping only the
-        /// cells phase 1 recorded as wet bed.
-        /// </para>
-        /// <para>
-        /// The split exists because digging and raising are per segment while the interpolated sections
-        /// differ. In one pass, a cell inside a WIDE segment's bed can sit beyond a NARROWER neighbouring
-        /// segment's <c>raiseStart</c> and be lifted back above the water; the earlier attempt to guard
-        /// that per section could only choose between never firing and firing almost always, and it
-        /// suppressed 78% of all bank raises (measured: computed 597,254, applied 109,454) - which is why
-        /// lake shorelines went missing and the water plane stood proud of the ground. A bed mask recorded
-        /// across the whole feature is the only test that can tell "my bed" from "a neighbour's bed".
-        /// </para>
-        /// </summary>
-        private static void ApplyFeature(
-            in CarveContext context,
-            InlandWaterFootprintPlan.Feature feature)
-        {
-            var points = feature?.Points;
-            if (points == null || points.Count == 0)
-                return;
-
-            var bedMask = new bool[context.Plan.WaterClass.Length];
-            var dig = context.WithPhase(CarvePhase.Dig, bedMask);
-            ApplyFeatureGeometry(in dig, feature, points);
-            var raise = context.WithPhase(CarvePhase.Raise, bedMask);
-            ApplyFeatureGeometry(in raise, feature, points);
+            /// <summary>Same context with a record-only probe attached.</summary>
+            public CarveContext WithProbe(InlandWaterCarveProbe probe) =>
+                new(Field, Plan, Profile, Footprint, ExclusionMask, Strength, MarkWater, StampedMask,
+                    ConnectionMask, Phase, BedMask, InteriorBedMask, probe);
         }
 
         /// <summary>Runs every segment and control disc of a feature in the context's current phase.</summary>
@@ -348,7 +405,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             for (var i = 0; i < segmentCount; i++)
             {
                 ApplySegment(
-                    in context, feature, points[i], points[(i + 1) % points.Count]);
+                    in context, feature, points[i], points[(i + 1) % points.Count],
+                    primitiveIndex: i);
             }
 
             // Also stamp a disc at every control. The ribbon is otherwise a union of capsules along the
@@ -367,7 +425,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     in context, feature, points[i], points[i],
                     spineOrigin, spineAxis, spineLength,
                     clipStart: !feature.Closed && i == 0,
-                    clipEnd: !feature.Closed && i == points.Count - 1);
+                    clipEnd: !feature.Closed && i == points.Count - 1,
+                    primitiveIndex: i,
+                    controlDisc: true);
             }
         }
 
@@ -380,10 +440,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             Vector2 spineAxisXZ = default,
             float spineLengthMeters = 0f,
             bool clipStart = false,
-            bool clipEnd = false)
+            bool clipEnd = false,
+            int primitiveIndex = -1,
+            bool controlDisc = false)
         {
             var field = context.Field;
             var profile = context.Profile;
+            var probe = context.Probe;
+            var primitive = probe != null
+                ? controlDisc ? "disc" + primitiveIndex : "seg" + primitiveIndex
+                : null;
             var outerRadius = Mathf.Max(ResolveBankRadius(a, profile), ResolveBankRadius(b, profile));
             if (outerRadius <= 0f)
                 return;
@@ -479,18 +545,30 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     // interior-bed flagged and ApplyInlandBathymetry re-digs it to the lake clearance after the
                     // closure raise, which is what left a 4 m pit strip in front of every lake end.
                     var pastCut = false;
+                    var section = ResolveCrossSection(a, b, t, profile, field.CellSize);
                     if (!isRiver && spineLengthMeters > 0.0001f && (clipStart || clipEnd))
                     {
                         var spineAlong = Vector2.Dot(center - spineOriginXZ, spineAxisXZ);
                         var endBand = field.CellSize;
-                        if ((clipStart && spineAlong < -endBand) ||
-                            (clipEnd && spineAlong > spineLengthMeters + endBand))
+                        var clipped = (clipStart && spineAlong < -endBand) ||
+                                      (clipEnd && spineAlong > spineLengthMeters + endBand);
+                        if (probe != null)
+                        {
+                            // Record BEFORE the clip can skip the cell. This is the one judgment a reconstructed
+                            // diagnostic cannot recover: a cell inside the cross-section but outside the
+                            // primitive's own span is skipped with no trace anywhere else in the process.
+                            RecordProbeVerdict(
+                                in context, probe, cellIndex, feature.StableId, primitive,
+                                distance, along, clipped, false, false, false,
+                                in section, false, false, false, false);
+                        }
+
+                        if (clipped)
                             continue;
 
                         pastCut = (clipStart && spineAlong < 0f) || (clipEnd && spineAlong > spineLengthMeters);
                     }
 
-                    var section = ResolveCrossSection(a, b, t, profile, field.CellSize);
                     var outside = ResolveOutsideWaterMeters(along, spanLength, distance, in section);
                     // The ribbon only exists between its two end caps, so that is the only place a lake may be
                     // claimed as water (see the claim guard in ApplyCell). Rivers span past their segment ends.
@@ -519,7 +597,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
                     ApplyCell(
                         in context, cellIndex, planIndex, before, distance, outside, claimInside, pastCut,
-                        in section, isRiver, ownedByOtherKind);
+                        in section, isRiver, ownedByOtherKind, feature.StableId, probe, primitive, along);
                 }
             }
         }
@@ -575,9 +653,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             bool endKernelOnly,
             in CrossSection section,
             bool isRiver,
-            bool ownedByOtherKind)
+            bool ownedByOtherKind,
+            ulong featureId,
+            InlandWaterCarveProbe probe,
+            string primitive,
+            float along)
         {
             var field = context.Field;
+            var probeDigs = false;
+            var probeHardFloor = false;
+            var probeRaises = false;
             if (context.Phase == CarvePhase.Raise)
             {
                 // Raise only. Bank raising deliberately ignores carveStrength: RiverCarveStrength tunes how
@@ -585,6 +670,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 // - scaling it would leave low perimeter terrain short of the surface and fail the
                 // perimeter gate.
                 var raiseTo = ResolveRaiseTarget(distance, in section, out var raisesOnly);
+                probeRaises = raisesOnly;
                 if (!raisesOnly)
                 {
                     // RAISE CLOSURE, beyond the bank. The cross-section has no raise of its own out here, so
@@ -608,13 +694,32 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     // ClearAndShoulderUntouched asserts exactly that), and lifting a river's shoulder changes its
                     // graded banks.
                     if (isRiver || section.Freeboard <= 0f || outsideWaterMeters > RaiseClosureReachMeters)
+                    {
+                        if (probe != null)
+                            RecordProbeVerdict(
+                                in context, probe, cellIndex, featureId, primitive,
+                                distance, along, false, false, false, false,
+                                in section, false, false, raisesOnly, false,
+                                outsideWaterMeters,
+                                isRiver ? "riverNoClosure"
+                                : section.Freeboard <= 0f ? "noFreeboard" : "beyondClosureReach");
                         return;
+                    }
 
                     raiseTo = section.SurfaceWorldY + section.Freeboard;
+                    probeRaises = true;
                 }
 
                 if (IsConnectionCell(in context, cellIndex))
+                {
+                    if (probe != null)
+                        RecordProbeVerdict(
+                            in context, probe, cellIndex, featureId, primitive,
+                            distance, along, false, false, false, false,
+                            in section, false, false, probeRaises, false,
+                            outsideWaterMeters, "connectionCell");
                     return;
+                }
 
                 // The feature's own wet bed, recorded across ALL of its segments in phase 1. Raising it
                 // would lift the channel back above the water.
@@ -626,13 +731,56 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 // veto has nothing to protect, so the closure is allowed to seal it.
                 if (context.BedMask != null && cellIndex < context.BedMask.Length &&
                     context.BedMask[cellIndex] && outsideWaterMeters <= 0f)
+                {
+                    if (probe != null)
+                        RecordProbeVerdict(
+                            in context, probe, cellIndex, featureId, primitive,
+                            distance, along, false, false, false, false,
+                            in section, false, false, probeRaises, false,
+                            outsideWaterMeters, "ownWetBedVeto");
                     return;
+                }
+
+                // ANY FEATURE'S wet bed. `BedMask` above is this feature's own record, and it is only consulted
+                // INSIDE the water's edge - so a bank raise was free to fill in a bed the dig had already put
+                // below the surface, and because the raise is applied with Mathf.Max it wins outright over the
+                // dig. Measured on seed 1 (lake 11237859066800968921 p0): the lake dug its bed to 36.82, then
+                // a raise on the same cell lifted it to 41.82 - a metre PROUD of the 40.82 lake surface -
+                // which is the floating-plane class this file exists to prevent, and it failed the
+                // bed-clearance gate on every repair pass.
+                //
+                // `InteriorBedMask` is the pass-wide record of that bed (the same one
+                // ApplyInlandBathymetry tops up), so it is the right authority: a cell it names is bed,
+                // whoever dug it. Deliberately NOT scoped to `outsideWaterMeters <= 0`: that scope is what let
+                // the fill-in happen. Terrain below the water surface is water, so nothing may raise it back
+                // above the surface, inside the ribbon or out. The end-disc cells that must stay raisable are
+                // already excluded from this mask by the dig (see endKernelOnly in ApplyCell), so the end seal
+                // is unaffected.
+                if (context.InteriorBedMask != null &&
+                    cellIndex < context.InteriorBedMask.Length && context.InteriorBedMask[cellIndex])
+                {
+                    if (probe != null)
+                        RecordProbeVerdict(
+                            in context, probe, cellIndex, featureId, primitive,
+                            distance, along, false, false, false, false,
+                            in section, false, false, probeRaises, false,
+                            outsideWaterMeters, "dugWetBedVeto");
+                    return;
+                }
 
                 field.WorldHeights[cellIndex] = Mathf.Max(field.WorldHeights[cellIndex], raiseTo);
+                if (probe != null)
+                    RecordProbeVerdict(
+                        in context, probe, cellIndex, featureId, primitive,
+                        distance, along, false, false, false, false,
+                        in section, false, false, probeRaises, false,
+                        outsideWaterMeters, null, true);
                 return;
             }
 
             var target = ResolveDigTarget(distance, in section, out var digs, out var hardFloor);
+            probeDigs = digs;
+            probeHardFloor = hardFloor;
             if (digs)
             {
                 // The interior bed is a hard floor. RiverCarveStrength grades the bank, but it must not
@@ -666,7 +814,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             // the cell was the feature's OWN wet bed. That shelf is the ground the water plane stood proud of.
             // Rivers keep the old behaviour: their corridor is expected to reach past a segment end.
             if (ownedByOtherKind || !context.MarkWater || distance > section.ShorelineRadius || !insideSpan)
+            {
+                if (probe != null)
+                    RecordProbeVerdict(
+                        in context, probe, cellIndex, featureId, primitive,
+                        distance, along, false, false, false, ownedByOtherKind,
+                        in section, probeDigs, probeHardFloor, false, false,
+                        outsideWaterMeters,
+                        ownedByOtherKind ? "ownedByOtherKind"
+                        : !context.MarkWater ? "noMarkWater"
+                        : distance > section.ShorelineRadius ? "beyondShoreline" : "outsideSpan",
+                        probeDigs);
                 return;
+            }
 
             // Claim the cell for this feature's ribbon. Reaching here means the carve was allowed to
             // touch it and the cell is inside the rendered wet footprint, so
@@ -683,6 +843,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             plan.DepthMeters[planIndex] = Mathf.Max(
                 plan.DepthMeters[planIndex],
                 section.SurfaceWorldY - field.WorldHeights[cellIndex]);
+            if (probe != null)
+                RecordProbeVerdict(
+                    in context, probe, cellIndex, featureId, primitive,
+                    distance, along, false, false, false, false,
+                    in section, probeDigs, probeHardFloor, false, true,
+                    outsideWaterMeters, null, true);
         }
 
         /// <summary>
@@ -871,6 +1037,59 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return Mathf.Max(0f, point.TargetWetHalfWidthMeters) + Mathf.Max(0f, shoulder);
         }
 
+        /// <summary>
+        /// Records one reconstructed primitive judgment for a probed cell, or does nothing when no probe is
+        /// attached (every normal run). A primitive is recorded when it reached the cell - anything beyond its
+        /// own cross-section is "not relevant" rather than "rejected", which keeps the log readable.
+        /// <para>
+        /// <paramref name="spanClipped"/> is the exception and is always recorded when the probe asks: that cell
+        /// was inside the cross-section yet skipped by a SPAN clip, which is exactly the case this diagnostic
+        /// exists to make visible - so <see cref="ApplySegment"/> records it before the clip runs.
+        /// </para>
+        /// </summary>
+        private static void RecordProbeVerdict(
+            in CarveContext context,
+            InlandWaterCarveProbe probe,
+            int cellIndex,
+            ulong featureId,
+            string primitive,
+            float distance,
+            float along,
+            bool spanClipped,
+            bool aboveCeiling,
+            bool excluded,
+            bool oceanOwned,
+            in CrossSection section,
+            bool digs,
+            bool hardFloor,
+            bool raises,
+            bool claims,
+            float outsideMeters = 0f,
+            string veto = null,
+            bool committed = false)
+        {
+            if (probe == null)
+                return;
+
+            var relevant = spanClipped || aboveCeiling || excluded || oceanOwned ||
+                           digs || raises || claims || distance <= section.BankRadius;
+            if (!relevant)
+                return;
+
+            var verdict = new InlandWaterCarveProbe.Verdict(
+                primitive, featureId, context.Phase.ToString(), distance, along,
+                spanClipped, aboveCeiling, excluded, oceanOwned,
+                digs, hardFloor, section.BedRadius, section.ShorelineRadius,
+                section.BedWorldY, section.SurfaceWorldY, raises, claims,
+                outsideMeters, veto, committed,
+                context.BedMask != null && cellIndex >= 0 && cellIndex < context.BedMask.Length &&
+                context.BedMask[cellIndex],
+                context.InteriorBedMask != null && cellIndex >= 0 &&
+                cellIndex < context.InteriorBedMask.Length && context.InteriorBedMask[cellIndex]);
+            probe.Record(cellIndex, in verdict);
+        }
+
+        /// <summary>Smoothstep ramp used by the dig and raise targets.</summary>
         private static float SmoothStep(float t)
         {
             t = Mathf.Clamp01(t);
