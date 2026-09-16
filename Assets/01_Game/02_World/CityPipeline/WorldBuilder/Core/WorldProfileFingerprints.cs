@@ -4,7 +4,7 @@ using Zombera.World.Roads;
 namespace Zombera.World.CityPipeline.WorldBuilder
 {
     /// <summary>Stable fingerprints for generation profiles used by WorldPlan and cache keys.</summary>
-    public static class WorldProfileFingerprints
+    public static partial class WorldProfileFingerprints
     {
         public static ulong Compute(WorldGenerationProfile profile)
         {
@@ -13,7 +13,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return hasher.Finalize();
 
             hasher.Append(profile.ProfileVersion);
-            hasher.Append(profile.SurfacePaintAlgorithmVersion);
             AppendMapSize(ref hasher, profile.MapSizeSettings);
             AppendTerrainGrid(ref hasher, profile.TerrainGrid);
             AppendLandforms(ref hasher, profile.Landforms);
@@ -23,6 +22,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             AppendEnvironment(ref hasher, profile.Environment);
             AppendNature(ref hasher, profile.Nature);
             AppendBiomes(ref hasher, profile.Biomes);
+            AppendTerrainPaint(ref hasher, profile.TerrainPaint);
+            AppendSurfacePalette(ref hasher, profile.Surfaces);
             return hasher.Finalize();
         }
 
@@ -32,6 +33,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// </summary>
         public static void AppendBiomes(ref StableHash64 hasher, WorldBiomePalette palette)
         {
+            // Coast band is a paint band owned here, so it belongs in biome identity.
+            hasher.Append(palette != null ? palette.OceanCoastBandWidthMeters : 0f);
+
             var records = palette?.Biomes;
             if (records == null) return;
 
@@ -159,9 +163,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             hasher.Append(landforms.BiomeRegionMinPatchKm2);
             hasher.Append(landforms.BiomeRegionCompactnessBias);
             hasher.Append(landforms.BiomeRegionSinglePatchPerBiome ? 1 : 0);
-            hasher.Append(landforms.BiomeBorderFeatherCells);
             hasher.Append(landforms.BiomeForcedBoostScale);
-            hasher.Append(landforms.BiomeDominantThreshold);
             hasher.Append(landforms.EdgeBarrierDepthMeters);
             hasher.Append(landforms.EdgeBarrierPeakMeters);
             hasher.Append(landforms.EdgeBarrierFalloffMeters);
@@ -191,8 +193,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             hasher.Append(landforms.InteriorRollingAmplitudeMeters);
             hasher.Append(landforms.InteriorReliefInsetMeters);
             hasher.Append(landforms.InteriorHillsMultiplier);
-            hasher.Append(landforms.InteriorMountainPaintMinMask);
-            hasher.Append(landforms.UseLegacyCoastalBlend ? 1 : 0);
             hasher.Append(landforms.FoothillSkirtMeters);
             hasher.Append(landforms.CrestSharpness);
             hasher.Append(landforms.SaddleDepth);

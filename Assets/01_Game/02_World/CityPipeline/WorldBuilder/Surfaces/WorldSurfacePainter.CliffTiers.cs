@@ -11,9 +11,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float interiorMask,
             bool inOceanBarrierStrip)
         {
-            var paintMin = _paintLandformProfile != null
-                ? _paintLandformProfile.InteriorMountainPaintMinMask
-                : 0.55f;
+            var paintMin = InteriorMountainPaintMinMask;
             if (inOceanBarrierStrip && interiorMask < paintMin)
                 return false;
             if (IsRockyBiome(dominantId) || IsSnowyBiome(dominantId) || snowBiomeWeight >= 0.1f)
@@ -25,9 +23,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
         private float ApplyPartitionedCliffTiers(in CliffTierArgs args)
         {
-            var paintMin = _paintLandformProfile != null
-                ? _paintLandformProfile.InteriorMountainPaintMinMask
-                : 0.55f;
+            var paintMin = InteriorMountainPaintMinMask;
             var beachMax = _paintLandformProfile != null
                 ? _paintLandformProfile.OceanBeachMaxElevationMeters
                 : Mathf.Max(0.5f, _beachMaxElevationAboveSea);

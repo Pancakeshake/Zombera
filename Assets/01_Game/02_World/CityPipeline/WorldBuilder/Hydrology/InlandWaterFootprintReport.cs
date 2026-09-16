@@ -35,7 +35,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// An exposed rendered spline edge has terrain below the configured bank freeboard, so the
         /// Crest ribbon ends in open air instead of buried in land.
         /// </summary>
-        BankFreeboard = 6
+        BankFreeboard = 6,
+
+        /// <summary>
+        /// The waterline fit measured a wet half-width below the resolved profile minimum at an ORDINARY
+        /// river control, so it kept the authored width instead of adopting the measurement. Reported
+        /// rather than applied, because silently collapsing here is what made rivers render as hairlines
+        /// inside an oversized trench. Constrained endpoints (source, mouth, confluence, lake boundary)
+        /// are exempt and do not raise this.
+        /// </summary>
+        WidthBelowMinimum = 7
     }
 
     /// <summary>One feature-localised failure, carrying the id and world position for diagnostics.</summary>

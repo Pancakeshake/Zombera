@@ -50,7 +50,17 @@ namespace Zombera.World.Crest
                 water != null ? water.RiverMinimumFlowSpeedMetersPerSecond : DefaultMinimumFlowVelocity,
                 water != null ? water.RiverMaximumFlowSpeedMetersPerSecond : DefaultMaximumFlowVelocity);
 
-        /// <summary>Spawns one Crest root per in-scope river feature. Returns how many were built.</summary>
+        /// <summary>
+        ///     Spawns one root per logical river, containing one ordered child spline per physical run.
+        ///     Returns how many roots were built.
+        ///     <para>
+        ///     A logical river split by city-pad protection becomes several footprint runs, each with its own
+        ///     derived run id while run 0 keeps the source id. This used to look up
+        ///     <c>TryGetFeature(river.StableId)</c> once per logical river, which can only ever return ONE
+        ///     feature per id - so every run after the first was unreachable and never rendered (measured:
+        ///     1,748 m of 18,088 m centreline drawn, and 2 of 12 rivers drawing nothing at all).
+        ///     </para>
+        /// </summary>
         public static int SpawnRivers(
             Transform parent,
             HydrologyPlan plan,
@@ -72,19 +82,95 @@ namespace Zombera.World.Crest
                 var river = plan.Rivers[i];
                 if (river == null)
                     continue;
-                if (!footprint.TryGetFeature(river.StableId, out var feature))
-                    continue;
-                if (!IsFeatureInScope(feature, scope))
-                    continue;
 
-                var root = SpawnRiverSystem(parent, feature, river, preset, settings, seaLevelWorldY);
+                var root = SpawnLogicalRiver(
+                    parent, footprint, river, preset, settings, seaLevelWorldY, scope);
                 if (root == null)
                     continue;
+
                 spawned++;
                 roots?.Add(root);
             }
 
             return spawned;
+        }
+
+        /// <summary>
+        ///     Builds one logical river root with a child spline per valid run. Returns null — with a
+        ///     diagnostic naming the river and the reason — when no run is renderable, so an empty logical
+        ///     root is never created.
+        /// </summary>
+        private static GameObject SpawnLogicalRiver(
+            Transform parent,
+            InlandWaterFootprintPlan footprint,
+            RiverPolyline river,
+            WorldWaterProfile.CrestSplinePreset preset,
+            RiverSplineSettings settings,
+            float seaLevelWorldY,
+            WorldBuildScope scope)
+        {
+            if (!footprint.TryGetRiverRuns(river.StableId, out var runs) || runs == null || runs.Count == 0)
+            {
+                Debug.LogWarning(
+                    "[CrestRiverSplineBuilder] omitted river " + river.StableId +
+                    ": the footprint holds no run for it (fully filtered, or not a river run).");
+                return null;
+            }
+
+            var container = new GameObject($"River_{river.StableId}");
+            container.transform.SetParent(parent, false);
+            var built = 0;
+            var ordered = OrderRunsByIndex(runs);
+            for (var i = 0; i < ordered.Count; i++)
+            {
+                var run = ordered[i];
+                if (!IsFeatureInScope(run, scope))
+                {
+                    Debug.LogWarning(
+                        "[CrestRiverSplineBuilder] omitted run " + run.StableId + " of river " +
+                        river.StableId + ": outside the build scope.");
+                    continue;
+                }
+
+                var child = SpawnRiverSystem(
+                    container.transform,
+                    run,
+                    river,
+                    preset,
+                    settings,
+                    seaLevelWorldY,
+                    $"Run_{run.RunIndex:00}_{run.StableId}");
+                if (child == null)
+                {
+                    Debug.LogWarning(
+                        "[CrestRiverSplineBuilder] omitted run " + run.StableId + " of river " +
+                        river.StableId + ": the run has fewer than two usable points.");
+                    continue;
+                }
+
+                built++;
+            }
+
+            if (built > 0)
+                return container;
+
+            Debug.LogWarning(
+                "[CrestRiverSplineBuilder] omitted river " + river.StableId +
+                ": all " + runs.Count + " of its runs were unrenderable.");
+            Object.DestroyImmediate(container);
+            return null;
+        }
+
+        /// <summary>
+        ///     Runs in upstream-to-mouth order. Sorted by the footprint's own <c>RunIndex</c> rather than
+        ///     trusting insertion order, so the child order cannot drift with candidate acceptance order.
+        /// </summary>
+        private static List<InlandWaterFootprintPlan.Feature> OrderRunsByIndex(
+            List<InlandWaterFootprintPlan.Feature> runs)
+        {
+            var ordered = new List<InlandWaterFootprintPlan.Feature>(runs);
+            ordered.Sort((a, b) => a.RunIndex.CompareTo(b.RunIndex));
+            return ordered;
         }
 
         /// <summary>Builds a single river root from a footprint feature.</summary>
@@ -94,7 +180,8 @@ namespace Zombera.World.Crest
             RiverPolyline river,
             WorldWaterProfile.CrestSplinePreset preset,
             RiverSplineSettings settings,
-            float seaLevelWorldY)
+            float seaLevelWorldY,
+            string nameOverride = null)
         {
             if (feature?.Points == null || feature.Points.Count < 2)
                 return null;
@@ -114,7 +201,10 @@ namespace Zombera.World.Crest
                 uniformSplineRadius: true);
 
             var root = CrestInlandSplineFactory.Build(
-                parent, $"River_{feature.StableId}", positions, stacks);
+                parent,
+                string.IsNullOrEmpty(nameOverride) ? $"River_{feature.StableId}" : nameOverride,
+                positions,
+                stacks);
             return root;
         }
 
@@ -137,12 +227,29 @@ namespace Zombera.World.Crest
                 points.Add(clone);
             }
 
-            if (river != null && river.HasOceanMouth)
+            if (river != null && river.HasOceanMouth && IsMouthRun(feature))
                 points[points.Count - 1].SurfaceWorldY = seaLevelWorldY;
             for (var i = points.Count - 2; i >= 0; i--)
                 points[i].SurfaceWorldY = Mathf.Max(points[i].SurfaceWorldY, points[i + 1].SurfaceWorldY);
 
             return points;
+        }
+
+        /// <summary>
+        ///     True when this run is the downstream-most run of its logical river, i.e. the one that actually
+        ///     reaches the sea.
+        ///     <para>
+        ///     Only that run may be clamped to sea level. A pad-split river's earlier runs end at a protected
+        ///     boundary inland, and dragging their last control down to the ocean would slope the whole
+        ///     reach into the ground. A feature that is not a split run (a lake, or a single-run river)
+        ///     reports <c>RunCount</c> 0 and keeps the previous behaviour.
+        ///     </para>
+        /// </summary>
+        public static bool IsMouthRun(InlandWaterFootprintPlan.Feature feature)
+        {
+            if (feature == null || !feature.IsRiverRun || feature.RunCount <= 0)
+                return true;
+            return feature.RunIndex == feature.RunCount - 1;
         }
 
         internal static bool IsFeatureInScope(

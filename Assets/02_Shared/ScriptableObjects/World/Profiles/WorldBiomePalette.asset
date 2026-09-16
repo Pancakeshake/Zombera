@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 718b53b6e62c2334097d303f557558d3, type: 3}
   m_Name: WorldBiomePalette
   m_EditorClassIdentifier: Zombera.World.City::Zombera.World.CityPipeline.WorldBuilder.WorldBiomePalette
+  oceanCoastBandWidthMeters: 32
   biomes:
   - StableId: Ocean
     TemperatureCurve:

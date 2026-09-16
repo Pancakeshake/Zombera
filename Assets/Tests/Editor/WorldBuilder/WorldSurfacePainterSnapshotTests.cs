@@ -28,7 +28,8 @@ namespace Zombera.Tests.Editor.WorldBuilder
                     tilesPerSide: 4,
                     tileSizeMeters: 500f);
 
-                painter.BindPaintContext(session, profile);
+                painter.BindPaintContext(
+                    session, profile, ScriptableObject.CreateInstance<TerrainPaintProfile>());
 
                 var cellSize = session.WorldBoundsXZ.width / 7f;
                 var landforms = WorldBuilderTestFixtures.CreateFlatLandforms(

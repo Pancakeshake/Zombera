@@ -68,9 +68,7 @@ MonoBehaviour:
   oceanEdgeChance: 0.55
   biomeRegionMinPatchKm2: 0.2
   biomeRegionCompactnessBias: 1.2
-  biomeBorderFeatherCells: 3
   biomeForcedBoostScale: 1.2
-  biomeDominantThreshold: 0.62
   edgeBarrierDepthMeters: 2200
   edgeBarrierPeakMeters: 420
   edgeBarrierFalloffMeters: 400
@@ -109,7 +107,6 @@ MonoBehaviour:
   islandPeakThreshold: 0.58
   archipelagoPeakThreshold: 0.64
   interiorMountainsEnabled: 1
-  useLegacyCoastalBlend: 0
   interiorMountainRangeCount: 6
   interiorMountainPeakMeters: 1700
   interiorMountainWidthMeters: 1600
@@ -120,7 +117,6 @@ MonoBehaviour:
   interiorRollingAmplitudeMeters: 110
   interiorReliefInsetMeters: 80
   interiorHillsMultiplier: 1.85
-  interiorMountainPaintMinMask: 0.62
   landformAlgorithmVersion: 8
   residualMountainAmplitudeMeters: 45
   foothillSkirtMeters: 850

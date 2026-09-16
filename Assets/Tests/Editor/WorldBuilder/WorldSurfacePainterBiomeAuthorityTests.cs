@@ -68,7 +68,8 @@ namespace Zombera.Tests.Editor.WorldBuilder
 
             _painter.BindBiomePalette(_biomePalette);
             _painter.PreparePalette(ScriptableObject.CreateInstance<WorldSurfacePalette>());
-            _painter.BindPaintContext(session, landformProfile);
+            _painter.BindPaintContext(
+                session, landformProfile, ScriptableObject.CreateInstance<TerrainPaintProfile>());
 
             var cellSize = session.WorldBoundsXZ.width / Side;
             _landforms = new LandformField(Side, Side, cellSize, session.WorldBoundsXZ.min);

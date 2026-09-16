@@ -75,16 +75,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public float EdgeDistMeters;
             public float OceanCoastStripWidthMeters;
         }
-        public struct LegacyBeachAccumulateArgs
-        {
-            public float BeachStrength;
-            public float WaterDist;
-            public WorldWaterClass WaterClass;
-            public bool PreferWetSand;
-            public float Macro;
-            public float Detail;
-            public float InlandWetSandFadeMeters;
-        }
         public static float ComputeBeachStrength(in BeachStrengthArgs args)
         {
             var strip = Mathf.Max(40f, args.OceanCoastStripWidthMeters);
@@ -248,37 +238,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (p.PreferRedCliff)
                 Add(map, z, x, layerCount, layers.CliffRed, Mathf.Min(cap, cliff * 0.35f));
             Add(map, z, x, layerCount, layers.WetRock, Mathf.Min(cap, cliff * wetBias * 0.2f));
-        }
-        public static void AccumulateLegacyBeachLayers(
-            float[,,] map,
-            int z,
-            int x,
-            int layerCount,
-            in CoastalLayerIndices layers,
-            in LegacyBeachAccumulateArgs args)
-        {
-            if (args.BeachStrength <= 0.01f)
-                return;
-            var wetBias = args.PreferWetSand
-                ? 0.75f
-                : Mathf.Clamp01(Mathf.Exp(-args.WaterDist / 20f));
-            _ = args.WaterClass;
-            var drySand = args.BeachStrength * Mathf.Lerp(0.5f, 0.92f, args.Macro) *
-                          Mathf.Lerp(0.72f, 1f, args.Detail);
-            var wetSand = args.BeachStrength * wetBias *
-                          Mathf.Lerp(0.22f, 0.58f, 1f - args.Macro * 0.65f);
-            if (!args.PreferWetSand && args.WaterClass == WorldWaterClass.None)
-            {
-                var inlandFade = Mathf.Clamp01(
-                    Mathf.Exp(-(args.WaterDist - 2f) / Mathf.Max(1f, args.InlandWetSandFadeMeters)));
-                wetSand *= inlandFade;
-            }
-            var dirt = args.BeachStrength * (1f - args.Macro) *
-                       Mathf.Lerp(0.1f, 0.3f, args.Detail) * (1f - wetBias * 0.45f);
-            Add(map, z, x, layerCount, layers.Sand, drySand * (args.PreferWetSand ? 0.35f : 1f));
-            // Legacy path used Sand01 as wet — keep for A/B rollback only.
-            Add(map, z, x, layerCount, layers.Sand01, wetSand);
-            Add(map, z, x, layerCount, layers.Dirt, dirt);
         }
         /// <summary>
         /// Per-call layer override. Unset (0, the struct default) and unresolved (negative) both fall

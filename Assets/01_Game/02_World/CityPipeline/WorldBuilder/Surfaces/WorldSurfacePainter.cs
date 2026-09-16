@@ -21,7 +21,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private float _beachInlandBlendMeters = 55f;
         [SerializeField] private float _beachMaxElevationAboveSea = 7f;
         [SerializeField] private float _oceanBeachMaxWaterDistanceMeters = 140f;
-        [SerializeField] private float _inlandWetSandFadeMeters = 6f;
         [Header("Mountain snow / rock blend")]
         [SerializeField] private int _mountainBlendNoiseSeed = 0x4D6F756E;
         [SerializeField] private float _cliffSnowMaxWeight = 0.88f;
@@ -60,6 +59,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private WorldBiomePalette _biomePalette;
         private WorldMapSession _paintSession;
         private LandformProfile _paintLandformProfile;
+        private TerrainPaintProfile _paintTerrainPaintProfile;
         private WorldMapBoundaryLayout _paintBoundaryLayout;
         private bool _paintBoundaryReady;
         private List<WorldBiomeRecord> _cachedNaturalRecords;
@@ -136,10 +136,29 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
         private const float BeachOuterMarginMeters = 24f;
         private float _cachedBeachOuterMeters;
-        public void BindPaintContext(WorldMapSession session, LandformProfile landformProfile)
+
+        /// <summary>
+        ///     Paint policy, owned by <see cref="TerrainPaintProfile"/>. The fallbacks below exist only
+        ///     for a painter bound without a paint profile (tests, legacy callers); they must match the
+        ///     profile's own C# initialisers so an unbound painter paints the same as a default asset.
+        /// </summary>
+        private int BiomeBorderFeatherCells =>
+            _paintTerrainPaintProfile != null ? _paintTerrainPaintProfile.BiomeBorderFeatherCells : 3;
+
+        private float BiomeDominantThreshold =>
+            _paintTerrainPaintProfile != null ? _paintTerrainPaintProfile.BiomeDominantThreshold : 0.88f;
+
+        private float InteriorMountainPaintMinMask =>
+            _paintTerrainPaintProfile != null ? _paintTerrainPaintProfile.InteriorMountainPaintMinMask : 0.55f;
+
+        public void BindPaintContext(
+            WorldMapSession session,
+            LandformProfile landformProfile,
+            TerrainPaintProfile terrainPaintProfile)
         {
             _paintSession = session;
             _paintLandformProfile = landformProfile;
+            _paintTerrainPaintProfile = terrainPaintProfile;
             _paintContextReady = landformProfile != null;
             _paintBoundaryReady = landformProfile != null && session.TilesPerSide > 0;
             _paintBoundaryLayout = _paintBoundaryReady
@@ -148,7 +167,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             _cachedNaturalRecords = null;
             _cachedSeaLevelPlan = null;
             _paintSessionGridsReady = false;
-            _loggedCoastalBlendPath = false;
             ClearCellSnapshots();
             _cachedBeachOuterMeters = landformProfile != null
                 ? landformProfile.OceanCoastStripWidthMeters + BeachOuterMarginMeters

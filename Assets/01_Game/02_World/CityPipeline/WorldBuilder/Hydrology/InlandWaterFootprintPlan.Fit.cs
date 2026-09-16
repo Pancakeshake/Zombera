@@ -270,16 +270,70 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             // Clear shrink path: when the soft/surface edge is well inside the plan, adopt it
             // directly. Shoulder offset is only meaningful near the planned dig edge.
+            var floorHalf = ResolveAdoptFloor(point, options);
             float adopted;
             if (measuredHalf + options.LateralToleranceMeters < plannedHalf)
-                adopted = Mathf.Max(MinCredibleBankMeters, measuredHalf);
+                adopted = Mathf.Max(floorHalf, measuredHalf);
             else
-                adopted = Mathf.Max(MinCredibleBankMeters, measuredHalf - waterlineOffset);
+                adopted = Mathf.Max(floorHalf, measuredHalf - waterlineOffset);
 
             if (adopted >= plannedHalf - options.LateralToleranceMeters)
+            {
+                ReportWidthFloorIfBinding(feature, index, point, plannedHalf, measuredHalf, floorHalf);
                 return;
+            }
+
             point.TargetWetHalfWidthMeters = adopted;
             CapNeighbourhoodHalfWidth(feature, index, adopted);
+        }
+
+        /// <summary>
+        ///     Floor for an adopted wet half-width.
+        ///     <para>
+        ///     A constrained endpoint — source, mouth, confluence or lake boundary — may legitimately be
+        ///     narrower than the profile minimum, so it keeps the 2 m credibility floor. An ordinary
+        ///     control may NOT: adopting a measurement below the profile minimum is what collapsed rivers
+        ///     from 40 m to 4-20 m, which in turn forced the carver's raster bed floor above the rendered
+        ///     width and left the water's edge on the excavated slope with no rim. The fit therefore keeps
+        ///     the authored width and reports instead of shrinking.
+        ///     </para>
+        /// </summary>
+        private static float ResolveAdoptFloor(Point point, in InlandWaterFootprintOptions options)
+        {
+            if (options.MinimumWetHalfWidthMeters <= 0f || IsConstrainedEndpoint(point))
+                return MinCredibleBankMeters;
+            return Mathf.Max(MinCredibleBankMeters, options.MinimumWetHalfWidthMeters);
+        }
+
+        /// <summary>True when this control sits at a topology end that is allowed to be narrow.</summary>
+        private static bool IsConstrainedEndpoint(Point point) =>
+            (point.Role & (PointRole.Source | PointRole.Mouth |
+                           PointRole.Junction | PointRole.LakeConnection)) != 0;
+
+        /// <summary>
+        ///     Reports an ordinary control whose measurement fell below the profile floor, i.e. a shrink the
+        ///     fit deliberately refused. Silence here would look like the measurement was honoured.
+        /// </summary>
+        private void ReportWidthFloorIfBinding(
+            Feature feature,
+            int index,
+            Point point,
+            float plannedHalf,
+            float measuredHalf,
+            float floorHalf)
+        {
+            if (floorHalf <= MinCredibleBankMeters || !feature.IsRiver)
+                return;
+            if (point.Role != PointRole.None)
+                return;
+            if (measuredHalf >= floorHalf)
+                return;
+
+            Report.Add(
+                feature.StableId, feature.Kind, index, point.CenterXZ,
+                InlandWaterFootprintFailure.WidthBelowMinimum, measuredHalf, floorHalf,
+                note: "kept the authored wet half-width; the measured waterline was below " +
+                      "HydrologyProfile.MinRiverWidthMeters.");
         }
 
         /// <summary>

@@ -78,8 +78,19 @@ namespace Zombera.World.Crest
 
         private void ClearChildFolder(string folderName)
         {
+            // Adopt an EXISTING Oceans root before concluding there is nothing to clear. Bailing on a null
+            // _root skipped the whole clear, while EnsureChildFolder later re-adopted that same scene folder
+            // (EnsureRoot does transform.Find("Oceans")) — so a rebuild APPENDED its roots to the previous
+            // build's instead of replacing them, which is how stale River_ roots accumulated in a scene that
+            // had been built more than once. The scene transform is the authority here, not the cached field.
+            // Deliberately does not create a folder: clearing must not conjure an empty Oceans hierarchy.
             if (_root == null)
-                return;
+            {
+                var adopted = transform.Find("Oceans");
+                if (adopted == null)
+                    return;
+                _root = adopted;
+            }
 
             var child = _root.Find(folderName);
             if (child == null)

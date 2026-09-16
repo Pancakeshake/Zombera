@@ -138,7 +138,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             var field = context.Artifacts.Landforms;
             var hydrology = context.Artifacts.Hydrology;
             var profile = context.Profile.Hydrology;
-            var options = InlandWaterFootprintOptions.FromWater(context.Profile.Water);
+            var options = InlandWaterFootprintOptions.FromWater(
+                context.Profile.Water, context.Profile.Hydrology);
             var crest = CrestRibbonValidationSettings.FromWater(context.Profile.Water);
 
             var footprint = hydrology.EnsureFootprintPlan(profile, options);

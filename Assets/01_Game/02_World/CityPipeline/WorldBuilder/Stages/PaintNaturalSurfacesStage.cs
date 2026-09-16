@@ -99,7 +99,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     "open-beach SoftRadius acceptance should crop away quay).");
             }
 
-            painter.BindPaintContext(context.Session, context.Profile.Landforms);
+            painter.BindPaintContext(
+                context.Session, context.Profile.Landforms, context.Profile.TerrainPaint);
             painter.BindBiomePalette(context.Profile.Biomes);
             painter.PreparePalette(context.Profile.Surfaces);
             return mode;

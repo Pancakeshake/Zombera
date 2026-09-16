@@ -167,7 +167,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             InlandWaterFootprintOptions options)
         {
             if (FootprintPlan == null)
-                FootprintPlan = InlandWaterFootprintPlan.Build(this, profile, options);
+            {
+                // Resolve the profile's minimum wet half-width HERE rather than at each call site: the
+                // footprint is built lazily by whichever caller arrives first, so a per-site resolution
+                // left the renderer able to build an unfloored footprint that the carver then inherited.
+                FootprintPlan = InlandWaterFootprintPlan.Build(
+                    this, profile, options.Normalized().WithProfileFloor(profile));
+            }
+
             return FootprintPlan;
         }
     }

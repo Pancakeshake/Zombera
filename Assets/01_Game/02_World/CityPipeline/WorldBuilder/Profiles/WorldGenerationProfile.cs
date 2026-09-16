@@ -20,6 +20,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private HydrologyProfile hydrology;
         [SerializeField] private WorldWaterProfile water;
         [SerializeField] private WorldBiomePalette biomes;
+        [SerializeField] private TerrainPaintProfile terrainPaint;
         [SerializeField] private WorldSurfacePalette surfaces;
         [SerializeField] private WorldNatureProfile nature;
         [SerializeField] private WorldPoiProfile pois;
@@ -30,14 +31,31 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private CityRegionAsset cityRegion;
 
         public int ProfileVersion => profileVersion;
-        public int SurfacePaintAlgorithmVersion => surfacePaintAlgorithmVersion;
+
+        /// <summary>
+        ///     MIGRATION SHIM — remove once every asset carries a <see cref="TerrainPaintProfile"/>.
+        ///     Paint identity now lives on the paint profile; this forwards so consumers keep working.
+        /// </summary>
+        public int SurfacePaintAlgorithmVersion =>
+            terrainPaint != null ? terrainPaint.PaintAlgorithmVersion : surfacePaintAlgorithmVersion;
+
         public WorldMapSizeSettings MapSizeSettings => mapSizeSettings;
         public TerrainGridProfile TerrainGrid => terrainGrid;
         public LandformProfile Landforms => landforms;
         public HydrologyProfile Hydrology => hydrology;
         public WorldWaterProfile Water => water;
         public WorldBiomePalette Biomes => biomes;
-        public WorldSurfacePalette Surfaces => surfaces;
+        public TerrainPaintProfile TerrainPaint => terrainPaint;
+
+        /// <summary>
+        ///     MIGRATION SHIM — remove once every asset carries a <see cref="TerrainPaintProfile"/>.
+        ///     Falls back to the legacy <c>surfaces</c> field so an unmigrated asset still paints.
+        /// </summary>
+        public WorldSurfacePalette Surfaces =>
+            terrainPaint != null && terrainPaint.SurfacePalette != null
+                ? terrainPaint.SurfacePalette
+                : surfaces;
+
         public WorldNatureProfile Nature => nature;
         public WorldPoiProfile Pois => pois;
         public WorldEnvironmentProfile Environment => environment;
@@ -55,12 +73,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             LogMissing(hydrology, nameof(hydrology));
             LogMissing(water, nameof(water));
             LogMissing(biomes, nameof(biomes));
+            LogMissing(terrainPaint, nameof(terrainPaint));
             LogMissing(surfaces, nameof(surfaces));
             LogMissing(nature, nameof(nature));
             LogMissing(pois, nameof(pois));
             LogMissing(environment, nameof(environment));
             LogMissing(roadNetworkSettings, nameof(roadNetworkSettings));
             LogMissing(cityRegion, nameof(cityRegion));
+
+            if (terrainPaint != null && !terrainPaint.Validate(out var paintError))
+                Debug.LogWarning($"[WorldGenerationProfile] {name}: {paintError}", this);
 
             if (surfaces != null && !surfaces.Validate(out var surfaceError))
                 Debug.LogWarning($"[WorldGenerationProfile] {name}: {surfaceError}", this);

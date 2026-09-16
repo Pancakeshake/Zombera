@@ -6,10 +6,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     public sealed partial class WorldSurfacePainter
     {
         private const float BiomeBlendMinWeight = 0.08f;
-        private float StrongDominantBiomeThreshold =>
-            _paintLandformProfile != null
-                ? _paintLandformProfile.BiomeDominantThreshold
-                : 0.88f;
+        private float StrongDominantBiomeThreshold => BiomeDominantThreshold;
         private static bool TryGetStrongDominantStableId(
             BiomeField biomes,
             int cell,
@@ -69,9 +66,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return TryGetStrongDominantStableId(
                 args.Biomes, args.Cell, StrongDominantBiomeThreshold, out dominantStableId);
         }
-
-        private int BiomeBorderFeatherCells =>
-            _paintLandformProfile != null ? _paintLandformProfile.BiomeBorderFeatherCells : 3;
 
         /// <summary>
         /// Feathers an allocated region seam. Inside <see cref="BiomeBorderFeatherCells"/> cells of a
@@ -148,9 +142,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 args.StableId, args.ElevAbove, args.Slope, args.InteriorMask) * args.Weight;
             if (scale <= 0.01f)
                 return;
-            var paintMin = _paintLandformProfile != null
-                ? _paintLandformProfile.InteriorMountainPaintMinMask
-                : 0.55f;
+            var paintMin = InteriorMountainPaintMinMask;
             var interiorGate = Mathf.SmoothStep(paintMin, 0.92f, args.InteriorMask);
             var target = args.Target;
             // Forest underpaint only on coastal foothills — interior tiers own cliff layers.
@@ -179,9 +171,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     ? 0f
                     : Mathf.InverseLerp(_rockMinElevationMeters - 50f, _rockFullElevationMeters, elevAbove);
                 var scale = Mathf.Clamp01(Mathf.Max(slopeFactor * 0.7f, elevFactor));
-                var paintMin = _paintLandformProfile != null
-                    ? _paintLandformProfile.InteriorMountainPaintMinMask
-                    : 0.55f;
+                var paintMin = InteriorMountainPaintMinMask;
                 var interiorGate = Mathf.SmoothStep(paintMin, 0.92f, interiorMask);
                 return scale * (1f - interiorGate * 0.85f);
             }

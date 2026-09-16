@@ -31,9 +31,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             // Contour-keyed shore: distance from the real ocean, not from the map edge. Shelter is its
             // high-pass, which is what separates a sheltered cove from an exposed headland.
-            var shoreBandMeters = hydrologyProfile != null
-                ? Mathf.Max(1f, hydrologyProfile.ShoreBlendWidthMeters)
-                : 18f;
+            var shoreBandMeters = ResolveOceanCoastBandMeters(args.Profiles.Palette);
             var oceanDistance = BiomeOceanDistance.Build(
                 args.Hydrology, cellCount, shoreBandMeters * 2.5f);
             BiomeOceanDistance.FillShelter(
@@ -55,9 +53,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     ? new DeterministicNoise2D(landformSeed + landformProfile.EdgeBarrierSeedOffset)
                     : null,
                 SeaLevel = hydrologyProfile != null ? hydrologyProfile.SeaLevelWorldY : 0f,
-                ShoreBand = hydrologyProfile != null
-                    ? Mathf.Max(1f, hydrologyProfile.ShoreBlendWidthMeters)
-                    : 18f,
+                ShoreBand = shoreBandMeters,
                 EdgeClearance = args.Profiles.MapSize != null
                     ? args.Profiles.MapSize.EdgeClearanceMeters
                     : 500f,
@@ -216,6 +212,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             return -1;
         }
+
+        /// <summary>
+        ///     Coast band width for classification, in metres. Owned by the biome palette: this is a
+        ///     paint band, and reading it from <see cref="HydrologyProfile.ShoreBlendWidthMeters"/>
+        ///     made a carving number silently govern biome identity.
+        /// </summary>
+        private static float ResolveOceanCoastBandMeters(WorldBiomePalette palette) =>
+            palette != null ? palette.OceanCoastBandWidthMeters : 18f;
 
         private static List<WorldBiomeRecord> CollectNaturalBiomes(WorldBiomePalette palette)
         {

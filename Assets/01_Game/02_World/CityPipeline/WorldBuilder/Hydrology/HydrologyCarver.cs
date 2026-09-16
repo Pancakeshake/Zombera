@@ -52,7 +52,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             InlandWaterFootprintOptions options)
         {
             if (field == null || plan == null || profile == null) return;
-            var resolved = options.Normalized();
+            var resolved = options.Normalized().WithProfileFloor(profile);
             var footprint = plan.EnsureFootprintPlan(profile, resolved);
 
             // Lake widths are the profile's IDEAL carve radius and nothing here re-fits them. Widening a lake to

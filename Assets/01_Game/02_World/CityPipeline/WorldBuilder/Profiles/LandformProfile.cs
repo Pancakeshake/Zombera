@@ -64,13 +64,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             "How strongly region growth prefers shape over habitat fit. Higher values give more solid " +
             "blobs that transition cleanly; 0 falls back to pure habitat competition.")]
         [SerializeField, Range(0f, 3f)] private float biomeRegionCompactnessBias = 1.2f;
-        [Tooltip(
-            "How many planning cells of a biome region feather into its neighbour. 0 keeps the hard " +
-            "one-hot cut. At 3 cells (~48 m on the Large tier) the boundary is a gradient that " +
-            "blends both authored ground stacks instead of a visible seam.")]
-        [SerializeField, Range(0, 12)] private int biomeBorderFeatherCells = 3;
         [SerializeField, Min(0.5f)] private float biomeForcedBoostScale = 1.2f;
-        [SerializeField, Range(0.7f, 0.98f)] private float biomeDominantThreshold = 0.88f;
         [SerializeField] private float edgeBarrierDepthMeters = 2200f;
         [SerializeField] private float edgeBarrierPeakMeters = 220f;
         [SerializeField] private float edgeBarrierFalloffMeters = 350f;
@@ -195,8 +189,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [Header("Interior Relief / Orogen")]
         // Toggles first: Interior Mountains gates every numeric interior-relief knob below it.
         [SerializeField] private bool interiorMountainsEnabled = true;
-        [Tooltip("When true, use legacy Sand/Sand01/Dirt beach blend instead of WetSand coastal blend.")]
-        [SerializeField] private bool useLegacyCoastalBlend;
         [SerializeField] private int interiorMountainRangeCount = 3;
         [SerializeField] private float interiorMountainPeakMeters = 1700f;
         [SerializeField] private float interiorMountainWidthMeters = 4000f;
@@ -214,8 +206,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private float interiorRollingAmplitudeMeters = 90f;
         [SerializeField] private float interiorReliefInsetMeters = 80f;
         [SerializeField] private float interiorHillsMultiplier = 1.65f;
-        [Tooltip("Minimum InteriorLandformRelief mask required before interior mountain cliff/snow tiers paint.")]
-        [SerializeField, Range(0f, 1f)] private float interiorMountainPaintMinMask = 0.55f;
         [Tooltip("Bump when compose/orogen algebra changes so saves/rebuilds detect algorithm drift.")]
         [SerializeField] private int landformAlgorithmVersion = 8;
         [Tooltip("Residual ridged detail outside orogen cores (meters). Orogen SDF owns primary mountain height.")]
@@ -299,9 +289,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public float BiomeRegionMinPatchKm2 => Mathf.Max(0f, biomeRegionMinPatchKm2);
         public float BiomeRegionCompactnessBias => Mathf.Clamp(biomeRegionCompactnessBias, 0f, 3f);
         public bool BiomeRegionSinglePatchPerBiome => biomeRegionSinglePatchPerBiome;
-        public int BiomeBorderFeatherCells => Mathf.Clamp(biomeBorderFeatherCells, 0, 12);
         public float BiomeForcedBoostScale => biomeForcedBoostScale;
-        public float BiomeDominantThreshold => biomeDominantThreshold;
 
         public float EdgeBarrierDepthMeters => edgeBarrierDepthMeters;
         public float EdgeBarrierPeakMeters => edgeBarrierPeakMeters;
@@ -369,8 +357,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public float InteriorRollingAmplitudeMeters => interiorRollingAmplitudeMeters;
         public float InteriorReliefInsetMeters => interiorReliefInsetMeters;
         public float InteriorHillsMultiplier => interiorHillsMultiplier;
-        public float InteriorMountainPaintMinMask => interiorMountainPaintMinMask;
-        public bool UseLegacyCoastalBlend => useLegacyCoastalBlend;
         public int LandformAlgorithmVersion => landformAlgorithmVersion;
         public float ResidualMountainAmplitudeMeters => residualMountainAmplitudeMeters;
         public float FoothillSkirtMeters => foothillSkirtMeters;

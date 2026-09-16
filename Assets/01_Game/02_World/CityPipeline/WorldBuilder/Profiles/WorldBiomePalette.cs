@@ -154,7 +154,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     {
         [SerializeField] private List<WorldBiomeRecord> biomes = new();
 
+        /// <summary>
+        ///     Width of the coast band the classifier treats as "shore", in metres either side of the
+        ///     real ocean contour. This is a paint band, not a carving number: it used to be read
+        ///     from <see cref="HydrologyProfile.ShoreBlendWidthMeters"/>, which conflated the two.
+        /// </summary>
+        [Tooltip("Metres either side of the ocean contour treated as the shore band, for biome classification.")]
+        [Min(1f)]
+        [SerializeField] private float oceanCoastBandWidthMeters = 18f;
+
         public IReadOnlyList<WorldBiomeRecord> Biomes => biomes;
+
+        public float OceanCoastBandWidthMeters => Mathf.Max(1f, oceanCoastBandWidthMeters);
 
         public bool TryGetBiome(string stableId, out WorldBiomeRecord record)
         {

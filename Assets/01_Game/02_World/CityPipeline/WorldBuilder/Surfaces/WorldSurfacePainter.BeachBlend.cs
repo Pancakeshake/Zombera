@@ -4,7 +4,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     /// <summary>Noise-driven coastal / shore blending for <see cref="WorldSurfacePainter"/>.</summary>
     public sealed partial class WorldSurfacePainter
     {
-        private bool _loggedCoastalBlendPath;
         private DeterministicNoise2D BeachBlendNoise =>
             _beachBlendNoise ??= new DeterministicNoise2D(_beachBlendNoiseSeed);
         private float ComputeBeachStrength(in BeachStrengthQueryArgs query) =>
@@ -44,25 +43,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return profileMax + 1.5f;
             }
         }
-        private bool UseLegacyCoastalBlend =>
-            _paintLandformProfile != null && _paintLandformProfile.UseLegacyCoastalBlend;
-        private void LogCoastalBlendPathOnce()
-        {
-            if (_loggedCoastalBlendPath)
-                return;
-            lock (_cellSnapshotLock)
-            {
-                if (_loggedCoastalBlendPath)
-                    return;
-                _loggedCoastalBlendPath = true;
-            }
-
-            Debug.Log(
-                "[WorldSurfacePainter] Coastal blend path=" +
-                (UseLegacyCoastalBlend ? "legacy" : "coastal-v3"),
-                this);
-        }
-
         private bool IsNearOceanCoast(HydrologyPlan water, LandformField landforms, int cx, int cz)
         {
             if (_paintContextReady && landforms != null)
@@ -113,7 +93,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             if (args.CoastalT <= 0.02f)
                 return;
-            LogCoastalBlendPathOnce();
             var indices = BuildCoastalLayerIndices();
             var noise = BeachBlendNoise;
             var macroScale = Mathf.Max(8f, _beachNoiseScaleMeters);
@@ -123,22 +102,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var detail = noise.Fbm(
                 args.WorldX / detailScale + 31f, args.WorldZ / detailScale + 67f, 2);
             var target = args.Target;
-            if (UseLegacyCoastalBlend)
-            {
-                CoastalSurfaceBlendUtility.AccumulateLegacyBeachLayers(
-                    target.Map, target.Z, target.X, target.Layers, indices,
-                    new CoastalSurfaceBlendUtility.LegacyBeachAccumulateArgs
-                    {
-                        BeachStrength = args.CoastalT,
-                        WaterDist = args.WaterDist,
-                        WaterClass = args.WaterClass,
-                        PreferWetSand = args.PreferWetSand,
-                        Macro = macro,
-                        Detail = detail,
-                        InlandWetSandFadeMeters = _inlandWetSandFadeMeters
-                    });
-                return;
-            }
             CoastalSurfaceBlendUtility.SuppressCompetingLayers(
                 target.Map, target.Z, target.X, indices, Mathf.Clamp01(args.CoastalT * 1.15f));
             var blend = new CoastalSurfaceBlendUtility.CoastalBlendParams
