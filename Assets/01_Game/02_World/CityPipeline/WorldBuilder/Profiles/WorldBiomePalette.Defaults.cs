@@ -11,12 +11,22 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             biomes = BuildDefaultBiomes();
         }
 
+        /// <summary>
+        /// The eight primary biomes plus the CityArea overlay.
+        ///
+        /// Geography beats climate variety: one coherent region whose character comes from terrain,
+        /// moisture, elevation, slope and land use, not from adjacent climate zones. Everything the
+        /// old palette expressed as a separate region (snow, swamp, taiga, dunes, badlands, ashlands,
+        /// desert, savanna, alpine) is now a band or an accent *inside* one of these eight, driven by
+        /// the per-biome elevation response and surface weight lists below.
+        /// </summary>
         private static List<WorldBiomeRecord> BuildDefaultBiomes()
         {
             return new List<WorldBiomeRecord>
             {
+                // ── Coastal water ────────────────────────────────────────────────
                 Make(
-                    "Ocean",
+                    WorldBiomeIds.Ocean,
                     4f,
                     0f,
                     99f,
@@ -27,8 +37,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     ("Sand", 0.7f),
                     ("WetSand", 0.2f),
                     ("Dirt", 0.1f)),
+
+                // ── Coast: beach, rocky coast, marsh coast ───────────────────────
+                // Host-biome sand (ShoreSandSemantic) decides whether a given stretch reads as
+                // sand, black sand or wet mud, so one coastal system covers every coast type.
                 Make(
-                    "Shore",
+                    WorldBiomeIds.Shore,
                     2.2f,
                     0.35f,
                     1.2f,
@@ -36,188 +50,115 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     WorldBiomeCurvePresets.Bell(0.65f, 0.45f),
                     WorldBiomeCurvePresets.Bell(0.2f, 0.35f),
                     WorldBiomeCurvePresets.SlopeLowToMid(),
-                    ("Sand", 0.7f),
-                    ("BlackSand", 0.15f),
-                    ("Dirt", 0.15f)),
+                    ("Sand", 0.6f),
+                    ("WetSand", 0.2f),
+                    ("BlackSand", 0.1f),
+                    ("Dirt", 0.1f)),
+
+                // ── Farmland, fields, outskirts, city expansion ──────────────────
                 Make(
-                    "Plains",
+                    WorldBiomeIds.Plains,
                     1f,
                     1f,
                     1f,
-                    WorldBiomeCurvePresets.Bell(0.55f, 0.4f),
-                    WorldBiomeCurvePresets.Bell(0.45f, 0.4f),
-                    WorldBiomeCurvePresets.Bell(0.25f, 0.35f),
+                    WorldBiomeCurvePresets.Bell(0.55f, 0.45f),
+                    WorldBiomeCurvePresets.Bell(0.45f, 0.45f),
+                    WorldBiomeCurvePresets.Bell(0.25f, 0.38f),
                     WorldBiomeCurvePresets.SlopeLowToMid(),
-                    ("GrassGreen", 0.55f),
-                    ("GrassYellow", 0.45f)),
+                    ("GrassGreen", 0.5f),
+                    ("GrassYellow", 0.35f),
+                    ("MeadowGrass", 0.1f),
+                    ("Dirt", 0.05f)),
+
+                // ── Rolling countryside and transitional terrain ─────────────────
                 Make(
-                    "Hills",
+                    WorldBiomeIds.Hills,
                     1.15f,
                     0.75f,
                     1.15f,
-                    WorldBiomeCurvePresets.Bell(0.5f, 0.45f),
-                    WorldBiomeCurvePresets.Bell(0.45f, 0.5f),
-                    WorldBiomeCurvePresets.Bell(0.42f, 0.28f),
-                    WorldBiomeCurvePresets.Bell(0.45f, 0.35f),
-                    ("GrassGreen", 0.5f),
-                    ("GrassYellow", 0.35f),
-                    ("SparseGrass", 0.15f)),
+                    WorldBiomeCurvePresets.Bell(0.5f, 0.5f),
+                    WorldBiomeCurvePresets.Bell(0.45f, 0.55f),
+                    WorldBiomeCurvePresets.Bell(0.42f, 0.32f),
+                    WorldBiomeCurvePresets.Bell(0.45f, 0.38f),
+                    ("GrassGreen", 0.45f),
+                    ("GrassYellow", 0.3f),
+                    ("SparseGrass", 0.15f),
+                    ("MeadowGrass", 0.1f)),
+
+                // ── Main wilderness ──────────────────────────────────────────────
+                // Taiga folded in: the cold/dry end of this biome's own moisture range now shows
+                // DryForestFloor instead of becoming a separate climate region.
                 Make(
-                    "Mountains",
-                    1.5f,
-                    0.15f,
-                    2.2f,
-                    WorldBiomeCurvePresets.Bell(0.35f, 0.55f),
-                    WorldBiomeCurvePresets.Bell(0.4f, 0.6f),
-                    WorldBiomeCurvePresets.HighAbove(0.55f),
-                    WorldBiomeCurvePresets.SlopeMidToHigh(),
-                    ("CliffDark", 0.45f),
-                    ("SnowRock", 0.35f),
-                    ("Snow", 0.2f)),
-                Make(
-                    "Desert",
-                    1.1f,
-                    0.4f,
-                    1.5f,
-                    WorldBiomeCurvePresets.HighAbove(0.62f),
-                    WorldBiomeCurvePresets.LowBelow(0.32f),
-                    WorldBiomeCurvePresets.Bell(0.35f, 0.45f),
-                    WorldBiomeCurvePresets.SlopeLowToMid(),
-                    ("DesertSand", 0.6f),
-                    ("Sand", 0.3f),
-                    ("SandCracks", 0.1f)),
-                Make(
-                    "Snow",
-                    1.4f,
-                    0.2f,
-                    1.8f,
-                    WorldBiomeCurvePresets.LowBelow(0.28f),
-                    WorldBiomeCurvePresets.Bell(0.45f, 0.7f),
-                    WorldBiomeCurvePresets.HighAbove(0.72f),
-                    WorldBiomeCurvePresets.SlopeMidToHigh(0.75f),
-                    ("Snow", 0.5f),
-                    ("SnowRock", 0.35f),
-                    ("CliffDark", 0.15f)),
-                Make(
-                    "Forest",
+                    WorldBiomeIds.Forest,
                     1.2f,
                     0.85f,
                     1.1f,
-                    WorldBiomeCurvePresets.Bell(0.52f, 0.35f),
-                    WorldBiomeCurvePresets.HighAbove(0.55f),
-                    WorldBiomeCurvePresets.Bell(0.38f, 0.35f),
+                    WorldBiomeCurvePresets.Bell(0.5f, 0.42f),
+                    WorldBiomeCurvePresets.HighAbove(0.52f),
+                    WorldBiomeCurvePresets.Bell(0.38f, 0.38f),
                     WorldBiomeCurvePresets.SlopeLowToMid(0.85f),
-                    ("JungleFloor", 0.5f),
-                    ("GrassGreen", 0.35f),
-                    ("Dirt", 0.15f)),
+                    ("JungleFloor", 0.4f),
+                    ("GrassGreen", 0.3f),
+                    ("DryForestFloor", 0.2f),
+                    ("Dirt", 0.1f)),
+
+                // ── Rivers, floodplains, lakes, marshes ──────────────────────────
+                // Swamp folded in: the wettest, flattest end of this biome now owns SwampMud
+                // outright rather than splitting off a second wetland region.
                 Make(
-                    "Wetland",
+                    WorldBiomeIds.Wetland,
                     1.5f,
                     0.25f,
                     1.6f,
-                    WorldBiomeCurvePresets.Bell(0.5f, 0.45f),
-                    WorldBiomeCurvePresets.HighAbove(0.78f),
-                    WorldBiomeCurvePresets.Bell(0.18f, 0.3f),
+                    WorldBiomeCurvePresets.Bell(0.5f, 0.5f),
+                    WorldBiomeCurvePresets.HighAbove(0.76f),
+                    WorldBiomeCurvePresets.Bell(0.18f, 0.34f),
                     WorldBiomeCurvePresets.SlopeLowToMid(0.7f),
-                    ("SwampMud", 0.45f),
-                    ("WetSand", 0.3f),
-                    ("GrassGreen", 0.25f)),
+                    ("SwampMud", 0.5f),
+                    ("WetSand", 0.25f),
+                    ("GrassGreen", 0.15f),
+                    ("WetRock", 0.1f)),
+
+                // ── Major geographical barrier ───────────────────────────────────
+                // Snow and AlpineSnow folded in: SummitSnowSemantic + PeakCapStrength 1 make
+                // snow the summit band of one mountain range instead of two alpine regions.
                 Make(
-                    "Badlands",
-                    1.25f,
-                    0.25f,
-                    1.7f,
-                    WorldBiomeCurvePresets.HighAbove(0.58f),
-                    WorldBiomeCurvePresets.LowBelow(0.28f),
-                    WorldBiomeCurvePresets.Bell(0.45f, 0.35f),
-                    WorldBiomeCurvePresets.SlopeMidToHigh(),
-                    ("BlackDirt", 0.4f),
-                    ("CliffRed", 0.35f),
-                    ("SandCracks", 0.25f)),
-                Make(
-                    "Dunes",
-                    1.15f,
-                    0.35f,
-                    1.4f,
-                    WorldBiomeCurvePresets.HighAbove(0.68f),
-                    WorldBiomeCurvePresets.LowBelow(0.18f),
-                    WorldBiomeCurvePresets.Bell(0.22f, 0.3f),
-                    WorldBiomeCurvePresets.Bell(0.35f, 0.4f),
-                    ("DesertSand", 0.7f),
-                    ("Sand", 0.25f),
-                    ("SandCracks", 0.05f)),
-                Make(
-                    "AlpineSnow",
-                    1.45f,
+                    WorldBiomeIds.Mountains,
+                    1.5f,
                     0.15f,
-                    2f,
-                    WorldBiomeCurvePresets.LowBelow(0.22f),
-                    WorldBiomeCurvePresets.Bell(0.42f, 0.5f),
-                    WorldBiomeCurvePresets.HighAbove(0.78f),
+                    2.2f,
+                    WorldBiomeCurvePresets.Bell(0.35f, 0.6f),
+                    WorldBiomeCurvePresets.Bell(0.4f, 0.65f),
+                    WorldBiomeCurvePresets.HighAbove(0.55f),
                     WorldBiomeCurvePresets.SlopeMidToHigh(),
-                    ("Snow", 0.6f),
+                    ("CliffDark", 0.35f),
                     ("SnowRock", 0.3f),
-                    ("CliffDark", 0.1f)),
+                    ("Snow", 0.2f),
+                    ("CliffBright", 0.15f)),
+
+                // ── Dry / open transitional terrain ──────────────────────────────
+                // Absorbs Desert, Dunes, Savanna, Badlands and Ashlands. The dry-rock ladder
+                // (CliffRed → CliffPink) plus DesertSand / SandCracks / BlackDirt carry the
+                // identities those five used to own as regions.
                 Make(
-                    "Savanna",
-                    1.05f,
-                    0.9f,
-                    1.05f,
-                    WorldBiomeCurvePresets.HighAbove(0.62f),
-                    WorldBiomeCurvePresets.Bell(0.28f, 0.25f),
-                    WorldBiomeCurvePresets.Bell(0.25f, 0.35f),
-                    WorldBiomeCurvePresets.SlopeLowToMid(),
-                    ("MeadowGrass", 0.6f),
-                    ("SparseGrass", 0.4f)),
-                Make(
-                    "Taiga",
-                    1.25f,
-                    0.7f,
-                    1.2f,
-                    WorldBiomeCurvePresets.LowBelow(0.32f),
-                    WorldBiomeCurvePresets.Bell(0.52f, 0.45f),
-                    WorldBiomeCurvePresets.Bell(0.35f, 0.35f),
-                    WorldBiomeCurvePresets.SlopeLowToMid(),
-                    ("DryForestFloor", 0.6f),
-                    ("SparseGrass", 0.4f)),
-                Make(
-                    "Swamp",
-                    1.55f,
-                    0.2f,
-                    1.75f,
-                    WorldBiomeCurvePresets.Bell(0.58f, 0.35f),
-                    WorldBiomeCurvePresets.HighAbove(0.82f),
-                    WorldBiomeCurvePresets.LowBelow(0.22f),
-                    WorldBiomeCurvePresets.SlopeLowToMid(0.6f),
-                    ("SwampMud", 0.7f),
-                    ("JungleFloor", 0.3f)),
-                Make(
-                    "Scrubland",
+                    WorldBiomeIds.Scrubland,
                     1.1f,
                     0.55f,
                     1.35f,
-                    WorldBiomeCurvePresets.HighAbove(0.55f),
-                    WorldBiomeCurvePresets.LowBelow(0.35f),
-                    WorldBiomeCurvePresets.Bell(0.38f, 0.4f),
-                    WorldBiomeCurvePresets.Bell(0.42f, 0.35f),
-                    ("SparseGrass", 0.4f),
-                    ("MeadowGrass", 0.3f),
-                    ("BlackDirt", 0.3f)),
+                    WorldBiomeCurvePresets.HighAbove(0.5f),
+                    WorldBiomeCurvePresets.LowBelow(0.38f),
+                    WorldBiomeCurvePresets.Bell(0.38f, 0.44f),
+                    WorldBiomeCurvePresets.Bell(0.42f, 0.4f),
+                    ("SparseGrass", 0.28f),
+                    ("MeadowGrass", 0.2f),
+                    ("BlackDirt", 0.18f),
+                    ("DesertSand", 0.12f),
+                    ("SandCracks", 0.12f),
+                    ("CliffRed", 0.1f)),
+
+                // ── City overlay (never dominant, never allocated) ───────────────
                 Make(
-                    "Ashlands",
-                    1.6f,
-                    0.3f,
-                    1.9f,
-                    WorldBiomeCurvePresets.Bell(0.48f, 0.12f),
-                    WorldBiomeCurvePresets.LowBelow(0.25f),
-                    WorldBiomeCurvePresets.Bell(0.5f, 0.25f),
-                    WorldBiomeCurvePresets.SlopeMidToHigh(0.85f),
-                    ("BlackDirt", 0.45f),
-                    ("BlackSand", 0.2f),
-                    ("LavaGround", 0.2f),
-                    ("LavaRock", 0.15f)),
-                Make(
-                    "CityArea",
+                    WorldBiomeIds.CityArea,
                     3f,
                     1f,
                     1f,
@@ -286,54 +227,42 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
 
         /// <summary>
-        /// Authored land-share budget for every default biome: common biomes carry the map,
-        /// regional biomes shape it, niche biomes stay rare, and Ashlands is a singular find.
-        /// Minima total 61% and maxima total 143%, so every quota set can cover all land.
+        /// Authored land-share budget for the seven allocatable land biomes. The common biomes
+        /// carry the region, Scrubland and Wetland shape it, and Mountains stay a barrier.
+        ///
+        /// <see cref="BiomeRegionAllocator.TryValidateLandShares"/> throws unless the minima total
+        /// at most 100% and the maxima total at least 100%. Current totals: 71% / 125%.
         /// </summary>
         internal static class LandShareRanges
         {
-            private const float CommonMin = 8f;
-            private const float CommonMax = 14f;
-            private const float RegionalMin = 4f;
-            private const float RegionalMax = 10f;
-            private const float NicheMin = 2f;
-            private const float NicheMax = 7f;
-            private const float RareMin = 1f;
-            private const float RareMax = 3f;
+            private const float CommonMin = 14f;
+            private const float CommonMax = 22f;
+            private const float DryMin = 9f;
+            private const float DryMax = 16f;
+            private const float RegionalMin = 8f;
+            private const float RegionalMax = 15f;
 
             internal static void For(string stableId, out float min, out float max)
             {
                 switch (stableId)
                 {
-                    case "Plains":
-                    case "Hills":
-                    case "Forest":
+                    case WorldBiomeIds.Plains:
+                    case WorldBiomeIds.Hills:
+                    case WorldBiomeIds.Forest:
                         min = CommonMin;
                         max = CommonMax;
                         return;
-                    case "Mountains":
-                    case "Desert":
-                    case "Wetland":
-                    case "Badlands":
-                    case "Savanna":
-                    case "Taiga":
-                    case "Scrubland":
+                    case WorldBiomeIds.Scrubland:
+                        min = DryMin;
+                        max = DryMax;
+                        return;
+                    case WorldBiomeIds.Wetland:
+                    case WorldBiomeIds.Mountains:
                         min = RegionalMin;
                         max = RegionalMax;
                         return;
-                    case "Snow":
-                    case "Dunes":
-                    case "AlpineSnow":
-                    case "Swamp":
-                        min = NicheMin;
-                        max = NicheMax;
-                        return;
-                    case "Ashlands":
-                        min = RareMin;
-                        max = RareMax;
-                        return;
                     default:
-                        // Ocean, Shore, and the CityArea overlay are not quota-allocated.
+                        // Ocean, Shore and the CityArea overlay are not quota-allocated.
                         min = 0f;
                         max = 0f;
                         return;
@@ -342,9 +271,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
 
         /// <summary>
-        /// Authored elevation response and coastal sand per biome. The shared snow/rock ladder is
-        /// gone: steep ground shows the biome's own cliff rock (Desert shows yellow/red canyon rock,
-        /// Ashlands shows lava), and only biomes that author a cap strength get summit snow.
+        /// Authored elevation response per biome: which rock shows on steep faces, which shows on
+        /// high ground, which summit caps the peaks, and which sand the biome lays on its own coast.
+        ///
+        /// This table is where the retired biomes' identities now live. Forest carries taiga's dark
+        /// rock, Scrubland carries the dry rock ladder that desert / dunes / badlands / savanna /
+        /// ashlands used to own, and Mountains owns the only summit snow on the map.
         /// </summary>
         internal static class ElevationResponse
         {
@@ -372,73 +304,44 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
                 switch (stableId)
                 {
-                    case "Forest":
+                    case WorldBiomeIds.Forest:
+                        // Cold forest ground is wet; its coast reads as wet sand, not dry beach.
                         shoreSand = "WetSand";
                         return;
-                    case "Savanna":
-                        cliff = "CliffRed";
-                        return;
-                    case "Scrubland":
-                        cliff = "CliffRed";
-                        highRock = "CliffDark";
-                        return;
-                    case "Taiga":
-                        shoreSand = "WetSand";
-                        peak = "Snow";
-                        peakStrength = 0.4f;
-                        return;
-                    case "Wetland":
-                    case "Swamp":
+
+                    case WorldBiomeIds.Wetland:
+                        // Soft banks: wet rock instead of dry cliff, and no warm mid accent.
                         cliff = "WetRock";
                         highRock = "CliffDark";
                         midRock = "WetRock";
                         shoreSand = "WetSand";
                         return;
-                    case "Desert":
-                        // Sandy ground owns the surface; yellow/red canyon rock only on real cliffs.
-                        cliff = "CliffPink";
-                        highRock = "CliffRed";
-                        midRock = string.Empty;
-                        cliffBandOffset = 200f;
-                        shoreSand = "DesertSand";
+
+                    case WorldBiomeIds.Mountains:
+                        // The map's only summit snow.
+                        highRock = "SnowRock";
+                        peak = WorldSurfaceSemantics.Snow;
+                        peakStrength = 1f;
                         return;
-                    case "Dunes":
-                        cliff = "CliffPink";
-                        highRock = "DesertSand";
-                        midRock = string.Empty;
-                        cliffBandOffset = 200f;
-                        shoreSand = "DesertSand";
-                        return;
-                    case "Badlands":
+
+                    case WorldBiomeIds.Scrubland:
+                        // Dry rock ladder: red faces on the steepest ground, pink on the high
+                        // broken ground above them, sand own the surface and the coast. The base
+                        // offset is raised so authored dry ground survives lower down and rock only
+                        // takes over on real high ground and true cliff faces.
                         cliff = "CliffRed";
                         highRock = "CliffPink";
                         midRock = "CliffPink";
-                        cliffBandOffset = 260f;
+                        cliffBandOffset = 240f;
+                        shoreSand = "DesertSand";
                         return;
-                    case "Mountains":
-                        highRock = "SnowRock";
-                        peak = "Snow";
-                        peakStrength = 1f;
+
+                    case WorldBiomeIds.Hills:
+                        // Warm mid accent on the rolling dry ground; otherwise the temperate default.
                         return;
-                    case "Snow":
-                    case "AlpineSnow":
-                        cliff = "SnowRock";
-                        highRock = "CliffDark";
-                        shoreSand = "WetSand";
-                        peak = "Snow";
-                        peakStrength = 1f;
-                        return;
-                    case "Ashlands":
-                        // Black ground holds; lava is a cliff/high-rock accent only.
-                        cliff = "LavaRock";
-                        highRock = "LavaGround";
-                        midRock = "LavaGround";
-                        cliffBandOffset = 320f;
-                        shoreSand = "BlackSand";
-                        shoreWetSand = "BlackSand";
-                        return;
+
                     default:
-                        // Ocean, Shore, Plains, Hills and the CityArea overlay use the default above.
+                        // Ocean, Shore, Plains and the CityArea overlay use the default above.
                         return;
                 }
             }

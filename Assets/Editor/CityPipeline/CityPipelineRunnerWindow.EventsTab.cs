@@ -9,7 +9,7 @@ namespace Zombera.Editor
     /// <summary>
     ///     Development Hub — fire and abandon building events.
     /// </summary>
-    internal sealed partial class CityPipelineRunnerWindow
+    public sealed partial class CityPipelineRunnerWindow
     {
         private void DrawEventsTab()
         {

@@ -176,8 +176,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
         /// <summary>
         ///     Keeps meadow / sparse grass on higher gentle slopes until snow/rock take over.
-        ///     Fires only for biomes whose authored ground contains grass, so gullies in Badlands,
-        ///     Ashlands, and Mountains never catch green streaks down their rock faces.
+        ///     Fires only for biomes whose authored ground contains grass, so gullies in Scrubland
+        ///     and Mountains never catch green streaks down their rock faces.
         /// </summary>
         private void ApplyHighlandGrass(in HighlandGrassArgs args)
         {
@@ -205,18 +205,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             AddLayerByIndex(target.Map, target.Z, target.X, target.Layers, _layerGrass, amount * 0.28f);
         }
         private static bool IsRockyBiome(string stableId) =>
-            stableId == "Hills" ||
-            stableId == "Mountains" ||
-            stableId == "Badlands" ||
-            stableId == "Ashlands";
+            stableId == WorldBiomeIds.Hills ||
+            stableId == WorldBiomeIds.Mountains ||
+            stableId == WorldBiomeIds.Scrubland;
         private static bool IsSnowyBiome(string stableId) =>
-            stableId == "Snow" || stableId == "AlpineSnow" || stableId == "Mountains";
-        private static bool IsAridBiome(string stableId) =>
-            stableId == "Desert" ||
-            stableId == "Dunes" ||
-            stableId == "Badlands" ||
-            stableId == "Savanna" ||
-            stableId == "Scrubland";
+            stableId == WorldBiomeIds.Mountains;
         private void ApplyMainGrassMix(in MainGrassMixArgs args)
         {
             if (args.Scale <= 0f)
@@ -255,14 +248,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var target = args.Target;
             switch (args.DominantId)
             {
-                case "Savanna":
-                case "Scrubland":
+                case WorldBiomeIds.Scrubland:
                     AddLayerByIndex(target.Map, target.Z, target.X, target.Layers, _layerMeadowGrass,
                         Mathf.Lerp(0.35f, 0.55f, macro) * args.Scale);
                     AddLayerByIndex(target.Map, target.Z, target.X, target.Layers, _layerSparseGrass,
                         Mathf.Lerp(0.3f, 0.5f, detail) * args.Scale);
                     return true;
-                case "Taiga":
+                case WorldBiomeIds.Forest:
                     AddLayerByIndex(target.Map, target.Z, target.X, target.Layers, _layerDryForestFloor,
                         Mathf.Lerp(0.4f, 0.6f, macro) * args.Scale);
                     AddLayerByIndex(target.Map, target.Z, target.X, target.Layers, _layerSparseGrass,
@@ -329,8 +321,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             WorldWaterClass waterClass,
             float coastalT,
             string dominantId,
-            bool nearOceanCoast,
-            float moisture)
+            bool nearOceanCoast)
         {
             if (waterClass != WorldWaterClass.None)
                 return false;
@@ -340,12 +331,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return false;
             return dominantId switch
             {
-                "Ocean" => false,
-                "Shore" when nearOceanCoast => false,
-                "Mountains" or "Snow" or "AlpineSnow" => false,
-                "Desert" or "Dunes" or "Badlands" or "Ashlands" => moisture > 0.36f,
-                "Wetland" or "Swamp" => false,
-                "Savanna" or "Scrubland" => false,
+                WorldBiomeIds.Ocean => false,
+                WorldBiomeIds.Shore when nearOceanCoast => false,
+                WorldBiomeIds.Mountains => false,
+                WorldBiomeIds.Scrubland => false,
+                WorldBiomeIds.Wetland => false,
                 _ => true
             };
         }
@@ -354,15 +344,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (record == null || string.IsNullOrEmpty(record.StableId)) return "GrassGreen";
             return record.StableId switch
             {
-                "Ocean" => "Sand",
-                "Shore" => "Sand",
-                "Mountains" => "CliffBright",
-                "Badlands" or "Ashlands" => "CliffRed",
-                "Desert" or "Dunes" => "Sand",
-                "Snow" or "AlpineSnow" => "Snow",
-                "Wetland" or "Swamp" => "Dirt",
-                "Savanna" or "Scrubland" => "SparseGrass",
-                "Taiga" => "Dirt",
+                WorldBiomeIds.Ocean => "Sand",
+                WorldBiomeIds.Shore => "Sand",
+                WorldBiomeIds.Mountains => "CliffBright",
+                WorldBiomeIds.Scrubland => "CliffRed",
+                WorldBiomeIds.Wetland => "Dirt",
                 _ => "GrassGreen"
             };
         }

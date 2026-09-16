@@ -82,6 +82,36 @@ namespace Zombera.Tests.Editor.BiomeCoverage
             return plan;
         }
 
+        /// <summary>
+        ///     A plan with a ONE-CELL ocean ring at the border and no inland water.
+        ///     <para>
+        ///     A coastal test needs an actual ocean: the Shore band is measured from the nearest ocean CELL
+        ///     (BiomeOceanDistance), so a plan whose every cell is <see cref="WorldWaterClass.None"/> has an
+        ///     infinite distance everywhere and classifies no shore at all, however coastal the profile claims
+        ///     to be. The ring is one cell because the Shore band starts at the FIRST LAND RING - a thicker ocean
+        ///     band pushes the nearest land past the band and classifies nothing again.
+        ///     </para>
+        /// </summary>
+        public static HydrologyPlan CreateCoastalPlan(int width, int height, int oceanBandCells = 1)
+        {
+            var plan = CreateDryPlan(width, height);
+            for (var z = 0; z < height; z++)
+            {
+                for (var x = 0; x < width; x++)
+                {
+                    var edge = Mathf.Min(Mathf.Min(x, z), Mathf.Min(width - 1 - x, height - 1 - z));
+                    if (edge >= oceanBandCells)
+                        continue;
+
+                    var index = z * width + x;
+                    plan.WaterClass[index] = WorldWaterClass.Ocean;
+                    plan.DistanceToWaterMeters[index] = 0f;
+                }
+            }
+
+            return plan;
+        }
+
         public static void FillDry(HydrologyPlan plan)
         {
             for (var i = 0; i < plan.WaterClass.Length; i++)

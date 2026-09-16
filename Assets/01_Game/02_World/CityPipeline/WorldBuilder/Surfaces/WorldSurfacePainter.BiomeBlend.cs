@@ -145,8 +145,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (record == null || args.Weight <= 0f)
                 return;
             var scale = ComputeBiomeSurfaceScale(
-                args.StableId, args.ElevAbove, args.Slope, args.InteriorMask,
-                args.WorldX, args.WorldZ) * args.Weight;
+                args.StableId, args.ElevAbove, args.Slope, args.InteriorMask) * args.Weight;
             if (scale <= 0.01f)
                 return;
             var paintMin = _paintLandformProfile != null
@@ -155,9 +154,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var interiorGate = Mathf.SmoothStep(paintMin, 0.92f, args.InteriorMask);
             var target = args.Target;
             // Forest underpaint only on coastal foothills — interior tiers own cliff layers.
-            if (args.StableId == "Mountains" && scale < 0.92f && interiorGate < 0.25f)
+            if (args.StableId == WorldBiomeIds.Mountains && scale < 0.92f && interiorGate < 0.25f)
             {
-                var forest = FindBiomeRecord(args.NaturalRecords, "Forest");
+                var forest = FindBiomeRecord(args.NaturalRecords, WorldBiomeIds.Forest);
                 if (forest != null)
                 {
                     ApplyExplicitSurfaceWeights(
@@ -171,11 +170,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             string stableId,
             float elevAbove,
             float slope,
-            float interiorMask,
-            float worldX,
-            float worldZ)
+            float interiorMask)
         {
-            if (stableId == "Mountains")
+            if (stableId == WorldBiomeIds.Mountains)
             {
                 var slopeFactor = Mathf.InverseLerp(8f, 28f, slope);
                 var elevFactor = elevAbove <= _rockMinElevationMeters
@@ -187,15 +184,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     : 0.55f;
                 var interiorGate = Mathf.SmoothStep(paintMin, 0.92f, interiorMask);
                 return scale * (1f - interiorGate * 0.85f);
-            }
-            if (stableId == "Snow" || stableId == "AlpineSnow")
-            {
-                var offset = SampleSnowLineOffsetMeters(worldX, worldZ);
-                var snowMin = _snowMinElevationMeters + offset;
-                var snowFull = Mathf.Max(snowMin + 40f, _snowFullElevationMeters + offset);
-                if (elevAbove <= snowMin)
-                    return 0f;
-                return Mathf.Clamp01(Mathf.InverseLerp(snowMin - 35f, snowFull, elevAbove));
             }
             return 1f;
         }

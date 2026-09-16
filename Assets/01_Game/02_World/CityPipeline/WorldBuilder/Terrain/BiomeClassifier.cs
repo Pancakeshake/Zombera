@@ -9,6 +9,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private const float TempNoiseScale = 4800f;
         private const float MoistNoiseScale = 3600f;
 
+        /// <summary>
+        ///     Blur radius (cells) for the shoreline shelter high-pass. ~4 cells is roughly 64 m on the Large
+        ///     tier, which is cove/headland scale rather than map scale.
+        /// </summary>
+        private const int ShelterBlurRadiusCells = 4;
+
         public static BiomeField Classify(in ClassifyArgs args)
         {
             var records = CollectNaturalBiomes(args.Profiles.Palette);
@@ -22,6 +28,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var landformSeed = WorldSubsystemSeeds.Derive(
                 args.Session.Seed, args.Session.ProfileVersion, WorldSubsystemSeeds.Landforms);
             var cellCount = field.Width * field.Height;
+
+            // Contour-keyed shore: distance from the real ocean, not from the map edge. Shelter is its
+            // high-pass, which is what separates a sheltered cove from an exposed headland.
+            var shoreBandMeters = hydrologyProfile != null
+                ? Mathf.Max(1f, hydrologyProfile.ShoreBlendWidthMeters)
+                : 18f;
+            var oceanDistance = BiomeOceanDistance.Build(
+                args.Hydrology, cellCount, shoreBandMeters * 2.5f);
+            BiomeOceanDistance.FillShelter(
+                oceanDistance,
+                field,
+                ShelterBlurRadiusCells,
+                args.Landforms != null ? args.Landforms.CellSize : 16f);
+
             var ctx = new ClassifyLoopContext
             {
                 Field = field,
@@ -44,11 +64,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 EdgeDepth = landformProfile != null
                     ? landformProfile.EdgeBarrierDepthMeters
                     : 650f,
+                StripWidthMeters = landformProfile != null
+                    ? landformProfile.OceanCoastStripWidthMeters
+                    : 330f,
+                OceanCoastDisplacement = ResolveCoastDisplacement(in args, landformProfile),
                 Bounds = args.Session.WorldBoundsXZ,
                 BoundaryLayout = WorldMapBoundaryLayout.Resolve(args.Session, landformProfile),
                 LandformProfile = landformProfile,
                 LockedCells = new bool[cellCount],
                 BaseBuildability = new float[cellCount],
+                // Contour-keyed shore: distance from the real ocean, not from the map edge.
+                OceanDistance = oceanDistance,
                 UseRegionAllocation = landformProfile == null || landformProfile.UseBiomeRegionAllocation,
                 InvTempScale = 1f / TempNoiseScale,
                 InvMoistScale = 1f / MoistNoiseScale,
@@ -81,8 +107,43 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
 
         /// <summary>
+        ///     Signed shoreline displacement bundle for the classifier. Built from the same profile values
+        ///     and the same session as the height compose, so the painted shore band cannot drift from
+        ///     the gameplay shore.
+        /// </summary>
+        private static OceanCoastDisplacement ResolveCoastDisplacement(
+            in ClassifyArgs args,
+            LandformProfile landformProfile)
+        {
+            if (landformProfile == null)
+                return default;
+
+            var ringWidth = LandformComposeParams.ResolveOceanRingWidthMeters(in args.Session);
+            var mapSpan = Mathf.Max(1f, args.Session.WorldBoundsXZ.width);
+            return new OceanCoastDisplacement(
+                ringWidth,
+                ringWidth > 0f ? landformProfile.OceanCoastDisplacementRingFraction : 0f,
+                ringWidth > 0f ? landformProfile.OceanCoastMinWetMarginRingFraction : 0f,
+                ringWidth > 0f ? landformProfile.OceanCoastDomainWarpRingFraction : 0f,
+                landformProfile.OceanCoastErosionAmplitudeMeters,
+                mapSpan,
+                inlandBiasRingFraction: ringWidth > 0f
+                    ? landformProfile.OceanCoastInlandBiasRingFraction
+                    : 0f,
+                perEdgeAmplitudeMin: landformProfile.OceanCoastPerEdgeAmplitudeMin,
+                perEdgeAmplitudeMax: landformProfile.OceanCoastPerEdgeAmplitudeMax,
+                seed: args.Session.Seed,
+                wetMarginSoftnessRingFraction: ringWidth > 0f
+                    ? landformProfile.OceanCoastWetMarginSoftnessRingFraction
+                    : 0f,
+                edgeUndulationRingFraction: ringWidth > 0f
+                    ? landformProfile.OceanCoastEdgeUndulationRingFraction
+                    : 0f);
+        }
+
+        /// <summary>
         /// Gives every Shore cell the biome of the inland cell it borders, so coastal paint fuses
-        /// with the region behind it (Ashlands coasts sand black, desert coasts sand desert) instead
+        /// with the region behind it (a scrub coast sands dry desert sand, a marsh coast wet mud) instead
         /// of falling back to one global beach mix.
         /// </summary>
         private static void ResolveShoreHosts(ClassifyLoopContext ctx)
@@ -225,94 +286,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             FinalizeBuildability(ctx, cell, waterClass, depth, edgeDist, slope, onMountainBarrier);
         }
 
-        private static bool TryClassifyOceanCell(
-            ClassifyLoopContext ctx,
-            int cell,
-            WorldWaterClass waterClass)
-        {
-            if (waterClass != WorldWaterClass.Ocean)
-                return false;
-
-            ForceExclusiveBiome(ctx.Field, ctx.BiomeIndexById, cell, WorldBiomeIds.Ocean);
-            ctx.Field.NoBuild[cell] = true;
-            ctx.Field.Buildability[cell] = 0f;
-            ctx.LockedCells[cell] = true;
-            return true;
-        }
-
-        private static void SampleClimate(
-            ClassifyLoopContext ctx,
-            int cell,
-            Vector2 center,
-            float elevNorm,
-            out float waterDist)
-        {
-            var temp = ctx.TempNoise.Fbm(
-                center.x * ctx.InvTempScale, center.y * ctx.InvTempScale, ctx.NoiseOctaves);
-            temp -= elevNorm * 0.55f;
-
-            var moist = ctx.MoistNoise.Fbm(
-                center.x * ctx.InvMoistScale, center.y * ctx.InvMoistScale, ctx.NoiseOctaves);
-            waterDist = SampleWaterDist(ctx.Hydrology, cell);
-            var flow = SampleFlow(ctx.Hydrology, cell);
-            moist += Mathf.Exp(-waterDist / 80f) * 0.45f;
-            moist += Mathf.Clamp01(Mathf.Log10(flow + 1f) / 4f) * 0.25f;
-
-            ctx.Field.Temperature[cell] = Mathf.Clamp01(temp);
-            ctx.Field.Moisture[cell] = Mathf.Clamp01(moist);
-        }
-
-        /// <summary>
-        /// Structural edge mountains. The region allocator treats this as a bounded Mountains
-        /// suitability preference; it never overrides an allocated quota.
-        /// </summary>
-        private static bool IsMountainBarrierCell(ClassifyLoopContext ctx, Vector2 center) =>
-            WorldMapBoundaryUtility.TryGetEdgeBarrier(
-                center.x, center.y, ctx.Bounds, ctx.EdgeDepth, ctx.BoundaryLayout,
-                out var boundaryKind) &&
-            boundaryKind == WorldMapBoundaryKind.Mountains;
-
-        private static bool TryClassifyOceanShore(
-            ClassifyLoopContext ctx,
-            int cell,
-            Vector2 center,
-            float elevNorm,
-            float slope)
-        {
-            if (ctx.LandformProfile == null)
-                return false;
-            if (!WorldMapBoundaryUtility.TryGetOceanEdgeDistance(
-                    center.x, center.y, ctx.Bounds, ctx.BoundaryLayout, out var straightOceanDist))
-                return false;
-
-            var erosionReach = ctx.EdgeDepth +
-                               Mathf.Max(0f, ctx.LandformProfile.OceanCoastErosionAmplitudeMeters);
-            if (straightOceanDist >= erosionReach)
-                return false;
-
-            var oceanEdgeDist = WorldMapBoundaryUtility.WarpOceanEdgeDistance(
-                straightOceanDist, center.x, center.y, ctx.CoastNoise,
-                ctx.LandformProfile.OceanCoastErosionAmplitudeMeters,
-                ctx.LandformProfile.OceanCoastErosionScaleMeters);
-            var beachInner = ctx.LandformProfile.OceanOffshoreWidthMeters +
-                             ctx.LandformProfile.OceanShoreShelfWidthMeters;
-            var beachOuter = beachInner + ctx.LandformProfile.OceanBeachWidthMeters;
-            var shoreStrength = EvaluateOceanShoreStrength(
-                oceanEdgeDist, beachInner, beachOuter, ctx.ShoreBand);
-            if (shoreStrength <= 0.01f)
-                return false;
-
-            EvaluateWeights(ctx.Field, ctx.Records, cell, elevNorm, slope);
-            BlendExclusiveBiome(ctx.Field, ctx.BiomeIndexById, cell, shoreStrength, WorldBiomeIds.Shore);
-            NormalizeWeights(ctx.Field, cell);
-            ComputeDominantBiome(ctx.Field, cell);
-            ctx.Field.NoBuild[cell] = oceanEdgeDist < beachInner + ctx.ShoreBand * 0.35f;
-            ctx.Field.Buildability[cell] =
-                Mathf.Clamp01(1f - slope / 35f) * 0.85f * shoreStrength;
-            ctx.LockedCells[cell] = true;
-            return true;
-        }
-
         private static void FinalizeCellBiome(
             ClassifyLoopContext ctx,
             int cell,
@@ -449,31 +422,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 field.Weights[field.WeightIndex(cell, b)] *= keep;
 
             field.Weights[field.WeightIndex(cell, target)] += amount;
-        }
-
-        private static float EvaluateOceanShoreStrength(
-            float oceanEdgeDist,
-            float beachInner,
-            float beachOuter,
-            float shoreBand)
-        {
-            var rampIn = Mathf.Max(6f, shoreBand * 0.45f);
-            var fadeOut = Mathf.Max(8f, shoreBand);
-            var fadeStart = beachOuter;
-            var fadeEnd = beachOuter + fadeOut;
-
-            if (oceanEdgeDist < beachInner || oceanEdgeDist > fadeEnd)
-                return 0f;
-
-            var rise = oceanEdgeDist <= beachInner + rampIn
-                ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(beachInner, beachInner + rampIn, oceanEdgeDist))
-                : 1f;
-
-            if (oceanEdgeDist <= fadeStart)
-                return rise;
-
-            var fall = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(fadeStart, fadeEnd, oceanEdgeDist));
-            return rise * fall;
         }
 
         private static void ForceExclusiveBiome(

@@ -7,7 +7,7 @@ namespace Zombera.Editor
     /// <summary>
     ///     Development Hub — automated Building Vertical Slice Test runner UI.
     /// </summary>
-    internal sealed partial class CityPipelineRunnerWindow
+    public sealed partial class CityPipelineRunnerWindow
     {
         private Vector2 _scrollTestIssues;
         private bool _testRunning;

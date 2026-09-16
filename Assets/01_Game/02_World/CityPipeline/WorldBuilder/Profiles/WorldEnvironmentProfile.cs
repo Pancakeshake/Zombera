@@ -43,16 +43,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private float changeIntervalMaxHours = 8.5f;
 
         [Header("Time Of Day")]
+        // Toggle first: while it is off, the two time values below are authored but not advanced.
+        [SerializeField] private bool simulateTime = true;
         [Tooltip("Starting local time of day in hours (0–24). Morning survival default is ~10.")]
         [SerializeField] [Range(0f, 24f)] private float timeOfDayHours = 10f;
-        [SerializeField] private bool simulateTime = true;
         [Tooltip("Realtime minutes for a full 24h Enviro cycle.")]
         [SerializeField] private float cycleLengthInMinutes = 40f;
 
         [Header("Season")]
-        [SerializeField] private WorldEnvironmentSeason season = WorldEnvironmentSeason.Autumn;
+        // Toggle first: the season enum above it is the lock target when this is off, so the switch reads first.
         [Tooltip("When false, locks the authored season (Enviro will not auto-advance by day-of-year).")]
         [SerializeField] private bool autoChangeSeason;
+        [SerializeField] private WorldEnvironmentSeason season = WorldEnvironmentSeason.Autumn;
 
         [Header("Enviro Assets")]
         [SerializeField] private UnityEngine.Object enviroConfig;
@@ -63,6 +65,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private string enviroQualityName = "High";
 
         [Header("Atmosphere (pipeline Enviro)")]
+        // Toggles lead each block, ahead of the values they gate: the three binding switches first, then fog,
+        // then the cloud blocks - so the section opens on its on/off decisions instead of burying them between
+        // numbers. Ordering rule lives in AnnotatedProfileEditor.
         [Tooltip("Bind Camera.main (or first game camera) so Enviro fog/clouds can render.")]
         [SerializeField] private bool bindGameplayCamera = true;
         [Tooltip("Assign Enviro Objects.worldAnchor for floating-point / large-world cloud stability.")]

@@ -20,19 +20,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var count = field.Width * field.Height;
             var layout = WorldMapBoundaryLayout.Resolve(session, landformProfile);
             var oceanMask = BuildOceanMask(field, profile.SeaLevelWorldY, layout, landformProfile);
-            var exclusionMask = HydrologyExclusionMask.Build(
-                field,
-                profile.SeaLevelWorldY,
-                session,
-                landformProfile,
-                oceanMask);
-            var placementMask = HydrologyExclusionMask.BuildRiverPlacementMask(
-                field,
-                profile.SeaLevelWorldY,
-                session,
-                landformProfile,
-                profile,
-                oceanMask);
+            // REMOVED: the ocean/mountain exclusion mask (HydrologyExclusionMask.Build) and the river
+            // placement mask (BuildRiverPlacementMask). Both were computed here, OR'd with the pad masks, and
+            // then only ever counted into the solve summary's log line - neither gated a cell. Tracing
+            // avoidance carries ONLY pad protection by design (see the comment below the pad masks), ocean
+            // cells are already a hard wall via oceanMask, and mountains are deliberately part of the flow
+            // domain so headwaters can descend from the ranges. The two together cost two full-grid passes
+            // with a per-cell slope estimate, plus ~7 MB of bool arrays on a 1201x1201 field, to produce two
+            // integers nobody read.
+            //
             // Pads are authoritative, but in two tiers. The CORE (plateau + prune margin) is a hard
             // wall that whole features are rejected against. The APRON + water setback is only a
             // routing preference: it covers ~20% of a Large map, and rejecting against it deleted every
@@ -42,8 +38,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 field, cityPads, 0f, HydrologyPadProtection.PadFootprint.Core);
             var padAvoid = HydrologyPadProtection.BuildMask(
                 field, cityPads, profile.CityWaterSetbackMeters, HydrologyPadProtection.PadFootprint.Apron);
-            HydrologyPadProtection.Or(exclusionMask, padCore);
-            HydrologyPadProtection.Or(placementMask, padAvoid);
             // A pad core is reclaimed land: drop it from the ocean mask so every stage downstream
             // (priority flood, flow, lake/river extraction, the ocean carve, ocean distance) treats the
             // pad as land rather than as sea. Without this a low coastal pad kept an ocean
@@ -61,18 +55,24 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             // Tracing avoidance carries ONLY city-pad protection. The ocean / mountain exclusion mask
             // must not become a routing preference: mountains are deliberately part of the flow domain
             // so headwaters can descend from the ranges, and ocean cells are already a hard wall.
+            HydrologyRiverDiagnostics.ResetStages();
             var preliminaryRivers = RiverNetworkBuilder.Build(
                 field, accumulation, flowTo, padAvoid, oceanMask, null, profile, null);
+            HydrologyRiverDiagnostics.NoteStage(
+                "build(no-lakes)", preliminaryRivers?.Length ?? 0, 0);
             var lakes = ConnectedLakeSelector.Select(
                 field, filled, oceanMask, flowTo, profile, preliminaryRivers);
+            HydrologyRiverDiagnostics.NoteStage("lakesSelected", preliminaryRivers?.Length ?? 0, lakes?.Length ?? 0);
             // Reject whole lakes that still clash with a pad BEFORE the lake mask is built, so the
             // retained lake set and the mask the rivers are traced against cannot disagree.
             lakes = HydrologyPadProtection.RejectBlockedLakes(
                 field, lakes, padCore, rejectedFeatures);
+            HydrologyRiverDiagnostics.NoteStage("lakesPadFiltered", preliminaryRivers?.Length ?? 0, lakes?.Length ?? 0);
             var lakeMask = BuildLakeMask(field, lakes, profile, out var nearestLakeIndex);
 
             var rivers = RiverNetworkBuilder.Build(
                 field, accumulation, flowTo, padAvoid, oceanMask, lakeMask, profile, lakes);
+            HydrologyRiverDiagnostics.NoteStage("build(with-lakes)", rivers?.Length ?? 0, lakes?.Length ?? 0);
             // Whole-branch rejection, never per-cell clipping: a partially masked river would be a
             // disconnected waterway. Only run when pads actually claimed cells, so a pad-free map
             // keeps the exact selection the network builder produced.
@@ -80,8 +80,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 rivers = HydrologyRiverFilter.FilterFullyObstructed(
                     field, rivers, padCore, oceanMask, profile,
                     HydrologyPadProtection.FullyObstructedFraction, rejectedFeatures);
+            HydrologyRiverDiagnostics.NoteStage("obstructionFiltered", rivers?.Length ?? 0, lakes?.Length ?? 0);
             HydrologyPadProtection.ClearDanglingLakeLinks(rivers, lakes);
+            // Parentage is linked before the filters run, so a dropped or drowned parent can leave a
+            // tributary pointing at a reach that no longer exists. Prune those before the topology gate.
+            rivers = HydrologyPadProtection.PruneOrphanedTributaries(rivers);
+            HydrologyRiverDiagnostics.NoteStage("orphansPruned", rivers?.Length ?? 0, lakes?.Length ?? 0);
             LinkLakesToRiverSystems(rivers, lakes);
+            HydrologyRiverDiagnostics.NoteStage("linked", rivers?.Length ?? 0, lakes?.Length ?? 0);
             if (!HydrologyTopologyValidator.Validate(rivers, lakes, out var topologyError))
                 throw new InvalidOperationException("Hydrology topology validation failed: " + topologyError);
 
@@ -99,7 +105,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             RasterizeRivers(field, plan, rivers, profile, padCore);
             plan.SetPadProtectionMask(padCore);
             HydrologyDistanceField.Compute(plan);
-            LogSolveSummary(session, plan, exclusionMask, placementMask, padCore, padAvoid, rejectedFeatures);
+            LogSolveSummary(session, plan, padCore, padAvoid, rejectedFeatures);
             return plan;
         }
 
@@ -110,8 +116,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private static void LogSolveSummary(
             WorldMapSession session,
             HydrologyPlan plan,
-            bool[] exclusionMask,
-            bool[] placementMask,
             bool[] padCore,
             bool[] padAvoid,
             List<string> rejectedFeatures)
@@ -121,7 +125,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 : string.Empty;
             Debug.Log(
                 $"[HydrologySolver] rivers={plan.Rivers.Length} lakes={plan.Lakes.Length} " +
-                $"excluded={CountBlocked(exclusionMask)} placement={CountBlocked(placementMask)} " +
                 $"padCore={HydrologyPadProtection.CountBlocked(padCore)} " +
                 $"padAvoid={HydrologyPadProtection.CountBlocked(padAvoid)}{rejected} " +
                 $"allOceanEdges=true seed={session.Seed}");
@@ -134,18 +137,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     "[HydrologySolver] No inland water features survived (rivers=0 lakes=0). " +
                     "Check city-pad protection and whether the flow domain produced any candidates.");
             }
-        }
-
-        private static int CountBlocked(bool[] mask)
-        {
-            if (mask == null) return 0;
-            var count = 0;
-            for (var i = 0; i < mask.Length; i++)
-            {
-                if (mask[i]) count++;
-            }
-
-            return count;
         }
 
         private static void LinkLakesToRiverSystems(RiverPolyline[] rivers, LakeRecord[] lakes)

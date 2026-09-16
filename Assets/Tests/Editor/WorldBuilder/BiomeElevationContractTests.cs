@@ -2,7 +2,11 @@
 // BiomeElevationContractTests.cs
 // Guards the authored per-biome elevation response and coastal sand: every biome must point at a
 // surface the palette actually knows, only biomes that author a cap strength may cap summits, and
-// the sandy / volcanic biomes must resolve to their own rock rather than the alpine snow ladder.
+// the dry biome must resolve to its own rock instead of the alpine snow ladder it used to borrow.
+//
+// After the eight-biome geography pivot this is also where the retired biomes' visual identities are
+// pinned down: Scrubland carries the dry rock ladder and sand that desert / dunes / badlands /
+// savanna / ashlands owned, and Mountains owns the map's only summit snow.
 
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -40,69 +44,83 @@ namespace Zombera.Tests.Editor.WorldBuilder
             }
         }
 
+        /// <summary>
+        /// Mountains is the only biome allowed a summit snow cap. Snow and AlpineSnow were retired as
+        /// biomes, so if any other record caps with snow the pivot has been undone.
+        /// </summary>
         [Test]
-        public void SandyAndVolcanicBiomesUseTheirOwnRockInsteadOfAlpineSnow()
+        public void OnlyMountainsCapsItsSummitsWithSnow()
         {
             var palette = CreatePalette();
-
-            AssertCliff(palette, "Desert", "CliffPink", "CliffRed");
-            AssertCliff(palette, "Dunes", "CliffPink", "DesertSand");
-            AssertCliff(palette, "Badlands", "CliffRed", "CliffPink");
-            AssertCliff(palette, "Ashlands", "LavaRock", "LavaGround");
-
-            foreach (var stableId in new[] { "Desert", "Dunes", "Badlands", "Ashlands" })
+            foreach (var record in palette.Biomes)
             {
-                palette.TryGetBiome(stableId, out var record);
-                Assert.IsFalse(record.HasPeakCap, $"'{stableId}' must never cap with snow.");
-                Assert.AreNotEqual("Snow", record.CliffSemantic, $"'{stableId}' cliff must not be snow.");
-                Assert.AreNotEqual("Snow", record.ResolvedHighRockSemantic, $"'{stableId}' high rock must not be snow.");
-                Assert.Greater(
-                    record.CliffBandOffsetMeters, 0f,
-                    $"'{stableId}' ground is already rock or ash, so its cliff band must start higher up " +
-                    "or the authored ground gets buried at mid elevation.");
+                if (record.StableId == WorldBiomeIds.Mountains)
+                {
+                    Assert.IsTrue(record.HasPeakCap, "Mountains must cap its summits with snow.");
+                    Assert.AreEqual(WorldSurfaceSemantics.Snow, record.PeakSemantic);
+                    continue;
+                }
+
+                Assert.IsFalse(
+                    record.HasPeakCap,
+                    $"'{record.StableId}' caps its summits; only Mountains may own the snow cap.");
             }
         }
 
+        /// <summary>
+        /// Scrubland inherits the dry rock ladder that Desert, Dunes, Badlands and Ashlands used to
+        /// own: red faces on the steepest ground, pink on the high broken ground above them, its own
+        /// sand on the coast, and a raised cliff band so the authored dry ground is not buried.
+        /// </summary>
         [Test]
-        public void BlackGroundAndSandBiomesDoNotBorrowAlpineSnowOrPinkAccents()
+        public void ScrublandUsesItsOwnDryRockInsteadOfAlpineSnow()
         {
             var palette = CreatePalette();
 
-            palette.TryGetBiome("Ashlands", out var ashlands);
-            Assert.AreEqual("LavaGround", ashlands.MidRockSemantic, "Ashlands mid accent must be lava, not pink rock.");
-            Assert.AreEqual("LavaRock", ashlands.CliffSemantic);
-            Assert.AreEqual(0f, ashlands.PeakCapStrength);
+            AssertCliff(palette, WorldBiomeIds.Scrubland, "CliffRed", "CliffPink");
 
-            palette.TryGetBiome("Desert", out var desert);
-            Assert.IsEmpty(
-                desert.MidRockSemantic,
-                "Desert's own cliff already is the pink band, so it must not author a second pink accent.");
+            Assert.IsTrue(palette.TryGetBiome(WorldBiomeIds.Scrubland, out var scrubland));
+            Assert.IsFalse(scrubland.HasPeakCap, "Scrubland must never cap with snow.");
+            Assert.AreNotEqual(
+                WorldSurfaceSemantics.Snow, scrubland.CliffSemantic, "Scrubland cliff must not be snow.");
+            Assert.AreNotEqual(
+                WorldSurfaceSemantics.Snow, scrubland.ResolvedHighRockSemantic,
+                "Scrubland high rock must not be snow.");
+            Assert.Greater(
+                scrubland.CliffBandOffsetMeters, 0f,
+                "Scrubland's normal ground is already dry rock and sand, so its cliff band must start " +
+                "higher up or the authored ground gets buried at mid elevation.");
+            Assert.AreEqual(
+                "DesertSand", scrubland.ShoreSandSemantic,
+                "Scrubland's coast must publish its own dry sand, not the temperate beach sand.");
         }
 
+        /// <summary>
+        /// The dry biome's surface mix is where the retired sandy / black-ground looks now live, so
+        /// the mix must actually contain them rather than a single flat grass.
+        /// </summary>
         [Test]
-        public void AshlandsGroundIsBlackWithLavaAccents()
+        public void ScrublandGroundMixesDryRockSandAndBlackDirt()
         {
             var palette = CreatePalette();
-            palette.TryGetBiome("Ashlands", out var ashlands);
+            Assert.IsTrue(palette.TryGetBiome(WorldBiomeIds.Scrubland, out var scrubland));
 
             var weights = new Dictionary<string, float>();
-            foreach (var surface in ashlands.SurfaceWeights)
+            foreach (var surface in scrubland.SurfaceWeights)
                 weights[surface.SurfaceSemantic] = surface.Weight;
 
-            Assert.IsTrue(weights.ContainsKey("BlackDirt"), "Ashlands needs BlackDirt as its normal ground.");
-            Assert.IsTrue(weights.ContainsKey("BlackSand"), "Ashlands needs BlackSand as its beach sand.");
-            Assert.IsTrue(weights.ContainsKey("LavaGround"), "Ashlands needs LavaGround.");
-            Assert.IsTrue(weights.ContainsKey("LavaRock"), "Ashlands needs LavaRock.");
-
-            foreach (var lava in new[] { "LavaRock", "LavaGround" })
+            foreach (var required in new[] { "SparseGrass", "BlackDirt", "DesertSand", "SandCracks", "CliffRed" })
             {
-                Assert.Greater(
-                    weights["BlackDirt"], weights[lava],
-                    $"Black ground must outweigh {lava} in the Ashlands mix.");
+                Assert.IsTrue(
+                    weights.ContainsKey(required),
+                    $"Scrubland's mix is missing '{required}'; the retired dry looks would stop appearing.");
             }
 
-            Assert.AreEqual("BlackSand", ashlands.ShoreSandSemantic);
-            Assert.AreEqual("BlackSand", ashlands.ShoreWetSandSemantic);
+            // The dry ground must outweigh any single rock face, or the region reads as a canyon
+            // rather than as dry open country.
+            Assert.Greater(
+                weights["SparseGrass"], weights["CliffRed"],
+                "Dry open ground must outweigh the rock face in the Scrubland mix.");
         }
 
         [Test]

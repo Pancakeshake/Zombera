@@ -9,7 +9,7 @@ namespace Zombera.Editor
     /// <summary>
     ///     Development Hub — simulation clock advance via <see cref="WorldStateSimulationService"/>.
     /// </summary>
-    internal sealed partial class CityPipelineRunnerWindow
+    public sealed partial class CityPipelineRunnerWindow
     {
         private WorldStateSimulationService _simulationService;
 

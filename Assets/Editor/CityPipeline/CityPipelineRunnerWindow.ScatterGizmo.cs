@@ -10,7 +10,7 @@ using Zombera.World.Roads;
 namespace Zombera.Editor
 {
     /// <summary>Scene-view overlay for terrain grid and city scatter zones in the Development Hub.</summary>
-    internal sealed partial class CityPipelineRunnerWindow
+    public sealed partial class CityPipelineRunnerWindow
     {
         private void DrawScatterZoneGizmo(SceneView view)
         {

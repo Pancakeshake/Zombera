@@ -10,7 +10,7 @@ namespace Zombera.Editor
     /// <summary>
     ///     Development Hub — world-state summary, baseline capture, payload I/O, and diff.
     /// </summary>
-    internal sealed partial class CityPipelineRunnerWindow
+    public sealed partial class CityPipelineRunnerWindow
     {
         private Vector2 _scrollStateDiff;
 

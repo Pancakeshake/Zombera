@@ -8,6 +8,18 @@ namespace Zombera.Tests.Editor.WorldBuilder
 {
     public sealed class BiomeClassifierTests
     {
+        /// <summary>
+        /// Identifiers retired by the 8-biome geography pivot. They must never reappear in a
+        /// classified field: each one used to be an independent region competing for land share,
+        /// which is what made the map read as a climate showcase instead of one coherent region.
+        /// The environments themselves survive as bands inside a primary biome.
+        /// </summary>
+        private static readonly string[] RetiredBiomeIds =
+        {
+            "Desert", "Dunes", "Badlands", "Savanna", "Ashlands",
+            "Taiga", "Swamp", "Snow", "AlpineSnow"
+        };
+
         [Test]
         public void Classify_AllOceanEdges_ForcesOceanOnWestEdgeCell()
         {
@@ -35,7 +47,7 @@ namespace Zombera.Tests.Editor.WorldBuilder
             var field = BiomeClassifier.Classify(new BiomeClassifier.ClassifyArgs(landforms, hydrology, new BiomeClassifier.ClassifyProfiles(palette, hydrologyProfile, landformProfile, null), session, 7));
 
             field.TryGetDominantStableId(0, out var edgeBiome);
-            Assert.AreEqual("Ocean", edgeBiome);
+            Assert.AreEqual(WorldBiomeIds.Ocean, edgeBiome);
             Assert.IsTrue(field.NoBuild[0]);
             Assert.AreEqual(0f, field.Buildability[0], 0.001f);
         }
@@ -63,27 +75,58 @@ namespace Zombera.Tests.Editor.WorldBuilder
 
             var cell = hydrology.Index(4, 0);
             field.TryGetDominantStableId(cell, out var oceanBiome);
-            Assert.AreEqual("Ocean", oceanBiome);
+            Assert.AreEqual(WorldBiomeIds.Ocean, oceanBiome);
             Assert.IsTrue(field.NoBuild[cell]);
         }
 
+        /// <summary>
+        /// The pivot's core contract: the palette holds the eight primary biomes plus the CityArea
+        /// overlay, and nothing else.
+        /// </summary>
         [Test]
-        public void ApplyProgrammaticDefaults_ContainsAllNaturalBiomes()
+        public void ApplyProgrammaticDefaults_ContainsExactlyThePrimaryBiomes()
         {
             var palette = WorldBuilderTestFixtures.CreatePalette();
-            var expected = new[]
-            {
-                "Ocean", "Shore", "Plains", "Hills", "Mountains", "Desert", "Snow", "Forest", "Wetland",
-                "Badlands", "Dunes", "AlpineSnow", "Savanna", "Taiga", "Swamp", "Scrubland", "Ashlands", "CityArea"
-            };
 
-            Assert.AreEqual(expected.Length, palette.Biomes.Count);
-            for (var i = 0; i < expected.Length; i++)
-                Assert.IsTrue(palette.TryGetBiome(expected[i], out _), $"Missing biome '{expected[i]}'.");
+            Assert.AreEqual(WorldBiomeIds.All.Length, palette.Biomes.Count);
+            for (var i = 0; i < WorldBiomeIds.All.Length; i++)
+            {
+                Assert.IsTrue(
+                    palette.TryGetBiome(WorldBiomeIds.All[i], out _),
+                    $"Missing primary biome '{WorldBiomeIds.All[i]}'.");
+            }
+
+            for (var i = 0; i < RetiredBiomeIds.Length; i++)
+            {
+                Assert.IsFalse(
+                    palette.TryGetBiome(RetiredBiomeIds[i], out _),
+                    $"Retired biome '{RetiredBiomeIds[i]}' must not be in the palette.");
+            }
         }
 
         [Test]
-        public void Classify_SeedSweep_ProducesExpandedAridAndColdBiomes()
+        public void ApplyProgrammaticDefaults_LandSharesCanCoverAllLand()
+        {
+            var palette = WorldBuilderTestFixtures.CreatePalette();
+
+            var floor = 0f;
+            var ceiling = 0f;
+            for (var i = 0; i < palette.Biomes.Count; i++)
+            {
+                var record = palette.Biomes[i];
+                if (record == null || !record.IsAllocatedLandBiome)
+                    continue;
+                floor += record.MinLandSharePercent;
+                ceiling += record.MaxLandSharePercent;
+            }
+
+            // BiomeRegionAllocator.TryValidateLandShares throws outside this window.
+            Assert.LessOrEqual(floor, 100f, "Authored land-share floors must fit inside the map.");
+            Assert.GreaterOrEqual(ceiling, 100f, "Authored land-share ceilings must be able to cover all land.");
+        }
+
+        [Test]
+        public void Classify_SeedSweep_AlwaysFindsEveryPrimaryLandBiome()
         {
             var palette = WorldBuilderTestFixtures.CreatePalette();
             var hydrologyProfile = ScriptableObject.CreateInstance<HydrologyProfile>();
@@ -96,73 +139,49 @@ namespace Zombera.Tests.Editor.WorldBuilder
                 tilesPerSide: 8,
                 tileSizeMeters: 1000f);
 
-            var foundDesert = false;
-            var foundDunes = false;
-            var foundBadlands = false;
-            var foundAlpineSnow = false;
-            var foundSavanna = false;
-            var foundTaiga = false;
-            var foundSwamp = false;
-            var foundScrubland = false;
+            var found = new bool[WorldBiomeIds.All.Length];
 
-            for (var biomeSeed = 0; biomeSeed < 96; biomeSeed++)
+            for (var biomeSeed = 0; biomeSeed < 32; biomeSeed++)
             {
-                var lowLandforms = WorldBuilderTestFixtures.CreateFlatLandforms(8, 8, 125f, 40f);
-                var highLandforms = WorldBuilderTestFixtures.CreateFlatLandforms(8, 8, 125f, 520f);
-                var duneLandforms = WorldBuilderTestFixtures.CreateRidgeLandforms(
-                    8, 8, 125f, baseHeight: 35f, ridgeHeight: 55f);
-                var badlandLandforms = WorldBuilderTestFixtures.CreateRidgeLandforms(
-                    8, 8, 125f, baseHeight: 120f, ridgeHeight: 200f);
-
-                var hydrology = new HydrologyPlan(8, 8, 125f, Vector2.zero);
-                WorldBuilderTestFixtures.FillHydrologyDefaults(hydrology);
                 var wetHydrology = new HydrologyPlan(8, 8, 125f, Vector2.zero);
                 WorldBuilderTestFixtures.FillMoistHydrology(wetHydrology, centerX: 4, centerZ: 4);
 
-                ScanField(BiomeClassifier.Classify(new BiomeClassifier.ClassifyArgs(lowLandforms, hydrology, new BiomeClassifier.ClassifyProfiles(palette, hydrologyProfile, landformProfile, null), session, biomeSeed)),
-                    ref foundDesert, ref foundDunes, ref foundBadlands, ref foundAlpineSnow,
-                    ref foundSavanna, ref foundTaiga, ref foundSwamp, ref foundScrubland);
+                var lowLandforms = WorldBuilderTestFixtures.CreateFlatLandforms(8, 8, 125f, 40f);
+                var ridgeLandforms = WorldBuilderTestFixtures.CreateRidgeLandforms(
+                    8, 8, 125f, baseHeight: 120f, ridgeHeight: 200f);
+                var highLandforms = WorldBuilderTestFixtures.CreateFlatLandforms(8, 8, 125f, 520f);
 
-                ScanField(BiomeClassifier.Classify(new BiomeClassifier.ClassifyArgs(lowLandforms, wetHydrology, new BiomeClassifier.ClassifyProfiles(palette, hydrologyProfile, landformProfile, null), session, biomeSeed)),
-                    ref foundDesert, ref foundDunes, ref foundBadlands, ref foundAlpineSnow,
-                    ref foundSavanna, ref foundTaiga, ref foundSwamp, ref foundScrubland);
+                var dryHydrology = new HydrologyPlan(8, 8, 125f, Vector2.zero);
+                WorldBuilderTestFixtures.FillHydrologyDefaults(dryHydrology);
 
-                ScanField(BiomeClassifier.Classify(new BiomeClassifier.ClassifyArgs(duneLandforms, hydrology, new BiomeClassifier.ClassifyProfiles(palette, hydrologyProfile, landformProfile, null), session, biomeSeed)),
-                    ref foundDesert, ref foundDunes, ref foundBadlands, ref foundAlpineSnow,
-                    ref foundSavanna, ref foundTaiga, ref foundSwamp, ref foundScrubland);
-
-                ScanField(BiomeClassifier.Classify(new BiomeClassifier.ClassifyArgs(badlandLandforms, hydrology, new BiomeClassifier.ClassifyProfiles(palette, hydrologyProfile, landformProfile, null), session, biomeSeed)),
-                    ref foundDesert, ref foundDunes, ref foundBadlands, ref foundAlpineSnow,
-                    ref foundSavanna, ref foundTaiga, ref foundSwamp, ref foundScrubland);
-
-                ScanField(BiomeClassifier.Classify(new BiomeClassifier.ClassifyArgs(highLandforms, hydrology, new BiomeClassifier.ClassifyProfiles(palette, hydrologyProfile, landformProfile, null), session, biomeSeed)),
-                    ref foundDesert, ref foundDunes, ref foundBadlands, ref foundAlpineSnow,
-                    ref foundSavanna, ref foundTaiga, ref foundSwamp, ref foundScrubland);
-
-                if (foundDesert && foundDunes && foundBadlands && foundAlpineSnow &&
-                    foundSavanna && foundTaiga && foundSwamp && foundScrubland)
-                    break;
+                ScanField(Classify(lowLandforms, dryHydrology, palette, hydrologyProfile, landformProfile, session, biomeSeed), found);
+                ScanField(Classify(lowLandforms, wetHydrology, palette, hydrologyProfile, landformProfile, session, biomeSeed), found);
+                ScanField(Classify(ridgeLandforms, dryHydrology, palette, hydrologyProfile, landformProfile, session, biomeSeed), found);
+                ScanField(Classify(highLandforms, dryHydrology, palette, hydrologyProfile, landformProfile, session, biomeSeed), found);
             }
 
-            Assert.IsTrue(foundDesert, "Expected at least one Desert cell in seed sweep.");
-            Assert.IsTrue(foundDunes, "Expected at least one Dunes cell in seed sweep.");
-            Assert.IsTrue(foundBadlands, "Expected at least one Badlands cell in seed sweep.");
-            Assert.IsTrue(foundAlpineSnow, "Expected at least one AlpineSnow cell in seed sweep.");
-            Assert.IsTrue(foundSavanna, "Expected at least one Savanna cell in seed sweep.");
-            Assert.IsTrue(foundTaiga, "Expected at least one Taiga cell in seed sweep.");
-            Assert.IsTrue(foundSwamp, "Expected at least one Swamp cell in seed sweep.");
-            Assert.IsTrue(foundScrubland, "Expected at least one Scrubland cell in seed sweep.");
+            for (var i = 0; i < WorldBiomeIds.AllocatableLand.Length; i++)
+            {
+                var index = IndexOfStableId(WorldBiomeIds.AllocatableLand[i]);
+                Assert.IsTrue(
+                    found[index],
+                    $"Primary land biome '{WorldBiomeIds.AllocatableLand[i]}' never appeared in the seed sweep.");
+            }
         }
 
+        /// <summary>
+        /// The regression that keeps the patchwork from creeping back: no classified cell may be
+        /// owned by a retired identifier, across a seed sweep.
+        /// </summary>
         [Test]
-        public void Classify_SeedSweep_AshlandsStaysRare()
+        public void Classify_ProductionShape_FieldContainsNoRetiredBiomeIds()
         {
             var palette = WorldBuilderTestFixtures.CreatePalette();
             var hydrologyProfile = ScriptableObject.CreateInstance<HydrologyProfile>();
             var landformProfile = WorldBuilderTestFixtures.CreateLandformProfile(edgeDepth: 200f);
             var session = WorldMapSession.Create(
                 WorldMapSizeTier.Medium,
-                seed: 19,
+                seed: 23,
                 profileVersion: 1,
                 originXZ: Vector2.zero,
                 tilesPerSide: 16,
@@ -173,60 +192,55 @@ namespace Zombera.Tests.Editor.WorldBuilder
             var hydrology = new HydrologyPlan(16, 16, 125f, Vector2.zero);
             WorldBuilderTestFixtures.FillHydrologyDefaults(hydrology);
 
-            var ashlandsCount = 0;
-            var landCells = 0;
-            for (var biomeSeed = 0; biomeSeed < 64; biomeSeed++)
+            for (var biomeSeed = 0; biomeSeed < 16; biomeSeed++)
             {
-                var field = BiomeClassifier.Classify(new BiomeClassifier.ClassifyArgs(landforms, hydrology, new BiomeClassifier.ClassifyProfiles(palette, hydrologyProfile, landformProfile, null), session, biomeSeed));
+                var field = Classify(landforms, hydrology, palette, hydrologyProfile, landformProfile, session, biomeSeed);
 
-                ashlandsCount = 0;
-                landCells = 0;
-                for (var i = 0; i < field.DominantBiomeIndex.Length; i++)
+                for (var b = 0; b < field.BiomeStableIds.Length; b++)
                 {
-                    if (hydrology.WaterClass[i] == WorldWaterClass.Ocean)
-                        continue;
-
-                    landCells++;
-                    field.TryGetDominantStableId(i, out var stableId);
-                    if (stableId == "Ashlands")
-                        ashlandsCount++;
+                    var stableId = field.BiomeStableIds[b];
+                    Assert.IsFalse(
+                        System.Array.IndexOf(RetiredBiomeIds, stableId) >= 0,
+                        $"Retired biome '{stableId}' was classified into the field.");
                 }
-
-                if (ashlandsCount > 0)
-                    break;
             }
-
-            Assert.Greater(landCells, 0);
-            Assert.Greater(ashlandsCount, 0, "Expected Ashlands to appear at least once.");
-            Assert.Less((float)ashlandsCount / landCells, 0.05f, "Ashlands should remain rare on land cells.");
         }
 
-        private static void ScanField(
-            BiomeField field,
-            ref bool foundDesert,
-            ref bool foundDunes,
-            ref bool foundBadlands,
-            ref bool foundAlpineSnow,
-            ref bool foundSavanna,
-            ref bool foundTaiga,
-            ref bool foundSwamp,
-            ref bool foundScrubland)
+        private static BiomeField Classify(
+            LandformField landforms,
+            HydrologyPlan hydrology,
+            WorldBiomePalette palette,
+            HydrologyProfile hydrologyProfile,
+            LandformProfile landformProfile,
+            WorldMapSession session,
+            int biomeSeed) =>
+            BiomeClassifier.Classify(new BiomeClassifier.ClassifyArgs(
+                landforms,
+                hydrology,
+                new BiomeClassifier.ClassifyProfiles(palette, hydrologyProfile, landformProfile, null),
+                session,
+                biomeSeed));
+
+        private static void ScanField(BiomeField field, bool[] found)
         {
             for (var i = 0; i < field.DominantBiomeIndex.Length; i++)
             {
                 field.TryGetDominantStableId(i, out var stableId);
-                switch (stableId)
-                {
-                    case "Desert": foundDesert = true; break;
-                    case "Dunes": foundDunes = true; break;
-                    case "Badlands": foundBadlands = true; break;
-                    case "AlpineSnow": foundAlpineSnow = true; break;
-                    case "Savanna": foundSavanna = true; break;
-                    case "Taiga": foundTaiga = true; break;
-                    case "Swamp": foundSwamp = true; break;
-                    case "Scrubland": foundScrubland = true; break;
-                }
+                var index = IndexOfStableId(stableId);
+                if (index >= 0)
+                    found[index] = true;
             }
+        }
+
+        private static int IndexOfStableId(string stableId)
+        {
+            for (var i = 0; i < WorldBiomeIds.All.Length; i++)
+            {
+                if (WorldBiomeIds.All[i] == stableId)
+                    return i;
+            }
+
+            return -1;
         }
     }
 }

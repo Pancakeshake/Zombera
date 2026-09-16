@@ -95,7 +95,7 @@ namespace Zombera.Tests.Editor.WorldBuilder
             var so = new SerializedObject(profile);
             so.FindProperty("seaLevelWorldY").floatValue = 0f;
             so.FindProperty("cellSizeMeters").floatValue = 16f;
-            so.FindProperty("maxRiverSystems").intValue = 2;
+            so.FindProperty("maxMainStems").intValue = 2;
             so.FindProperty("primaryRiverMinimumLengthMeters").floatValue = 3000f;
             so.FindProperty("maxRiverLandElevationAboveSeaMeters").floatValue = 120f;
             so.FindProperty("valleyFlowPreference").floatValue = 0.7f;

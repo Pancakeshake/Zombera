@@ -15,7 +15,9 @@ namespace Zombera.Editor
     ///     World Builder — Development Hub. Dockable runner for the city/world-build
     ///     pipeline plus state, simulation, events, streaming, and automated tests.
     /// </summary>
-    internal sealed partial class CityPipelineRunnerWindow : EditorWindow
+    // Public so the front-door menu (Zombera/Main Development Tools) can call ShowWindow directly rather
+    // than through reflection - a rename then breaks the build instead of silently emptying a menu item.
+    public sealed partial class CityPipelineRunnerWindow : EditorWindow
     {
         private enum StepStatus
         {
@@ -45,6 +47,17 @@ namespace Zombera.Editor
             "environment profile is untouched: its fog density feeds the world-state profile fingerprint.")]
         [SerializeField] private bool suppressFogWhileGenerating = true;
         [SerializeField] private bool showFailureMarkers = true;
+
+        /// <summary>
+        ///     Set per run by <c>TryRunPipelineStageRangeSynchronously</c>: true when the range reaches
+        ///     <see cref="WorldBuildStageId.BuildOceanSurfaces"/>, which lets the reset defer its water teardown to
+        ///     that stage instead of destroying the water twice in one run.
+        ///     <para>
+        ///     Deliberately NOT serialized: it describes the run in flight, not the window's configuration, and a
+        ///     stale true surviving a domain reload would silently stop a later reset-only run from clearing water.
+        ///     </para>
+        /// </summary>
+        private bool _deferWaterTeardownToWaterStages;
         [SerializeField] private bool showScatterGizmo = true;
         [SerializeField] private List<string> collapsedSections = new();
         // ── Development Hub fields ────────────────────────────────

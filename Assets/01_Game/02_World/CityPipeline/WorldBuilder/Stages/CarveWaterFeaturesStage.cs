@@ -47,6 +47,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             // cores, so this is the last point where the solver's classification still says how deep
             // the water over a pad is.
             RaiseFloodedPads(context, context.Artifacts.Hydrology, context.Profile.Hydrology);
+            // No baseline capture here any more: the pipeline runner snapshots the field after EVERY successful
+            // stage, so the pre-carve state is simply the post-SolveHydrology snapshot. One store, one copy.
             CarveWithRepairLoop(context, oceanMask);
 
             // Water carve must not nibble reserved flat cores; restore soft blend after.
@@ -92,6 +94,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 context.Artifacts.Plan.SubsystemSeeds.TryGetValue(WorldSubsystemSeeds.Landforms, out var seed))
                 detailSeed = seed ^ unchecked((int)0xC4A7E001);
 
+            // Measured: the carve digs the whole authored shore band down to sea - 0.25 m, turning the dry
+            // beach (0.5 m .. 7.2 m) into flat sub-sea shelf and pushing the waterline ~65 m inland. The
+            // re-assert MUST run before BakeScopedTiles below, because that bake is what writes the field
+            // into the terrain heightmap - restoring the field afterwards leaves the terrain dug (measured:
+            // field restored to 0.50/2.46/5.07/7.00 while the baked terrain stayed flat at -0.23).
+            var coastCells = LandformOceanCoastAssertion.Apply(context.Artifacts.Landforms);
+            if (coastCells > 0)
+                Debug.Log("[CarveWaterFeatures] Re-asserted authored ocean coast core on " + coastCells +
+                          " cell(s) before the heightmap bake.");
+
             LandformHeightmapBaker.BakeScopedTiles(
                 context.Artifacts.Landforms,
                 context.Profile.TerrainGrid,
@@ -109,6 +121,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 context.Artifacts.Hydrology);
 
             context.Progress?.Report(Descriptor.Id, 1f, $"Carved {_tiles.Count} tiles");
+
+            // Stage-boundary sample for the coast diagnosis (no-op unless a capture run is armed).
+            LandformRowCapture.Capture("afterCarve", context.Artifacts.Landforms);
             yield break;
         }
 
@@ -237,6 +252,31 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     "face meets ground higher than the water across the ribbon's whole width.");
             }
 
+            // Bed first, then banks: the two bands are disjoint (bed inside the interior radius, rim at and
+            // outside the waterline), and lowering the bed after sealing would risk clipping the fresh rim.
+            var deepenedBedCells = footprint.DeepenRiverBeds(field, profile);
+            if (deepenedBedCells > 0)
+            {
+                Debug.Log(
+                    $"[CarveWaterFeatures] Deepened {deepenedBedCells} river bed cell(s) to their required " +
+                    "clearance below the water surface, after the repair loop had converged. The dig, the bank " +
+                    "raise and the bathymetry top-up race inside the loop, so a control could finish it with its " +
+                    "bed barely excavated.");
+            }
+
+            // River banks get the same treatment, and for the same reason: the water's level plane stops at the
+            // rendered edge, so ground below the surface there is a wall of water with nothing holding it. Only
+            // ever lifts, and only at or outside the waterline, so it cannot touch the bed.
+            var sealedBankCells = footprint.SealRiverBanks(field, profile);
+            if (sealedBankCells > 0)
+            {
+                Debug.Log(
+                    $"[CarveWaterFeatures] Sealed {sealedBankCells} cell(s) along river banks to the water level " +
+                    $"plus {profile.InlandWaterBankFreeboardMeters:F1}m freeboard, out to " +
+                    $"{InlandWaterFootprintPlan.RiverBankSealReachMeters:F0}m past each rendered edge, so the " +
+                    "water's edge meets rising ground instead of stopping in the air.");
+            }
+
             // Bank freeboard is validated after convergence, before the stage bakes terrain. It is
             // REPORTED rather than fatal on purpose: FitToCarvedField adopts the measured waterline as
             // the rendered extent, which collapses the concealed band, so a freeboard demand at that
@@ -248,9 +288,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             var freeboardIssues = report.CountOf(InlandWaterFootprintFailure.BankFreeboard);
             if (freeboardIssues > 0)
             {
+                // Report the WORST shortfall, not just the first few issues: issue order is by feature and
+                // point, so "the first 5 lines" is not comparable between two configurations. The rim-cause
+                // tally makes the DISTRIBUTION visible, which a four-issue sample cannot.
                 Debug.LogWarning(
                     $"[CarveWaterFeatures] {freeboardIssues} exposed inland-water spline edge(s) after " +
-                    $"width adoption: {report.Describe(4)}");
+                    $"width adoption; worst shortfall " +
+                    $"{report.MaxMeasuredOf(InlandWaterFootprintFailure.BankFreeboard):F2}m; rim causes " +
+                    $"suppressed={report.CountNotesContaining("RAISE SUPPRESSED")} " +
+                    $"beyondBank={report.CountNotesContaining("BEYOND BANK")} " +
+                    $"onRamp={report.CountNotesContaining("ON RAMP")}: " +
+                    $"{report.Describe(4)}");
             }
 
             return report;
@@ -285,7 +333,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
 
                 // An uncarvable kernel cell explains itself and the gate already skipped it, so only the
                 // cells the gate actually judged are worth the carver's time.
-                InlandWaterFootprintPlan.ResolveKernelOrigin(field, point.CenterXZ, out var x0, out var z0);
+                //
+                // Probed at the FAILING SAMPLE, not the control. The gate takes five samples across the bed and
+                // the worst is usually not the middle one, so probing the control reconstructed a kernel that
+                // had passed - the cells printed and the cells judged were different sets, which is why a cell
+                // 40 m above the water sat in this dump beside a reported 0.84 m.
+                var probeAt = issue.HasSampleXZ ? issue.SampleXZ : point.CenterXZ;
+                InlandWaterFootprintPlan.ResolveKernelOrigin(field, probeAt, out var x0, out var z0);
                 for (var z = z0; z <= z0 + 1; z++)
                 {
                     for (var x = x0; x <= x0 + 1; x++)

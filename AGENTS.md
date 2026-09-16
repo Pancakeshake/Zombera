@@ -257,3 +257,36 @@ Do not respond by editing game code or restarting Unity repeatedly — the *sess
 #### Log retrieval when the console cache is stuck
 
 `console-get-logs` reads a plugin cache at `Temp/mcp-server/ai-editor-logs.txt`, capped at a **hardcoded 512 MB**. If a stray process holds that file open, it cannot rotate, so `console-get-logs` returns history **with gaps** (`console-clear-logs` fails outright with "being used by another process"). Unity's own `%LOCALAPPDATA%\Unity\Editor\Editor.log` is the complete, live alternative and needs no plugin.
+
+## 9. Never Block the Unity Main Thread from an MCP Call
+
+**Any `mcp__unity__*` call that runs longer than the MCP client timeout is RE-QUEUED and RE-EXECUTED about ten times.** This is a property of the client, not a bug you can configure away, and it has cost this project real time:
+
+- a 20 s world build became ~4 minutes of repeated world rebuilds, and the repeat runs call `AssetDatabase.SaveAssets()`, which has twice silently reverted asset edits made in the same session;
+- an unbounded `script-execute` scan (a few tens of millions of terrain lookups) wedged the editor at **100% main-thread CPU for 10+ minutes**; every later MCP call failed with `Failed to invoke ... after 10 retries`, and the only recovery was killing Unity. `Responding = True` in `Get-Process` does **not** mean the main thread is free.
+
+### Rules
+
+1. **No MCP call may do real work.** A call may only (a) queue an editor job, or (b) read a tiny cached value. `script-execute` is an MCP call and is bound by the same rule — never put a world-sized loop in it.
+2. **Queue, then read files.** Editor jobs run on `EditorApplication.update` with no MCP request in flight, and write results under `artifacts/`. Read those with local file tools. Never poll Unity in a loop.
+3. **Bound every job.** Declare an operation budget and enforce it *inside* the sampling primitive, not by hoping the caller checks. Sample terrain through `TerrainGridSampler` (`Assets/Editor/CityPipeline/Probes/`), which resolves the tile by arithmetic instead of scanning `Terrain.activeTerrains`, and which raises `Exhausted` rather than continuing.
+4. **One job at a time.** A second queued job is **refused**, never queued behind the first.
+5. **Jobs must be idempotent.** A client retry can enqueue a second copy.
+6. **Ask questions through a registered probe.** Add a method to `WorldProbeCatalog` with a declared budget; do not hand-roll a one-off scan.
+7. **Never kill or relaunch the Unity editor yourself.** Force-killing leaves `Temp/UnityLockfile` behind, and the surviving `Unity.Licensing.Client` keeps the global `Unity-LicenseClient-<user>` mutex, so every instance launched afterwards fails licensing and exits with code 1 after ~75 s *without writing `Editor.log`* — which looks like a project problem and is not. A direct `Unity.exe -projectPath` launch from a sandboxed shell also fails WMI (`Unable to retrieve BIOS serial number ... Access denied`). If the editor must restart, **ask the user to do it**. Recovery after any restart: run `scripts\Repair-UnityMcpBridge.ps1` to re-initialize the orphaned MCP session.
+
+### Machinery
+
+| Need | Use |
+|---|---|
+| Queue any editor job (delay, one-at-a-time, console capture, handshake file) | `EditorJobQueue` — `artifacts/jobs/last-job.txt` |
+| Build the world to a stage and render a map | `CoastIterationLoop` — `artifacts/coast-loop/last-step.txt` |
+| Ask a bounded question about the live world | `WorldProbeRunner` / `WorldProbeCatalog` — `artifacts/probes/<probe>.txt` |
+| Force script recompilation | `assets-refresh` over MCP is safe: a `Refresh` is idempotent and repeats are cheap. It is the *pipeline*, not the refresh, that makes the retry storm expensive. |
+| Job wedged, or stuck after a domain reload | `Tools ▸ World ▸ Editor Job Queue — Force Reset` |
+
+### Reading a failure
+
+`EditorJobQueue` writes a status file with `running=`, `ok=`, `error=`, a job-supplied `details` block, and every `Error`/`Warning`/`Exception` logged during the job — that reproduces the console without an MCP round trip. Check `running=false` before trusting `ok`; a stale `running=true` means a domain reload killed the job.
+
+For the world pipeline specifically, a failed run does **not** rewrite the perf report, so a timing block can be from the last *successful* run. `CoastIterationLoop` marks it `STALE` in that case; the live per-stage lines are inside the `error=` text.

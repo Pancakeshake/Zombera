@@ -9,7 +9,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     {
         public string StableId = "Poi_Cabin";
         public GameObject Prefab;
-        public string[] AllowedBiomeIds = { "Plains", "Badlands" };
+        public string[] AllowedBiomeIds = { WorldBiomeIds.Plains, WorldBiomeIds.Scrubland };
         [Min(0f)] public float DensityPerKm2 = 0.35f;
         [Min(0f)] public float Weight = 1f;
         public Vector2 ScaleRange = new(1f, 1f);

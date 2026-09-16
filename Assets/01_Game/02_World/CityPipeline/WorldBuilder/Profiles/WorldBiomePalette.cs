@@ -62,9 +62,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         /// <summary>
         /// Raises where this biome's cliff rock starts, in metres above the shared rock band.
-        /// Biomes whose normal ground is itself rock or ash (Ashlands, Badlands, the sand seas) use
-        /// this so their authored ground survives lower down and the rock only takes over on real
-        /// high ground and steep faces.
+        /// A biome whose normal ground is itself dry rock or sand (Scrubland) uses this so its
+        /// authored ground survives lower down and the rock only takes over on real high ground
+        /// and steep faces.
         /// </summary>
         [Tooltip("Metres added to the shared rock-band start/full elevations for this biome.")]
         [Min(0f)] public float CliffBandOffsetMeters;
@@ -74,7 +74,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [Range(0f, 1f)] public float PeakCapStrength;
 
         /// <summary>Dry beach sand this biome lays down when it meets the sea.</summary>
-        [Tooltip("Beach sand painted on this biome's coastline (e.g. BlackSand for Ashlands).")]
+        [Tooltip("Beach sand painted on this biome's coastline (e.g. DesertSand for Scrubland).")]
         public string ShoreSandSemantic = "Sand";
 
         /// <summary>Waterline sand this biome lays down where the beach meets the water.</summary>
@@ -98,13 +98,52 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             !string.Equals(StableId, WorldBiomeIds.Shore, StringComparison.Ordinal);
     }
 
-    /// <summary>Stable identifiers shared by the palette, classifier, and painter.</summary>
+    /// <summary>
+    /// Stable identifiers shared by the palette, classifier, and painter.
+    ///
+    /// These eight are the primary biomes. Every other environment the world needs — snow, swamp,
+    /// taiga, dunes, badlands, ashland, desert, savanna, alpine — is a band or an accent *inside*
+    /// one of them, expressed through the owning biome's elevation response and surface weights,
+    /// and must never return to this list as an independent region.
+    /// </summary>
     public static class WorldBiomeIds
     {
+        // Coastal water and the coast itself.
         public const string Ocean = "Ocean";
         public const string Shore = "Shore";
+
+        // Land: farmland, rolling countryside, wilderness, wetlands, barrier, dry interior.
+        public const string Plains = "Plains";
+        public const string Hills = "Hills";
+        public const string Forest = "Forest";
+        public const string Wetland = "Wetland";
         public const string Mountains = "Mountains";
+        public const string Scrubland = "Scrubland";
+
+        // Palette-only overlay: never dominant, never allocated a land share.
         public const string CityArea = "CityArea";
+
+        /// <summary>Every primary biome that takes part in land-share allocation.</summary>
+        public static readonly string[] AllocatableLand =
+        {
+            Plains, Hills, Forest, Wetland, Mountains, Scrubland
+        };
+
+        /// <summary>Every primary biome identifier, in palette order, including the overlay.</summary>
+        public static readonly string[] All =
+        {
+            Ocean, Shore, Plains, Hills, Forest, Wetland, Mountains, Scrubland, CityArea
+        };
+    }
+
+    /// <summary>
+    /// Terrain surface semantic names referenced from more than one place. The authoritative
+    /// name→layer-index table is <see cref="WorldSurfacePalette"/>; these are just the spellings,
+    /// kept here so the palette defaults and the painter cannot drift apart.
+    /// </summary>
+    public static class WorldSurfaceSemantics
+    {
+        public const string Snow = "Snow";
     }
 
     /// <summary>Biome classification rules and natural surface weight tables.</summary>

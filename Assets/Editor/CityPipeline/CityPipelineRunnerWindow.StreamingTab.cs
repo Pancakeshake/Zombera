@@ -9,7 +9,7 @@ namespace Zombera.Editor
     /// <summary>
     ///     Development Hub — building view streaming and audit controls.
     /// </summary>
-    internal sealed partial class CityPipelineRunnerWindow
+    public sealed partial class CityPipelineRunnerWindow
     {
         private void DrawStreamingTab()
         {

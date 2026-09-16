@@ -14,7 +14,7 @@ namespace Zombera.Tests.Editor.BiomeCoverage
     {
         private static readonly string[] Palette =
         {
-            "Ocean", "Shore", "Plains", "Ashlands"
+            WorldBiomeIds.Ocean, WorldBiomeIds.Shore, WorldBiomeIds.Plains, WorldBiomeIds.Scrubland
         };
 
         private const float CellSize = 16f;
@@ -37,16 +37,16 @@ namespace Zombera.Tests.Editor.BiomeCoverage
             var data = BiomeCoverageAnalyzer.Analyze(
                 biomes, landforms, 0f, "uniform", "scene", minVisiblePatchKm2: 0f);
 
-            var plains = Find(data, "Plains");
+            var plains = Find(data, WorldBiomeIds.Plains);
             Assert.AreEqual(64, plains.dominantCells);
             Assert.AreEqual(64, plains.largestPatchCells);
             Assert.AreEqual(1f, plains.mapShare, 0.0001f);
             Assert.IsFalse(plains.missing);
             Assert.IsFalse(plains.fragmented);
 
-            CollectionAssert.Contains(data.missingBiomes, "Ocean");
-            CollectionAssert.Contains(data.missingBiomes, "Ashlands");
-            CollectionAssert.DoesNotContain(data.missingBiomes, "Plains");
+            CollectionAssert.Contains(data.missingBiomes, WorldBiomeIds.Ocean);
+            CollectionAssert.Contains(data.missingBiomes, WorldBiomeIds.Scrubland);
+            CollectionAssert.DoesNotContain(data.missingBiomes, WorldBiomeIds.Plains);
 
             Assert.AreEqual(64, data.landCells);
             Assert.AreEqual(0, data.oceanCells);
@@ -78,15 +78,15 @@ namespace Zombera.Tests.Editor.BiomeCoverage
         {
             var (biomes, landforms) = Build(8, 8);
             Fill(biomes, 2);
-            SetBiome(biomes, 3, 3, 3);              // one lone Ashlands cell
+            SetBiome(biomes, 3, 3, 3);              // one lone Scrubland cell
 
             var data = BiomeCoverageAnalyzer.Analyze(biomes, landforms, 0f, "lone", "scene");
 
-            var ashlands = Find(data, "Ashlands");
-            Assert.AreEqual(1, ashlands.dominantCells);
-            Assert.AreEqual(1, ashlands.largestPatchCells);
-            Assert.IsTrue(ashlands.fragmented);
-            CollectionAssert.Contains(data.fragmentedBiomes, "Ashlands");
+            var scrubland = Find(data, WorldBiomeIds.Scrubland);
+            Assert.AreEqual(1, scrubland.dominantCells);
+            Assert.AreEqual(1, scrubland.largestPatchCells);
+            Assert.IsTrue(scrubland.fragmented);
+            CollectionAssert.Contains(data.fragmentedBiomes, WorldBiomeIds.Scrubland);
         }
 
         [Test]
@@ -101,20 +101,20 @@ namespace Zombera.Tests.Editor.BiomeCoverage
             SetBiome(biomes, 3, 7, 7);
 
             var data = BiomeCoverageAnalyzer.Analyze(biomes, landforms, 0f, "patches", "scene");
-            var ashlands = Find(data, "Ashlands");
+            var scrubland = Find(data, WorldBiomeIds.Scrubland);
 
-            Assert.AreEqual(3, ashlands.dominantCells);
-            Assert.AreEqual(2, ashlands.largestPatchCells, "must pick the two-cell patch");
-            Assert.AreEqual(0, ashlands.patchMinCellX);
-            Assert.AreEqual(1, ashlands.patchMaxCellX);
-            Assert.AreEqual(0, ashlands.patchMinCellZ);
-            Assert.AreEqual(0, ashlands.patchMaxCellZ);
+            Assert.AreEqual(3, scrubland.dominantCells);
+            Assert.AreEqual(2, scrubland.largestPatchCells, "must pick the two-cell patch");
+            Assert.AreEqual(0, scrubland.patchMinCellX);
+            Assert.AreEqual(1, scrubland.patchMaxCellX);
+            Assert.AreEqual(0, scrubland.patchMinCellZ);
+            Assert.AreEqual(0, scrubland.patchMaxCellZ);
 
             // Cell centres at origin (0,0) and cell size 16 => 8 m and 24 m.
-            Assert.AreEqual(8f, ashlands.patchMinWorldX, 0.001f);
-            Assert.AreEqual(24f, ashlands.patchMaxWorldX, 0.001f);
-            Assert.AreEqual(8f, ashlands.patchMinWorldZ, 0.001f);
-            Assert.AreEqual(8f, ashlands.patchMaxWorldZ, 0.001f);
+            Assert.AreEqual(8f, scrubland.patchMinWorldX, 0.001f);
+            Assert.AreEqual(24f, scrubland.patchMaxWorldX, 0.001f);
+            Assert.AreEqual(8f, scrubland.patchMinWorldZ, 0.001f);
+            Assert.AreEqual(8f, scrubland.patchMaxWorldZ, 0.001f);
         }
 
         [Test]
@@ -128,13 +128,13 @@ namespace Zombera.Tests.Editor.BiomeCoverage
             landforms.SetHeight(1, 1, -20f + 0.5f * 720f);   // ElevNorm == 0.5
 
             var data = BiomeCoverageAnalyzer.Analyze(biomes, landforms, 0f, "habitat", "scene");
-            var ashlands = Find(data, "Ashlands");
+            var scrubland = Find(data, WorldBiomeIds.Scrubland);
 
-            Assert.AreEqual(0.42f, ashlands.tempMin, 0.001f);
-            Assert.AreEqual(0.42f, ashlands.tempMax, 0.001f);
-            Assert.AreEqual(0.18f, ashlands.moistureMean, 0.001f);
-            Assert.AreEqual(21f, ashlands.slopeMean, 0.001f);
-            Assert.AreEqual(0.5f, ashlands.elevNormMean, 0.005f);
+            Assert.AreEqual(0.42f, scrubland.tempMin, 0.001f);
+            Assert.AreEqual(0.42f, scrubland.tempMax, 0.001f);
+            Assert.AreEqual(0.18f, scrubland.moistureMean, 0.001f);
+            Assert.AreEqual(21f, scrubland.slopeMean, 0.001f);
+            Assert.AreEqual(0.5f, scrubland.elevNormMean, 0.005f);
         }
 
         [Test]

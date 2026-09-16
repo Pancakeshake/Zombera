@@ -32,8 +32,13 @@ namespace Zombera.Editor
 
         private static readonly string[] LavaFamily = { "LavaRock", "LavaGround" };
 
-        /// <summary>Biomes whose authored coast may legitimately carry a non-sand surface.</summary>
-        private static readonly string[] VolcanicBiomes = { "Ashlands" };
+        /// <summary>
+        /// Biomes whose authored coast may legitimately carry a warm accent instead of the sand
+        /// family. Scrubland is the only dry biome left, so red canyon rock on its coast is by
+        /// design — every other biome's coast should be sand, and lava is now unexpected anywhere
+        /// because no biome authors it after the volcanic biome was retired.
+        /// </summary>
+        private static readonly string[] WarmAccentBiomes = { WorldBiomeIds.Scrubland };
 
         /// <summary>Writes <c>coast-layers.md</c>. Returns a one-line status.</summary>
         internal static string Write(string dir, string surfacePalettePath)
@@ -335,10 +340,10 @@ namespace Zombera.Editor
         {
             if (sand >= 0.5f)
                 return "ok (sand dominant)";
-            if (Array.IndexOf(VolcanicBiomes, stableId) >= 0)
-                return "ok (volcanic coast)";
+            if (Array.IndexOf(WarmAccentBiomes, stableId) >= 0)
+                return "ok (dry rock accent)";
             if (lava > 0f)
-                return "**lava on a non-volcanic coast**";
+                return "**lava on the coast (no volcanic biome remains)**";
             if (red > 0.25f)
                 return "**red canyon rock on the coast**";
             return "no sand family on the coast";

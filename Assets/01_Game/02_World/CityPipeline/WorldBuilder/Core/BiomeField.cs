@@ -19,10 +19,22 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         /// <summary>
         /// For Shore cells, the biome index of the nearest inland cell. Coastal painting uses this so
-        /// a beach is a continuation of the region behind it (Ashlands coast sands are black, desert
+        /// a beach is a continuation of the region behind it (scrub coast sand is dry desert sand,
         /// coasts are desert sand) instead of one global beach mix. -1 for cells with no land behind.
         /// </summary>
         public int[] ShoreHostBiomeIndex { get; }
+
+        /// <summary>
+        /// Signed shoreline shelter per cell: negative on an exposed headland (land closer to the ocean
+        /// than its surroundings), positive inside a sheltered cove. Roughly [-1, 1].
+        /// <para>
+        /// WHY: rock was placed by SLOPE, so a flat beach band still painted ~28% CliffDark and a gently
+        /// sloping exposed point painted none. Shelter is the shape signal that distinguishes a cove from
+        /// a point, which is what "sand in sheltered bays, rock on exposed points" actually requires.
+        /// 0 means "no opinion" (far from the ocean, or no distance field).
+        /// </para>
+        /// </summary>
+        public float[] ShoreShelter { get; }
 
         /// <summary>
         /// 4-connected distance in cells from this cell to the nearest cell owned by a DIFFERENT
@@ -67,6 +79,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             Weights = new float[cellCount * BiomeCount];
             DominantBiomeIndex = new int[cellCount];
             ShoreHostBiomeIndex = new int[cellCount];
+            ShoreShelter = new float[cellCount];
             BiomeBorderDistance = new byte[cellCount];
             BiomeBorderNeighbor = new int[cellCount];
             for (var i = 0; i < cellCount; i++)

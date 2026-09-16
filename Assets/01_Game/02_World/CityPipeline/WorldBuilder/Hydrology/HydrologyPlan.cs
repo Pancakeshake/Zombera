@@ -146,6 +146,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             FootprintPlan = null;
         }
 
+        /// <summary>
+        ///     Drops the cached footprint so the next <see cref="EnsureFootprintPlan(HydrologyProfile)"/> rebuilds
+        ///     it from the current field and network.
+        ///     <para>
+        ///     A live replay MUST call this before each carve. The footprint accumulates per-run state - fitted
+        ///     spans, omitted features, control half-widths added by width repair - so reusing it across replays
+        ///     makes each run inherit the last one's repairs. Measured: a gated carve that follows an ungated
+        ///     preview failed the lake bed-clearance gate at 1.42 m against a 4.00 m requirement for a lake the
+        ///     real build had already accepted, purely from that carry-over.
+        ///     </para>
+        /// </summary>
+        public void InvalidateFootprintPlan() => FootprintPlan = null;
+
         public InlandWaterFootprintPlan EnsureFootprintPlan(HydrologyProfile profile) =>
             EnsureFootprintPlan(profile, InlandWaterFootprintOptions.Default);
 

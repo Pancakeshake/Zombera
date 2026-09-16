@@ -118,6 +118,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 BoundaryLayout = boundaryLayout,
                 InteriorRanges = interiorRanges,
                 Bounds = bounds,
+                Session = plan.Session,
                 SeaLevel = seaLevel,
                 PlainsBias = plainsBias,
                 Scales = new LandformComposeScales

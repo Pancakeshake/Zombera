@@ -11,7 +11,7 @@ namespace Zombera.Editor
     ///     GUI for <see cref="CityPipelineRunnerWindow" /> — Development Hub tabs,
     ///     build pipeline controls, and session log.
     /// </summary>
-    internal sealed partial class CityPipelineRunnerWindow : EditorWindow
+    public sealed partial class CityPipelineRunnerWindow : EditorWindow
     {
         private static readonly string[] HubTabLabels =
         {

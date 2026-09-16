@@ -86,6 +86,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public int DrySandLayer;
             public int WetSandLayer;
             public int BlackSandLayer;
+            /// <summary>Signed shoreline shelter (see <see cref="BiomeField.ShoreShelter"/>).</summary>
+            public float Shelter;
         }
 
         private struct BeachStrengthQueryArgs

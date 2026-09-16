@@ -12,8 +12,8 @@ namespace Zombera.Tests.Editor.WorldBuilder
         public void Profile_DefaultsToSparseNetworkBudget()
         {
             var profile = ScriptableObject.CreateInstance<HydrologyProfile>();
-            Assert.AreEqual(2, profile.MaxRiverSystems);
-            Assert.AreEqual(6, profile.MaxVisibleRiverBranches);
+            Assert.AreEqual(2, profile.MaxMainStems);
+            Assert.AreEqual(6, profile.MaxVisibleRivers);
             Assert.AreEqual(3, profile.MaxVisibleLakes);
             Assert.AreEqual(64f, profile.CityWaterSetbackMeters, 0.001f);
             Assert.AreEqual(72f, profile.MaxRiverWidthMeters, 0.001f);
@@ -107,7 +107,9 @@ namespace Zombera.Tests.Editor.WorldBuilder
 
             var profile = ScriptableObject.CreateInstance<HydrologyProfile>();
             var rivers = RiverNetworkBuilder.Build(field, accumulation, flowTo, null, ocean, null, profile);
-            Assert.That(rivers.Length, Is.InRange(1, profile.MaxRiverSystems));
+            // Bounded by the TOTAL river budget, not by maxMainStems: the systems cap admits at most
+            // maxMainStems main stems, but each of those may add tributaries on top.
+            Assert.That(rivers.Length, Is.InRange(1, profile.MaxVisibleRivers));
             for (var r = 0; r < rivers.Length; r++)
             {
                 Assert.IsTrue(rivers[r].HasOceanMouth);

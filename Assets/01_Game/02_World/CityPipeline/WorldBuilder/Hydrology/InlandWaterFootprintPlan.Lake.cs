@@ -212,16 +212,94 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
 
         /// <summary>
-        /// Resolves one end of a lake's span from the control that currently sits there, returning where the
-        /// ground is HIGHER THAN THE WATER ACROSS THE RIBBON'S WHOLE WIDTH, pushed
-        /// <paramref name="overshootMeters"/> further out so the end cap finishes inside the shore.
-        /// <para>
-        /// Two cases, because the generated control can be on either side of the waterline: over water it walks
-        /// outward to the first station that is enclosed, and on dry ground it walks back in until the
-        /// cross-section is no longer enclosed, taking the last enclosed station as the edge. False when
-        /// enclosure is not reached within the search reach, so an unbounded basin is left alone rather than
-        /// fitted to a guess.
-        /// </para>
+        ///     The spine chord a feature's geometry is measured against: its first control, the unit axis toward its
+        ///     last, and the chord's length. Shared so the carver, the end-cap cut below and the gate's diagnostics
+        ///     all measure "along the spine" with the same quantity - the carver used to derive this inline while
+        ///     the diagnostics used the FIRST SEGMENT's direction instead, which only coincides while the spine is
+        ///     perfectly straight.
+        /// </summary>
+        public static void ResolveSpine(
+            List<Point> points,
+            out Vector2 originXZ,
+            out Vector2 axisXZ,
+            out float lengthMeters)
+        {
+            originXZ = points[0].CenterXZ;
+            var spine = points[points.Count - 1].CenterXZ - originXZ;
+            lengthMeters = spine.magnitude;
+            axisXZ = lengthMeters > 0.0001f ? spine / lengthMeters : Vector2.zero;
+        }
+
+        /// <summary>
+        ///     True when <paramref name="worldXZ"/> lies past a lake's END CAP, which the carver deliberately does
+        ///     not dig: the ribbon stops at the spine's own end, so the ground beyond belongs to the raise closure
+        ///     and not to the bed.
+        ///     <para>
+        ///     A SINGLE definition, shared by the carver that applies the cut and the gate that must respect it.
+        ///     When those two disagree the gate demands bed clearance in ground the carve was forbidden to touch;
+        ///     a one-cell margin cannot prevent that on its own, because the margin is measured in CELLS while the
+        ///     gate samples at fixed fractions of the bed half-width - so it holds at a 16 m cell and fails at a
+        ///     15 m one, which is what made the cell size look like a knife-edge rather than a knob.
+        ///     </para>
+        ///     <para>
+        ///     The cut sits one cell BEYOND the spine's end rather than on it: the end control's bed-clearance
+        ///     sample interpolates the four cells around it, so dropping those just outside the cut pulls natural
+        ///     ground into a sample that the carve was otherwise entitled to support.
+        ///     </para>
+        /// </summary>
+        public static bool IsPastLakeEndCut(
+            bool clipStart,
+            bool clipEnd,
+            Vector2 worldXZ,
+            Vector2 spineOriginXZ,
+            Vector2 spineAxisXZ,
+            float spineLengthMeters,
+            float cellSize)
+        {
+            if (!clipStart && !clipEnd)
+                return false;
+            if (spineLengthMeters <= 0.0001f)
+                return false;
+
+            var along = Vector2.Dot(worldXZ - spineOriginXZ, spineAxisXZ);
+            var endBand = cellSize;
+            return (clipStart && along < -endBand) || (clipEnd && along > spineLengthMeters + endBand);
+        }
+
+        /// <summary>
+        ///     <see cref="IsPastLakeEndCut"/> for a feature and one of its controls, resolving the spine itself.
+        ///     False for rivers, closed ribbons and interior controls, none of which have an end cap.
+        /// </summary>
+        public static bool IsPastLakeEndCut(
+            Feature feature,
+            int controlIndex,
+            Vector2 worldXZ,
+            float cellSize)
+        {
+            if (feature == null || feature.Closed || feature.IsRiver || feature.Points.Count < 2)
+                return false;
+
+            var clipStart = controlIndex == 0;
+            var clipEnd = controlIndex == feature.Points.Count - 1;
+            if (!clipStart && !clipEnd)
+                return false;
+
+            ResolveSpine(feature.Points, out var originXZ, out var axisXZ, out var lengthMeters);
+            return IsPastLakeEndCut(
+                clipStart, clipEnd, worldXZ, originXZ, axisXZ, lengthMeters, cellSize);
+        }
+
+        /// <summary>
+        ///     Resolves one end of a lake's span from the control that currently sits there, returning where the
+        ///     ground is HIGHER THAN THE WATER ACROSS THE RIBBON'S WHOLE WIDTH, pushed
+        ///     <paramref name="overshootMeters"/> further out so the end cap finishes inside the shore.
+        ///     <para>
+        ///     Two cases, because the generated control can be on either side of the waterline: over water it walks
+        ///     outward to the first station that is enclosed, and on dry ground it walks back in until the
+        ///     cross-section is no longer enclosed, taking the last enclosed station as the edge. False when
+        ///     enclosure is not reached within the search reach, so an unbounded basin is left alone rather than
+        ///     fitted to a guess.
+        ///     </para>
         /// </summary>
         private static bool TryResolveBasinEnd(
             LandformField field,

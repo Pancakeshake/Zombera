@@ -113,13 +113,22 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             bool[] placementMask,
             bool[] oceanMask)
         {
+            // MEASURE THE COURSE AT THE POINT, NOT A DISC AROUND IT. This used a disc of radius width * 0.5,
+            // which made the obstruction verdict scale with the river's width - so WIDENING A RIVER SILENTLY
+            // DELETED IT. Measured on seed 1: at minRiverWidthMeters 4 (disc 2 m) the network builder's 10
+            // rivers all survived; at 40 (disc 20 m) the same 10 became 2, because every control's disc suddenly
+            // reached the city pads. A 8 m cell-sized tolerance still kept only 2, so the rule is sensitive at
+            // this scale. The intended question (see the doc on FilterFullyObstructed) is whether the river's
+            // COURSE runs through protection, which the control point answers directly and independently of how
+            // wide the water renders. Pad protection for the bed itself is unchanged: the carve still honours
+            // the exclusion mask, so no bed is ever dug inside a pad.
+            const float tolerance = 1f;
             var blocked = 0;
             for (var p = 0; p < river.PointsXZ.Length; p++)
             {
-                var width = p < river.WidthMeters.Length ? river.WidthMeters[p] : 8f;
                 var allowOcean = river.HasOceanMouth && p == river.PointsXZ.Length - 1;
                 if (DiscOverlapsMask(
-                        river.PointsXZ[p], Mathf.Max(1f, width) * 0.5f,
+                        river.PointsXZ[p], tolerance,
                         field, placementMask, oceanMask, allowOcean))
                     blocked++;
             }

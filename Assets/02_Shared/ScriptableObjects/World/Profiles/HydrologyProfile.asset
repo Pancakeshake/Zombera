@@ -13,26 +13,24 @@ MonoBehaviour:
   m_Name: HydrologyProfile
   m_EditorClassIdentifier: Zombera.World.City::Zombera.World.CityPipeline.WorldBuilder.HydrologyProfile
   seaLevelWorldY: 0
-  cellSizeMeters: 16
-  riverFlowThreshold: 32
-  minimumRiverLengthMeters: 120
+  cellSizeMeters: 15
   riverPlacementCoastBufferMeters: 0
   riverPlacementObstacleBufferMeters: 10
-  maxRiverSystems: 2
-  maxVisibleRiverBranches: 6
+  maxRiverSystems: 4
+  maxVisibleRiverBranches: 16
   outletClusterRadiusMeters: 400
   secondarySystemScoreRatio: 0.45
   primaryOutletSeparationMeters: 1500
   primaryRiverMinimumLengthMeters: 3000
   tributaryMinimumLengthMeters: 500
   tributaryMinimumFlowFraction: 0.12
-  maxTributariesPerSystem: 4
+  maxTributariesPerSystem: 6
   visibleHeadwaterFlowThreshold: 48
   valleyFlowPreference: 0.9
   cityWaterSetbackMeters: 64
   waterfrontPreferenceDistanceMeters: 500
-  minRiverWidthMeters: 4
-  maxRiverWidthMeters: 72
+  minRiverWidthMeters: 40
+  maxRiverWidthMeters: 40
   minRiverDepthMeters: 0.4
   maxRiverDepthMeters: 4.5
   riverWidthByAccumulation:
@@ -111,9 +109,10 @@ MonoBehaviour:
   lakeMinimumDepthMeters: 0.75
   lakeMinimumCoastDistanceMeters: 0
   requireLakeRiverConnection: 0
-  shoreBlendWidthMeters: 80
-  carveShoulderWidthMeters: 96
-  inlandWaterEdgeBurialMeters: 16
+  shoreBlendWidthMeters: 32
+  riverCarveTuning: {fileID: 11400000, guid: 1eac953d796447f459fb263aa01a25fe, type: 2}
+  carveShoulderWidthMeters: 32
+  inlandWaterEdgeBurialMeters: 4
   inlandWaterBankFreeboardMeters: 1
   cityPadWaterClearanceMeters: 5
   riverCarveStrength: 0.65
@@ -122,7 +121,7 @@ MonoBehaviour:
   meanderMaximumBankWidths: 2.5
   meanderMinimumValleySlopeDegrees: 5
   meanderWavelengthMeters: 420
-  maxRiverLandElevationAboveSeaMeters: 120
+  maxRiverLandElevationAboveSeaMeters: 250
   minLakeBedDepthBelowSea: 4
   lakeIdealHalfWidthMeters: 246
   minRiverBedDepthBelowSea: 2

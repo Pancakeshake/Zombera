@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ffddfb6f0f453cb41b8d39a25048a352, type: 3}
+  m_Name: RiverCarveTuning
+  m_EditorClassIdentifier: Zombera.World.City::Zombera.World.CityPipeline.WorldBuilder.RiverCarveTuningProfile
+  bedWidthFraction: 0.709
+  bedFloorCells: 1.96
+  bedClearanceMeters: 5.81
+  edgeBurialFraction: 0.489
+  bankShoulderMeters: 101.3
+  bankFreeboardMeters: 5.97
+  bankSealReachMeters: 67.7
+  bedSealMarginCells: 0.67
+  carveStrength: 0.765
+  lakeBedWidthFraction: 0

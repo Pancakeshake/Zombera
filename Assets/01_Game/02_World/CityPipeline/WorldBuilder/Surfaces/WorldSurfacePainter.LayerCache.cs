@@ -10,7 +10,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private BiomeField _cachedNaturalRecordBiomes;
         private int[] _naturalRecordBiomeIndices;
         private int _snowBiomeIndex = -1;
-        private int _alpineSnowBiomeIndex = -1;
         private readonly HashSet<int> _microSplatBoundTerrains = new(32);
         private readonly HashSet<int> _terrainLayersReady = new(8);
         private int _layerSand = -1;
@@ -118,8 +117,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     ? -1
                     : ResolveBiomeIndex(biomes, stableId);
             }
-            _snowBiomeIndex = ResolveBiomeIndex(biomes, "Snow");
-            _alpineSnowBiomeIndex = ResolveBiomeIndex(biomes, "AlpineSnow");
+            _snowBiomeIndex = ResolveBiomeIndex(biomes, WorldBiomeIds.Mountains);
         }
     }
 }

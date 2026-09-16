@@ -55,15 +55,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             BiomeBilinearCoords.FromWorld(worldX, worldZ, _paintLandformOrigin, _paintInvLandformCellSize)
                 .SampleWeight(biomes, biomeIndex);
 
+        /// <summary>
+        /// Snow-cap weight for the painted cell. The retired Snow and AlpineSnow biomes are now the
+        /// summit band of Mountains, so this resolves to the Mountains coverage alone.
+        /// </summary>
         private float SampleSnowBiomeWeight(
             BiomeField biomes,
-            in BiomeBilinearCoords coords)
-        {
-            var snow = _snowBiomeIndex >= 0 ? coords.SampleWeight(biomes, _snowBiomeIndex) : 0f;
-            var alpine = _alpineSnowBiomeIndex >= 0
-                ? coords.SampleWeight(biomes, _alpineSnowBiomeIndex)
-                : 0f;
-            return Mathf.Max(snow, alpine);
-        }
+            in BiomeBilinearCoords coords) =>
+            _snowBiomeIndex >= 0 ? coords.SampleWeight(biomes, _snowBiomeIndex) : 0f;
     }
 }

@@ -27,6 +27,40 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         public IReadOnlyList<WorldBuildStageDescriptor> Stages { get; }
 
+        /// <summary>
+        ///     The stages a target actually needs: itself plus its transitive
+        ///     <see cref="WorldBuildStageDescriptor.HardPrerequisites"/>, and always
+        ///     <see cref="WorldBuildStageId.ResetGeneratedWorld"/>.
+        ///     <para>
+        ///     WHY: running a registry RANGE runs every stage that happens to sit between the endpoints in
+        ///     registry order, needed or not. Measured on the seed-1 coast loop, Range(Reset, BuildWaterSurfaces)
+        ///     spent 2.0-2.9 s on ClassifyBiomesAndBuildability alone, which is not a prerequisite of any water
+        ///     stage - it simply sits between them. Reset is force-included because it is the ARTIFACT RESET
+        ///     rather than a prerequisite of anything: nothing declares it, and skipping it would leave stale
+        ///     city-pad and hydrology artifacts for the later stages to trip over.
+        ///     </para>
+        /// </summary>
+        public HashSet<WorldBuildStageId> ResolvePrerequisiteClosure(WorldBuildStageId target)
+        {
+            var closure = new HashSet<WorldBuildStageId> { WorldBuildStageId.ResetGeneratedWorld };
+            var pending = new Stack<WorldBuildStageId>();
+            pending.Push(target);
+            while (pending.Count > 0)
+            {
+                var id = pending.Pop();
+                if (!closure.Add(id))
+                    continue;
+                if (!_byId.TryGetValue(id, out var descriptor))
+                    continue;
+
+                var prerequisites = descriptor.HardPrerequisites;
+                for (var i = 0; i < prerequisites.Count; i++)
+                    pending.Push(prerequisites[i]);
+            }
+
+            return closure;
+        }
+
         private WorldBuildStageRegistry(
             IReadOnlyList<WorldBuildStageDescriptor> stages,
             Dictionary<WorldBuildStageId, Func<IWorldBuildStage>> factories)

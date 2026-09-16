@@ -12,12 +12,12 @@ namespace Zombera.Tests.Editor.BiomeCoverage
 {
     public sealed class BiomeRegionAllocatorTests
     {
-        /// <summary>Allocatable natural land biomes; Ocean, Shore, and CityArea are excluded by design.</summary>
-        private static readonly string[] LandBiomes =
-        {
-            "Plains", "Hills", "Mountains", "Desert", "Snow", "Forest", "Wetland", "Badlands",
-            "Dunes", "AlpineSnow", "Savanna", "Taiga", "Swamp", "Scrubland", "Ashlands"
-        };
+        /// <summary>
+        /// Allocatable natural land biomes; Ocean, Shore, and CityArea are excluded by design.
+        /// Read from the same table the palette uses, so a palette change cannot leave this list
+        /// silently describing a world that no longer exists.
+        /// </summary>
+        private static string[] LandBiomes => WorldBiomeIds.AllocatableLand;
 
         /// <summary>Large production tier: 12 km x 12 km at 16 m planning cells.</summary>
         private const int LargeCellsPerSide = 751;
@@ -40,12 +40,12 @@ namespace Zombera.Tests.Editor.BiomeCoverage
 
             Assert.IsEmpty(missing, "Land biomes never dominant in the allocated field: " + missing);
 
-            var ocean = BiomeAllocationTestFixtures.IndexOf(field, "Ocean");
-            var shore = BiomeAllocationTestFixtures.IndexOf(field, "Shore");
+            var ocean = BiomeAllocationTestFixtures.IndexOf(field, WorldBiomeIds.Ocean);
+            var shore = BiomeAllocationTestFixtures.IndexOf(field, WorldBiomeIds.Shore);
             Assert.GreaterOrEqual(ocean, 0);
             Assert.GreaterOrEqual(shore, 0);
-            Assert.AreEqual(LandBiomes.Length + 2, field.BiomeCount,
-                "The natural field is exactly the 15 land biomes plus coast-generated Ocean and Shore.");
+            Assert.AreEqual(WorldBiomeIds.All.Length - 1, field.BiomeCount,
+                "The natural field is exactly the eight primary biomes minus the CityArea overlay.");
         }
 
         [Test]
@@ -75,8 +75,8 @@ namespace Zombera.Tests.Editor.BiomeCoverage
                     $"'{stableId}' is split across more than one region; biomes must read as one solid area.");
             }
 
-            CollectionAssert.DoesNotContain(data.missingBiomes, "Plains");
-            CollectionAssert.DoesNotContain(data.fragmentedBiomes, "Ashlands");
+            CollectionAssert.DoesNotContain(data.missingBiomes, WorldBiomeIds.Plains);
+            CollectionAssert.DoesNotContain(data.fragmentedBiomes, WorldBiomeIds.Scrubland);
         }
 
         [Test]
@@ -103,11 +103,11 @@ namespace Zombera.Tests.Editor.BiomeCoverage
             var profile = BiomeAllocationTestFixtures.CreateProfile(coastal: true);
             const int side = 64;
             var landforms = BiomeAllocationTestFixtures.CreateFlatLandforms(side, side, 40f);
-            var hydrology = BiomeAllocationTestFixtures.CreateDryPlan(side, side);
+            var hydrology = BiomeAllocationTestFixtures.CreateCoastalPlan(side, side);
 
             var field = BiomeAllocationTestFixtures.Classify(palette, profile, landforms, hydrology, 909);
 
-            var shoreIndex = BiomeAllocationTestFixtures.IndexOf(field, "Shore");
+            var shoreIndex = BiomeAllocationTestFixtures.IndexOf(field, WorldBiomeIds.Shore);
             Assert.Greater(BiomeAllocationTestFixtures.CountDominant(field, shoreIndex), 0);
 
             var resolved = 0;
@@ -171,26 +171,17 @@ namespace Zombera.Tests.Editor.BiomeCoverage
         {
             var palette = BiomeAllocationTestFixtures.CreatePalette();
 
-            AssertShare(palette, "Plains", 8f, 14f);
-            AssertShare(palette, "Hills", 8f, 14f);
-            AssertShare(palette, "Forest", 8f, 14f);
-            AssertShare(palette, "Mountains", 4f, 10f);
-            AssertShare(palette, "Desert", 4f, 10f);
-            AssertShare(palette, "Wetland", 4f, 10f);
-            AssertShare(palette, "Badlands", 4f, 10f);
-            AssertShare(palette, "Savanna", 4f, 10f);
-            AssertShare(palette, "Taiga", 4f, 10f);
-            AssertShare(palette, "Scrubland", 4f, 10f);
-            AssertShare(palette, "Snow", 2f, 7f);
-            AssertShare(palette, "Dunes", 2f, 7f);
-            AssertShare(palette, "AlpineSnow", 2f, 7f);
-            AssertShare(palette, "Swamp", 2f, 7f);
-            AssertShare(palette, "Ashlands", 1f, 3f);
+            AssertShare(palette, WorldBiomeIds.Plains, 14f, 22f);
+            AssertShare(palette, WorldBiomeIds.Hills, 14f, 22f);
+            AssertShare(palette, WorldBiomeIds.Forest, 14f, 22f);
+            AssertShare(palette, WorldBiomeIds.Scrubland, 9f, 16f);
+            AssertShare(palette, WorldBiomeIds.Wetland, 8f, 15f);
+            AssertShare(palette, WorldBiomeIds.Mountains, 8f, 15f);
 
             // Coast-driven biomes and the CityArea overlay never take a land quota.
-            AssertShare(palette, "Ocean", 0f, 0f);
-            AssertShare(palette, "Shore", 0f, 0f);
-            AssertShare(palette, "CityArea", 0f, 0f);
+            AssertShare(palette, WorldBiomeIds.Ocean, 0f, 0f);
+            AssertShare(palette, WorldBiomeIds.Shore, 0f, 0f);
+            AssertShare(palette, WorldBiomeIds.CityArea, 0f, 0f);
 
             Assert.IsTrue(
                 BiomeRegionAllocator.TryValidateLandShares(palette.Biomes, out var error),
@@ -201,18 +192,19 @@ namespace Zombera.Tests.Editor.BiomeCoverage
         public void ValidateLandShares_RejectsBrokenBudgets()
         {
             var missingMinimum = BiomeAllocationTestFixtures.CreatePalette();
-            BiomeAllocationTestFixtures.Record(missingMinimum, "Ashlands").MinLandSharePercent = 0f;
+            BiomeAllocationTestFixtures.Record(missingMinimum, WorldBiomeIds.Scrubland).MinLandSharePercent = 0f;
             Assert.IsFalse(BiomeRegionAllocator.TryValidateLandShares(missingMinimum.Biomes, out var zeroError));
-            StringAssert.Contains("Ashlands", zeroError);
+            StringAssert.Contains(WorldBiomeIds.Scrubland, zeroError);
 
             var inverted = BiomeAllocationTestFixtures.CreatePalette();
-            BiomeAllocationTestFixtures.Record(inverted, "Plains").MinLandSharePercent = 40f;
+            BiomeAllocationTestFixtures.Record(inverted, WorldBiomeIds.Plains).MinLandSharePercent = 40f;
             Assert.IsFalse(BiomeRegionAllocator.TryValidateLandShares(inverted.Biomes, out var invertedError));
-            StringAssert.Contains("Plains", invertedError);
+            StringAssert.Contains(WorldBiomeIds.Plains, invertedError);
             StringAssert.Contains("above", invertedError);
 
+            // Plains + Hills at a 40% floor each is 80%; adding Forest pushes the floors past 100%.
             var overBudget = BiomeAllocationTestFixtures.CreatePalette();
-            foreach (var stableId in new[] { "Plains", "Hills" })
+            foreach (var stableId in new[] { WorldBiomeIds.Plains, WorldBiomeIds.Hills, WorldBiomeIds.Forest })
             {
                 var record = BiomeAllocationTestFixtures.Record(overBudget, stableId);
                 record.MinLandSharePercent = 40f;
@@ -237,7 +229,7 @@ namespace Zombera.Tests.Editor.BiomeCoverage
         public void ZeroSuitabilityBiome_StillReceivesItsGuaranteedRegion()
         {
             var palette = BiomeAllocationTestFixtures.CreatePalette();
-            var scrubland = BiomeAllocationTestFixtures.Record(palette, "Scrubland");
+            var scrubland = BiomeAllocationTestFixtures.Record(palette, WorldBiomeIds.Scrubland);
             scrubland.Priority = 0f;
             scrubland.TemperatureCurve = AnimationCurve.Constant(0f, 1f, 0f);
             scrubland.MoistureCurve = AnimationCurve.Constant(0f, 1f, 0f);
@@ -248,7 +240,7 @@ namespace Zombera.Tests.Editor.BiomeCoverage
             // never fires: its suitability really is zero everywhere.
             var field = Classify(palette, seed: 21);
 
-            var index = BiomeAllocationTestFixtures.IndexOf(field, "Scrubland");
+            var index = BiomeAllocationTestFixtures.IndexOf(field, WorldBiomeIds.Scrubland);
             var landCells = field.Width * field.Height;
             var floor = Mathf.CeilToInt(landCells * scrubland.MinLandSharePercent / 100f);
 
@@ -278,9 +270,9 @@ namespace Zombera.Tests.Editor.BiomeCoverage
 
             var field = BiomeAllocationTestFixtures.Classify(palette, profile, landforms, hydrology, 808);
 
-            CollectionAssert.DoesNotContain(field.BiomeStableIds, "CityArea");
+            CollectionAssert.DoesNotContain(field.BiomeStableIds, WorldBiomeIds.CityArea);
 
-            var oceanIndex = BiomeAllocationTestFixtures.IndexOf(field, "Ocean");
+            var oceanIndex = BiomeAllocationTestFixtures.IndexOf(field, WorldBiomeIds.Ocean);
             for (var z = 0; z < side; z++)
             {
                 for (var x = 0; x < side / 4; x++)
@@ -301,11 +293,11 @@ namespace Zombera.Tests.Editor.BiomeCoverage
             var profile = BiomeAllocationTestFixtures.CreateProfile(coastal: true);
             const int side = 64;
             var landforms = BiomeAllocationTestFixtures.CreateFlatLandforms(side, side, 40f);
-            var hydrology = BiomeAllocationTestFixtures.CreateDryPlan(side, side);
+            var hydrology = BiomeAllocationTestFixtures.CreateCoastalPlan(side, side);
 
             var field = BiomeAllocationTestFixtures.Classify(palette, profile, landforms, hydrology, 606);
 
-            var shoreIndex = BiomeAllocationTestFixtures.IndexOf(field, "Shore");
+            var shoreIndex = BiomeAllocationTestFixtures.IndexOf(field, WorldBiomeIds.Shore);
             Assert.Greater(
                 BiomeAllocationTestFixtures.CountDominant(field, shoreIndex), 0,
                 "Coastal shore classification must still own cells after allocation.");

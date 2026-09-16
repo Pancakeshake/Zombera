@@ -12,6 +12,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public const float MaxPreNormalizeSum = 2.5f;
         public const float CoastalOverlayBudget = 1.15f;
         public const float PerLayerCapScale = 0.55f;
+
+        /// <summary>Depth over which the forced wet-sand carpet fades out on a submerged sea floor (meters).</summary>
+        public const float SubmergedWetFadeDepthMeters = 12f;
         public struct CoastalLayerIndices
         {
             public int Sand;
@@ -45,6 +48,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public bool PreferBlackSand;
             public bool PreferRedCliff;
             public bool PreferDryDesert;
+            /// <summary>
+            /// Signed shoreline shelter: negative = exposed headland, positive = sheltered cove, 0 = no
+            /// opinion. Only this distinguishes a point from a bay; slope alone cannot.
+            /// </summary>
+            public float Shelter;
             /// <summary>Dry beach sand layer. Zero or negative falls back to <see cref="CoastalLayerIndices.Sand"/>.</summary>
             public int DrySandLayer;
             /// <summary>Waterline sand layer. Zero or negative falls back to <see cref="CoastalLayerIndices.WetSand"/>.</summary>
@@ -187,20 +195,38 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 wetBias = Mathf.Max(wetBias, Mathf.Lerp(0.35f, 0.95f, nearSeaElev));
                 dryBias *= Mathf.Lerp(1f, 0.3f, nearSeaElev);
                 // Submerged margin: fade the forced wet carpet out with depth so the sea floor keeps
-                // the backing biome's authored sand (DesertSand off a desert, BlackSand off Ashlands)
+                // the backing biome's authored sand (DesertSand off the dry interior)
                 // instead of one uniform WetSand ring around the whole map. The waterline itself is
                 // untouched, so the wet strip stays wet.
+                //
+                // The previous expression did the OPPOSITE and could not have done otherwise:
+                // depthFade is 1 at the waterline and 0 at depth, so Lerp(wetBias, wet, depthFade) REMOVED the
+                // forced bias at the waterline and kept it at full strength on the deep floor - and lerping
+                // toward `wet` cannot reduce anything anyway, because `wet` saturates to 1 for a submerged
+                // cell (PreferWet is true for Ocean and WaterDist is 0 in water). Measured: 67% of the seabed
+                // painted WetSand, which is the uniform ring this block exists to prevent.
                 if (p.ElevAbove < 0f)
                 {
-                    var depthFade = 1f - Mathf.Clamp01(-p.ElevAbove / 12f);
-                    wetBias = Mathf.Lerp(wetBias, wet, depthFade);
-                    dryBias = Mathf.Lerp(dryBias, dryBias * 2.2f, depthFade);
+                    var depthFade = 1f - Mathf.Clamp01(-p.ElevAbove / SubmergedWetFadeDepthMeters);
+                    wetBias *= depthFade;
+                    dryBias = Mathf.Min(1f, dryBias * Mathf.Lerp(1f, 2.2f, 1f - depthFade));
                 }
             }
             var cap = PerLayerCapScale * t;
             var wetSandLayer = ResolveLayer(p.WetSandLayer, layers.WetSand);
             var drySandLayer = ResolveLayer(p.DrySandLayer, layers.Sand);
             var blackSandLayer = ResolveLayer(p.BlackSandLayer, layers.BlackSand);
+
+            // Shelter shapes the shore: sand collects in coves, rock holds the exposed points. Slope cannot
+            // express this - a flat exposed point and a flat sheltered bay have identical slope, which is why
+            // the beach band used to paint ~28% CliffDark regardless of shape.
+            var exposed = Mathf.Clamp01(-p.Shelter);
+            var sheltered = Mathf.Clamp01(p.Shelter);
+            wetBias *= Mathf.Lerp(1f, 0.45f, exposed);
+            dryBias *= Mathf.Lerp(1f, 0.2f, exposed);
+            wetBias = Mathf.Min(1f, wetBias * Mathf.Lerp(1f, 1.15f, sheltered));
+            dryBias = Mathf.Min(1f, dryBias * Mathf.Lerp(1f, 1.25f, sheltered));
+
             // Waterline / spray
             Add(map, z, x, layerCount, wetSandLayer, Mathf.Min(cap, t * flat * wetBias * 0.85f));
             Add(map, z, x, layerCount, layers.WetRock, Mathf.Min(cap, t * Mathf.Max(steep * 0.55f, wetBias * 0.35f) * 0.45f));
@@ -210,11 +236,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             Add(map, z, x, layerCount, blackSandLayer, Mathf.Min(cap, drySand * blackBias));
             // Rocky shelf — yellow cliff accent
             var shelf = t * midSlope * Mathf.Lerp(0.45f, 0.9f, detail);
+            shelf = Mathf.Max(shelf, t * exposed * Mathf.Lerp(0.4f, 0.7f, detail));
             Add(map, z, x, layerCount, layers.CliffBright, Mathf.Min(cap, shelf * 0.55f));
             Add(map, z, x, layerCount, layers.CliffPink, Mathf.Min(cap, shelf * 0.4f));
             Add(map, z, x, layerCount, layers.WetRock, Mathf.Min(cap, shelf * wetBias * 0.25f));
-            // Steep cliff
+            // Steep cliff, plus exposed shore regardless of steepness.
             var cliff = t * steep * Mathf.Lerp(0.5f, 1f, macro);
+            cliff = Mathf.Max(cliff, t * exposed * Mathf.Lerp(0.45f, 0.75f, macro));
             Add(map, z, x, layerCount, layers.CliffDark, Mathf.Min(cap, cliff * 0.55f));
             Add(map, z, x, layerCount, layers.CliffPink, Mathf.Min(cap, cliff * 0.25f));
             if (p.PreferRedCliff)

@@ -46,12 +46,21 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             }
 
             /// <summary>Authored Crest river reference (radius 25, height 18.92/8, FFT 256).</summary>
-            public static CrestSplinePreset RiverDefault => new(25f, 1, 18.92f, 8, 256, 0.5f, 1f, 2f);
+            /// <summary>
+            ///     Fallback preset used when no water profile is bound. Kept equal to the authored defaults of
+            ///     <see cref="RiverPreset"/> so a missing profile renders the same river rather than a differently
+            ///     sized one - the radii are WIDTHS (the water surface Y is level), so a stale value here shows up
+            ///     as a river of the wrong width.
+            /// </summary>
+            public static CrestSplinePreset RiverDefault => new(40f, 1, 40f, 8, 256, 0.5f, 1f, 2f);
 
             /// <summary>Authored Crest lake reference (radius 20, height 25/4, FFT 128).</summary>
             public static CrestSplinePreset LakeDefault => new(20f, 1, 25f, 4, 128, 0.145f, 1f, 2f);
         }
         [Header("Crest")]
+        // Toggle first: foam is the one on/off switch in this section, and the foam knobs below it are read
+        // only while it is on. Ordering rule lives in AnnotatedProfileEditor.
+        [SerializeField] private bool enableFoam = true;
         [SerializeField] private GameObject oceanRendererPrefab;
         [SerializeField] private GameObject waterBodyPrefab;
         [SerializeField] private UnityEngine.Object crestOceanMaterial;
@@ -64,7 +73,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [Tooltip("Lakes whose surface differs from sea level get a Crest RegisterHeightInput spline (docs lakes).")]
         private float crestLakeSeaLevelToleranceMeters = 0.05f;
         [SerializeField] private float seaLevelWorldY;
-        [SerializeField] private bool enableFoam = true;
         [SerializeField]
         [Range(0f, 1f)]
         [Tooltip("Scales Crest wave + shoreline foam generation and white-foam appearance (0 = none, 1 = calm baseline).")]
@@ -83,14 +91,22 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         [Header("Crest Inland Splines")]
         [SerializeField, Min(0f)]
-        [Tooltip("Authored Crest Spline radius for generated river centerlines (meters).")]
-        private float riverSplineRadius = 25f;
+        [Tooltip(
+            "Crest Spline radius for generated river centerlines (meters). This is a WIDTH, not a height: the " +
+            "water surface Y is a level constant along the ribbon, so the radius only sets how far the ribbon " +
+            "reaches sideways. Authored per water profile, not per river - RadiusMultiplier then scales each " +
+            "point's share of it so radius * multiplier reproduces that point's footprint width.")]
+        private float riverSplineRadius = 40f;
         [SerializeField, Min(1)]
         [Tooltip("Authored Crest Spline subdivisions for generated rivers.")]
         private int riverSplineSubdivisions = 1;
         [SerializeField, Min(0f)]
-        [Tooltip("Authored Register Height Input radius for generated rivers (meters).")]
-        private float riverHeightRadius = 18.92f;
+        [Tooltip(
+            "Register Height Input radius for generated rivers (meters). ALSO A WIDTH: it is how far from the " +
+            "spine the river's (level) surface is carried, so it is what actually decides the visible width of " +
+            "the water. Keep it equal to River Spline Radius - a smaller value cuts the water short of the " +
+            "ribbon edge and the river reads thin.")]
+        private float riverHeightRadius = 40f;
         [SerializeField, Min(1)]
         [Tooltip("Register Height Input subdivisions for generated rivers.")]
         private int riverHeightSubdivisions = 8;

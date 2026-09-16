@@ -8,6 +8,10 @@ namespace Zombera.World.Crest
     {
         private void OnDestroy()
         {
+            // Timed because this runs once per destroyed generated root and calls DestroyImmediate on every
+            // mesh / material / FlowMap texture it finds. The reset's 19.5 s teardown had to be attributed to
+            // something, and releasing GPU-backed resources individually is the standing suspect.
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             var meshes = new HashSet<Mesh>();
             var materials = new HashSet<Material>();
             var textures = new HashSet<Texture>();
@@ -28,9 +32,19 @@ namespace Zombera.World.Crest
                     if (texture != null) textures.Add(texture);
                 }
             }
+
+            var scanMs = watch.ElapsedMilliseconds;
+
             DestroyObjects(meshes);
+            var meshMs = watch.ElapsedMilliseconds - scanMs;
             DestroyObjects(materials);
+            var matMs = watch.ElapsedMilliseconds - scanMs - meshMs;
             DestroyObjects(textures);
+            var texMs = watch.ElapsedMilliseconds - scanMs - meshMs - matMs;
+
+            Debug.Log("[CrestCleanup] " + name + " scan=" + scanMs + "ms meshes=" + meshes.Count + "(" + meshMs +
+                      "ms) materials=" + materials.Count + "(" + matMs + "ms) textures=" + textures.Count + "(" +
+                      texMs + "ms) total=" + watch.ElapsedMilliseconds + "ms");
         }
 
         private static void DestroyObjects<T>(IEnumerable<T> objects) where T : Object

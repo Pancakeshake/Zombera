@@ -107,7 +107,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                         feature.StableId, feature.Kind, i, originXZ,
                         InlandWaterFootprintFailure.UphillOvershoot,
                         center.y - sampler.Center(i - 1).y,
-                        options.BankHeightToleranceMeters);
+                        RibbonUphillToleranceMeters);
                     continue;
                 }
 

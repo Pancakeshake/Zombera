@@ -137,6 +137,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             hasher.Append(landforms.CoastFalloffWidthMeters);
             hasher.Append(landforms.OceanCoastErosionAmplitudeMeters);
             hasher.Append(landforms.OceanCoastErosionScaleMeters);
+            hasher.Append(landforms.OceanCoastDisplacementRingFraction);
+            hasher.Append(landforms.OceanCoastInlandBiasRingFraction);
+            hasher.Append(landforms.OceanCoastPerEdgeAmplitudeMin);
+            hasher.Append(landforms.OceanCoastPerEdgeAmplitudeMax);
+            hasher.Append(landforms.OceanCoastMinWetMarginRingFraction);
+            hasher.Append(landforms.OceanCoastDomainWarpRingFraction);
             hasher.Append(landforms.InlandDryFloorMetersAboveSea);
             hasher.Append(landforms.InlandDryFloorBlendMeters);
             hasher.Append(landforms.IslandNoiseScaleMeters);
@@ -298,12 +304,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             hasher.Append(hydrology.WaterCrossingAlgorithmVersion);
             hasher.Append(hydrology.SeaLevelWorldY);
             hasher.Append(hydrology.CellSizeMeters);
-            hasher.Append(hydrology.RiverFlowThreshold);
-            hasher.Append(hydrology.MinimumRiverLengthMeters);
-            hasher.Append(hydrology.RiverPlacementCoastBufferMeters);
-            hasher.Append(hydrology.RiverPlacementObstacleBufferMeters);
-            hasher.Append(hydrology.MaxRiverSystems);
-            hasher.Append(hydrology.MaxVisibleRiverBranches);
+            hasher.Append(hydrology.MaxMainStems);
+            hasher.Append(hydrology.MaxVisibleRivers);
             hasher.Append(hydrology.OutletClusterRadiusMeters);
             hasher.Append(hydrology.SecondarySystemScoreRatio);
             hasher.Append(hydrology.PrimaryOutletSeparationMeters);

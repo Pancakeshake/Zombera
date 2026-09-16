@@ -196,6 +196,18 @@ Material:
         m_Texture: {fileID: 18700000, guid: da58a715fd6c6734cbf6ed71cf2ba824, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _PCHeightGradients:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _PCHeightHSV:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _PCSlopeGradients:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _PerPixelNormal:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -272,6 +284,9 @@ Material:
     - _HybridHeightBlendDistance: 300
     - _PCLayerCount: 0
     - _ProcBiomeCurveWeight: 0.5
+    - _SSSDistance: 1
+    - _SSSPower: 4
+    - _SSSScale: 4
     - _SnowParticulateOcclusionStrength: 1
     - _SnowParticulateStrength: 1
     - _SnowParticulateStretch: 0.3

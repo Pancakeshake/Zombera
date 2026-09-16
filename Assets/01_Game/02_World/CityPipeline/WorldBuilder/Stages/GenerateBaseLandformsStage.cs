@@ -32,6 +32,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             context.Cancellation.ThrowIfRequested();
 
             var fastLandforms = context.Options != null && context.Options.FastLandforms;
+            // Arm the coast-core capture: erosion runs in a later stage and must not be allowed to
+            // overwrite the authored ocean coast (see LandformOceanCoastAssertion).
+            LandformOceanCoastAssertion.Begin();
             var field = LandformGenerator.GenerateWithOrogen(
                 plan,
                 context.Profile.Landforms,
@@ -43,6 +46,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
 
             context.Artifacts.SetLandforms(field);
             context.Artifacts.SetOrogen(orogenPlan);
+            // Recording is over; the captured coast core is kept for the later stages that would dig it away.
+            LandformOceanCoastAssertion.EndCapture();
+            LandformRowCapture.Capture("afterCompose", field);
             context.WorldBuilder?.BindArtifactFields(field, context.Artifacts.Biomes, context.Artifacts.Hydrology);
 
             var timing = LandformGenerator.LastGenerateTiming;

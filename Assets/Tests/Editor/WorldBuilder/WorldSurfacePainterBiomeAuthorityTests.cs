@@ -1,7 +1,8 @@
 #if UNITY_EDITOR
 // WorldSurfacePainterBiomeAuthorityTests.cs
 // Proves the allocated BiomeField is the single paint authority: the winning record's authored
-// surface stack lands on the alphamap with no macro-zone bypass, including the Ashlands lava layers.
+// surface stack lands on the alphamap with no macro-zone bypass, including Scrubland's dry-rock
+// layers — which is where the retired desert / badlands / ashland ground now lives.
 
 using System;
 using System.Collections.Generic;
@@ -18,10 +19,13 @@ namespace Zombera.Tests.Editor.WorldBuilder
         private const int Layers = 32;
         private const int GrassGreen = 0;
         private const int GrassYellow = 1;
-        private const int BlackDirt = 20;
-        private const int BlackSand = 21;
+        private const int SparseGrass = 4;
+        private const int CliffRed = 8;
+        private const int DesertSand = 17;
         private const int LavaRock = 18;
         private const int LavaGround = 19;
+        private const int BlackDirt = 20;
+        private const int MeadowGrass = 27;
 
         private const int Side = 4;
 
@@ -87,27 +91,47 @@ namespace Zombera.Tests.Editor.WorldBuilder
         public void TearDown() => UnityEngine.Object.DestroyImmediate(_gameObject);
 
         [Test]
-        public void AllocatedAshlandsCell_PaintsItsBlackGroundStack()
+        public void AllocatedScrublandCell_PaintsItsDryGroundStack()
         {
-            var map = PaintCell("Ashlands");
+            var map = PaintCell(WorldBiomeIds.Scrubland);
 
-            Assert.That(map[0, 0, BlackDirt], Is.EqualTo(0.45f).Within(0.001f), "Black ground owns the Ashlands base.");
-            Assert.That(map[0, 0, BlackSand], Is.EqualTo(0.2f).Within(0.001f), "Black sand is the Ashlands beach sand.");
-            Assert.That(map[0, 0, LavaGround], Is.EqualTo(0.2f).Within(0.001f), "LavaGround must come from the palette record.");
-            Assert.That(map[0, 0, LavaRock], Is.EqualTo(0.15f).Within(0.001f), "LavaRock must come from the palette record.");
             Assert.That(
-                map[0, 0, BlackDirt],
-                Is.GreaterThan(map[0, 0, LavaRock]),
-                "Black ground must dominate over lava, not the other way round.");
+                map[0, 0, SparseGrass], Is.EqualTo(0.28f).Within(0.001f),
+                "Dry open ground owns the Scrubland base.");
+            Assert.That(
+                map[0, 0, MeadowGrass], Is.EqualTo(0.20f).Within(0.001f),
+                "Meadow grass is the Scrubland secondary.");
+            Assert.That(
+                map[0, 0, BlackDirt], Is.EqualTo(0.18f).Within(0.001f),
+                "Black ground must come from the palette record.");
+            Assert.That(
+                map[0, 0, CliffRed], Is.EqualTo(0.10f).Within(0.001f),
+                "The dry rock face must come from the palette record.");
+            Assert.That(
+                map[0, 0, SparseGrass],
+                Is.GreaterThan(map[0, 0, CliffRed]),
+                "Dry open ground must dominate over the rock face, not the other way round.");
+        }
+
+        [Test]
+        public void AllocatedScrublandCell_KeepsItsAuthoredSandOnTheCoast()
+        {
+            // DesertSand and SandCracks are the sandy ground the retired desert / dune biomes owned.
+            var map = PaintCell(WorldBiomeIds.Scrubland);
+
+            Assert.That(
+                map[0, 0, DesertSand], Is.EqualTo(0.12f).Within(0.001f),
+                "Scrubland must still author its own dry sand.");
         }
 
         [Test]
         public void AllocatedPlainsCell_PaintsOnlyItsOwnStack()
         {
-            var map = PaintCell("Plains");
+            var map = PaintCell(WorldBiomeIds.Plains);
 
-            Assert.That(map[0, 0, GrassGreen], Is.EqualTo(0.55f).Within(0.001f));
-            Assert.That(map[0, 0, GrassYellow], Is.EqualTo(0.45f).Within(0.001f));
+            Assert.That(map[0, 0, GrassGreen], Is.EqualTo(0.50f).Within(0.001f));
+            Assert.That(map[0, 0, GrassYellow], Is.EqualTo(0.35f).Within(0.001f));
+            Assert.That(map[0, 0, SparseGrass], Is.EqualTo(0f).Within(0.0001f), "Plains must not borrow Scrubland ground.");
             Assert.That(map[0, 0, LavaRock], Is.EqualTo(0f).Within(0.0001f), "Lava must never leak onto a Plains cell.");
             Assert.That(map[0, 0, LavaGround], Is.EqualTo(0f).Within(0.0001f));
         }
@@ -118,7 +142,7 @@ namespace Zombera.Tests.Editor.WorldBuilder
         private BiomeField BuildOneHotField()
         {
             var field = new BiomeField(Side, Side, _stableIds.ToArray());
-            var plains = _stableIds.IndexOf("Plains");
+            var plains = _stableIds.IndexOf(WorldBiomeIds.Plains);
             for (var cell = 0; cell < field.DominantBiomeIndex.Length; cell++)
             {
                 field.DominantBiomeIndex[cell] = plains;

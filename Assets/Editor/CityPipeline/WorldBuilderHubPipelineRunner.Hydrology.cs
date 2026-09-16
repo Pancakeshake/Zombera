@@ -36,14 +36,17 @@ namespace Zombera.Editor
             int worldSeed,
             int? fixedRegionSeedOverride,
             out string error,
-            float timeoutSeconds = 1800f) =>
+            float timeoutSeconds = 1800f,
+            bool prerequisitesOnly = false) =>
             TryRunHydrologyStageRangeSync(
                 WorldBuildStageId.ResetGeneratedWorld,
                 WorldBuildStageId.BuildWaterSurfaces,
                 worldSeed,
                 fixedRegionSeedOverride,
                 out error,
-                timeoutSeconds);
+                timeoutSeconds,
+                allowPastWater: false,
+                prerequisitesOnly: prerequisitesOnly);
 
         /// <summary>
         /// Large hydrology stage range (no style-match BindWeatherConsumers cap).
@@ -55,7 +58,9 @@ namespace Zombera.Editor
             int worldSeed,
             int? fixedRegionSeedOverride,
             out string error,
-            float timeoutSeconds = 1800f)
+            float timeoutSeconds = 1800f,
+            bool allowPastWater = false,
+            bool prerequisitesOnly = false)
         {
             error = null;
             if (!WorldBuildStageOrder.IsBeforeOrEqual(firstStageInclusive, lastStageInclusive))
@@ -65,7 +70,10 @@ namespace Zombera.Editor
                 return false;
             }
 
-            if (!WorldBuildStageOrder.IsBeforeOrEqual(lastStageInclusive, WorldBuildStageId.BuildWaterSurfaces))
+            // The cap keeps carve iterations from wandering into roads/city. Verification runs legitimately
+            // need to reach the surface stages, so they opt out rather than the cap being removed.
+            if (!allowPastWater &&
+                !WorldBuildStageOrder.IsBeforeOrEqual(lastStageInclusive, WorldBuildStageId.BuildWaterSurfaces))
             {
                 error = "Hydrology loop cannot run past BuildWaterSurfaces (requested end: " +
                         lastStageInclusive + ").";
@@ -117,6 +125,7 @@ namespace Zombera.Editor
                     firstStageInclusive,
                     lastStageInclusive,
                     timeoutSeconds,
+                    prerequisitesOnly,
                     out error);
             }
             finally
@@ -130,9 +139,11 @@ namespace Zombera.Editor
             WorldBuildStageId first,
             WorldBuildStageId last,
             float timeoutSeconds,
+            bool prerequisitesOnly,
             out string error)
         {
-            if (window.TryRunPipelineStageRangeSynchronously(first, last, out error, timeoutSeconds))
+            if (window.TryRunPipelineStageRangeSynchronously(
+                    first, last, out error, timeoutSeconds, prerequisitesOnly))
                 return true;
 
             error = (error ?? "Pipeline failed.") + "\n" + window.GetLastPipelineStageLog();

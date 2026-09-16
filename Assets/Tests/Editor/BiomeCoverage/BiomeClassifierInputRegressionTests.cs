@@ -1,7 +1,7 @@
 // BiomeClassifierInputRegressionTests.cs
 // Regression cover for the classifier inputs corrected alongside the region allocator:
-// central-difference slope span, Snow vs AlpineSnow summit competition, and independent
-// Desert / Dunes / Badlands suitability gates.
+// central-difference slope span, the single Mountains summit band, and one Scrubland dry gate.
+// The eight-biome geography pivot is covered in BiomeClassifierTests.
 
 using NUnit.Framework;
 using UnityEngine;
@@ -38,11 +38,11 @@ namespace Zombera.Tests.Editor.BiomeCoverage
         }
 
         [Test]
-        public void SummitBand_KeepsSnowCompetitiveWithAlpineSnow()
+        public void SummitBand_HandsTheHighGroundToMountains()
         {
-            // 600 m above sea gives ElevNorm ~0.86, comfortably inside the AlpineSnow band. The old
-            // early return abandoned Snow to its (near-zero) slope curve up there; Snow must now
-            // stay a real contender so the allocator can honour both quotas.
+            // 600 m above sea gives ElevNorm ~0.86, comfortably inside the summit band. Snow and
+            // AlpineSnow used to compete for this ground as two separate biomes; both are now the
+            // summit cap of Mountains, so the band must belong to Mountains and to nothing else.
             var palette = BiomeAllocationTestFixtures.CreatePalette();
             var profile = BiomeAllocationTestFixtures.CreateProfile(regionAllocation: false);
             const int side = 48;
@@ -51,45 +51,38 @@ namespace Zombera.Tests.Editor.BiomeCoverage
 
             var field = BiomeAllocationTestFixtures.Classify(palette, profile, landforms, hydrology, 5);
 
-            var snow = BiomeAllocationTestFixtures.IndexOf(field, "Snow");
-            var alpine = BiomeAllocationTestFixtures.IndexOf(field, "AlpineSnow");
-            var cell = 0;
-            var snowWeight = field.Weights[field.WeightIndex(cell, snow)];
-            var alpineWeight = field.Weights[field.WeightIndex(cell, alpine)];
+            var mountains = BiomeAllocationTestFixtures.IndexOf(field, WorldBiomeIds.Mountains);
+            Assert.GreaterOrEqual(mountains, 0, "Mountains must be in the classified field.");
 
-            Assert.Greater(alpineWeight, 0f, "AlpineSnow must own the summit band.");
-            Assert.Greater(snowWeight, 0f, "Snow must not be starved out of the summit band.");
+            var cell = 0;
             Assert.Greater(
-                snowWeight / alpineWeight, 0.4f,
-                "Snow must stay within striking distance of AlpineSnow above the AlpineSnow threshold.");
+                field.Weights[field.WeightIndex(cell, mountains)], 0f,
+                "Mountains must own the summit band.");
+
+            // The summit cap is authored on the Mountains record, not a biome of its own.
+            var record = BiomeAllocationTestFixtures.Record(palette, WorldBiomeIds.Mountains);
+            Assert.AreEqual(
+                WorldSurfaceSemantics.Snow, record.PeakSemantic,
+                "Mountains must carry the map's only summit snow cap.");
+            Assert.Greater(record.PeakCapStrength, 0f, "The summit snow cap must be enabled.");
         }
 
         [Test]
-        public void AridBiomes_HaveIndependentOverlappingSuitabilityGates()
+        public void AridHabitat_AllBelongsToScrubland()
         {
             // Suitability is exercised with allocation OFF so the curve/boost gates decide on their
-            // own. The three arid curves are flattened to zero, which makes each biome's weight
-            // exactly its forced boost — so a cell where two of them are non-zero proves the gates
-            // are independent. The old implementation used one shared aridity window followed by
-            // mutually exclusive branches, which could never boost two arid biomes in one cell.
+            // own. Scrubland absorbed Desert, Dunes, Badlands, Savanna and Ashlands, so the dry
+            // terrain that used to feed five competing gates must now feed exactly one biome.
             var palette = BiomeAllocationTestFixtures.CreatePalette();
-            Flatten(BiomeAllocationTestFixtures.Record(palette, "Desert"));
-            Flatten(BiomeAllocationTestFixtures.Record(palette, "Dunes"));
-            Flatten(BiomeAllocationTestFixtures.Record(palette, "Badlands"));
+            var scrubland = BiomeAllocationTestFixtures.IndexOf(palette.Biomes, WorldBiomeIds.Scrubland);
+            Assert.GreaterOrEqual(scrubland, 0, "Scrubland must be in the palette.");
 
             var profile = BiomeAllocationTestFixtures.CreateProfile(regionAllocation: false);
             const int side = 24;
             var landforms = CreateAridTerrain(side);
             var hydrology = BiomeAllocationTestFixtures.CreateDryPlan(side, side);
 
-            var desert = BiomeAllocationTestFixtures.IndexOf(palette.Biomes, "Desert");
-            var dunes = BiomeAllocationTestFixtures.IndexOf(palette.Biomes, "Dunes");
-            var badlands = BiomeAllocationTestFixtures.IndexOf(palette.Biomes, "Badlands");
-
-            var foundDesert = false;
-            var foundDunes = false;
-            var foundBadlands = false;
-            var maxSimultaneous = 0;
+            var foundScrubland = false;
 
             for (var seed = 0; seed < 160; seed++)
             {
@@ -98,39 +91,18 @@ namespace Zombera.Tests.Editor.BiomeCoverage
 
                 for (var cell = 0; cell < field.DominantBiomeIndex.Length; cell++)
                 {
-                    var simultaneous = 0;
-                    if (field.Weights[field.WeightIndex(cell, desert)] > 0f)
-                    {
-                        simultaneous++;
-                        foundDesert = true;
-                    }
+                    if (field.Weights[field.WeightIndex(cell, scrubland)] <= 0f)
+                        continue;
 
-                    if (field.Weights[field.WeightIndex(cell, dunes)] > 0f)
-                    {
-                        simultaneous++;
-                        foundDunes = true;
-                    }
-
-                    if (field.Weights[field.WeightIndex(cell, badlands)] > 0f)
-                    {
-                        simultaneous++;
-                        foundBadlands = true;
-                    }
-
-                    if (simultaneous > maxSimultaneous)
-                        maxSimultaneous = simultaneous;
+                    foundScrubland = true;
+                    break;
                 }
 
-                if (maxSimultaneous >= 2 && foundDesert && foundDunes && foundBadlands)
+                if (foundScrubland)
                     break;
             }
 
-            Assert.IsTrue(foundDesert, "Desert never received arid habitat across the seed sweep.");
-            Assert.IsTrue(foundDunes, "Dunes never received arid habitat across the seed sweep.");
-            Assert.IsTrue(foundBadlands, "Badlands never received arid habitat across the seed sweep.");
-            Assert.GreaterOrEqual(
-                maxSimultaneous, 2,
-                "Desert, Dunes and Badlands must share overlapping habitat instead of one exclusive gate.");
+            Assert.IsTrue(foundScrubland, "Scrubland never received arid habitat across the seed sweep.");
         }
 
         /// <summary>Zeroes a record's curve contribution so only its forced boost survives.</summary>
@@ -143,7 +115,7 @@ namespace Zombera.Tests.Editor.BiomeCoverage
             record.SlopeCurve = AnimationCurve.Constant(0f, 1f, 0f);
         }
 
-        /// <summary>Three horizontal bands tuned to the Desert / Dunes / Badlands slope gates.</summary>
+        /// <summary>Elevation bands spanning the flat, rolling and broken dry ground.</summary>
         private static LandformField CreateAridTerrain(int side)
         {
             var field = new LandformField(side, side, BiomeAllocationTestFixtures.CellSize, Vector2.zero);

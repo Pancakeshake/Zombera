@@ -15,7 +15,7 @@ namespace Zombera.Editor
     /// <summary>
     ///     Shared Development Hub resolution, parsing, and report path helpers.
     /// </summary>
-    internal sealed partial class CityPipelineRunnerWindow
+    public sealed partial class CityPipelineRunnerWindow
     {
         internal const string ReportsFolderName = "WorldBuilderReports";
         internal const string TestPayloadFileName = "world-state-test-payload.json";

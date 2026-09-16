@@ -20,8 +20,6 @@ MonoBehaviour:
     - Forest
     - Hills
     - Plains
-    - Taiga
-    - Savanna
     - Scrubland
     DensityPerKm2: 500
     Weight: 1

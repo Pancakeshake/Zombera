@@ -63,9 +63,44 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             CarveOcean(field, plan, profile.SeaLevelWorldY, oceanMask);
             CarveInland(field, plan, profile, footprint, exclusionMask, markWater: true);
+            PublishOceanForbiddenCells(footprint, exclusionMask, plan);
             ApplyInlandBathymetry(field, plan, profile, updatePlanDepths: true, footprint.InteriorBedMask);
             footprint.FitToCarvedField(field, resolved);
             RefreshDistanceField(plan);
+        }
+
+        /// <summary>
+        ///     Adds the plan's Ocean-owned cells to the mask validation reads, so bed-clearance validation is
+        ///     scoped exactly as the carve is.
+        ///     <para>
+        ///     <see cref="HydrologyInlandCarver"/> refuses a cell the plan owns as
+        ///     <see cref="WorldWaterClass.Ocean"/> (the ocean carve already claimed it), so no pass —
+        ///     including <c>ApplyInlandBathymetry</c>, which is scoped to the interior-bed mask only the dig
+        ///     stamps — will ever leave a bed there. Without this the gate demands a bed on ocean-owned ground
+        ///     and fails the whole world: once the signed shoreline displacement pushes land into the ocean
+        ///     ring, a lake mouth (<c>role=Mouth, LakeConnection</c>) lands inside it and reports a
+        ///     BedClearance shortfall against <c>MinLakeBedDepthBelowSea</c> that no repair pass can fix,
+        ///     because the carve was never allowed to dig it. This is the same false-failure class the
+        ///     city-pad mask was published to close, widened to the ocean band.
+        ///     </para>
+        /// </summary>
+        private static void PublishOceanForbiddenCells(
+            InlandWaterFootprintPlan footprint,
+            bool[] exclusionMask,
+            HydrologyPlan plan)
+        {
+            var waterClass = plan?.WaterClass;
+            if (footprint == null || waterClass == null || waterClass.Length == 0)
+                return;
+
+            var length = waterClass.Length;
+            var combined = new bool[length];
+            var maskLength = exclusionMask != null ? Mathf.Min(length, exclusionMask.Length) : 0;
+            for (var i = 0; i < length; i++)
+                combined[i] = (i < maskLength && exclusionMask[i]) ||
+                              waterClass[i] == WorldWaterClass.Ocean;
+
+            footprint.CarveExclusionMask = combined;
         }
 
         /// <summary>Height-only carve before a full <see cref="HydrologySolver.Solve"/> refresh.</summary>
@@ -99,13 +134,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             // and carving both skip pad-protected cells, so demanding a bed there is a false failure.
             footprint.CarveExclusionMask = exclusionMask;
 
+            // Authored carve strength wins when the tuning asset is bound; see RiverCarveTuningProfile.
+            var carveStrength = profile.RiverCarveTuning != null
+                ? profile.RiverCarveTuning.CarveStrength
+                : Mathf.Clamp(profile.RiverCarveStrength, 0f, 1f);
             HydrologyInlandCarver.Apply(
                 field,
                 plan,
                 profile,
                 footprint,
                 exclusionMask,
-                Mathf.Clamp(profile.RiverCarveStrength, 0f, 1f),
+                carveStrength,
                 markWater);
 
             var stamped = markWater ? new bool[plan.WaterClass.Length] : null;
@@ -117,7 +156,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 profile,
                 footprint,
                 exclusionMask,
-                Mathf.Clamp(profile.RiverCarveStrength, 0f, 1f),
+                carveStrength,
                 markWater,
                 stamped,
                 interiorBed);

@@ -183,7 +183,14 @@ namespace Zombera.Tests.Editor.WorldBuilder
                 AssertSplineDataMatches(firstRoots[0], secondRoots[0], feature.Points.Count);
 
                 var point = firstRoots[0].GetComponentsInChildren<SplinePoint>(true)[0];
-                Assert.AreEqual(1.6f, point.GetComponent<SplinePointData>().RadiusMultiplier, 0.001f);
+                // The invariant the multiplier exists for: authored radius x multiplier == the footprint width.
+                // The radius is this river's mean wet width, so the multiplier lands near 1 without being pinned.
+                var radius = firstRoots[0].GetComponent<Spline>().Radius;
+                Assert.AreEqual(
+                    feature.Points[0].TargetWetWidthMeters,
+                    radius * point.GetComponent<SplinePointData>().RadiusMultiplier,
+                    0.01f,
+                    "Rendered ribbon width must reproduce the footprint width.");
             }
             finally
             {

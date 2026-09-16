@@ -28,8 +28,14 @@ namespace Zombera.World.Crest
             WorldBuildScope scope)
         {
             _ = crossings;
+            var overall = System.Diagnostics.Stopwatch.StartNew();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            CrestWaterDiagnostics.Reset();
+
             ResolveBackends();
             Clear(scope);
+            CrestWaterDiagnostics.Note("clear", watch.ElapsedMilliseconds);
+            watch.Restart();
 
             if (hydrology == null)
                 yield break;
@@ -42,13 +48,29 @@ namespace Zombera.World.Crest
             if (!_oceanBackend.EnsureOceanSimulator(seaLevel, bounds))
                 throw new InvalidOperationException(
                     "CrestWorldWaterRenderer could not ensure the Crest ocean simulator.");
+            // This block contains one forced OceanDepthCache.PopulateCache, which renders the whole world.
+            CrestWaterDiagnostics.Note("ensureSimulator(incl.1 depth render)", watch.ElapsedMilliseconds);
+            watch.Restart();
 
             CrestOceanConfigurator.EnsureFlowAndFoam(_oceanBackend.OceanRenderer, _waterProfile);
+            CrestWaterDiagnostics.Note("flowAndFoam", watch.ElapsedMilliseconds);
+            watch.Restart();
+
             var inland = SpawnCrestSystems(hydrology, scope, seaLevel);
             while (inland.MoveNext())
                 yield return inland.Current;
 
+            var depthWatch = System.Diagnostics.Stopwatch.StartNew();
             _oceanBackend.RefreshOceanDepthCache(bounds, seaLevel);
+            CrestWaterDiagnostics.Note("finalDepthRender", depthWatch.ElapsedMilliseconds);
+
+            // Measured over the WHOLE method including Clear. Excluding it made the total read 794 ms against a
+            // stage that took 16 062 ms, which hid the only term that mattered - clear was 15 232 ms of it.
+            CrestWaterDiagnostics.SetTotal(overall.ElapsedMilliseconds);
+
+            // Logged rather than surfaced through an artifact file: the Crest assembly cannot reference the
+            // pipeline's diagnostics, and this runs once per water build so the volume is trivial.
+            Debug.Log("[CrestWater] inland build " + CrestWaterDiagnostics.Describe());
         }
 
         private IEnumerator SpawnCrestSystems(HydrologyPlan hydrology, WorldBuildScope scope, float seaLevel)
@@ -65,9 +87,16 @@ namespace Zombera.World.Crest
             var footprint = hydrology.EnsureFootprintPlan(
                 _hydrologyProfile,
                 InlandWaterFootprintOptions.FromWater(_waterProfile));
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             SpawnLakes(hydrology, footprint, scope, seaLevel, waterBodies);
+            CrestWaterDiagnostics.Note("spawnLakes", watch.ElapsedMilliseconds);
+            watch.Restart();
+
             yield return null;
+
             SpawnRivers(hydrology, footprint, scope, seaLevel, waterBodies);
+            CrestWaterDiagnostics.Note("spawnRivers", watch.ElapsedMilliseconds);
         }
 
         private void SpawnLakes(

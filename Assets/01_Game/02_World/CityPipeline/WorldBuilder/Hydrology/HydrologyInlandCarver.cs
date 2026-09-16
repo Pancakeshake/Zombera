@@ -415,10 +415,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             // radius from both adjacent segments, so nothing ever digs them - while validation, which
             // probes around the control itself, correctly expects a bed there. Digging and raising are both
             // monotone, so the overlap is harmless.
-            var spineOrigin = points[0].CenterXZ;
-            var spine = points[points.Count - 1].CenterXZ - spineOrigin;
-            var spineLength = spine.magnitude;
-            var spineAxis = spineLength > 0.0001f ? spine / spineLength : Vector2.zero;
+            // The spine chord comes from the plan, which is also what the end-cap cut and the gate's diagnostics
+            // measure against. Deriving it here as well let the three drift.
+            InlandWaterFootprintPlan.ResolveSpine(
+                points, out var spineOrigin, out var spineAxis, out var spineLength);
             for (var i = 0; i < points.Count; i++)
             {
                 ApplySegment(
@@ -545,13 +545,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     // interior-bed flagged and ApplyInlandBathymetry re-digs it to the lake clearance after the
                     // closure raise, which is what left a 4 m pit strip in front of every lake end.
                     var pastCut = false;
-                    var section = ResolveCrossSection(a, b, t, profile, field.CellSize);
+                    var section = ResolveCrossSection(a, b, t, profile, field.CellSize, isRiver);
                     if (!isRiver && spineLengthMeters > 0.0001f && (clipStart || clipEnd))
                     {
-                        var spineAlong = Vector2.Dot(center - spineOriginXZ, spineAxisXZ);
-                        var endBand = field.CellSize;
-                        var clipped = (clipStart && spineAlong < -endBand) ||
-                                      (clipEnd && spineAlong > spineLengthMeters + endBand);
+                        // The cut itself lives on the plan, so the clearance gate can apply the same rule when
+                        // deciding whether a cell it judged was one the carve was ever allowed to dig.
+                        var clipped = InlandWaterFootprintPlan.IsPastLakeEndCut(
+                            clipStart, clipEnd, center, spineOriginXZ, spineAxisXZ, spineLengthMeters,
+                            field.CellSize);
                         if (probe != null)
                         {
                             // Record BEFORE the clip can skip the cell. This is the one judgment a reconstructed
@@ -566,6 +567,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                         if (clipped)
                             continue;
 
+                        var spineAlong = Vector2.Dot(center - spineOriginXZ, spineAxisXZ);
                         pastCut = (clipStart && spineAlong < 0f) || (clipEnd && spineAlong > spineLengthMeters);
                     }
 
@@ -693,6 +695,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     // corridor is expected to leave its shoulder untouched (Carve_RiverCorridor_KeepsWetFootprint-
                     // ClearAndShoulderUntouched asserts exactly that), and lifting a river's shoulder changes its
                     // graded banks.
+                    //
+                    // MEASURED, so do not "fix" this by deleting the isRiver check: enabling it for rivers lifts
+                    // ground out to RaiseClosureReachMeters (64 m) and does NOT reduce the perimeter freeboard
+                    // shortfall at all (23.66 -> 27.39 m across a 7-river map). The river bank is already raised to
+                    // Surface + Freeboard AT the rendered edge by ResolveRaiseTarget, which ramps to its peak at
+                    // CrossSection.ConcealedRadius - i.e. at TargetWetHalfWidth. Adding an apron on top of a ramp
+                    // that already peaks in the right place is not the missing piece.
                     if (isRiver || section.Freeboard <= 0f || outsideWaterMeters > RaiseClosureReachMeters)
                     {
                         if (probe != null)
@@ -983,7 +992,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             InlandWaterFootprintPlan.Point b,
             float t,
             HydrologyProfile profile,
-            float cellSize)
+            float cellSize,
+            bool isRiver)
         {
             var surface = Mathf.Lerp(a.SurfaceWorldY, b.SurfaceWorldY, t);
             var clearance = Mathf.Max(0.25f, Mathf.Lerp(
@@ -1007,14 +1017,24 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     t),
                 shoreline);
 
+            // Authored bed fraction. Rivers and lakes have SEPARATE knobs (see ResolveTunedBedHalfWidth): a lake
+            // keeps its classic shore-blend bed unless the lake override is explicitly set.
+            var tuned = InlandWaterFootprintPlan.ResolveTunedBedHalfWidth(
+                t <= 0.5f ? a : b, profile, isRiver);
+            if (tuned >= 0f)
+                bed = Mathf.Min(tuned, shoreline);
+
             // Rasterisation floor. Repair can shrink a control's half-width below one cell (observed:
             // halfWidth 2.00m against a 16m cell), and a bed that narrow reaches NO cell centre - so
             // the channel is never excavated and the bed gate correctly fails on a stretch repair has
             // effectively deleted. Widening the BED the carver digs is the narrow fix: it changes
             // neither the plan's widths, the rendered ribbon, nor the bank bounds, which is what keeps
             // this inside the plan's "defer all river-width and RadiusMultiplier changes".
-            bed = Mathf.Min(Mathf.Max(bed, cellSize), Mathf.Max(bank, concealed));
-
+            var bedFloor = profile != null && profile.RiverCarveTuning != null
+                ? cellSize * profile.RiverCarveTuning.BedFloorCells
+                : cellSize;
+            if (bedFloor > 0f)
+                bed = Mathf.Min(Mathf.Max(bed, bedFloor), Mathf.Max(bank, concealed));
             return new CrossSection(
                 surface,
                 surface - clearance,
@@ -1034,6 +1054,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var shoulder = point.BankShoulderMeters > 0f
                 ? point.BankShoulderMeters
                 : profile != null ? profile.CarveShoulderWidthMeters : 0f;
+            var tuning = profile != null ? profile.RiverCarveTuning : null;
+            if (tuning != null && point.BankShoulderMeters <= 0f)
+                shoulder = tuning.BankShoulderMeters;
             return Mathf.Max(0f, point.TargetWetHalfWidthMeters) + Mathf.Max(0f, shoulder);
         }
 

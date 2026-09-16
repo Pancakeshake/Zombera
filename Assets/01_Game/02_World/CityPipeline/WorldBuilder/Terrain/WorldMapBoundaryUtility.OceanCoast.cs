@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 namespace Zombera.World.CityPipeline.WorldBuilder
 {
@@ -175,9 +175,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 (edgeDistanceMeters - coreEnd) / Mathf.Max(1f, stripDepthMeters - coreEnd));
         }
 
-        /// <summary>
-        ///     Min distance to any ocean-classified map edge (not limited to the barrier strip).
-        /// </summary>
+        /// <summary>Min distance to any ocean-classified map edge (not limited to the barrier strip).</summary>
         public static bool TryGetOceanEdgeDistance(
             float x,
             float z,
@@ -234,9 +232,48 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return TryGetOceanEdgeDistance(x, z, bounds, layout, out oceanEdgeDistanceMeters);
         }
 
+        /// <summary>Relative octave wavelengths as multiples of the map span (macro ≈ 0.70 × span).</summary>
+        private const float CoastMacroSpanFraction = 0.70f;
+        private const float CoastMesoScaleFraction = 0.2083f;
+        private const float CoastMicroScaleFraction = 0.075f;
         /// <summary>
-        ///     Pushes the shoreline inland with FBM so coasts are eroded/irregular.
-        ///     Never increases distance — geometric map edges always stay wet.
+        ///     Finest ragged-detail wavelength (≈ 336 m on the Large tier). Without it the shore was a
+        ///     smooth meander; this is the octave that gives bays and headlands a genuinely broken edge.
+        /// </summary>
+        private const float CoastFineScaleFraction = 0.028f;
+        /// <summary>
+        ///     Cove/rocky-point wavelength (≈ 144 m on the Large tier). Reference coastline work: the finest
+        ///     octave used to be 336 m, so nothing below that existed and coves could not form at all.
+        /// </summary>
+        private const float CoastCoveScaleFraction = 0.012f;
+
+        /// <summary>
+        ///     Fixed octave weights of the signed shoreline displacement (they sum to 1).
+        ///     <para>
+        ///     Do NOT read articulation into these weights. Rebalancing 12 points of weight out of the 8400 m
+        ///     macro octave and into the 250-900 m ones (0.40/0.26/0.18/0.10/0.06 -> 0.28/0.26/0.22/0.14/0.10)
+        ///     changed per-edge articulation by at most 2 bay/headland pairs and moved the straightest edge the
+        ///     WRONG way (measured on seed 1: South 1.26 ratio / 4 pairs -> 1.23 / 3). An edge is a 1-D slice of
+        ///     the noise field, so it is as smooth as that slice happens to be; redistributing weight between
+        ///     octaves does not change that.
+        ///     </para>
+        /// </summary>
+        private const float CoastMacroWeight = 0.40f;
+        private const float CoastMesoWeight = 0.26f;
+        private const float CoastMicroWeight = 0.18f;
+        private const float CoastFineWeight = 0.10f;
+        private const float CoastCoveWeight = 0.06f;
+
+        /// <summary>Per-side depth offsets so the four coasts decorrelate (zero-mean across the four).</summary>
+        private const float CoastSideOffsetWestRingFraction = -0.08f;
+        private const float CoastSideOffsetEastRingFraction = 0.08f;
+        private const float CoastSideOffsetSouthRingFraction = -0.03f;
+        private const float CoastSideOffsetNorthRingFraction = 0.03f;
+
+        /// <summary>
+        ///     LEGACY path: one-way FBM erosion. The shoreline can only cut inland and the geometric map
+        ///     edges always stay wet. Retained so callers that do not opt into
+        ///     <see cref="OceanCoastDisplacement.DisplacementRingFraction"/> keep their existing algebra.
         /// </summary>
         public static float WarpOceanEdgeDistance(
             float straightOceanEdgeDistanceMeters,
@@ -244,20 +281,309 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float worldZ,
             DeterministicNoise2D noise,
             float erosionAmplitudeMeters,
-            float erosionScaleMeters)
+            float erosionScaleMeters) =>
+            WarpOceanEdgeDistance(
+                straightOceanEdgeDistanceMeters,
+                worldX,
+                worldZ,
+                WorldMapEdgeSide.West,
+                noise,
+                new OceanCoastDisplacement(
+                    0f,
+                    0f,
+                    0f,
+                    0f,
+                    erosionAmplitudeMeters,
+                    erosionScaleMeters));
+
+        /// <summary>
+        ///     Displaces the nominal shoreline by an authored inland bias plus a signed, zero-centred
+        ///     multi-octave field, so the coast grows bays inland AND peninsulas seaward around a mean the
+        ///     author controls (see <see cref="ResolveInlandBiasMeters"/>). The result is floored at
+        ///     <c>Max(straight - displacement, minWetMargin)</c>: that floor — with
+        ///     <see cref="EvaluateOceanTrenchHeight"/>'s <c>trenchHeight &lt;= seaLevel - 6 - inwardT*18</c>
+        ///     clamp — is what keeps the geometric map edges wet. Unlike the legacy path this DOES
+        ///     increase the distance (seaward expansion) whenever the displacement is below the bias.
+        /// </summary>
+        public static float WarpOceanEdgeDistance(
+            float straightOceanEdgeDistanceMeters,
+            float worldX,
+            float worldZ,
+            WorldMapEdgeSide nearestSide,
+            DeterministicNoise2D noise,
+            in OceanCoastDisplacement displacement)
         {
-            if (straightOceanEdgeDistanceMeters <= 0f || erosionAmplitudeMeters <= 0f || noise == null)
+            if (noise == null)
+                return WarpOceanEdgeDistanceWithoutNoise(
+                    straightOceanEdgeDistanceMeters, in displacement);
+
+            if (displacement.RingWidthMeters <= 0f ||
+                displacement.DisplacementRingFraction <= 0f ||
+                displacement.LegacyAmplitudeMeters <= 0f)
+                return LegacyWarpOceanEdgeDistance(
+                    straightOceanEdgeDistanceMeters, worldX, worldZ, noise, in displacement);
+
+            if (straightOceanEdgeDistanceMeters <= 0f)
+                return ResolveMinWetMarginMeters(in displacement);
+
+            var ringWidth = displacement.RingWidthMeters;
+            noise.WarpCoordinates(
+                worldX,
+                worldZ,
+                ringWidth * displacement.DomainWarpRingFraction,
+                ringWidth,
+                out var warpedX,
+                out var warpedZ);
+
+            var span = Mathf.Max(1f, displacement.LegacyScaleMeters);
+            var macroScale = Mathf.Max(1f, span * CoastMacroSpanFraction);
+            var mesoScale = Mathf.Max(1f, span * CoastMesoScaleFraction);
+            var microScale = Mathf.Max(1f, span * CoastMicroScaleFraction);
+            var fineScale = Mathf.Max(1f, span * CoastFineScaleFraction);
+            var coveScale = Mathf.Max(1f, span * CoastCoveScaleFraction);
+
+            // Every octave is centre-unit, so each is zero-mean and the stack sums to 1. The finest octave
+            // is what makes the shore ragged rather than smoothly meandering.
+            var signed = CentreUnit(noise.Fbm(warpedX / macroScale, warpedZ / macroScale, 3)) * CoastMacroWeight;
+            signed += CentreUnit(noise.Fbm(
+                warpedX / mesoScale + 7.13f,
+                warpedZ / mesoScale - 3.71f,
+                2)) * CoastMesoWeight;
+            signed += CentreUnit(noise.Fbm(
+                warpedX / microScale - 11.37f,
+                warpedZ / microScale + 5.19f,
+                2)) * CoastMicroWeight;
+            signed += CentreUnit(noise.Fbm(
+                warpedX / fineScale + 23.71f,
+                warpedZ / fineScale - 17.43f,
+                2)) * CoastFineWeight;
+            signed += CentreUnit(noise.Fbm(
+                warpedX / coveScale - 31.17f,
+                warpedZ / coveScale + 41.09f,
+                2)) * CoastCoveWeight;
+
+            var delta = ResolveInlandBiasMeters(in displacement) +
+                        (signed + ResolveSideOffsetRingFraction(nearestSide)) *
+                        (ringWidth * displacement.DisplacementRingFraction *
+                         ResolvePerEdgeAmplitude(nearestSide, in displacement)) +
+                        ResolveEdgeUndulationMeters(worldX, worldZ, nearestSide, in displacement);
+            var minWetMargin = ResolveMinWetMarginMeters(in displacement);
+            return ApplyWetMarginFloor(
+                straightOceanEdgeDistanceMeters - delta,
+                minWetMargin,
+                ringWidth * displacement.WetMarginSoftnessRingFraction);
+        }
+
+        /// <summary>
+        ///     Holds the wet margin, hard by default. A plain <c>Max</c> collapses every displacement below
+        ///     the floor onto ONE distance, so the whole band renders at a single profile height: that is a
+        ///     flat shelf in front of the shore, with an abrupt lip where the clamp stops binding. Measured
+        ///     on seed 1, the warped distance sat at exactly the floor across 150 m of edge with
+        ///     <c>dWarped/dx = 0.00</c>.
+        ///     <para>
+        ///     With <paramref name="softnessMeters"/> &gt; 0 the floor becomes a softplus, which is still
+        ///     <b>always</b> ≥ the floor (so the geometric edge stays wet) but approaches it asymptotically
+        ///     instead of pinning to it. 0 reproduces the historical clamp exactly.
+        ///     </para>
+        /// </summary>
+        public static float ApplyWetMarginFloor(float warpedMeters, float floorMeters, float softnessMeters)
+        {
+            if (softnessMeters <= 0.01f)
+                return Mathf.Max(warpedMeters, floorMeters);
+
+            var excess = (warpedMeters - floorMeters) / softnessMeters;
+            // Stable softplus: exp overflows past ~88, and the identity below is exact for large excess.
+            var soft = excess > 20f ? excess : Mathf.Log(1f + Mathf.Exp(excess));
+            return floorMeters + soft * softnessMeters;
+        }
+
+        /// <summary>Wavelength of the edge-locked undulation, as a multiple of the ring width (~3 km on Large).</summary>
+        private const float EdgeUndulationWavelengthRingMultiple = 3f;
+
+        /// <summary>
+        ///     Authored undulation of the shoreline, as a sinusoid along the edge.
+        ///     <para>
+        ///     WHY: articulation is determined by the 1-D slice of the noise field that happens to lie along an
+        ///     edge, and six levers were measured failing to change it - octave weights, per-edge amplitude, the
+        ///     margin depression, and cove flooding. Seed 1's South edge drew the second-highest per-edge
+        ///     amplitude (1.100) and still came out the straightest of the four (path-length ratio 1.26, 4
+        ///     bay/headland pairs against 15-26 elsewhere), while North drew the LOWEST amplitude (0.758) and
+        ///     measured second-best. A sinusoid cannot be flat along an edge, so this is the only lever that
+        ///     GUARANTEES coves on every side instead of hoping the seed cooperates.
+        ///     </para>
+        ///     <para>
+        ///     Phased per side from the seed so the four coasts cannot mirror each other. Like the existing
+        ///     per-side amplitude and depth offsets, the value steps where the nearest edge changes (the corner
+        ///     diagonals); the amplitude is small enough that this is no worse than those offsets already are.
+        ///     </para>
+        /// </summary>
+        public static float ResolveEdgeUndulationMeters(
+            float worldX,
+            float worldZ,
+            WorldMapEdgeSide side,
+            in OceanCoastDisplacement displacement)
+        {
+            var ringWidth = displacement.RingWidthMeters;
+            if (ringWidth <= 0f || displacement.EdgeUndulationRingFraction <= 0f)
+                return 0f;
+
+            var wavelength = Mathf.Max(200f, ringWidth * EdgeUndulationWavelengthRingMultiple);
+            var along = side is WorldMapEdgeSide.West or WorldMapEdgeSide.East ? worldZ : worldX;
+            var phase = DrawEdgeUnit(
+                displacement.Seed ^ unchecked((int)0x5EED17), side) * Mathf.PI * 2f;
+            var amplitude = ringWidth * displacement.EdgeUndulationRingFraction;
+            return Mathf.Sin(along / wavelength * Mathf.PI * 2f + phase) * amplitude;
+        }
+
+        /// <summary>
+        ///     Amplitude multiplier for one ocean edge, drawn deterministically from the world seed inside the
+        ///     authored <see cref="OceanCoastDisplacement.PerEdgeAmplitudeMin"/>/
+        ///     <see cref="OceanCoastDisplacement.PerEdgeAmplitudeMax"/> bounds. This is what gives the four
+        ///     coasts different personalities instead of one island with four similar sides: a low draw is a
+        ///     straight cliffy coast, a high draw a deeply embayed one with long peninsulas. The same seed
+        ///     always reproduces the same character, and min == max switches the spread off entirely.
+        /// </summary>
+        public static float ResolvePerEdgeAmplitude(
+            WorldMapEdgeSide side,
+            in OceanCoastDisplacement displacement)
+        {
+            var low = Mathf.Min(displacement.PerEdgeAmplitudeMin, displacement.PerEdgeAmplitudeMax);
+            var high = Mathf.Max(displacement.PerEdgeAmplitudeMin, displacement.PerEdgeAmplitudeMax);
+            if (high - low <= 1e-4f)
+                return low;
+
+            return Mathf.Lerp(low, high, DrawEdgeUnit(displacement.Seed, side));
+        }
+
+        /// <summary>Stable per-(seed, edge) draw in [0,1); a splitmix-style avalanche of the two.</summary>
+        private static float DrawEdgeUnit(int seed, WorldMapEdgeSide side)
+        {
+            unchecked
+            {
+                var h = (uint)seed * 2654435761u + ((uint)side + 1u) * 0x9E3779B9u;
+                h ^= h >> 15;
+                h *= 0x85EBCA6Bu;
+                h ^= h >> 13;
+                h *= 0xC2B2AE35u;
+                h ^= h >> 16;
+                return (h & 0xFFFFFFu) / 16777216f;
+            }
+        }
+
+        /// <summary>
+        ///     Authored inland (positive) displacement bias in meters. This is the deliberate non-zero
+        ///     mean the legacy one-way erosion supplied; the signed octaves ride on top of it so bays and
+        ///     peninsulas survive. 0 when the ring is absent or the signed path is disabled.
+        /// </summary>
+        public static float ResolveInlandBiasMeters(in OceanCoastDisplacement displacement)
+        {
+            if (displacement.RingWidthMeters <= 0f || displacement.DisplacementRingFraction <= 0f)
+                return 0f;
+
+            return displacement.RingWidthMeters *
+                   Mathf.Clamp(displacement.InlandBiasRingFraction, 0f, 1f);
+        }
+
+        private static float WarpOceanEdgeDistanceWithoutNoise(
+            float straightOceanEdgeDistanceMeters,
+            in OceanCoastDisplacement displacement) =>
+            displacement.LegacyAmplitudeMeters > 0f
+                ? Mathf.Max(0f, straightOceanEdgeDistanceMeters)
+                : Mathf.Max(straightOceanEdgeDistanceMeters, ResolveMinWetMarginMeters(in displacement));
+
+        private static float LegacyWarpOceanEdgeDistance(
+            float straightOceanEdgeDistanceMeters,
+            float worldX,
+            float worldZ,
+            DeterministicNoise2D noise,
+            in OceanCoastDisplacement displacement)
+        {
+            if (straightOceanEdgeDistanceMeters <= 0f || displacement.LegacyAmplitudeMeters <= 0f)
                 return Mathf.Max(0f, straightOceanEdgeDistanceMeters);
 
-            var scale = Mathf.Max(1f, erosionScaleMeters);
+            var scale = Mathf.Max(1f, displacement.LegacyNoiseScaleMeters);
             var macro = noise.Fbm(worldX / scale, worldZ / scale, 4);
             var detail = noise.Fbm(
-                worldX / (scale * 0.42f) + 19.1f,
-                worldZ / (scale * 0.42f) - 7.3f,
-                3);
-            var erosion = (macro * 0.62f + detail * 0.38f) * erosionAmplitudeMeters;
+                worldX / (scale * 0.42f) + 19.1f, worldZ / (scale * 0.42f) - 7.3f, 3);
+            var erosion = (macro * 0.62f + detail * 0.38f) * displacement.LegacyAmplitudeMeters;
             return Mathf.Max(0f, straightOceanEdgeDistanceMeters - erosion);
         }
+
+        /// <summary>Wet-edge floor (meters). 0 when the ring is absent or the displacement is disabled.</summary>
+        public static float ResolveMinWetMarginMeters(in OceanCoastDisplacement displacement)
+        {
+            if (displacement.RingWidthMeters <= 0f || displacement.DisplacementRingFraction <= 0f)
+                return 0f;
+
+            return displacement.RingWidthMeters *
+                   Mathf.Clamp(displacement.MinWetMarginRingFraction, 0f, 0.9f);
+        }
+
+        /// <summary>
+        ///     Peak absolute displacement (meters); scales linearly with the ring width. Uses the HIGHEST
+        ///     per-edge amplitude the seed can roll, so this stays a true upper bound for every edge (it feeds
+        ///     <see cref="ResolveCoastReachMeters"/>, which must cover the whole coast band).
+        /// </summary>
+        public static float ResolvePeakDisplacementMeters(in OceanCoastDisplacement displacement)
+        {
+            var offsetPeak = Mathf.Max(
+                Mathf.Abs(CoastSideOffsetWestRingFraction),
+                Mathf.Abs(CoastSideOffsetEastRingFraction));
+            var amplitudePeak = Mathf.Max(
+                displacement.PerEdgeAmplitudeMin, displacement.PerEdgeAmplitudeMax);
+            var signedPeak = displacement.RingWidthMeters * displacement.DisplacementRingFraction *
+                             amplitudePeak *
+                             (CoastMacroWeight + CoastMesoWeight + CoastMicroWeight + CoastFineWeight +
+                              CoastCoveWeight + offsetPeak);
+            // The inland bias is a one-sided mean, so the total reach is the bias plus the signed peak. The
+            // edge undulation is added on top so the classifier's coast reach still covers the shore band at
+            // the undulation's extremes - miss it here and shore cells at a bay peak would go unclassified.
+            return signedPeak +
+                   displacement.RingWidthMeters * displacement.EdgeUndulationRingFraction +
+                   ResolveInlandBiasMeters(in displacement);
+        }
+
+        /// <summary>
+        ///     Largest straight edge distance (meters) that can still warp INTO the beach band — i.e. the
+        ///     inland extent of the shore the classifier must consider, so the painted shore band keeps
+        ///     matching the gameplay shore.
+        /// </summary>
+        /// <param name="stripWidthMeters">Authored coast strip width (offshore + shelf + beach).</param>
+        /// <param name="barrierDepthMeters">Authored edge barrier depth; the classifier's legacy reach basis.</param>
+        /// <param name="displacement">Displacement bundle; its ring width selects the active path.</param>
+        public static float ResolveCoastReachMeters(
+            float stripWidthMeters,
+            float barrierDepthMeters,
+            in OceanCoastDisplacement displacement)
+        {
+            if (displacement.RingWidthMeters <= 0f || displacement.DisplacementRingFraction <= 0f)
+            {
+                // Legacy one-way erosion: exactly the pre-existing reach, so no baseline drift.
+                return Mathf.Max(0f, barrierDepthMeters) +
+                       Mathf.Max(0f, displacement.LegacyAmplitudeMeters);
+            }
+
+            // Signed displacement: the band's outer rim is the strip; seaward expansion reaches one peak.
+            return Mathf.Max(0f, stripWidthMeters) +
+                   ResolvePeakDisplacementMeters(in displacement);
+        }
+
+        /// <summary>Constant per-side depth offset (meters), zero-mean across the four map edges.</summary>
+        public static float ResolveSideOffsetMeters(
+            WorldMapEdgeSide side,
+            in OceanCoastDisplacement displacement) =>
+            ResolveSideOffsetRingFraction(side) * displacement.RingWidthMeters *
+            displacement.DisplacementRingFraction;
+
+        private static float ResolveSideOffsetRingFraction(WorldMapEdgeSide side) => side switch
+        {
+            WorldMapEdgeSide.West => CoastSideOffsetWestRingFraction,
+            WorldMapEdgeSide.East => CoastSideOffsetEastRingFraction,
+            WorldMapEdgeSide.South => CoastSideOffsetSouthRingFraction,
+            _ => CoastSideOffsetNorthRingFraction
+        };
+
+        private static float CentreUnit(float unit01) => (unit01 - 0.5f) * 2f;
 
         /// <summary>
         ///     Highs-only soft approach inland of the beach core. Never lifts lows toward sea.

@@ -135,27 +135,60 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (bedHalf >= halfWidth - options.LateralToleranceMeters)
                     continue;
                 var control = ResolveControlIndex(i, sampler);
-                AdoptControlHalfWidth(feature, control, bedHalf);
+                var adopted = ResolveAdoptableHalfWidth(feature, control, bedHalf, field.CellSize);
+                AdoptControlHalfWidth(feature, control, adopted);
 
                 inserts.Add(new RibbonInsert(
                     control + 1,
                     origin + normal * ((left.distance - right.distance) * 0.5f),
-                    bedHalf,
+                    adopted,
                     surfaceY));
             }
         }
 
-        private static void AdoptControlHalfWidth(Feature feature, int controlIndex, float bedHalfWidth)
+        /// <summary>
+        ///     The half-width actually adopted, never below the RIM FLOOR.
+        ///     <para>
+        ///     <c>HydrologyInlandCarver.ResolveRaiseTarget</c> returns 0 for every distance at or inside
+        ///     <c>raiseStart = max(BedRadius, ShorelineRadius)</c>, and the carver's BedRadius is floored at ONE
+        ///     CELL so a sub-cell channel still reaches a cell centre. Adopting the measured bed verbatim can
+        ///     therefore put the rendered extent at or below the bed, which suppresses the bank raise across the
+        ///     whole cross-section: the control keeps its dug bed and gets NO rim, so the water stands proud and
+        ///     spills. Measured on seed 1 with 279 perimeter failures: 210 were this, with a rendered half-width
+        ///     of 1.04 m against a 4.74 m bed.
+        ///     </para>
+        ///     <para>
+        ///     The floor clears BOTH quantities the guard compares - the plan's interior bed radius and the
+        ///     carver's one-cell rasterisation floor - plus a rim's worth so the raise has somewhere to peak.
+        ///     </para>
+        /// </summary>
+        private static float ResolveAdoptableHalfWidth(
+            Feature feature, int controlIndex, float bedHalfWidth, float cellSize)
+        {
+            if (feature?.Points == null || controlIndex < 0 || controlIndex >= feature.Points.Count)
+                return bedHalfWidth;
+
+            var point = feature.Points[controlIndex];
+            var rim = Mathf.Max(MinCredibleBankMeters, point.ConcealedEdgeMeters);
+            // Floor at the AUTHORED width as well as clearing the bed: the ribbon renders the authored width
+            // whatever this repair measures, so adopting a narrower one leaves the water over undug ground.
+            var floor = Mathf.Max(
+                Mathf.Max(bedHalfWidth, Mathf.Max(0f, point.BedHalfWidthMeters), cellSize) + rim,
+                point.AuthoredWetHalfWidthMeters);
+            return Mathf.Max(bedHalfWidth, floor);
+        }
+
+        private static void AdoptControlHalfWidth(Feature feature, int controlIndex, float halfWidth)
         {
             if (feature?.Points == null || feature.Points.Count == 0)
                 return;
-            if (bedHalfWidth < MinCredibleBankMeters)
+            if (halfWidth < MinCredibleBankMeters)
                 return;
             if (controlIndex < 0 || controlIndex >= feature.Points.Count)
                 return;
 
-            CapNeighbourhoodHalfWidth(feature, controlIndex, bedHalfWidth);
-            feature.Points[controlIndex].TargetWetHalfWidthMeters = bedHalfWidth;
+            CapNeighbourhoodHalfWidth(feature, controlIndex, halfWidth);
+            feature.Points[controlIndex].TargetWetHalfWidthMeters = halfWidth;
         }
     }
 }

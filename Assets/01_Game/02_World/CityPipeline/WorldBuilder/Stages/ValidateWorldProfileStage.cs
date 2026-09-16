@@ -68,8 +68,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             if (hydrology == null) return;
             if (hydrology.CellSizeMeters < 1f)
                 errors.AppendLine("Hydrology cellSizeMeters must be >= 1.");
-            if (hydrology.RiverFlowThreshold < 1f)
-                errors.AppendLine("Hydrology riverFlowThreshold must be >= 1.");
         }
 
         private static void ValidateSurfaces(WorldSurfacePalette surfaces, StringBuilder errors)

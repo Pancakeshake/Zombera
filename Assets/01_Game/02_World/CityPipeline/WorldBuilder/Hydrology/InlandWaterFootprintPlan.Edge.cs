@@ -57,6 +57,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var requested = point.ConcealedEdgeMeters > 0f
                 ? point.ConcealedEdgeMeters
                 : profile != null ? profile.InlandWaterEdgeBurialMeters : 0f;
+            var tuning = profile != null ? profile.RiverCarveTuning : null;
+            if (tuning != null && point.ConcealedEdgeMeters <= 0f)
+                requested = point.TargetWetHalfWidthMeters * tuning.EdgeBurialFraction;
             var cap = Mathf.Max(0f, point.TargetWetHalfWidthMeters * 0.5f);
             return Mathf.Clamp(requested, 0f, cap);
         }
@@ -70,6 +73,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var requested = point.BankFreeboardMeters > 0f
                 ? point.BankFreeboardMeters
                 : profile != null ? profile.InlandWaterBankFreeboardMeters : 0f;
+            var tuning = profile != null ? profile.RiverCarveTuning : null;
+            if (tuning != null && point.BankFreeboardMeters <= 0f)
+                requested = tuning.BankFreeboardMeters;
             return Mathf.Max(0f, requested);
         }
 
@@ -100,6 +106,29 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             var shoreBlend = Mathf.Max(0f, profile != null ? profile.ShoreBlendWidthMeters : 0f);
             return Mathf.Max(0f, shoreline - Mathf.Min(shoreBlend, shoreline * 0.5f));
+        }
+
+        /// <summary>
+        ///     Interior bed radius from the authored tuning, or a negative value when there is no override.
+        ///     <para>
+        ///     RIVERS and LAKES have SEPARATE knobs. A river takes <c>BedWidthFraction</c> directly. A lake uses
+        ///     <c>LakeBedWidthFraction</c> only when it is non-zero, because the same fraction cannot serve both:
+        ///     a lake's shoreline is an order of magnitude wider, and applying the river fraction to a 230 m lake
+        ///     shoreline cut its bed from 198 m to 115 m and failed the lake bed gate by 7.10 m against a 4.00 m
+        ///     requirement. Default 0 leaves every lake on its classic shore-blend bed.
+        ///     </para>
+        /// </summary>
+        public static float ResolveTunedBedHalfWidth(Point point, HydrologyProfile profile, bool isRiver)
+        {
+            var tuning = profile != null ? profile.RiverCarveTuning : null;
+            if (tuning == null || point == null)
+                return -1f;
+
+            var fraction = isRiver ? tuning.BedWidthFraction : tuning.LakeBedWidthFraction;
+            if (fraction <= 0f)
+                return -1f;
+
+            return Mathf.Max(0f, ResolveShorelineHalfWidth(point, profile) * fraction);
         }
     }
 }

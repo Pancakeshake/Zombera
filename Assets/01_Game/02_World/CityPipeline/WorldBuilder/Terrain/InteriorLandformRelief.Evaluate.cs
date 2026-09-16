@@ -241,8 +241,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
 
         /// <summary>
-        /// Wet coast keep-out (trench + shelf). Beach band is intentionally excluded so
-        /// orogens may terminate at / rise from beaches.
+        ///     Wet coast keep-out (trench + shelf) PLUS the authored coastal plain.
+        ///     <para>
+        ///     The plain is not decoration. Holding ranges back only by the wet band let them rise straight from
+        ///     the beach, and wherever that happened the SEA-LEVEL CONTOUR WAS THE MOUNTAIN FOOT, so shoreline
+        ///     displacement could not cut bays into it: measured on seed 1, the South edge rose 88 m within 150 m
+        ///     and 310 m within 450 m of the shore and articulated into 2 bay/headland pairs, while the edges
+        ///     that rose only 15-76 m cut 17-28. Coves need low coastal land to cut into.
+        ///     </para>
         /// </summary>
         private static float ResolveOceanKeepOutMeters(LandformProfile profile)
         {
@@ -250,7 +256,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return 120f;
 
             var wet = profile.OceanOffshoreWidthMeters + profile.OceanShoreShelfWidthMeters;
-            return Mathf.Clamp(wet, 60f, 400f);
+            return Mathf.Clamp(wet + profile.OceanCoastPlainMeters, 60f, 2500f);
         }
 
         private static float Smooth01(float t)

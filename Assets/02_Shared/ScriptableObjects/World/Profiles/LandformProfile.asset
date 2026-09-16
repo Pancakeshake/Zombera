@@ -64,7 +64,7 @@ MonoBehaviour:
   forceOceanOnAllEdges: 0
   oceanEdgeChance: 0.55
   allowLandlockedMaps: 0
-  useMacroBiomeRegions: 1
+  useBiomeRegionAllocation: 1
   biomeRegionMinPatchKm2: 0.2
   biomeRegionCompactnessBias: 1.2
   biomeRegionSinglePatchPerBiome: 1
@@ -91,6 +91,17 @@ MonoBehaviour:
   oceanShelfReefCoverage: 0.32
   oceanCoastErosionAmplitudeMeters: 1200
   oceanCoastErosionScaleMeters: 3500
+  oceanCoastDisplacementRingFraction: 0.7
+  oceanCoastInlandBiasRingFraction: 0
+  oceanCoastPerEdgeAmplitudeMin: 0.55
+  oceanCoastPerEdgeAmplitudeMax: 1.45
+  oceanCoastMinWetMarginRingFraction: 0.1
+  oceanCoastWetMarginSoftnessRingFraction: 0
+  oceanCoastDomainWarpRingFraction: 0.5
+  oceanMarginDepressionMeters: 200
+  oceanCoveFloodDepthMeters: 0
+  oceanCoastEdgeUndulationRingFraction: 0.12
+  oceanCoastPlainMeters: 450
   inlandDryFloorMetersAboveSea: 4
   inlandDryFloorBlendMeters: 180
   islandNoiseScaleMeters: 2800
@@ -109,7 +120,7 @@ MonoBehaviour:
   interiorHillsMultiplier: 1.85
   interiorMountainPaintMinMask: 0.62
   useLegacyCoastalBlend: 0
-  landformAlgorithmVersion: 7
+  landformAlgorithmVersion: 8
   residualMountainAmplitudeMeters: 45
   foothillSkirtMeters: 850
   crestSharpness: 3.1

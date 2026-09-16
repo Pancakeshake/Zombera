@@ -76,8 +76,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             AddLayerByIndex(target.Map, target.Z, target.X, target.Layers, _layerCliffBright, bright);
             var dark = coastalRock *
                        Mathf.Max(Mathf.InverseLerp(28f, 48f, args.Slope), coastalRock * 0.5f) * 0.85f;
-            // Barrier faces use the biome's own authored cliff rock (Desert shows canyon pink,
-            // Ashlands shows lava) instead of the shared dark alpine rock.
+            // Barrier faces use the biome's own authored cliff rock (Scrubland shows canyon red)
+            // instead of the shared dark alpine rock.
             AddLayerByIndex(target.Map, target.Z, target.X, target.Layers, args.Layers.Cliff, dark);
             return coastalRock;
         }
@@ -128,7 +128,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
         private float ApplyInteriorSnowRockCap(in CliffTierArgs args, float interiorRock, float patch)
         {
-            // Biomes that author no summit cap (Desert, Dunes, Badlands, Ashlands) never show snow-rock.
+            // Only Mountains authors a summit cap, so no other biome ever shows snow-rock.
             if (!args.Layers.AllowsSnow ||
                 args.ElevAbove < _snowMinElevationMeters - 50f || interiorRock <= 0.08f)
                 return 0f;

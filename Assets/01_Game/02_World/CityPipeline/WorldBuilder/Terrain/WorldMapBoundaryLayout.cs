@@ -76,12 +76,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// <summary>
         /// Resolves per-edge ocean/mountain kinds from profile + session seed.
         /// </summary>
-        public static WorldMapBoundaryLayout Resolve(WorldMapSession session, LandformProfile landformProfile)
+        public static WorldMapBoundaryLayout Resolve(WorldMapSession session, LandformProfile landformProfile) =>
+            ResolveForSeed(session.Seed, landformProfile);
+
+        /// <summary>
+        ///     Same roll, straight from a world seed. Exposed so a diagnostic can report which edges came out
+        ///     Ocean and which Mountains without needing a live session - the layout gates every ocean-edge
+        ///     shaping path, so "why is one edge straight?" starts here.
+        /// </summary>
+        public static WorldMapBoundaryLayout ResolveForSeed(int worldSeed, LandformProfile landformProfile)
         {
             if (landformProfile == null || landformProfile.ForceOceanOnAllEdges)
                 return AllOcean;
 
-            var seed = session.Seed;
+            var seed = worldSeed;
             var chance = Mathf.Clamp01(landformProfile.OceanEdgeChance);
             var layout = new WorldMapBoundaryLayout(
                 RollEdge(seed, WorldMapEdgeSide.West, chance),

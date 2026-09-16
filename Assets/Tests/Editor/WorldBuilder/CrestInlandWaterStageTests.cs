@@ -25,30 +25,6 @@ namespace Zombera.Tests.Editor.WorldBuilder
         }
 
         [Test]
-        public void Dilate_ZeroRadiusDoesNotExpandMask()
-        {
-            var field = new LandformField(3, 3, 16f, Vector2.zero);
-            var source = new bool[9];
-            source[field.Index(1, 1)] = true;
-            var result = HydrologyExclusionMask.Dilate(field, source, 0f);
-
-            Assert.AreEqual(1, CountTrue(result));
-            Assert.IsTrue(result[field.Index(1, 1)]);
-        }
-
-        [Test]
-        public void Dilate_ObstacleRadiusExpandsMask()
-        {
-            var field = new LandformField(3, 3, 16f, Vector2.zero);
-            var source = new bool[9];
-            source[field.Index(1, 1)] = true;
-
-            var result = HydrologyExclusionMask.Dilate(field, source, 10f);
-
-            Assert.AreEqual(9, CountTrue(result));
-        }
-
-        [Test]
         public void AppendWater_EverySerializedSettingChangesFingerprint()
         {
             var baseline = ScriptableObject.CreateInstance<WorldWaterProfile>();
@@ -106,19 +82,20 @@ namespace Zombera.Tests.Editor.WorldBuilder
                 Assert.IsNotNull(spline);
                 Assert.IsFalse(spline._closed);
                 Assert.AreEqual(Spline.Offset.Center, spline._offset);
-                Assert.AreEqual(25f, spline.Radius, 0.001f);
+                // Authored per water profile; RadiusMultiplier scales each point against it.
+                Assert.AreEqual(40f, spline.Radius, 0.001f);
                 Assert.AreEqual(1, spline.Subdivisions);
 
                 var height = root.GetComponent<RegisterHeightInput>();
                 Assert.IsNotNull(height);
                 Assert.IsTrue(height.OverrideSplineSettings);
-                Assert.AreEqual(18.92f, height.Radius, 0.001f);
+                Assert.AreEqual(40f, height.Radius, 0.001f);
                 Assert.AreEqual(8, height.Subdivisions);
                 Assert.IsNotNull(root.GetComponent<RegisterFlowInput>());
                 Assert.AreEqual(256, root.GetComponent<ShapeFFT>()._resolution);
 
                 AssertUpstreamToMouth(feature);
-                AssertAuthoredPoints(root, feature, 25f, 2f, 1f);
+                AssertAuthoredPoints(root, feature, 2f, 1f);
             }
             finally
             {
@@ -178,19 +155,23 @@ namespace Zombera.Tests.Editor.WorldBuilder
                     0f);
 
                 Assert.IsNotNull(root);
+                // Authored per water profile; this test sets riverSplineRadius to 40.
                 Assert.AreEqual(40f, root.GetComponent<Spline>().Radius, 0.001f);
                 Assert.AreEqual(3, root.GetComponent<Spline>().Subdivisions);
                 Assert.AreEqual(30f, root.GetComponent<RegisterHeightInput>().Radius, 0.001f);
                 Assert.AreEqual(2, root.GetComponent<RegisterHeightInput>().Subdivisions);
                 Assert.AreEqual(64, root.GetComponent<ShapeFFT>()._resolution);
 
-                AssertAuthoredPoints(root, feature, 40f, 3.5f, 0.25f);
+                AssertAuthoredPoints(root, feature, 3.5f, 0.25f);
                 var points = root.GetComponentsInChildren<SplinePoint>();
+                // The invariant the multiplier exists for: authored radius x multiplier == the point's footprint
+                // width, whatever the authored radius is.
+                var radius = root.GetComponent<Spline>().Radius;
                 Assert.AreEqual(
-                    10f / 40f,
-                    points[points.Length - 1].GetComponent<SplinePointData>().RadiusMultiplier,
-                    0.0001f,
-                    "The multiplier must be targetWetWidth / authored radius.");
+                    feature.Points[feature.Points.Count - 1].TargetWetWidthMeters,
+                    radius * points[points.Length - 1].GetComponent<SplinePointData>().RadiusMultiplier,
+                    0.01f,
+                    "Rendered ribbon width must reproduce the footprint width.");
             }
             finally
             {
@@ -242,12 +223,12 @@ namespace Zombera.Tests.Editor.WorldBuilder
         private static void AssertAuthoredPoints(
             GameObject root,
             InlandWaterFootprintPlan.Feature feature,
-            float splineRadius,
             float flowVelocity,
             float waveWeight)
         {
             var points = root.GetComponentsInChildren<SplinePoint>();
             Assert.AreEqual(feature.Points.Count, points.Length);
+            var splineRadius = root.GetComponent<Spline>().Radius;
             for (var i = 0; i < points.Length; i++)
             {
                 var point = feature.Points[i];
@@ -255,10 +236,13 @@ namespace Zombera.Tests.Editor.WorldBuilder
                     new Vector3(point.CenterXZ.x, point.SurfaceWorldY, point.CenterXZ.y),
                     points[i].transform.position);
                 Assert.IsNotNull(points[i].GetComponent<SplinePointData>());
+                // Contract, not a magic number: rendered width == the point's footprint width. The authored
+                // radius is this river's mean wet width, so the multiplier sits around 1 without being pinned.
                 Assert.AreEqual(
-                    InlandWaterFootprintPlan.ResolveRadiusMultiplier(point.TargetWetWidthMeters, splineRadius),
-                    points[i].GetComponent<SplinePointData>().RadiusMultiplier,
-                    0.0001f);
+                    point.TargetWetWidthMeters,
+                    splineRadius * points[i].GetComponent<SplinePointData>().RadiusMultiplier,
+                    0.01f,
+                    "Authored radius x multiplier must reproduce the footprint width.");
                 Assert.AreEqual(flowVelocity, points[i].GetComponent<SplinePointDataFlow>().FlowVelocity, 0.001f);
                 Assert.AreEqual(waveWeight, points[i].GetComponent<SplinePointDataWaves>().Weight, 0.001f);
             }

@@ -8,7 +8,7 @@ using Zombera.World.Roads;
 namespace Zombera.Editor
 {
     /// <summary>Hub pipeline start/stop range control for <see cref="CityPipelineRunnerWindow"/>.</summary>
-    internal sealed partial class CityPipelineRunnerWindow
+    public sealed partial class CityPipelineRunnerWindow
     {
         private void StartRun()
         {

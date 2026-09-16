@@ -16,7 +16,7 @@ namespace Zombera.Editor
     /// Pipeline definition for <see cref="CityPipelineRunnerWindow" />.
     /// Stage list comes from <see cref="WorldBuildStageRegistry"/> (dependency-band sections).
     /// </summary>
-    internal sealed partial class CityPipelineRunnerWindow : EditorWindow
+    public sealed partial class CityPipelineRunnerWindow : EditorWindow
     {
         /// <summary>One executable pipeline stage, grouped under a section.</summary>
         private sealed class PipelineStage
@@ -162,8 +162,12 @@ namespace Zombera.Editor
                 FastLandforms = false,
                 FastBiomeClassify = false,
                 ReuseCachedRoads = builder != null && builder.ReuseCachedRoadsOnSameSeed,
-                // Hub Reset must destroy WorldTerrainGrid tiles + water, not only city props.
-                ResetMode = WorldResetMode.TerrainAndContent
+                // Hub Reset must destroy WorldTerrainGrid tiles, and must destroy water unless the range goes on
+                // to rebuild it. BuildOceanSurfaces clears and recreates the water itself, and destroying it is
+                // measured at 1.6-19.5 s, so deferring to that stage removes a duplicated cost rather than
+                // skipping any work.
+                ResetMode = WorldResetMode.TerrainAndContent,
+                DeferWaterTeardownToWaterStages = _deferWaterTeardownToWaterStages
             };
 
             return new WorldBuildContext(
@@ -227,7 +231,8 @@ namespace Zombera.Editor
             WorldBuildStageId firstStageInclusive,
             WorldBuildStageId lastStageInclusive,
             out string error,
-            float timeoutSeconds = 900f)
+            float timeoutSeconds = 900f,
+            bool prerequisitesOnly = false)
         {
             error = null;
             if (!TryResolveBuilder())
@@ -245,8 +250,19 @@ namespace Zombera.Editor
 
             EnsureStepsFresh();
             _ = BuildEditorContext();
+
+            // A range that reaches BuildOceanSurfaces lets the reset skip its own water teardown, because that
+            // stage clears and rebuilds the water itself. Measured: destroying the generated Crest water costs
+            // 1.6-19.5 s, and a full build was paying it twice. A range that does NOT reach the water stages
+            // leaves the flag false, so a reset-only run still tears the water down.
+            _deferWaterTeardownToWaterStages = WorldBuildStageOrder.IsBeforeOrEqual(
+                WorldBuildStageId.BuildOceanSurfaces, lastStageInclusive);
+
             _pipelineRunner ??= new WorldBuildPipelineRunner(WorldBuildStageRegistry.Default);
-            var routine = RunRegistryStagesFromTo(firstStageInclusive, lastStageInclusive, fastRoadsMode);
+            ICollection<WorldBuildStageId> onlyStages = prerequisitesOnly
+                ? WorldBuildStageRegistry.Default.ResolvePrerequisiteClosure(lastStageInclusive)
+                : null;            var routine = RunRegistryStagesFromTo(
+                firstStageInclusive, lastStageInclusive, fastRoadsMode, onlyStages);
             return TryPumpCoroutineSynchronously(routine, timeoutSeconds, out error);
         }
 
@@ -258,7 +274,8 @@ namespace Zombera.Editor
         private IEnumerator RunRegistryStagesFromTo(
             WorldBuildStageId firstStageInclusive,
             WorldBuildStageId lastStageInclusive,
-            bool fastRoads)
+            bool fastRoads,
+            ICollection<WorldBuildStageId> onlyStages = null)
         {
             // Fog suppression spans the whole run: the Environment stages re-apply the authored fog
             // mid-run, so this cannot be a one-shot toggle. try/finally restores the snapshot on
@@ -267,7 +284,7 @@ namespace Zombera.Editor
             if (suppressFog)
                 WorldBuildFogSuppressor.Apply();
 
-            var stages = RunRegistryStagesCore(firstStageInclusive, lastStageInclusive, fastRoads);
+            var stages = RunRegistryStagesCore(firstStageInclusive, lastStageInclusive, fastRoads, onlyStages);
             try
             {
                 while (stages.MoveNext())
@@ -283,7 +300,8 @@ namespace Zombera.Editor
         private IEnumerator RunRegistryStagesCore(
             WorldBuildStageId firstStageInclusive,
             WorldBuildStageId lastStageInclusive,
-            bool fastRoads)
+            bool fastRoads,
+            ICollection<WorldBuildStageId> onlyStages = null)
         {
             var registry = WorldBuildStageRegistry.Default;
             var log = new System.Text.StringBuilder();
@@ -306,6 +324,18 @@ namespace Zombera.Editor
                 var stageWatch = Stopwatch.StartNew();
                 log.AppendLine(stageId + ": start");
                 _lastPipelineStageLog = log.ToString();
+
+                // Prerequisite-closure mode: skip stages that merely sit between the endpoints in registry
+                // order. Logged, never silent, so the status file always shows what was left out.
+                if (onlyStages != null && !onlyStages.Contains(stageId))
+                {
+                    log.AppendLine(stageId + ": skipped (not required for " + lastStageInclusive + ")");
+                    _lastPipelineStageLog = log.ToString();
+                    Debug.Log("[WorldBuilderHub] stage=" + stageId +
+                              " skipped (not a prerequisite of " + lastStageInclusive + ")");
+                    continue;
+                }
+
                 var run = RunRegistryStage(stageId);
 
                 if (fastRoads)

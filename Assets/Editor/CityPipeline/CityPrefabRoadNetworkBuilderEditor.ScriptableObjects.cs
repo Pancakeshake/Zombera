@@ -10,8 +10,10 @@ namespace Zombera.Editor
     {
         private const string SoWorldRoot = "Assets/02_Shared/ScriptableObjects/World";
 
-        private static readonly Color DescriptionColor = new(0.50f, 0.60f, 0.75f);
-        private static readonly Color HeadingColor = new(0.90f, 0.49f, 0.13f); // amber
+        // Sourced from the shared palette so the description colour has ONE definition - the annotated profile
+        // editors use the same value for their field notes.
+        private static readonly Color DescriptionColor = WorldEditorPalette.Description;
+        private static readonly Color HeadingColor = WorldEditorPalette.Heading;
 
         private static readonly Dictionary<string, string> SoPaths = new()
         {

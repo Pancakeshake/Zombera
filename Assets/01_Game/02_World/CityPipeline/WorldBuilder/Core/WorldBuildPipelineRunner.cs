@@ -233,6 +233,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (record.Progress01 < 1f)
                 record.Progress01 = 1f;
 
+            // Capture the state this stage MUTATED IN PLACE, so a later section can be re-run from here without
+            // redoing the stages before it. Only on success: a snapshot of a failed stage would let a section
+            // resume from a half-built world. Never throws.
+            Zombera.World.CityPipeline.WorldBuilder.LiveEdit.PipelineSnapshotStore.Capture(id, context);
+
             FinishStageTiming(record, sw);
         }
 

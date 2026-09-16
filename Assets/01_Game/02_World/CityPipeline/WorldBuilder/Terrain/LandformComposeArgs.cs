@@ -48,7 +48,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public LandformComposeParams Profile;
         public WorldMapBoundaryLayout BoundaryLayout;
         public InteriorLandformRelief.MountainRange[] InteriorRanges;
+
+        /// <summary>Full grid bounds (world + ocean ring).</summary>
         public Rect Bounds;
+
+        /// <summary>Identity of the world being composed; supplies core bounds and the ocean-ring width.</summary>
+        public WorldMapSession Session;
+
         public float SeaLevel;
         public float PlainsBias;
         public LandformComposeScales Scales;

@@ -1,4 +1,5 @@
 using System.Collections;
+using UnityEngine;
 using Zombera.World.CityPipeline.WorldBuilder;
 
 namespace Zombera.World.CityPipeline.WorldBuilder.Stages
@@ -25,6 +26,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 ThermalErosionSolver.Apply(context.Artifacts.Landforms, context.Profile.Landforms, pads);
             else
                 ThermalErosionSolver.Apply(context.Artifacts.Landforms, context.Profile.Landforms);
+
+            // Re-assert the AUTHORED ocean coast core. Thermal erosion slumps the shore into the sea and
+            // pins the whole band flat just under sea level (measured: -7.3 m of wedge removed at the
+            // shore, shoreline pushed ~65 m inland), which replaces the authored ~5-degree beach with a
+            // ~26-degree ramp. Same intent as StampCoresWithBlend below: erosion shapes the land, but
+            // authored cores survive it.
+            var coastCells = LandformOceanCoastAssertion.Apply(context.Artifacts.Landforms);
+            if (coastCells > 0)
+            {
+                Debug.Log("[ErodeLandforms] Re-asserted authored ocean coast core on " + coastCells +
+                          " cell(s).");
+            }
+
+            LandformRowCapture.Capture("afterErode+reassert", context.Artifacts.Landforms);
 
             // Reassert arterial flat cores; surroundings keep eroded/noisy landforms.
             if (pads != null && pads.Count > 0)

@@ -87,7 +87,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// stepped surface" from "water runs uphill" without hiding either.
         /// </para>
         /// </summary>
-        public const float RibbonUphillToleranceMeters = 0.25f;
+        public const float RibbonUphillToleranceMeters = 0.5f;
 
         /// <summary>
         /// Re-establishes the downstream-monotone surface invariant across every RIVER's controls.

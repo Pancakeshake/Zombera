@@ -29,12 +29,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public readonly float Depth;
             public readonly bool[] ExclusionMask;
 
-            public RiverStampParams(Vector2 centerXZ, float radiusSq, float depth, bool[] exclusionMask)
+            /// <summary>Carve ceiling: ground above this holds no bed, so it is never classified as river.</summary>
+            public readonly float MaxLandWorldY;
+
+            public RiverStampParams(
+                Vector2 centerXZ, float radiusSq, float depth, bool[] exclusionMask, float maxLandWorldY)
             {
                 CenterXZ = centerXZ;
                 RadiusSq = radiusSq;
                 Depth = depth;
                 ExclusionMask = exclusionMask;
+                MaxLandWorldY = maxLandWorldY;
             }
         }
 
@@ -164,6 +169,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             if (rivers == null) return;
             var shoulder = Mathf.Max(0f, profile.CarveShoulderWidthMeters);
+            // The SAME ceiling the trace and the carve use. Without it the stamped corridor is classified as
+            // water on ground the carver refuses to dig, and the water plane floats over solid hillside.
+            var maxLandWorldY = profile.SeaLevelWorldY + profile.MaxRiverLandElevationAboveSeaMeters;
 
             for (var r = 0; r < rivers.Length; r++)
             {
@@ -173,7 +181,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 {
                     var width = p < river.WidthMeters.Length ? river.WidthMeters[p] : profile.MinRiverWidthMeters;
                     var depth = p < river.DepthMeters.Length ? river.DepthMeters[p] : profile.MinRiverDepthMeters;
-                    StampRiverDisc(field, plan, river.PointsXZ[p], width * 0.5f + shoulder, depth, exclusionMask);
+                    StampRiverDisc(
+                        field,
+                        plan,
+                        river.PointsXZ[p],
+                        width * 0.5f + shoulder,
+                        depth,
+                        exclusionMask,
+                        maxLandWorldY);
                 }
             }
         }
@@ -184,9 +199,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             Vector2 centerXZ,
             float radius,
             float depth,
-            bool[] exclusionMask)
+            bool[] exclusionMask,
+            float maxLandWorldY)
         {
-            var stamp = new RiverStampParams(centerXZ, radius * radius, depth, exclusionMask);
+            var stamp = new RiverStampParams(centerXZ, radius * radius, depth, exclusionMask, maxLandWorldY);
             var minX = Mathf.FloorToInt((centerXZ.x - radius - field.OriginXZ.x) / field.CellSize);
             var maxX = Mathf.CeilToInt((centerXZ.x + radius - field.OriginXZ.x) / field.CellSize);
             var minZ = Mathf.FloorToInt((centerXZ.y - radius - field.OriginXZ.y) / field.CellSize);
@@ -219,6 +235,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (stamp.ExclusionMask != null && i < stamp.ExclusionMask.Length && stamp.ExclusionMask[i])
                 return;
             if (plan.WaterClass[i] == WorldWaterClass.Ocean || plan.WaterClass[i] == WorldWaterClass.Lake)
+                return;
+            // Above the carve ceiling the carver never digs, so classifying the cell as water would leave a
+            // flat water plane over undug hillside. The corridor simply narrows as the river climbs toward its
+            // headwater limit, which is the correct shape anyway.
+            if (field.WorldHeights[i] > stamp.MaxLandWorldY)
                 return;
 
             plan.WaterClass[i] = WorldWaterClass.River;

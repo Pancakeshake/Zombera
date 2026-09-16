@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace Zombera.World.CityPipeline.WorldBuilder
 {
@@ -9,39 +10,77 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     public sealed class HydrologyProfile : ScriptableObject
     {
         [Header("Planning")]
+        [FieldNote("Raises Ocean Sea Level: Default 0", confirmed: true)]
+        [Tooltip("Raises Ocean Sea Level: Default 0")]
         [SerializeField] private float seaLevelWorldY;
+
+        [FieldNote(
+            "Sharpens every carve. Lowering it increases quality but also time. " +
+            "Recommended around 10 for a 11000ms carve run.",
+            confirmed: true)]
+        [Tooltip(
+            "Planning raster cell size in metres. This is the resolution of the landform field AND of the " +
+            "hydrology grid built from it: 16 m gives a 750x750 field over a 12 km map. Lowering it sharpens " +
+            "every carve, at quadratically more memory and time. Changing it invalidates the whole terrain grid, " +
+            "so it needs a full rebuild rather than a live re-run.")]
         [SerializeField] private float cellSizeMeters = 16f;
-        [SerializeField] private float riverFlowThreshold = 48f;
-        [SerializeField] private float minimumRiverLengthMeters = 120f;
-        [SerializeField, Min(0f)] private float riverPlacementCoastBufferMeters;
-        [SerializeField, Min(0f)] private float riverPlacementObstacleBufferMeters = 10f;
-        [SerializeField, Min(1)] private int maxRiverSystems = 2;
-        [SerializeField, Min(1)] private int maxVisibleRiverBranches = 6;
+        [FieldNote("CAP, not a target: how many separate river systems (each a main stem plus its own tributaries) may exist. It cannot make rivers appear - it only ever removes them. Measured on the current map: secondarySystemScoreRatio=0.45 admits FOUR systems, so every value from 4 to 40 gave exactly 4 stems and this knob changed nothing. The score ratio is what sets the count: 0.20 gave 12 stems, 0.05 gave 16. Raising this past what the score ratio admits does nothing; lowering it deletes whole systems.")]
+        [FormerlySerializedAs("maxRiverSystems")]
+        [SerializeField, Range(1, 24)] private int maxMainStems = 2;
+        [FieldNote("TOTAL river count across the whole map - every main stem AND every tributary. Not a per-system branch limit, which is what it used to be called. It is a hard budget: stems are admitted first so a cap can never delete a main river, then tributaries spend what is left. Measured on one seed: 12 polylines (4 stems + 8 tributaries) is the natural size, so any value at or above that does nothing, and a value of 8 truncates the network.")]
+        [FormerlySerializedAs("maxVisibleRiverBranches")]
+        [SerializeField, Min(1)] private int maxVisibleRivers = 6;
+        [FieldNote("Treats outlets inside this radius as one cluster, so several nearby mouths count as a single system rather than several.", guess: true)]
         [SerializeField, Min(0f)] private float outletClusterRadiusMeters = 400f;
+        [FieldNote("How strong a candidate must score relative to the best to be accepted as a second system. 0.45 = at least 45 percent of the best score.", guess: true)]
         [SerializeField, Range(0f, 1f)] private float secondarySystemScoreRatio = 0.45f;
+        [FieldNote("Minimum spacing between primary outlets, so two main rivers do not leave the map at nearly the same place.", guess: true)]
         [SerializeField, Min(0f)] private float primaryOutletSeparationMeters = 1500f;
+        [FieldNote("Shortest length a river must reach to qualify as a primary system rather than a secondary one.", guess: true)]
         [SerializeField, Min(0f)] private float primaryRiverMinimumLengthMeters = 3000f;
+        [FieldNote("Shortest traced tributary kept. Shorter ones are dropped instead of added as stubs.", guess: true)]
         [SerializeField, Min(0f)] private float tributaryMinimumLengthMeters = 500f;
+        [FieldNote("A tributary must carry at least this fraction of its parent flow to be attached. 0.12 = 12 percent.", guess: true)]
         [SerializeField, Range(0f, 1f)] private float tributaryMinimumFlowFraction = 0.12f;
+        [FieldNote("Caps tributaries attached to one system. Seed 1 produced exactly 6 tributaries with this at 6.")]
         [SerializeField, Min(0)] private int maxTributariesPerSystem = 4;
+        [FieldNote("Flow at which a channel is considered a visible headwater - where the rendered river is allowed to start.", guess: true)]
         [SerializeField, Min(0f)] private float visibleHeadwaterFlowThreshold = 48f;
         [Tooltip(
             "Among upstream inflows within this fraction of the strongest candidate flow, " +
             "prefer the lowest terrain cell (valley following).")]
         [SerializeField, Range(0.05f, 1f)] private float valleyFlowPreference = 0.7f;
+        [FieldNote("City pads within this distance of water are pruned or pushed back, so a pad is not placed on a river bank. Read by ReserveCityPads.")]
         [SerializeField, Min(0f)] private float cityWaterSetbackMeters = 64f;
+        [FieldNote("Site scoring prefers pads that sit within this distance of water, for a waterfront city.", guess: true)]
         [SerializeField, Min(0f)] private float waterfrontPreferenceDistanceMeters = 500f;
 
         [Header("River Geometry")]
+        [Tooltip(
+            "Narrowest authored river width in metres, at the head of the network. Together with the maximum it " +
+            "defines the range the width curve maps onto; set both to the same value for a uniform width.")]
         [SerializeField] private float minRiverWidthMeters = 4f;
+
+        [Tooltip(
+            "Widest authored river width in metres, at the mouth. The rendered ribbon and the carved channel are " +
+            "both derived from this, so widening it widens the water AND the trench. Raising only the maximum " +
+            "makes rivers taper.")]
         [SerializeField] private float maxRiverWidthMeters = 72f;
+
+        [Tooltip("Shallowest authored river depth in metres, at the head of the network.")]
         [SerializeField] private float minRiverDepthMeters = 0.4f;
+
+        [Tooltip(
+            "Deepest authored river depth in metres, at the mouth. The carve holds the bed at least this far " +
+            "below the water surface.")]
         [SerializeField] private float maxRiverDepthMeters = 8f;
+        [FieldNote("Maps flow accumulation (0 at the head, 1 at the mouth) onto a fraction of the min..max river width. Edit this to change how quickly rivers widen downstream.", guess: true)]
         [SerializeField] private AnimationCurve riverWidthByAccumulation =
             new AnimationCurve(
                 new Keyframe(0f, 0.05f),
                 new Keyframe(0.5f, 0.35f),
                 new Keyframe(1f, 1f));
+        [FieldNote("Same mapping for depth: accumulation 0..1 onto a fraction of the min..max river depth.", guess: true)]
         [SerializeField] private AnimationCurve riverDepthByAccumulation =
             new AnimationCurve(
                 new Keyframe(0f, 0.05f),
@@ -49,17 +88,43 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 new Keyframe(1f, 1f));
 
         [Header("Lakes / Shores")]
-        [SerializeField] private float lakeMinAreaMetersSq = 40000f;
-        [SerializeField] private float lakeMinFillDepthMeters = 0.75f;
-        [SerializeField, Min(0f)] private float lakeMinimumVolumeMetersCubed = 50000f;
-        [SerializeField, Min(0f)] private float lakeMaximumAreaFraction = 0.005f;
-        [SerializeField, Min(0f)] private float lakeMaximumTotalAreaFraction = 0.01f;
-        [SerializeField, Min(1f)] private float lakeMaximumAspectRatio = 6f;
-        [SerializeField, Min(0)] private int maxVisibleLakes = 3;
-        [SerializeField, Min(0f)] private float lakeMinimumDepthMeters = 2f;
-        [SerializeField, Min(0f)] private float lakeMinimumCoastDistanceMeters = 300f;
+        // Toggles sit at the TOP of their section, before the knobs that tune them. The on/off decision is read
+        // first and the numbers below it only matter while it is on - see the ordering rule in AnnotatedProfileEditor.
+        [FieldNote("When on, a lake must connect to a river to be kept. Off allows closed basins with no outlet.", guess: true)]
         [SerializeField] private bool requireLakeRiverConnection = true;
+        [FieldNote("Smallest lake surface area in square metres. Candidates below it are rejected. 40000 = 200 x 200 m.", guess: true)]
+        [SerializeField] private float lakeMinAreaMetersSq = 40000f;
+        [FieldNote("Minimum depth a basin must hold to be called a lake, in metres. Shallower depressions are not lakes.", guess: true)]
+        [SerializeField] private float lakeMinFillDepthMeters = 0.75f;
+        [FieldNote("Minimum water volume for a lake, in cubic metres. Filters out broad but paper-thin basins.", guess: true)]
+        [SerializeField, Min(0f)] private float lakeMinimumVolumeMetersCubed = 50000f;
+        [FieldNote("Largest single lake as a fraction of the whole map area. 0.005 = half a percent.", guess: true)]
+        [SerializeField, Min(0f)] private float lakeMaximumAreaFraction = 0.005f;
+        [FieldNote("Largest total lake area as a fraction of the map, so lakes cannot collectively drown the world. 0.01 = one percent.", guess: true)]
+        [SerializeField, Min(0f)] private float lakeMaximumTotalAreaFraction = 0.01f;
+        [FieldNote("Rejects long thin basins. 6 = a lake may be at most 6 times longer than it is wide.", guess: true)]
+        [SerializeField, Min(1f)] private float lakeMaximumAspectRatio = 6f;
+        [FieldNote("Caps rendered lakes. Seed 1 selected exactly 3 with this at 3.")]
+        [SerializeField, Min(0)] private int maxVisibleLakes = 3;
+        [FieldNote("Minimum depth of the carved lake basin, in metres. Separate from lakeMinFillDepthMeters, which decides whether it is a lake at all.", guess: true)]
+        [SerializeField, Min(0f)] private float lakeMinimumDepthMeters = 2f;
+        [FieldNote("Lakes stay this far from the coast, so a lake is not cut into the shoreline.", guess: true)]
+        [SerializeField, Min(0f)] private float lakeMinimumCoastDistanceMeters = 300f;
+        [Tooltip(
+            "Width in metres of the shore ramp that rises from the waterline out to dry land. It decides how " +
+            "wide the walkable bank around a river or lake is, and how quickly the ground climbs out of the " +
+            "water. Too narrow reads as a canal; too wide flattens the terrain around every water body.")]
         [SerializeField] private float shoreBlendWidthMeters = 18f;
+
+        [Tooltip(
+            "Authored river carve knobs (channel width fraction, bed depth, banks, seal reaches). While this is " +
+            "assigned it OVERRIDES the matching fields below, so the carve can be tuned on its own without " +
+            "touching anything that decides where rivers go. Leave null to use this profile's own fields.")]
+        [SerializeField] private RiverCarveTuningProfile riverCarveTuning;
+        [Tooltip(
+            "How far past the rendered water edge the carve's cross-section extends, in metres. This is the " +
+            "shoulder the banks sit on: too small leaves a vertical wall at the waterline, too large grinds a " +
+            "flat apron far into the surrounding terrain.")]
         [SerializeField] private float carveShoulderWidthMeters = 36f;
         [Tooltip(
             "Concealed edge band at every exposed rendered perimeter: terrain is raised above the " +
@@ -83,11 +148,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             "the bank freeboard only has to seal a shoreline, whereas a whole district sits on this, so it " +
             "needs the extra height for the approaches, the shore blend and the water's own mesh.")]
         [SerializeField, Min(0f)] private float cityPadWaterClearanceMeters = 5f;
+        [FieldNote("Per-pass dig strength for the carve. The bound riverCarveTuning asset OVERRIDES this, so changing it here has no effect while that is assigned.")]
         [SerializeField] private float riverCarveStrength = 0.9f;
+        [FieldNote("How much wider a river gets at its mouth. 1.5 = up to 50 percent wider than its accumulated width.", guess: true)]
         [SerializeField, Min(1f)] private float riverMouthFlareMultiplier = 1.5f;
+        [FieldNote("Share of the river length over which the mouth flare is applied. 0.08 = the last 8 percent.", guess: true)]
         [SerializeField, Range(0f, 1f)] private float riverMouthFlareFraction = 0.08f;
+        [FieldNote("Caps meander amplitude in multiples of bank width, so a river cannot swing further than this from its course.", guess: true)]
         [SerializeField, Min(0f)] private float meanderMaximumBankWidths = 2.5f;
+        [FieldNote("Only ground at or below this slope gets meanders; steeper reaches stay straight.", guess: true)]
         [SerializeField, Min(0f)] private float meanderMinimumValleySlopeDegrees = 5f;
+        [FieldNote("Distance between successive meander bends, in metres.", guess: true)]
         [SerializeField, Min(0f)] private float meanderWavelengthMeters = 420f;
         [Tooltip(
             "Upstream river tracing and sea-flood carve stop above sea + this. " +
@@ -115,12 +186,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private int waterCrossingAlgorithmVersion = 3;
 
         [Header("Ford Gate")]
+        [FieldNote("A water crossing counts as a ford when the water is no deeper than this, so shallow water is driven through rather than bridged.", guess: true)]
         [SerializeField] private float fordMaxDepthMeters = 0.3f;
+        [FieldNote("A ford is only allowed across water no wider than this. Wider crossings presumably need a bridge.", guess: true)]
         [SerializeField] private float fordMaxWidthMeters = 12f;
+        [FieldNote("A ford is only allowed where the bank is no steeper than this, so vehicles can get in and out.", guess: true)]
         [SerializeField] private float fordMaxBankSlopeDegrees = 5f;
 
         [Header("Causeway Gate (Highway/Arterial)")]
+        [FieldNote("A highway or arterial crossing may be a causeway when the water is no deeper than this.", guess: true)]
         [SerializeField] private float causewayMaxDepthMeters = 1.5f;
+        [FieldNote("A causeway is only allowed across water no wider than this.", guess: true)]
         [SerializeField] private float causewayMaxWidthMeters = 40f;
 
         [Header("Bridge Corridor Pathfinding")]
@@ -133,12 +209,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         public float SeaLevelWorldY => seaLevelWorldY;
         public float CellSizeMeters => cellSizeMeters;
-        public float RiverFlowThreshold => riverFlowThreshold;
-        public float MinimumRiverLengthMeters => minimumRiverLengthMeters;
-        public float RiverPlacementCoastBufferMeters => riverPlacementCoastBufferMeters;
-        public float RiverPlacementObstacleBufferMeters => riverPlacementObstacleBufferMeters;
-        public int MaxRiverSystems => maxRiverSystems;
-        public int MaxVisibleRiverBranches => maxVisibleRiverBranches;
+        public int MaxMainStems => maxMainStems;
+        public int MaxVisibleRivers => maxVisibleRivers;
         public float OutletClusterRadiusMeters => outletClusterRadiusMeters;
         public float SecondarySystemScoreRatio => secondarySystemScoreRatio;
         public float PrimaryOutletSeparationMeters => primaryOutletSeparationMeters;
@@ -169,6 +241,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public float LakeMinimumCoastDistanceMeters => lakeMinimumCoastDistanceMeters;
         public bool RequireLakeRiverConnection => requireLakeRiverConnection;
         public float ShoreBlendWidthMeters => shoreBlendWidthMeters;
+
+        /// <summary>Authored carve knobs, or null to fall back to this profile's own fields.</summary>
+        public RiverCarveTuningProfile RiverCarveTuning => riverCarveTuning;
         public float CarveShoulderWidthMeters => carveShoulderWidthMeters;
         public float InlandWaterEdgeBurialMeters => inlandWaterEdgeBurialMeters;
         public float InlandWaterBankFreeboardMeters => inlandWaterBankFreeboardMeters;

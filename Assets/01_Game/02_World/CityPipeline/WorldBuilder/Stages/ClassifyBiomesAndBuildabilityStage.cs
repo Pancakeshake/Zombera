@@ -55,14 +55,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             yield break;
         }
 
+        /// <summary>
+        /// A saved palette asset can predate a palette change, so fall back to the programmatic
+        /// defaults unless every primary biome is present. Checking only a couple of sentinel ids
+        /// let a retired-palette asset survive a biome-set change and classify into a field the
+        /// painter no longer understood.
+        /// </summary>
         private static void EnsureBiomePaletteDefaults(WorldBiomePalette palette)
         {
             if (palette == null) return;
-            if (palette.TryGetBiome("Plains", out _) &&
-                palette.TryGetBiome("Ocean", out _) &&
-                palette.TryGetBiome("Badlands", out _))
+
+            var ids = WorldBiomeIds.All;
+            for (var i = 0; i < ids.Length; i++)
+            {
+                if (palette.TryGetBiome(ids[i], out _)) continue;
+                palette.ApplyProgrammaticDefaults();
                 return;
-            palette.ApplyProgrammaticDefaults();
+            }
         }
     }
 }

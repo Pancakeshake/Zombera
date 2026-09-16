@@ -139,9 +139,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 PreferWetSand = true,
                 DrySandLayer = sand.DrySand,
                 WetSandLayer = sand.WetSand,
-                BlackSandLayer = sand.BlackSand
+                BlackSandLayer = sand.BlackSand,
+                Shelter = ShelterAt(args.Biomes, args.Cell)
             });
             return true;
+        }
+
+        /// <summary>
+        ///     Signed shoreline shelter for a cell, or 0 (no opinion) when unavailable. Read straight from the
+        ///     classified field so painter and classifier cannot drift apart.
+        /// </summary>
+        private static float ShelterAt(BiomeField biomes, int cell)
+        {
+            var shelter = biomes != null ? biomes.ShoreShelter : null;
+            if (shelter == null || cell < 0 || cell >= shelter.Length)
+                return 0f;
+
+            return shelter[cell];
         }
 
         /// <summary>
@@ -196,8 +210,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             if (ShouldUseMainGrassBase(
                     decision.WaterClass, decision.CoastalT, decision.DominantId,
-                    decision.NearOceanCoast, decision.Moisture) ||
-                (decision.DominantId == "Shore" && !decision.NearOceanCoast))
+                    decision.NearOceanCoast) ||
+                (decision.DominantId == WorldBiomeIds.Shore && !decision.NearOceanCoast))
             {
                 ApplyMainGrassMix(new MainGrassMixArgs
                 {
@@ -224,7 +238,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return;
             if (!ShouldUseMainGrassBase(
                     decision.WaterClass, decision.CoastalT, decision.DominantId,
-                    decision.NearOceanCoast, decision.Moisture))
+                    decision.NearOceanCoast))
                 return;
             if (decision.CoastalT >= 0.35f)
                 return;
@@ -308,7 +322,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 PreferWetSand = decision.WaterDist < 5f || decision.ElevAbove < 2.5f,
                 DrySandLayer = sand.DrySand,
                 WetSandLayer = sand.WetSand,
-                BlackSandLayer = sand.BlackSand
+                BlackSandLayer = sand.BlackSand,
+                Shelter = ShelterAt(args.Biomes, args.Cell)
             });
         }
     }

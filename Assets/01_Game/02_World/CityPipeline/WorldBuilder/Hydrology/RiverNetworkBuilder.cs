@@ -25,26 +25,56 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var outlets = FindOceanOutlets(field, accumulation, flowTo, oceanMask, profile);
             var systems = SelectOutlets(
                 field, accumulation, upstream, oceanMask, lakeMask, exclusionMask, outlets, profile);
-            var result = new List<RiverPolyline>(profile.MaxVisibleRiverBranches);
-
-            for (var i = 0; i < systems.Count && result.Count < profile.MaxVisibleRiverBranches; i++)
+            var result = new List<RiverPolyline>(profile.MaxVisibleRivers);
+            // TWO PASSES, STEMS FIRST. One pass used to spend the budget per system - stem then its own
+            // tributaries - so an early system's tributaries exhausted it and a LATER SYSTEM LOST ITS MAIN
+            // STEM ENTIRELY. Measured on one seed with the budget at 8: 2 stems + 6 tributaries, with two of
+            // the four systems never built at all, and nothing logged. Stems are now admitted for every system
+            // before a single tributary may spend anything, so a cap can shorten the network but can never
+            // remove a main river.
+            var stems = new List<SystemStem>(systems.Count);
+            for (var i = 0; i < systems.Count && result.Count < profile.MaxVisibleRivers; i++)
             {
-                BuildSystem(
-                    field,
-                    accumulation,
-                    flowTo,
-                    exclusionMask,
-                    oceanMask,
-                    lakeMask,
-                    lakes,
-                    lakeCells,
-                    upstream,
-                    systems[i],
-                    profile,
-                    result);
+                if (!TryBuildStem(
+                        field, accumulation, flowTo, exclusionMask, oceanMask, lakeMask, lakes, lakeCells,
+                        upstream, systems[i], profile, out var stem))
+                    continue;
+
+                result.Add(stem.Main);
+                stems.Add(stem);
             }
 
+            var stemsAdmitted = result.Count;
+            for (var i = 0; i < stems.Count && result.Count < profile.MaxVisibleRivers; i++)
+            {
+                AttachTributaries(
+                    field, accumulation, flowTo, exclusionMask, oceanMask, lakeMask, lakes, lakeCells,
+                    upstream, profile, stems[i], result);
+            }
+
+            ReportBudget(systems.Count, stemsAdmitted, result.Count, profile.MaxVisibleRivers);
             return result.ToArray();
+        }
+
+        /// <summary>
+        ///     Says so when the budget stopped the network growing. A truncated network is otherwise
+        ///     indistinguishable from terrain that simply offered fewer rivers, and it used to be silent:
+        ///     measured with the budget at 8, half the main systems were missing with no message anywhere.
+        ///     <para>
+        ///     Reports only when the budget actually BOUND, i.e. the count landed exactly on the cap. Below
+        ///     the cap the world ended the network, which is not a defect and needs no warning.
+        ///     </para>
+        /// </summary>
+        private static void ReportBudget(int systems, int stems, int total, int cap)
+        {
+            if (total < cap)
+                return;
+
+            Debug.LogWarning(
+                "[RiverNetworkBuilder] River budget exhausted: admitting " + total + " of a possible more, " +
+                "capped at maxVisibleRivers=" + cap + ". Built " + stems + " main stem(s) of " + systems +
+                " selected system(s). Every stem is admitted before any tributary, so the cap costs " +
+                "tributaries first; raise maxVisibleRivers to see the rest of the network.");
         }
 
         public static RiverPolyline[] Build(
@@ -71,7 +101,24 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return Build(field, accumulation, flowTo, null, null, null, profile);
         }
 
-        private static void BuildSystem(
+        /// <summary>
+        ///     One system's built main stem, plus everything the tributary pass still needs. Held between the
+        ///     two budget passes: the stem is built and admitted first, and its tributaries are only offered
+        ///     the budget afterwards, so the intermediate state has to outlive the stem's own construction.
+        /// </summary>
+        private sealed class SystemStem
+        {
+            public RiverPolyline Main;
+            public List<int> Spine;
+            public HashSet<int> Claimed;
+            public List<int> BranchCandidates;
+        }
+
+        /// <summary>
+        ///     Builds one system's main stem. False when the system has no usable stem, which is not a
+        ///     budget matter - the caller simply moves to the next system.
+        /// </summary>
+        private static bool TryBuildStem(
             LandformField field,
             float[] accumulation,
             int[] flowTo,
@@ -83,8 +130,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             List<int>[] upstream,
             int outlet,
             HydrologyProfile profile,
-            List<RiverPolyline> result)
+            out SystemStem stem)
         {
+            stem = null;
             var maxLandY = profile.SeaLevelWorldY + profile.MaxRiverLandElevationAboveSeaMeters;
             var mainDownstreamFirst = TraceUpstream(
                 outlet,
@@ -101,7 +149,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             mainDownstreamFirst.Reverse();
             // Outlet selection already enforced length / longest-stem guarantee.
             if (mainDownstreamFirst.Count < 2)
-                return;
+                return false;
 
             var systemId = HashSystem(outlet);
             var main = CreatePolyline(
@@ -119,16 +167,47 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 true,
                 FindOceanPoint(field, outlet, flowTo[outlet], oceanMask));
             if (main == null)
-                return;
+                return false;
 
-            result.Add(main);
             var claimed = new HashSet<int>(mainDownstreamFirst);
-            var branchCandidates = CollectTributaryCandidates(
-                mainDownstreamFirst, upstream, accumulation, claimed, lakeMask, profile);
+            stem = new SystemStem
+            {
+                Main = main,
+                Spine = mainDownstreamFirst,
+                Claimed = claimed,
+                BranchCandidates = CollectTributaryCandidates(
+                    mainDownstreamFirst, upstream, accumulation, claimed, lakeMask, profile)
+            };
+            return true;
+        }
+
+        /// <summary>
+        ///     Appends a system's tributaries while the shared budget lasts. Runs strictly after every stem has
+        ///     been admitted, so this pass can only ever shorten the network.
+        /// </summary>
+        private static void AttachTributaries(
+            LandformField field,
+            float[] accumulation,
+            int[] flowTo,
+            bool[] exclusionMask,
+            bool[] oceanMask,
+            bool[] lakeMask,
+            LakeRecord[] lakes,
+            Dictionary<int, ulong> lakeCells,
+            List<int>[] upstream,
+            HydrologyProfile profile,
+            SystemStem stem,
+            List<RiverPolyline> result)
+        {
+            var main = stem.Main;
+            var mainDownstreamFirst = stem.Spine;
+            var claimed = stem.Claimed;
+            var branchCandidates = stem.BranchCandidates;
+            var maxLandY = profile.SeaLevelWorldY + profile.MaxRiverLandElevationAboveSeaMeters;
             var tributaryCount = 0;
             for (var i = 0; i < branchCandidates.Count &&
                             tributaryCount < profile.MaxTributariesPerSystem &&
-                            result.Count < profile.MaxVisibleRiverBranches; i++)
+                            result.Count < profile.MaxVisibleRivers; i++)
             {
                 var candidate = branchCandidates[i];
                 var confluence = FindConfluence(mainDownstreamFirst, upstream, candidate);
@@ -157,7 +236,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     accumulation,
                     branchDownstreamFirst,
                     profile,
-                    systemId,
+                    main.RiverSystemStableId,
                     tributaryCount + 1,
                     RiverKind.Tributary,
                     main.StableId,

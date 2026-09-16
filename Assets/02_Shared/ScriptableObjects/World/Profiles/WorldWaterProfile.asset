@@ -23,6 +23,8 @@ MonoBehaviour:
   foamShoreWidthMeters: 20
   riverMinimumFlowSpeedMetersPerSecond: 0.75
   riverMaximumFlowSpeedMetersPerSecond: 4
+  riverSplineRadius: 40
+  riverHeightRadius: 40
   outerSpectrum: {fileID: 11400000, guid: 454d1b08383f089479cf6794620926f4, type: 2}
   coastalSpectrum: {fileID: 11400000, guid: 5621798dbed40934986ae5871ab2efff, type: 2}
   outerWaveWeight: 1

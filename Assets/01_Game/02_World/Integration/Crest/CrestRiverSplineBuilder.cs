@@ -13,8 +13,9 @@ namespace Zombera.World.Crest
     /// </summary>
     public static class CrestRiverSplineBuilder
     {
-        // Authored Crest river values live in WorldWaterProfile.CrestSplinePreset.RiverDefault; only
-        // the flow window needs a fallback here because it is not part of the spline preset.
+        // Authored Crest river values live on the bound WorldWaterProfile (its RiverPreset); the static
+        // RiverDefault is only the fallback when no profile is supplied, and the flow window needs a fallback
+        // here because it is not part of the spline preset.
         internal const float DefaultMinimumFlowVelocity = 0.75f;
         internal const float DefaultMaximumFlowVelocity = 4f;
 
@@ -106,7 +107,11 @@ namespace Zombera.World.Crest
                     Mathf.Min(settings.MinimumFlowVelocity, settings.MaximumFlowVelocity),
                     Mathf.Max(settings.MinimumFlowVelocity, settings.MaximumFlowVelocity)),
                 feature.Closed,
-                settings.Spectrum);
+                settings.Spectrum,
+                // Every point takes RadiusMultiplier 1, so the root's authored radius IS the width. The plan's
+                // footprint width is authored to match it (HydrologyProfile.minRiverWidthMeters), because a
+                // ribbon wider than its trench spreads over undug ground and the banks bury it.
+                uniformSplineRadius: true);
 
             var root = CrestInlandSplineFactory.Build(
                 parent, $"River_{feature.StableId}", positions, stacks);

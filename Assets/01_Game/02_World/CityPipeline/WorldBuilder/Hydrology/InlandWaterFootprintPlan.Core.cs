@@ -25,6 +25,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             /// <summary>Half of the desired wet waterline span in metres.</summary>
             public float TargetWetHalfWidthMeters;
 
+            /// <summary>
+            ///     The width this control was AUTHORED at, before any repair narrowed it.
+            ///     <para>
+            ///     The rendered ribbon is authored (one radius per water profile, RadiusMultiplier 1), so the
+            ///     carve has to match the AUTHORED width or the water spreads over undug ground. The repair's
+            ///     measured-width caps ratchet the target down across the bounded passes - each pass carves the
+            ///     narrowed width and measures an even narrower one - measured on seed 1 taking a 20 m half-width
+            ///     to 2.39 m, while the ribbon kept rendering 20 m. This is the floor that stops it.
+            ///     </para>
+            /// </summary>
+            public float AuthoredWetHalfWidthMeters;
+
             public float BankShoulderMeters;
             public float RequestedBedClearanceMeters;
 
@@ -85,6 +97,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 CenterXZ = CenterXZ,
                 SurfaceWorldY = SurfaceWorldY,
                 TargetWetHalfWidthMeters = TargetWetHalfWidthMeters,
+                AuthoredWetHalfWidthMeters = AuthoredWetHalfWidthMeters,
                 BankShoulderMeters = BankShoulderMeters,
                 RequestedBedClearanceMeters = RequestedBedClearanceMeters,
                 ConcealedEdgeMeters = ConcealedEdgeMeters,
@@ -330,8 +343,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     CenterXZ = river.PointsXZ[i],
                     SurfaceWorldY = ResolveRiverSurface(plan, river.PointsXZ[i], fallback),
                     TargetWetHalfWidthMeters = Mathf.Max(0.5f, width * 0.5f),
+                    AuthoredWetHalfWidthMeters = Mathf.Max(0.5f, width * 0.5f),
                     BankShoulderMeters = Mathf.Max(0f, profile.CarveShoulderWidthMeters),
-                    RequestedBedClearanceMeters = Mathf.Max(profile.MinRiverBedDepthBelowSea, depth * 0.1f),
+                    RequestedBedClearanceMeters = profile.RiverCarveTuning != null
+                        ? Mathf.Max(0.25f, profile.RiverCarveTuning.BedClearanceMeters)
+                        : Mathf.Max(profile.MinRiverBedDepthBelowSea, depth * 0.1f),
                     SourceIndex = i,
                     CarveSkipped = IsCarveSkippedAt(plan, river.PointsXZ[i])
                 });

@@ -59,6 +59,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public readonly bool CarveSkipped;
 
         /// <summary>
+        ///     The exact position inside the control's cross-section that produced the worst reading, when the
+        ///     failure came from a SAMPLED position rather than from the control itself (BedClearance samples five
+        ///     positions across the bed; the span faults are judged at the control).
+        ///     <para>
+        ///     Kept separate from <see cref="WorldXZ"/> because the two are NOT the same point, and treating them
+        ///     as one made a real failure unreadable: the kernel dump and the carver's probe both reconstructed
+        ///     their cells at the CONTROL, so the cells printed belonged to a sample that had not failed. That is
+        ///     how a cell 40 m above the water came to sit in the dump next to a gate reading of 0.84 m. The dump
+        ///     now follows the sample that actually failed.
+        ///     </para>
+        /// </summary>
+        public readonly Vector2 SampleXZ;
+
+        /// <summary>True when <see cref="SampleXZ"/> is meaningful; false when the control itself was judged.</summary>
+        public readonly bool HasSampleXZ;
+
+        /// <summary>
         ///     Optional triage detail for one sample, rendered by <see cref="Describe"/>. For
         ///     <see cref="InlandWaterFootprintFailure.BedClearance"/> it carries the numbers the gate and the
         ///     carver each used, because "the bed is 2.68 m too high" is not actionable on its own: the cause
@@ -77,7 +94,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float limitMeters,
             InlandWaterFootprintPlan.PointRole role = InlandWaterFootprintPlan.PointRole.None,
             bool carveSkipped = false,
-            string note = null)
+            string note = null,
+            Vector2 sampleXZ = default,
+            bool hasSampleXZ = false)
         {
             StableId = stableId;
             Kind = kind;
@@ -89,12 +108,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             Role = role;
             CarveSkipped = carveSkipped;
             Note = note;
+            SampleXZ = sampleXZ;
+            HasSampleXZ = hasSampleXZ;
         }
 
         public string Describe() =>
             $"{(Kind == InlandWaterFootprintPlan.FeatureKind.River ? "river" : "lake")} {StableId} " +
             $"point {PointIndex} {Failure} measured {MeasuredMeters:F2}m limit {LimitMeters:F2}m " +
             $"at ({WorldXZ.x:F1}, {WorldXZ.y:F1})" +
+            $"{(HasSampleXZ ? $" sample=({SampleXZ.x:F1}, {SampleXZ.y:F1})" : string.Empty)}" +
             $"{(Role == InlandWaterFootprintPlan.PointRole.None ? string.Empty : $" role={Role}")}" +
             $"{(CarveSkipped ? " carveSkipped" : string.Empty)}" +
             $"{(string.IsNullOrEmpty(Note) ? string.Empty : " [" + Note + "]")}";
@@ -151,14 +173,40 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float limitMeters,
             InlandWaterFootprintPlan.PointRole role = InlandWaterFootprintPlan.PointRole.None,
             bool carveSkipped = false,
-            string note = null) =>
+            string note = null,
+            Vector2 sampleXZ = default,
+            bool hasSampleXZ = false) =>
             _issues.Add(new InlandWaterFootprintIssue(
                 stableId, kind, pointIndex, worldXZ, failure, measuredMeters, limitMeters,
-                role, carveSkipped, note));
+                role, carveSkipped, note, sampleXZ, hasSampleXZ));
+
+        /// <summary>
+        ///     How many issues carry a note containing <paramref name="marker"/>.
+        ///     <para>
+        ///     For triage of a failure with hundreds of instances: <see cref="Describe"/> prints only the first
+        ///     few, and issue order is by feature and point, so a sample of four says nothing about which cause
+        ///     dominates. Counting verdict markers across the whole report is what makes the distribution visible.
+        ///     </para>
+        /// </summary>
+        public int CountNotesContaining(string marker)
+        {
+            if (string.IsNullOrEmpty(marker))
+                return 0;
+
+            var count = 0;
+            for (var i = 0; i < _issues.Count; i++)
+            {
+                var note = _issues[i].Note;
+                if (!string.IsNullOrEmpty(note) &&
+                    note.IndexOf(marker, System.StringComparison.Ordinal) >= 0)
+                    count++;
+            }
+
+            return count;
+        }
 
         public int CountOf(InlandWaterFootprintFailure failure)
-        {
-            var count = 0;
+        {            var count = 0;
             for (var i = 0; i < _issues.Count; i++)
             {
                 if (_issues[i].Failure == failure)
@@ -166,6 +214,27 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             }
 
             return count;
+        }
+
+        /// <summary>
+        ///     Largest measured shortfall for one failure class.
+        ///     <para>
+        ///     Severity, not a sample. <see cref="Describe"/> prints the FIRST few issues, and issue order is
+        ///     by feature and point, so two runs can show completely different first-five lists while having
+        ///     the same worst case - or the same first five and wildly different worst cases. Comparing
+        ///     "the first 5 BankFreeboard lines" between two configurations is not a comparison.
+        ///     </para>
+        /// </summary>
+        public float MaxMeasuredOf(InlandWaterFootprintFailure failure)
+        {
+            var max = 0f;
+            for (var i = 0; i < _issues.Count; i++)
+            {
+                if (_issues[i].Failure == failure && _issues[i].MeasuredMeters > max)
+                    max = _issues[i].MeasuredMeters;
+            }
+
+            return max;
         }
 
         public string Describe(int maxIssues = 4)

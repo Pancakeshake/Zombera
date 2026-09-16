@@ -48,6 +48,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var continentalHeight = (continental01 - 0.5f) * 2f * profile.ContinentalnessAmplitude;
             // Lift island pads a bit so they clear sea even in wet continental noise.
             continentalHeight += islandMask * Mathf.Max(12f, profile.HillsAmplitude * 0.35f);
+            // Pull the base land down toward an ocean edge so the landmass crosses sea level on a
+            // noise-driven contour. Without it the raw height is dry land right to the map edge and the
+            // ocean is purely a coast-profile artefact - a rectangle by construction.
+            continentalHeight -= EvaluateOceanMarginDepression(worldX, worldZ, in args);
 
             noises.Warp.WarpCoordinates(
                 worldX,
@@ -178,7 +182,57 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 }
             }
 
-            return ApplyCoastsAndBarriers(raw, worldX, worldZ, landMask, in args);
+            return ApplyCoastsAndBarriers(
+                ApplyCoveFlood(raw, worldX, worldZ, landMask, in args), worldX, worldZ, landMask, in args);
+        }
+
+        /// <summary>
+        ///     Floods low ground near an ocean edge below sea level, so water intrudes INTO the land and makes
+        ///     bays and coves.
+        ///     <para>
+        ///     WHY NOT THE MARGIN DEPRESSION: that multiplies an edge fade, so it TRANSLATES the sea-level
+        ///     contour. Measured twice - a 900 m depression octave, and raising the modulation spread from 0.45
+        ///     to 0.55 - neither changed the bay/headland count (37 vs 36 at 300 m; 24 vs 20 at 1200 m), because
+        ///     moving a contour does not articulate it. This instead goes below sea level only where a
+        ///     cove-scale noise is NEGATIVE, which is non-monotone in edge distance and so changes the
+        ///     contour's topology.
+        ///     </para>
+        ///     <para>
+        ///     Gated on the ground already being low (<c>lowGround</c> fades out <see cref="CoveFloodBandMeters"/>
+        ///     above sea level), so it floods a hollow rather than excavating a hill - the same principle the
+        ///     coast re-assert uses to decide what counts as authored shore.
+        ///     </para>
+        /// </summary>
+        private static float ApplyCoveFlood(
+            float raw, float worldX, float worldZ, float landMask, in LandformComposeArgs args)
+        {
+            var profile = args.Profile;
+            if (profile.OceanCoveFloodDepthMeters <= 0f)
+                return raw;
+
+            WorldMapBoundaryUtility.TryGetNearestEdgeSide(
+                worldX, worldZ, args.Bounds, out var side, out var edgeDistance);
+            if (args.BoundaryLayout.Get(side) != WorldMapBoundaryKind.Ocean)
+                return raw;
+
+            var fade = 1f - Mathf.Clamp01(edgeDistance / Mathf.Max(1f, profile.EdgeBarrierDepthMeters));
+            if (fade <= 0.0001f)
+                return raw;
+
+            var seaLevel = args.SeaLevel;
+            var lowGround = 1f - Mathf.Clamp01((raw - seaLevel) / CoveFloodBandMeters);
+            if (lowGround <= 0.0001f)
+                return raw;
+
+            var scale = Mathf.Max(200f, profile.IslandNoiseScaleMeters * CoveFloodScaleFraction);
+            var unit = (args.Noises.Barrier.Fbm(
+                worldX / scale - 47.3f, worldZ / scale + 29.9f, 2) - 0.5f) * 2f;
+            if (unit >= 0f)
+                return raw;
+
+            var floodTarget = seaLevel -
+                              profile.OceanCoveFloodDepthMeters * (-unit) * fade * lowGround;
+            return Mathf.Min(raw, floodTarget);
         }
 
         private static float ApplyCoastsAndBarriers(
@@ -196,21 +250,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var hasWarpedOcean = false;
             var warpedOceanDist = 0f;
 
-            // Shared ocean distance + warp for coast falloff and inland dry floor (same inputs).
-            var hasAnyOcean = WorldMapBoundaryUtility.TryGetOceanEdgeDistance(
-                worldX, worldZ, bounds, boundaryLayout, out var oceanEdgeDist);
-            if (hasAnyOcean)
-            {
-                warpedOceanDist = WorldMapBoundaryUtility.WarpOceanEdgeDistance(
-                    oceanEdgeDist,
-                    worldX,
-                    worldZ,
-                    noises.Barrier,
-                    profile.OceanCoastErosionAmplitudeMeters,
-                    profile.OceanCoastErosionScaleMeters);
-                hasWarpedOcean = true;
-            }
-
+            // Nearest-side lookup must precede the warp: the signed displacement is sampled per side.
             WorldMapBoundaryUtility.TryGetNearestEdgeSide(
                 worldX,
                 worldZ,
@@ -218,9 +258,39 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 out var nearestSide,
                 out var edgeDistance);
 
+            // Shared ocean distance + warp for coast falloff and inland dry floor (same inputs).
+            var hasAnyOcean = WorldMapBoundaryUtility.TryGetOceanEdgeDistance(
+                worldX, worldZ, bounds, boundaryLayout, out var oceanEdgeDist);
+            if (hasAnyOcean)
+            {
+                var displacement = args.Profile.ResolveOceanCoastDisplacement(in args.Session);
+                warpedOceanDist = WorldMapBoundaryUtility.WarpOceanEdgeDistance(
+                    oceanEdgeDist,
+                    worldX,
+                    worldZ,
+                    nearestSide,
+                    noises.Barrier,
+                    in displacement);
+                hasWarpedOcean = true;
+            }
+
             // Side-aware coast: only when the nearest edge is ocean (matches prior TryGetSideAware path).
             if (hasWarpedOcean && boundaryLayout.Get(nearestSide) == WorldMapBoundaryKind.Ocean)
-                height = ApplyOceanCoastHeights(raw, worldX, worldZ, warpedOceanDist, in args);
+            {
+                // RE-KEYED TO THE CONTOUR. The distance-keyed coast profile used to OVERWRITE the height, which
+                // stamped its shelf/beach bands onto a straight line parallel to the map edge no matter what
+                // the landmass did. Taking the minimum instead means:
+                //   * where the organic landmass is already sea, its own bathymetry stands -> the shelf and
+                //     beach bands follow the real sea-level contour, and their width varies with local slope
+                //     (wide on gentle shores, absent on cliffs) exactly as a height-keyed band should;
+                //   * where the landmass says land but the cell is inside the outer strip, the profile still
+                //     wins, which is what guarantees the geometric map edge stays wet.
+                var coastProfile = ApplyOceanCoastHeights(raw, worldX, worldZ, warpedOceanDist, in args);
+                height = ClampToAuthoredTrench(
+                    Mathf.Min(raw, coastProfile),
+                    args.SeaLevel,
+                    profile.OceanTrenchDepthMeters);
+            }
 
             if (WorldMapBoundaryUtility.TryGetEdgeBarrier(
                     worldX,
@@ -235,11 +305,91 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     height, worldX, worldZ, edgeDistance, nearestSide, in args);
             }
 
-            return ApplyInlandDryFloorToCell(height, landMask, hasWarpedOcean, warpedOceanDist, in args);
+            var composed = ApplyInlandDryFloorToCell(
+                height, landMask, hasWarpedOcean, warpedOceanDist, in args);
+
+            // Opt-in row capture: a single static bool read per cell when disabled, and the only reliable
+            // way to see what this method actually produced (see LandformComposeDiagnostics).
+            LandformComposeDiagnostics.TryRecord(
+                worldX, worldZ, raw, landMask, oceanEdgeDist, warpedOceanDist, height, composed);
+
+            // The coast core is AUTHORED data; later stages (measured: CarveWaterFeatures) must not be allowed
+            // to dig it away. Gated to the authored beach and its dry shoulder - not the rising inland terrain
+            // - so erosion and the carve keep shaping everything above the shore line. No-op unless armed.
+            var beachShoulderCeiling = args.SeaLevel + profile.OceanBeachMaxElevationMeters + 2f;
+            var shoulderReach =
+                profile.OceanCoastStripWidthMeters + profile.CoastFalloffWidthMeters * 0.5f;
+            if (hasWarpedOcean &&
+                boundaryLayout.Get(nearestSide) == WorldMapBoundaryKind.Ocean &&
+                composed <= beachShoulderCeiling &&
+                warpedOceanDist <= shoulderReach)
+            {
+                LandformOceanCoastAssertion.Record(worldX, worldZ, composed);
+            }
+
+            return composed;
         }
 
-        private static float ApplyOceanCoastHeights(
-            float raw,
+        /// <summary>
+        ///     How far above sea level ground still counts as floodable low ground.
+        /// </summary>
+        /// <remarks>
+        ///     80, not 30. Measured: the compose dump shows raw coastal land sitting at ~45 m, so a 30 m band
+        ///     resolved <c>lowGround</c> to exactly 0 across the shore and the flood never fired - the run
+        ///     changed nothing measurable (inflections 74 -> 75 at 300 m). The band has to exceed the coastal
+        ///     land height or the gate excludes all of it.
+        /// </remarks>
+        private const float CoveFloodBandMeters = 80f;
+
+        /// <summary>Cove-flood noise wavelength, as a fraction of the island noise scale (~933 m on Large).</summary>
+        private const float CoveFloodScaleFraction = 0.3333f;
+
+        /// <summary>Peak +/- modulation of the authored depression, as a fraction of it.</summary>
+        /// <remarks>
+        ///     Measured at 0.45 vs 0.55: 0.55 raised waviness slightly (1019 -> 1032 m) but REDUCED
+        ///     bay/headland pairs at the 1200 m scale (24 -> 20), so 0.45 is the better coves value. Neither
+        ///     value moves the 300 m count (37 vs 36). The margin depression translates the sea-level contour
+        ///     rather than articulating it, so it is not the lever for coves.
+        /// </remarks>
+        private const float MarginModulationSpread = 0.45f;
+
+        /// <summary>
+        ///     Base-land depression toward an ocean map edge, modulated by landmass-scale noise.
+        ///     <para>
+        ///     The noise modulation is the whole point: a depression that is a pure function of edge distance
+        ///     would just push the same rectangle a little further in. Varying it by +/-45% around the
+        ///     authored peak makes the sea-level crossing wander, which is what produces bays, peninsulas and
+        ///     offshore islets instead of a wobbling straight line.
+        ///     </para>
+        ///     <para>
+        ///     The outer coast strip is deliberately left to <c>EvaluateOceanCoastHeight</c>, which still
+        ///     guarantees the geometric map edge is wet; this only changes what happens inland of it.
+        ///     </para>
+        /// </summary>
+        private static float EvaluateOceanMarginDepression(            float worldX, float worldZ, in LandformComposeArgs args)
+        {
+            var profile = args.Profile;
+            if (profile.OceanMarginDepressionMeters <= 0f)
+                return 0f;
+
+            WorldMapBoundaryUtility.TryGetNearestEdgeSide(
+                worldX, worldZ, args.Bounds, out var side, out var edgeDistance);
+            if (args.BoundaryLayout.Get(side) != WorldMapBoundaryKind.Ocean)
+                return 0f;
+
+            var reach = Mathf.Max(1f, profile.EdgeBarrierDepthMeters);
+            var fade = 1f - Mathf.Clamp01(edgeDistance / reach);
+            if (fade <= 0.0001f)
+                return 0f;
+
+            fade = fade * fade * (3f - 2f * fade);
+            var scale = Mathf.Max(200f, profile.IslandNoiseScaleMeters);
+            var unit = (args.Noises.Barrier.Fbm(worldX / scale, worldZ / scale, 2) - 0.5f) * 2f;
+            var modulation = 1f + MarginModulationSpread * Mathf.Clamp(unit, -1f, 1f);
+            return profile.OceanMarginDepressionMeters * fade * modulation;
+        }
+
+        private static float ApplyOceanCoastHeights(            float raw,
             float worldX,
             float worldZ,
             float warpedOceanDist,
@@ -261,14 +411,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 profile.EdgeBarrierDepthMeters,
                 profile.OceanCoastStripWidthMeters);
             if (oceanBlend < 1f)
-                return height;
+                return ClampToAuthoredTrench(height, seaLevel, profile.OceanTrenchDepthMeters);
 
             var along = WorldMapBoundaryUtility.GetAlongEdgeCoordinate(
                 worldX,
                 worldZ,
                 args.Bounds,
                 PickOceanAlongSide(worldX, worldZ, args.Bounds, args.BoundaryLayout));
-            return WorldMapBoundaryUtility.EvaluateOceanCoastHeight(new OceanCoastHeightParams
+            var coastHeight = WorldMapBoundaryUtility.EvaluateOceanCoastHeight(new OceanCoastHeightParams
             {
                 LandHeight = raw,
                 SeaLevel = seaLevel,
@@ -291,6 +441,22 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 ShelfReefCoverage = profile.OceanShelfReefCoverage,
                 Noise = args.Noises.Barrier
             });
+
+            return ClampToAuthoredTrench(coastHeight, seaLevel, profile.OceanTrenchDepthMeters);
+        }
+
+        /// <summary>
+        ///     Holds the sea at or above the authored trench floor. The margin depression lowers
+        ///     <c>LandHeight</c>, and the trench blend anchors on it, so without this the margin depression
+        ///     deepened the sea well past the authored trench: <c>oceanTrenchDepthMeters</c> is 80 while the
+        ///     sea measured -104 to -123 m. Land is returned untouched.
+        /// </summary>
+        private static float ClampToAuthoredTrench(float height, float seaLevel, float trenchDepthMeters)
+        {
+            if (height >= seaLevel)
+                return height;
+
+            return Mathf.Max(height, seaLevel - Mathf.Max(0f, trenchDepthMeters));
         }
 
         private static float ApplyMountainEdgeBarrier(

@@ -86,17 +86,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return mask;
         }
 
-        /// <summary>ORs <paramref name="other"/> into <paramref name="mask"/> in place.</summary>
-        public static void Or(bool[] mask, bool[] other)
-        {
-            if (mask == null || other == null)
-                return;
-
-            var count = Mathf.Min(mask.Length, other.Length);
-            for (var i = 0; i < count; i++)
-                mask[i] |= other[i];
-        }
-
         /// <summary>
         /// Clears <paramref name="mask"/> everywhere <paramref name="coreMask"/> is set: a pad core is
         /// reclaimed land, so it must not stay in the ocean mask.
@@ -211,6 +200,61 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (river.JoinLakeStableId != 0 && !lakeIds.Contains(river.JoinLakeStableId))
                     river.JoinLakeStableId = 0;
             }
+        }
+
+        /// <summary>
+        ///     Drops tributaries whose parent reach is no longer in the set, iterating to a fixpoint because
+        ///     dropping an orphan can orphan its own children.
+        ///     <para>
+        ///     Parentage is linked by <c>RiverNetworkBuilder.Build</c>, and reaches are dropped LATER: whole-branch
+        ///     rejection removes an obstructed reach, and coastal water can drown one outright. Either leaves a
+        ///     child pointing at a parent that no longer exists, which the topology gate rejects as
+        ///     "tributary parent reach is missing" - a false failure, because the network is still consistent,
+        ///     just shorter. Pruning is the same policy the rejection already follows: a branch is kept whole or
+        ///     not at all, since a partially masked waterway would be a disconnected one.
+        ///     </para>
+        /// </summary>
+        public static RiverPolyline[] PruneOrphanedTributaries(RiverPolyline[] rivers)
+        {
+            if (rivers == null || rivers.Length == 0)
+                return rivers;
+
+            var retained = new HashSet<ulong>();
+            for (var i = 0; i < rivers.Length; i++)
+            {
+                if (rivers[i] != null)
+                    retained.Add(rivers[i].StableId);
+            }
+
+            var droppedAny = false;
+            var changed = true;
+            while (changed)
+            {
+                changed = false;
+                for (var i = 0; i < rivers.Length; i++)
+                {
+                    var river = rivers[i];
+                    if (river == null || !retained.Contains(river.StableId))
+                        continue;
+                    if (river.ParentRiverStableId == 0 || retained.Contains(river.ParentRiverStableId))
+                        continue;
+                    retained.Remove(river.StableId);
+                    droppedAny = true;
+                    changed = true;
+                }
+            }
+
+            if (!droppedAny)
+                return rivers;
+
+            var result = new List<RiverPolyline>(retained.Count);
+            for (var i = 0; i < rivers.Length; i++)
+            {
+                if (rivers[i] != null && retained.Contains(rivers[i].StableId))
+                    result.Add(rivers[i]);
+            }
+
+            return result.ToArray();
         }
 
         /// <summary>

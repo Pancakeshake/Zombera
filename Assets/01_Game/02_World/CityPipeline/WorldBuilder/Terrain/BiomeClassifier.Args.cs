@@ -66,6 +66,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public float ShoreBand;
             public float EdgeClearance;
             public float EdgeDepth;
+
+            /// <summary>Ocean coast strip width (offshore + shelf + beach) in meters.</summary>
+            public float StripWidthMeters;
+
+            /// <summary>
+            ///     Per-cell walking distance to the nearest OCEAN cell (Infinity beyond the cap), so the
+            ///     shore band follows the real coastline instead of a line parallel to the map edge.
+            /// </summary>
+            public float[] OceanDistance;
+
+            /// <summary>Signed shoreline displacement bundle; must match the height compose exactly.</summary>
+            public OceanCoastDisplacement OceanCoastDisplacement;
             public Rect Bounds;
             public WorldMapBoundaryLayout BoundaryLayout;
             public LandformProfile LandformProfile;

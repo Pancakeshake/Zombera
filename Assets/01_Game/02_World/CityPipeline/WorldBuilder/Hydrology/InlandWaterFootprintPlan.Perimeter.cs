@@ -67,8 +67,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 // closed feature.
                 var normal = ResolveBankDirection(points, p);
                 var edge = ResolveShorelineHalfWidth(point, profile) + concealed;
-                ValidatePerimeterSample(field, feature, p, point, normal * edge, freeboard, options);
-                ValidatePerimeterSample(field, feature, p, point, -normal * edge, freeboard, options);
+                ValidatePerimeterSample(field, feature, p, point, normal * edge, freeboard, options, profile);
+                ValidatePerimeterSample(field, feature, p, point, -normal * edge, freeboard, options, profile);
             }
         }
 
@@ -83,7 +83,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             Point point,
             Vector2 offset,
             float freeboard,
-            in InlandWaterFootprintOptions options)
+            in InlandWaterFootprintOptions options,
+            HydrologyProfile profile)
         {
             var position = point.CenterXZ + offset;
             var terrain = LandformFieldSampling.SampleBilinear(field, position.x, position.y);
@@ -99,7 +100,51 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 position,
                 InlandWaterFootprintFailure.BankFreeboard,
                 shortfall,
-                freeboard);
+                freeboard,
+                note: DescribeRim(point, profile, offset.magnitude, terrain, required));
+        }
+
+        /// <summary>
+        ///     Says WHY the rim is missing at one failing sample, because the two causes need opposite fixes:
+        ///     the carver's raise was SUPPRESSED there, or the raise should have covered the sample and did not
+        ///     (which points at the post-carve width adoption moving the sample off the raised rim).
+        ///     <para>
+        ///     Mirrors <c>HydrologyInlandCarver.ResolveRaiseTarget</c>, whose ramp is zero for
+        ///     <c>distance &lt;= raiseStart</c> and zero beyond <c>TargetWetHalfWidth + shoulder</c>, peaking at the
+        ///     rendered edge. Keep the two in step: this is a reconstruction of that guard, not a shared path.
+        ///     </para>
+        /// </summary>
+        private static string DescribeRim(
+            Point point, HydrologyProfile profile, float sampleRadius, float terrain, float required)
+        {
+            var concealed = ResolveConcealedEdge(point, profile);
+            var shoreline = ResolveShorelineHalfWidth(point, profile);
+            var bed = Mathf.Max(0f, point.BedHalfWidthMeters);
+            var raiseStart = Mathf.Max(bed, shoreline);
+            var shoulder = point.BankShoulderMeters > 0f
+                ? point.BankShoulderMeters
+                : profile != null ? profile.CarveShoulderWidthMeters : 0f;
+            var bank = Mathf.Max(0f, point.TargetWetHalfWidthMeters) + Mathf.Max(0f, shoulder);
+
+            string verdict;
+            if (raiseStart >= sampleRadius)
+            {
+                verdict = "RAISE SUPPRESSED (raiseStart>=sampleR): ResolveRaiseTarget returns 0 here, so this " +
+                          "control gets a dug bed and NO rim at all";
+            }
+            else if (sampleRadius > bank)
+            {
+                verdict = "BEYOND BANK: sample sits outside TargetWetHalfWidth+shoulder, where the ramp is 0";
+            }
+            else
+            {
+                verdict = "ON RAMP: the ramp peaks at the rendered edge, so the raise SHOULD cover this sample - " +
+                          "suspect the post-carve width adoption moving the sample off the raised rim";
+            }
+
+            return $"rim sampleR={sampleRadius:F2} shoreline={shoreline:F2} concealed={concealed:F2} " +
+                   $"bedR={bed:F2} raiseStart={raiseStart:F2} bankR={bank:F2} " +
+                   $"terrain={terrain:F2} required={required:F2} | {verdict}";
         }
 
         private static bool IsConnection(Point point) =>

@@ -38,10 +38,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private AnimationCurve mountainMaskCurve = AnimationCurve.EaseInOut(0.45f, 0f, 1f, 1f);
 
         [Header("Edge Barriers")]
+        // Toggles first, under the header, then the knobs they gate. The on/off decision is what a reader looks
+        // for; the numbers below only apply once the switch is on. Ordering rule lives in AnnotatedProfileEditor.
         [Tooltip("When true, every map edge is ocean coast. When false, each edge rolls Ocean vs Mountains from Ocean Edge Chance.")]
         [SerializeField] private bool forceOceanOnAllEdges;
-        [Tooltip("Per-edge probability of Ocean when Force Ocean On All Edges is false.")]
-        [SerializeField, Range(0f, 1f)] private float oceanEdgeChance = 0.55f;
         [Tooltip(
             "When false (default), Resolve forces at least one ocean edge so hydrology/Crest always have an outlet. " +
             "Set true only for explicit continental / landlocked experiments.")]
@@ -52,16 +52,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             "authored land-share range. When false, biomes fall back to per-cell curve suitability.")]
         [FormerlySerializedAs("useMacroBiomeRegions")]
         [SerializeField] private bool useBiomeRegionAllocation = true;
+        [Tooltip(
+            "When true each biome collapses to a single region (its largest patch), so biomes read as " +
+            "solid areas rather than scattered slivers.")]
+        [SerializeField] private bool biomeRegionSinglePatchPerBiome = true;
+        [Tooltip("Per-edge probability of Ocean when Force Ocean On All Edges is false.")]
+        [SerializeField, Range(0f, 1f)] private float oceanEdgeChance = 0.55f;
         [Tooltip("Smallest visible biome patch in km2. Patches below this are absorbed into their neighbour.")]
         [SerializeField, Min(0f)] private float biomeRegionMinPatchKm2 = 0.2f;
         [Tooltip(
             "How strongly region growth prefers shape over habitat fit. Higher values give more solid " +
             "blobs that transition cleanly; 0 falls back to pure habitat competition.")]
         [SerializeField, Range(0f, 3f)] private float biomeRegionCompactnessBias = 1.2f;
-        [Tooltip(
-            "When true each biome collapses to a single region (its largest patch), so biomes read as " +
-            "solid areas rather than scattered slivers.")]
-        [SerializeField] private bool biomeRegionSinglePatchPerBiome = true;
         [Tooltip(
             "How many planning cells of a biome region feather into its neighbour. 0 keeps the hard " +
             "one-hot cut. At 3 cells (~48 m on the Large tier) the boundary is a gradient that " +
@@ -100,6 +102,83 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private float oceanCoastErosionAmplitudeMeters = 1200f;
         [Tooltip("Along-coast meander wavelength (meters). Shorter = more visible bay/headland variance.")]
         [SerializeField] private float oceanCoastErosionScaleMeters = 3500f;
+        [Tooltip(
+            "SIGNED shoreline displacement amplitude as a fraction of the ocean-ring width " +
+            "(1000 m on the Large tier). Positive and negative both occur, so the coast grows bays " +
+            "inland AND peninsulas seaward. 0 restores the legacy one-way erosion path.")]
+        [SerializeField, Range(0f, 2f)] private float oceanCoastDisplacementRingFraction = 0.3f;
+        [Tooltip(
+            "Authored INLAND (positive) shoreline displacement bias as a fraction of the ocean-ring " +
+            "width. NOT DRIVING BEHAVIOUR at 0: the coast is deliberately free to wander as far seaward " +
+            "as the signed octaves take it, so land area and ocean share are observations, not targets. " +
+            "Retained as an authored lever for a future equilibrium pass; any non-zero value shifts the " +
+            "whole coast inland by that fraction of the ring width.")]
+        [SerializeField, Range(0f, 1f)] private float oceanCoastInlandBiasRingFraction;
+        [Tooltip(
+            "Per-edge shoreline displacement amplitude multiplier for the LOWEST-character coast a seed can " +
+            "roll, as a multiple of the authored displacement. 1 disables the spread. Each ocean edge draws " +
+            "its multiplier deterministically from the world seed within [Min, Max], so different worlds get " +
+            "different coast personalities: a low draw gives a straight, cliffy coast, a high draw gives a " +
+            "deeply embayed one with long peninsulas.")]
+        [SerializeField, Range(0.2f, 2f)] private float oceanCoastPerEdgeAmplitudeMin = 0.55f;
+        [Tooltip("Per-edge shoreline displacement amplitude multiplier for the HIGHEST-character coast a seed can roll.")]
+        [SerializeField, Range(0.2f, 2f)] private float oceanCoastPerEdgeAmplitudeMax = 1.45f;
+        [Tooltip(
+            "Hard floor on the warped edge distance as a fraction of the ocean-ring width. This clamp " +
+            "is what keeps the geometric map edges wet when the displacement pushes inland.")]
+        [SerializeField, Range(0f, 0.9f)] private float oceanCoastMinWetMarginRingFraction = 0.25f;
+        [Tooltip(
+            "Softness of the wet-margin floor, as a fraction of the ocean-ring width. 0 keeps the plain " +
+            "Mathf.Max clamp, which maps EVERY displacement value below the floor onto one distance and so " +
+            "flattens the shore into a shelf with an abrupt lip where it stops binding. A positive value " +
+            "rounds that corner over this distance - the floor still holds, but the shore approaches it " +
+            "instead of pinning to it. Authored as a ring fraction so it reads the same on every tier.")]
+        [SerializeField, Range(0f, 0.4f)] private float oceanCoastWetMarginSoftnessRingFraction = 0.05f;
+        [Tooltip("Coast domain-warp lookback distance as a fraction of the ocean-ring width.")]
+        [SerializeField, Range(0f, 2f)] private float oceanCoastDomainWarpRingFraction = 0.5f;
+        [Tooltip(
+            "Depression applied to the BASE land height toward an ocean map edge, so the raw landmass " +
+            "crosses sea level on a noise-driven contour instead of the ocean being forced into a straight " +
+            "trench by the coast profile. Without it the raw height is dry land right to the map edge, so " +
+            "the coastline can only ever be a rectangle with wobble. Fades out over EdgeBarrierDepthMeters.")]
+        [SerializeField, Range(0f, 600f)] private float oceanMarginDepressionMeters = 140f;
+        [Tooltip(
+            "Authored, edge-locked shoreline undulation, as a fraction of the ocean-ring width. Along each edge " +
+            "the shore is displaced by a sinusoid, so every edge is guaranteed coves and headlands. " +
+            "WHY THIS EXISTS: articulation is a property of the 1-D slice of noise that happens to lie along an " +
+            "edge, and six levers were measured failing to change it (octave weights, per-edge amplitude, margin " +
+            "depression, cove flooding) - seed 1's South edge drew the SECOND-highest per-edge amplitude (1.100) " +
+            "and still measured the lowest articulation of the four (path-length ratio 1.26, 4 bay/headland " +
+            "pairs against 15-26 elsewhere). A sinusoid cannot be flat, so it is the only guaranteed lever. " +
+            "0 disables.")]
+        // Default 0 for the same reason as oceanCoastPlainMeters above: opt-in, with the shipped value in
+        // LandformProfile.asset. A non-zero default also perturbed coastal SHORE classification in fixtures.
+        [SerializeField, Range(0f, 0.5f)] private float oceanCoastEdgeUndulationRingFraction;
+        [Tooltip(
+            "Low coastal plain held free of interior orogens, measured inland from the wet band (offshore + " +
+            "shelf), in meters. Interior ranges only ever had to clear the WET band (250 m), and the keep-out " +
+            "deliberately excluded the beach band so ranges could rise straight from the shore. Where a range " +
+            "does that, the SEA-LEVEL CONTOUR IS THE MOUNTAIN FOOT and no shoreline displacement can cut bays " +
+            "into it. Measured on seed 1: the South edge rose 88 m within 150 m and 310 m within 450 m of the " +
+            "shore and articulated into 2 bay/headland pairs, against 15-24 m / 41-76 m of rise and 17-28 pairs " +
+            "on the other three edges - a perfect ordering of rise against articulation. Coves need low " +
+            "coastal land to cut into.")]
+        // DEFAULT 0 ON PURPOSE. Any profile built without touching this field - every test fixture does
+        // ScriptableObject.CreateInstance<LandformProfile>() and overrides only a few properties - must keep
+        // the behaviour it had before this field existed. A non-zero default here silently moved the interior
+        // mountains on every fixture profile and broke LandformGeneratorOrogenTests; the SHIPPED value lives
+        // in LandformProfile.asset. Same rule for every generation-affecting field added below.
+        [SerializeField, Range(0f, 2500f)] private float oceanCoastPlainMeters;
+        [Tooltip(
+            "How far a coastal COVE floods below sea level (meters); 0 disables. Water intrudes INTO the land " +
+            "wherever a cove-scale noise is negative, which is non-monotone in edge distance, so unlike the " +
+            "margin depression it can change the sea-level contour's topology. " +
+            "MEASURED AND COUNTERPRODUCTIVE - leave at 0. At the only setting that does anything (80 m flood " +
+            "band; a 30 m band is inert because raw coastal land sits near 45 m) it pushes the shore ~77 m " +
+            "inland and STRAIGHTENS it: shoreline path length fell 23089 m -> 15858 m and bay/headland pairs " +
+            "12 -> 7 at 300 m. Drowning a broad noise-selected band rounds the coast off instead of cutting " +
+            "bays. Note it also needs HydrologyPadProtection.PruneOrphanedTributaries to build at all.")]
+        [SerializeField, Range(0f, 120f)] private float oceanCoveFloodDepthMeters;
         [Tooltip("Lift inland lows to at least sea + this margin so mainland valleys stay dry. 0 disables. Does not raise ocean trench/beach core.")]
         [SerializeField] private float inlandDryFloorMetersAboveSea = 4f;
         [Tooltip("Soft blend distance inland of the ocean coast strip where the dry floor ramps in (meters).")]
@@ -114,7 +193,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField, Range(0.45f, 0.95f)] private float archipelagoPeakThreshold = 0.64f;
 
         [Header("Interior Relief / Orogen")]
+        // Toggles first: Interior Mountains gates every numeric interior-relief knob below it.
         [SerializeField] private bool interiorMountainsEnabled = true;
+        [Tooltip("When true, use legacy Sand/Sand01/Dirt beach blend instead of WetSand coastal blend.")]
+        [SerializeField] private bool useLegacyCoastalBlend;
         [SerializeField] private int interiorMountainRangeCount = 3;
         [SerializeField] private float interiorMountainPeakMeters = 1700f;
         [SerializeField] private float interiorMountainWidthMeters = 4000f;
@@ -126,10 +208,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private float interiorHillsMultiplier = 1.65f;
         [Tooltip("Minimum InteriorLandformRelief mask required before interior mountain cliff/snow tiers paint.")]
         [SerializeField, Range(0f, 1f)] private float interiorMountainPaintMinMask = 0.55f;
-        [Tooltip("When true, use legacy Sand/Sand01/Dirt beach blend instead of WetSand coastal blend.")]
-        [SerializeField] private bool useLegacyCoastalBlend;
         [Tooltip("Bump when compose/orogen algebra changes so saves/rebuilds detect algorithm drift.")]
-        [SerializeField] private int landformAlgorithmVersion = 7;
+        [SerializeField] private int landformAlgorithmVersion = 8;
         [Tooltip("Residual ridged detail outside orogen cores (meters). Orogen SDF owns primary mountain height.")]
         [SerializeField] private float residualMountainAmplitudeMeters = 45f;
         [Tooltip("Piedmont skirt width beyond range core half-width (meters).")]
@@ -158,6 +238,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private float thermalTransferFraction = 0.32f;
 
         [Header("City Pad Grading")]
+        // Toggle first: it decides whether the pad-edge relax knob below is read at all.
+        [Tooltip("When enabled, runs scoped thermal relax on pad aprons after flatten + highway re-carve.")]
+        [SerializeField] private bool cityPadEdgeRelaxEnabled = true;
         [Tooltip("Bump when pad apron/cone algebra changes so fingerprints detect algorithm drift.")]
         [SerializeField] private int cityPadAlgorithmVersion = 10;
         [Tooltip("Meters beyond the arterial ring kept perfectly flat (planning-field freeze core).")]
@@ -172,8 +255,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField, Range(1f, 35f)] private float cityPadApproachSlopeDegrees = 18f;
         [Tooltip("Reject sites / hard-cap cones when uncapped continuity at FalloffMax exceeds this.")]
         [SerializeField, Range(5f, 45f)] private float cityPadMaxContinuityDegrees = 25f;
-        [Tooltip("When enabled, runs scoped thermal relax on pad aprons after flatten + highway re-carve.")]
-        [SerializeField] private bool cityPadEdgeRelaxEnabled = true;
         [Tooltip("Hard cap on adaptive pad-edge talus iterations (0 = uncapped aside from internal max).")]
         [SerializeField, Min(0)] private int cityPadEdgeRelaxMaxIterations = 40;
         [Tooltip("Minimum pad plateau elevation above sea level (coastal reclaim floor).")]
@@ -238,6 +319,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public float OceanShelfReefCoverage => Mathf.Clamp01(oceanShelfReefCoverage);
         public float OceanCoastErosionAmplitudeMeters => oceanCoastErosionAmplitudeMeters;
         public float OceanCoastErosionScaleMeters => oceanCoastErosionScaleMeters;
+        public float OceanCoastDisplacementRingFraction =>
+            Mathf.Clamp(oceanCoastDisplacementRingFraction, 0f, 2f);
+        public float OceanCoastInlandBiasRingFraction =>
+            Mathf.Clamp(oceanCoastInlandBiasRingFraction, 0f, 1f);
+        public float OceanCoastPerEdgeAmplitudeMin =>
+            Mathf.Clamp(oceanCoastPerEdgeAmplitudeMin, 0.2f, 2f);
+        public float OceanCoastPerEdgeAmplitudeMax =>
+            Mathf.Clamp(oceanCoastPerEdgeAmplitudeMax, 0.2f, 2f);
+        public float OceanCoastMinWetMarginRingFraction =>
+            Mathf.Clamp(oceanCoastMinWetMarginRingFraction, 0f, 0.9f);
+        public float OceanCoastWetMarginSoftnessRingFraction =>
+            Mathf.Clamp(oceanCoastWetMarginSoftnessRingFraction, 0f, 0.4f);
+        public float OceanMarginDepressionMeters => Mathf.Clamp(oceanMarginDepressionMeters, 0f, 600f);
+        public float OceanCoveFloodDepthMeters => Mathf.Clamp(oceanCoveFloodDepthMeters, 0f, 120f);
+        public float OceanCoastEdgeUndulationRingFraction =>
+            Mathf.Clamp(oceanCoastEdgeUndulationRingFraction, 0f, 0.5f);
+        public float OceanCoastPlainMeters => Mathf.Clamp(oceanCoastPlainMeters, 0f, 2500f);
+        public float OceanCoastDomainWarpRingFraction =>
+            Mathf.Clamp(oceanCoastDomainWarpRingFraction, 0f, 2f);
         public float InlandDryFloorMetersAboveSea => inlandDryFloorMetersAboveSea;
         public float InlandDryFloorBlendMeters => inlandDryFloorBlendMeters;
 

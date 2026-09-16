@@ -166,6 +166,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             // target and probe right at the shoreline.
             var bedHalfWidth = Mathf.Max(0.5f, ResolveInteriorBedHalfWidth(point, null));
             var worstShortfall = float.NegativeInfinity;
+            // The sample that produced the worst reading, so the diagnostics below reconstruct the kernel the
+            // gate actually judged. The control's own centre is a DIFFERENT point - five samples are taken
+            // across the bed and the worst is usually not the middle one.
+            var worstSampleXZ = Vector2.zero;
+            var hasWorstSample = false;
 
             for (var s = -2; s <= 2; s++)
             {
@@ -185,7 +190,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 // neighbour bleeds its uncarved height into this sample through interpolation and the gate
                 // would then demand a bed in ground the carve was told not to excavate. See
                 // IsBilinearKernelUncarvable for the two measured failures this cost.
-                if (IsCarveExcluded(position, field) || IsBilinearKernelUncarvable(position, field))
+                if (IsCarveExcluded(position, field) ||
+                    IsBilinearKernelUncarvable(position, field) ||
+                    IsKernelPastLakeEndCut(feature, index, position, field))
                     continue;
 
                 // Judge against the control point's own preserved surface. Three variants were measured
@@ -203,6 +210,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (shortfall <= worstShortfall)
                     continue;
                 worstShortfall = shortfall;
+                worstSampleXZ = position;
+                hasWorstSample = true;
             }
 
             if (float.IsNegativeInfinity(worstShortfall))
@@ -222,7 +231,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 }
 
                 var note = DiagLog
-                    ? DescribeKernelDigDecisions(field, feature, index, point)
+                    ? DescribeKernelDigDecisions(
+                        field, feature, index, point, hasWorstSample ? worstSampleXZ : point.CenterXZ)
                     : null;
                 if (DiagLog)
                     DumpUnclaimedFailure(field, feature, index, point, bedHalfWidth, worstShortfall, clearance);
@@ -230,7 +240,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 Report.Add(
                     feature.StableId, feature.Kind, index, point.CenterXZ,
                     InlandWaterFootprintFailure.BedClearance, worstShortfall, clearance,
-                    point.Role, point.CarveSkipped, note);
+                    point.Role, point.CarveSkipped, note,
+                    sampleXZ: worstSampleXZ, hasSampleXZ: hasWorstSample);
             }
 
             if (!point.HasMissingBank)
@@ -351,6 +362,57 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                    field.WorldHeights[index] > CarveCeilingWorldY;
         }
 
+        /// <summary>
+        ///     True when the sample, or any cell of its bilinear kernel, lies past a lake's end cap - the third
+        ///     reason a cell the gate judged was legitimately never dug, alongside pad exclusion and the carve
+        ///     ceiling.
+        ///     <para>
+        ///     WHY THIS IS NOT A WEAKENED GATE. A lake's end is placed by <c>TryResolveBasinEnd</c> at the first
+        ///     station where the ground stands ABOVE the water across the ribbon's whole width, so past that cut
+        ///     the terrain is high BY CONSTRUCTION - it is the shore the end cap is sealed into. A sample whose
+        ///     kernel reaches into it interpolates shore height into a bed reading, so it can never satisfy any
+        ///     positive clearance requirement, and no amount of digging can change that: the carve is forbidden
+        ///     there precisely because raising it is what seals the end.
+        ///     </para>
+        ///     <para>
+        ///     The carver digs one cell past the cut to try to cover the kernel, which is why this failed only
+        ///     sometimes: a kernel corner reaches up to a CELL DIAGONAL beyond the sample (about 1.41 cells),
+        ///     while the margin is one cell, so whether the corner is clipped depends on where the sample falls
+        ///     inside its cell. That is exactly why a 16 m cell passed and a 15 m cell failed on identical
+        ///     geometry - the margin is measured in cells and the trigger is a fraction of one.
+        ///     </para>
+        ///     <para>
+        ///     Mirrors <see cref="IsBilinearKernelUncarvable"/>'s kernel-completeness rule on purpose: one
+        ///     contaminated neighbour is enough to poison an interpolated sample, so testing only the containing
+        ///     cell would leave the same failure reachable through interpolation.
+        ///     </para>
+        /// </summary>
+        private static bool IsKernelPastLakeEndCut(
+            Feature feature,
+            int pointIndex,
+            Vector2 worldXZ,
+            LandformField field)
+        {
+            if (field == null || field.CellSize <= 0f)
+                return false;
+            if (IsPastLakeEndCut(feature, pointIndex, worldXZ, field.CellSize))
+                return true;
+
+            ResolveKernelOrigin(field, worldXZ, out var x0, out var z0);
+            return IsCellPastEndCut(feature, pointIndex, x0, z0, field) ||
+                   IsCellPastEndCut(feature, pointIndex, x0 + 1, z0, field) ||
+                   IsCellPastEndCut(feature, pointIndex, x0, z0 + 1, field) ||
+                   IsCellPastEndCut(feature, pointIndex, x0 + 1, z0 + 1, field);
+        }
+
+        /// <summary>Edge-clamped cell-centre form of <see cref="IsPastLakeEndCut"/> for the kernel test above.</summary>
+        private static bool IsCellPastEndCut(Feature feature, int pointIndex, int x, int z, LandformField field)
+        {
+            x = Mathf.Clamp(x, 0, field.Width - 1);
+            z = Mathf.Clamp(z, 0, field.Height - 1);
+            return IsPastLakeEndCut(feature, pointIndex, field.CellCenterXZ(x, z), field.CellSize);
+        }
+
         // ---------------------------------------------------------------------------------------------
         // PER-CELL DIG DECISION DUMP (DiagLog only).
         //
@@ -427,22 +489,31 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             LandformField field,
             Feature feature,
             int pointIndex,
-            Point point)
+            Point point,
+            Vector2 sampleXZ)
         {
             if (field == null || field.CellSize <= 0f)
                 return "kernel=unavailable(field)";
 
             // The sampler's index convention, NOT the containing cell: it subtracts the half-cell offset,
             // so the kernel's z0 is the cell BEHIND the sample - which is the row that used to be missed.
-            ResolveKernelOrigin(field, point.CenterXZ, out var x0, out var z0);
+            // Anchored on the FAILING SAMPLE, not the control: the control's kernel is a different set of
+            // cells, and reconstructing that one is how this dump came to explain a sample that had passed.
+            ResolveKernelOrigin(field, sampleXZ, out var x0, out var z0);
             var invCell = 1f / field.CellSize;
-            var fx = (point.CenterXZ.x - field.OriginXZ.x) * invCell - 0.5f;
-            var fz = (point.CenterXZ.y - field.OriginXZ.y) * invCell - 0.5f;
+            var fx = (sampleXZ.x - field.OriginXZ.x) * invCell - 0.5f;
+            var fz = (sampleXZ.y - field.OriginXZ.y) * invCell - 0.5f;
 
             var text =
-                $"sample={point.CenterXZ.x:F1},{point.CenterXZ.y:F1} " +
+                $"sample={sampleXZ.x:F1},{sampleXZ.y:F1} " +
+                $"control={point.CenterXZ.x:F1},{point.CenterXZ.y:F1} " +
                 $"kernel=({x0},{z0})..({x0 + 1},{z0 + 1}) tx={fx - x0:F2} tz={fz - z0:F2} " +
                 $"surface={point.SurfaceWorldY:F2} cell={field.CellSize:F1}";
+
+            // The end-cap cut, in the note rather than only in the carver's own probe: it is the one reason a
+            // cell the gate judges was legitimately never dug, and without it the note reads like a carve bug.
+            if (TryDescribeLakeEndCut(feature, pointIndex, field.CellSize, out var cut))
+                text += " " + cut;
 
             // One cell of ring beyond the kernel, so an uncarved neighbour is visible even when the sample
             // sits at a kernel corner and the weight lands on the cell outside it.
@@ -480,20 +551,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (IsCellUncarvable(cx, cz, field))
                 return $"{label}=FORBIDDEN y={before:F2}";
 
-            // The carver measures `distance` to the CLAMPED degenerate segment at the control and to the
-            // spine axis when the clip is active; the component of the offset along that axis is the same
-            // quantity, so it can be recovered from the cell centre.
+            // Exact mirror of the carver's CONTROL DISC, which is what judges a control's own kernel: a
+            // degenerate segment (a == b), so `spanLength` is zero, `along` is zero and `distance` is the FULL
+            // radial offset. This used to subtract the component along the spine and report the perpendicular
+            // remainder instead, which is a smaller number - so every `d=` in this note was optimistic and a cell
+            // genuinely outside the bed radius could read as inside it.
             var center = field.CellCenterXZ(cx, cz);
-            var axis = feature.Points.Count > 1
-                ? feature.Points[1].CenterXZ - feature.Points[0].CenterXZ
-                : Vector2.zero;
-            var axisUsable = axis.sqrMagnitude > 1e-8f;
-            var axisDir = axisUsable ? axis.normalized : Vector2.zero;
-            var atEnd = axisUsable && pointIndex == feature.Points.Count - 1;
-
             var offset = center - point.CenterXZ;
-            var along = atEnd ? Vector2.Dot(offset, axisDir) : 0f;
-            var distance = Mathf.Sqrt(Mathf.Max(0f, offset.sqrMagnitude - along * along));
+            var distance = offset.magnitude;
+
+            // The end cap, which is the one reason a cell the gate judged was never dug by design. Reported
+            // before the distance verdict: a clipped cell's distance and target are both irrelevant.
+            if (IsPastLakeEndCut(feature, pointIndex, center, field.CellSize))
+                return $"{label}=PASTENDCAP d={distance:F1} y={before:F2}";
+
             var section = ResolveKernelSection(point, field.CellSize);
             var target = section.DigTargetAt(distance);
             if (float.IsNaN(target))
@@ -502,6 +573,30 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return $"{label}={(before - target > 0.05f ? "UNDUG" : "ok")} d={distance:F1} " +
                    $"bedR={section.BedRadius:F1} shoreR={section.ShorelineRadius:F1} y={before:F2} " +
                    $"targetY={target:F2} surfY={section.SurfaceWorldY:F2}";
+        }
+
+        /// <summary>
+        ///     The end-cap cut in words, for the note's header: where the spine ends and which side of it this
+        ///     control's cells stop being dug. Empty for anything without an end cap.
+        /// </summary>
+        private static bool TryDescribeLakeEndCut(
+            Feature feature,
+            int pointIndex,
+            float cellSize,
+            out string text)
+        {
+            text = null;
+            if (feature == null || feature.Closed || feature.IsRiver || feature.Points.Count < 2)
+                return false;
+
+            var clipStart = pointIndex == 0;
+            var clipEnd = pointIndex == feature.Points.Count - 1;
+            if (!clipStart && !clipEnd)
+                return false;
+
+            ResolveSpine(feature.Points, out _, out _, out var lengthMeters);
+            text = $"endCut={(clipStart ? "start" : "end")} spineLen={lengthMeters:F1} band={cellSize:F1}";
+            return true;
         }
 
         /// <summary>

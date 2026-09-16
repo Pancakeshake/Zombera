@@ -68,5 +68,24 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public RoadBuildQualityMode RoadBuildQuality { get; set; } = RoadBuildQualityMode.FastIteration;
 
         public WorldResetMode ResetMode { get; set; } = WorldResetMode.ContentOnly;
+
+        /// <summary>
+        ///     Lets the reset skip tearing down generated water, because the run will reach
+        ///     <see cref="WorldBuildStageId.BuildOceanSurfaces"/> and that stage clears and rebuilds the water
+        ///     itself.
+        ///     <para>
+        ///     WHY THIS EXISTS: destroying the generated Crest water is measured at 1.6-19.5 s - or 1-6 ms,
+        ///     depending on state this code cannot see - and doing it twice per run is pure duplicated cost. The
+        ///     water is not left stale: <c>BuildOceanSurfaces</c> calls <c>Clear</c> + <c>DestroyOceanInstance</c>
+        ///     before rebuilding, and <c>BuildWaterSurfaces</c> clears the inland roots, so whatever the reset
+        ///     leaves behind is removed two stages later regardless.
+        ///     </para>
+        ///     <para>
+        ///     Default false on purpose: a reset that is NOT followed by the water stages must still tear the
+        ///     water down, or "reset" would stop meaning reset. The section runner sets this only when its plan
+        ///     actually contains the ocean stage.
+        ///     </para>
+        /// </summary>
+        public bool DeferWaterTeardownToWaterStages { get; set; }
     }
 }

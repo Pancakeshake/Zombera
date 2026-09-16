@@ -30,7 +30,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             List<int> candidates,
             HydrologyProfile profile)
         {
-            var selected = new List<int>(profile.MaxRiverSystems);
+            var selected = new List<int>(profile.MaxMainStems);
             if (field == null || candidates == null || candidates.Count == 0 || profile == null)
                 return selected;
 
@@ -76,10 +76,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var dominantFlow = 0f;
             var usedFallback = false;
 
-            for (var pass = 0; pass < 2 && selected.Count < profile.MaxRiverSystems; pass++)
+            for (var pass = 0; pass < 2 && selected.Count < profile.MaxMainStems; pass++)
             {
                 var requireTarget = pass == 0;
-                for (var i = 0; i < scored.Count && selected.Count < profile.MaxRiverSystems; i++)
+                for (var i = 0; i < scored.Count && selected.Count < profile.MaxMainStems; i++)
                 {
                     var entry = scored[i];
                     if (requireTarget && entry.LengthMeters < targetLength)
@@ -107,6 +107,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 usedFallback = scored[0].LengthMeters < targetLength;
             }
 
+            ReportSelection(field, accumulation, selected, scored.Count, profile);
+
             if (usedFallback)
             {
                 var kept = EstimateCellLength(
@@ -129,6 +131,39 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             }
 
             return selected;
+        }
+
+        /// <summary>
+        ///     Says which limit decided the system count, because "I raised maxMainStems and nothing happened"
+        ///     has no other way to be answered. <c>maxMainStems</c> is a CAP and can only ever remove systems -
+        ///     the count it caps is set by the selection gates, and on the measured map
+        ///     <c>secondarySystemScoreRatio</c> alone was what admitted four systems at 0.45, twelve at 0.20 and
+        ///     sixteen at 0.05, while lowering the separation or the minimum length changed nothing at all.
+        /// </summary>
+        private static void ReportSelection(
+            LandformField field,
+            float[] accumulation,
+            List<int> selected,
+            int scoredCount,
+            HydrologyProfile profile)
+        {
+            if (selected.Count >= profile.MaxMainStems)
+            {
+                Debug.LogWarning(
+                    "[RiverNetworkBuilder] Main-stem cap REACHED: " + selected.Count + " system(s) selected at " +
+                    "maxMainStems=" + profile.MaxMainStems + ". The cap is the binding limit here - lowering it " +
+                    "removes whole systems, and raising it may add more only if secondarySystemScoreRatio=" +
+                    profile.SecondarySystemScoreRatio + " admits them.");
+                return;
+            }
+
+            Debug.Log(
+                "[RiverNetworkBuilder] " + selected.Count + " system(s) selected from " + scoredCount +
+                " scored outlet(s), under maxMainStems=" + profile.MaxMainStems + " - the CAP IS NOT BINDING, " +
+                "so changing it does nothing. What limited the count: secondarySystemScoreRatio=" +
+                profile.SecondarySystemScoreRatio + ", primaryRiverMinimumLengthMeters=" +
+                profile.PrimaryRiverMinimumLengthMeters + ", primaryOutletSeparationMeters=" +
+                profile.PrimaryOutletSeparationMeters + ".");
         }
 
         private static bool IsTooClose(

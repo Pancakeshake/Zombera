@@ -57,6 +57,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public readonly float OceanShelfReefCoverage;
         public readonly float OceanCoastErosionAmplitudeMeters;
         public readonly float OceanCoastErosionScaleMeters;
+        public readonly float OceanCoastDisplacementRingFraction;
+        public readonly float OceanCoastInlandBiasRingFraction;
+        public readonly float OceanCoastPerEdgeAmplitudeMin;
+        public readonly float OceanCoastPerEdgeAmplitudeMax;
+        public readonly float OceanCoastMinWetMarginRingFraction;
+        public readonly float OceanCoastDomainWarpRingFraction;
+        /// <summary>Base-land depression toward an ocean edge; makes the raw landmass cross sea level organically.</summary>
+        public readonly float OceanMarginDepressionMeters;
+
+        /// <summary>Depth a coastal cove floods below sea level; 0 disables cove flooding.</summary>
+        public readonly float OceanCoveFloodDepthMeters;
+
+        /// <summary>Edge-locked shoreline undulation as a fraction of the ring width; 0 disables.</summary>
+        public readonly float OceanCoastEdgeUndulationRingFraction;
+
+        /// <summary>Wet-margin floor softness as a fraction of the ring width; 0 keeps the plain clamp.</summary>
+        public readonly float OceanCoastWetMarginSoftnessRingFraction;
         public readonly float InlandDryFloorMetersAboveSea;
         public readonly float InlandDryFloorBlendMeters;
 
@@ -87,7 +104,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             InteriorRollingAmplitudeMeters = profile.InteriorRollingAmplitudeMeters;
             InteriorReliefInsetMeters = profile.InteriorReliefInsetMeters;
             var wet = profile.OceanOffshoreWidthMeters + profile.OceanShoreShelfWidthMeters;
-            OceanKeepOutMeters = Mathf.Clamp(wet, 40f, 400f);
+            // Wet band PLUS the authored coastal plain. Clearing only the wet band let orogens stand on the
+            // shoreline, which makes the sea-level contour the mountain foot and stops coves forming at all
+            // (measured: South edge rose 310 m within 450 m of shore and cut 2 bays).
+            OceanKeepOutMeters = Mathf.Clamp(wet + profile.OceanCoastPlainMeters, 40f, 2500f);
             CrestSharpness = profile.CrestSharpness;
             SaddleDepth = profile.SaddleDepth;
             PassCorridorHalfWidthMeters = profile.PassCorridorHalfWidthMeters;
@@ -115,6 +135,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             OceanShelfReefCoverage = profile.OceanShelfReefCoverage;
             OceanCoastErosionAmplitudeMeters = profile.OceanCoastErosionAmplitudeMeters;
             OceanCoastErosionScaleMeters = profile.OceanCoastErosionScaleMeters;
+            OceanCoastDisplacementRingFraction = profile.OceanCoastDisplacementRingFraction;
+            OceanCoastInlandBiasRingFraction = profile.OceanCoastInlandBiasRingFraction;
+            OceanCoastPerEdgeAmplitudeMin = profile.OceanCoastPerEdgeAmplitudeMin;
+            OceanCoastPerEdgeAmplitudeMax = profile.OceanCoastPerEdgeAmplitudeMax;
+            OceanCoastMinWetMarginRingFraction = profile.OceanCoastMinWetMarginRingFraction;
+            OceanCoastDomainWarpRingFraction = profile.OceanCoastDomainWarpRingFraction;
+            OceanMarginDepressionMeters = profile.OceanMarginDepressionMeters;
+            OceanCoveFloodDepthMeters = profile.OceanCoveFloodDepthMeters;
+            OceanCoastEdgeUndulationRingFraction = profile.OceanCoastEdgeUndulationRingFraction;
+            OceanCoastWetMarginSoftnessRingFraction = profile.OceanCoastWetMarginSoftnessRingFraction;
             InlandDryFloorMetersAboveSea = profile.InlandDryFloorMetersAboveSea;
             InlandDryFloorBlendMeters = profile.InlandDryFloorBlendMeters;
 
@@ -143,6 +173,45 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (i >= MountainMaskLut.Length - 1)
                 return MountainMaskLut[MountainMaskLut.Length - 1];
             return Mathf.Lerp(MountainMaskLut[i], MountainMaskLut[i + 1], t - i);
+        }
+
+        /// <summary>Ocean-ring width (meters) for a session; 0 when the tier has no ring.</summary>
+        public static float ResolveOceanRingWidthMeters(in WorldMapSession session) =>
+            Mathf.Max(0f, (session.WorldBoundsXZ.width - session.CoreWorldBoundsXZ.width) * 0.5f);
+
+        /// <summary>
+        ///     Signed shoreline displacement bundle for this profile. OCTAVE WAVELENGTHS use the map span,
+        ///     NOT the ring width, so that scaling the ring scales displacement amplitude alone and the
+        ///     coast keeps the same wavelength mix on every tier.
+        ///     <para>
+        ///     EVERY authored displacement field must be forwarded here. This is the path the landform compose
+        ///     actually uses, and it is separate from <c>OceanCoastDisplacement.Resolve</c>; a field added to
+        ///     one and not the other is silently inert in the built world. That cost two experiments that were
+        ///     reported as "the lever does nothing" when the value never arrived - the wet-margin softness and
+        ///     the edge undulation.
+        ///     </para>
+        /// </summary>
+        public OceanCoastDisplacement ResolveOceanCoastDisplacement(in WorldMapSession session)
+        {
+            var ringWidth = ResolveOceanRingWidthMeters(in session);
+            var mapSpan = Mathf.Max(1f, session.WorldBoundsXZ.width);
+            return new OceanCoastDisplacement(
+                ringWidth,
+                ringWidth > 0f ? OceanCoastDisplacementRingFraction : 0f,
+                ringWidth > 0f ? OceanCoastMinWetMarginRingFraction : 0f,
+                ringWidth > 0f ? OceanCoastDomainWarpRingFraction : 0f,
+                OceanCoastErosionAmplitudeMeters,
+                mapSpan,
+                inlandBiasRingFraction: ringWidth > 0f ? OceanCoastInlandBiasRingFraction : 0f,
+                perEdgeAmplitudeMin: OceanCoastPerEdgeAmplitudeMin,
+                perEdgeAmplitudeMax: OceanCoastPerEdgeAmplitudeMax,
+                seed: session.Seed,
+                wetMarginSoftnessRingFraction: ringWidth > 0f
+                    ? OceanCoastWetMarginSoftnessRingFraction
+                    : 0f,
+                edgeUndulationRingFraction: ringWidth > 0f
+                    ? OceanCoastEdgeUndulationRingFraction
+                    : 0f);
         }
 
         private static float[] BakeCurve(AnimationCurve curve)

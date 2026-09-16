@@ -13,10 +13,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     [Serializable]
     public sealed class WorldNatureEntry
     {
+        // Toggle first: it decides whether MinGrassWeight below is read at all. Same ordering rule the
+        // profile inspectors follow - see AnnotatedProfileEditor.
+        [Tooltip("When true, reject candidates unless painted grass alphamap weight meets MinGrassWeight.")]
+        public bool RequireGrassSurface = true;
         public string StableId = "Tree_Oak";
         public GameObject Prefab;
         public WorldNaturePlacementMode PlacementMode = WorldNaturePlacementMode.TerrainTree;
-        public string[] AllowedBiomeIds = { "Plains" };
+        public string[] AllowedBiomeIds = { WorldBiomeIds.Plains };
         [Min(0f)] public float DensityPerKm2 = 40f;
         [Min(0f)] public float Weight = 1f;
         public Vector2 ScaleRange = new(0.85f, 1.15f);
@@ -26,8 +30,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [Min(0f)] public float MinDistanceToWaterMeters;
         [Min(0f)] public float ExclusionRadiusMeters = 2f;
         [Min(0)] public int MaxInstancesPerTile = 64;
-        [Tooltip("When true, reject candidates unless painted grass alphamap weight meets MinGrassWeight.")]
-        public bool RequireGrassSurface = true;
         [Range(0f, 1f)] public float MinGrassWeight = 0.35f;
     }
 

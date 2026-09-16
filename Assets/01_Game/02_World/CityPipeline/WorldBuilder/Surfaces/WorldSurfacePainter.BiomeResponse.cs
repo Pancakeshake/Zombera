@@ -206,7 +206,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         /// <summary>
         /// Coastal sand is a continuation of the region behind the beach: Shore/Ocean cells borrow the
-        /// inland host biome's record, every other cell uses its own dominant record. Ashlands therefore
+        /// inland host biome's record, every other cell uses its own dominant record. Scrubland therefore
         /// lays black sand while desert coasts stay desert sand.
         /// </summary>
         private CoastalSandLayers ResolveCoastalSandLayers(

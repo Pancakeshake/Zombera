@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Text;
 using UnityEngine;
 using Zombera.World.CityPipeline.WorldBuilder.Tiles;
 using Zombera.World.CityPipeline.WorldBuilder;
@@ -20,6 +21,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
         private const string LegacyCityScatterFootprintsRootName = "CityScatterFootprints";
         private readonly List<WorldTileCoord> _tiles = new(64);
 
+        /// <summary>Per-call timings for the bound-content teardown, reported in the reset breakdown.</summary>
+        private readonly StringBuilder _boundTiming = new(96);
+
         public ResetGeneratedWorldStage() : base(WorldBuildStageId.ResetGeneratedWorld)
         {
         }
@@ -32,7 +36,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             context.Cancellation.ThrowIfRequested();
             var mode = context.Options != null ? context.Options.ResetMode : WorldResetMode.ContentOnly;
             context.Progress?.Report(Descriptor.Id, 0.05f, $"Reset ({mode})");
+
+            // Timing checkpoints. This stage costs ~9.6 s when a world is loaded and ~0.1 s when it is not,
+            // which is ~40% of a coast iteration, so WHICH block dominates has to be measured rather than
+            // guessed. Logged as a Warning so the job-status console capture picks it up.
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            _boundTiming.Clear();
             PublishWorldStateReset(context, mode);
+            var msState = watch.ElapsedMilliseconds;
 
             var catalog = context.WorldBuilder?.TileCatalog;
             WorldBuildScopeUtility.CollectTiles(context.Scope, context.Session, _tiles);
@@ -46,9 +57,22 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             yield return null;
             context.Cancellation.ThrowIfRequested();
 
-            ClearBoundContent(context, mode);
+            ClearBoundContent(context, mode, _boundTiming);
+
+            // These two are ALSO inside the boundContent window but were not timed, which would make a slow
+            // sample unreadable: boundContent could read 20 s while all four ClearBoundContent calls read ~0 ms.
+            // DestroyLegacyCityScatterFootprints in particular scans the scene for orphans, so its cost depends
+            // on what the scene happens to contain.
+            var legacyWatch = System.Diagnostics.Stopwatch.StartNew();
             DestroyLegacyHydrologySurfaces(context.WorldBuilder);
+            _boundTiming.Append(" legacyHydro=").Append(legacyWatch.ElapsedMilliseconds).Append("ms");
+            legacyWatch.Restart();
+
             DestroyLegacyCityScatterFootprints(context.WorldBuilder);
+            _boundTiming.Append(" legacyScatter=").Append(legacyWatch.ElapsedMilliseconds).Append("ms");
+
+            var msBound = watch.ElapsedMilliseconds;
+
             if (mode == WorldResetMode.ContentOnly)
             {
                 ResetSurfaces(context, catalog);
@@ -62,9 +86,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             // AlignLayout may bind a scatter override without ApplyCitySitePlan ownership.
             context.CityBuilder?.ClearSessionRegionOverride();
             context.CityBuilder?.ClearAllGeneratedCityContent();
+            var msContent = watch.ElapsedMilliseconds;
 
             if (mode == WorldResetMode.TerrainAndContent)
                 DestroyAllocatedTerrains(context.WorldBuilder, catalog, _tiles);
+            var msTerrains = watch.ElapsedMilliseconds;
 
             var reset = context.WorldBuilder?.ResetScope(context.Scope, mode);
             if (reset != null)
@@ -72,6 +98,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 while (reset.MoveNext())
                     yield return reset.Current;
             }
+
+            var msScope = watch.ElapsedMilliseconds;
+            Debug.LogWarning(
+                "[ResetGeneratedWorld] breakdown ms: worldState=" + msState +
+                " boundContent=" + (msBound - msState) +
+                " artifactsContent=" + (msContent - msBound) +
+                " destroyTerrains=" + (msTerrains - msContent) +
+                " resetScope=" + (msScope - msTerrains) +
+                " total=" + msScope + " tiles=" + _tiles.Count + " mode=" + mode +
+                " | bound: " + _boundTiming);
 
             context.Progress?.Report(Descriptor.Id, 1f, $"Reset complete ({_tiles.Count} tiles)");
         }
@@ -82,24 +118,62 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 stage.ClearGeneratedDomains(mode);
         }
 
-        private static void ClearBoundContent(WorldBuildContext context, WorldResetMode mode)
+        /// <summary>
+        ///     Tears down everything bound to the world builder. Timed per call because this block is bimodal -
+        ///     measured across 100 resets it is either ~20 ms or 1.6-26 s, and in the slow cases it IS the whole
+        ///     reset (destroyTerrains never exceeded 134 ms and is not the problem) - so WHICH of these four is
+        ///     responsible has to be measured rather than guessed.
+        /// </summary>
+        private static void ClearBoundContent(
+            WorldBuildContext context,
+            WorldResetMode mode,
+            StringBuilder timing)
         {
             var builder = context.WorldBuilder;
-            if (builder == null) return;
+            if (builder == null)
+                return;
 
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             if (mode == WorldResetMode.TerrainAndContent)
             {
-                builder.WaterRenderer?.TearDown();
-                builder.OceanWaterRenderer?.TearDownOcean();
+                // The water teardown is SKIPPED when this run will reach BuildOceanSurfaces, because that stage
+                // clears and rebuilds the water itself - measured: destroying the generated Crest water costs
+                // 1.6-19.5 s, so paying it twice per run is the single largest avoidable cost in the pipeline.
+                // The reset still clears everything else; nothing is left stale, because BuildOceanSurfaces calls
+                // Clear + DestroyOceanInstance before it rebuilds.
+                var deferWater = context.Options != null && context.Options.DeferWaterTeardownToWaterStages;
+                if (deferWater)
+                {
+                    timing.Append("waterDeferred ");
+                }
+                else
+                {
+                    // OCEAN FIRST when it does run: TearDownOcean destroys the entire Crest ocean root in one
+                    // call, and the inland water folder is a CHILD of that root, so the inland clear would then
+                    // find a null root and return immediately.
+                    builder.OceanWaterRenderer?.TearDownOcean();
+                    timing.Append("ocean=").Append(watch.ElapsedMilliseconds).Append("ms ");
+                    watch.Restart();
+
+                    builder.WaterRenderer?.TearDown();
+                    timing.Append("inlandWater=").Append(watch.ElapsedMilliseconds).Append("ms ");
+                    watch.Restart();
+                }
             }
             else
             {
                 builder.WaterRenderer?.Clear(context.Scope);
                 builder.OceanWaterRenderer?.ClearOcean(context.Scope);
+                timing.Append("waterClear=").Append(watch.ElapsedMilliseconds).Append("ms ");
+                watch.Restart();
             }
 
             builder.NaturePlacer?.Clear(context.Scope);
+            timing.Append("nature=").Append(watch.ElapsedMilliseconds).Append("ms ");
+            watch.Restart();
+
             builder.PoiSink?.Clear(context.Scope);
+            timing.Append("poi=").Append(watch.ElapsedMilliseconds).Append("ms");
         }
 
         /// <summary>
@@ -215,6 +289,22 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             WorldBuildScopeUtility.CollectTiles(context.Scope, context.Session, tiles);
             TunnelTerrainHoleApplicator.ClearHolesOnScopedTerrains(tiles, catalog);
         }
+
+        /// <summary>
+        ///     Drops every generated artifact, exactly as a full build does, WITHOUT destroying terrains.
+        ///     <para>
+        ///     A live re-run must do this for the same reason a build does: stages downstream read artifacts that
+        ///     an earlier stage may not have produced yet, and they behave differently on null than on stale data.
+        ///     The concrete case that made this necessary: <c>WorldTerrainQueryService.SampleBuildability</c>
+        ///     documents itself as "provisional site pick (pre-biomes): treat unknown as buildable" and returns
+        ///     1.0 when biomes are null. In a build, ReserveCityPads therefore scores every site as fully
+        ///     buildable; a re-run that kept the previous run's biomes scored them with real buildability, placed
+        ///     its pads elsewhere, and diverged from the build by 1.75 million on the terrain checksum - and did
+        ///     so non-deterministically, because which biomes survived depended on which ranges had run before.
+        ///     </para>
+        /// </summary>
+        public static void ClearArtifactsForReplay(WorldBuildArtifacts artifacts, WorldResetMode mode) =>
+            ClearArtifacts(artifacts, mode);
 
         private static void ClearArtifacts(WorldBuildArtifacts artifacts, WorldResetMode mode)
         {
