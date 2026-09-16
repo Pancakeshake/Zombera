@@ -27,8 +27,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// Rejects only rivers that are FULLY obstructed — at least
         /// <paramref name="blockedPointFraction"/> of their control points inside protection — which is
         /// the plan's wording ("reject fully-obstructed candidates"). Rejecting on ANY touch is
-        /// unusable: cities are sited near water by design
-        /// (<see cref="HydrologyProfile.WaterfrontPreferenceDistanceMeters"/>), so every river touches a
+        /// unusable: cities are sited near water by design, so every river touches a
         /// pad core, and rejecting on touch produced rivers=0 on both test seeds while the stage still
         /// reported success.
         /// </summary>

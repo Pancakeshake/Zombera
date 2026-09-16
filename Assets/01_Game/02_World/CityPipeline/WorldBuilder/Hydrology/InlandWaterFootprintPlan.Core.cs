@@ -125,7 +125,22 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private readonly List<Feature> _features = new();
         private readonly Dictionary<ulong, Feature> _byId = new();
 
+        /// <summary>
+        ///     Logical river id to its runs, in upstream-to-mouth order. A river split by city-pad protection has
+        ///     several runs sharing one source id; this is the index the renderer needs, because
+        ///     <see cref="_byId"/> can only ever hold one feature per id and therefore exposes a single fragment.
+        /// </summary>
+        private readonly Dictionary<ulong, List<Feature>> _runsBySourceRiver = new();
+
         public IReadOnlyList<Feature> Features => _features;
+
+        /// <summary>
+        ///     The runs of one logical river, in order. Empty when the id names no river run. Callers that render
+        ///     or measure a whole river must use this rather than <see cref="TryGetFeature"/>, which returns one
+        ///     arbitrary run.
+        /// </summary>
+        public bool TryGetRiverRuns(ulong sourceRiverStableId, out List<Feature> runs) =>
+            _runsBySourceRiver.TryGetValue(sourceRiverStableId, out runs) && runs.Count > 0;
 
         /// <summary>Diagnostics from the most recent fit/validation pass.</summary>
         public InlandWaterFootprintReport Report { get; private set; } = new();
@@ -270,10 +285,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var mask = plan.PadProtectionMask;
             if (mask == null || mask.Length == 0)
             {
-                AddFeature(result, source);
+                // No protection in play, so the river is a single run - but it is still registered as run 0 of
+                // itself, so the source-to-runs index is populated on every path.
+                AddRiverRun(result, source, source.Points, 0, 1);
                 return;
             }
 
+            // Collect first, then create: RunCount is part of a run's identity and is not known until the split
+            // is complete.
+            var runs = new List<List<Point>>();
             var run = new List<Point>();
             for (var i = 0; i <= source.Points.Count; i++)
             {
@@ -284,22 +304,58 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     continue;
                 }
 
-                AddRiverRun(result, source, run);
+                if (run.Count >= 2)
+                    runs.Add(new List<Point>(run));
                 run.Clear();
             }
+
+            for (var r = 0; r < runs.Count; r++)
+                AddRiverRun(result, source, runs[r], r, runs.Count);
+        }
+
+        /// <summary>
+        ///     Deterministic identity for one run of a logical river.
+        ///     <para>
+        ///     Run 0 deliberately KEEPS the source river's own id, so every existing lookup that addresses a river
+        ///     by <c>RiverPolyline.StableId</c> keeps resolving to a real run. Later runs get a value derived only
+        ///     from the source id and the run index - never from list position, which is what the old
+        ///     <c>StableId ^= _features.Count + 1</c> collision fallback did, making a run's identity depend on how
+        ///     many unrelated features happened to be built before it.
+        ///     </para>
+        /// </summary>
+        internal static ulong DeriveRunStableId(ulong sourceStableId, int runIndex)
+        {
+            if (runIndex <= 0)
+                return sourceStableId;
+
+            var h = sourceStableId ^ (0x9E3779B97F4A7C15UL * (ulong)(runIndex + 1));
+            h ^= h >> 33;
+            h *= 0xFF51AFD7ED558CCDUL;
+            h ^= h >> 33;
+            h *= 0xC4CEB9FE1A85EC53UL;
+            h ^= h >> 33;
+            // The source id must stay unique to run 0.
+            if (h == sourceStableId)
+                h ^= 0x1UL;
+            return h;
         }
 
         private static void AddRiverRun(
             InlandWaterFootprintPlan result,
             Feature source,
-            List<Point> run)
+            List<Point> run,
+            int runIndex,
+            int runCount)
         {
             if (run.Count < 2)
                 return;
 
             var feature = new Feature
             {
-                StableId = source.StableId,
+                StableId = DeriveRunStableId(source.StableId, runIndex),
+                SourceRiverStableId = source.StableId,
+                RunIndex = runIndex,
+                RunCount = runCount,
                 Kind = source.Kind,
                 Closed = false,
                 SurfaceWorldY = source.SurfaceWorldY
@@ -532,10 +588,34 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             if (feature == null || feature.Points.Count == 0)
                 return;
+
+            // Duplicate ids are now an INVARIANT VIOLATION, not something to paper over. This used to resolve a
+            // collision with `feature.StableId ^= _features.Count + 1`, which re-identified a feature using its
+            // position in the list - so a river run's id changed whenever an unrelated lake or river happened to
+            // be built before it. That is non-deterministic identity, and worse, it hid the fact that several
+            // runs of one river existed: the renderer addresses a river by its source id, and could only ever
+            // find one of them. Measured cost of the silent fallback: 9.7% of the river network drawn.
             if (result._byId.ContainsKey(feature.StableId))
-                feature.StableId ^= (ulong)result._features.Count + 1UL;
+            {
+                throw new System.InvalidOperationException(
+                    "InlandWaterFootprintPlan: duplicate feature id " + feature.StableId + " (kind " +
+                    feature.Kind + ", source river " + feature.SourceRiverStableId + ", run " +
+                    feature.RunIndex + "). Run ids must be deterministic and unique.");
+            }
+
             result._features.Add(feature);
             result._byId[feature.StableId] = feature;
+
+            if (!feature.IsRiverRun)
+                return;
+
+            if (!result._runsBySourceRiver.TryGetValue(feature.SourceRiverStableId, out var list))
+            {
+                list = new List<Feature>(feature.RunCount > 0 ? feature.RunCount : 4);
+                result._runsBySourceRiver[feature.SourceRiverStableId] = list;
+            }
+
+            list.Add(feature);
         }
     }
 }

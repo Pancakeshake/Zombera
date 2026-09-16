@@ -43,7 +43,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (candidates.Length == 0)
                 return candidates;
             var riverCells = BuildRiverCells(field, retainedRivers, out var riverSystems);
-            var oceanDistance = BuildOceanDistance(field, oceanMask);
+            // The ocean-distance BFS has exactly ONE consumer - the coast gate in NormalizeCandidate - so it
+            // is not built at all when that gate is off. At the shipped value of 0 the gate can never reject
+            // anything, which made a full-grid BFS plus a 2.5 MB int[] pure waste on every solve.
+            var oceanDistance = profile.LakeMinimumCoastDistanceMeters > 0f
+                ? BuildOceanDistance(field, oceanMask)
+                : null;
             var routing = new RoutingContext(flowTo, oceanDistance, oceanMask);
             var valid = new List<LakeRecord>(candidates.Length);
             for (var i = 0; i < candidates.Length; i++)
@@ -117,7 +122,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var systemId = ResolveRiverSystem(outlet, routing, riverCells, riverSystems);
             if (profile.RequireLakeRiverConnection && systemId == 0)
                 return null;
-            if (MinDistance(routing.OceanDistance, wet) * field.CellSize < profile.LakeMinimumCoastDistanceMeters)
+            // Gate off means the ocean-distance array was never built - see Select. Guarded on the value as
+            // well as the null so the two can never disagree about whether this test is active.
+            if (profile.LakeMinimumCoastDistanceMeters > 0f &&
+                MinDistance(routing.OceanDistance, wet) * field.CellSize < profile.LakeMinimumCoastDistanceMeters)
                 return null;
             var area = wet.Count * field.CellSize * field.CellSize;
             if (area < profile.LakeMinAreaMetersSq ||

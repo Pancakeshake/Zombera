@@ -273,7 +273,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 Debug.Log(
                     $"[CarveWaterFeatures] Sealed {sealedBankCells} cell(s) along river banks to the water level " +
                     $"plus {profile.InlandWaterBankFreeboardMeters:F1}m freeboard, out to " +
-                    $"{InlandWaterFootprintPlan.RiverBankSealReachMeters:F0}m past each rendered edge, so the " +
+                    $"{InlandWaterFootprintPlan.ResolveBankSealReachMeters(profile):F0}m past each rendered edge, so the " +
                     "water's edge meets rising ground instead of stopping in the air.");
             }
 

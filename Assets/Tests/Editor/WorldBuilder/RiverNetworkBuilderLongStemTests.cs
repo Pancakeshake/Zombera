@@ -100,7 +100,6 @@ namespace Zombera.Tests.Editor.WorldBuilder
             so.FindProperty("maxRiverLandElevationAboveSeaMeters").floatValue = 120f;
             so.FindProperty("valleyFlowPreference").floatValue = 0.7f;
             so.FindProperty("primaryOutletSeparationMeters").floatValue = 400f;
-            so.FindProperty("outletClusterRadiusMeters").floatValue = 200f;
             so.FindProperty("hydrologyAlgorithmVersion").intValue = 9;
             so.ApplyModifiedPropertiesWithoutUndo();
             return profile;

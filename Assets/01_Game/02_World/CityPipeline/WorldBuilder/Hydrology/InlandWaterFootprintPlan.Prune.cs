@@ -53,7 +53,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 omitted?.Add($"omitted {Describe(feature)} ({reason}); its plan water cells are " +
                              "already rasterised and will still be excavated");
                 if (feature != null)
+                {
                     _byId.Remove(feature.StableId);
+                    // Keep the source-to-runs index in step. Leaving a pruned run in it would let the renderer
+                    // draw a run this pass just decided is not renderable.
+                    if (feature.IsRiverRun &&
+                        _runsBySourceRiver.TryGetValue(feature.SourceRiverStableId, out var runs))
+                    {
+                        runs.Remove(feature);
+                        if (runs.Count == 0)
+                            _runsBySourceRiver.Remove(feature.SourceRiverStableId);
+                    }
+                }
                 _features.RemoveAt(f);
                 removed++;
             }

@@ -520,14 +520,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var depths = new float[resampled.Count];
             var maxFlow = 0f;
             var outletFlow = Mathf.Max(
-                profile.VisibleHeadwaterFlowThreshold + 1f,
+                profile.RiverFlowCurveFloor + 1f,
                 accumulation[cells[cells.Count - 1]]);
             for (var i = 0; i < resampled.Count; i++)
             {
                 var flow = Mathf.Max(maxFlow, SampleAccumulation(field, accumulation, resampled[i]));
                 maxFlow = flow;
                 var norm = Mathf.Clamp01(Mathf.InverseLerp(
-                    profile.VisibleHeadwaterFlowThreshold,
+                    profile.RiverFlowCurveFloor,
                     outletFlow,
                     flow));
                 var widthCurve = profile.RiverWidthByAccumulation?.Evaluate(norm) ?? norm;

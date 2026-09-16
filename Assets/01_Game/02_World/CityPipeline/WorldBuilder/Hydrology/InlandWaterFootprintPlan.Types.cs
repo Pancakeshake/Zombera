@@ -47,13 +47,37 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [Serializable]
         public sealed class Feature
         {
+            /// <summary>
+            ///     Identity of THIS feature. For a lake it is the lake id. For a river RUN it is the run id, which
+            ///     is distinct per run - see <see cref="SourceRiverStableId"/> for the logical river it belongs to.
+            /// </summary>
             public ulong StableId;
+
+            /// <summary>
+            ///     The logical river this feature is a run of, i.e. the owning <c>RiverPolyline.StableId</c>. Zero
+            ///     for lakes and for features that are not runs of anything. A river split by city-pad protection
+            ///     produces several runs that all share this id and differ in <see cref="StableId"/>.
+            /// </summary>
+            public ulong SourceRiverStableId;
+
+            /// <summary>
+            ///     Position of this run within its source river, in upstream-to-mouth order. Meaningless when
+            ///     <see cref="SourceRiverStableId"/> is zero.
+            /// </summary>
+            public int RunIndex;
+
+            /// <summary>Number of runs the source river was split into. Zero when this is not a river run.</summary>
+            public int RunCount;
+
             public FeatureKind Kind;
             public bool Closed;
             public readonly List<Point> Points = new();
             public float SurfaceWorldY;
 
             public bool IsRiver => Kind == FeatureKind.River;
+
+            /// <summary>True when this feature is one run of a logical river that was split into several.</summary>
+            public bool IsRiverRun => Kind == FeatureKind.River && SourceRiverStableId != 0UL;
 
             /// <summary>
             /// Resolves a source <see cref="RiverPolyline"/> index to its control point. River points

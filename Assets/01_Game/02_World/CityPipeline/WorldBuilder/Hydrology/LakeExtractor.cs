@@ -340,7 +340,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 smoothed.Add(Vector2.Lerp(a, b, 0.75f));
             }
 
-            var limit = Mathf.Max(cellSize * 0.5f, cellSize * 1.5f);
+            // Was Mathf.Max(cellSize * 0.5f, cellSize * 1.5f) - a degenerate Max that always returned
+            // 1.5 * cellSize, since both arms scale with the same cell size. Written out as the constant it
+            // really was, so the intent (clamp a smoothed point to 1.5 cells from its source) is readable.
+            var limit = cellSize * 1.5f;
             for (var i = 0; i < smoothed.Count; i++)
             {
                 var source = points[i / 2];

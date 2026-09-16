@@ -138,6 +138,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var carveStrength = profile.RiverCarveTuning != null
                 ? profile.RiverCarveTuning.CarveStrength
                 : Mathf.Clamp(profile.RiverCarveStrength, 0f, 1f);
+
+            // DO NOT DELETE THIS FIRST CALL. It looks redundant - Apply is invoked again immediately below with
+            // the same geometry and the same carveStrength, and this call's only distinct feature is that it
+            // passes no masks. It is NOT redundant: an A/B on a pinned pipeline path (EnsureWorldBuilderStack ->
+            // CarveWaterFeatures) measured a DIFFERENT carved field without it.
+            //   with this call:    terrainSum=122858650.4  carveFieldSum=42644893532.1685
+            //   without this call: terrainSum=122843207.3  carveFieldSum=42639677430.0831
+            // The mechanism is the interior-bed record: the raise phase consults it to avoid filling another
+            // feature's bed back in, and passing null here rather than a fresh array changes which writes the
+            // raise makes. Removing the call also saves only ~1.1 s of a ~14.8 s section (about 7%, measured),
+            // NOT the ~50% a "twice the work" reading would suggest, so the trade is not worth taking.
             HydrologyInlandCarver.Apply(
                 field,
                 plan,

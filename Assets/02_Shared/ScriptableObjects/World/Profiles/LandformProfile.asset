@@ -62,12 +62,12 @@ MonoBehaviour:
     m_PostInfinity: 2
     m_RotationOrder: 4
   forceOceanOnAllEdges: 0
-  oceanEdgeChance: 0.55
   allowLandlockedMaps: 0
   useBiomeRegionAllocation: 1
+  biomeRegionSinglePatchPerBiome: 1
+  oceanEdgeChance: 0.55
   biomeRegionMinPatchKm2: 0.2
   biomeRegionCompactnessBias: 1.2
-  biomeRegionSinglePatchPerBiome: 1
   biomeBorderFeatherCells: 3
   biomeForcedBoostScale: 1.2
   biomeDominantThreshold: 0.62
@@ -99,9 +99,9 @@ MonoBehaviour:
   oceanCoastWetMarginSoftnessRingFraction: 0
   oceanCoastDomainWarpRingFraction: 0.5
   oceanMarginDepressionMeters: 200
-  oceanCoveFloodDepthMeters: 0
   oceanCoastEdgeUndulationRingFraction: 0.12
   oceanCoastPlainMeters: 450
+  oceanCoveFloodDepthMeters: 0
   inlandDryFloorMetersAboveSea: 4
   inlandDryFloorBlendMeters: 180
   islandNoiseScaleMeters: 2800
@@ -109,6 +109,7 @@ MonoBehaviour:
   islandPeakThreshold: 0.58
   archipelagoPeakThreshold: 0.64
   interiorMountainsEnabled: 1
+  useLegacyCoastalBlend: 0
   interiorMountainRangeCount: 3
   interiorMountainPeakMeters: 1700
   interiorMountainWidthMeters: 4000
@@ -119,7 +120,6 @@ MonoBehaviour:
   interiorReliefInsetMeters: 80
   interiorHillsMultiplier: 1.85
   interiorMountainPaintMinMask: 0.62
-  useLegacyCoastalBlend: 0
   landformAlgorithmVersion: 8
   residualMountainAmplitudeMeters: 45
   foothillSkirtMeters: 850
@@ -136,6 +136,7 @@ MonoBehaviour:
   thermalErosionIterations: 36
   thermalTalusAngleDegrees: 30
   thermalTransferFraction: 0.34
+  cityPadEdgeRelaxEnabled: 1
   cityPadAlgorithmVersion: 10
   cityPadFlatMarginMeters: 30
   cityPadPlateauSlopeMeters: 180
@@ -145,7 +146,6 @@ MonoBehaviour:
   cityPadHydrologyPruneMarginMeters: 16
   cityPadApproachSlopeDegrees: 18
   cityPadMaxContinuityDegrees: 25
-  cityPadEdgeRelaxEnabled: 1
   cityPadEdgeRelaxMaxIterations: 40
   cityPadMinClearanceAboveSeaMeters: 2
   cityPadMaxReclaimDepthMeters: 8

@@ -71,7 +71,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             });
 
             var targetLength = profile.PrimaryRiverMinimumLengthMeters;
-            var separation = Mathf.Max(profile.PrimaryOutletSeparationMeters, profile.OutletClusterRadiusMeters);
+            var separation = profile.PrimaryOutletSeparationMeters;
             var separationSq = separation * separation;
             var dominantFlow = 0f;
             var usedFallback = false;
@@ -89,7 +89,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
                     var candidate = entry.Cell;
                     if (selected.Count > 0 &&
-                        accumulation[candidate] < dominantFlow * profile.SecondarySystemScoreRatio)
+                        accumulation[candidate] < dominantFlow * profile.SecondarySystemFlowRatio)
                         continue;
                     if (IsTooClose(field, candidate, selected, separationSq))
                         continue;
@@ -137,7 +137,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         ///     Says which limit decided the system count, because "I raised maxMainStems and nothing happened"
         ///     has no other way to be answered. <c>maxMainStems</c> is a CAP and can only ever remove systems -
         ///     the count it caps is set by the selection gates, and on the measured map
-        ///     <c>secondarySystemScoreRatio</c> alone was what admitted four systems at 0.45, twelve at 0.20 and
+        ///     <c>secondarySystemFlowRatio</c> alone was what admitted four systems at 0.45, twelve at 0.20 and
         ///     sixteen at 0.05, while lowering the separation or the minimum length changed nothing at all.
         /// </summary>
         private static void ReportSelection(
@@ -152,16 +152,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 Debug.LogWarning(
                     "[RiverNetworkBuilder] Main-stem cap REACHED: " + selected.Count + " system(s) selected at " +
                     "maxMainStems=" + profile.MaxMainStems + ". The cap is the binding limit here - lowering it " +
-                    "removes whole systems, and raising it may add more only if secondarySystemScoreRatio=" +
-                    profile.SecondarySystemScoreRatio + " admits them.");
+                    "removes whole systems, and raising it may add more only if secondarySystemFlowRatio=" +
+                    profile.SecondarySystemFlowRatio + " admits them.");
                 return;
             }
 
             Debug.Log(
                 "[RiverNetworkBuilder] " + selected.Count + " system(s) selected from " + scoredCount +
                 " scored outlet(s), under maxMainStems=" + profile.MaxMainStems + " - the CAP IS NOT BINDING, " +
-                "so changing it does nothing. What limited the count: secondarySystemScoreRatio=" +
-                profile.SecondarySystemScoreRatio + ", primaryRiverMinimumLengthMeters=" +
+                "so changing it does nothing. What limited the count: secondarySystemFlowRatio=" +
+                profile.SecondarySystemFlowRatio + ", primaryRiverMinimumLengthMeters=" +
                 profile.PrimaryRiverMinimumLengthMeters + ", primaryOutletSeparationMeters=" +
                 profile.PrimaryOutletSeparationMeters + ".");
         }

@@ -53,12 +53,21 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return sealedCells;
         }
 
+        /// <summary>
+        ///     The bank-seal reach actually in force: the tuning asset's value when it is bound, otherwise the
+        ///     authored constant. A SINGLE definition, shared with the log in <c>CarveWaterFeaturesStage</c> -
+        ///     that log used to print the constant while the seal really reached the tuning value (20 m reported
+        ///     against 67.7 m in force), so it named a number the carve never used.
+        /// </summary>
+        public static float ResolveBankSealReachMeters(HydrologyProfile profile) =>
+            profile != null && profile.RiverCarveTuning != null
+                ? profile.RiverCarveTuning.BankSealReachMeters
+                : RiverBankSealReachMeters;
+
         private static int SealFeatureBanks(LandformField field, HydrologyProfile profile, Feature feature)
         {
             var points = feature.Points;
-            var reach = profile != null && profile.RiverCarveTuning != null
-                ? profile.RiverCarveTuning.BankSealReachMeters
-                : RiverBankSealReachMeters;
+            var reach = ResolveBankSealReachMeters(profile);
             var sealedCells = 0;
             for (var p = 0; p < points.Count; p++)
             {

@@ -14,10 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Zombera.World.City::Zombera.World.CityPipeline.WorldBuilder.HydrologyProfile
   seaLevelWorldY: 0
   cellSizeMeters: 15
-  riverPlacementCoastBufferMeters: 0
-  riverPlacementObstacleBufferMeters: 10
-  maxRiverSystems: 4
-  maxVisibleRiverBranches: 16
+  maxMainStems: 24
+  maxVisibleRivers: 30
   outletClusterRadiusMeters: 400
   secondarySystemScoreRatio: 0.45
   primaryOutletSeparationMeters: 1500
@@ -99,6 +97,7 @@ MonoBehaviour:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
+  requireLakeRiverConnection: 1
   lakeMinAreaMetersSq: 8000
   lakeMinFillDepthMeters: 0.35
   lakeMinimumVolumeMetersCubed: 8000
@@ -108,7 +107,6 @@ MonoBehaviour:
   maxVisibleLakes: 3
   lakeMinimumDepthMeters: 0.75
   lakeMinimumCoastDistanceMeters: 0
-  requireLakeRiverConnection: 0
   shoreBlendWidthMeters: 32
   riverCarveTuning: {fileID: 11400000, guid: 1eac953d796447f459fb263aa01a25fe, type: 2}
   carveShoulderWidthMeters: 32
