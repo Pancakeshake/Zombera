@@ -200,6 +200,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private int interiorMountainRangeCount = 3;
         [SerializeField] private float interiorMountainPeakMeters = 1700f;
         [SerializeField] private float interiorMountainWidthMeters = 4000f;
+        [Tooltip(
+            "Length of each mountain range along its own axis, in metres. This is the knob that decides whether " +
+            "you get RIDGES or PEAKS: a range short relative to the map reads as an isolated massif, a long one " +
+            "as a ridge crossing the world. It used to be implicitly the map width - every range ran from ~2-12% " +
+            "inside one edge to ~2-12% inside the opposite edge - so three ranges covered most of a 12 km map and " +
+            "no combination of the other knob could produce a single peak. 0 means 'span the interior', the old " +
+            "behaviour.")]
+        [SerializeField] private float interiorMountainLengthMeters = 3500f;
         [SerializeField, Range(0f, 1f)] private float interiorMountainRuggedness = 0.9f;
         [SerializeField] private int interiorMountainSeedOffset = 101;
         [SerializeField] private float interiorRollingScaleMeters = 2200f;
@@ -350,6 +358,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public int InteriorMountainRangeCount => interiorMountainRangeCount;
         public float InteriorMountainPeakMeters => interiorMountainPeakMeters;
         public float InteriorMountainWidthMeters => interiorMountainWidthMeters;
+
+        /// <summary>
+        ///     Range length along its own axis; 0 spans the interior (the pre-existing map-wide behaviour).
+        /// </summary>
+        public float InteriorMountainLengthMeters => interiorMountainLengthMeters;
         public float InteriorMountainRuggedness => interiorMountainRuggedness;
         public int InteriorMountainSeedOffset => interiorMountainSeedOffset;
         public float InteriorRollingScaleMeters => interiorRollingScaleMeters;

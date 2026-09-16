@@ -94,29 +94,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             for (var i = 0; i < count; i++)
             {
-                var alongX = rng.NextFloat01() > 0.25f;
+                // LENGTH IS A KNOB. These used to be built edge-to-edge - start at 2-12% inside one side of the
+                // interior rect, end at 2-12% inside the OPPOSITE side - so every range was 76-96% of the map
+                // long and three of them buried a 12 km map under mountain. Nothing else could recover from that:
+                // shrinking the perpendicular width only made a thinner wall, and adding ranges made it worse.
+                // A range is now a chord of InteriorMountainLengthMeters placed at a random centre and angle,
+                // which is what turns a map-spanning ridge into an isolated massif or an isolated peak.
                 Vector2 start;
                 Vector2 end;
-                if (alongX)
-                {
-                    var z = Mathf.Lerp(inner.yMin, inner.yMax, 0.05f + rng.NextFloat01() * 0.9f);
-                    start = new Vector2(
-                        inner.xMin + inner.width * (0.02f + rng.NextFloat01() * 0.1f),
-                        z);
-                    end = new Vector2(
-                        inner.xMax - inner.width * (0.02f + rng.NextFloat01() * 0.1f),
-                        z + (rng.NextFloat01() - 0.5f) * inner.height * 0.12f);
-                }
-                else
-                {
-                    var x = Mathf.Lerp(inner.xMin, inner.xMax, 0.05f + rng.NextFloat01() * 0.9f);
-                    start = new Vector2(
-                        x,
-                        inner.yMin + inner.height * (0.02f + rng.NextFloat01() * 0.1f));
-                    end = new Vector2(
-                        x + (rng.NextFloat01() - 0.5f) * inner.width * 0.12f,
-                        inner.yMax - inner.height * (0.02f + rng.NextFloat01() * 0.1f));
-                }
+                var spine = ResolveSpineChord(profile, in inner, ref rng, out var chordLength);
+                start = spine.Start;
+                end = spine.End;
+                if (chordLength <= 0f)
+                    continue;
 
                 var chord = end - start;
                 var len = chord.magnitude;
@@ -145,6 +135,36 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             }
 
             return ranges;
+        }
+
+        /// <summary>
+        ///     Places one range axis inside the interior rect: a chord of the authored length at a random centre
+        ///     and angle, inset by half its own length so the whole range stays on the map. A length of 0 or less
+        ///     keeps the old behaviour and spans the interior edge to edge.
+        /// </summary>
+        private static (Vector2 Start, Vector2 End) ResolveSpineChord(
+            LandformProfile profile,
+            in Rect inner,
+            ref DeterministicRng rng,
+            out float length)
+        {
+            var authored = profile != null ? profile.InteriorMountainLengthMeters : 0f;
+            var diagonal = Mathf.Sqrt(inner.width * inner.width + inner.height * inner.height);
+            length = authored > 0f ? Mathf.Clamp(authored, 200f, diagonal) : diagonal;
+            var half = length * 0.5f;
+
+            // Keep the chord inside the rect in both axes; a long chord has little room to wander.
+            var minX = inner.xMin + Mathf.Min(half, inner.width * 0.5f);
+            var maxX = inner.xMax - Mathf.Min(half, inner.width * 0.5f);
+            var minZ = inner.yMin + Mathf.Min(half, inner.height * 0.5f);
+            var maxZ = inner.yMax - Mathf.Min(half, inner.height * 0.5f);
+            var center = new Vector2(
+                Mathf.Lerp(minX, Mathf.Max(minX, maxX), rng.NextFloat01()),
+                Mathf.Lerp(minZ, Mathf.Max(minZ, maxZ), rng.NextFloat01()));
+
+            var angle = rng.NextFloat01() * Mathf.PI;
+            var dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            return (center - dir * half, center + dir * half);
         }
 
         public static OrogenPlan BuildOrogenPlan(MountainRange[] ranges)

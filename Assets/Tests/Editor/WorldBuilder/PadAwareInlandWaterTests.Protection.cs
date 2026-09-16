@@ -132,6 +132,65 @@ namespace Zombera.Tests.Editor.WorldBuilder
         }
 
         /// <summary>
+        ///     The obstruction counter must test the cell CONTAINING a control point.
+        ///     <para>
+        ///     It used to test a disc of radius 1 m, which on a 16 m grid satisfies no cell centre at all - a
+        ///     control point's own cell centre is around 8-11 m away, so every candidate failed the distance test
+        ///     and the count was always ZERO. The filter therefore kept every river while the footprint split
+        ///     went on cutting those same rivers into runs that nothing could render. Measured on the production
+        ///     seed, that mismatch promised 12 rivers and drew 9.7% of them, and no test covered the counter.
+        ///     </para>
+        ///     <para>
+        ///     The second half exists because rivers do NOT share the lake threshold: at 0.5 a half-buried river
+        ///     is deleted, even though the footprint can still split out its free half as a renderable run.
+        ///     Twelve live rivers sat at 0-100% obstructed, so the lake threshold would have kept two of them.
+        ///     </para>
+        /// </summary>
+        [Test]
+        public void FilterFullyObstructed_CountsProtectedCellsAndSparesARiverWithAFreeCourse()
+        {
+            var field = WorldBuilderTestFixtures.CreateFlatLandforms(40, 40, Cell, LandY);
+            var profile = CreateProfile();
+            var rivers = new[] { MakeRiver(field, 42, 20), MakeRiver(field, 43, 30) };
+
+            // Buried completely: every one of its four controls sits in a protected cell.
+            var buried = new bool[field.Width * field.Height];
+            for (var x = 4; x <= 16; x++)
+                buried[field.Index(x, 20)] = true;
+
+            var rejected = new List<string>();
+            var kept = HydrologyRiverFilter.FilterFullyObstructed(
+                field, rivers, buried, null, profile,
+                HydrologyPadProtection.FullyObstructedRiverFraction, rejected);
+
+            Assert.AreEqual(
+                1, kept.Length,
+                "a river whose whole course is protected must be dropped, and the free one must survive");
+            Assert.AreEqual(43UL, kept[0].StableId);
+            Assert.AreEqual(1, rejected.Count, "the drop must be reported rather than silent");
+            StringAssert.Contains("42", rejected[0]);
+
+            // Half buried: two of four controls protected.
+            var half = new bool[field.Width * field.Height];
+            for (var x = 4; x <= 8; x++)
+                half[field.Index(x, 20)] = true;
+
+            var atLakeThreshold = HydrologyRiverFilter.FilterFullyObstructed(
+                field, rivers, half, null, profile,
+                HydrologyPadProtection.FullyObstructedFraction, null);
+            Assert.AreEqual(1, atLakeThreshold.Length, "at the lake threshold the half-buried river is deleted");
+
+            var atRiverThreshold = HydrologyRiverFilter.FilterFullyObstructed(
+                field, rivers, half, null, profile,
+                HydrologyPadProtection.FullyObstructedRiverFraction, null);
+            Assert.AreEqual(
+                2, atRiverThreshold.Length,
+                "at the river threshold it survives, because the footprint can still render its free half");
+
+            Object.DestroyImmediate(profile);
+        }
+
+        /// <summary>
         /// Four control points, one per cell centre, 64 m apart inside a Z row. The spacing matters:
         /// every width here resolves to a 4 m disc, which reaches the containing cell and nothing else,
         /// so the blocked fraction lands on an exact 1/4, 2/4 or 4/4 instead of a fuzzy neighbourhood.

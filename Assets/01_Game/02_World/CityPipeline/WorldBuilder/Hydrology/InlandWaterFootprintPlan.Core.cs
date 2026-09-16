@@ -365,16 +365,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             AddFeature(result, feature);
         }
 
-        private static bool IsProtectedPoint(HydrologyPlan plan, bool[] mask, Point point)
-        {
-            var x = Mathf.FloorToInt((point.CenterXZ.x - plan.OriginXZ.x) / plan.CellSizeMeters);
-            var z = Mathf.FloorToInt((point.CenterXZ.y - plan.OriginXZ.y) / plan.CellSizeMeters);
-            if (x < 0 || z < 0 || x >= plan.Width || z >= plan.Height)
-                return false;
-
-            var index = plan.Index(x, z);
-            return index >= 0 && index < mask.Length && mask[index];
-        }
+        /// <summary>
+        ///     Whether this control sits inside pad protection, and therefore whether the run it belongs to must
+        ///     be cut here. Delegates to the shared definition so this split and the solver's obstruction filter
+        ///     cannot disagree - they DID: the filter tested a 1 m disc that no cell on a 15 m grid can satisfy,
+        ///     so it counted every river as unobstructed while this method went on cutting them into runs.
+        /// </summary>
+        private static bool IsProtectedPoint(HydrologyPlan plan, bool[] mask, Point point) =>
+            HydrologyPadProtection.PositionBlocked(
+                plan.OriginXZ, plan.CellSizeMeters, plan.Width, plan.Height, mask, point.CenterXZ);
 
         private static Feature BuildRiverFeature(
             HydrologyPlan plan,

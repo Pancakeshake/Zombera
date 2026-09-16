@@ -61,7 +61,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     continue;
                 }
 
-                var blocked = CountBlockedPoints(river, field, placementMask, oceanMask);
+                var blocked = CountBlockedPoints(river, field, placementMask);
                 if (blocked / (float)river.PointsXZ.Length < threshold)
                 {
                     kept.Add(river);
@@ -109,26 +109,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private static int CountBlockedPoints(
             RiverPolyline river,
             LandformField field,
-            bool[] placementMask,
-            bool[] oceanMask)
+            bool[] placementMask)
         {
-            // MEASURE THE COURSE AT THE POINT, NOT A DISC AROUND IT. This used a disc of radius width * 0.5,
-            // which made the obstruction verdict scale with the river's width - so WIDENING A RIVER SILENTLY
-            // DELETED IT. Measured on seed 1: at minRiverWidthMeters 4 (disc 2 m) the network builder's 10
-            // rivers all survived; at 40 (disc 20 m) the same 10 became 2, because every control's disc suddenly
-            // reached the city pads. A 8 m cell-sized tolerance still kept only 2, so the rule is sensitive at
-            // this scale. The intended question (see the doc on FilterFullyObstructed) is whether the river's
-            // COURSE runs through protection, which the control point answers directly and independently of how
-            // wide the water renders. Pad protection for the bed itself is unchanged: the carve still honours
-            // the exclusion mask, so no bed is ever dug inside a pad.
-            const float tolerance = 1f;
+            // TEST THE CONTAINING CELL, via the one shared definition of "inside protection".
+            //
+            // Two earlier versions of this measurer were both wrong, in opposite directions:
+            //   * a disc of radius width * 0.5 made the verdict scale with the river's width, so widening a
+            //     river silently deleted it - at 40 m width the seed-1 network fell from 10 rivers to 2;
+            //   * a disc of radius 1 m, chosen to stop that, tested NO CELL AT ALL on a 15 m grid: a control
+            //     point's own cell centre is up to ~10.6 m away, so every candidate failed `delta > radius` and
+            //     the count was always zero. The filter therefore never rejected anything, while the footprint
+            //     split - which does test the containing cell - went on splitting rivers into runs that nothing
+            //     could render. That mismatch is why the plan promised 12 rivers and drew 9.7% of them.
+            //
+            // Pad protection for the bed itself is unchanged either way: the carve still honours the exclusion
+            // mask, so no bed is ever dug inside a pad.
             var blocked = 0;
             for (var p = 0; p < river.PointsXZ.Length; p++)
             {
-                var allowOcean = river.HasOceanMouth && p == river.PointsXZ.Length - 1;
-                if (DiscOverlapsMask(
-                        river.PointsXZ[p], tolerance,
-                        field, placementMask, oceanMask, allowOcean))
+                if (HydrologyPadProtection.PositionBlocked(field, placementMask, river.PointsXZ[p]))
                     blocked++;
             }
 

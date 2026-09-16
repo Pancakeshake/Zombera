@@ -110,9 +110,10 @@ MonoBehaviour:
   archipelagoPeakThreshold: 0.64
   interiorMountainsEnabled: 1
   useLegacyCoastalBlend: 0
-  interiorMountainRangeCount: 3
+  interiorMountainRangeCount: 6
   interiorMountainPeakMeters: 1700
-  interiorMountainWidthMeters: 4000
+  interiorMountainWidthMeters: 1600
+  interiorMountainLengthMeters: 3500
   interiorMountainRuggedness: 0.9
   interiorMountainSeedOffset: 101
   interiorRollingScaleMeters: 1800

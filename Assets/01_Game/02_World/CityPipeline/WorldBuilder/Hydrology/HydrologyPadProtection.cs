@@ -39,11 +39,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
 
         /// <summary>
-        /// Share of a feature's footprint that must sit inside protection before it is rejected.
-        /// This is the plan's "fully obstructed", not "touched": at 0.5 a river crossing one city pad
-        /// survives, which matters because cities are sited near water by design.
+        ///     Share of a LAKE's footprint that must sit inside protection before it is rejected. This is the
+        ///     plan's "fully obstructed", not "touched": at 0.5 a lake crossing one city pad survives, which
+        ///     matters because cities are sited near water by design. Rivers have their own threshold - see
+        ///     <see cref="FullyObstructedRiverFraction"/>.
         /// </summary>
         public const float FullyObstructedFraction = 0.5f;
+
+        /// <summary>
+        ///     Share of a RIVER's course that must sit inside protection before the whole river is rejected:
+        ///     ALL of it, because anything less is now handled downstream by splitting the river into pad-safe
+        ///     runs in <c>InlandWaterFootprintPlan.AddRiverRuns</c>.
+        ///     <para>
+        ///     Do NOT lower this to the 0.5 used for lakes. Measured on the production seed with the cell test
+        ///     in <see cref="PositionBlocked"/>: twelve rivers sat at 0%, 8%, 52%, 79%, 82%, 82%, 89%, 92%, 95%,
+        ///     96%, 98% and 100% obstructed. At 0.5 that keeps TWO rivers and deletes ten whose remaining course
+        ///     was perfectly renderable; at 1.0 it drops only the single river that can produce no run at all.
+        ///     </para>
+        /// </summary>
+        public const float FullyObstructedRiverFraction = 1f;
 
         /// <summary>
         /// Rasterises the apron mask (the historical default). Prefer the explicit overload — the
@@ -294,13 +308,32 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return sampled == 0 ? 0f : blocked / (float)sampled;
         }
 
-        private static bool PositionBlocked(LandformField field, bool[] mask, Vector2 worldXZ)
+        /// <summary>
+        ///     True when the cell CONTAINING <paramref name="worldXZ"/> is protected. The single definition of
+        ///     "this point is inside protection", shared by the lake obstruction fraction, the river obstruction
+        ///     counter and the footprint's pad-safe run split - so those three can never disagree about a point.
+        /// </summary>
+        internal static bool PositionBlocked(LandformField field, bool[] mask, Vector2 worldXZ) =>
+            PositionBlocked(field.OriginXZ, field.CellSize, field.Width, field.Height, mask, worldXZ);
+
+        /// <summary>
+        ///     Grid-agnostic form, so a caller holding a <c>HydrologyPlan</c> rather than a
+        ///     <c>LandformField</c> shares this arithmetic instead of restating it. Both grids index as
+        ///     <c>z * width + x</c> with the same origin and cell size, which is why one definition covers both.
+        /// </summary>
+        internal static bool PositionBlocked(
+            Vector2 originXZ,
+            float cellSize,
+            int width,
+            int height,
+            bool[] mask,
+            Vector2 worldXZ)
         {
-            var x = Mathf.FloorToInt((worldXZ.x - field.OriginXZ.x) / field.CellSize);
-            var z = Mathf.FloorToInt((worldXZ.y - field.OriginXZ.y) / field.CellSize);
-            if (x < 0 || z < 0 || x >= field.Width || z >= field.Height)
+            var x = Mathf.FloorToInt((worldXZ.x - originXZ.x) / cellSize);
+            var z = Mathf.FloorToInt((worldXZ.y - originXZ.y) / cellSize);
+            if (x < 0 || z < 0 || x >= width || z >= height)
                 return false;
-            return IsBlocked(mask, field.Index(x, z));
+            return IsBlocked(mask, z * width + x);
         }
 
         private static bool IsBlocked(bool[] mask, int cellIndex) =>

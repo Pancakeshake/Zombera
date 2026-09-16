@@ -184,6 +184,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             hasher.Append(landforms.InteriorMountainRangeCount);
             hasher.Append(landforms.InteriorMountainPeakMeters);
             hasher.Append(landforms.InteriorMountainWidthMeters);
+            hasher.Append(landforms.InteriorMountainLengthMeters);
             hasher.Append(landforms.InteriorMountainRuggedness);
             hasher.Append(landforms.InteriorMountainSeedOffset);
             hasher.Append(landforms.InteriorRollingScaleMeters);

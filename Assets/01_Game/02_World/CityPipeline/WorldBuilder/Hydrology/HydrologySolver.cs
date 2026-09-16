@@ -79,7 +79,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (HydrologyPadProtection.CountBlocked(padCore) > 0)
                 rivers = HydrologyRiverFilter.FilterFullyObstructed(
                     field, rivers, padCore, oceanMask, profile,
-                    HydrologyPadProtection.FullyObstructedFraction, rejectedFeatures);
+                    HydrologyPadProtection.FullyObstructedRiverFraction, rejectedFeatures);
             HydrologyRiverDiagnostics.NoteStage("obstructionFiltered", rivers?.Length ?? 0, lakes?.Length ?? 0);
             HydrologyPadProtection.ClearDanglingLakeLinks(rivers, lakes);
             // Parentage is linked before the filters run, so a dropped or drowned parent can leave a
