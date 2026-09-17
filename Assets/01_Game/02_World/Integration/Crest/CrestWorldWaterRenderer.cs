@@ -84,9 +84,11 @@ namespace Zombera.World.Crest
                     "from the shared InlandWaterFootprintPlan and cannot fall back to scene-authored widths.");
 
             // The carve's waterline footprint — not the authored example width — is authoritative.
+            // Floored from the hydrology profile so this renderer cannot be the first caller to build an
+            // unfloored footprint that the carver would then inherit for the whole run.
             var footprint = hydrology.EnsureFootprintPlan(
                 _hydrologyProfile,
-                InlandWaterFootprintOptions.FromWater(_waterProfile));
+                InlandWaterFootprintOptions.FromWater(_waterProfile, _hydrologyProfile));
 
             var watch = System.Diagnostics.Stopwatch.StartNew();
             SpawnLakes(hydrology, footprint, scope, seaLevel, waterBodies);

@@ -111,7 +111,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             bool[] exclusionMask)
         {
             if (field == null || plan == null || profile == null) return;
-            var footprint = plan.EnsureFootprintPlan(profile, InlandWaterFootprintOptions.Default);
+            var footprint = plan.EnsureFootprintPlan(
+                profile, InlandWaterFootprintOptions.Default.WithProfileFloor(profile));
 
             CarveOceanHeights(field, profile.SeaLevelWorldY);
             CarveInland(field, plan, profile, footprint, exclusionMask, markWater: false);

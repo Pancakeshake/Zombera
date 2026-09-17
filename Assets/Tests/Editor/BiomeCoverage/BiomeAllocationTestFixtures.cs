@@ -37,7 +37,9 @@ namespace Zombera.Tests.Editor.BiomeCoverage
             so.FindProperty("oceanOffshoreWidthMeters").floatValue = 110f;
             so.FindProperty("oceanShoreShelfWidthMeters").floatValue = 70f;
             so.FindProperty("forceOceanOnAllEdges").boolValue = true;
-            so.FindProperty("useLegacyCoastalBlend").boolValue = false;
+            // useLegacyCoastalBlend was removed from LandformProfile along with the legacy beach blend path.
+            // The fixture wrote false, which was the field's default, so dropping the line preserves intent.
+            // Writing a removed name here made FindProperty return null and NRE'd every test using it.
             so.ApplyModifiedPropertiesWithoutUndo();
             return profile;
         }

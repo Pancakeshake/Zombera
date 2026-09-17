@@ -36,12 +36,25 @@ namespace Zombera.Tests.Editor.WorldBuilder
 
                 footprint.FitToCarvedField(field, options);
 
+                var interior = 0;
                 for (var i = 0; i < feature.Points.Count; i++)
                 {
+                    // Endpoints are deliberate exceptions: InlandWaterFootprintPlan marks every river's first
+                    // control Source and its last Mouth (Core.cs:448-449), and a headwater or a mouth is
+                    // allowed to be narrower than the profile minimum. Only an ordinary interior control is
+                    // required to hold the configured width.
+                    if (IsConstrainedEndpoint(feature.Points[i]))
+                        continue;
+
+                    interior++;
                     Assert.GreaterOrEqual(
                         feature.Points[i].TargetWetHalfWidthMeters, ProfileHalfWidth - 0.001f,
-                        $"point {i} collapsed below the profile floor. " + footprint.Report.Describe());
+                        $"interior control {i} collapsed below the profile floor. " +
+                        footprint.Report.Describe());
                 }
+
+                Assert.Greater(
+                    interior, 0, "Fixture must produce at least one interior control for this test to mean anything.");
             }
             finally
             {
@@ -51,8 +64,8 @@ namespace Zombera.Tests.Editor.WorldBuilder
 
         /// <summary>
         ///     The control case, as a direct A/B rather than an absolute threshold: the same geometry fitted
-        ///     with and without the floor must differ, with the floored fit strictly wider. This does not
-        ///     depend on guessing how narrow the trench measurement lands.
+        ///     with and without the floor must differ, with the floored fit strictly wider. Compared over
+        ///     interior controls only, because the endpoints are exempt by design.
         /// </summary>
         [Test]
         public void FitToCarvedField_WithFloor_IsStrictlyWiderThanWithout()
@@ -67,12 +80,12 @@ namespace Zombera.Tests.Editor.WorldBuilder
                     fieldA, InlandWaterFootprintOptions.Default.WithMinimumWetHalfWidth(ProfileHalfWidth));
                 unfloored.FitToCarvedField(fieldB, InlandWaterFootprintOptions.Default);
 
-                var flooredTotal = SumWidths(flooredFeature);
-                var rawTotal = SumWidths(rawFeature);
+                var flooredTotal = SumInteriorWidths(flooredFeature);
+                var rawTotal = SumInteriorWidths(rawFeature);
 
                 Assert.Greater(
                     flooredTotal, rawTotal,
-                    "The profile floor must hold the width up relative to an unfloored fit. " +
+                    "The profile floor must hold an interior control up relative to an unfloored fit. " +
                     $"floored={flooredTotal} raw={rawTotal}");
             }
             finally
@@ -81,11 +94,29 @@ namespace Zombera.Tests.Editor.WorldBuilder
             }
         }
 
-        private static float SumWidths(InlandWaterFootprintPlan.Feature feature)
+        /// <summary>
+        ///     The exemption, restated independently rather than borrowed from production: a control at a
+        ///     source, mouth, junction or lake boundary may be narrower than the profile minimum, and every
+        ///     other control may not. Deliberately duplicated so that widening production's exemption fails
+        ///     this test instead of silently following it.
+        /// </summary>
+        private static bool IsConstrainedEndpoint(InlandWaterFootprintPlan.Point point) =>
+            (point.Role & (InlandWaterFootprintPlan.PointRole.Source |
+                           InlandWaterFootprintPlan.PointRole.Mouth |
+                           InlandWaterFootprintPlan.PointRole.Junction |
+                           InlandWaterFootprintPlan.PointRole.LakeConnection)) != 0;
+
+        /// <summary>Width held over ordinary controls only; endpoints are exempt from the floor.</summary>
+        private static float SumInteriorWidths(InlandWaterFootprintPlan.Feature feature)
         {
             var total = 0f;
             for (var i = 0; i < feature.Points.Count; i++)
+            {
+                if (IsConstrainedEndpoint(feature.Points[i]))
+                    continue;
                 total += feature.Points[i].TargetWetHalfWidthMeters;
+            }
+
             return total;
         }
 
@@ -212,7 +243,17 @@ namespace Zombera.Tests.Editor.WorldBuilder
 
             var river = WorldBuilderTestFixtures.CreateRiver(
                 riverId,
-                new[] { new Vector2(48f, 128f), new Vector2(200f, 128f) },
+                // Collinear intermediate points so interior controls exist. InlandWaterFootprintPlan marks the
+                // first control Source and the last Mouth and both are exempt from the floor, so a two-point
+                // river cannot exercise it at all.
+                new[]
+                {
+                    new Vector2(48f, 128f),
+                    new Vector2(152f, 128f),
+                    new Vector2(256f, 128f),
+                    new Vector2(360f, 128f),
+                    new Vector2(464f, 128f)
+                },
                 180f);
             var plan = WorldBuilderTestFixtures.CreateWaterPlan(32, 32, 16f, new[] { river });
             footprint = plan.EnsureFootprintPlan(profile, InlandWaterFootprintOptions.Default);

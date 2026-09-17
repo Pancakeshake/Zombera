@@ -185,7 +185,9 @@ namespace Zombera.Tests.Editor.WorldBuilder
                 var point = firstRoots[0].GetComponentsInChildren<SplinePoint>(true)[0];
                 // The invariant the multiplier exists for: authored radius x multiplier == the footprint width.
                 // The radius is this river's mean wet width, so the multiplier lands near 1 without being pinned.
-                var radius = firstRoots[0].GetComponent<Spline>().Radius;
+                // Phase 4: a logical reach is now a container and every run carries its own spline stack, so the
+                // Spline is on the run child rather than on the returned root.
+                var radius = firstRoots[0].GetComponentInChildren<Spline>(true).Radius;
                 Assert.AreEqual(
                     feature.Points[0].TargetWetWidthMeters,
                     radius * point.GetComponent<SplinePointData>().RadiusMultiplier,

@@ -136,7 +136,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     continue;
                 var control = ResolveControlIndex(i, sampler);
                 var adopted = ResolveAdoptableHalfWidth(feature, control, bedHalf, field.CellSize);
-                AdoptControlHalfWidth(feature, control, adopted);
+                AdoptControlHalfWidth(feature, control, adopted, options);
 
                 inserts.Add(new RibbonInsert(
                     control + 1,
@@ -178,7 +178,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return Mathf.Max(bedHalfWidth, floor);
         }
 
-        private static void AdoptControlHalfWidth(Feature feature, int controlIndex, float halfWidth)
+        private static void AdoptControlHalfWidth(
+            Feature feature,
+            int controlIndex,
+            float halfWidth,
+            in InlandWaterFootprintOptions options)
         {
             if (feature?.Points == null || feature.Points.Count == 0)
                 return;
@@ -187,7 +191,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (controlIndex < 0 || controlIndex >= feature.Points.Count)
                 return;
 
-            CapNeighbourhoodHalfWidth(feature, controlIndex, halfWidth);
+            // Same profile floor as the carve-side fit. Ribbon drift is the second repair path that can shrink
+            // a control, so leaving it unfloored would let this path collapse an ordinary control to a hairline
+            // even after the fit was fixed - the two must agree on the minimum ordinary width.
+            var floor = options.MinimumWetHalfWidthMeters;
+            if (floor > 0f && !IsConstrainedEndpoint(feature.Points[controlIndex]))
+                halfWidth = Mathf.Max(halfWidth, Mathf.Max(MinCredibleBankMeters, floor));
+
+            CapNeighbourhoodHalfWidth(feature, controlIndex, halfWidth, options);
             feature.Points[controlIndex].TargetWetHalfWidthMeters = halfWidth;
         }
     }

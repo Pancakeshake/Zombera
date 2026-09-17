@@ -168,11 +168,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             if (FootprintPlan == null)
             {
-                // Resolve the profile's minimum wet half-width HERE rather than at each call site: the
-                // footprint is built lazily by whichever caller arrives first, so a per-site resolution
-                // left the renderer able to build an unfloored footprint that the carver then inherited.
-                FootprintPlan = InlandWaterFootprintPlan.Build(
-                    this, profile, options.Normalized().WithProfileFloor(profile));
+                // The profile's minimum wet half-width is NOT resolved here. It is production policy, and
+                // applying it centrally meant every test that built a footprint silently inherited it, which
+                // changed fit behaviour in suites that are deliberately exercising the unfloored shrink.
+                // Production callers resolve it explicitly via InlandWaterFootprintOptions.WithProfileFloor:
+                // HydrologyCarver.Carve, HydrologyCarver.CarveHeights, CarveWaterFeaturesStage and
+                // CrestWorldWaterRenderer all pass a floored option set, so a footprint built lazily by any of
+                // them carries the floor regardless of which one arrives first.
+                FootprintPlan = InlandWaterFootprintPlan.Build(this, profile, options);
             }
 
             return FootprintPlan;

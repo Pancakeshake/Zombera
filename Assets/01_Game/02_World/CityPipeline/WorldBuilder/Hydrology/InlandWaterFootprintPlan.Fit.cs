@@ -284,7 +284,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             }
 
             point.TargetWetHalfWidthMeters = adopted;
-            CapNeighbourhoodHalfWidth(feature, index, adopted);
+            CapNeighbourhoodHalfWidth(feature, index, adopted, options);
         }
 
         /// <summary>
@@ -324,7 +324,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             if (floorHalf <= MinCredibleBankMeters || !feature.IsRiver)
                 return;
-            if (point.Role != PointRole.None)
+            // Must use the same exemption as the floor itself. Testing for Role == None instead suppressed the
+            // report for nearly every real interior control, because those carry MajorBend / WidthExtremum /
+            // ElevationTransition roles while still being ordinary controls the floor is meant to protect.
+            if (IsConstrainedEndpoint(point))
                 return;
             if (measuredHalf >= floorHalf)
                 return;
@@ -360,19 +363,35 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// neighbourhood is enough to keep a narrowed control from being interpolated back up —
         /// whereas capping the whole feature let a single local measurement collapse an entire river
         /// to that width, which the shrink-only repair could then never widen back.
+        /// <para>
+        /// The cap must not fall below the profile floor for an ORDINARY neighbour. A river's first and last
+        /// controls are exempt (Source and Mouth may legitimately be narrow), but letting their narrowness
+        /// cascade onto the control beside them defeats the floor entirely: the neighbour is capped before it
+        /// is ever fitted, and its own fit then correctly refuses to shrink further — leaving it collapsed
+        /// anyway. Measured on the test fixture: an exempt Source at 9.63 m dragged interior control 1 to
+        /// 9.63 m with the floor set at 20 m.
+        /// </para>
         /// </summary>
-        private static void CapNeighbourhoodHalfWidth(Feature feature, int controlIndex, float bedHalfWidth)
+        private static void CapNeighbourhoodHalfWidth(
+            Feature feature,
+            int controlIndex,
+            float bedHalfWidth,
+            in InlandWaterFootprintOptions options)
         {
             if (feature?.Points == null || feature.Points.Count == 0)
                 return;
             var cap = Mathf.Max(MinCredibleBankMeters, bedHalfWidth);
+            var floor = options.MinimumWetHalfWidthMeters;
             var from = Mathf.Max(0, controlIndex - 1);
             var to = Mathf.Min(feature.Points.Count - 1, controlIndex + 1);
             for (var i = from; i <= to; i++)
             {
                 var point = feature.Points[i];
-                if (point.TargetWetHalfWidthMeters > cap)
-                    point.TargetWetHalfWidthMeters = cap;
+                var localCap = cap;
+                if (floor > 0f && !IsConstrainedEndpoint(point))
+                    localCap = Mathf.Max(localCap, Mathf.Max(MinCredibleBankMeters, floor));
+                if (point.TargetWetHalfWidthMeters > localCap)
+                    point.TargetWetHalfWidthMeters = localCap;
             }
         }
 

@@ -31,7 +31,10 @@ namespace Zombera.Tests.Editor.WorldBuilder
             so.FindProperty("oceanOffshoreWidthMeters").floatValue = offshore;
             so.FindProperty("oceanShoreShelfWidthMeters").floatValue = shelf;
             so.FindProperty("forceOceanOnAllEdges").boolValue = true;
-            so.FindProperty("interiorMountainPaintMinMask").floatValue = 0.55f;
+            // interiorMountainPaintMinMask moved to TerrainPaintProfile (paint ownership). Its C# default is
+            // already 0.55f, which is the value this fixture used to write, so the assignment is dropped
+            // rather than retargeted. Writing a removed name here made FindProperty return null and NRE'd
+            // every test that used this fixture.
             so.ApplyModifiedPropertiesWithoutUndo();
             return profile;
         }
