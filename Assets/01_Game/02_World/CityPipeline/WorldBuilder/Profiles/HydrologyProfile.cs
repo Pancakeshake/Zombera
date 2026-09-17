@@ -127,14 +127,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [Tooltip(
             "Concealed edge band at every exposed rendered perimeter: terrain is raised above the " +
             "water surface inside this band so the Crest mesh ends on land, not in open air. " +
-            "0 = INERT, and 0 is the DECIDED value, not an unset placeholder. The band can only " +
-            "exist by shrinking the waterline below TargetWetHalfWidthMeters, but Crest renders " +
-            "that field (CrestInlandSplineFactory -> ResolveRadiusMultiplier) and RibbonDrift " +
-            "adopts the measured waterline back into it - so any positive value narrows visible " +
-            "water and feeds back into a narrower ribbon. Making it positive without that " +
-            "regression needs the ribbon to render Target + 2x this band, i.e. the river-width / " +
-            "RadiusMultiplier work the plan defers. Do not raise this without doing that first; " +
-            "freeboard and the raised perimeter are already active at 0.")]
+            "ABSOLUTE distance, in metres, and it takes precedence over the tuning asset's " +
+            "relative edgeBurialFraction whenever it is non-zero. It is 0 on the shipped profile " +
+            "ON PURPOSE, which is what activates that fraction so the band scales with each river's " +
+            "width instead of being a fixed distance. " +
+            "The band can only exist by shrinking the waterline below TargetWetHalfWidthMeters, and " +
+            "Crest renders that field (CrestInlandSplineFactory -> ResolveRadiusMultiplier) - so a " +
+            "positive value here narrows visible water, and the width adoption in " +
+            "InlandWaterFootprintPlan.Fit is what used to carry that into a narrower ribbon each pass. " +
+            "That cascade is now floored at AuthoredWetHalfWidthMeters, so a band narrows the WATER " +
+            "inside a fixed ribbon rather than the ribbon itself.")]
         [SerializeField, Min(0f)] private float inlandWaterEdgeBurialMeters;
         [Tooltip("Minimum height of raised perimeter terrain above an inland water surface.")]
         [SerializeField, Min(0f)] private float inlandWaterBankFreeboardMeters = 1f;

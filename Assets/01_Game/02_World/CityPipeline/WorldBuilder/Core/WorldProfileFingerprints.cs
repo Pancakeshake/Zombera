@@ -335,6 +335,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             hasher.Append(hydrology.InlandWaterEdgeBurialMeters);
             hasher.Append(hydrology.InlandWaterBankFreeboardMeters);
             hasher.Append(hydrology.RiverCarveStrength);
+            AppendRiverCarveTuning(ref hasher, hydrology.RiverCarveTuning);
             hasher.Append(hydrology.RiverMouthFlareMultiplier);
             hasher.Append(hydrology.RiverMouthFlareFraction);
             hasher.Append(hydrology.MeanderMaximumBankWidths);
@@ -352,6 +353,42 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             hasher.Append(hydrology.WaterSoftCostPerMeterDepth);
             hasher.Append(hydrology.BridgeDeckClearanceMeters);
             hasher.Append(WorldWaterPlacementGate.DefaultMinDistanceToWaterMeters);
+        }
+
+        /// <summary>
+        ///     Hashes every authored carve-shape value on the optional <see cref="RiverCarveTuningProfile"/>.
+        ///     <para>
+        ///     WHY THIS EXISTS. This asset overrides the corresponding <see cref="HydrologyProfile"/> fields for
+        ///     the carve, but it was hashed NOWHERE, so editing it changed no fingerprint. The build session then
+        ///     matched and <c>WorldBuilderService.EnsureBuildSession</c> early-returned without rebuilding - so
+        ///     every carve-tuning edit was a SILENT NO-OP in-session, and a save written under the old tuning
+        ///     still validated against the new one. A tuning surface that appears to work and does nothing is
+        ///     worse than one that is absent.
+        ///     </para>
+        ///     <para>
+        ///     Every getter is appended, including the ones currently inert in production, because "inert" is a
+        ///     property of today's other values and has changed twice in this project already. A test asserts the
+        ///     field count so a new knob cannot be added without appearing here.
+        ///     </para>
+        /// </summary>
+        public static void AppendRiverCarveTuning(ref StableHash64 hasher, RiverCarveTuningProfile tuning)
+        {
+            if (tuning == null)
+            {
+                hasher.Append(string.Empty);
+                return;
+            }
+
+            hasher.Append(tuning.BedWidthFraction);
+            hasher.Append(tuning.BedFloorCells);
+            hasher.Append(tuning.BedClearanceMeters);
+            hasher.Append(tuning.EdgeBurialFraction);
+            hasher.Append(tuning.BankShoulderMeters);
+            hasher.Append(tuning.BankFreeboardMeters);
+            hasher.Append(tuning.BankSealReachMeters);
+            hasher.Append(tuning.BedSealMarginCells);
+            hasher.Append(tuning.CarveStrength);
+            hasher.Append(tuning.LakeBedWidthFraction);
         }
 
         public static void AppendWater(ref StableHash64 hasher, WorldWaterProfile water)
