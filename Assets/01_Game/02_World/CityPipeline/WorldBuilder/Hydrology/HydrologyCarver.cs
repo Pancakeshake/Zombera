@@ -53,7 +53,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             if (field == null || plan == null || profile == null) return;
             var resolved = options.Normalized().WithProfileFloor(profile);
-            var footprint = plan.EnsureFootprintPlan(profile, resolved);
+            // The field is threaded in so a terrain-following ditch can sample the ground it follows.
+            var footprint = plan.EnsureFootprintPlan(profile, resolved, field);
 
             // Lake widths are the profile's IDEAL carve radius and nothing here re-fits them. Widening a lake to
             // the terrain's own waterline was tried and removed: it ratcheted the width out to whatever the
@@ -227,7 +228,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var maxLandY = sea + profile.MaxRiverLandElevationAboveSeaMeters;
             var riverClearance = Mathf.Max(0.25f, profile.MinRiverBedDepthBelowSea);
             var lakeClearance = Mathf.Max(0.5f, profile.MinLakeBedDepthBelowSea);
-            var maxGameplayDepth = Mathf.Max(profile.MaxRiverDepthMeters, profile.LakeMinimumDepthMeters);
+            var maxGameplayDepth = Mathf.Max(profile.MaxRiverDepthMeters, profile.MinLakeBedDepthBelowSea);
 
             var count = Mathf.Min(plan.WaterClass.Length, field.WorldHeights.Length);
             for (var i = 0; i < count; i++)
@@ -257,7 +258,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (stampDepth <= 0f)
                 {
                     stampDepth = waterClass == WorldWaterClass.Lake
-                        ? profile.LakeMinimumDepthMeters * 0.5f
+                        ? profile.MinLakeBedDepthBelowSea * 0.5f
                         : profile.MinRiverDepthMeters;
                 }
 

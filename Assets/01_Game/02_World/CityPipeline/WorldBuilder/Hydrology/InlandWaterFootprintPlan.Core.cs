@@ -199,14 +199,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public static InlandWaterFootprintPlan Build(
             HydrologyPlan plan,
             HydrologyProfile profile,
-            InlandWaterFootprintOptions options)
+            InlandWaterFootprintOptions options,
+            LandformField field = null)
         {
             var result = new InlandWaterFootprintPlan();
             if (plan == null || profile == null)
                 return result;
 
             result.SourcePlan = plan;
-            AddRivers(result, plan, profile);
+            AddRivers(result, plan, profile, field);
             AddLakes(result, plan, profile);
             result.ApplyAdaptiveControlPoints(options);
             result.ApplyProfileEdgeDefaults(profile);
@@ -247,7 +248,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private static void AddRivers(
             InlandWaterFootprintPlan result,
             HydrologyPlan plan,
-            HydrologyProfile profile)
+            HydrologyProfile profile,
+            LandformField field)
         {
             if (plan.Rivers == null)
                 return;
@@ -256,7 +258,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 var river = plan.Rivers[r];
                 if (river?.PointsXZ == null || river.PointsXZ.Length == 0)
                     continue;
-                var feature = BuildRiverFeature(plan, river, profile);
+                var feature = BuildRiverFeature(plan, river, profile, field);
                 if (feature != null)
                     AddRiverRuns(result, plan, feature);
             }
@@ -378,7 +380,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private static Feature BuildRiverFeature(
             HydrologyPlan plan,
             RiverPolyline river,
-            HydrologyProfile profile)
+            HydrologyProfile profile,
+            LandformField field)
         {
             var feature = new Feature
             {
@@ -410,9 +413,85 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             OrderUpstreamToMouth(river, feature.Points);
             MarkRiverRoles(river, feature.Points);
-            EnforceRiverHeights(river, feature.Points, profile.SeaLevelWorldY);
+            EnforceRiverHeights(river, feature.Points, profile.SeaLevelWorldY, profile.FollowTerrain);
+            if (profile.FollowTerrain && field != null)
+                ApplyDitchDepth(field, river, feature, profile);
             feature.SurfaceWorldY = feature.Points[0].SurfaceWorldY;
             return feature;
+        }
+
+        /// <summary>
+        /// Applies <see cref="HydrologyProfile.DitchDepthMeters" /> directly to each control's surface, so the
+        /// channel is a uniform, light ditch under the ground it follows.
+        /// </summary>
+        /// <remarks>
+        ///     Only used when the profile follows terrain. The alternative - sampling the feature's own surface -
+        ///     gives a level that descends to the sea, which is right for traced drainage and wrong for an
+        ///     authored channel: it forces the carve to cut a canyon wherever the ground is high. Setting the
+        ///     surface to <c>terrain - depth</c> instead makes depth the invariant and the water height follow the
+        ///     land, which is what "light ditch blended into the terrain" means.
+        /// </remarks>
+        private static void ApplyDitchDepth(
+            LandformField field,
+            RiverPolyline river,
+            Feature feature,
+            HydrologyProfile profile)
+        {
+            if (field == null || profile == null || feature?.Points == null)
+                return;
+
+            var depth = Mathf.Max(0f, profile.DitchDepthMeters);
+            var shoulder = Mathf.Max(0f, profile.CarveShoulderWidthMeters);
+            for (var i = 0; i < feature.Points.Count; i++)
+            {
+                var point = feature.Points[i];
+                if (point.CarveSkipped)
+                    continue;
+                var groundY = SampleGround(field, point.CenterXZ, shoulder);
+                point.SurfaceWorldY = groundY - depth;
+                // The bed sits exactly `depth` under the ground that was sampled, and the carve holds the
+                // floor at surface - clearance, so clearance must equal the depth or the two disagree.
+                point.RequestedBedClearanceMeters = depth;
+            }
+
+            feature.SurfaceWorldY = feature.Points[0].SurfaceWorldY;
+        }
+
+        /// <summary>
+        /// Lowest ground in a disc around a control, so the ditch follows the terrain's LOW point.
+        /// </summary>
+        /// <remarks>
+        ///     Sampling the centre cell alone is fragile on a 15 m grid: one stray high cell makes the channel
+        ///     shallower than the ditch depth there, and the water surface pops above the ground beside it.
+        ///     Taking the low point over the shoulder width keeps the ditch continuous through a small rise.
+        /// </remarks>
+        private static float SampleGround(LandformField field, Vector2 centerXZ, float radiusMeters)
+        {
+            var minY = float.MaxValue;
+            var radius = Mathf.Max(field.CellSize, radiusMeters);
+            var minX = Mathf.FloorToInt((centerXZ.x - radius - field.OriginXZ.x) / field.CellSize);
+            var maxX = Mathf.CeilToInt((centerXZ.x + radius - field.OriginXZ.x) / field.CellSize);
+            var minZ = Mathf.FloorToInt((centerXZ.y - radius - field.OriginXZ.y) / field.CellSize);
+            var maxZ = Mathf.CeilToInt((centerXZ.y + radius - field.OriginXZ.y) / field.CellSize);
+            var radiusSq = radius * radius;
+            for (var z = minZ; z <= maxZ; z++)
+            {
+                if (z < 0 || z >= field.Height)
+                    continue;
+                for (var x = minX; x <= maxX; x++)
+                {
+                    if (x < 0 || x >= field.Width)
+                        continue;
+                    var cell = field.CellCenterXZ(x, z);
+                    if ((cell - centerXZ).sqrMagnitude > radiusSq)
+                        continue;
+                    var y = field.WorldHeights[z * field.Width + x];
+                    if (y < minY)
+                        minY = y;
+                }
+            }
+
+            return minY == float.MaxValue ? field.WorldHeights[0] : minY;
         }
 
         /// <summary>
@@ -535,11 +614,21 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// Forces non-increasing downstream heights and pins an ocean mouth to sea level so a
         /// spline can never render a step up into the ocean.
         /// </summary>
+        /// <remarks>
+        ///     Skipped entirely when <paramref name="followTerrain" /> is set, because the two cannot both hold:
+        ///     a monotonic surface descends to the sea regardless of the ground, while a light ditch holds its
+        ///     depth and therefore rises and falls with the land. In that mode the surface is authored by
+        ///     <see cref="ApplyDitchDepth" /> instead.
+        /// </remarks>
         private static void EnforceRiverHeights(
             RiverPolyline river,
             List<Point> points,
-            float seaLevelWorldY)
+            float seaLevelWorldY,
+            bool followTerrain)
         {
+            if (followTerrain)
+                return;
+
             if (river.HasOceanMouth && points.Count > 0)
                 points[points.Count - 1].SurfaceWorldY = seaLevelWorldY;
 

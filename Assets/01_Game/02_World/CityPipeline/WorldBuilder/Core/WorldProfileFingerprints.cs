@@ -305,43 +305,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             hasher.Append(hydrology.WaterCrossingAlgorithmVersion);
             hasher.Append(hydrology.SeaLevelWorldY);
             hasher.Append(hydrology.CellSizeMeters);
-            hasher.Append(hydrology.MaxMainStems);
-            hasher.Append(hydrology.MaxVisibleRivers);
-            hasher.Append(hydrology.SecondarySystemFlowRatio);
-            hasher.Append(hydrology.PrimaryOutletSeparationMeters);
-            hasher.Append(hydrology.PrimaryRiverMinimumLengthMeters);
-            hasher.Append(hydrology.TributaryMinimumLengthMeters);
-            hasher.Append(hydrology.TributaryMinimumFlowFraction);
-            hasher.Append(hydrology.MaxTributariesPerSystem);
-            hasher.Append(hydrology.RiverFlowCurveFloor);
-            hasher.Append(hydrology.ValleyFlowPreference);
+            // The authored water controls. Everything that used to be hashed here - stems, tributaries,
+            // meander, accumulation curves, the eleven lake gates - was deleted with the tracer, because
+            // nothing reads it any more. A fingerprint may only hash what can still change the world: hashing
+            // a dead knob made a meaningless edit invalidate a good world.
+            hasher.Append(hydrology.RiverWidthMeters);
+            hasher.Append(hydrology.LakeWidthMeters);
+            hasher.Append(hydrology.EdgeBurialMeters);
+            hasher.Append(hydrology.DitchDepthMeters);
+            hasher.Append(hydrology.FollowTerrain ? 1 : 0);
+            hasher.Append(hydrology.MaxWaterSurfaceElevationAboveSeaMeters);
             hasher.Append(hydrology.CityWaterSetbackMeters);
-            hasher.Append(hydrology.MinRiverWidthMeters);
-            hasher.Append(hydrology.MaxRiverWidthMeters);
-            hasher.Append(hydrology.MinRiverDepthMeters);
-            hasher.Append(hydrology.MaxRiverDepthMeters);
-            hasher.Append(hydrology.LakeMinAreaMetersSq);
-            hasher.Append(hydrology.LakeMinFillDepthMeters);
-            hasher.Append(hydrology.LakeMinimumVolumeMetersCubed);
-            hasher.Append(hydrology.LakeMaximumAreaFraction);
-            hasher.Append(hydrology.LakeMaximumTotalAreaFraction);
-            hasher.Append(hydrology.LakeMaximumAspectRatio);
-            hasher.Append(hydrology.MaxVisibleLakes);
-            hasher.Append(hydrology.LakeMinimumDepthMeters);
-            hasher.Append(hydrology.LakeMinimumCoastDistanceMeters);
-            hasher.Append(hydrology.RequireLakeRiverConnection ? 1 : 0);
+            hasher.Append(hydrology.CityPadWaterClearanceMeters);
             hasher.Append(hydrology.ShoreBlendWidthMeters);
             hasher.Append(hydrology.CarveShoulderWidthMeters);
-            hasher.Append(hydrology.InlandWaterEdgeBurialMeters);
             hasher.Append(hydrology.InlandWaterBankFreeboardMeters);
             hasher.Append(hydrology.RiverCarveStrength);
             AppendRiverCarveTuning(ref hasher, hydrology.RiverCarveTuning);
-            hasher.Append(hydrology.RiverMouthFlareMultiplier);
-            hasher.Append(hydrology.RiverMouthFlareFraction);
-            hasher.Append(hydrology.MeanderMaximumBankWidths);
-            hasher.Append(hydrology.MeanderMinimumValleySlopeDegrees);
-            hasher.Append(hydrology.MeanderWavelengthMeters);
-            hasher.Append(hydrology.MaxRiverLandElevationAboveSeaMeters);
             hasher.Append(hydrology.MinLakeBedDepthBelowSea);
             hasher.Append(hydrology.MinRiverBedDepthBelowSea);
             hasher.Append(hydrology.FordMaxDepthMeters);

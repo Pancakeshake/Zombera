@@ -164,7 +164,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         public InlandWaterFootprintPlan EnsureFootprintPlan(
             HydrologyProfile profile,
-            InlandWaterFootprintOptions options)
+            InlandWaterFootprintOptions options,
+            LandformField field = null)
         {
             if (FootprintPlan == null)
             {
@@ -175,7 +176,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 // HydrologyCarver.Carve, HydrologyCarver.CarveHeights, CarveWaterFeaturesStage and
                 // CrestWorldWaterRenderer all pass a floored option set, so a footprint built lazily by any of
                 // them carries the floor regardless of which one arrives first.
-                FootprintPlan = InlandWaterFootprintPlan.Build(this, profile, options);
+                //
+                // The landform field is passed only so a terrain-following ditch can read the ground it follows.
+                // It is optional so the many test callers that have a plan and no field keep working.
+                FootprintPlan = InlandWaterFootprintPlan.Build(this, profile, options, field);
             }
 
             return FootprintPlan;

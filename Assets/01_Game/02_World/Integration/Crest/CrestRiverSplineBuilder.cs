@@ -11,7 +11,7 @@ namespace Zombera.World.Crest
     /// wrapper. Controls are already ordered upstream-to-mouth and height-enforced by the
     /// footprint, so a positive flow velocity always pushes water downstream.
     /// </summary>
-    public static class CrestRiverSplineBuilder
+    public static partial class CrestRiverSplineBuilder
     {
         // Authored Crest river values live on the bound WorldWaterProfile (its RiverPreset); the static
         // RiverDefault is only the fallback when no profile is supplied, and the flow window needs a fallback

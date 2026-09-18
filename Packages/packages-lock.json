@@ -28,16 +28,6 @@
       },
       "url": "https://package.openupm.com"
     },
-    "com.ivanmurzak.unity.mcp.cinemachine": {
-      "version": "1.0.17",
-      "depth": 0,
-      "source": "registry",
-      "dependencies": {
-        "com.ivanmurzak.unity.mcp": "0.88.0",
-        "com.unity.cinemachine": "3.1.6"
-      },
-      "url": "https://package.openupm.com"
-    },
     "com.ivanmurzak.unity.mcp.inputsystem": {
       "version": "1.0.17",
       "depth": 0,
@@ -306,16 +296,6 @@
       "dependencies": {
         "com.unity.mathematics": "1.2.1",
         "com.unity.modules.jsonserialize": "1.0.0"
-      },
-      "url": "https://packages.unity.com"
-    },
-    "com.unity.cinemachine": {
-      "version": "3.1.6",
-      "depth": 1,
-      "source": "registry",
-      "dependencies": {
-        "com.unity.splines": "2.0.0",
-        "com.unity.modules.imgui": "1.0.0"
       },
       "url": "https://packages.unity.com"
     },

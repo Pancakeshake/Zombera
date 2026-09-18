@@ -77,6 +77,70 @@ namespace Zombera.Editor
             EditorJobQueue.TryBegin(FullStepName, () => RunStep(carveOnly: false), out error);
 
         /// <summary>
+        ///     Queues the full step and returns a status string in one call.
+        ///     <para>
+        ///     The <c>out string</c> overloads cannot be marshalled by the reflection tool, so this exists for
+        ///     MCP callers. It queues and returns immediately - nothing here blocks the editor.
+        ///     </para>
+        /// </summary>
+        public static string QueueFullStep() => QueueStatus(FullStepName, carveOnly: false);
+
+        /// <summary>Queues the carve-only step and returns a status string in one call.</summary>
+        public static string QueueCarveStep() => QueueStatus(CarveStepName, carveOnly: true);
+
+        /// <summary>
+        ///     Queues Reset -> CarveWaterFeatures and returns a status string. Stops before
+        ///     BuildWaterSurfaces, which on the measured map is the whole cost of a full step (~257 s of a
+        ///     281 s run) and changes no planning data the hydrology/carve diagnostics read.
+        /// </summary>
+        public static string QueueToCarve() =>
+            QueueRange(WorldBuildStageId.ResetGeneratedWorld, WorldBuildStageId.CarveWaterFeatures);
+
+        /// <summary>
+        ///     Queues Reset -> ErodeLandforms: the cheapest run that produces a usable landform raster
+        ///     (terrain only, no hydrology or water). For questions about the shape of the ground - saddle
+        ///     heights, low corridors, pass elevation - this is the whole answer at a fraction of the cost.
+        /// </summary>
+        public static string QueueLandformOnly() =>
+            QueueRange(WorldBuildStageId.ResetGeneratedWorld, WorldBuildStageId.ErodeLandforms);
+
+        private static string QueueRange(WorldBuildStageId from, WorldBuildStageId to)
+        {
+            var label = from + ".." + to;
+            if (EditorJobQueue.TryBegin(label, () => RunRange(from, to), out var error))
+                return "QUEUED '" + label + "' -> " + StatusPath;
+            return "REFUSED: " + error;
+        }
+
+        private static EditorJobResult RunRange(WorldBuildStageId from, WorldBuildStageId to)
+        {
+            var startedUtc = DateTime.UtcNow;
+            var ok = false;
+            string error = null;
+            try
+            {
+                ok = WorldBuilderHubPipelineRunner.TryRunHydrologyStageRangeSync(
+                    from, to, LoopSeed, null, out error, StepTimeoutSeconds, allowPastWater: false);
+            }
+            catch (Exception exception)
+            {
+                ok = false;
+                error = exception.GetType().Name + ": " + exception.Message;
+            }
+
+            var details = BuildDetails(from + ".." + to, ok, error, string.Empty, startedUtc);
+            WriteStepFile(details);
+            return new EditorJobResult(ok, details, error);
+        }
+
+        private static string QueueStatus(string label, bool carveOnly)
+        {
+            if (EditorJobQueue.TryBegin(label, () => RunStep(carveOnly), out var error))
+                return "QUEUED '" + label + "' -> " + StatusPath;
+            return "REFUSED: " + error;
+        }
+
+        /// <summary>
         /// Queues SolveHydrology -> Build Water Surfaces (Large, seed 1). Use when the change only
         /// affects the carve/water solve and a landform re-run would add nothing.
         /// </summary>
@@ -211,8 +275,6 @@ namespace Zombera.Editor
             builder.AppendLine(LandformComposeDiagnostics.Drain());
             builder.AppendLine("--- per-stage row capture (which stage moves the coast) ---");
             builder.AppendLine(LandformRowCapture.Drain());
-            builder.AppendLine("--- river network (reach and the gates that limit it) ---");
-            builder.AppendLine(HydrologyRiverDiagnostics.Describe());
             builder.AppendLine("--- stage timings ---");
             AppendStageTimings(builder, startedUtc);
             return builder.ToString();

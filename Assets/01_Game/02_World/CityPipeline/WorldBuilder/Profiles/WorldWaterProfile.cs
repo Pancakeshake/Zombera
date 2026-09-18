@@ -155,11 +155,22 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [Tooltip("Maximum number of footprint repair passes.")]
         private int repairPassLimit = 2;
         [SerializeField, Min(0f)]
-        [Tooltip("Minimum spacing between generated spline points (meters).")]
-        private float minPointSpacing = 16f;
+        [Tooltip(
+            "Minimum spacing between generated spline points (meters). THIS IS THE COST KNOB. Each control " +
+            "point becomes FOUR GameObjects (SplinePoint plus its data, flow and wave components), and the " +
+            "whole set is rewritten every build, so this number decides how long the water stage takes. At the " +
+            "old value of 16 m a 12 km course was forced to ~750 points by construction before the " +
+            "tolerance-driven simplifier ran at all - measured, the footprint ended up over 1,200 controls, " +
+            "produced 443 footprint issues in repair pass 1, and the water stage cost 94-197 SECONDS. It is " +
+            "also not what decides how good the river looks: Crest interpolates a smooth spline through its " +
+            "controls, so this floor only needs to be short enough that the curve tracks the terrain.")]
+        private float minPointSpacing = 300f;
         [SerializeField, Min(0f)]
-        [Tooltip("Maximum spacing between generated spline points (meters).")]
-        private float maxPointSpacing = 128f;
+        [Tooltip(
+            "Maximum spacing between generated spline points (meters). Also a cost knob: EnforceSpacing " +
+            "SUBDIVIDES any longer span straight back down, so this is a hard cap on how sparse the spline may " +
+            "get and therefore on how few points are possible. Raise it together with the minimum.")]
+        private float maxPointSpacing = 500f;
 
         [Header("Crest Waves")]
         [SerializeField]

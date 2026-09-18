@@ -32,14 +32,27 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             /// <summary>Carve ceiling: ground above this holds no bed, so it is never classified as river.</summary>
             public readonly float MaxLandWorldY;
 
+            /// <summary>
+            ///     Depth of the channel below the ground it follows. 0 makes the surface equal the ground, which
+            ///     is what the carve did before terrain-following existed (and only worked because the bathymetry
+            ///     pass happens to hold the bed at <c>surface - clearance</c>).
+            /// </summary>
+            public readonly float DitchDepthMeters;
+
             public RiverStampParams(
-                Vector2 centerXZ, float radiusSq, float depth, bool[] exclusionMask, float maxLandWorldY)
+                Vector2 centerXZ,
+                float radiusSq,
+                float depth,
+                bool[] exclusionMask,
+                float maxLandWorldY,
+                float ditchDepthMeters)
             {
                 CenterXZ = centerXZ;
                 RadiusSq = radiusSq;
                 Depth = depth;
                 ExclusionMask = exclusionMask;
                 MaxLandWorldY = maxLandWorldY;
+                DitchDepthMeters = ditchDepthMeters;
             }
         }
 
@@ -172,6 +185,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             // The SAME ceiling the trace and the carve use. Without it the stamped corridor is classified as
             // water on ground the carver refuses to dig, and the water plane floats over solid hillside.
             var maxLandWorldY = profile.SeaLevelWorldY + profile.MaxRiverLandElevationAboveSeaMeters;
+            // 0 keeps the historical behaviour (surface == ground); a positive value sinks the free surface so
+            // the ditch has a real depth below the terrain it follows.
+            var ditchDepth = profile.FollowTerrain ? Mathf.Max(0f, profile.DitchDepthMeters) : 0f;
 
             for (var r = 0; r < rivers.Length; r++)
             {
@@ -188,7 +204,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                         width * 0.5f + shoulder,
                         depth,
                         exclusionMask,
-                        maxLandWorldY);
+                        maxLandWorldY,
+                        ditchDepth);
                 }
             }
         }
@@ -200,9 +217,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float radius,
             float depth,
             bool[] exclusionMask,
-            float maxLandWorldY)
+            float maxLandWorldY,
+            float ditchDepthMeters)
         {
-            var stamp = new RiverStampParams(centerXZ, radius * radius, depth, exclusionMask, maxLandWorldY);
+            var stamp = new RiverStampParams(
+                centerXZ, radius * radius, depth, exclusionMask, maxLandWorldY, ditchDepthMeters);
             var minX = Mathf.FloorToInt((centerXZ.x - radius - field.OriginXZ.x) / field.CellSize);
             var maxX = Mathf.CeilToInt((centerXZ.x + radius - field.OriginXZ.x) / field.CellSize);
             var minZ = Mathf.FloorToInt((centerXZ.y - radius - field.OriginXZ.y) / field.CellSize);
@@ -244,7 +263,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             plan.WaterClass[i] = WorldWaterClass.River;
             plan.DepthMeters[i] = Mathf.Max(plan.DepthMeters[i], stamp.Depth);
-            plan.SurfaceWorldY[i] = field.WorldHeights[i];
+            // The free surface sits `ditchDepth` below the ground it follows, so the bathymetry pass
+            // (`bed = surface - clearance`) excavates exactly the ditch depth and the water plane meets the
+            // banks. Storing the GROUND height here instead left the two agreeing only by coincidence.
+            plan.SurfaceWorldY[i] = field.WorldHeights[i] - stamp.DitchDepthMeters;
         }
     }
 }

@@ -13,22 +13,17 @@ namespace Zombera.World.Crest
         /// <summary>Shared authored-style parent for direct inland Crest spline roots.</summary>
         public const string InlandWaterBodiesFolderName = "WaterBodies";
 
-        /// <summary>Folder names used by the retired split river/lake topology.</summary>
-        public const string LegacyLakesFolderName = "Lakes";
-        public const string LegacyRiversFolderName = "Rivers";
-
         /// <summary>Shared parent folder for generated inland Crest spline roots.</summary>
         public Transform EnsureInlandWaterFolder() => EnsureChildFolder(InlandWaterBodiesFolderName);
 
         /// <summary>
-        /// Removes generated inland spline roots, including anything left by the retired split
-        /// folder topology, so a rebuild can never leave duplicate roots behind.
+        ///     Destroys the generated inland water so a rebuild replaces it rather than appending to it.
         /// </summary>
-        public void ClearInlandWater()
-        {
-            ClearChildFolder(InlandWaterBodiesFolderName);
-            ClearChildFolder(LegacyLakesFolderName);
-            ClearChildFolder(LegacyRiversFolderName);
-        }
+        /// <remarks>
+        ///     One call, one path. The retired split lake/river topology is NOT swept here any more: those
+        ///     folders have not been produced for a long time, and scanning for them on every build was work
+        ///     for content that cannot exist. If a scene still holds them, delete them by hand once.
+        /// </remarks>
+        public void ClearInlandWater() => ClearChildFolder(InlandWaterBodiesFolderName);
     }
 }

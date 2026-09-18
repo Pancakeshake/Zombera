@@ -116,6 +116,25 @@ namespace Zombera.Editor
             else
                 Debug.LogError("[WorldProbe] " + error);
         }
+
+        /// <summary>
+        ///     Queues any registered probe and returns a status string in one call.
+        ///     <para>
+        ///     Exists because the <c>Start</c> overloads take an <c>out string</c>, which cannot be marshalled
+        ///     by the reflection tool, and running a probe inline would violate the no-real-work-in-an-MCP-call
+        ///     rule. This queues and returns immediately; read the answer from
+        ///     <c>artifacts/probes/&lt;probe&gt;.txt</c>.
+        ///     </para>
+        /// </summary>
+        public static string QueueProbe(string probeName) => QueueWithStatus(probeName);
+
+        private static string QueueWithStatus(string probeName)
+        {
+            var budget = ResolveBudget(probeName);
+            if (Start(probeName, budget, out var error))
+                return "QUEUED '" + probeName + "' budget=" + budget + " -> " + ReportPath(probeName);
+            return "REFUSED: " + error;
+        }
     }
 }
 #endif

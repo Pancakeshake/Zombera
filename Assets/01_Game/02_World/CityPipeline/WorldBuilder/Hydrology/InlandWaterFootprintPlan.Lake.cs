@@ -67,7 +67,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             var spine = ResolveLakeSpine(lake, profile);
             var uniformHalfWidth = ResolveUniformHalfWidth(lake, spine);
-            var idealHalfWidth = Mathf.Max(0f, profile.LakeIdealHalfWidthMeters);
+            var idealHalfWidth = Mathf.Max(0f, profile.LakeWidthMeters * 0.5f);
             var shoulder = Mathf.Max(0f, profile.CarveShoulderWidthMeters);
             // Lake beds are flooded cell-by-cell, so the requested clearance has to match the
             // clearance the bathymetry pass is able to guarantee.

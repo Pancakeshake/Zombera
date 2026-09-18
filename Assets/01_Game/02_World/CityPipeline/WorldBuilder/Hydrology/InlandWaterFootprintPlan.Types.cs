@@ -22,6 +22,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             None = 0,
             Source = 1 << 0,
+            /// <summary>
+            ///     Marks the TERMINAL control of a run, whether that end is the sea, a lake, or a city-pad
+            ///     boundary. It is a role, not a claim about the ocean: only <c>RiverPolyline.HasOceanMouth</c>
+            ///     says whether the end is actually the sea, and only that gates the sea-level clamp.
+            /// </summary>
             Mouth = 1 << 1,
             Junction = 1 << 2,
             LakeConnection = 1 << 3,
@@ -32,11 +37,28 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             Inserted = 1 << 7
         }
 
-        /// <summary>Roles that must not be removed by control-point simplification.</summary>
+        /// <summary>
+        ///     Roles that must not be removed by control-point simplification.
+        /// </summary>
+        /// <remarks>
+        ///     <c>ElevationTransition</c> is deliberately NOT pinned. It is stamped by a flat
+        ///     <see cref="ElevationTransitionMeters" /> drop across a segment, which on steep monotonic terrain
+        ///     tags nearly every control - and a tagged control can never be simplified, so the configured
+        ///     <c>minPointSpacing</c>/<c>maxPointSpacing</c> was unreachable and reaches shipped with hundreds of
+        ///     controls at roughly one cell of pitch.
+        ///     <para>
+        ///     The role is still STAMPED, because it still drives fit and waterfall decisions; those controls are
+        ///     simply subject to the same combined lateral/height/width error bounds as any other control now.
+        ///     </para>
+        ///     <para>
+        ///     Endpoints need no role to survive: <c>CollectPinnedIndices</c> already pins the first and last
+        ///     control of a run in addition to whatever this mask keeps.
+        ///     </para>
+        /// </remarks>
         public const PointRole PinnedRoleMask =
             PointRole.Source | PointRole.Mouth | PointRole.Junction |
             PointRole.LakeConnection | PointRole.MajorBend |
-            PointRole.WidthExtremum | PointRole.ElevationTransition;
+            PointRole.WidthExtremum;
 
         /// <summary>Turn angle above which a river vertex counts as a major bend.</summary>
         public const float MajorBendDegrees = 25f;

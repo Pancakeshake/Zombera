@@ -18,6 +18,14 @@ namespace Zombera.World.Crest
         [SerializeField] private WorldWaterProfile _waterProfile;
         private HydrologyProfile _hydrologyProfile;
 
+        /// <summary>
+        ///     Reconciliation counts from the most recent <see cref="SpawnCrestSystems" /> pass, so the depth
+        ///     render that follows can be skipped when the water did not change at all.
+        /// </summary>
+        private int _lastCreatedRoots;
+        private int _lastUpdatedRoots;
+        private int _lastRemovedRoots;
+
         private void Awake() => ResolveBackends();
 
         private void OnValidate() => ResolveBackends();
@@ -31,12 +39,16 @@ namespace Zombera.World.Crest
             var overall = System.Diagnostics.Stopwatch.StartNew();
             var watch = System.Diagnostics.Stopwatch.StartNew();
             CrestWaterDiagnostics.Reset();
+            _lastCreatedRoots = 0;
+            _lastUpdatedRoots = 0;
+            _lastRemovedRoots = 0;
 
             ResolveBackends();
-            Clear(scope);
-            CrestWaterDiagnostics.Note("clear", watch.ElapsedMilliseconds);
+            // NOTE: Clear() is deliberately NOT called here. The reconciler at the end of this method updates
+            // the existing roots in place and removes only what the plan no longer wants, so the destroy that
+            // used to dominate this stage (measured 190,615 ms) no longer happens on a rebuild at all.
+            CrestWaterDiagnostics.Note("clear", 0);
             watch.Restart();
-
             if (hydrology == null)
                 yield break;
             if (_oceanBackend == null)
@@ -60,9 +72,17 @@ namespace Zombera.World.Crest
             while (inland.MoveNext())
                 yield return inland.Current;
 
+            // Skip the final depth render when the water did not change at all. The depth cache is rendered
+            // inside EnsureOceanSimulator above, with these same bounds and sea level, and a no-op
+            // reconciliation moves neither those nor the terrain - so a second full-map render would only
+            // reproduce the cache that is already there. A build that DID change water keeps the refresh.
+            var waterChanged = _lastCreatedRoots + _lastUpdatedRoots + _lastRemovedRoots > 0;
             var depthWatch = System.Diagnostics.Stopwatch.StartNew();
-            _oceanBackend.RefreshOceanDepthCache(bounds, seaLevel);
-            CrestWaterDiagnostics.Note("finalDepthRender", depthWatch.ElapsedMilliseconds);
+            if (waterChanged)
+                _oceanBackend.RefreshOceanDepthCache(bounds, seaLevel);
+            CrestWaterDiagnostics.Note(
+                waterChanged ? "finalDepthRender" : "finalDepthRender(skipped:no-op)",
+                depthWatch.ElapsedMilliseconds);
 
             // Measured over the WHOLE method including Clear. Excluding it made the total read 794 ms against a
             // stage that took 16 062 ms, which hid the only term that mattered - clear was 15 232 ms of it.
@@ -97,8 +117,32 @@ namespace Zombera.World.Crest
 
             yield return null;
 
-            SpawnRivers(hydrology, footprint, scope, seaLevel, waterBodies);
+            // RECONCILE, do not rebuild. Destroying the previous build's splines and recreating identical ones
+            // was the whole cost of this stage: measured, "destroyed folder with 284 transform(s) in 190615ms"
+            // against spawnRivers=728ms. Reconciling updates the existing roots in place and performs no scene
+            // mutation at all when the plan has not changed, which is the common case.
+            var specs = CrestRiverSplineBuilder.BuildRiverSpecs(
+                hydrology, footprint, scope, _waterProfile,
+                CrestOceanConfigurator.ResolveInlandSpectrum(
+                    _waterProfile != null ? _waterProfile.RiverSpectrum : null, river: true),
+                seaLevel);
+            var pointCount = 0;
+            for (var i = 0; i < specs.Count; i++)
+                pointCount += specs[i].Points?.Count ?? 0;
+            var rootCount = CrestInlandWaterReconciler.Reconcile(
+                waterBodies, specs, out var created, out var updated, out var unchanged, out var removed);
             CrestWaterDiagnostics.Note("spawnRivers", watch.ElapsedMilliseconds);
+            _lastCreatedRoots = created;
+            _lastUpdatedRoots = updated;
+            _lastRemovedRoots = removed;
+            Debug.Log("[CrestWater] reconcile: specs=" + specs.Count + " roots=" + rootCount +
+                      " points=" + pointCount +
+                      " created=" + created + " updated=" + updated + " unchanged=" + unchanged +
+                      " removed=" + removed +
+                      " transforms=" + CrestInlandWaterReconciler.CountTransforms(waterBodies) +
+                      " pointSpacing=" + (_waterProfile != null
+                          ? _waterProfile.MinPointSpacing + ".." + _waterProfile.MaxPointSpacing + "m"
+                          : "n/a"));
         }
 
         private void SpawnLakes(
@@ -145,12 +189,27 @@ namespace Zombera.World.Crest
                 seaLevel);
         }
 
+        /// <summary>
+        ///     Retires ALL generated inland water.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     Deliberately NOT called at the start of a build any more. It used to run first and destroy every
+        ///     generated root, which made the stage's cost entirely a delete: measured in the editor log,
+        ///     <c>WaterBodies: destroyed folder with 284 transform(s) in 190615ms</c> against
+        ///     <c>spawnRivers=728ms</c>, and the same delete on 331 objects had cost 24,649 ms earlier in the
+        ///     same session. Nothing about those numbers scales with the work, so the answer was to stop
+        ///     deleting: <see cref="CrestInlandWaterReconciler" /> now updates roots in place and removes only
+        ///     the ones the plan no longer wants - which on a repeat build is none.
+        ///     </para>
+        ///     <para>
+        ///     Kept for a real teardown (<see cref="TearDown" />), where the whole hierarchy should go.
+        ///     </para>
+        /// </remarks>
         public void Clear(WorldBuildScope scope)
         {
             _ = scope;
             ResolveBackends();
-            // One shared inland folder: clears current and retired topology so rebuilds cannot
-            // leave duplicate river/lake roots behind.
             _oceanBackend?.ClearInlandWater();
         }
 

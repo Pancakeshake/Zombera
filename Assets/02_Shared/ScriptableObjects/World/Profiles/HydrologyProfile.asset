@@ -14,117 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Zombera.World.City::Zombera.World.CityPipeline.WorldBuilder.HydrologyProfile
   seaLevelWorldY: 0
   cellSizeMeters: 15
-  maxMainStems: 24
-  maxVisibleRivers: 30
-  outletClusterRadiusMeters: 400
-  secondarySystemScoreRatio: 0.45
-  primaryOutletSeparationMeters: 1500
-  primaryRiverMinimumLengthMeters: 3000
-  tributaryMinimumLengthMeters: 500
-  tributaryMinimumFlowFraction: 0.12
-  maxTributariesPerSystem: 6
-  visibleHeadwaterFlowThreshold: 48
-  valleyFlowPreference: 0.9
-  cityWaterSetbackMeters: 64
-  waterfrontPreferenceDistanceMeters: 500
-  minRiverWidthMeters: 40
-  maxRiverWidthMeters: 40
-  minRiverDepthMeters: 0.4
-  maxRiverDepthMeters: 4.5
-  riverWidthByAccumulation:
-    serializedVersion: 2
-    m_Curve:
-    - serializedVersion: 3
-      time: 0
-      value: 0.05
-      inSlope: 0
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    - serializedVersion: 3
-      time: 0.5
-      value: 0.35
-      inSlope: 0
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    - serializedVersion: 3
-      time: 1
-      value: 1
-      inSlope: 0
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    m_PreInfinity: 2
-    m_PostInfinity: 2
-    m_RotationOrder: 4
-  riverDepthByAccumulation:
-    serializedVersion: 2
-    m_Curve:
-    - serializedVersion: 3
-      time: 0
-      value: 0.05
-      inSlope: 0
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    - serializedVersion: 3
-      time: 0.5
-      value: 0.35
-      inSlope: 0
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    - serializedVersion: 3
-      time: 1
-      value: 1
-      inSlope: 0
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    m_PreInfinity: 2
-    m_PostInfinity: 2
-    m_RotationOrder: 4
-  requireLakeRiverConnection: 1
-  lakeMinAreaMetersSq: 8000
-  lakeMinFillDepthMeters: 0.35
-  lakeMinimumVolumeMetersCubed: 8000
-  lakeMaximumAreaFraction: 0.02
-  lakeMaximumTotalAreaFraction: 0.04
-  lakeMaximumAspectRatio: 8
-  maxVisibleLakes: 3
-  lakeMinimumDepthMeters: 0.75
-  lakeMinimumCoastDistanceMeters: 0
-  shoreBlendWidthMeters: 32
-  riverCarveTuning: {fileID: 11400000, guid: 1eac953d796447f459fb263aa01a25fe, type: 2}
-  carveShoulderWidthMeters: 32
-  inlandWaterEdgeBurialMeters: 4
-  inlandWaterBankFreeboardMeters: 1
-  cityPadWaterClearanceMeters: 5
-  riverCarveStrength: 0.65
-  riverMouthFlareMultiplier: 1.5
-  riverMouthFlareFraction: 0.08
-  meanderMaximumBankWidths: 2.5
-  meanderMinimumValleySlopeDegrees: 5
-  meanderWavelengthMeters: 420
-  maxRiverLandElevationAboveSeaMeters: 250
-  minLakeBedDepthBelowSea: 4
-  lakeIdealHalfWidthMeters: 246
+  riverWidthMeters: 40
+  lakeWidthMeters: 200
+  edgeBurialMeters: 4
+  ditchDepthMeters: 5
+  followTerrain: 1
+  maxWaterSurfaceElevationAboveSeaMeters: 950
   minRiverBedDepthBelowSea: 2
-  hydrologyAlgorithmVersion: 15
-  waterCrossingAlgorithmVersion: 3
+  minLakeBedDepthBelowSea: 4
+  cityPadWaterClearanceMeters: 5
+  cityWaterSetbackMeters: 64
   fordMaxDepthMeters: 0.3
   fordMaxWidthMeters: 12
   fordMaxBankSlopeDegrees: 5
@@ -133,3 +32,4 @@ MonoBehaviour:
   bridgeCorridorMaxDepthMeters: 18
   waterSoftCostPerMeterDepth: 28
   bridgeDeckClearanceMeters: 1.5
+  riverCarveTuning: {fileID: 11400000, guid: 1eac953d796447f459fb263aa01a25fe, type: 2}

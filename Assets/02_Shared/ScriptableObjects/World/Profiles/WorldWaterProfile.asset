@@ -40,3 +40,5 @@ MonoBehaviour:
     m_Bits: 0
   lakeSpectrum: {fileID: 11400000, guid: 7bef21ae7a1574f8f8b6b90837c87779, type: 2}
   riverSpectrum: {fileID: 11400000, guid: 82bb9342c0d18d041a4c57c38a096e9f, type: 2}
+  minPointSpacing: 300
+  maxPointSpacing: 500

@@ -59,8 +59,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         /// <summary>Authored defaults, matching the WorldWaterProfile field initializers.</summary>
         public static InlandWaterFootprintOptions Default => new(
-            minPointSpacingMeters: 16f,
-            maxPointSpacingMeters: 128f,
+            minPointSpacingMeters: PresentSpacingMeters,
+            maxPointSpacingMeters: 192f,
             lateralToleranceMeters: 8f,
             widthToleranceMeters: 8f,
             heightToleranceMeters: 0.25f,
@@ -71,6 +71,32 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         /// <summary>True when the struct carries real values rather than <c>default</c>.</summary>
         public bool IsSpecified => MaxPointSpacingMeters > 0f;
+
+        /// <summary>
+        ///     Minimum spacing between RENDER control points, in metres.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     This single number decides how many GameObjects a water build creates, because each control point
+        ///     becomes FOUR: a <c>SplinePoint</c> plus its data, flow and wave components
+        ///     (<c>CrestInlandSplineFactory.AddPoint</c>). Every one is destroyed and recreated on every build,
+        ///     which is where the water stage's time goes - measured on the editor log,
+        ///     <c>clear=193 385 ms</c> against <c>spawnRivers=800 ms</c>.
+        ///     </para>
+        ///     <para>
+        ///     It was 16 m, one control point per planning cell. That is the density the CARVE needs - the
+        ///     rasteriser stamps a disc per point, so samples further apart than the disc radius leave the course
+        ///     undug and the river comes out as beads - but it is far finer than the RENDER needs, because Crest
+        ///     interpolates a smooth spline through its control points. Carve density belongs to the course
+        ///     polyline; render density is this.
+        ///     </para>
+        ///     <para>
+        ///     96 m is about 2.4x the rendered river half-width, the scale at which the spline's own curvature
+        ///     stops tracking the terrain. This is a FLOOR, not a resampling: the tolerance-driven simplifier
+        ///     still keeps every point the shape needs, so a bendy or steep reach stays dense.
+        ///     </para>
+        /// </remarks>
+        public const float PresentSpacingMeters = 96f;
 
         public InlandWaterFootprintOptions Normalized() => IsSpecified ? this : Default;
 

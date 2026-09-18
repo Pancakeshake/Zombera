@@ -1,4 +1,4 @@
-#if UNITY_EDITOR && UNITY_MCP_READY && UNITY_MCP_DEPS_3
+#if UNITY_EDITOR && UNITY_MCP_READY && UNITY_MCP_DEPS_4
 using System;
 using System.Collections.Generic;
 using System.IO;

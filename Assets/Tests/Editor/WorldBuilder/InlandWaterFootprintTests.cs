@@ -261,10 +261,10 @@ namespace Zombera.Tests.Editor.WorldBuilder
                     "Every lake control must carry the same rendered half-width.");
 
                 Assert.AreEqual(
-                    profile.LakeIdealHalfWidthMeters,
+                    profile.LakeWidthMeters * 0.5f,
                     widths[0],
                     0.5f,
-                    "The uniform half-width must be the profile's ideal carve radius.");
+                    "The uniform half-width must come from the profile's lake width.");
 
                 var first = feature.Points[0].Role;
                 var last = feature.Points[feature.Points.Count - 1].Role;

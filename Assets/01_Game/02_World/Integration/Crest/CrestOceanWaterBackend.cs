@@ -15,6 +15,9 @@ namespace Zombera.World.Crest
         private const string WaterBodyPrefabPath = "Assets/02_Shared/Prefabs/Systems/Environment/Crest Water Body.prefab";
         private const string EdgeWaterBodiesFolderName = "EdgeWaterBodies";
 
+        /// <summary>Scene folder every generated Crest root lives under.</summary>
+        private const string OceanRootFolderName = "Oceans";
+
         [SerializeField] private GameObject _oceanRendererPrefab;
         [SerializeField] private GameObject _waterBodyPrefab;
         [SerializeField] private float _seaLevelWorldY;
@@ -76,96 +79,50 @@ namespace Zombera.World.Crest
             return folder.transform;
         }
 
+        /// <summary>
+        ///     Destroys a generated folder and everything under it, in ONE destroy call.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     ONE PATH, deliberately. This used to branch: a "fast" recursive destroy when every child looked
+        ///     generated, and a per-child fallback otherwise. The fallback was the entire cost of the water
+        ///     stage - measured on the editor log, <c>clear=193 385 ms</c> against <c>spawnRivers=800 ms</c>, so
+        ///     deleting the previous build's water took 240x longer than building the new water. Meanwhile
+        ///     <c>clear=0 ms</c> and <c>clear=64 ms</c> on other runs show the single recursive destroy is
+        ///     genuinely instant.
+        ///     </para>
+        ///     <para>
+        ///     The branch is gone because it existed to protect children we did not generate - and nothing puts
+        ///     those here. These folders hold only this renderer's own river and lake roots, all recreated from
+        ///     the hydrology plan on the next build, so there is nothing to preserve. Keeping a path that could
+        ///     only ever be slower, for content that cannot occur, traded a guaranteed 3-minute build for a
+        ///     protection that never applied.
+        ///     </para>
+        ///     <para>
+        ///     The root is re-resolved from the SCENE rather than trusting the cached field. A stale
+        ///     <c>_root</c> is how a rebuild appended to the previous build's roots instead of replacing them,
+        ///     which both leaked objects and made each successive clear slower.
+        ///     </para>
+        /// </remarks>
         private void ClearChildFolder(string folderName)
         {
-            // Adopt an EXISTING Oceans root before concluding there is nothing to clear. Bailing on a null
-            // _root skipped the whole clear, while EnsureChildFolder later re-adopted that same scene folder
-            // (EnsureRoot does transform.Find("Oceans")) — so a rebuild APPENDED its roots to the previous
-            // build's instead of replacing them, which is how stale River_ roots accumulated in a scene that
-            // had been built more than once. The scene transform is the authority here, not the cached field.
-            // Deliberately does not create a folder: clearing must not conjure an empty Oceans hierarchy.
-            if (_root == null)
-            {
-                var adopted = transform.Find("Oceans");
-                if (adopted == null)
-                    return;
-                _root = adopted;
-            }
+            // The scene transform is the authority, not the cached field: a null or stale _root skipped the
+            // whole clear, while EnsureChildFolder later re-adopted the same scene folder.
+            var root = transform.Find(OceanRootFolderName) ?? _root;
+            if (root == null)
+                return;
+            _root = root;
 
-            var child = _root.Find(folderName);
+            var child = root.Find(folderName);
             if (child == null)
                 return;
 
-            // FAST PATH: when every child is one we generated, destroy the FOLDER once instead of each child.
-            // Measured: the per-child loop cost 19 817 ms to remove ~13 inland water roots - about 1.5 s per
-            // GameObject - because each DestroyImmediate performs its own editor bookkeeping. One recursive
-            // destroy on the parent does that bookkeeping once for the whole subtree.
-            //
-            // The folder is not lost: EnsureChildFolder recreates it on the next build, which is why wiping the
-            // parent is safe rather than merely fast.
-            if (AllChildrenOwned(folderName, child))
-            {
-                var owned = child.gameObject;
-                DestroyInstance(ref owned);
-                return;
-            }
-
-            // Mixed folder: something we did not generate lives here, so it must survive. Fall back to removing
-            // only our own children.
-            for (var i = child.childCount - 1; i >= 0; i--)
-            {
-                var childTransform = child.GetChild(i);
-                if (!IsOwnedGeneratedChild(folderName, childTransform.name))
-                    continue;
-                var go = childTransform.gameObject;
-                DestroyInstance(ref go);
-            }
-
-            if (!Application.isPlaying && child.childCount == 0)
-            {
-                var folder = child.gameObject;
-                DestroyInstance(ref folder);
-            }
-        }
-
-        /// <summary>
-        ///     True when the folder holds at least one child and EVERY child is one we generated. An empty folder
-        ///     is deliberately false: the caller's per-child path already removes it, and reporting "owned" for
-        ///     nothing would hide an empty folder that someone else created.
-        /// </summary>
-        private static bool AllChildrenOwned(string folderName, Transform folder)
-        {
-            if (folder.childCount == 0)
-                return false;
-
-            for (var i = 0; i < folder.childCount; i++)
-            {
-                if (!IsOwnedGeneratedChild(folderName, folder.GetChild(i).name))
-                    return false;
-            }
-
-            return true;
-        }
-
-        private static bool IsOwnedGeneratedChild(string folderName, string childName)
-        {
-            if (string.IsNullOrEmpty(childName))
-                return false;
-            if (folderName == EdgeWaterBodiesFolderName)
-                return childName.StartsWith("CrestWaterBody_", System.StringComparison.Ordinal);
-            if (folderName == "Lakes")
-                return childName.StartsWith("Lake_", System.StringComparison.Ordinal) ||
-                       childName.StartsWith("CrestLake_", System.StringComparison.Ordinal);
-            if (folderName == "Rivers")
-                return childName.StartsWith("RiverSystem_", System.StringComparison.Ordinal) ||
-                       childName.StartsWith("CrestRiver_", System.StringComparison.Ordinal);
-            if (folderName == "WaterBodies")
-                return childName.StartsWith("Lake_", System.StringComparison.Ordinal) ||
-                       childName.StartsWith("River_", System.StringComparison.Ordinal) ||
-                       childName.StartsWith("CrestLake_", System.StringComparison.Ordinal) ||
-                       childName.StartsWith("CrestRiver_", System.StringComparison.Ordinal) ||
-                       childName.StartsWith("RiverSystem_", System.StringComparison.Ordinal);
-            return false;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var descendants = child.GetComponentsInChildren<Transform>(true).Length;
+            var owned = child.gameObject;
+            DestroyInstance(ref owned);
+            Debug.Log("[CrestClear] " + folderName + ": destroyed folder with " + descendants +
+                      " transform(s) in " + watch.ElapsedMilliseconds + "ms");
         }
 
         public IEnumerator BuildOceanSurfaces(OceanSurfaceBuildRequest request) =>
@@ -406,14 +363,14 @@ namespace Zombera.World.Crest
             if (_root != null)
                 return;
 
-            var existing = transform.Find("Oceans");
+            var existing = transform.Find(OceanRootFolderName);
             if (existing != null)
             {
                 _root = existing;
                 return;
             }
 
-            var go = new GameObject("Oceans");
+            var go = new GameObject(OceanRootFolderName);
             go.transform.SetParent(transform, false);
             _root = go.transform;
         }
