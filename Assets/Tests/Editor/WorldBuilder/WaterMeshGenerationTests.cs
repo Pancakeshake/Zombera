@@ -287,6 +287,86 @@ namespace Zombera.Tests.Editor.WorldBuilder
             }
         }
 
+        /// <summary>
+        ///     The ring must fill the band from the playable core out to the map edge, not hug either boundary.
+        /// </summary>
+        /// <remarks>
+        ///     REGRESSION, AND THE REASON THIS TEST EXISTS. The inner and outer rectangles were originally padded with
+        ///     <c>Mathf.Min(inner.xMin, outer.xMin + gap)</c> on the low sides, which takes the SMALLER coordinate and
+        ///     therefore inflated the INNER rectangle out to within the gap of the map edge instead of growing the outer
+        ///     one. The band collapsed to that 0.5 m gap: the built Large-tier world emitted sixteen
+        ///     <c>OceanRing_*</c> meshes measuring 3097 m by 0.50 m, so the map had a hairline of water round its border
+        ///     and no sea at all - and every other assertion in this file passed, because a sliver still lies inside the
+        ///     outer bounds and still reaches the outer edge. Only the band's DEPTH tells the two apart.
+        /// </remarks>
+        [Test]
+        public void OceanRing_FillsTheBandFromTheCoreOutToTheMapEdge()
+        {
+            var core = new Rect(0f, 0f, 1000f, 1000f);
+            var outer = new Rect(-3000f, -3000f, 7000f, 7000f);
+            var chunks = new List<WaterMeshData>();
+            WaterOceanRingMeshBuilder.Build(core, outer, 0f, null, chunks, chunkCount: 8, radialSamples: 6);
+
+            // Read the SOUTH band only - everything at or below the core's south edge - so the measurement is one
+            // radial run rather than a mixture of all four sides.
+            var innerEdgeZ = float.NegativeInfinity;
+            var outerEdgeZ = float.PositiveInfinity;
+            for (var i = 0; i < chunks.Count; i++)
+            {
+                for (var v = 0; v < chunks[i].VertexCount; v++)
+                {
+                    var z = chunks[i].Vertices[v].z;
+                    if (z > core.yMin + 0.5f)
+                        continue;
+                    innerEdgeZ = Mathf.Max(innerEdgeZ, z);
+                    outerEdgeZ = Mathf.Min(outerEdgeZ, z);
+                }
+            }
+
+            Assert.AreEqual(
+                core.yMin, innerEdgeZ, 1f,
+                "The ring's inner edge must sit on the playable core boundary, not out at the map edge.");
+            Assert.AreEqual(
+                outer.yMin, outerEdgeZ, 1f,
+                "The ring's outer edge must reach the map edge.");
+        }
+
+        /// <summary>
+        ///     Every ring triangle must face UP, or the shader culls the ocean away from above.
+        /// </summary>
+        /// <remarks>
+        ///     REGRESSION. The water shader culls back faces, and the ring's quads were wound the opposite way to the
+        ///     flat path's, so every triangle's face normal pointed at -Y - on all four sides. The per-vertex normals
+        ///     still said <c>up</c> and the indices are all present, so nothing about the mesh data looked wrong; the
+        ///     only symptom was an ocean that could not be seen from above.
+        /// </remarks>
+        [Test]
+        public void OceanRing_TrianglesAllFaceUp()
+        {
+            var core = new Rect(0f, 0f, 1000f, 1000f);
+            var outer = new Rect(-3000f, -3000f, 7000f, 7000f);
+            var chunks = new List<WaterMeshData>();
+            WaterOceanRingMeshBuilder.Build(core, outer, 0f, null, chunks, chunkCount: 8, radialSamples: 6);
+
+            var checkedTriangles = 0;
+            for (var i = 0; i < chunks.Count; i++)
+            {
+                var data = chunks[i];
+                for (var t = 0; t + 2 < data.Triangles.Count; t += 3)
+                {
+                    var a = data.Vertices[data.Triangles[t]];
+                    var b = data.Vertices[data.Triangles[t + 1]];
+                    var c = data.Vertices[data.Triangles[t + 2]];
+                    Assert.Greater(
+                        Vector3.Cross(b - a, c - a).y, 0f,
+                        $"Chunk {i} triangle {t / 3} faces down and would be culled when seen from above.");
+                    checkedTriangles++;
+                }
+            }
+
+            Assert.Greater(checkedTriangles, 0, "The ring must actually emit triangles.");
+        }
+
         [Test]
         public void OceanRing_ChunksAreDisjointSectors()
         {

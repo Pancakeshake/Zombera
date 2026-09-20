@@ -35,11 +35,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// <see cref="RiverBankSealReachMeters"/> past the rendered edge, to that control's surface plus its
         /// bank freeboard. Returns the number of cells lifted.
         /// </summary>
+        /// <remarks>
+        ///     Cells in <see cref="CarveExclusionMask" /> are never lifted. That mask is the carve's own
+        ///     "do not touch" set - pad cores plus every cell the OCEAN owns - and the ocean half of it is what keeps
+        ///     a river's mouth an open inlet rather than a wall. See <c>SealBankBand</c> for the measurement.
+        /// </remarks>
         public int SealRiverBanks(LandformField field, HydrologyProfile profile)
         {
             if (field == null || _features == null)
                 return 0;
 
+            var noRaise = CarveExclusionMask;
             var sealedCells = 0;
             for (var f = 0; f < _features.Count; f++)
             {
@@ -47,7 +53,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (feature == null || !feature.IsRiver || feature.Points.Count < 2)
                     continue;
 
-                sealedCells += SealFeatureBanks(field, profile, feature);
+                sealedCells += SealFeatureBanks(field, profile, feature, noRaise);
             }
 
             return sealedCells;
@@ -64,7 +70,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 ? profile.RiverCarveTuning.BankSealReachMeters
                 : RiverBankSealReachMeters;
 
-        private static int SealFeatureBanks(LandformField field, HydrologyProfile profile, Feature feature)
+        private static int SealFeatureBanks(
+            LandformField field, HydrologyProfile profile, Feature feature, bool[] noRaise)
         {
             var points = feature.Points;
             var reach = ResolveBankSealReachMeters(profile);
@@ -90,7 +97,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
                 var next = points[Mathf.Min(p + 1, points.Count - 1)];
                 sealedCells += SealBankBand(
-                    field, point.CenterXZ, next.CenterXZ, inner, outer, raiseTo);
+                    field, point.CenterXZ, next.CenterXZ, inner, outer, raiseTo, noRaise);
             }
 
             return sealedCells;
@@ -103,7 +110,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             Vector2 b,
             float inner,
             float outer,
-            float raiseTo)
+            float raiseTo,
+            bool[] noRaise)
         {
             var span = outer + field.CellSize;
             var minX = Mathf.Max(0, Mathf.FloorToInt((Mathf.Min(a.x, b.x) - span - field.OriginXZ.x) / field.CellSize));
@@ -125,6 +133,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     var index = field.Index(x, z);
                     if (index < 0 || index >= field.WorldHeights.Length)
                         continue;
+
+                    // NEVER LIFT GROUND THE OCEAN OWNS. CarveOcean writes seaLevel - 0.25 to every cell it owns, so
+                    // those cells are already below the water by construction and a rim there is not a rim - at a
+                    // river's MOUTH it is a wall straight across the sea connection. Measured on seed 1: the rim
+                    // stamped from the last land control (surface 6.96 m) along the segment TO the mouth raised the
+                    // inlet to 7.21 m, which is exactly surface + freeboard, and the river ended against its own
+                    // bank with the plan still recording 0.25 m of ocean depth under it. Note this has to be a
+                    // per-CELL test over the WHOLE segment: the mouth control itself is already skipped for being
+                    // CarveSkipped, and that is not enough, because the segment's landward end carries the stamp.
+                    if (noRaise != null && index < noRaise.Length && noRaise[index])
+                        continue;
+
                     if (field.WorldHeights[index] >= raiseTo)
                         continue;
 

@@ -138,7 +138,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return false;
             if (IsOcean(request, index))
                 return false;
-            return context.GroundY(index) > request.SeaLevelWorldY;
+            if (context.GroundY(index) <= request.SeaLevelWorldY)
+                return false;
+
+            // THE CELL IS NOT ENOUGH. The swept trench is ~44 m across, so a source whose own cell is clear can still
+            // put the ribbon inside a cliff. Requiring the whole ribbon to clear makes the router fall through to the
+            // next-highest source instead, which is how "run the river on ground that can hold it" is actually
+            // enforced - and a gentler source is what makes the carve a valley rather than a notch.
+            return context.IsRibbonClear(worldXZ);
         }
 
         /// <summary>

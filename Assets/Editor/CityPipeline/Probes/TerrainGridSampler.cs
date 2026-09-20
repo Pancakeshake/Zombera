@@ -40,6 +40,21 @@ namespace Zombera.Editor
 
         public string UnsupportedReason { get; private set; }
 
+        /// <summary>
+        ///     World-space bounding box of the terrain grid: the tiles' footprint in XZ and their full vertical
+        ///     extent in Y.
+        /// </summary>
+        /// <remarks>
+        ///     A TERRAIN'S <c>transform.position</c> IS ITS CORNER, NOT ITS CENTRE, and treating it as the centre put
+        ///     this box half a tile height too low: it printed <c>-1000..600</c> on the Large tier for a grid that
+        ///     really spans <c>-200..1400</c> (<c>seaLevelOffsetY</c> -200 plus <c>terrainVerticalSize</c> 1600). The
+        ///     box therefore contradicted <see cref="TrySampleHeight" />, which had it right all along, and it sent a
+        ///     diagnosis looking for a terrain 800 m below where the terrain actually was. Y is accumulated from every
+        ///     tile's own corner and height so the box stays a true bound even if tiles disagree in elevation.
+        ///     <para>
+        ///     Only the XZ fields are read by callers; the Y fields exist so the reported box is honest.
+        ///     </para>
+        /// </remarks>
         public Bounds Bounds { get; }
 
         public int Columns { get; }
@@ -80,6 +95,8 @@ namespace Zombera.Editor
             var minZ = float.MaxValue;
             var maxX = float.MinValue;
             var maxZ = float.MinValue;
+            var minY = float.MaxValue;
+            var maxY = float.MinValue;
             for (var i = 0; i < terrains.Length; i++)
             {
                 var position = terrains[i].transform.position;
@@ -97,15 +114,20 @@ namespace Zombera.Editor
                     Bounds = new Bounds(Vector3.zero, Vector3.zero);
                     return;
                 }
+
+                // The tile runs from its corner UP by its height, which is why this is not just position.y.
+                if (position.y < minY) minY = position.y;
+                var top = position.y + candidate.size.y;
+                if (top > maxY) maxY = top;
             }
 
             _origin = new Vector2(minX, minZ);
             Columns = Mathf.RoundToInt((maxX - minX) / _tileSizeX) + 1;
             Rows = Mathf.RoundToInt((maxZ - minZ) / _tileSizeZ) + 1;
             Bounds = new Bounds(
-                new Vector3(minX + (maxX + _tileSizeX - minX) * 0.5f, first.transform.position.y,
+                new Vector3(minX + (maxX + _tileSizeX - minX) * 0.5f, (minY + maxY) * 0.5f,
                     minZ + (maxZ + _tileSizeZ - minZ) * 0.5f),
-                new Vector3(maxX + _tileSizeX - minX, first.terrainData.size.y, maxZ + _tileSizeZ - minZ));
+                new Vector3(maxX + _tileSizeX - minX, maxY - minY, maxZ + _tileSizeZ - minZ));
 
             _tiles = new Terrain[Columns * Rows];
             for (var i = 0; i < terrains.Length; i++)

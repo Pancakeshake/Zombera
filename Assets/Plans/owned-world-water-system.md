@@ -393,4 +393,130 @@ count is now floored by geometry rather than by indexing — stations are ~2.8 m
 so any cell holds ~40 stations within one reach, and 1.58 M samples × ~40 tests is most of the
 remaining 3.5 s loop.
 
+### Rivers: the mouth is an inlet, and what still blocks a gentle carve
+
+**Fixed — the mouth was walled off by the river's own bank.** `CarveOcean` writes `seaLevel − 0.25` to
+every cell it owns, so an ocean cell can never legitimately be high. But `SealRiverBanks` stamps its rim
+along each *segment*, and the segment from the last land control (surface **6.96 m**) carried
+`raiseTo = 6.96 + 0.25` = **7.21 m** across the inlet — exactly the measured plug. Skipping the mouth
+control for `CarveSkipped` was never enough, because the segment's LANDWARD end carries the stamp.
+`SealRiverBanks` now refuses to lift any cell in `CarveExclusionMask` (pad cores ∪ every ocean cell).
+
+| | Before | After |
+|---|---|---|
+| `terminalGroundY` | 6.13 m | **−0.46 m** |
+| `mouthAtSeaLevel` | OFF | **OK** |
+| `worstOverlapGroundAboveSeaLevel` | 7.21 m | **0.00 m** |
+| `bankSuppressedAtMouth` | BANK STANDS ABOVE THE SEA | **OK** |
+| overlap cell ground | 7.21 m | **−0.25 m** = the plan's own ocean depth |
+
+**Open — the carve is not yet gentle, and the obvious fix trades one defect for a worse one.** The
+route runs 21.2 m from ground over the water ceiling (one cell diagonally), so the carve cuts a notch
+into a mountainside. Terrain barriers are added to the router's search wall **un-inflated**, so the
+search may legally walk one cell from a mountain edge while the 44 m ribbon overlaps it — the probe's
+own remark says so. Requiring the *auto-selected* source to clear the whole ribbon was tried and does
+fix it: the mouth moved from (568,6973) to (4243,8848) and clearance went 21.2 m → **91.0 m, verdict
+OK**. But the route it then chose **could not be carved** — the stage failed with 8 raster-limited
+`BedClearance` issues against a cap of 6, where the rejected route had 3. A source clear of cliffs is
+not yet a source whose trench the carve can finish, and routing cannot see the carve, so the filter was
+reverted and the finding recorded on `RiverRouteContext.IsRibbonClear` instead. The filter belongs
+there once the carve can hold the route it selects; until then it trades a reported violation for a
+failed build.
+
+Also still open on the same evidence: `atShoulderEdgeMaxDeltaMeters=15.25` where the probe requires a
+taper toward 0, `bedDugMaxMeters=23.40`, and the stage needing "Deepen 730 cells" and "Seal 450 cells"
+afterwards — its own log admitting *"the dig, the bank raise and the bathymetry top-up race inside the
+loop."* The 40 m rendered / 39 m opening width is a **tested contract** (`RiverWidthContractTests`), so
+it is not the lever to reach for without a decision to change it.
+
+
+### Oceans: a 0.5 m sliver that also faced downwards
+
+The Large-tier world had **no visible ocean**, and it was two independent defects in the ring builder
+plus a rebuild gate that concealed both.
+
+1. **The band collapsed to the padding gap.** `TryResolveRing` padded with
+   `Mathf.Min(inner.xMin, outer.xMin + minGap)`, which takes the SMALLER coordinate and therefore
+   inflated the INNER (playable core) rectangle out to the map edge instead of growing the outer one.
+   Measured in the built world: sixteen `OceanRing_*` meshes of **3097 m × 0.50 m** — a hairline round
+   the map border. The core rectangle is gameplay's ground truth and must never move; the outer grows.
+2. **Every triangle faced downwards.** The ring wound its quads the opposite way to the flat path's.
+   `ZomberaWater.shader` is `Cull Back`, and `WaterMeshData.ToMesh` keeps the authored per-vertex
+   normals (all `up`), so the mesh data looked correct while the surface was culled away from above.
+   Face normals measured at −Y on all four sides.
+3. **`BuildPerimeterRing` divided by `count − 1`**, putting the final perimeter sample exactly on the
+   first, so the quad that closes the loop was degenerate: zero area and a zero face normal.
+
+The terrain was never at fault: the boundary layout is Ocean on **all four edges** and the west band's
+floor sits at **−80 m**, 80 m below sea level.
+
+**The rebuild gate hid the fix and would have hidden it again.** `BuildOceanSurfaces` short-circuits
+when a fingerprint of the request's *inputs* is unchanged, and `FingerprintOceanMesh` covers the bounds
+plus the resulting chunk count. Correcting the padding altered neither — same bounds, same 36 vertices
+and 44 triangles per chunk — so the stale slivers were silently reused and `BuildOceanSurfaces`
+reported 7 ms instead of doing any work. `WaterOceanRingMeshBuilder.GeometryVersion` is now part of
+both fingerprints and must be bumped for any change in the builder's output SHAPE. Counts cannot stand
+in for shape.
+
+| | Before | After |
+|---|---|---|
+| Ring chunk bounds | 3097 m × **0.50 m** | 3580 m × **1000 m** |
+| Ring triangle facing | all −Y (culled from above) | all +Y |
+| `BuildOceanSurfaces` | 7 ms (short-circuited) | 25–35 ms (real work) |
+
+`shoreline` probe, west edge: **418 of 441** rays find a sea-level crossing at **mean x = −390 m**
+against a map edge at −1000 m — a ~600 m sea, comfortably inside the ring.
+
+Two regression tests, both of which fail on the old geometry and pass on the new:
+`OceanRing_FillsTheBandFromTheCoreOutToTheMapEdge` measures the band's **DEPTH**, which is the one
+property the earlier assertions could not see — a sliver still lies inside the outer bounds and still
+reaches the outer edge, so every other ring test passed on a 0.5 m ocean. `OceanRing_TrianglesAllFaceUp`
+computes each triangle's face normal from its vertex positions.
+
+**Open question, not changed:** `WorldMapSizeSettings.asset` has `largeOceanRingTiles: 1`, while
+`WorldManager.DefaultOceanRingTilesForTier(Large)` returns **3** and `WorldBuilderProfileAssetFactory`
+writes **3**. The live world therefore has a 10-tile core inside a 1-tile ring (a 12×12 grid), not the
+16×16 grid the code and the factory both describe. Whether that is deliberate is a world-size decision
+rather than a water defect, so it has been left alone — note it is not a way to widen the sea, because
+the coast bands (`OceanOffshoreWidthMeters` 160 / `OceanShoreShelfWidthMeters` 250 /
+`OceanBeachWidthMeters` 330) are absolute distances from the map edge: more ring tiles add coastal
+plain, not ocean.
+
+### Oceans: the whole water hierarchy was displaced 2522 m
+
+With the ring finally visible it still floated a long way ABOVE the land, and the cause was placement
+rather than geometry: **every generated water folder inherited its parent's transform**, while the
+builders emit **absolute world coordinates**.
+
+- `Worldgen/WorldBuilderStack` sits at **(-1000, 2522.5, -1000)**.
+- `EnsureGeneratedFolder` parented each folder and set `localPosition = Vector3.zero`, so `Ocean`,
+  `Lakes` and `Rivers` all sat at that inherited world position too.
+- `MaterializeMesh` then parents each host at `localPosition = zero`, and the mesh vertices are already
+  world-space — so the ocean rendered **2522 m above sea level and 1 km off in XZ**.
+
+Nothing in the logs looked wrong because the *body records* answer queries from the profile's sea
+level, not from a transform: `query (6000, 0, 6000)` correctly reported a surface at y ≈ 0 while the
+mesh that was actually drawn sat 2522 m higher. A correct query beside a displaced render is the split
+that hid this.
+
+The folder is now pinned to **world** identity (`SetPositionAndRotation(zero, identity)`), which is
+what the absolute-vertex contract requires. Fixing it in `EnsureGeneratedFolder` corrects ocean, lakes
+and rivers at once.
+
+Measured after the fix: `OceanRing_04` transform `(0, 0, 0)`, and the sea draws flush with the terrain.
+
+**A note on the instrument, now fixed:** `TerrainGridSampler.Bounds` used to print
+`bounds=(-1000, -1000, -1000)..(11000, 600, 11000)`, which reads as a terrain spanning −1000…600 in Y. It
+does not: the box was centred on `transform.position.y` as though that were the tile's CENTRE, when a
+Terrain's position is its CORNER, so it sat half a tile height too low and contradicted the sampler's own
+`TrySampleHeight` (`SampleHeight + position.y`), which had it right all along. That contradiction sent
+this diagnosis looking for a terrain 800 m below where it actually was. `Bounds` now accumulates each
+tile's corner and height, and reports `bounds=(-1000, -200, -1000)..(11000, 1400, 11000)` — the true
+span, `seaLevelOffsetY −200` plus `terrainVerticalSize 1600`. The XZ fields are untouched, and every
+caller (`WorldProbeCatalog`, `ShoreBands`, `ShoreEdges`) reads only `min/max/size` in XZ, so nothing
+downstream moved. The sampled surface is **−80 … +1027 m** with **24.5 %** of the map below sea level.
+
+
+
+
 

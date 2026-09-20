@@ -114,6 +114,50 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// <summary>Admissible A* heuristic: king-move distance to the nearest goal, in step units.</summary>
         public float Heuristic(int index) => _goalDistanceCells[index] * 1f;
 
+        /// <summary>
+        ///     True when the whole swept ribbon at this world XZ clears every pad core and terrain barrier.
+        /// </summary>
+        /// <remarks>
+        ///     THE ONE CLEARANCE QUESTION, ASKED BY BOTH CALLERS. The smoothing revalidation and the source test used
+        ///     to be separate implementations of it, and only the smoothing one existed - so a source whose own CELL
+        ///     was clear but whose 44 m ribbon reached into a cliff was accepted, and the first thing the route did was
+        ///     cut a notch into a mountainside. Measured on seed 1: the chosen source carried the course 21.2 m from a
+        ///     barrier cell while the carve's own validator demanded the full ribbon radius of clearance.
+        ///     <para>
+        ///     ENFORCED FOR AN AUTHORED SOURCE ONLY, AND THAT IS DELIBERATE. Applying it to the AUTO-SELECTED
+        ///     candidates too was tried and does remove the violation - on seed 1 it moved the mouth from (568,6973)
+        ///     to (4243,8848) and lifted the clearance from 21.2 m to 91.0 m - but the route it then chose could not
+        ///     be carved: the stage failed with 8 raster-limited BedClearance issues against a cap of 6, where the
+        ///     rejected route had 3. A source that is clear of cliffs is not yet a source whose trench the carve can
+        ///     finish, and routing cannot see the carve. The filter belongs here only once the carve can hold the
+        ///     route it selects; until then it trades a reported violation for a failed build.
+        ///     </para>
+        /// </remarks>
+        public bool IsRibbonClear(Vector2 worldXZ)
+        {
+            var radiusCells = Mathf.Max(1, SweptRadiusCells);
+            var radiusSq = radiusCells * radiusCells;
+            var cx = Mathf.FloorToInt((worldXZ.x - _field.OriginXZ.x) / _field.CellSize);
+            var cz = Mathf.FloorToInt((worldXZ.y - _field.OriginXZ.y) / _field.CellSize);
+            for (var dz = -radiusCells; dz <= radiusCells; dz++)
+            {
+                for (var dx = -radiusCells; dx <= radiusCells; dx++)
+                {
+                    if (dx * dx + dz * dz > radiusSq)
+                        continue;
+                    var x = cx + dx;
+                    var z = cz + dz;
+                    if (!InField(x, z))
+                        return false;
+                    var index = Index(x, z);
+                    if (IsPadCore(index) || IsBarrier(index))
+                        return false;
+                }
+            }
+
+            return true;
+        }
+
         public float GroundY(int index) => _field.WorldHeights[index];
 
         public Vector2 CellCenterXZ(int x, int z) => _field.CellCenterXZ(x, z);

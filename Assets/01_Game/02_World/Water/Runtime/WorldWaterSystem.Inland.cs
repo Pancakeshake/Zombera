@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 using Zombera.World.CityPipeline.WorldBuilder;
 
@@ -34,6 +34,9 @@ namespace Zombera.World.Ocean
         private ulong FingerprintInlandRequest(HydrologyPlan hydrology, WorldBuildScope scope)
         {
             var hash = new WaterStableHash(0x494E4C414E440001UL);
+            // Placement is in because a body's host can be moved without any of the inputs below changing; see
+            // BodyRenderRevision for the measured case where rivers and lakes kept a stale displaced mesh.
+            hash.Append(BodyRenderRevision);
             hash.Append(hydrology.Lakes?.Length ?? 0);
             hash.Append(hydrology.Rivers?.Length ?? 0);
             hash.Append(hydrology.Width);

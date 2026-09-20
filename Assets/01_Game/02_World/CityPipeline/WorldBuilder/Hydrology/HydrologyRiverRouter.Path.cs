@@ -256,39 +256,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private sealed class SweptRibbonValidator
         {
             private readonly RiverRouteContext _context;
-            private readonly int _radiusCells;
-            private readonly int _radiusSq;
 
-            public SweptRibbonValidator(RiverRouteContext context)
-            {
-                _context = context;
-                _radiusCells = Mathf.Max(1, context.SweptRadiusCells);
-                _radiusSq = _radiusCells * _radiusCells;
-            }
+            public SweptRibbonValidator(RiverRouteContext context) => _context = context;
 
-            public bool IsClear(Vector2 worldXZ)
-            {
-                var field = _context.Field;
-                var cx = Mathf.FloorToInt((worldXZ.x - field.OriginXZ.x) / field.CellSize);
-                var cz = Mathf.FloorToInt((worldXZ.y - field.OriginXZ.y) / field.CellSize);
-                for (var dz = -_radiusCells; dz <= _radiusCells; dz++)
-                {
-                    for (var dx = -_radiusCells; dx <= _radiusCells; dx++)
-                    {
-                        if (dx * dx + dz * dz > _radiusSq)
-                            continue;
-                        var x = cx + dx;
-                        var z = cz + dz;
-                        if (!_context.InField(x, z))
-                            return false;
-                        var index = _context.Index(x, z);
-                        if (_context.IsPadCore(index) || _context.IsBarrier(index))
-                            return false;
-                    }
-                }
-
-                return true;
-            }
+            /// <summary>
+            ///     Delegates to <see cref="RiverRouteContext.IsRibbonClear" /> so the smoothing revalidation and the
+            ///     source test cannot drift apart: both ask one question, and a source that passes one must pass the
+            ///     other.
+            /// </summary>
+            public bool IsClear(Vector2 worldXZ) => _context.IsRibbonClear(worldXZ);
         }
     }
 }

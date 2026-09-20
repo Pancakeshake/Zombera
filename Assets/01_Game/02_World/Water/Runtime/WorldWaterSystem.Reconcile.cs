@@ -209,9 +209,21 @@ namespace Zombera.World.Ocean
         ///     Ensures a generated folder exists and returns it EMPTY.
         /// </summary>
         /// <remarks>
+        ///     <para>
         ///     Recreating rather than reusing is what keeps the reconciler's host accounting honest: a rebuild assumes the
         ///     only hosts that exist are the ones it just created, so a folder carrying last build's leftovers would
         ///     produce duplicates that the fingerprint gate can never reach.
+        ///     </para>
+        ///     <para>
+        ///     IT IS PINNED TO THE WORLD ORIGIN, and that is load-bearing rather than tidiness. Every builder emits
+        ///     ABSOLUTE world coordinates - the ocean ring's vertices are literally <c>new Vector3(xz.x, seaLevel, xz.y)</c>
+        ///     - and the hosts beneath it are parented at <c>localPosition = zero</c>. A folder that simply inherited its
+        ///     parent's transform therefore displaced every vertex by wherever the water system happens to sit. Measured:
+        ///     the builder stack is at (-1000, 2522.5, -1000), so the ocean rendered 2522 m ABOVE sea level and a
+        ///     kilometre off in XZ, while its body records - which answer queries from the profile's sea level, not from
+        ///     a transform - still reported the correct surface. That split, correct queries against a displaced render,
+        ///     is why nothing in the logs looked wrong.
+        ///     </para>
         /// </remarks>
         private Transform EnsureGeneratedFolder(string folderName)
         {
@@ -222,8 +234,9 @@ namespace Zombera.World.Ocean
 
             var folder = new GameObject(folderName);
             folder.transform.SetParent(parent, worldPositionStays: false);
-            folder.transform.localPosition = Vector3.zero;
-            folder.transform.localRotation = Quaternion.identity;
+            // World identity, not local: see the remark above. Setting the LOCAL transform to zero would leave the
+            // folder wherever the parent is, which is exactly the displacement this avoids.
+            folder.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             folder.transform.localScale = Vector3.one;
             _generatedRoots.Add(folder);
             return folder.transform;

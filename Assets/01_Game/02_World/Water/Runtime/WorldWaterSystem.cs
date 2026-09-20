@@ -58,6 +58,21 @@ namespace Zombera.World.Ocean
         [SerializeField]
         private string _riverFolderName = "Rivers";
 
+        /// <summary>
+        ///     Revision of how the generated hierarchy is PLACED, mixed into every body's rebuild fingerprint.
+        /// </summary>
+        /// <remarks>
+        ///     BUMP THIS WHENEVER THE RENDERED RESULT CHANGES WITHOUT ANY REQUEST INPUT, VERTEX COUNT OR TRIANGLE COUNT
+        ///     CHANGING. The per-kind fingerprints key on the request's inputs plus the resulting topology, so a change
+        ///     that only moves where a mesh ends up is invisible to them and the host already in the scene is silently
+        ///     kept. That is not hypothetical: the generated folders used to inherit the builder stack's transform, which
+        ///     put every body - ocean, lakes AND rivers - thousands of metres above the terrain, and pinning the folders
+        ///     to world identity changed no input and no count. Only the ocean rebuilt, because its fingerprint had
+        ///     happened to be bumped for an unrelated reason; the rivers and lakes kept their displaced meshes, which is
+        ///     exactly the failure this constant exists to make impossible.
+        /// </remarks>
+        private const int BodyRenderRevision = 1;
+
         [Header("Diagnostics")]
         [SerializeField]
         [Tooltip("Log a per-build summary of body counts, mesh size and reconciliation outcome.")]

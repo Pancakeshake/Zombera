@@ -33,6 +33,20 @@ namespace Zombera.World.Ocean
         public const int DefaultChunkCount = 16;
 
         /// <summary>
+        ///     Version of the ring's GEOMETRY, for the ocean build's rebuild fingerprint.
+        /// </summary>
+        /// <remarks>
+        ///     BUMP THIS WHENEVER THIS BUILDER'S OUTPUT SHAPE CHANGES WITHOUT CHANGING ITS VERTEX OR TRIANGLE COUNT.
+        ///     The ocean's rebuild gate keys on the request's inputs plus the resulting chunk count, so a change that
+        ///     only MOVES vertices is invisible to it and the previously generated mesh is silently kept. That is not
+        ///     hypothetical: this builder padded the ring's inner rectangle the wrong way so the band came out 0.5 m
+        ///     wide instead of 1000 m, and correcting it altered neither the counts nor any input. Counts cannot stand
+        ///     in for shape. Placement is a separate concern with its own revision - see
+        ///     <c>WorldWaterSystem.BodyRenderRevision</c>.
+        /// </remarks>
+        public const int GeometryVersion = 4;
+
+        /// <summary>
         ///     Radial samples between the core boundary and the outer edge. Enough to resolve the shore band, and the
         ///     power curve means the extra samples all land near it.
         /// </summary>
@@ -197,13 +211,23 @@ namespace Zombera.World.Ocean
         }
 
         /// <summary>
-        ///     Resolves the inner and outer rectangles, padding the core if it does not strictly contain the outer
-        ///     bounds' interior.
+        ///     Resolves the inner and outer rectangles, growing the OUTER when the core would otherwise leave no
+        ///     band between them.
         /// </summary>
         /// <remarks>
         ///     A core that is not strictly inside the surface bounds would produce a ring with zero or negative width on
         ///     some side, which naively generates inverted triangles. Growing the OUTER bounds instead of shrinking the
         ///     core keeps the playable area untouched - the core is gameplay's ground truth - and only ever adds water.
+        ///     <para>
+        ///     THE PADDING ONCE RAN THE WRONG WAY, AND THE RING VANISHED FOR IT. The low sides read
+        ///     <c>Mathf.Min(inner.xMin, outer.xMin + minGap)</c>, which takes the SMALLER coordinate and so inflated the
+        ///     INNER rectangle out to within <c>minGap</c> of the map edge instead of growing the outer one. The band
+        ///     between them collapsed to that gap: the built Large-tier world emitted sixteen <c>OceanRing_*</c> meshes
+        ///     measuring 3097 m by 0.50 m, so the map had a hairline of water around its border and no visible sea. It
+        ///     also survived every existing assertion, because a sliver still lies inside the outer bounds and still
+        ///     reaches the outer edge - only the band's DEPTH separates the two, which is what
+        ///     <c>OceanRing_FillsTheBandFromTheCoreOutToTheMapEdge</c> now measures.
+        ///     </para>
         /// </remarks>
         private static bool TryResolveRing(Rect coreBoundsXZ, Rect surfaceBoundsXZ, out Rect inner, out Rect outer)
         {
@@ -212,32 +236,39 @@ namespace Zombera.World.Ocean
             if (outer.width <= 0f || outer.height <= 0f)
                 return false;
 
-            // A tiny gap keeps the ring from z-fighting the terrain edge at the core boundary.
-            const float minGap = 0.5f;
-            var xMin = Mathf.Min(inner.xMin, outer.xMin + minGap);
-            var xMax = Mathf.Max(inner.xMax, outer.xMax - minGap);
-            var zMin = Mathf.Min(inner.yMin, outer.yMin + minGap);
-            var zMax = Mathf.Max(inner.yMax, outer.yMax - minGap);
-            inner = Rect.MinMaxRect(xMin, zMin, xMax, zMax);
-
-            // No ring at all when the core already covers the ocean bounds.
+            // No ring at all when the core already covers the ocean bounds. Tested on the ORIGINAL rectangles: the
+            // growth below deliberately moves `outer`, so asking afterwards would answer a different question.
             if (inner.xMin <= outer.xMin && inner.xMax >= outer.xMax &&
                 inner.yMin <= outer.yMin && inner.yMax >= outer.yMax)
                 return false;
 
+            // The band between the core and the map edge is the whole point of this type, so only the OUTER may move.
+            // The margin guarantees it strictly contains the core, which is what keeps the ring's width positive.
+            const float minGap = 0.5f;
+            outer = Rect.MinMaxRect(
+                Mathf.Min(outer.xMin, inner.xMin - minGap),
+                Mathf.Min(outer.yMin, inner.yMin - minGap),
+                Mathf.Max(outer.xMax, inner.xMax + minGap),
+                Mathf.Max(outer.yMax, inner.yMax + minGap));
             return true;
         }
 
         /// <summary>
         ///     Perimeter positions of the OUTER rectangle, one per sample, in order around the ring.
         /// </summary>
+        /// <remarks>
+        ///     DIVIDED BY THE SAMPLE COUNT, NOT BY COUNT MINUS ONE. The perimeter is a CLOSED loop: the last
+        ///     sample's neighbour is the first, which is exactly how <see cref="AppendChunk" />'s
+        ///     <c>% ring.Length</c> reaches back to it. Dividing by <c>count - 1</c> put the final sample on the first
+        ///     one, so the quad that closes the loop had two identical corners - zero area, a face normal of zero, and
+        ///     therefore no definition of which way it faced.
+        /// </remarks>
         private static Vector2[] BuildPerimeterRing(int perimeterSamples)
         {
             var ring = new Vector2[perimeterSamples];
-            var last = perimeterSamples - 1;
             for (var i = 0; i < perimeterSamples; i++)
             {
-                var t = i / (float)last;
+                var t = i / (float)perimeterSamples;
                 // Walks the unit square's perimeter so a chunk boundary lands on a corner when the counts divide.
                 var scaled = t * 4f;
                 var side = Mathf.Min(3, Mathf.FloorToInt(scaled));
@@ -299,7 +330,14 @@ namespace Zombera.World.Ocean
                 {
                     for (var c = 0; c < columns - 1; c++)
                     {
-                        mesh.AddQuad(previousRow[c], currentRow[c], currentRow[c + 1], previousRow[c + 1]);
+                        // WOUND SO THE FRONT FACE IS UP, AND THAT ORDER IS NOT COSMETIC. The water shader culls back
+                        // faces, so a quad wound the other way is invisible from above no matter what its vertices say.
+                        // Taking the rows inner-then-outer and the columns in perimeter order - which is what the
+                        // flat path above does with its grid rows, but means the opposite here because its second
+                        // axis runs along the perimeter instead of out from it - put every ring triangle's face
+                        // normal at -Y on all four sides. The whole ocean was culled away from above while the
+                        // per-vertex normals still read "up", so nothing about the mesh looked wrong.
+                        mesh.AddQuad(previousRow[c], previousRow[c + 1], currentRow[c + 1], currentRow[c]);
                     }
                 }
 

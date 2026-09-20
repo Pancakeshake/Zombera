@@ -24,6 +24,8 @@ namespace Zombera.World.Ocean
         private static ulong FingerprintOceanRequest(OceanSurfaceBuildRequest request, in WaterSettings settings)
         {
             var hash = new WaterStableHash(0x4F4345414E000001UL);
+            hash.Append(WaterOceanRingMeshBuilder.GeometryVersion);
+            hash.Append(BodyRenderRevision);
             hash.Append(request.SurfaceBoundsXZ);
             hash.Append(request.CoreWorldBoundsXZ);
             hash.Append(request.StripDepthMeters);
@@ -133,6 +135,8 @@ namespace Zombera.World.Ocean
             IReadOnlyList<WaterMeshData> chunks)
         {
             var hash = new WaterStableHash(0x4F4345414E000002UL);
+            hash.Append(WaterOceanRingMeshBuilder.GeometryVersion);
+            hash.Append(BodyRenderRevision);
             hash.Append(request.SurfaceBoundsXZ);
             hash.Append(request.CoreWorldBoundsXZ);
             hash.Append(settings.SeaLevelWorldY);
