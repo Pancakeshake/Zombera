@@ -14,14 +14,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     /// </summary>
     public static class WorldBuilderStackBootstrap
     {
-        private const string CrestOceanBackendType = "Zombera.World.Crest.CrestOceanWaterBackend";
-        private const string CrestWorldWaterRendererType = "Zombera.World.Crest.CrestWorldWaterRenderer";
-        private const string CrestWeatherAdapterType = "Zombera.World.Crest.CrestWeatherAdapter";
         private const string EnviroEnvironmentBackendType = "Zombera.World.Enviro.EnviroWorldEnvironmentBackend";
         private const string LegacySplineRiverBackendType =
             "Zombera.World.CityPipeline.WorldBuilder.SplineRiverSurfaceBackend";
 
         private static bool _loggedEnsure;
+        private static bool _loggedMissingWater;
 
         public static bool Ensure(
             WorldBuilderService service,
@@ -44,9 +42,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var naturePlacer = EnsureComponent<WorldNaturePlacer>(go, ref changed);
             var poiSink = EnsureComponent<WorldPoiSink>(go, ref changed);
 
-            var oceanWater = EnsureIntegrationComponent(go, CrestOceanBackendType, ref changed);
-            var crestInlandWater = EnsureIntegrationComponent(go, CrestWorldWaterRendererType, ref changed);
-            EnsureIntegrationComponent(go, CrestWeatherAdapterType, ref changed);
+            // The owned water stack, provisioned through its own registration hook rather than by looking a type up by
+            // name. A missing hook means the water assembly is not loaded, which is reported once and leaves the water
+            // stages to warn rather than failing the build.
+            var water = WorldWaterStackProvisioner.Provision(go);
             var environmentBackend = EnsureIntegrationComponent(go, EnviroEnvironmentBackendType, ref changed);
 
             if (surfacePainter != null && syncBackend != null)
@@ -54,7 +53,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             changed |= RemoveLegacyComponent(go, LegacySplineRiverBackendType);
 
-            var inlandWater = crestInlandWater;
+            if (!water.HasRenderer && !_loggedMissingWater)
+            {
+                Debug.LogWarning(
+                    "[WorldBuilderStackBootstrap] No water stack registered; the ocean and inland water stages will " +
+                    "report no renderer and generate nothing. Check that Zombera.World.Water is present and loaded.",
+                    service);
+                _loggedMissingWater = true;
+            }
 
             changed |= service.BindPipelineReferences(new WorldBuilderPipelineBindArgs
             {
@@ -62,8 +68,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 TileCatalog = catalog,
                 StateManager = stateManager,
                 SurfacePainter = surfacePainter,
-                OceanWaterRenderer = oceanWater,
-                WaterRenderer = inlandWater,
+                OceanWaterRenderer = water.OceanRenderer,
+                WaterRenderer = water.WaterRenderer,
+                WaterAuthoring = water.AuthoringSource,
                 EnvironmentBackend = environmentBackend,
                 WeatherSource = weatherDirector,
                 NaturePlacer = naturePlacer,
@@ -100,11 +107,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (go.GetComponent<WorldSurfacePainter>() == null) return false;
             if (go.GetComponent<MicroSplatAlphamapSyncBackend>() == null) return false;
             if (go.GetComponent<WorldWeatherDirector>() == null) return false;
-            if (FindType(CrestWorldWaterRendererType) != null &&
-                go.GetComponent(FindType(CrestWorldWaterRendererType)) == null)
-                return false;
-            if (FindType(CrestOceanBackendType) != null &&
-                go.GetComponent(FindType(CrestOceanBackendType)) == null)
+            if (!WorldWaterStackProvisioner.IsRegistered)
                 return false;
             if (FindType(EnviroEnvironmentBackendType) != null &&
                 go.GetComponent(FindType(EnviroEnvironmentBackendType)) == null)

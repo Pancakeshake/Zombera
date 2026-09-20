@@ -19,6 +19,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             changed |= AssignIfChanged(ref _surfacePainter, args.SurfacePainter);
             changed |= AssignIfChanged(ref _oceanWaterRendererSource, args.OceanWaterRenderer);
             changed |= AssignIfChanged(ref _waterRendererSource, args.WaterRenderer);
+            changed |= AssignIfChanged(ref _waterAuthoringSource, args.WaterAuthoring);
             changed |= AssignIfChanged(ref _environmentBackendSource, args.EnvironmentBackend);
             changed |= AssignIfChanged(ref _weatherSource, args.WeatherSource);
             changed |= AssignIfChanged(ref _naturePlacerSource, args.NaturePlacer);

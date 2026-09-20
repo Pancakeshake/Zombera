@@ -1,4 +1,4 @@
-%YAML 1.1
+﻿%YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
 --- !u!114 &11400000
 MonoBehaviour:
@@ -27,7 +27,8 @@ MonoBehaviour:
   m_RendererFeatures:
   - {fileID: 5918104687277862750}
   - {fileID: 34350054904342059}
-  m_RendererFeatureMap: 5e6fc58cdb5421522ba6966431097a00
+  - {fileID: 8174553902114703382}
+  m_RendererFeatureMap: 5e6fc58cdb5421522ba6966431097a00ac4f4c2b8cd27498d421eecd815d87f5
   m_UseNativeRenderPass: 0
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 0}
@@ -90,3 +91,23 @@ MonoBehaviour:
       surfaceData: 2
     screenSpaceSettings:
       normalBlend: 0
+
+--- !u!114 &8174553902114703382
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f5875d81cdee21d49874d28c2b4c4fac, type: 3}
+  m_Name: Zombera Underwater
+  m_EditorClassIdentifier: Zombera.World.Water::Zombera.World.Ocean.ZomberaUnderwaterRendererFeature
+  _settings:
+    Enabled: 1
+    RenderPassEvent: 600
+    TransitionMeters: 1.2
+    FogDensityScale: 1
+    TintStrength: 0.75
+    DistortionStrength: 0.004

@@ -401,51 +401,87 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             hasher.Append(tuning.LakeBedWidthFraction);
         }
 
+        /// <summary>
+        ///     Appends every water setting that can change generated geometry, presentation or query answers.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     EXHAUSTIVE BY CONTRACT, and <c>WaterProfileFingerprintTests</c> enforces it by reflecting over every
+        ///     <c>[SerializeField]</c> on <see cref="WorldWaterProfile"/> and asserting each one moves this hash. That
+        ///     test is the reason a new field cannot quietly ship without a fingerprint term: the alternative is a
+        ///     setting that appears to do nothing until the session is restarted, which already cost this pipeline
+        ///     real debugging time.
+        ///     </para>
+        ///     <para>
+        ///     The order follows the profile's own section order - Global, Ocean, Lake, River, Carve, Rendering, Foam,
+        ///     Volume, Underwater, Quality - so a reader comparing the two files can see a missing term immediately.
+        ///     Colours are appended channel by channel because <c>StableHash64</c> has no Color overload.
+        ///     </para>
+        /// </remarks>
         public static void AppendWater(ref StableHash64 hasher, WorldWaterProfile water)
         {
             if (water == null) return;
-            hasher.Append(water.OceanRendererPrefab != null ? water.OceanRendererPrefab.name : string.Empty);
-            hasher.Append(water.WaterBodyPrefab != null ? water.WaterBodyPrefab.name : string.Empty);
-            hasher.Append(water.CrestOceanMaterial != null ? water.CrestOceanMaterial.name : string.Empty);
-            hasher.Append(water.CrestLakeMaterial != null ? water.CrestLakeMaterial.name : string.Empty);
-            hasher.Append(water.CrestLakeSeaLevelToleranceMeters);
+
+            // Global
             hasher.Append(water.SeaLevelWorldY);
-            hasher.Append(water.EnableFoam ? 1 : 0);
-            hasher.Append(water.FoamStrength);
-            hasher.Append(water.FoamShoreWidthMeters);
+
+            // Ocean
+            hasher.Append(water.OceanWindSpeedKph);
+            hasher.Append(water.OceanWaveWeight);
+            hasher.Append(water.WindDirectionDegrees);
+            hasher.Append(water.OceanChunkCount);
+            hasher.Append(water.OceanRadialSamples);
+
+            // Lake
+            hasher.Append(water.LakeWindSpeedKph);
+            hasher.Append(water.LakeWaveWeight);
+            hasher.Append(water.LakeRenderHalfWidthMeters);
+
+            // River
+            hasher.Append(water.RiverRenderHalfWidthMeters);
             hasher.Append(water.RiverMinimumFlowSpeedMetersPerSecond);
             hasher.Append(water.RiverMaximumFlowSpeedMetersPerSecond);
-            hasher.Append(water.RiverSplineRadius);
-            hasher.Append(water.RiverSplineSubdivisions);
-            hasher.Append(water.RiverHeightRadius);
-            hasher.Append(water.RiverHeightSubdivisions);
-            hasher.Append(water.RiverWaveResolution);
-            hasher.Append(water.RiverWaveTurbulence);
-            hasher.Append(water.LakeSplineRadius);
-            hasher.Append(water.LakeSplineSubdivisions);
-            hasher.Append(water.LakeHeightRadius);
-            hasher.Append(water.LakeHeightSubdivisions);
-            hasher.Append(water.LakeWaveResolution);
-            hasher.Append(water.LakeWaveTurbulence);
-            hasher.Append(water.PointWaveWeight);
-            hasher.Append(water.PointFlowVelocity);
+
+            // Carve
             hasher.Append(water.BankHeightTolerance);
             hasher.Append(water.MaximumEdgeError);
             hasher.Append(water.MinimumBedClearance);
             hasher.Append(water.RepairPassLimit);
             hasher.Append(water.MinPointSpacing);
             hasher.Append(water.MaxPointSpacing);
-            hasher.Append(water.OuterSpectrum != null ? water.OuterSpectrum.name : string.Empty);
-            hasher.Append(water.CoastalSpectrum != null ? water.CoastalSpectrum.name : string.Empty);
-            hasher.Append(water.OuterWaveWeight);
-            hasher.Append(water.OuterWindSpeedKph);
-            hasher.Append(water.CoastalWaveWeight);
-            hasher.Append(water.CoastalWindSpeedKph);
-            hasher.Append(water.CoastalCalmPaddingMeters);
-            hasher.Append(water.DepthCacheLayers.value);
-            hasher.Append(water.SeaFloorGeometryLayers.value);
-            hasher.Append(water.LakeSpectrum != null ? water.LakeSpectrum.name : string.Empty);
-            hasher.Append(water.RiverSpectrum != null ? water.RiverSpectrum.name : string.Empty);
+
+            // Rendering
+            AppendColor(ref hasher, water.ShallowColor);
+            AppendColor(ref hasher, water.DeepColor);
+            hasher.Append(water.DepthTintFadeMeters);
+            AppendColor(ref hasher, water.Absorption);
+            hasher.Append(water.RefractionStrengthMeters);
+            hasher.Append(water.ReflectionStrength);
+            hasher.Append(water.ReflectionRoughness);
+
+            // Foam
+            hasher.Append(water.EnableFoam ? 1 : 0);
+            hasher.Append(water.FoamStrength);
+            hasher.Append(water.FoamShoreWidthMeters);
+
+            // Volume
+            hasher.Append(water.VolumeGridCellSizeMeters);
+
+            // Underwater
+            AppendColor(ref hasher, water.UnderwaterFogColor);
+            hasher.Append(water.UnderwaterFogDensity);
+            hasher.Append(water.UnderwaterTransitionMeters);
+
+            // Quality
+            hasher.Append((int)water.Quality);
+        }
+
+        private static void AppendColor(ref StableHash64 hasher, UnityEngine.Color color)
+        {
+            hasher.Append(color.r);
+            hasher.Append(color.g);
+            hasher.Append(color.b);
+            hasher.Append(color.a);
         }
 
         public static void AppendEnvironment(ref StableHash64 hasher, WorldEnvironmentProfile environment)

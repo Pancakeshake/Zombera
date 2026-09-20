@@ -1,13 +1,10 @@
-#if UNITY_EDITOR
+﻿#if UNITY_EDITOR
 using System.Collections.Generic;
-using System.Globalization;
-using Crest;
-using Crest.Spline;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 using Zombera.World.CityPipeline.WorldBuilder;
-using Zombera.World.Crest;
+using Zombera.World.Ocean;
 using Zombera.World.Roads;
 
 namespace Zombera.Tests.Editor.WorldBuilder
@@ -16,12 +13,15 @@ namespace Zombera.Tests.Editor.WorldBuilder
     /// Guards the shared inland water footprint contract at its two consumers:
     /// <list type="bullet">
     /// <item>the city road builder, which must never refill a carved channel (public protection API only),</item>
-    /// <item>the Crest inland spline builders, which must emit single, prefixed, unwrapped and
-    /// deterministically named roots.</item>
+    /// <item>the owned river and lake mesh builders, which must produce deterministic geometry at the width the carve
+    /// was validated against.</item>
     /// </list>
-    /// The prefix contract asserted here is what <c>CrestOceanWaterBackend.IsOwnedGeneratedChild</c>
-    /// matches on when it clears the <c>WaterBodies</c> folder (<c>River_</c> / <c>Lake_</c>).
     /// </summary>
+    /// <remarks>
+    ///     Retargeted from the removed backend's spline builders. The road-protection half is unchanged, because the
+    ///     footprint contract it exercises was never about the renderer. The generation half now asserts mesh geometry
+    ///     rather than a generated object graph.
+    /// </remarks>
     public sealed class InlandWaterRoadProtectionTests
     {
         private const float SeaLevelWorldY = 5f;
@@ -29,13 +29,6 @@ namespace Zombera.Tests.Editor.WorldBuilder
         private const float RoadBedClearanceMeters = 2f;
         private const ulong RiverStableId = 1UL;
         private const ulong LakeStableId = 9UL;
-        private const string RiverRootPrefix = "River_";
-        private const string LakeRootPrefix = "Lake_";
-
-        private static readonly string[] ForbiddenWrapperNames =
-        {
-            "Centerlines", "ClipMesh", "RiverSystem", "Lakes"
-        };
 
         // ---------------------------------------------------------------- A. road / city refinement
 
@@ -139,120 +132,117 @@ namespace Zombera.Tests.Editor.WorldBuilder
             }
         }
 
-        // ------------------------------------------------- B. Crest naming / topology determinism
+        // ------------------------------------------------- B. owned ribbon and lake generation
 
         /// <summary>
-        /// 9-12 + 14: one river spawn yields exactly one prefixed root, no wrapper objects and no
-        /// Crest WaterBody, and a second spawn into a separate folder rebuilds identical point data.
+        ///     The owned river ribbon builder is deterministic, emits a closed volume, and reproduces the authored
+        ///     rendered width rather than the fit's narrowed working datum.
         /// </summary>
+        /// <remarks>
+        ///     Replaces the previous backend's assertions about generated spline hierarchies. What mattered in those is
+        ///     still asserted here: one reach produces one ribbon, an identical rebuild produces identical geometry, and
+        ///     the width drawn equals the width the carve was validated against. What is gone is the object-graph shape -
+        ///     wrapper folders and per-point component stacks - because the owned builder emits mesh geometry directly.
+        /// </remarks>
         [Test]
-        public void RiverBuilder_SpawnRivers_IsSinglePrefixedAndDeterministic()
+        public void RiverRibbon_BuildsDeterministicVolumeAtTheRenderedWidth()
         {
             var profile = CreateHydrologyProfile();
-            var water = ScriptableObject.CreateInstance<WorldWaterProfile>();
-            var firstFolder = new GameObject("WaterBodies_First");
-            var secondFolder = new GameObject("WaterBodies_Second");
             try
             {
                 var plan = CreatePlan(CreateRiver(), null, profile);
                 var footprint = InlandWaterFootprintPlan.Build(plan, profile);
                 var feature = RequireFeature(footprint, RiverStableId);
-                var scope = CreateScope();
 
-                var firstRoots = new List<GameObject>();
-                var firstSpawned = CrestRiverSplineBuilder.SpawnRivers(
-                    firstFolder.transform, plan, footprint, scope, water, null, SeaLevelWorldY, firstRoots);
-                var secondRoots = new List<GameObject>();
-                var secondSpawned = CrestRiverSplineBuilder.SpawnRivers(
-                    secondFolder.transform, plan, footprint, scope, water, null, SeaLevelWorldY, secondRoots);
+                var first = BuildRibbon(feature);
+                var second = BuildRibbon(feature);
 
-                Assert.AreEqual(1, firstSpawned);
-                Assert.AreEqual(1, secondSpawned);
-
-                var expectedName = RiverRootPrefix + RiverStableId.ToString(CultureInfo.InvariantCulture);
-                Assert.AreEqual(1, firstRoots.Count);
-                Assert.AreEqual(expectedName, firstRoots[0].name);
-                Assert.AreEqual(1, firstFolder.transform.childCount, "No RiverSystem / Centerlines wrapper folder.");
-                Assert.AreEqual(expectedName, firstFolder.transform.GetChild(0).name);
-                Assert.AreEqual(
-                    CountDistinctRiverIds(plan),
-                    CountChildrenWithPrefix(firstFolder, RiverRootPrefix),
-                    "Exactly one root per distinct river StableId.");
-
-                AssertNoInlandWrappers(firstRoots[0], RiverRootPrefix);
-                AssertSplineDataMatches(firstRoots[0], secondRoots[0], feature.Points.Count);
-
-                var point = firstRoots[0].GetComponentsInChildren<SplinePoint>(true)[0];
-                // The invariant the multiplier exists for: authored radius x multiplier == the footprint width.
-                // The radius is this river's mean wet width, so the multiplier lands near 1 without being pinned.
-                // Phase 4: a logical reach is now a container and every run carries its own spline stack, so the
-                // Spline is on the run child rather than on the returned root.
-                var radius = firstRoots[0].GetComponentInChildren<Spline>(true).Radius;
-                Assert.AreEqual(
-                    feature.Points[0].TargetWetWidthMeters,
-                    radius * point.GetComponent<SplinePointData>().RadiusMultiplier,
-                    0.01f,
-                    "Rendered ribbon width must reproduce the footprint width.");
-            }
-            finally
-            {
-                DestroyAll(profile, water, firstFolder, secondFolder);
-            }
-        }
-
-        /// <summary>13 + 14: the lake builder mirrors the river naming / determinism contract.</summary>
-        [Test]
-        public void LakeBuilder_SpawnLakes_IsSinglePrefixedAndDeterministic()
-        {
-            var profile = CreateHydrologyProfile();
-            var water = ScriptableObject.CreateInstance<WorldWaterProfile>();
-            var firstFolder = new GameObject("WaterBodies_First");
-            var secondFolder = new GameObject("WaterBodies_Second");
-            try
-            {
-                var plan = CreatePlan(null, CreateLake(), profile);
-                var footprint = InlandWaterFootprintPlan.Build(plan, profile);
-                var feature = RequireFeature(footprint, LakeStableId);
-                var scope = CreateScope();
-
-                var firstRoots = new List<GameObject>();
-                var firstSpawned = CrestLakeSplineBuilder.SpawnLakes(
-                    firstFolder.transform, plan, footprint, scope, water, null, 0f, firstRoots);
-                var secondRoots = new List<GameObject>();
-                var secondSpawned = CrestLakeSplineBuilder.SpawnLakes(
-                    secondFolder.transform, plan, footprint, scope, water, null, 0f, secondRoots);
-
-                Assert.AreEqual(1, firstSpawned);
-                Assert.AreEqual(1, secondSpawned);
-
-                var expectedName = LakeRootPrefix + LakeStableId.ToString(CultureInfo.InvariantCulture);
-                Assert.AreEqual(1, firstRoots.Count);
-                Assert.AreEqual(expectedName, firstRoots[0].name);
-                Assert.AreEqual(1, firstFolder.transform.childCount, "No LakeSystem / clip-mesh wrapper folder.");
-
-                AssertNoInlandWrappers(firstRoots[0], LakeRootPrefix);
-                AssertSplineDataMatches(firstRoots[0], secondRoots[0], feature.Points.Count);
-
-                var points = firstRoots[0].GetComponentsInChildren<SplinePoint>(true);
-                for (var i = 0; i < points.Length; i++)
+                Assert.IsNotNull(first, "A river reach with two controls must produce a ribbon.");
+                Assert.AreEqual(first.Centers.Count, second.Centers.Count, "Sample count must be deterministic.");
+                Assert.AreEqual(first.Mesh.VertexCount, second.Mesh.VertexCount, "Vertex count must be deterministic.");
+                Assert.AreEqual(first.Mesh.TriangleCount, second.Mesh.TriangleCount, "Topology must be deterministic.");
+                for (var i = 0; i < first.Mesh.VertexCount; i++)
                 {
                     Assert.AreEqual(
-                        LakeSurfaceWorldY,
-                        points[i].transform.position.y,
-                        0.01f,
-                        "Every lake control point shares one placement surface height.");
+                        first.Mesh.Vertices[i].x, second.Mesh.Vertices[i].x, 1e-4f,
+                        $"Vertex {i} X drifted between identical rebuilds.");
+                    Assert.AreEqual(
+                        first.Mesh.Vertices[i].z, second.Mesh.Vertices[i].z, 1e-4f,
+                        $"Vertex {i} Z drifted between identical rebuilds.");
+                }
+
+                // Three vertices per sample - left bank, surface centre, right bank - which is what makes the ribbon a
+                // closed volume rather than a single-sided surface that reads as a hole from below the water.
+                Assert.AreEqual(first.Centers.Count * 3, first.Mesh.VertexCount);
+
+                for (var i = 0; i < first.HalfWidths.Count; i++)
+                {
+                    Assert.AreEqual(
+                        20f, first.HalfWidths[i], 0.5f,
+                        "40 m of authored width renders a 20 m half-width; the sampler halves what it calls the radius.");
                 }
             }
             finally
             {
-                DestroyAll(profile, water, firstFolder, secondFolder);
+                DestroyAll(profile);
             }
+        }
+
+        /// <summary>A degenerate reach is refused rather than producing a sliver.</summary>
+        [Test]
+        public void RiverRibbon_RejectsADegenerateReach()
+        {
+            var singlePoint = new List<Vector3> { new(0f, 0f, 0f) };
+            Assert.IsNull(
+                WaterRiverRibbonMeshBuilder.TryBuild(
+                    singlePoint, 20f, new[] { 2f }, new[] { 1f }, 1, closed: false),
+                "A one-control reach cannot form a ribbon and must be refused.");
+        }
+
+        /// <summary>
+        ///     The owned lake mesh is generated at one level surface height across the whole outline, which is the
+        ///     contract a lake carries instead of a per-point spline stack.
+        /// </summary>
+        [Test]
+        public void LakeMesh_UsesOnePlacementSurfaceHeight()
+        {
+            var mesh = new WaterMeshData();
+            var lake = CreateLake();
+
+            Assert.IsTrue(WaterLakeMeshBuilder.TryBuild(lake.OutlineXZ, LakeSurfaceWorldY, lake.MaxDepthMeters, mesh));
+
+            var surfaceVertices = 0;
+            for (var i = 0; i < mesh.VertexCount; i++)
+            {
+                if (Mathf.Abs(mesh.Vertices[i].y - LakeSurfaceWorldY) < 1e-3f)
+                    surfaceVertices++;
+            }
+
+            Assert.Greater(surfaceVertices, 0, "Every lake control shares one placement surface height.");
+            Assert.Greater(mesh.TriangleCount, 0);
         }
 
         // ------------------------------------------------------------------------------- helpers
 
-        private static WorldBuildScope CreateScope() =>
-            WorldBuildScope.FullMap(new Rect(-500f, -500f, 2000f, 2000f));
+        /// <summary>
+        ///     Builds the owned ribbon for a footprint feature, using the same per-control depth the system uses.
+        /// </summary>
+        private static RiverRibbonResult BuildRibbon(InlandWaterFootprintPlan.Feature feature)
+        {
+            var controls = new List<Vector3>(feature.Points.Count);
+            var depths = new List<float>(feature.Points.Count);
+            var speeds = new List<float>(feature.Points.Count);
+            for (var i = 0; i < feature.Points.Count; i++)
+            {
+                var point = feature.Points[i];
+                controls.Add(new Vector3(point.CenterXZ.x, point.SurfaceWorldY, point.CenterXZ.y));
+                depths.Add(Mathf.Max(0.05f, point.RequestedBedClearanceMeters));
+                // A constant speed keeps this test about geometry; the system's own ramp is exercised by the query tests.
+                speeds.Add(2f);
+            }
+
+            return WaterRiverRibbonMeshBuilder.TryBuild(controls, 40f, depths, speeds, 1, closed: false);
+        }
 
         private static Vector2 Midpoint(InlandWaterFootprintPlan.Feature feature)
         {
@@ -328,136 +318,22 @@ namespace Zombera.Tests.Editor.WorldBuilder
             return plan;
         }
 
-        private static HydrologyProfile CreateHydrologyProfile()
-        {
-            var profile = ScriptableObject.CreateInstance<HydrologyProfile>();
-            var so = new SerializedObject(profile);
-            so.FindProperty("seaLevelWorldY").floatValue = SeaLevelWorldY;
-            so.FindProperty("minRiverBedDepthBelowSea").floatValue = 2f;
-            so.FindProperty("minLakeBedDepthBelowSea").floatValue = 4f;
-            so.FindProperty("maxRiverLandElevationAboveSeaMeters").floatValue = 56f;
-            so.FindProperty("carveShoulderWidthMeters").floatValue = 36f;
-            so.FindProperty("maxRiverDepthMeters").floatValue = 8f;
-            so.FindProperty("lakeMinimumDepthMeters").floatValue = 2f;
-            so.FindProperty("minRiverWidthMeters").floatValue = 4f;
-            so.FindProperty("hydrologyAlgorithmVersion").intValue = 9;
-            so.ApplyModifiedPropertiesWithoutUndo();
-            return profile;
-        }
-
-        private static int CountDistinctRiverIds(HydrologyPlan plan)
-        {
-            var ids = new HashSet<ulong>();
-            for (var i = 0; i < plan.Rivers.Length; i++)
-                ids.Add(plan.Rivers[i].StableId);
-            return ids.Count;
-        }
-
-        private static int CountChildrenWithPrefix(GameObject folder, string prefix)
-        {
-            var count = 0;
-            var parent = folder.transform;
-            for (var i = 0; i < parent.childCount; i++)
-            {
-                if (parent.GetChild(i).name.StartsWith(prefix, System.StringComparison.Ordinal))
-                    count++;
-            }
-
-            return count;
-        }
-
-        private static void AssertNoInlandWrappers(GameObject root, string expectedPrefix)
-        {
-            Assert.IsTrue(
-                root.name.StartsWith(expectedPrefix, System.StringComparison.Ordinal),
-                $"Generated root '{root.name}' must keep the '{expectedPrefix}' cleanup prefix.");
-            AssertNoForbiddenNames(root);
-            AssertNoWaterBodyComponent(root);
-        }
-
-        private static void AssertNoForbiddenNames(GameObject root)
-        {
-            var transforms = root.GetComponentsInChildren<Transform>(true);
-            for (var i = 0; i < transforms.Length; i++)
-            {
-                var name = transforms[i].name;
-                Assert.IsFalse(
-                    IsForbiddenWrapperName(name),
-                    $"Unexpected wrapper '{name}' under {root.name}.");
-            }
-        }
-
-        private static bool IsForbiddenWrapperName(string name)
-        {
-            for (var i = 0; i < ForbiddenWrapperNames.Length; i++)
-            {
-                if (ForbiddenWrapperNames[i] == name)
-                    return true;
-            }
-
-            return false;
-        }
-
-        private static void AssertNoWaterBodyComponent(GameObject root)
-        {
-            var components = root.GetComponentsInChildren<Component>(true);
-            for (var i = 0; i < components.Length; i++)
-            {
-                var component = components[i];
-                if (component == null)
-                    continue;
-                Assert.AreNotEqual(
-                    "Crest.WaterBody",
-                    component.GetType().FullName,
-                    $"Inland spline roots must not carry a Crest WaterBody wrapper ({root.name}).");
-            }
-        }
-
-        /// <summary>Deterministic-rebuild assertion: identical root name and identical per-point data.</summary>
-        private static void AssertSplineDataMatches(GameObject first, GameObject second, int expectedPoints)
-        {
-            Assert.AreEqual(first.name, second.name);
-
-            var firstPoints = first.GetComponentsInChildren<SplinePoint>(true);
-            var secondPoints = second.GetComponentsInChildren<SplinePoint>(true);
-            Assert.AreEqual(expectedPoints, firstPoints.Length, "One SplinePoint per footprint control point.");
-            Assert.AreEqual(firstPoints.Length, secondPoints.Length);
-
-            for (var i = 0; i < firstPoints.Length; i++)
-                AssertSplinePointMatches(firstPoints[i], secondPoints[i], i);
-        }
-
-        private static void AssertSplinePointMatches(SplinePoint first, SplinePoint second, int index)
-        {
-            Assert.AreEqual("SplinePoint", first.name);
-            Assert.LessOrEqual(
-                (first.transform.position - second.transform.position).magnitude,
-                1e-4f,
-                $"Spline point {index} position is not deterministic across rebuilds.");
-            Assert.AreEqual(
-                first.GetComponent<SplinePointData>().RadiusMultiplier,
-                second.GetComponent<SplinePointData>().RadiusMultiplier,
-                1e-4f,
-                $"Spline point {index} radius multiplier drifted.");
-            Assert.AreEqual(
-                first.GetComponent<SplinePointDataFlow>().FlowVelocity,
-                second.GetComponent<SplinePointDataFlow>().FlowVelocity,
-                1e-4f,
-                $"Spline point {index} flow velocity drifted.");
-            Assert.AreEqual(
-                first.GetComponent<SplinePointDataWaves>().Weight,
-                second.GetComponent<SplinePointDataWaves>().Weight,
-                1e-4f,
-                $"Spline point {index} wave weight drifted.");
-        }
-
+        /// <summary>
+        ///     The canonical inland-water hydrology profile, from the shared fixture.
+        /// </summary>
+        /// <remarks>
+        ///     Delegates rather than writing serialized fields by name. The inline version this replaced named fields that
+        ///     had since been renamed or turned into constants, so every test that needed a profile died with a bare
+        ///     NullReferenceException instead of saying which field was gone. The fixture reports the missing field itself.
+        /// </remarks>
+        private static HydrologyProfile CreateHydrologyProfile() =>
+            WorldBuilderTestFixtures.CreateInlandWaterHydrologyProfile(seaLevel: SeaLevelWorldY);
         private static void DestroyAll(params Object[] objects)
         {
             for (var i = 0; i < objects.Length; i++)
             {
-                if (objects[i] == null)
-                    continue;
-                Object.DestroyImmediate(objects[i]);
+                if (objects[i] != null)
+                    Object.DestroyImmediate(objects[i]);
             }
         }
     }

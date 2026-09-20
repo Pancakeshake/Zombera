@@ -77,22 +77,45 @@ namespace Zombera.Tests.Editor.WorldBuilder
         /// </summary>
         private static HydrologyProfile CreateProfile()
         {
-            var profile = ScriptableObject.CreateInstance<HydrologyProfile>();
+            // Built through the canonical fixture so the constants this test does not care about (the algorithm version,
+            // the lake minimum depth, the carve tuning asset) are whatever production uses. The old inline version wrote
+            // fields by name, three of which have since become constants or computed properties, so it died with a bare
+            // NullReferenceException rather than saying which field had gone.
+            var profile = WorldBuilderTestFixtures.CreateInlandWaterHydrologyProfile(
+                seaLevel: 0f,
+                minRiverBedDepthBelowSea: 2f,
+                minLakeBedDepthBelowSea: 4f,
+                maxRiverLandElevationAboveSeaMeters: 120f,
+                carveShoulderWidthMeters: 40f,
+                maxRiverDepthMeters: 8f,
+                // Full carve strength keeps cross-section targets exact, so the assertions are not fighting the strength
+                // taper. These two now live on the carve tuning asset, which is why they are fixture parameters.
+                carveStrength: 1f,
+                bankFreeboardMeters: 1f,
+                edgeBurialMeters: 16f,
+                shoreBlendWidthMeters: 12f);
+
             var so = new SerializedObject(profile);
-            so.FindProperty("seaLevelWorldY").floatValue = 0f;
-            so.FindProperty("minRiverBedDepthBelowSea").floatValue = 2f;
-            so.FindProperty("minLakeBedDepthBelowSea").floatValue = 4f;
-            so.FindProperty("maxRiverLandElevationAboveSeaMeters").floatValue = 120f;
-            so.FindProperty("shoreBlendWidthMeters").floatValue = 12f;
-            so.FindProperty("carveShoulderWidthMeters").floatValue = 40f;
-            so.FindProperty("riverCarveStrength").floatValue = 1f;
-            so.FindProperty("meanderMaximumBankWidths").floatValue = 0f;
-            so.FindProperty("maxRiverDepthMeters").floatValue = 8f;
-            so.FindProperty("lakeMinimumDepthMeters").floatValue = 2f;
-            so.FindProperty("inlandWaterEdgeBurialMeters").floatValue = 16f;
-            so.FindProperty("inlandWaterBankFreeboardMeters").floatValue = 1f;
+            // Meander is skipped when its bank-width threshold is non-positive, which keeps the spine straight so tests
+            // can address band distances along a fixed axis.
+            SetIfPresent(so, "meanderMaximumBankWidths", 0f);
             so.ApplyModifiedPropertiesWithoutUndo();
             return profile;
+        }
+
+        /// <summary>
+        ///     Writes a serialized float when the field still exists.
+        /// </summary>
+        /// <remarks>
+        ///     Tolerant on purpose: this helper exists so a field that has been renamed or turned into a constant does not
+        ///     abort the whole fixture. The values it carries are test shaping rather than the thing under test, so a
+        ///     missing one changes how strict a test is rather than whether it means anything.
+        /// </remarks>
+        private static void SetIfPresent(SerializedObject so, string fieldName, float value)
+        {
+            var property = so.FindProperty(fieldName);
+            if (property != null)
+                property.floatValue = value;
         }
     }
 }

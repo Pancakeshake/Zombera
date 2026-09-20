@@ -187,77 +187,72 @@ namespace Zombera.Editor
             EditorUtility.SetDirty(landforms);
         }
 
+        /// <summary>
+        ///     Writes the shipped water defaults onto a profile asset.
+        /// </summary>
+        /// <remarks>
+        ///     Rewritten for the owned water system. The previous version seeded third-party prefabs, materials and wave
+        ///     spectra and wrote their serialized property names, none of which exist any more. Every value here is a
+        ///     plain number or colour, so provisioning a profile no longer depends on any asset outside this repository.
+        /// </remarks>
         private static void ApplyWaterProfileDefaults(WorldWaterProfile water)
         {
             if (water == null) return;
 
             var so = new SerializedObject(water);
-            if (so.FindProperty("oceanRendererPrefab").objectReferenceValue == null)
-            {
-                so.FindProperty("oceanRendererPrefab").objectReferenceValue =
-                    AssetDatabase.LoadAssetAtPath<GameObject>(
-                        "Assets/02_Shared/Prefabs/Systems/Environment/Crest Ocean.prefab");
-            }
 
-            if (so.FindProperty("waterBodyPrefab").objectReferenceValue == null)
-            {
-                so.FindProperty("waterBodyPrefab").objectReferenceValue =
-                    AssetDatabase.LoadAssetAtPath<GameObject>(
-                        "Assets/02_Shared/Prefabs/Systems/Environment/Crest Water Body.prefab");
-            }
+            // Global
+            so.FindProperty("seaLevelWorldY").floatValue = 0f;
 
-            if (so.FindProperty("crestOceanMaterial").objectReferenceValue == null)
-            {
-                so.FindProperty("crestOceanMaterial").objectReferenceValue =
-                    AssetDatabase.LoadAssetAtPath<Material>(
-                        "Assets/02_Shared/Materials/Water/ZomberaOcean-Underwater.mat");
-            }
+            // Ocean
+            so.FindProperty("oceanWindSpeedKph").floatValue = 28f;
+            so.FindProperty("oceanWaveWeight").floatValue = 1f;
+            so.FindProperty("windDirectionDegrees").floatValue = 45f;
+            so.FindProperty("oceanChunkCount").intValue = 16;
+            so.FindProperty("oceanRadialSamples").intValue = 12;
 
-            so.FindProperty("crestLakeSeaLevelToleranceMeters").floatValue = 0.05f;
-            so.FindProperty("enableFoam").boolValue = true;
-            so.FindProperty("foamStrength").floatValue = 0.35f;
-            so.FindProperty("foamShoreWidthMeters").floatValue = 20f;
+            // Lake
+            so.FindProperty("lakeWindSpeedKph").floatValue = 8f;
+            so.FindProperty("lakeWaveWeight").floatValue = 0.145f;
+            so.FindProperty("lakeRenderHalfWidthMeters").floatValue = 20f;
+
+            // River
+            so.FindProperty("riverRenderHalfWidthMeters").floatValue = 40f;
             so.FindProperty("riverMinimumFlowSpeedMetersPerSecond").floatValue = 0.75f;
             so.FindProperty("riverMaximumFlowSpeedMetersPerSecond").floatValue = 4f;
 
-            const string spectraFolder =
-                "Assets/03_ThirdParty/Crest/Crest-Examples/Shared/WaveSpectra/";
-            if (so.FindProperty("outerSpectrum").objectReferenceValue == null)
-            {
-                so.FindProperty("outerSpectrum").objectReferenceValue =
-                    AssetDatabase.LoadAssetAtPath<ScriptableObject>(spectraFolder + "WavesModerate.asset");
-            }
+            // Carve - keep in step with the footprint option defaults the stage derives from them.
+            so.FindProperty("bankHeightTolerance").floatValue = 0.25f;
+            so.FindProperty("maximumEdgeError").floatValue = 8f;
+            so.FindProperty("minimumBedClearance").floatValue = 0.5f;
+            so.FindProperty("repairPassLimit").intValue = 2;
+            so.FindProperty("minPointSpacing").floatValue = 300f;
+            so.FindProperty("maxPointSpacing").floatValue = 500f;
 
-            if (so.FindProperty("coastalSpectrum").objectReferenceValue == null)
-            {
-                so.FindProperty("coastalSpectrum").objectReferenceValue =
-                    AssetDatabase.LoadAssetAtPath<ScriptableObject>(spectraFolder + "WavesCalm.asset");
-            }
+            // Rendering
+            so.FindProperty("shallowColor").colorValue = new Color(0.23f, 0.55f, 0.58f, 0.72f);
+            so.FindProperty("deepColor").colorValue = new Color(0.02f, 0.13f, 0.20f, 0.92f);
+            so.FindProperty("depthTintFadeMeters").floatValue = 26f;
+            so.FindProperty("absorption").colorValue = new Color(0.35f, 0.09f, 0.06f, 0f);
+            so.FindProperty("refractionStrengthMeters").floatValue = 0.35f;
+            so.FindProperty("reflectionStrength").floatValue = 0.85f;
+            so.FindProperty("reflectionRoughness").floatValue = 0.08f;
 
-            so.FindProperty("outerWaveWeight").floatValue = 1f;
-            so.FindProperty("outerWindSpeedKph").floatValue = 28f;
-            so.FindProperty("coastalWaveWeight").floatValue = 0.35f;
-            so.FindProperty("coastalWindSpeedKph").floatValue = 8f;
-            so.FindProperty("coastalCalmPaddingMeters").floatValue = 400f;
+            // Foam
+            so.FindProperty("enableFoam").boolValue = true;
+            so.FindProperty("foamStrength").floatValue = 0.35f;
+            so.FindProperty("foamShoreWidthMeters").floatValue = 20f;
 
-            so.FindProperty("depthCacheLayers").intValue = 1;
-            so.FindProperty("seaFloorGeometryLayers").intValue = 0;
+            // Volume
+            so.FindProperty("volumeGridCellSizeMeters").floatValue = 128f;
 
-            const string inlandSpectraFolder =
-                "Assets/03_ThirdParty/Crest/Crest-Examples/LakesAndRivers/Settings/";
-            if (so.FindProperty("lakeSpectrum").objectReferenceValue == null)
-            {
-                so.FindProperty("lakeSpectrum").objectReferenceValue =
-                    AssetDatabase.LoadAssetAtPath<ScriptableObject>(
-                        inlandSpectraFolder + "LakesAndRivers_WaveSpectrum_Lake.asset");
-            }
+            // Underwater
+            so.FindProperty("underwaterFogColor").colorValue = new Color(0.03f, 0.16f, 0.22f, 1f);
+            so.FindProperty("underwaterFogDensity").floatValue = 0.055f;
+            so.FindProperty("underwaterTransitionMeters").floatValue = 1.2f;
 
-            if (so.FindProperty("riverSpectrum").objectReferenceValue == null)
-            {
-                so.FindProperty("riverSpectrum").objectReferenceValue =
-                    AssetDatabase.LoadAssetAtPath<ScriptableObject>(
-                        inlandSpectraFolder + "LakesAndRivers_WaveSpectrum_River.asset");
-            }
+            // Quality - Medium is the shipped default.
+            so.FindProperty("quality").enumValueIndex = (int)WorldWaterQualityTier.Medium;
 
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(water);

@@ -9,11 +9,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///     Deliberately plain data with no Crest or Unity type beyond <see cref="Vector2" />. The City assembly
-    ///     cannot reference the Crest assembly (Crest references City, not the other way round), so the reader
-    ///     that walks <c>Crest.Spline</c> points lives on the Crest side and implements
-    ///     <see cref="IWorldWaterSourceProvider" />; everything downstream of this type stays in the City
-    ///     assembly and never learns where the course came from.
+    ///     Deliberately plain data with no dependency on any water implementation. The reader that turns an authoring
+    ///     component's control points into an <see cref="AuthoredWaterCourse"/> lives on the water side and implements
+    ///     <see cref="IWorldWaterSourceProvider"/>; everything downstream of this type stays in the City assembly and
+    ///     never learns where the course came from.
     ///     </para>
     ///     <para>
     ///     <see cref="SourceGuid" /> plus <see cref="SplineIndex" /> IS the identity. Generated root names and the

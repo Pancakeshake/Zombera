@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace Zombera.World.CityPipeline.WorldBuilder
@@ -10,8 +10,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     /// <para>
     /// Scope is deliberately narrow. A feature is omitted only when it cannot produce a valid Crest
     /// ribbon: no controls, too few controls, a zero-length spine, no rendered width anywhere, or a
-    /// control polyline <see cref="CrestRibbonSampler"/> refuses. Those are exactly the features
-    /// <see cref="ValidateCrestRibbon"/> reports as
+    /// control polyline <see cref="WaterRibbonSampler"/> refuses. Those are exactly the features
+    /// <see cref="ValidateRenderedRibbon"/> reports as
     /// <see cref="InlandWaterFootprintFailure.DegenerateGeometry"/> - which today throws
     /// <see cref="Stages.WorldBuildStageException"/> and fails the entire world. Omitting the ribbon
     /// is strictly better than failing the map, because such a feature renders no water either way.
@@ -38,10 +38,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// </para>
         /// </summary>
         public int RemoveInvalidFeatures(
-            CrestRibbonValidationSettings crest,
+            WaterRibbonValidationSettings crest,
             List<string> omitted = null)
         {
-            var sampler = new CrestRibbonSampler();
+            var sampler = new WaterRibbonSampler();
             var removed = 0;
             // Backwards so the removals cannot invalidate indices still to be visited.
             for (var f = _features.Count - 1; f >= 0; f--)
@@ -74,8 +74,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         private static bool IsRenderable(
             Feature feature,
-            CrestRibbonValidationSettings crest,
-            CrestRibbonSampler sampler,
+            WaterRibbonValidationSettings crest,
+            WaterRibbonSampler sampler,
             out string reason)
         {
             reason = null;
@@ -104,7 +104,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             }
 
             // The authoritative test, and the reason this predicate stays in sync: it is the very
-            // sampler ValidateCrestRibbon uses to raise DegenerateGeometry, so whatever that pass
+            // sampler ValidateRenderedRibbon uses to raise DegenerateGeometry, so whatever that pass
             // would have failed the world on is what gets omitted here.
             var radius = crest.SplineRadiusFor(feature.Kind);
             if (sampler.TrySample(

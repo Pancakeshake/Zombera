@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace Zombera.World.CityPipeline.WorldBuilder
@@ -125,10 +125,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             }
         }
 
-        public InlandWaterFootprintReport RepairCrestRibbon(
+        public InlandWaterFootprintReport RepairRenderedRibbon(
             LandformField field,
             InlandWaterFootprintOptions options,
-            CrestRibbonValidationSettings crest,
+            WaterRibbonValidationSettings crest,
             InlandWaterFootprintReport priorReport = null)
         {
             var resolved = options.Normalized();
@@ -174,13 +174,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             // against a 0.25 m tolerance, and MORE passes made one of them worse.
             EnforceDownhillHeights();
 
-            var report = ValidateCrestRibbon(field, resolved, crest);
+            var report = ValidateRenderedRibbon(field, resolved, crest);
             report.InsertedPoints = inserted + overshootInserts;
             report.FlattenedRuns = flattened;
             if (inserted > 0 || overshootInserts > 0 || flattened > 0)
             {
                 Debug.Log(
-                    $"[InlandWaterFootprint] RepairCrestRibbon overshoots {initial.Count}→" +
+                    $"[InlandWaterFootprint] RepairRenderedRibbon overshoots {initial.Count}→" +
                     $"{report.CountOf(InlandWaterFootprintFailure.UphillOvershoot)} " +
                     $"lowered={flattened} inserted={overshootInserts} driftInserts={inserted} " +
                     $"excess={current.ExcessMeters:F2}m");
@@ -206,11 +206,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private UphillOvershootMeasurement MeasureUphillOvershoots(
             LandformField field,
             in InlandWaterFootprintOptions options,
-            CrestRibbonValidationSettings crest)
+            WaterRibbonValidationSettings crest)
         {
             var count = 0;
             var excess = 0f;
-            var sampler = new CrestRibbonSampler();
+            var sampler = new WaterRibbonSampler();
             for (var f = 0; f < _features.Count; f++)
             {
                 var feature = _features[f];
@@ -238,8 +238,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// <summary>Samples one feature's Crest ribbon; false when it is too degenerate to render.</summary>
         private static bool TrySampleFeature(
             Feature feature,
-            CrestRibbonValidationSettings crest,
-            CrestRibbonSampler sampler)
+            WaterRibbonValidationSettings crest,
+            WaterRibbonSampler sampler)
         {
             var radius = crest.SplineRadiusFor(feature.Kind);
             return sampler.TrySample(
@@ -257,12 +257,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private (int Lowered, int Inserted) RepairUphillOvershoots(
             LandformField field,
             in InlandWaterFootprintOptions options,
-            CrestRibbonValidationSettings crest,
+            WaterRibbonValidationSettings crest,
             int insertBudget)
         {
             var lowered = 0;
             var inserted = 0;
-            var sampler = new CrestRibbonSampler();
+            var sampler = new WaterRibbonSampler();
             var inserts = new List<RibbonInsert>(4);
             for (var f = 0; f < _features.Count; f++)
             {
@@ -294,7 +294,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private int CollectUphillRunRepairs(
             LandformField field,
             Feature feature,
-            CrestRibbonSampler sampler,
+            WaterRibbonSampler sampler,
             in InlandWaterFootprintOptions options,
             List<RibbonInsert> inserts,
             int insertBudget)
@@ -317,10 +317,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return lowered;
         }
 
-        /// <summary>Judges a sample exactly as <c>ValidateCrestRibbon</c> does.</summary>
+        /// <summary>Judges a sample exactly as <c>ValidateRenderedRibbon</c> does.</summary>
         private bool IsUphillSample(
             Feature feature,
-            CrestRibbonSampler sampler,
+            WaterRibbonSampler sampler,
             int index,
             LandformField field,
             in InlandWaterFootprintOptions options)
@@ -343,7 +343,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// </summary>
         private int RepairUphillRun(
             Feature feature,
-            CrestRibbonSampler sampler,
+            WaterRibbonSampler sampler,
             int startSample,
             int endSample,
             List<RibbonInsert> inserts,
@@ -375,7 +375,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// </summary>
         private static int LowerCrestControlToRunBase(
             Feature feature,
-            CrestRibbonSampler sampler,
+            WaterRibbonSampler sampler,
             int startSample,
             int endSample,
             float baseWorldY)
@@ -426,7 +426,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return lowered;
         }
 
-        private static int ResolveControlIndex(int sampleIndex, CrestRibbonSampler sampler)
+        private static int ResolveControlIndex(int sampleIndex, WaterRibbonSampler sampler)
         {
             if (sampler.Count <= 1 || sampler.ControlCount <= 1)
                 return 0;

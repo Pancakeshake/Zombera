@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace Zombera.World.CityPipeline.WorldBuilder
 {
@@ -40,10 +40,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 : Mathf.Min(MaxControlRecentreMeters, nearest * 0.5f);
         }
 
-        public InlandWaterFootprintReport ValidateCrestRibbon(
+        public InlandWaterFootprintReport ValidateRenderedRibbon(
             LandformField field,
             InlandWaterFootprintOptions options,
-            CrestRibbonValidationSettings crest,
+            WaterRibbonValidationSettings crest,
             InlandWaterFootprintReport report = null)
         {
             report ??= new InlandWaterFootprintReport();
@@ -53,7 +53,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return report;
 
             var resolved = options.Normalized();
-            var sampler = new CrestRibbonSampler();
+            var sampler = new WaterRibbonSampler();
             for (var f = 0; f < _features.Count; f++)
             {
                 var feature = _features[f];
@@ -84,7 +84,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private void ValidateRibbonSamples(
             LandformField field,
             Feature feature,
-            CrestRibbonSampler sampler,
+            WaterRibbonSampler sampler,
             in InlandWaterFootprintOptions options)
         {
             for (var i = 0; i < sampler.Count; i++)
@@ -118,7 +118,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private void ValidateRibbonSampleEdges(
             LandformField field,
             Feature feature,
-            CrestRibbonSampler sampler,
+            WaterRibbonSampler sampler,
             int index,
             in InlandWaterFootprintOptions options)
         {
@@ -231,7 +231,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         private static float ResolveControlSurfaceY(
             Feature feature,
-            CrestRibbonSampler sampler,
+            WaterRibbonSampler sampler,
             int sampleIndex,
             float fallbackY)
         {
@@ -244,7 +244,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private float ResolveRibbonWaterlineOffset(
             LandformField field,
             Feature feature,
-            CrestRibbonSampler sampler,
+            WaterRibbonSampler sampler,
             int sampleIndex,
             Vector2 originXZ,
             Vector2 normal,
@@ -283,7 +283,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         private bool IsRibbonSampleSkipped(
             Feature feature,
-            CrestRibbonSampler sampler,
+            WaterRibbonSampler sampler,
             int sampleIndex,
             Vector2 originXZ,
             LandformField field)
@@ -298,7 +298,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         private static float ResolveRibbonClearance(
             Feature feature,
-            CrestRibbonSampler sampler,
+            WaterRibbonSampler sampler,
             int sampleIndex,
             in InlandWaterFootprintOptions options)
         {
@@ -309,7 +309,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return Mathf.Max(Mathf.Max(options.MinimumBedClearanceMeters, requested), 0.05f);
         }
 
-        private static Vector2 ResolveRibbonNormal(CrestRibbonSampler sampler, int index)
+        private static Vector2 ResolveRibbonNormal(WaterRibbonSampler sampler, int index)
         {
             var before = sampler.Center(Mathf.Max(0, index - 1));
             var after = sampler.Center(Mathf.Min(sampler.Count - 1, index + 1));

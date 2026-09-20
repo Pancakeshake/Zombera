@@ -1,4 +1,4 @@
-#if UNITY_EDITOR
+﻿#if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -55,7 +55,7 @@ namespace Zombera.Editor.StyleMatch
 
             var tag = "iter-" + iterationIndex.ToString("D3", CultureInfo.InvariantCulture);
             var inland = FindInlandBodies();
-            var ocean = GameObject.Find("CrestOcean") ?? FindByNameContains("Ocean");
+            var ocean = GameObject.Find("Ocean") ?? FindByNameContains("Ocean");
 
             var riverFocusGo = PickRiver(inland);
             var lakeFocusGo = PickLake(inland);
@@ -258,7 +258,7 @@ namespace Zombera.Editor.StyleMatch
             for (var i = 0; i < all.Length; i++)
             {
                 var n = all[i].name;
-                if (n.IndexOf("CrestWaterBody_Inland", StringComparison.OrdinalIgnoreCase) < 0 &&
+                if (n.IndexOf("Lake_", StringComparison.OrdinalIgnoreCase) < 0 &&
                     n.IndexOf("Lake", StringComparison.OrdinalIgnoreCase) < 0 &&
                     n.IndexOf("River", StringComparison.OrdinalIgnoreCase) < 0)
                     continue;

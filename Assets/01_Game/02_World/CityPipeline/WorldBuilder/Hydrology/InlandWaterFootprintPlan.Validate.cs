@@ -3,15 +3,22 @@ using UnityEngine;
 
 namespace Zombera.World.CityPipeline.WorldBuilder
 {
-    /// <summary>Crest spline settings needed to evaluate the ribbon a feature will render.</summary>
-    public readonly struct CrestRibbonValidationSettings
+    /// <summary>
+    /// The ribbon sampling settings needed to evaluate the water surface a feature will render.
+    /// </summary>
+    /// <remarks>
+    ///     These are the settings <c>WaterRibbonSampler</c> needs, and they are shared with the owned mesh generator so
+    ///     that what the carve validates is exactly what gets drawn. The radius is a WIDTH (how far the ribbon reaches
+    ///     sideways), not a height: a river's surface Y follows the reach's own gradient.
+    /// </remarks>
+    public readonly struct WaterRibbonValidationSettings
     {
         public readonly float RiverSplineRadius;
         public readonly int RiverSubdivisions;
         public readonly float LakeSplineRadius;
         public readonly int LakeSubdivisions;
 
-        public CrestRibbonValidationSettings(
+        public WaterRibbonValidationSettings(
             float riverSplineRadius,
             int riverSubdivisions,
             float lakeSplineRadius,
@@ -23,18 +30,29 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             LakeSubdivisions = Mathf.Max(0, lakeSubdivisions);
         }
 
-        /// <summary>Authored Crest reference values, matching the WorldWaterProfile defaults.</summary>
-        public static CrestRibbonValidationSettings Default =>
-            new(25f, 1, 20f, 1);
+        /// <summary>
+        ///     Fallback settings, equal to the <see cref="WorldWaterProfile"/> authored defaults so a missing profile
+        ///     renders the same ribbon rather than a differently sized one.
+        /// </summary>
+        public static WaterRibbonValidationSettings Default =>
+            new(40f, 1, 20f, 1);
 
-        public static CrestRibbonValidationSettings FromWater(WorldWaterProfile water) =>
+        public static WaterRibbonValidationSettings FromWater(WorldWaterProfile water) =>
             water == null
                 ? Default
-                : new CrestRibbonValidationSettings(
-                    water.RiverSplineRadius,
-                    water.RiverSplineSubdivisions,
-                    water.LakeSplineRadius,
-                    water.LakeSplineSubdivisions);
+                : new WaterRibbonValidationSettings(
+                    water.RiverRenderHalfWidthMeters,
+                    RiverSubdivisionCount,
+                    water.LakeRenderHalfWidthMeters,
+                    LakeSubdivisionCount);
+
+        /// <summary>
+        ///     Ribbon subdivision counts. Constants rather than profile fields because subdivisions only control how finely
+        ///     the same curve is sampled, and at these widths one subdivision already puts a sample every few metres - more
+        ///     would multiply the carve's validation cost for no visible change.
+        /// </summary>
+        public const int RiverSubdivisionCount = 1;
+        public const int LakeSubdivisionCount = 1;
 
         public float SplineRadiusFor(InlandWaterFootprintPlan.FeatureKind kind) =>
             kind == InlandWaterFootprintPlan.FeatureKind.River ? RiverSplineRadius : LakeSplineRadius;

@@ -119,7 +119,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             // sea level with 0.25 m of ocean depth recorded beneath it. The keep-open mask is the footprint's own
             // cross-section extent at the controls that cross the shoreline. It was published above, before the pad
             // stamp, and is reused here rather than rebuilt: the footprint has not moved since.
+            var tailTicks = System.Diagnostics.Stopwatch.GetTimestamp();
             var coastCells = LandformOceanCoastAssertion.Apply(context.Artifacts.Landforms, keepOpen);
+            var coastMs = ElapsedMsSince(tailTicks);
             if (coastCells > 0 || LandformOceanCoastAssertion.LastSkipped > 0)
             {
                 Debug.Log(
@@ -128,10 +130,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     " cell(s) of the river's sea connection open.");
             }
 
+            tailTicks = System.Diagnostics.Stopwatch.GetTimestamp();
             var overlay = BuildHeightmapOverlay(context, preCarveHeights);
+            var overlayMs = ElapsedMsSince(tailTicks);
             context.Artifacts.SetInlandWaterOverlay(overlay);
             LogRouteAndCarveMetrics(context, report, overlay);
 
+            tailTicks = System.Diagnostics.Stopwatch.GetTimestamp();
             LandformHeightmapBaker.BakeScopedTiles(
                 context.Artifacts.Landforms,
                 context.Profile.TerrainGrid,
@@ -141,13 +146,22 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 detailSeed,
                 applyDetailNoise: false,
                 inlandWaterOverlay: overlay);
+            var bakeMs = ElapsedMsSince(tailTicks);
 
+            tailTicks = System.Diagnostics.Stopwatch.GetTimestamp();
             SyncScopedHeightmaps(catalog, _tiles);
+            var syncMs = ElapsedMsSince(tailTicks);
 
+            tailTicks = System.Diagnostics.Stopwatch.GetTimestamp();
             context.WorldBuilder?.BindArtifactFields(
                 context.Artifacts.Landforms,
                 context.Artifacts.Biomes,
                 context.Artifacts.Hydrology);
+            var bindMs = ElapsedMsSince(tailTicks);
+
+            Debug.Log(
+                $"[CarveWaterFeatures] tail phases: tiles={_tiles.Count} coast={coastMs}ms overlay={overlayMs}ms " +
+                $"bake={bakeMs}ms sync={syncMs}ms bind={bindMs}ms");
 
             context.Progress?.Report(Descriptor.Id, 1f, $"Carved {_tiles.Count} tiles");
 
@@ -309,6 +323,21 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             return false;
         }
 
+        /// <summary>Milliseconds elapsed since a <see cref="System.Diagnostics.Stopwatch.GetTimestamp"/> reading.</summary>
+        private static long ElapsedMsSince(long startTicks) =>
+            (System.Diagnostics.Stopwatch.GetTimestamp() - startTicks) * 1000L /
+            System.Diagnostics.Stopwatch.Frequency;
+
+        /// <summary>Total footprint control points, so the per-phase timings can be read per control.</summary>
+        private static int CountControls(InlandWaterFootprintPlan footprint)
+        {
+            var features = footprint?.Features;
+            var total = 0;
+            for (var f = 0; features != null && f < features.Count; f++)
+                total += features[f]?.Points?.Count ?? 0;
+            return total;
+        }
+
         /// <summary>
         ///     Runs the bounded carve → fit → validate repair loop. Each pass re-carves from the
         /// (possibly widened) plan and re-validates the carved field plus the real Crest ribbon.
@@ -322,7 +351,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             var profile = context.Profile.Hydrology;
             var options = InlandWaterFootprintOptions.FromWater(
                 context.Profile.Water, context.Profile.Hydrology);
-            var crest = CrestRibbonValidationSettings.FromWater(context.Profile.Water);
+            var crest = WaterRibbonValidationSettings.FromWater(context.Profile.Water);
 
             // THE FIELD IS PASSED, and it matters. The footprint is built ONCE and cached on the plan, so whichever
             // caller arrives first decides how it was built - and this stage used to arrive first WITHOUT the field,
@@ -359,9 +388,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             // of 0.52 m and 0.29 m against a 0.25 m tolerance survived the old budget.
             var passes = Mathf.Max(3, options.RepairPassLimit + 2);
             InlandWaterFootprintReport report = null;
+            // Per-phase timing, reported once at the end. The carve is by far the most expensive stage in the pipeline
+            // (measured 390 s of a 397 s run) and the loop runs it up to four times, so which phase dominates is the
+            // only thing that makes the cost addressable. Accumulated rather than logged per pass so a multi-pass run
+            // does not bury the answer in its own noise.
+            var carveMs = 0L;
+            var validateMs = 0L;
+            var ribbonMs = 0L;
+            var repairMs = 0L;
+            var regradeMs = 0L;
+            var buildTicks = System.Diagnostics.Stopwatch.GetTimestamp();
             for (var pass = 1; pass <= passes; pass++)
             {
                 context.Cancellation.ThrowIfRequested();
+                var ticks = System.Diagnostics.Stopwatch.GetTimestamp();
                 HydrologyCarver.Carve(
                     field,
                     hydrology,
@@ -369,31 +409,47 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     exclusionMask: hydrology.PadProtectionMask,
                     oceanMask: oceanMask,
                     options: options);
+                carveMs += ElapsedMsSince(ticks);
 
+                ticks = System.Diagnostics.Stopwatch.GetTimestamp();
                 report = footprint.ValidateCarvedField(field, options, report);
                 report.Pass = pass;
+                validateMs += ElapsedMsSince(ticks);
                 if (report.IsClean)
                 {
-                    report = footprint.ValidateCrestRibbon(field, options, crest, report);
+                    ticks = System.Diagnostics.Stopwatch.GetTimestamp();
+                    report = footprint.ValidateRenderedRibbon(field, options, crest, report);
                     report.Pass = pass;
+                    ribbonMs += ElapsedMsSince(ticks);
                 }
 
                 if (report.IsClean)
                     break;
 
                 var maxHalfBefore = footprint.MaxRiverHalfWidthMeters();
-                footprint.RepairCrestRibbon(field, options, crest, report);
+                ticks = System.Diagnostics.Stopwatch.GetTimestamp();
+                footprint.RepairRenderedRibbon(field, options, crest, report);
+                repairMs += ElapsedMsSince(ticks);
                 // Repair inserts controls and lowers surfaces, so the downstream invariant the footprint was built
                 // with does not survive it: a drop spread over one long span can end up between two controls a few
                 // metres apart, and the grade is a ratio of exactly that span. Re-applying it here is what makes the
                 // limit hold for the LOOP's output rather than only for its input.
+                ticks = System.Diagnostics.Stopwatch.GetTimestamp();
                 var regradedControls = footprint.EnforceDownstreamGrade(profile);
+                regradeMs += ElapsedMsSince(ticks);
                 var maxHalfAfter = footprint.MaxRiverHalfWidthMeters();
                 context.Progress?.Report(
                     Descriptor.Id, 0.05f + 0.15f * (pass / (float)passes),
                     $"Water repair pass {pass}/{passes}: {report.Describe(2)} " +
                     $"(halfWidth {maxHalfBefore:F1}→{maxHalfAfter:F1}m, regraded {regradedControls})");
             }
+
+            Debug.Log(
+                $"[CarveWaterFeatures] phases: passes={passes} " +
+                $"footprintBuild={ElapsedMsSince(buildTicks) - (carveMs + validateMs + ribbonMs + repairMs + regradeMs)}ms " +
+                $"carve={carveMs}ms validate={validateMs}ms ribbon={ribbonMs}ms " +
+                $"repair={repairMs}ms regrade={regradeMs}ms " +
+                $"controls={CountControls(footprint)}");
 
             if (!report.IsClean)
             {
@@ -405,7 +461,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 report = footprint.ValidateCarvedField(field, options, report);
                 report.Pass = passes;
                 if (report.IsClean)
-                    report = footprint.ValidateCrestRibbon(field, options, crest, report);
+                    report = footprint.ValidateRenderedRibbon(field, options, crest, report);
             }
 
             // Diagnose any residual bed-clearance failure against the SETTLED field. This has to run after
@@ -601,7 +657,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
         /// </summary>
         private static void OmitUnrenderableFeatures(
             InlandWaterFootprintPlan footprint,
-            CrestRibbonValidationSettings crest)
+            WaterRibbonValidationSettings crest)
         {
             var omitted = new List<string>();
             var removed = footprint.RemoveInvalidFeatures(crest, omitted);

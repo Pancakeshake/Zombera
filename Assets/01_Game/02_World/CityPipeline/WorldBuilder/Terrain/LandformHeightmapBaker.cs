@@ -23,6 +23,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             SetHeightsCallCount = 0;
             TilesBakedCount = 0;
+            BakeProfiles.Clear();
         }
 
         private static float[,] RentHeightBuffer(int res)
@@ -78,6 +79,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             if (field == null || catalog == null || tiles == null || gridProfile == null) return;
 
+            InlandWaterHeightmapOverlay.ResetDiagnostics();
             var seaLevel = hydrologyProfile != null ? hydrologyProfile.SeaLevelWorldY : 0f;
             var baseY = gridProfile.GetTerrainBaseY(seaLevel);
             var vertical = Mathf.Max(1f, gridProfile.TerrainVerticalSize);
@@ -90,6 +92,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     continue;
                 BakeTerrain(terrain, field, baseY, vertical, detailNoise, seaLevel, inlandWaterOverlay);
             }
+
+            LogBakeSummary();
         }
 
         public static void BakeTerrain(
@@ -112,6 +116,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var worldXByColumn = RentWorldXScratch(res, origin, size);
             var worldZByRow = RentWorldZScratch(res, origin, size);
 
+            // Per-phase timing. The bake is the single most expensive operation in the pipeline (measured 388 s of a
+            // 398 s world build), and it is called per tile, so which of the two per-sample costs dominates is the only
+            // thing that makes it addressable: the field sample runs on every sample, while the overlay is expected to
+            // early-exit on most of them.
+            var sampleTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+            var overlayEvaluations = 0;
+
+            // Skipped wholesale for a tile no segment reaches. The overlay only reshapes ground within a few tens of
+            // metres of a river, so on a whole-map bake most tiles are untouched, and asking each of their 263,169 samples
+            // to discover that individually is most of the cost of the pass.
+            var overlayApplies =
+                inlandWaterOverlay != null &&
+                inlandWaterOverlay.MayAffect(origin.x + size.x * 0.5f, origin.z + size.z * 0.5f);
+
             for (var z = 0; z < res; z++)
             {
                 var worldZ = worldZByRow[z];
@@ -130,16 +148,87 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     // The precision overlay runs LAST, so neither the planner's own blur nor the detail noise can
                     // re-raise a bed the cross-section has already placed. Without it the baked terrain carries the
                     // coarse 15 m trench and the 39 m opening cannot survive the resample at all.
-                    if (inlandWaterOverlay != null)
+                    if (overlayApplies)
+                    {
                         worldY = inlandWaterOverlay.Resolve(worldX, worldZ, worldY);
+                        overlayEvaluations++;
+                    }
 
                     heights[z, x] = Mathf.Clamp01((worldY - terrainBaseY) * invVertical);
                 }
             }
 
+            var sampleMs = (System.Diagnostics.Stopwatch.GetTimestamp() - sampleTicks) * 1000L /
+                           System.Diagnostics.Stopwatch.Frequency;
+
+            var tap = System.Diagnostics.Stopwatch.GetTimestamp();
             data.SetHeights(0, 0, heights);
+            var setHeightsMs = (System.Diagnostics.Stopwatch.GetTimestamp() - tap) * 1000L /
+                               System.Diagnostics.Stopwatch.Frequency;
+
             SetHeightsCallCount++;
             TilesBakedCount++;
+            BakeProfiles.Add(new BakeProfile(terrain.name, res, sampleMs, setHeightsMs, overlayEvaluations));
+        }
+
+        /// <summary>One tile's bake cost, kept so a run can report where the whole-map bake went.</summary>
+        public readonly struct BakeProfile
+        {
+            public readonly string TerrainName;
+            public readonly int Resolution;
+
+            /// <summary>Time spent building the height array, in milliseconds.</summary>
+            public readonly long SampleMs;
+
+            /// <summary>Time spent in <c>TerrainData.SetHeights</c>, in milliseconds.</summary>
+            public readonly long SetHeightsMs;
+
+            public readonly int OverlayEvaluations;
+
+            public BakeProfile(
+                string terrainName, int resolution, long sampleMs, long setHeightsMs, int overlayEvaluations)
+            {
+                TerrainName = terrainName;
+                Resolution = resolution;
+                SampleMs = sampleMs;
+                SetHeightsMs = setHeightsMs;
+                OverlayEvaluations = overlayEvaluations;
+            }
+        }
+
+        /// <summary>
+        ///     Per-tile bake profiles from the current bake pass. Diagnostic only - cleared by
+        ///     <see cref="ResetBakeCounters"/> so a run's numbers are its own.
+        /// </summary>
+        public static readonly List<BakeProfile> BakeProfiles = new();
+
+        /// <summary>Writes a one-line summary of the last bake pass, so a slow world build names its own hotspot.</summary>
+        /// <remarks>
+        ///     Splits the loop from <c>SetHeights</c> because the two need opposite fixes: a slow loop is per-sample
+        ///     arithmetic, while a slow <c>SetHeights</c> is Unity reallocating and re-uploading the whole heightmap and
+        ///     cannot be helped from this side at all.
+        /// </remarks>
+        public static void LogBakeSummary()
+        {
+            if (BakeProfiles.Count == 0)
+                return;
+
+            long totalSample = 0;
+            long totalSetHeights = 0;
+            var evaluations = 0;
+            for (var i = 0; i < BakeProfiles.Count; i++)
+            {
+                totalSample += BakeProfiles[i].SampleMs;
+                totalSetHeights += BakeProfiles[i].SetHeightsMs;
+                evaluations += BakeProfiles[i].OverlayEvaluations;
+            }
+
+            Debug.Log(
+                $"[LandformHeightmapBaker] bake profile: tiles={BakeProfiles.Count} res={BakeProfiles[0].Resolution} " +
+                $"bakeLoopMs={totalSample} setHeightsMs={totalSetHeights} totalMs={totalSample + totalSetHeights} " +
+                $"overlayEvaluations={evaluations} " +
+                $"overlaySegmentTests={InlandWaterHeightmapOverlay.LastSegmentsTested} " +
+                $"perTileLoopMs={(BakeProfiles.Count > 0 ? totalSample / BakeProfiles.Count : 0)}");
         }
     }
 }

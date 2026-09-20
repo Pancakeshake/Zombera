@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace Zombera.World.CityPipeline.WorldBuilder
 {
@@ -366,7 +366,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
 
         /// <summary>
-        /// Narrows one control and its immediate neighbours only. <c>CrestRibbonSampler</c>
+        /// Narrows one control and its immediate neighbours only. <c>WaterRibbonSampler</c>
         /// interpolates the ribbon radius multiplier between neighbouring controls, so capping the
         /// neighbourhood is enough to keep a narrowed control from being interpolated back up —
         /// whereas capping the whole feature let a single local measurement collapse an entire river

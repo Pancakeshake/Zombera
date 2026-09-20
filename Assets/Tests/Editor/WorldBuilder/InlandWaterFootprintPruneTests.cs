@@ -1,4 +1,4 @@
-#if UNITY_EDITOR
+﻿#if UNITY_EDITOR
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEditor;
@@ -23,7 +23,7 @@ namespace Zombera.Tests.Editor.WorldBuilder
             var footprint = BuildFootprint(MakeRiver(5, Cell * 12f));
             var omitted = new List<string>();
 
-            var removed = footprint.RemoveInvalidFeatures(CrestRibbonValidationSettings.Default, omitted);
+            var removed = footprint.RemoveInvalidFeatures(WaterRibbonValidationSettings.Default, omitted);
 
             Assert.AreEqual(0, removed, "a renderable river must not be omitted");
             Assert.AreEqual(1, footprint.Features.Count);
@@ -39,7 +39,7 @@ namespace Zombera.Tests.Editor.WorldBuilder
             feature.Points.RemoveRange(1, feature.Points.Count - 1);
 
             var omitted = new List<string>();
-            var removed = footprint.RemoveInvalidFeatures(CrestRibbonValidationSettings.Default, omitted);
+            var removed = footprint.RemoveInvalidFeatures(WaterRibbonValidationSettings.Default, omitted);
 
             Assert.AreEqual(1, removed);
             Assert.AreEqual(0, footprint.Features.Count, "the feature must be gone, not just reported");
@@ -56,7 +56,7 @@ namespace Zombera.Tests.Editor.WorldBuilder
                 feature.Points[i].CenterXZ = collapsed;
 
             var omitted = new List<string>();
-            var removed = footprint.RemoveInvalidFeatures(CrestRibbonValidationSettings.Default, omitted);
+            var removed = footprint.RemoveInvalidFeatures(WaterRibbonValidationSettings.Default, omitted);
 
             Assert.AreEqual(1, removed);
             StringAssert.Contains("zero-length spine", omitted[0]);
@@ -71,7 +71,7 @@ namespace Zombera.Tests.Editor.WorldBuilder
                 feature.Points[i].TargetWetHalfWidthMeters = 0f;
 
             var omitted = new List<string>();
-            var removed = footprint.RemoveInvalidFeatures(CrestRibbonValidationSettings.Default, omitted);
+            var removed = footprint.RemoveInvalidFeatures(WaterRibbonValidationSettings.Default, omitted);
 
             Assert.AreEqual(1, removed);
             StringAssert.Contains("non-positive half-width", omitted[0]);
@@ -93,7 +93,7 @@ namespace Zombera.Tests.Editor.WorldBuilder
             Assert.AreEqual(2, feature.Points.Count, "fixture must be a two-control closed loop");
 
             var omitted = new List<string>();
-            var removed = footprint.RemoveInvalidFeatures(CrestRibbonValidationSettings.Default, omitted);
+            var removed = footprint.RemoveInvalidFeatures(WaterRibbonValidationSettings.Default, omitted);
 
             Assert.AreEqual(1, removed);
             StringAssert.Contains("Crest cannot build a ribbon", omitted[0]);
@@ -121,7 +121,7 @@ namespace Zombera.Tests.Editor.WorldBuilder
             }
 
             var omitted = new List<string>();
-            var removed = footprint.RemoveInvalidFeatures(CrestRibbonValidationSettings.Default, omitted);
+            var removed = footprint.RemoveInvalidFeatures(WaterRibbonValidationSettings.Default, omitted);
 
             Assert.AreEqual(1, removed);
             Assert.AreEqual(1, footprint.Features.Count);
@@ -137,11 +137,16 @@ namespace Zombera.Tests.Editor.WorldBuilder
             WorldBuilderTestFixtures.FillHydrologyDefaults(plan);
             plan.ReplaceWaterFeatures(rivers, null);
 
-            var profile = ScriptableObject.CreateInstance<HydrologyProfile>();
+            // The canonical profile from the shared fixture, then the one override this fixture needs: a straight spine,
+            // so "zero-length spine" is the only geometry change under test.
+            var profile = WorldBuilderTestFixtures.CreateInlandWaterHydrologyProfile();
             var so = new SerializedObject(profile);
-            // Keep the spine straight so "zero-length spine" is the only geometry change under test.
-            so.FindProperty("meanderMaximumBankWidths").floatValue = 0f;
-            so.ApplyModifiedPropertiesWithoutUndo();
+            var meander = so.FindProperty("meanderMaximumBankWidths");
+            if (meander != null)
+            {
+                meander.floatValue = 0f;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
 
             var footprint = plan.EnsureFootprintPlan(profile);
             Object.DestroyImmediate(profile);

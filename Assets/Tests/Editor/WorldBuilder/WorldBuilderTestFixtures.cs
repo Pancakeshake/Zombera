@@ -121,7 +121,11 @@ namespace Zombera.Tests.Editor.WorldBuilder
             float minLakeBedDepthBelowSea = 4f,
             float maxRiverLandElevationAboveSeaMeters = 56f,
             float carveShoulderWidthMeters = 36f,
-            float maxRiverDepthMeters = 8f)
+            float maxRiverDepthMeters = 8f,
+            float carveStrength = 0.65f,
+            float bankFreeboardMeters = 1f,
+            float edgeBurialMeters = 4f,
+            float shoreBlendWidthMeters = 12f)
         {
             _ = maxRiverDepthMeters;
 
@@ -138,8 +142,20 @@ namespace Zombera.Tests.Editor.WorldBuilder
             // Carve geometry has ONE source of truth now: the carve tuning asset. There is no
             // carveShoulderWidthMeters field to write (it became a computed property), so bind a tuning asset
             // carrying the requested shoulder - which is exactly what production resolves through
-            // HydrologyProfile.CarveShoulderWidthMeters.
-            SetObjectReference(so, "riverCarveTuning", CreateCarveTuning(carveShoulderWidthMeters));
+            // HydrologyProfile.CarveShoulderWidthMeters. Strength and freeboard moved onto the same asset, so the
+            // caller supplies them there rather than as profile fields that no longer exist.
+            SetObjectReference(
+                so,
+                "riverCarveTuning",
+                CreateCarveTuning(carveShoulderWidthMeters, carveStrength, bankFreeboardMeters));
+
+            // Shore blend is fully derived now (ShoreBlendWidthMeters returns a constant). The parameter is accepted so
+            // call sites keep compiling, and deliberately not written: there is no field to disagree with the derived
+            // value.
+            _ = shoreBlendWidthMeters;
+
+            // edgeBurialMeters IS still a serialized field, and the inland-water cross-section reads it.
+            SetFloat(so, "edgeBurialMeters", edgeBurialMeters);
 
             // lakeMinimumDepthMeters and hydrologyAlgorithmVersion are constants now
             // (HydrologyAlgorithmVersionValue = 17). The refactor removed them as fields so a second serialized
@@ -160,17 +176,26 @@ namespace Zombera.Tests.Editor.WorldBuilder
         private static readonly Dictionary<float, RiverCarveTuningProfile> _carveTunings = new();
 
         /// <summary>Carve tuning asset carrying the requested bank shoulder, matching production resolution.</summary>
-        private static RiverCarveTuningProfile CreateCarveTuning(float bankShoulderMeters)
+        private static RiverCarveTuningProfile CreateCarveTuning(
+            float bankShoulderMeters,
+            float carveStrength,
+            float bankFreeboardMeters)
         {
-            if (_carveTunings.TryGetValue(bankShoulderMeters, out var cached) && cached != null)
+            // Keyed on every value it carries, not just the shoulder: two callers asking for the same shoulder but a
+            // different strength are asking for different assets, and returning the first one's would silently give the
+            // second caller the wrong cross-section.
+            var key = (bankShoulderMeters * 1000f) + (carveStrength * 10f) + bankFreeboardMeters;
+            if (_carveTunings.TryGetValue(key, out var cached) && cached != null)
                 return cached;
 
             var tuning = ScriptableObject.CreateInstance<RiverCarveTuningProfile>();
             tuning.hideFlags = HideFlags.HideAndDontSave;
             var tuningSo = new SerializedObject(tuning);
             SetFloat(tuningSo, "bankShoulderMeters", bankShoulderMeters);
+            SetFloat(tuningSo, "carveStrength", carveStrength);
+            SetFloat(tuningSo, "bankFreeboardMeters", bankFreeboardMeters);
             tuningSo.ApplyModifiedPropertiesWithoutUndo();
-            _carveTunings[bankShoulderMeters] = tuning;
+            _carveTunings[key] = tuning;
             return tuning;
         }
 

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace Zombera.World.CityPipeline.WorldBuilder
@@ -18,11 +18,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// </summary>
         private int RepairDriftedWidths(
             LandformField field,
-            CrestRibbonValidationSettings crest,
+            WaterRibbonValidationSettings crest,
             in InlandWaterFootprintOptions options)
         {
             var inserted = 0;
-            var sampler = new CrestRibbonSampler();
+            var sampler = new WaterRibbonSampler();
             for (var f = 0; f < _features.Count; f++)
             {
                 var feature = _features[f];
@@ -55,7 +55,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private int InsertDriftedControls(
             LandformField field,
             Feature feature,
-            CrestRibbonSampler sampler,
+            WaterRibbonSampler sampler,
             in InlandWaterFootprintOptions options)
         {
             var inserts = new List<RibbonInsert>();
@@ -66,7 +66,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private void CollectDriftedControls(
             LandformField field,
             Feature feature,
-            CrestRibbonSampler sampler,
+            WaterRibbonSampler sampler,
             in InlandWaterFootprintOptions options,
             List<RibbonInsert> inserts)
         {

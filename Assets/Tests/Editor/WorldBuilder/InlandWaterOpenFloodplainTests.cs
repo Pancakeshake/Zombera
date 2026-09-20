@@ -1,4 +1,4 @@
-#if UNITY_EDITOR
+﻿#if UNITY_EDITOR
 using NUnit.Framework;
 using UnityEngine;
 using Zombera.World.CityPipeline.WorldBuilder;
@@ -60,7 +60,7 @@ namespace Zombera.Tests.Editor.WorldBuilder
         }
 
         [Test]
-        public void ValidateCrestRibbon_OpenFloodplain_DoesNotReportMissingBank()
+        public void ValidateRenderedRibbon_OpenFloodplain_DoesNotReportMissingBank()
         {
             var profile = WorldBuilderTestFixtures.CreateInlandWaterHydrologyProfile();
             try
@@ -77,8 +77,8 @@ namespace Zombera.Tests.Editor.WorldBuilder
                 for (var i = 0; i < feature.Points.Count; i++)
                     feature.Points[i].SurfaceWorldY = 0f;
 
-                var report = footprint.ValidateCrestRibbon(
-                    field, options, CrestRibbonValidationSettings.Default);
+                var report = footprint.ValidateRenderedRibbon(
+                    field, options, WaterRibbonValidationSettings.Default);
                 Assert.AreEqual(0, report.CountOf(InlandWaterFootprintFailure.MissingBank),
                     report.Describe());
             }
@@ -134,8 +134,8 @@ namespace Zombera.Tests.Editor.WorldBuilder
                         $"point {i} should adopt the dug trench, not keep 90m. " + footprint.Report.Describe());
                 }
 
-                var ribbon = footprint.ValidateCrestRibbon(
-                    field, options, CrestRibbonValidationSettings.Default);
+                var ribbon = footprint.ValidateRenderedRibbon(
+                    field, options, WaterRibbonValidationSettings.Default);
                 Assert.AreEqual(0, ribbon.CountOf(InlandWaterFootprintFailure.EdgeMismatch),
                     ribbon.Describe());
             }
@@ -298,13 +298,13 @@ namespace Zombera.Tests.Editor.WorldBuilder
                 // Repair must Cap from the prior report even when Flatten would kill soft dig-depth.
                 for (var i = 0; i < feature.Points.Count; i++)
                     feature.Points[i].TargetWetHalfWidthMeters = 98.5f;
-                footprint.RepairCrestRibbon(
-                    field, options, CrestRibbonValidationSettings.Default, prior);
+                footprint.RepairRenderedRibbon(
+                    field, options, WaterRibbonValidationSettings.Default, prior);
                 for (var i = 0; i < feature.Points.Count; i++)
                 {
                     Assert.LessOrEqual(
                         feature.Points[i].TargetWetHalfWidthMeters, 22.01f,
-                        $"point {i} after RepairCrestRibbon");
+                        $"point {i} after RepairRenderedRibbon");
                 }
             }
             finally
@@ -355,8 +355,8 @@ namespace Zombera.Tests.Editor.WorldBuilder
                     feature.Points[i].BankShoulderMeters = 36f;
                 }
 
-                var ribbon = footprint.ValidateCrestRibbon(
-                    field, options, CrestRibbonValidationSettings.Default);
+                var ribbon = footprint.ValidateRenderedRibbon(
+                    field, options, WaterRibbonValidationSettings.Default);
                 Assert.AreEqual(0, ribbon.CountOf(InlandWaterFootprintFailure.EdgeMismatch),
                     ribbon.Describe());
             }
@@ -367,7 +367,7 @@ namespace Zombera.Tests.Editor.WorldBuilder
         }
 
         [Test]
-        public void ValidateCrestRibbon_CentreNoise_DoesNotReportEdgeMismatch()
+        public void ValidateRenderedRibbon_CentreNoise_DoesNotReportEdgeMismatch()
         {
             var profile = WorldBuilderTestFixtures.CreateInlandWaterHydrologyProfile();
             try
@@ -401,8 +401,8 @@ namespace Zombera.Tests.Editor.WorldBuilder
                     feature.Points[i].RequestedBedClearanceMeters = 0.5f;
                 }
 
-                var ribbon = footprint.ValidateCrestRibbon(
-                    field, options, CrestRibbonValidationSettings.Default);
+                var ribbon = footprint.ValidateRenderedRibbon(
+                    field, options, WaterRibbonValidationSettings.Default);
                 Assert.AreEqual(0, ribbon.CountOf(InlandWaterFootprintFailure.EdgeMismatch),
                     ribbon.Describe());
             }

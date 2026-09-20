@@ -1,272 +1,262 @@
-using System;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace Zombera.World.CityPipeline.WorldBuilder
 {
-    /// <summary>Crest ocean / foam / lake material settings for WorldBuilder water presentation.</summary>
+    /// <summary>
+    /// Owned ocean, lake and river settings for WorldBuilder water generation and presentation.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///     Sections mirror the owned system's responsibilities: <b>Ocean</b>, <b>Lake</b>, <b>River</b>,
+    ///     <b>Carve</b>, <b>Rendering</b>, <b>Foam</b>, <b>Volume</b>, <b>Underwater</b> and <b>Quality</b>. There is no
+    ///     longer any reference to a third-party water backend, its prefabs, its spectra, or its depth cache.
+    ///     </para>
+    ///     <para>
+    ///     THE CARVE FIELDS ARE STILL LOAD-BEARING and are grouped under <b>Carve</b>. <c>CarveWaterFeaturesStage</c>
+    ///     derives its option set from them and hard-fails the build when the carved field cannot support the ribbon
+    ///     that will be rendered, so they are authored water geometry rather than presentation and must not be removed
+    ///     alongside a backend. <c>InlandWaterFootprintOptions.FromWater</c> and
+    ///     <c>WaterRibbonValidationSettings.FromWater</c> are their consumers.
+    ///     </para>
+    ///     <para>
+    ///     Renamed fields carry <see cref="FormerlySerializedAsAttribute"/> so an existing profile asset keeps the
+    ///     values somebody actually tuned. Fields whose meaning genuinely changed are NEW rather than reusing an old
+    ///     name, so a stale value cannot silently survive as a wrong one.
+    ///     </para>
+    /// </remarks>
     [CreateAssetMenu(
         fileName = "WorldWaterProfile",
         menuName = "Zombera/World/World Water Profile")]
     public sealed class WorldWaterProfile : ScriptableObject
     {
-        /// <summary>
-        /// Named Crest spline preset. Inland generation reads only these values (plus the flow
-        /// window and spectra below), so runtime water never depends on the development scene.
-        /// </summary>
-        [Serializable]
-        public readonly struct CrestSplinePreset
-        {
-            public readonly float SplineRadius;
-            public readonly int SplineSubdivisions;
-            public readonly float HeightRadius;
-            public readonly int HeightSubdivisions;
-            public readonly int WaveResolution;
-            public readonly float WaveTurbulence;
-            public readonly float PointWaveWeight;
-            public readonly float PointFlowVelocity;
+        // =====================================================================================================
+        // Global
+        // =====================================================================================================
 
-            public CrestSplinePreset(
-                float splineRadius,
-                int splineSubdivisions,
-                float heightRadius,
-                int heightSubdivisions,
-                int waveResolution,
-                float waveTurbulence,
-                float pointWaveWeight,
-                float pointFlowVelocity)
-            {
-                SplineRadius = splineRadius;
-                SplineSubdivisions = splineSubdivisions;
-                HeightRadius = heightRadius;
-                HeightSubdivisions = heightSubdivisions;
-                WaveResolution = waveResolution;
-                WaveTurbulence = waveTurbulence;
-                PointWaveWeight = pointWaveWeight;
-                PointFlowVelocity = pointFlowVelocity;
-            }
+        [Header("Global")]
+        [SerializeField]
+        [Tooltip("Sea surface height in world metres. The hydrology profile's own sea level wins when it has one.")]
+        private float seaLevelWorldY;
 
-            /// <summary>Authored Crest river reference (radius 25, height 18.92/8, FFT 256).</summary>
-            /// <summary>
-            ///     Fallback preset used when no water profile is bound. Kept equal to the authored defaults of
-            ///     <see cref="RiverPreset"/> so a missing profile renders the same river rather than a differently
-            ///     sized one - the radii are WIDTHS (the water surface Y is level), so a stale value here shows up
-            ///     as a river of the wrong width.
-            /// </summary>
-            public static CrestSplinePreset RiverDefault => new(40f, 1, 40f, 8, 256, 0.5f, 1f, 2f);
+        // =====================================================================================================
+        // Ocean
+        // =====================================================================================================
 
-            /// <summary>Authored Crest lake reference (radius 20, height 25/4, FFT 128).</summary>
-            public static CrestSplinePreset LakeDefault => new(20f, 1, 25f, 4, 128, 0.145f, 1f, 2f);
-        }
-        [Header("Crest")]
-        // Toggle first: foam is the one on/off switch in this section, and the foam knobs below it are read
-        // only while it is on. Ordering rule lives in AnnotatedProfileEditor.
-        [SerializeField] private bool enableFoam = true;
-        [SerializeField] private GameObject oceanRendererPrefab;
-        [SerializeField] private GameObject waterBodyPrefab;
-        [SerializeField] private UnityEngine.Object crestOceanMaterial;
+        [Header("Ocean")]
+        [SerializeField, Min(0f)]
+        [Tooltip("Wind speed driving the ocean's generated wave set, in kph. Zero flattens the open sea.")]
+        [FormerlySerializedAs("outerWindSpeedKph")]
+        private float oceanWindSpeedKph = 28f;
+
+        [SerializeField, Range(0f, 1f)]
+        [Tooltip("Strength weight applied to the ocean's wave set on top of the wind speed.")]
+        [FormerlySerializedAs("outerWaveWeight")]
+        private float oceanWaveWeight = 1f;
+
+        [SerializeField, Range(0f, 360f)]
+        [Tooltip("Direction the wind blows TOWARD, in degrees clockwise from +Z. Drives ocean and lake waves together.")]
+        private float windDirectionDegrees = 45f;
+
+        [SerializeField, Range(1, 64)]
         [Tooltip(
-            "Optional lake WaterBody material override. Crest docs: do not use with bordering ocean " +
-            "bodies while Water Body Culling is enabled — currently unused by spawn paths.")]
-        [SerializeField] private Material crestLakeMaterial;
-        [SerializeField]
-        [Min(0f)]
-        [Tooltip("Lakes whose surface differs from sea level get a Crest RegisterHeightInput spline (docs lakes).")]
-        private float crestLakeSeaLevelToleranceMeters = 0.05f;
-        [SerializeField] private float seaLevelWorldY;
-        [SerializeField]
-        [Range(0f, 1f)]
-        [Tooltip("Scales Crest wave + shoreline foam generation and white-foam appearance (0 = none, 1 = calm baseline).")]
-        private float foamStrength = 0.35f;
-        [SerializeField] private float foamShoreWidthMeters = 20f;
+            "Chunks the ocean ring is split into. Each chunk has its own bounds, so this is what lets frustum culling " +
+            "drop the ocean behind the camera. One chunk means the whole ocean is always submitted.")]
+        private int oceanChunkCount = 16;
 
-        [Header("Crest Rivers")]
-        [SerializeField]
-        [Min(0f)]
-        [Tooltip("Minimum downstream Crest flow velocity assigned to river spline points (meters/second).")]
+        [SerializeField, Range(2, 64)]
+        [Tooltip(
+            "Radial samples between the shore and the outer edge of the ocean ring. Samples are biased toward the " +
+            "shore, so this spends most of its vertices where the breakers and shoreline foam actually are.")]
+        private int oceanRadialSamples = 12;
+
+        // =====================================================================================================
+        // Lake
+        // =====================================================================================================
+
+        [Header("Lake")]
+        [SerializeField, Min(0f)]
+        [Tooltip("Wind speed driving lake waves, in kph. Lakes normally sit far calmer than the open sea.")]
+        [FormerlySerializedAs("coastalWindSpeedKph")]
+        private float lakeWindSpeedKph = 8f;
+
+        [SerializeField, Range(0f, 1f)]
+        [Tooltip("Strength weight for lake waves. This is what keeps an inland lake calm while the sea is rough.")]
+        [FormerlySerializedAs("pointWaveWeight")]
+        private float lakeWaveWeight = 0.145f;
+
+        [SerializeField, Min(1f)]
+        [Tooltip(
+            "Half-width in metres of the water surface generated for a lake, used when a lake record carries no usable " +
+            "outline and the body has to fall back to a uniform ribbon.")]
+        [FormerlySerializedAs("lakeSplineRadius")]
+        private float lakeRenderHalfWidthMeters = 20f;
+
+        // =====================================================================================================
+        // River
+        // =====================================================================================================
+
+        [Header("River")]
+        [SerializeField, Min(1f)]
+        [Tooltip(
+            "Half-width in metres of a generated river's water surface. This is a WIDTH, not a height: the ribbon's " +
+            "surface Y follows the reach's own gradient, so this only sets how far it reaches sideways. It must agree " +
+            "with the half-width the carve fitted the terrain to, or the water will overhang its own bank.")]
+        [FormerlySerializedAs("riverSplineRadius")]
+        private float riverRenderHalfWidthMeters = 40f;
+
+        [SerializeField, Min(0f)]
+        [Tooltip("Minimum downstream flow speed assigned to river controls, in metres per second.")]
         private float riverMinimumFlowSpeedMetersPerSecond = 0.75f;
-        [SerializeField]
-        [Min(0f)]
-        [Tooltip("Maximum downstream Crest flow velocity assigned to river spline points (meters/second).")]
+
+        [SerializeField, Min(0f)]
+        [Tooltip("Maximum downstream flow speed assigned to river controls, in metres per second.")]
         private float riverMaximumFlowSpeedMetersPerSecond = 4f;
 
-        [Header("Crest Inland Splines")]
-        [SerializeField, Min(0f)]
-        [Tooltip(
-            "Crest Spline radius for generated river centerlines (meters). This is a WIDTH, not a height: the " +
-            "water surface Y is a level constant along the ribbon, so the radius only sets how far the ribbon " +
-            "reaches sideways. Authored per water profile, not per river - RadiusMultiplier then scales each " +
-            "point's share of it so radius * multiplier reproduces that point's footprint width.")]
-        private float riverSplineRadius = 40f;
-        [SerializeField, Min(1)]
-        [Tooltip("Authored Crest Spline subdivisions for generated rivers.")]
-        private int riverSplineSubdivisions = 1;
-        [SerializeField, Min(0f)]
-        [Tooltip(
-            "Register Height Input radius for generated rivers (meters). ALSO A WIDTH: it is how far from the " +
-            "spine the river's (level) surface is carried, so it is what actually decides the visible width of " +
-            "the water. Keep it equal to River Spline Radius - a smaller value cuts the water short of the " +
-            "ribbon edge and the river reads thin.")]
-        private float riverHeightRadius = 40f;
-        [SerializeField, Min(1)]
-        [Tooltip("Register Height Input subdivisions for generated rivers.")]
-        private int riverHeightSubdivisions = 8;
-        [SerializeField, Min(1)]
-        [Tooltip("Shape FFT resolution for generated rivers.")]
-        private int riverWaveResolution = 256;
-        [SerializeField, Range(0f, 1f)]
-        [Tooltip("Shape FFT wind turbulence for generated rivers.")]
-        private float riverWaveTurbulence = 0.5f;
-        [SerializeField, Min(0f)]
-        [Tooltip("Authored Crest Spline radius for generated lakes (meters).")]
-        private float lakeSplineRadius = 20f;
-        [SerializeField, Min(1)]
-        [Tooltip("Authored Crest Spline subdivisions for generated lakes.")]
-        private int lakeSplineSubdivisions = 1;
-        [SerializeField, Min(0f)]
-        [Tooltip("Authored Register Height Input radius for generated lakes (meters).")]
-        private float lakeHeightRadius = 25f;
-        [SerializeField, Min(1)]
-        [Tooltip("Register Height Input subdivisions for generated lakes.")]
-        private int lakeHeightSubdivisions = 4;
-        [SerializeField, Min(1)]
-        [Tooltip("Shape FFT resolution for generated lakes.")]
-        private int lakeWaveResolution = 128;
-        [SerializeField, Range(0f, 1f)]
-        [Tooltip("Authored Shape FFT wind turbulence for generated lakes.")]
-        private float lakeWaveTurbulence = 0.145f;
-        [SerializeField, Range(0f, 1f)]
-        [Tooltip("Authored Shape FFT weight assigned to generated spline points.")]
-        private float pointWaveWeight = 1f;
-        [SerializeField, Min(0f)]
-        [Tooltip("Authored flow velocity assigned to generated spline points (meters/second).")]
-        private float pointFlowVelocity = 2f;
+        // =====================================================================================================
+        // Carve - consumed by CarveWaterFeaturesStage, not by presentation. Do not remove with a backend.
+        // =====================================================================================================
 
-        [Header("Crest Inland Footprint")]
+        [Header("Carve")]
         [SerializeField, Min(0f)]
-        [Tooltip("Maximum bank-height deviation accepted when validating a water footprint (meters).")]
+        [Tooltip("Maximum bank-height deviation accepted when validating a water footprint (metres).")]
         private float bankHeightTolerance = 0.25f;
+
         [SerializeField, Min(0f)]
-        [Tooltip("Maximum allowed footprint-edge fitting error (meters).")]
+        [Tooltip("Maximum allowed footprint-edge fitting error (metres).")]
         private float maximumEdgeError = 8f;
+
         [SerializeField, Min(0f)]
-        [Tooltip("Minimum vertical clearance maintained between the water surface and carved bed (meters).")]
+        [Tooltip("Minimum vertical clearance maintained between the water surface and carved bed (metres).")]
         private float minimumBedClearance = 0.5f;
+
         [SerializeField, Min(0)]
         [Tooltip("Maximum number of footprint repair passes.")]
         private int repairPassLimit = 2;
+
         [SerializeField, Min(0f)]
         [Tooltip(
-            "Minimum spacing between generated spline points (meters). THIS IS THE COST KNOB. Each control " +
-            "point becomes FOUR GameObjects (SplinePoint plus its data, flow and wave components), and the " +
-            "whole set is rewritten every build, so this number decides how long the water stage takes. At the " +
-            "old value of 16 m a 12 km course was forced to ~750 points by construction before the " +
-            "tolerance-driven simplifier ran at all - measured, the footprint ended up over 1,200 controls, " +
-            "produced 443 footprint issues in repair pass 1, and the water stage cost 94-197 SECONDS. It is " +
-            "also not what decides how good the river looks: Crest interpolates a smooth spline through its " +
-            "controls, so this floor only needs to be short enough that the curve tracks the terrain.")]
+            "Minimum spacing between generated footprint controls (metres). THIS IS THE CARVE COST KNOB: each control " +
+            "is a cross-section the carver evaluates, and the footprint is rebuilt on every pass of the repair loop.")]
         private float minPointSpacing = 300f;
+
         [SerializeField, Min(0f)]
         [Tooltip(
-            "Maximum spacing between generated spline points (meters). Also a cost knob: EnforceSpacing " +
-            "SUBDIVIDES any longer span straight back down, so this is a hard cap on how sparse the spline may " +
-            "get and therefore on how few points are possible. Raise it together with the minimum.")]
+            "Maximum spacing between generated footprint controls (metres). Long spans are subdivided straight back " +
+            "down to this, so it is a hard cap on how sparse the plan may get.")]
         private float maxPointSpacing = 500f;
 
-        [Header("Crest Waves")]
-        [SerializeField]
-        [Tooltip("Crest Ocean Wave Spectrum for the global / outer ocean (typically WavesModerate).")]
-        private ScriptableObject outerSpectrum;
-        [SerializeField]
-        [Tooltip("Crest Ocean Wave Spectrum for the coastal calm Blend override (typically WavesCalm).")]
-        private ScriptableObject coastalSpectrum;
-        [SerializeField]
-        [Range(0f, 1f)]
-        private float outerWaveWeight = 1f;
-        [SerializeField]
-        [Min(0f)]
-        private float outerWindSpeedKph = 28f;
-        [SerializeField]
-        [Range(0f, 1f)]
-        private float coastalWaveWeight = 0.35f;
-        [SerializeField]
-        [Min(0f)]
-        private float coastalWindSpeedKph = 8f;
-        [SerializeField]
-        [Min(0f)]
-        [Tooltip("Expands the calm coastal Blend mesh past core bounds toward the ocean ring (meters).")]
-        private float coastalCalmPaddingMeters = 400f;
+        // =====================================================================================================
+        // Rendering
+        // =====================================================================================================
 
-        [Header("Crest Sea Floor")]
+        [Header("Rendering")]
         [SerializeField]
-        [Tooltip("Layers rendered into OceanDepthCache (Default is always unioned with live Terrain layers).")]
-        private LayerMask depthCacheLayers = 1; // Default
+        [Tooltip("Water tint where the body is shallow, blended toward the deep colour with depth.")]
+        private Color shallowColor = new(0.23f, 0.55f, 0.58f, 0.72f);
+
+        [SerializeField]
+        [Tooltip("Water tint where the body is deep.")]
+        private Color deepColor = new(0.02f, 0.13f, 0.20f, 0.92f);
+
+        [SerializeField, Min(0.1f)]
+        [Tooltip("Depth in metres at which the tint has fully reached the deep colour.")]
+        private float depthTintFadeMeters = 26f;
+
         [SerializeField]
         [Tooltip(
-            "Optional MeshRenderer layers that get RegisterSeaFloorDepthInput (dynamic/carved geometry). " +
-            "Terrains use OceanDepthCache instead (Crest docs).")]
-        private LayerMask seaFloorGeometryLayers;
+            "Per-channel absorption coefficient. Higher absorbs that channel faster, so open water darkens and shifts " +
+            "colour with distance. The alpha channel is unused.")]
+        private Color absorption = new(0.35f, 0.09f, 0.06f, 0f);
 
-        [Header("Crest Inland Spectra")]
-        [SerializeField]
-        [Tooltip("ShapeFFT spectrum for elevated lakes (LakesAndRivers lake spectrum by default).")]
-        private ScriptableObject lakeSpectrum;
-        [SerializeField]
-        [Tooltip("ShapeFFT spectrum for river splines (LakesAndRivers river spectrum by default).")]
-        private ScriptableObject riverSpectrum;
+        [SerializeField, Min(0f)]
+        [Tooltip("How far scene depth behind the surface is refracted, in metres. Zero disables refraction.")]
+        private float refractionStrengthMeters = 0.35f;
 
-        public GameObject OceanRendererPrefab => oceanRendererPrefab;
-        public GameObject WaterBodyPrefab => waterBodyPrefab;
-        public UnityEngine.Object CrestOceanMaterial => crestOceanMaterial;
-        public Material CrestLakeMaterial => crestLakeMaterial;
-        public float CrestLakeSeaLevelToleranceMeters => crestLakeSeaLevelToleranceMeters;
+        [SerializeField, Range(0f, 1f)]
+        [Tooltip("Strength of the Fresnel sky reflection.")]
+        private float reflectionStrength = 0.85f;
+
+        [SerializeField, Range(0f, 1f)]
+        [Tooltip("Roughness of the reflected sky lookup. Lower is a sharper, mirror-like reflection.")]
+        private float reflectionRoughness = 0.08f;
+
+        // =====================================================================================================
+        // Foam
+        // =====================================================================================================
+
+        [Header("Foam")]
+        [SerializeField]
+        [Tooltip("Toggle first: the two foam knobs below are read only while this is on.")]
+        private bool enableFoam = true;
+
+        [SerializeField, Range(0f, 1f)]
+        [Tooltip("Scales both the generated foam and its appearance (0 = none, 1 = heavy).")]
+        private float foamStrength = 0.35f;
+
+        [SerializeField, Min(0f)]
+        [Tooltip("How far inland from the waterline shoreline foam reaches, in metres.")]
+        private float foamShoreWidthMeters = 20f;
+
+        // =====================================================================================================
+        // Volume
+        // =====================================================================================================
+
+        [Header("Volume")]
+        [SerializeField, Min(8f)]
+        [Tooltip(
+            "Grid cell size for the water volume registry's broad phase, in metres. Smaller cells mean fewer bodies " +
+            "tested per query but more cells to index; the default suits a kilometre-scale tile.")]
+        private float volumeGridCellSizeMeters = 128f;
+
+        // =====================================================================================================
+        // Underwater
+        // =====================================================================================================
+
+        [Header("Underwater")]
+        [SerializeField]
+        [Tooltip("Underwater fog colour. Usually a darkened, blue-shifted form of the shallow tint.")]
+        private Color underwaterFogColor = new(0.03f, 0.16f, 0.22f, 1f);
+
+        [SerializeField, Min(0f)]
+        [Tooltip("Underwater fog density per metre.")]
+        private float underwaterFogDensity = 0.055f;
+
+        [SerializeField, Min(0f)]
+        [Tooltip("Vertical distance over which the underwater effect fades in across the waterline, in metres.")]
+        private float underwaterTransitionMeters = 1.2f;
+
+        // =====================================================================================================
+        // Quality
+        // =====================================================================================================
+
+        [Header("Quality")]
+        [SerializeField]
+        [Tooltip(
+            "Presentation tier. Runtime water generation is identical at every tier - only the drawn wave count and " +
+            "shading cost change, so a query answer never depends on a graphics setting.")]
+        private WorldWaterQualityTier quality = WorldWaterQualityTier.Medium;
+
+        // =====================================================================================================
+        // Accessors
+        // =====================================================================================================
+
         public float SeaLevelWorldY => seaLevelWorldY;
-        public bool EnableFoam => enableFoam;
-        public float FoamStrength => foamStrength;
-        public float FoamShoreWidthMeters => foamShoreWidthMeters;
+
+        public float OceanWindSpeedKph => oceanWindSpeedKph;
+        public float OceanWaveWeight => oceanWaveWeight;
+        public float WindDirectionDegrees => windDirectionDegrees;
+        public int OceanChunkCount => oceanChunkCount;
+        public int OceanRadialSamples => oceanRadialSamples;
+
+        public float LakeWindSpeedKph => lakeWindSpeedKph;
+        public float LakeWaveWeight => lakeWaveWeight;
+        public float LakeRenderHalfWidthMeters => lakeRenderHalfWidthMeters;
+
+        public float RiverRenderHalfWidthMeters => riverRenderHalfWidthMeters;
         public float RiverMinimumFlowSpeedMetersPerSecond => riverMinimumFlowSpeedMetersPerSecond;
         public float RiverMaximumFlowSpeedMetersPerSecond => riverMaximumFlowSpeedMetersPerSecond;
-        public float RiverSplineRadius => riverSplineRadius;
-        public int RiverSplineSubdivisions => riverSplineSubdivisions;
-        public float RiverHeightRadius => riverHeightRadius;
-        public int RiverHeightSubdivisions => riverHeightSubdivisions;
-        public int RiverWaveResolution => riverWaveResolution;
-        public float RiverWaveTurbulence => riverWaveTurbulence;
-        public float LakeSplineRadius => lakeSplineRadius;
-        public int LakeSplineSubdivisions => lakeSplineSubdivisions;
-        public float LakeHeightRadius => lakeHeightRadius;
-        public int LakeHeightSubdivisions => lakeHeightSubdivisions;
-        public int LakeWaveResolution => lakeWaveResolution;
-        public float LakeWaveTurbulence => lakeWaveTurbulence;
-        public float PointWaveWeight => pointWaveWeight;
-        public float PointFlowVelocity => pointFlowVelocity;
 
-        /// <summary>Named Crest preset used for generated river splines.</summary>
-        public CrestSplinePreset RiverPreset => new(
-            riverSplineRadius,
-            riverSplineSubdivisions,
-            riverHeightRadius,
-            riverHeightSubdivisions,
-            riverWaveResolution,
-            riverWaveTurbulence,
-            pointWaveWeight,
-            pointFlowVelocity);
-
-        /// <summary>Named Crest preset used for generated lake splines.</summary>
-        public CrestSplinePreset LakePreset => new(
-            lakeSplineRadius,
-            lakeSplineSubdivisions,
-            lakeHeightRadius,
-            lakeHeightSubdivisions,
-            lakeWaveResolution,
-            lakeWaveTurbulence,
-            pointWaveWeight,
-            pointFlowVelocity);
-
-        /// <summary>Carve/fit/repair options derived from this profile.</summary>
-        public InlandWaterFootprintOptions FootprintOptions => InlandWaterFootprintOptions.FromWater(this);
-
-        /// <summary>Crest ribbon settings derived from this profile, for validation.</summary>
-        public CrestRibbonValidationSettings RibbonSettings => CrestRibbonValidationSettings.FromWater(this);
         public float BankHeightTolerance => bankHeightTolerance;
         public float MaximumEdgeError => maximumEdgeError;
         public float MinimumBedClearance => minimumBedClearance;
@@ -274,17 +264,30 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public float MinPointSpacing => minPointSpacing;
         public float MaxPointSpacing => maxPointSpacing;
 
-        public ScriptableObject OuterSpectrum => outerSpectrum;
-        public ScriptableObject CoastalSpectrum => coastalSpectrum;
-        public float OuterWaveWeight => outerWaveWeight;
-        public float OuterWindSpeedKph => outerWindSpeedKph;
-        public float CoastalWaveWeight => coastalWaveWeight;
-        public float CoastalWindSpeedKph => coastalWindSpeedKph;
-        public float CoastalCalmPaddingMeters => coastalCalmPaddingMeters;
+        public Color ShallowColor => shallowColor;
+        public Color DeepColor => deepColor;
+        public float DepthTintFadeMeters => depthTintFadeMeters;
+        public Color Absorption => absorption;
+        public float RefractionStrengthMeters => refractionStrengthMeters;
+        public float ReflectionStrength => reflectionStrength;
+        public float ReflectionRoughness => reflectionRoughness;
 
-        public LayerMask DepthCacheLayers => depthCacheLayers;
-        public LayerMask SeaFloorGeometryLayers => seaFloorGeometryLayers;
-        public ScriptableObject LakeSpectrum => lakeSpectrum;
-        public ScriptableObject RiverSpectrum => riverSpectrum;
+        public bool EnableFoam => enableFoam;
+        public float FoamStrength => foamStrength;
+        public float FoamShoreWidthMeters => foamShoreWidthMeters;
+
+        public float VolumeGridCellSizeMeters => volumeGridCellSizeMeters;
+
+        public Color UnderwaterFogColor => underwaterFogColor;
+        public float UnderwaterFogDensity => underwaterFogDensity;
+        public float UnderwaterTransitionMeters => underwaterTransitionMeters;
+
+        public WorldWaterQualityTier Quality => quality;
+
+        /// <summary>Carve/fit/repair options derived from this profile.</summary>
+        public InlandWaterFootprintOptions FootprintOptions => InlandWaterFootprintOptions.FromWater(this);
+
+        /// <summary>Ribbon sampling settings derived from this profile, for carve-time validation.</summary>
+        public WaterRibbonValidationSettings RibbonSettings => WaterRibbonValidationSettings.FromWater(this);
     }
 }

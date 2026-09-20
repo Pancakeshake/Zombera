@@ -12,33 +12,36 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d36a0d698a087f646aed26e7209ea0e1, type: 3}
   m_Name: WorldWaterProfile
   m_EditorClassIdentifier: Zombera.World.City::Zombera.World.CityPipeline.WorldBuilder.WorldWaterProfile
-  oceanRendererPrefab: {fileID: 6537765168722480018, guid: 97fc1811db45d794c962760771930d5a, type: 3}
-  waterBodyPrefab: {fileID: 6236671825939178517, guid: 973a9ff0c4271a94fae41610fcc75c1e, type: 3}
-  crestOceanMaterial: {fileID: 2100000, guid: c4d91e7a2f8b4e6a9c1d5b3e0a7f2486, type: 2}
-  crestLakeMaterial: {fileID: 0}
-  crestLakeSeaLevelToleranceMeters: 0.05
   seaLevelWorldY: 0
+  oceanWindSpeedKph: 28
+  oceanWaveWeight: 1
+  windDirectionDegrees: 45
+  oceanChunkCount: 16
+  oceanRadialSamples: 12
+  lakeWindSpeedKph: 4
+  lakeWaveWeight: 0.15
+  lakeRenderHalfWidthMeters: 40
+  riverRenderHalfWidthMeters: 40
+  riverMinimumFlowSpeedMetersPerSecond: 0.75
+  riverMaximumFlowSpeedMetersPerSecond: 4
+  bankHeightTolerance: 0.25
+  maximumEdgeError: 8
+  minimumBedClearance: 0.5
+  repairPassLimit: 2
+  minPointSpacing: 300
+  maxPointSpacing: 500
+  shallowColor: {r: 0.23, g: 0.55, b: 0.58, a: 0.72}
+  deepColor: {r: 0.02, g: 0.13, b: 0.2, a: 0.92}
+  depthTintFadeMeters: 26
+  absorption: {r: 0.35, g: 0.09, b: 0.06, a: 0}
+  refractionStrengthMeters: 0.35
+  reflectionStrength: 0.85
+  reflectionRoughness: 0.08
   enableFoam: 1
   foamStrength: 0.35
   foamShoreWidthMeters: 20
-  riverMinimumFlowSpeedMetersPerSecond: 0.75
-  riverMaximumFlowSpeedMetersPerSecond: 4
-  riverSplineRadius: 40
-  riverHeightRadius: 40
-  outerSpectrum: {fileID: 11400000, guid: 454d1b08383f089479cf6794620926f4, type: 2}
-  coastalSpectrum: {fileID: 11400000, guid: 5621798dbed40934986ae5871ab2efff, type: 2}
-  outerWaveWeight: 1
-  outerWindSpeedKph: 28
-  coastalWaveWeight: 0.15
-  coastalWindSpeedKph: 4
-  coastalCalmPaddingMeters: 400
-  depthCacheLayers:
-    serializedVersion: 2
-    m_Bits: 1
-  seaFloorGeometryLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  lakeSpectrum: {fileID: 11400000, guid: 7bef21ae7a1574f8f8b6b90837c87779, type: 2}
-  riverSpectrum: {fileID: 11400000, guid: 82bb9342c0d18d041a4c57c38a096e9f, type: 2}
-  minPointSpacing: 300
-  maxPointSpacing: 500
+  volumeGridCellSizeMeters: 128
+  underwaterFogColor: {r: 0.03, g: 0.16, b: 0.22, a: 1}
+  underwaterFogDensity: 0.055
+  underwaterTransitionMeters: 1.2
+  quality: 1

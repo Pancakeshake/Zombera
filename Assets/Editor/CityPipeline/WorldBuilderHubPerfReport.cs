@@ -25,7 +25,7 @@ namespace Zombera.Editor
         public WorldWaterBuildMetrics water;
 
         /// <summary>True when this entry actually carries water metrics.</summary>
-        public bool HasWaterMetrics => water.specCount > 0 || water.rootCount > 0 || water.HasRun;
+        public bool HasWaterMetrics => water.BodyCount > 0 || water.HasRun;
     }
 
     [Serializable]
