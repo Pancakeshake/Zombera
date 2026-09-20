@@ -165,7 +165,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 catalog,
                 _tiles,
                 detailSeed,
-                applyDetailNoise: false);
+                applyDetailNoise: false,
+                // Full-tile field rebake: it must carry the precision river overlay or the highway corridor pass
+                // writes the coarse trench back over every water tile it touches.
+                inlandWaterOverlay: context.Artifacts.InlandWaterOverlay);
             HighwayCorridorTerrainBake.SyncScopedHeightmaps(catalog, _tiles);
             context.Artifacts.SetHighwayCorridorsBakedPostRefine(true);
         }

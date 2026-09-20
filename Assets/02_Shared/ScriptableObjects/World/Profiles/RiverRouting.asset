@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 11f1873fd3e7e444ca7d3316ff1415e1, type: 3}
+  m_Name: RiverRouting
+  m_EditorClassIdentifier: Zombera.World.City::Zombera.World.CityPipeline.WorldBuilder.RiverRoutingProfile
+  apronPenaltyPerMeter: 40
+  maxLocalReliefMeters: 300
+  maxStepDropMeters: 25
+  reliefPenaltyPerMeter: 4
+  lateralPenaltyPerMeter: 0.35
+  uphillPenaltyPerMeter: 6
+  turnPenaltyPer45Degrees: 1.5
+  detourWindowMeters: 900
+  routeSearchBudget: 900000
+  maxDownstreamGrade: 0.05
+  obstacleClearanceMeters: 0

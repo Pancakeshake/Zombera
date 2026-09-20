@@ -44,7 +44,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         /// <summary>
         ///     True when a hydrology cell should be left untouched by pad/highway terrain writes
-        ///     (deep or non-reclaimable water).
+        ///     (deep or non-reclaimable water, or the river's own connection to the sea).
         /// </summary>
         public static bool ShouldSkipWaterForTerrainWrite(
             HydrologyPlan hydrology,
@@ -56,6 +56,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return false;
 
             var i = hydrology.Index(x, z);
+
+            // THE RIVER'S SEA CONNECTION IS NOT RECLAIMABLE LAND, whatever its depth says. The mouth cell is Ocean
+            // with ~0.25 m of water over it, which the depth test below accepts as reclaimable, so every pad
+            // escarpment, pad edge relax and highway corridor fill in the pipeline was entitled to raise it - and
+            // measured on seed 1 the terminal ocean-overlap control's cell read 7.21 m above sea level, a beach
+            // stamped over the river's only way out. This is the ONE gate all of those writers consult, so the
+            // exemption belongs here rather than at each of them.
+            if (hydrology.IsMouthKeepOpen(i))
+                return true;
+
             var waterClass = hydrology.WaterClass[i];
             if (waterClass == WorldWaterClass.None)
                 return false;

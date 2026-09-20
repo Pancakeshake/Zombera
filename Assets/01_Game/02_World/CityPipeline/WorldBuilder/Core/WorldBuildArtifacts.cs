@@ -32,6 +32,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// </summary>
         public bool LotTerrainComposedDuringPaint { get; private set; }
 
+        /// <summary>
+        ///     Precision river cross-section, applied at terrain heightmap resolution by
+        ///     <c>LandformHeightmapBaker</c> so later scoped or full rebakes cannot restore the coarse trench.
+        /// </summary>
+        /// <remarks>
+        ///     Held as an artifact rather than a stage-local, because three later stages rebake terrain from the
+        ///     planning field - PlanInterCityHighways, ApplyCityPads and ResolveMountainTunnels - and every one of
+        ///     them would otherwise write the 15 m trench back over the 39 m opening.
+        /// </remarks>
+        public InlandWaterHeightmapOverlay InlandWaterOverlay { get; private set; }
+
         public void SetPlan(WorldPlan plan) => Plan = plan;
         public void SetLandforms(LandformField landforms)
         {
@@ -39,16 +50,24 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             Landforms = landforms;
             HighwayCorridorsBakedPostRefine = false;
             LotTerrainComposedDuringPaint = false;
+            // The overlay is a function of the pre-carve ground, so any landform replacement invalidates it.
+            SetInlandWaterOverlay(null);
             SetTunnels(null);
             // Full landform regen invalidates stamped cores; in-place mutate keeps them.
             if (isRegen)
                 SetCityPads(null);
         }
         public void SetOrogen(OrogenPlan orogen) => Orogen = orogen;
-        public void SetHydrology(HydrologyPlan hydrology) => Hydrology = hydrology;
+        public void SetHydrology(HydrologyPlan hydrology)
+        {
+            Hydrology = hydrology;
+            // The overlay is derived from a hydrology plan's footprint, so a new plan means a new overlay.
+            SetInlandWaterOverlay(null);
+        }
         public void SetBiomes(BiomeField biomes) => Biomes = biomes;
         public void SetSites(WorldSitePlan sites) => Sites = sites;
         public void SetCityPads(IReadOnlyList<CityFlattenPad> pads) => CityPads = pads;
+        public void SetInlandWaterOverlay(InlandWaterHeightmapOverlay overlay) => InlandWaterOverlay = overlay;
         public void SetRoads(RoadNetworkRuntime roads)
         {
             Roads = roads;

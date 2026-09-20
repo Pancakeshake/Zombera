@@ -26,6 +26,15 @@ namespace Zombera.World.Crest
         private int _lastUpdatedRoots;
         private int _lastRemovedRoots;
 
+        /// <summary>
+        ///     What the last build did, exposed through <see cref="IWorldWaterRenderer" /> so the pipeline can
+        ///     record water numbers without referencing this assembly.
+        /// </summary>
+        private WorldWaterBuildMetrics _lastMetrics;
+
+        /// <inheritdoc />
+        public WorldWaterBuildMetrics LastMetrics => _lastMetrics;
+
         private void Awake() => ResolveBackends();
 
         private void OnValidate() => ResolveBackends();
@@ -42,6 +51,7 @@ namespace Zombera.World.Crest
             _lastCreatedRoots = 0;
             _lastUpdatedRoots = 0;
             _lastRemovedRoots = 0;
+            _lastMetrics = default;
 
             ResolveBackends();
             // NOTE: Clear() is deliberately NOT called here. The reconciler at the end of this method updates
@@ -62,6 +72,7 @@ namespace Zombera.World.Crest
                     "CrestWorldWaterRenderer could not ensure the Crest ocean simulator.");
             // This block contains one forced OceanDepthCache.PopulateCache, which renders the whole world.
             CrestWaterDiagnostics.Note("ensureSimulator(incl.1 depth render)", watch.ElapsedMilliseconds);
+            _lastMetrics.ensureSimulatorMs = watch.ElapsedMilliseconds;
             watch.Restart();
 
             CrestOceanConfigurator.EnsureFlowAndFoam(_oceanBackend.OceanRenderer, _waterProfile);
@@ -83,10 +94,14 @@ namespace Zombera.World.Crest
             CrestWaterDiagnostics.Note(
                 waterChanged ? "finalDepthRender" : "finalDepthRender(skipped:no-op)",
                 depthWatch.ElapsedMilliseconds);
+            _lastMetrics.depthRenderMs = depthWatch.ElapsedMilliseconds;
 
             // Measured over the WHOLE method including Clear. Excluding it made the total read 794 ms against a
             // stage that took 16 062 ms, which hid the only term that mattered - clear was 15 232 ms of it.
             CrestWaterDiagnostics.SetTotal(overall.ElapsedMilliseconds);
+            _lastMetrics.totalMs = overall.ElapsedMilliseconds;
+            _lastMetrics.minPointSpacingMeters = _waterProfile != null ? _waterProfile.MinPointSpacing : 0f;
+            _lastMetrics.maxPointSpacingMeters = _waterProfile != null ? _waterProfile.MaxPointSpacing : 0f;
 
             // Logged rather than surfaced through an artifact file: the Crest assembly cannot reference the
             // pipeline's diagnostics, and this runs once per water build so the volume is trivial.
@@ -110,83 +125,62 @@ namespace Zombera.World.Crest
                 _hydrologyProfile,
                 InlandWaterFootprintOptions.FromWater(_waterProfile, _hydrologyProfile));
 
+            // LAKES ARE RECONCILED WITH RIVERS, in one pass. Building lakes straight into the water folder and
+            // then reconciling a river-only spec list made every freshly built lake root look unwanted, so
+            // reconciliation deleted each one in the same build that created it - a build followed immediately by
+            // the single most expensive operation this stage has ever measured.
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            SpawnLakes(hydrology, footprint, scope, seaLevel, waterBodies);
-            CrestWaterDiagnostics.Note("spawnLakes", watch.ElapsedMilliseconds);
-            watch.Restart();
-
-            yield return null;
-
-            // RECONCILE, do not rebuild. Destroying the previous build's splines and recreating identical ones
-            // was the whole cost of this stage: measured, "destroyed folder with 284 transform(s) in 190615ms"
-            // against spawnRivers=728ms. Reconciling updates the existing roots in place and performs no scene
-            // mutation at all when the plan has not changed, which is the common case.
             var specs = CrestRiverSplineBuilder.BuildRiverSpecs(
                 hydrology, footprint, scope, _waterProfile,
                 CrestOceanConfigurator.ResolveInlandSpectrum(
                     _waterProfile != null ? _waterProfile.RiverSpectrum : null, river: true),
                 seaLevel);
+            var lakeSpecs = CrestLakeSplineBuilder.BuildLakeSpecs(
+                hydrology, footprint, scope, _waterProfile,
+                CrestOceanConfigurator.ResolveInlandSpectrum(
+                    _waterProfile != null ? _waterProfile.LakeSpectrum : null, river: false),
+                seaLevel);
+            var lakeSpecCount = lakeSpecs.Count;
+            specs.AddRange(lakeSpecs);
+            CrestWaterDiagnostics.Note("buildSpecs", watch.ElapsedMilliseconds);
+            _lastMetrics.specBuildMs = watch.ElapsedMilliseconds;
+            _lastMetrics.specCount = specs.Count;
+            _lastMetrics.lakeSpecCount = lakeSpecCount;
+
+            yield return null;
+            watch.Restart();
+
+            // RECONCILE, do not rebuild. Destroying the previous build's splines and recreating identical ones
+            // was the whole cost of this stage: measured, "destroyed folder with 284 transform(s) in 190615ms"
+            // against spawnRivers=728ms. Reconciling updates the existing roots in place, and with the
+            // fingerprint gate an unchanged root is not even visited.
             var pointCount = 0;
             for (var i = 0; i < specs.Count; i++)
                 pointCount += specs[i].Points?.Count ?? 0;
             var rootCount = CrestInlandWaterReconciler.Reconcile(
                 waterBodies, specs, out var created, out var updated, out var unchanged, out var removed);
             CrestWaterDiagnostics.Note("spawnRivers", watch.ElapsedMilliseconds);
+            var transformCount = CrestInlandWaterReconciler.CountTransforms(waterBodies);
             _lastCreatedRoots = created;
             _lastUpdatedRoots = updated;
             _lastRemovedRoots = removed;
-            Debug.Log("[CrestWater] reconcile: specs=" + specs.Count + " roots=" + rootCount +
+            _lastMetrics.reconcileMs = watch.ElapsedMilliseconds;
+            _lastMetrics.rootCount = rootCount;
+            _lastMetrics.pointCount = pointCount;
+            _lastMetrics.transformCount = transformCount;
+            _lastMetrics.createdRoots = created;
+            _lastMetrics.updatedRoots = updated;
+            _lastMetrics.unchangedRoots = unchanged;
+            _lastMetrics.removedRoots = removed;
+            Debug.Log("[CrestWater] reconcile: specs=" + specs.Count + " lakes=" + lakeSpecCount +
+                      " roots=" + rootCount +
                       " points=" + pointCount +
                       " created=" + created + " updated=" + updated + " unchanged=" + unchanged +
                       " removed=" + removed +
-                      " transforms=" + CrestInlandWaterReconciler.CountTransforms(waterBodies) +
+                      " transforms=" + transformCount +
                       " pointSpacing=" + (_waterProfile != null
                           ? _waterProfile.MinPointSpacing + ".." + _waterProfile.MaxPointSpacing + "m"
                           : "n/a"));
-        }
-
-        private void SpawnLakes(
-            HydrologyPlan hydrology,
-            InlandWaterFootprintPlan footprint,
-            WorldBuildScope scope,
-            float seaLevel,
-            Transform lakeFolder)
-        {
-            if (hydrology.Lakes == null || hydrology.Lakes.Length == 0)
-                return;
-
-            CrestLakeSplineBuilder.SpawnLakes(
-                lakeFolder,
-                hydrology,
-                footprint,
-                scope,
-                _waterProfile,
-                CrestOceanConfigurator.ResolveInlandSpectrum(
-                    _waterProfile != null ? _waterProfile.LakeSpectrum : null,
-                    river: false),
-                seaLevel);
-        }
-
-        private void SpawnRivers(
-            HydrologyPlan hydrology,
-            InlandWaterFootprintPlan footprint,
-            WorldBuildScope scope,
-            float seaLevel,
-            Transform riverFolder)
-        {
-            if (hydrology.Rivers == null || hydrology.Rivers.Length == 0)
-                return;
-
-            CrestRiverSplineBuilder.SpawnRivers(
-                riverFolder,
-                hydrology,
-                footprint,
-                scope,
-                _waterProfile,
-                CrestOceanConfigurator.ResolveInlandSpectrum(
-                    _waterProfile != null ? _waterProfile.RiverSpectrum : null,
-                    river: true),
-                seaLevel);
         }
 
         /// <summary>

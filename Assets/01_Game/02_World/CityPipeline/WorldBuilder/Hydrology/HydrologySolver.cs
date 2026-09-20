@@ -5,37 +5,41 @@ using UnityEngine;
 namespace Zombera.World.CityPipeline.WorldBuilder
 {
     /// <summary>
-    ///     Builds a <see cref="HydrologyPlan" /> from AUTHORED water: one river spline whose width narrows and
-    ///     widens along its course, so a lake is simply a wide section of the same water rather than a second
-    ///     kind of object.
+    ///     Builds a <see cref="HydrologyPlan" /> from a ROUTED water course: a whole-course search from an inland
+    ///     source to the ocean that respects city pads and mountains as hard exclusions.
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///     THIS REPLACES THE TRACER. The previous solve flood-filled depressions, accumulated flow, selected
-    ///     ocean outlets, traced upstream stems and then hunted for lake basins - roughly 2,000 lines and 27
-    ///     inspector fields, all of it answering "where should the water go?". That question is now answered by
-    ///     an authored course, so none of it remains. What is left is the carve, which never cared where the
-    ///     polyline came from.
+    ///     THIS REPLACES THE DIAGONAL PLACEHOLDER. The old fallback emitted a straight line between two opposite
+    ///     map corners, widened its middle third into a "lake", and then rerouted pad-obstructed spans one at a
+    ///     time. It had no destination, so it could not descend to a coast it did not happen to end on, and it
+    ///     recorded an ocean mouth on dry ground. The course is now searched for, once, against the landform.
     ///     </para>
     ///     <para>
-    ///     Nothing here invents geometry. The course is a straight placeholder until scene splines are
-    ///     supplied; every number that matters (width, length, highest water point, pad cells hit) is REPORTED
-    ///     rather than configured.
+    ///     NOTHING HERE INVENTS GEOMETRY BEYOND THE ROUTE. Every number that matters - source, mouth, length,
+    ///     grade, obstacle clearance, width - is REPORTED rather than configured, and a course that cannot reach
+    ///     the sea is omitted with a diagnostic instead of shipped as a river that stops in a field.
     ///     </para>
     /// </remarks>
     public static partial class HydrologySolver
     {
+        /// <summary>Ceiling on routed authored courses, so a source object with many splines cannot stall a build.</summary>
+        private const int MaxAuthoredCourses = 8;
+
+        /// <summary>Stable id of the invented course, kept from the placeholder so root names survive rebuilds.</summary>
+        private const ulong InventedRiverStableId = 0x4155544852454452UL;
+
         public static HydrologyPlan Solve(
             LandformField field,
             HydrologyProfile profile,
             LandformProfile landformProfile,
             WorldMapSession session,
-            IReadOnlyList<CityFlattenPad> cityPads = null)
+            IReadOnlyList<CityFlattenPad> cityPads = null,
+            IWorldWaterSourceProvider waterSource = null)
         {
             if (field == null || profile == null)
                 return new HydrologyPlan();
 
-            var count = field.Width * field.Height;
             var layout = WorldMapBoundaryLayout.Resolve(session, landformProfile);
             var oceanMask = BuildOceanMask(field, profile.SeaLevelWorldY, layout, landformProfile);
 
@@ -47,7 +51,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             HydrologyPadProtection.ClearMaskOnCore(oceanMask, padCore);
 
             var rejectedFeatures = new List<string>();
-            var rivers = BuildAuthoredRivers(field, profile, oceanMask, padCore, rejectedFeatures);
+            var rivers = ResolveRivers(
+                field, profile, layout, oceanMask, padCore, cityPads, waterSource, rejectedFeatures);
 
             var lakes = Array.Empty<LakeRecord>();
             var plan = new HydrologyPlan(
@@ -62,250 +67,248 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             RasterizeRivers(field, plan, rivers, profile, padCore);
             plan.SetPadProtectionMask(padCore);
             HydrologyDistanceField.Compute(plan);
+            ReportTopologyIssues(rivers, plan.Lakes);
             LogSolveSummary(session, plan, padCore, rejectedFeatures);
             return plan;
         }
 
-        /// <summary>True when any pad exists, so the (empty-list) filter can be skipped entirely.</summary>
-        private static bool padCitiesBlockWater(IReadOnlyList<CityFlattenPad> cityPads) =>
-            cityPads != null && cityPads.Count > 0;
-
         /// <summary>
-        ///     The authored water course: ONE river spanning the map's longest axis, with a wide section in the
-        ///     middle that reads as a lake.
+        ///     The AUTHORED rivers when a source is bound and yields any, otherwise one invented course.
         /// </summary>
         /// <remarks>
-        ///     <para>
-        ///     A placeholder until scene splines are wired in. It is deliberately a single continuous polyline
-        ///     with a per-point width, because that shape is what the whole point of this rewrite rests on: the
-        ///     carve reads each point's own <c>TargetWetHalfWidthMeters</c>, so 40 m -&gt; 200 m -&gt; 40 m along
-        ///     one course IS a river with a lake in it, and needs no basin record, no spill outlet and no
-        ///     waterline fitting.
-        ///     </para>
-        ///     <para>
-        ///     DENSITY IS LOAD-BEARING. The rasteriser stamps a DISC at each point, so points further apart
-        ///     than the disc radius leave the course undug between them and the river comes out as a string of
-        ///     disconnected beads rather than a channel. Points are therefore emitted no more than one cell
-        ///     apart - a coarse 64-point course over a 12 km map is ~190 m of gap against a ~52 m disc.
-        ///     </para>
+        ///     Both paths go through the SAME router. An authored course is not exempt from pad or mountain
+        ///     protection: its valid controls are preserved because the search pays no lateral penalty on the
+        ///     authored line, and only its obstructed spans move.
         /// </remarks>
-        private static RiverPolyline[] BuildAuthoredRivers(
+        private static RiverPolyline[] ResolveRivers(
             LandformField field,
             HydrologyProfile profile,
+            WorldMapBoundaryLayout layout,
             bool[] oceanMask,
             bool[] padCore,
+            IReadOnlyList<CityFlattenPad> cityPads,
+            IWorldWaterSourceProvider waterSource,
             List<string> rejectedFeatures)
         {
-            // Coarse course: the two opposite corners, with the middle third widened into a lake.
-            var coarse = new[]
+            var apron = HydrologyPadProtection.BuildMask(
+                field, cityPads, profile.CityWaterSetbackMeters, HydrologyPadProtection.PadFootprint.Apron);
+            var courses = waterSource?.BuildRiverCourses();
+            var authored = AuthoredWaterSourceConverter.BuildRivers(courses, field, oceanMask, rejectedFeatures);
+            if (authored.Length > 0)
             {
-                new Vector2(field.OriginXZ.x, field.OriginXZ.y),
-                new Vector2(
-                    field.OriginXZ.x + (field.Width - 1) * field.CellSize,
-                    field.OriginXZ.y + (field.Height - 1) * field.CellSize)
-            };
-            var coarseWidths = new[] { profile.RiverWidthMeters, profile.RiverWidthMeters };
-
-            Densify(field, coarse, coarseWidths, out var points, out var widths, out var blocked, padCore);
-            var depths = new float[points.Length];
-            for (var i = 0; i < points.Length; i++)
-                depths[i] = profile.MaxRiverDepthMeters;
-
-            // The wide middle third, applied AFTER densification so the lake span lands on interpolated points
-            // rather than on the two coarse ends, with a RAMP either side.
-            //
-            // The ramp matters: the course is densified to one point per cell, so a direct 40 -> 200 jump is a
-            // 160 m step in the bed over 15 m of travel, which carves a square notch instead of a basin. The
-            // ramp spans ~700 m at the shipped cell size, which reads as banks.
-            var lakeStart = points.Length / 3;
-            var lakeEnd = (points.Length * 2) / 3;
-            const int RampMeters = 700;
-            var ramp = Mathf.Max(1, Mathf.RoundToInt(RampMeters / Mathf.Max(1f, field.CellSize)));
-            for (var i = 0; i < widths.Length; i++)
+                var routed = RouteAuthored(
+                    field, profile, layout, oceanMask, padCore, apron, authored, rejectedFeatures);
+                if (routed.Length > 0)
+                    return routed;
+                rejectedFeatures?.Add("no authored course could be routed to the ocean; inventing one instead");
+            }
+            else
             {
-                if (i > lakeStart - ramp && i < lakeStart)
-                {
-                    var t = (i - (lakeStart - ramp)) / (float)ramp;
-                    widths[i] = Mathf.Lerp(profile.RiverWidthMeters, profile.LakeWidthMeters, t);
-                }
-                else if (i >= lakeStart && i <= lakeEnd)
-                {
-                    widths[i] = profile.LakeWidthMeters;
-                }
-                else if (i > lakeEnd && i < lakeEnd + ramp)
-                {
-                    var t = (i - lakeEnd) / (float)ramp;
-                    widths[i] = Mathf.Lerp(profile.LakeWidthMeters, profile.RiverWidthMeters, t);
-                }
+                rejectedFeatures?.Add(waterSource == null
+                    ? "no authored water source is bound; routing an invented course"
+                    : "the bound water source authored no rivers; routing an invented course");
             }
 
-            return new[]
-            {
-                BuildRun(field, profile, points, widths, depths, blocked, oceanMask, rejectedFeatures)
-            };
+            return RouteInvented(field, profile, layout, oceanMask, padCore, apron, rejectedFeatures);
         }
 
-        /// <summary>
-        ///     Inserts points along each coarse segment so no two consecutive points are further apart than one
-        ///     cell, lerping the width across the inserted points.
-        /// </summary>
-        /// <remarks>
-        ///     One cell is the correct target, not an arbitrary "dense enough": the disc stamped at a point
-        ///     reaches <c>width/2 + shoulder</c>, and the cell is the resolution the carve itself works at, so a
-        ///     one-cell step guarantees consecutive discs overlap and the bed is continuous.
-        /// </remarks>
-        private static void Densify(
-            LandformField field,
-            Vector2[] coarse,
-            float[] coarseWidths,
-            out Vector2[] points,
-            out float[] widths,
-            out bool[] blocked,
-            bool[] padCore)
-        {
-            var listPoints = new List<Vector2>(field.Width + field.Height);
-            var listWidths = new List<float>(field.Width + field.Height);
-            var stepMeters = Mathf.Max(1f, field.CellSize);
-
-            for (var s = 0; s < coarse.Length - 1; s++)
-            {
-                var from = coarse[s];
-                var to = coarse[s + 1];
-                var span = Vector2.Distance(from, to);
-                var steps = Mathf.Max(1, Mathf.CeilToInt(span / stepMeters));
-                for (var k = 0; k < steps; k++)
-                {
-                    var t = k / (float)steps;
-                    listPoints.Add(Vector2.Lerp(from, to, t));
-                    listWidths.Add(Mathf.Lerp(coarseWidths[s], coarseWidths[s + 1], t));
-                }
-            }
-
-            // The final endpoint is not produced by the loop above.
-            listPoints.Add(coarse[coarse.Length - 1]);
-            listWidths.Add(coarseWidths[coarseWidths.Length - 1]);
-
-            points = listPoints.ToArray();
-            widths = listWidths.ToArray();
-            blocked = new bool[points.Length];
-            for (var i = 0; i < points.Length; i++)
-            {
-                if (padCore == null)
-                    continue;
-                var x = Mathf.RoundToInt((points[i].x - field.OriginXZ.x) / field.CellSize - 0.5f);
-                var z = Mathf.RoundToInt((points[i].y - field.OriginXZ.y) / field.CellSize - 0.5f);
-                if (x < 0 || z < 0 || x >= field.Width || z >= field.Height)
-                    continue;
-                blocked[i] = padCore[field.Index(x, z)];
-            }
-        }
-
-        /// <summary>
-        ///     Emits the course as a main stem, split around any pad core it meets.
-        /// </summary>
-        /// <remarks>
-        ///     A river through a city pad is not an option: a pad is deliberately flat and carve-excluded, so
-        ///     water crossing one is either blocked into disconnected puddles or forces the pad to be raised.
-        ///     Splitting instead of rejecting means one pad costs one interruption, not the whole river.
-        /// </remarks>
-        private static RiverPolyline BuildRun(
+        private static RiverPolyline[] RouteAuthored(
             LandformField field,
             HydrologyProfile profile,
-            Vector2[] points,
-            float[] widths,
-            float[] depths,
-            bool[] blocked,
+            WorldMapBoundaryLayout layout,
             bool[] oceanMask,
+            bool[] padCore,
+            bool[] apron,
+            RiverPolyline[] authored,
             List<string> rejectedFeatures)
         {
-            var runs = SplitOnBlocked(points, widths, depths, blocked);
-            if (runs.Count == 0)
+            var rivers = new List<RiverPolyline>(authored.Length);
+            var count = Mathf.Min(authored.Length, MaxAuthoredCourses);
+            for (var i = 0; i < count; i++)
             {
-                rejectedFeatures?.Add("authored course is entirely inside city pad cores");
-                return null;
-            }
-
-            // The longest unblocked run becomes the stem; any other run is reported, not silently dropped.
-            var best = 0;
-            for (var r = 1; r < runs.Count; r++)
-                if (runs[r].Points.Length > runs[best].Points.Length)
-                    best = r;
-            if (runs.Count > 1)
-                rejectedFeatures?.Add("authored course split by city pads into " + runs.Count + " runs");
-
-            var winner = runs[best];
-            var last = winner.Points[winner.Points.Length - 1];
-            // OCEAN MOUTH IS EARNED, NOT ASSUMED.
-            //
-            // This was set unconditionally, and OceanMouthXZ pointed at whatever the winning run happened to end
-            // on. A course truncated by a city pad also ends - on dry reclaimed land - so the plan recorded an
-            // ocean connection that does not exist, and the ribbon builder then clamped that inland terminal
-            // control to sea level and forced the whole reach non-increasing above it. That is the visible
-            // vertical plunge: the segment droops from its authored height down to the ocean.
-            //
-            // The ocean mask is the honest test. It is built from the landform against sea level, and pad cores
-            // are cleared out of it, so a reclaimed coastal pad cannot claim a mouth either.
-            var hasOceanMouth = HydrologyPadProtection.PositionBlocked(field, oceanMask, last);
-            return new RiverPolyline
-            {
-                StableId = 0x4155544852454452UL,
-                RiverSystemStableId = 0x4155544852454452UL,
-                Kind = RiverKind.MainStem,
-                PointsXZ = winner.Points,
-                WidthMeters = winner.Widths,
-                DepthMeters = winner.Depths,
-                HasOceanMouth = hasOceanMouth,
-                // Kept as the course's terminal position either way; every reader gates on HasOceanMouth first.
-                OceanMouthXZ = last
-            };
-        }
-
-        private readonly struct WaterRun
-        {
-            public readonly Vector2[] Points;
-            public readonly float[] Widths;
-            public readonly float[] Depths;
-
-            public WaterRun(Vector2[] points, float[] widths, float[] depths)
-            {
-                Points = points;
-                Widths = widths;
-                Depths = depths;
-            }
-        }
-
-        /// <summary>Splits a course into maximal pad-free runs, discarding runs too short to be water.</summary>
-        private static List<WaterRun> SplitOnBlocked(
-            Vector2[] points, float[] widths, float[] depths, bool[] blocked)
-        {
-            var runs = new List<WaterRun>();
-            var runPoints = new List<Vector2>();
-            var runWidths = new List<float>();
-            var runDepths = new List<float>();
-
-            for (var i = 0; i <= points.Length; i++)
-            {
-                var isBlocked = i < points.Length && blocked[i];
-                if (!isBlocked && i < points.Length)
+                var source = authored[i];
+                if (source?.PointsXZ == null || source.PointsXZ.Length < 2)
+                    continue;
+                if (TryRouteOne(
+                        field, profile, layout, oceanMask, padCore, apron, source.PointsXZ,
+                        source.StableId, source.RiverSystemStableId, source.Kind,
+                        "authored source", out var routed, out var error))
                 {
-                    runPoints.Add(points[i]);
-                    runWidths.Add(widths[i]);
-                    runDepths.Add(depths[i]);
+                    rivers.Add(routed);
                     continue;
                 }
 
-                if (runPoints.Count >= 2)
-                    runs.Add(new WaterRun(runPoints.ToArray(), runWidths.ToArray(), runDepths.ToArray()));
-                runPoints.Clear();
-                runWidths.Clear();
-                runDepths.Clear();
+                rejectedFeatures?.Add("authored course " + source.StableId + " omitted (" + error + ")");
             }
 
-            return runs;
+            if (authored.Length > count)
+            {
+                rejectedFeatures?.Add(
+                    "only the first " + count + " of " + authored.Length +
+                    " authored courses were routed, to bound the solve");
+            }
+
+            return rivers.ToArray();
+        }
+
+        private static RiverPolyline[] RouteInvented(
+            LandformField field,
+            HydrologyProfile profile,
+            WorldMapBoundaryLayout layout,
+            bool[] oceanMask,
+            bool[] padCore,
+            bool[] apron,
+            List<string> rejectedFeatures)
+        {
+            if (TryRouteOne(
+                    field, profile, layout, oceanMask, padCore, apron, null,
+                    InventedRiverStableId, InventedRiverStableId, RiverKind.MainStem,
+                    "auto-selected high inland cell", out var routed, out var error))
+                return new[] { routed };
+
+            // A course that cannot reach the sea is OMITTED, not approximated. Shipping a river that stops in a
+            // field is how the diagonal placeholder's dry-land mouth survived as long as it did.
+            rejectedFeatures?.Add("no valid ocean route exists; the river was omitted (" + error + ")");
+            RiverRouteDiagnosticsCache.Set(new RiverRouteDiagnostics
+            {
+                routed = false,
+                renderedWidthMeters = profile.RiverWidthMeters,
+                carveWidthMeters = profile.CarveOpeningWidthMeters,
+                omissionReason = error
+            });
+            return Array.Empty<RiverPolyline>();
+        }
+
+        private static bool TryRouteOne(
+            LandformField field,
+            HydrologyProfile profile,
+            WorldMapBoundaryLayout layout,
+            bool[] oceanMask,
+            bool[] padCore,
+            bool[] apron,
+            Vector2[] authoredCourse,
+            ulong stableId,
+            ulong systemStableId,
+            RiverKind kind,
+            string authoredSourceLabel,
+            out RiverPolyline river,
+            out string error)
+        {
+            river = null;
+            var request = new RiverRouteRequest(
+                field,
+                profile,
+                oceanMask,
+                padCore,
+                apron,
+                authoredCourse,
+                Mathf.Max(0.5f, profile.RiverWidthMeters * 0.5f),
+                Mathf.Max(0f, profile.CarveShoulderWidthMeters),
+                profile.SeaLevelWorldY,
+                profile.SeaLevelWorldY + profile.MaxWaterSurfaceElevationAboveSeaMeters,
+                layout);
+
+            if (!HydrologyRiverRouter.TryRoute(request, out var route, out error))
+                return false;
+
+            river = BuildPolyline(route, profile, stableId, systemStableId, kind);
+            if (river == null)
+            {
+                error = "the routed course produced no polyline";
+                return false;
+            }
+
+            PublishDiagnostics(profile, route, river, authoredSourceLabel);
+            return true;
         }
 
         /// <summary>
-        /// One-line solve summary: the authored water, the pad-protection footprint, and anything rejected.
+        ///     Wraps a routed course as a polyline at the profile's ONE authored width, and records the ocean
+        ///     overlap controls the carve has to treat as sea.
+        /// </summary>
+        /// <remarks>
+        ///     Width is uniform by construction rather than interpolated from authored data: the rendered ribbon is
+        ///     a single radius with a multiplier of one, so a per-point width here could only disagree with it.
+        /// </remarks>
+        private static RiverPolyline BuildPolyline(
+            in RiverRoute route,
+            HydrologyProfile profile,
+            ulong stableId,
+            ulong systemStableId,
+            RiverKind kind)
+        {
+            if (route.Points == null || route.Points.Length < 2)
+                return null;
+
+            var widths = new float[route.Points.Length];
+            var depths = new float[route.Points.Length];
+            for (var i = 0; i < widths.Length; i++)
+            {
+                widths[i] = profile.RiverWidthMeters;
+                depths[i] = profile.MaxRiverDepthMeters;
+            }
+
+            return new RiverPolyline
+            {
+                StableId = stableId,
+                RiverSystemStableId = systemStableId,
+                Kind = kind,
+                PointsXZ = route.Points,
+                WidthMeters = widths,
+                DepthMeters = depths,
+                HasOceanMouth = route.HasOceanMouth,
+                OceanMouthXZ = route.MouthXZ,
+                InOceanAtPoint = route.InOcean ?? Array.Empty<bool>()
+            };
+        }
+
+        private static void PublishDiagnostics(
+            HydrologyProfile profile, in RiverRoute route, RiverPolyline river, string authoredSourceLabel)
+        {
+            var source = route.SourceDescription;
+            if (!string.IsNullOrEmpty(authoredSourceLabel) && source == "authored source")
+                source = authoredSourceLabel;
+
+            RiverRouteDiagnosticsCache.Set(new RiverRouteDiagnostics
+            {
+                routed = true,
+                source = source,
+                mouth = route.MouthXZ.x.ToString("F0") + "," + route.MouthXZ.y.ToString("F0"),
+                lengthMeters = route.LengthMeters,
+                maxGrade = profile.MaxDownstreamGrade,
+                minObstacleClearanceMeters = route.MinObstacleClearanceMeters,
+                renderedWidthMeters = profile.RiverWidthMeters,
+                carveWidthMeters = profile.CarveOpeningWidthMeters,
+                controlCount = river.PointsXZ.Length,
+                searchStatesExpanded = route.SearchStatesExpanded,
+                sourceReliefMeters = route.SourceReliefMeters,
+                spansRetainedUnsmoothed = route.SmoothedSpansRetainedUnsmoothed,
+                omissionReason = string.Empty
+            });
+        }
+
+        /// <summary>
+        ///     Reports drainage-graph problems: duplicate or zero identities, missing parents and lakes, cycles,
+        ///     and stems that reach no destination.
+        /// </summary>
+        /// <remarks>
+        ///     REPORT-ONLY, deliberately. Every routed stem has an ocean mouth by construction, so an issue here
+        ///     means the topology validator and the router disagree about what a mouth is, which is worth a warning
+        ///     rather than a failed world.
+        /// </remarks>
+        private static void ReportTopologyIssues(RiverPolyline[] rivers, LakeRecord[] lakes)
+        {
+            var issues = HydrologyTopologyValidator.CollectIssues(rivers, lakes);
+            if (issues.Count == 0)
+                return;
+
+            Debug.LogWarning(
+                "[HydrologySolver] drainage graph has " + issues.Count + " issue(s): " +
+                string.Join(" ", issues));
+        }
+
+        /// <summary>
+        /// One-line solve summary: the routed water, the pad-protection footprint, and anything rejected.
         /// </summary>
         private static void LogSolveSummary(
             WorldMapSession session,
@@ -318,23 +321,22 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 : string.Empty;
             var length = 0f;
             for (var r = 0; r < plan.Rivers.Length; r++)
-            {
-                var points = plan.Rivers[r]?.PointsXZ;
-                for (var i = 1; points != null && i < points.Length; i++)
-                    length += Vector2.Distance(points[i - 1], points[i]);
-            }
+                length += RiverRoute.MeasureLength(plan.Rivers[r]?.PointsXZ);
 
+            var route = RiverRouteDiagnosticsCache.Last;
             Debug.Log(
-                $"[HydrologySolver] authored water: rivers={plan.Rivers.Length} lakes={plan.Lakes.Length} " +
-                $"length={length:F0}m padCore={HydrologyPadProtection.CountBlocked(padCore)}{rejected} " +
-                $"seed={session.Seed}");
+                $"[HydrologySolver] routed water: rivers={plan.Rivers.Length} lakes={plan.Lakes.Length} " +
+                $"length={length:F0}m padCore={HydrologyPadProtection.CountBlocked(padCore)} " +
+                $"source={route.source} mouth={route.mouth} minClearance={route.minObstacleClearanceMeters:F1}m " +
+                $"rendered={route.renderedWidthMeters:F1}m carve={route.carveWidthMeters:F1}m" +
+                $"{rejected} seed={session.Seed}");
 
             // A world with no inland water at all is a defect that used to pass as ok=True.
             if (plan.Rivers.Length == 0 && plan.Lakes.Length == 0)
             {
                 Debug.LogWarning(
-                    "[HydrologySolver] No inland water was authored (rivers=0 lakes=0), or every authored " +
-                    "course was rejected against a city pad.");
+                    "[HydrologySolver] No inland water was produced (rivers=0 lakes=0). " +
+                    "If a route was attempted, the omission reason is in the diagnostics above.");
             }
         }
     }

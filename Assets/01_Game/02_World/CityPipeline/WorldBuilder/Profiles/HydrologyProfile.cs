@@ -44,6 +44,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField, Min(1f)] private float riverWidthMeters = 40f;
 
         [Tooltip(
+            "The width of the TERRAIN OPENING the river is carved into, in metres. Deliberately NARROWER than " +
+            "River Width, so the outer half-overlap on each bank can be concealed under rising ground: the Crest " +
+            "ribbon renders 40 m while the waterline the carve digs is 39 m, and the extra 0.5 m a side ends " +
+            "buried in land instead of in open air. Setting this EQUAL to River Width leaves the ribbon's edge " +
+            "exactly on the waterline, which reads as a mesh floating above the shore. Setting it WIDER than " +
+            "River Width spreads water over undug ground and the banks bury it.")]
+        [SerializeField, Min(1f)] private float carveOpeningWidthMeters = 39f;
+
+        [Tooltip(
             "The width the water reaches where the spline widens into a lake, in metres. A lake is a wide " +
             "section of the SAME system, not a separate body, so it needs no basin record, no spill outlet and " +
             "no waterline fitting - the bed profile you author through it is the lake bed.")]
@@ -115,7 +124,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         ///     A const rather than a field: it is a code-side revision, not a tuning value, and exposing it in
         ///     the inspector only invited it to be edited by accident. Bump it in code when the carve changes.
         /// </remarks>
-        private const int HydrologyAlgorithmVersionValue = 17;
+        private const int HydrologyAlgorithmVersionValue = 18;
 
         /// <summary>Bumped in code when the ocean water-crossing scan or policy changes.</summary>
         private const int WaterCrossingAlgorithmVersionValue = 3;
@@ -123,6 +132,75 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public float SeaLevelWorldY => seaLevelWorldY;
         public float CellSizeMeters => cellSizeMeters;
         public float RiverWidthMeters => riverWidthMeters;
+
+        /// <summary>Full width of the carved terrain opening (the waterline), in metres.</summary>
+        public float CarveOpeningWidthMeters => Mathf.Max(1f, carveOpeningWidthMeters);
+
+        /// <summary>Half of <see cref="CarveOpeningWidthMeters"/>, which is what the cross-section works in.</summary>
+        public float CarveOpeningHalfWidthMeters => CarveOpeningWidthMeters * 0.5f;
+
+        /// <summary>
+        ///     Concealed overlap per bank, in metres: how much of the RENDERED ribbon on each side lies over ground
+        ///     the carve deliberately holds at or above the water, so the mesh ends buried in land.
+        /// </summary>
+        /// <remarks>
+        ///     DERIVED, never authored separately. Two independent widths and a third "overlap" number is three
+        ///     values that can disagree; rendering 40 m over a 39 m opening leaves exactly 0.5 m a side by
+        ///     construction. A negative result - an opening wider than the ribbon - clamps to zero, because water
+        ///     spread over undug ground is a worse failure than an exposed edge.
+        /// </remarks>
+        public float ConcealedEdgeOverlapMeters =>
+            Mathf.Max(0f, (riverWidthMeters - CarveOpeningWidthMeters) * 0.5f);
+
+        // Route-search cost model, resolved through the optional asset. Each falls back to the same constant the
+        // asset's own field initialiser uses, so an unbound profile and a freshly created asset agree exactly.
+        public float RouteApronPenaltyPerMeter => riverRouting != null
+            ? riverRouting.ApronPenaltyPerMeter
+            : RiverRoutingProfile.DefaultApronPenaltyPerMeter;
+
+        public float RouteLateralPenaltyPerMeter => riverRouting != null
+            ? riverRouting.LateralPenaltyPerMeter
+            : RiverRoutingProfile.DefaultLateralPenaltyPerMeter;
+
+        /// <summary>Local relief above which a cell is a hard obstacle, in metres.</summary>
+        public float RouteMaxLocalReliefMeters => riverRouting != null
+            ? riverRouting.MaxLocalReliefMeters
+            : RiverRoutingProfile.DefaultMaxLocalReliefMeters;
+
+        /// <summary>Cost per metre of local relief on a cell the route enters.</summary>
+        public float RouteReliefPenaltyPerMeter => riverRouting != null
+            ? riverRouting.ReliefPenaltyPerMeter
+            : RiverRoutingProfile.DefaultReliefPenaltyPerMeter;
+
+        /// <summary>Largest fall a route may take in one cell step, in metres; zero disables the guard.</summary>
+        public float RouteMaxStepDropMeters => riverRouting != null
+            ? riverRouting.MaxStepDropMeters
+            : RiverRoutingProfile.DefaultMaxStepDropMeters;
+
+        public float RouteUphillPenaltyPerMeter => riverRouting != null
+            ? riverRouting.UphillPenaltyPerMeter
+            : RiverRoutingProfile.DefaultUphillPenaltyPerMeter;
+
+        public float RouteTurnPenaltyPer45Degrees => riverRouting != null
+            ? riverRouting.TurnPenaltyPer45Degrees
+            : RiverRoutingProfile.DefaultTurnPenaltyPer45Degrees;
+
+        public float RouteDetourWindowMeters => riverRouting != null
+            ? riverRouting.DetourWindowMeters
+            : RiverRoutingProfile.DefaultDetourWindowMeters;
+
+        public int RouteSearchBudget => riverRouting != null
+            ? riverRouting.RouteSearchBudget
+            : RiverRoutingProfile.DefaultRouteSearchBudget;
+
+        /// <summary>Maximum fall of the solved water surface, in metres per metre of travel.</summary>
+        public float MaxDownstreamGrade => riverRouting != null
+            ? riverRouting.MaxDownstreamGrade
+            : RiverRoutingProfile.DefaultMaxDownstreamGrade;
+
+        public float RouteObstacleClearanceMeters => riverRouting != null
+            ? riverRouting.ObstacleClearanceMeters
+            : 0f;
         public float LakeWidthMeters => lakeWidthMeters;
         public float EdgeBurialMeters => edgeBurialMeters;
         public float DitchDepthMeters => ditchDepthMeters;
@@ -216,6 +294,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             "assigned it OVERRIDES the matching values below, and the carve reads the ASSET, so the numbers " +
             "there are the live ditch. Assign it on this asset.")]
         [SerializeField] private RiverCarveTuningProfile riverCarveTuning;
+
+        /// <summary>
+        ///     Authored route-search cost model, or null to fall back to the compile-time defaults on
+        ///     <see cref="RiverRoutingProfile" />.
+        /// </summary>
+        /// <remarks>
+        ///     The pad router's cost weights used to be <c>const</c> fields inside it, so retuning the search meant
+        ///     recompiling and a second router could not reuse the same numbers. They live on the asset now; this
+        ///     property is the only way the solve reads them, so there is exactly one place each value is set.
+        /// </remarks>
+        public RiverRoutingProfile RiverRouting => riverRouting;
+
+        [Tooltip(
+            "Authored river ROUTING cost model (apron/lateral/uphill/turn weights, search budget, maximum " +
+            "downstream grade). While this is assigned its values are the live search; when it is not, the " +
+            "built-in defaults apply so an unbound profile still routes deterministically. Assign it on this asset.")]
+        [SerializeField] private RiverRoutingProfile riverRouting;
 
         /// <summary>
         ///     How far past the rendered water edge the carve's cross-section extends, in metres.

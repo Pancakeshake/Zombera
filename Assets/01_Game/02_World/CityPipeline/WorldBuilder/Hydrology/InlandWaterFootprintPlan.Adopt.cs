@@ -75,6 +75,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return max;
         }
 
+        /// <summary>
+        ///     Propagates the ribbon's widths back onto the plan's river polyline.
+        /// </summary>
+        /// <remarks>
+        ///     <see cref="RiverPolyline.WidthMeters" /> IS THE RENDERED WIDTH, and for a generated river the render is
+        ///     a single radius with a multiplier of one - `HydrologySolver.BuildPolyline` fills this array with the
+        ///     profile width uniformly and says so. Writing the fit's WORKING datum back into it (which is what this
+        ///     did) published a width the renderer never uses and the fit is entitled to narrow: on seed 1 a
+        ///     constrained endpoint adopted a measured 7.30 m half-width and this wrote 14.60 m into the polyline's
+        ///     entry for that control, so the array that is documented as uniform held a 14.60 m river.
+        ///     <para>
+        ///     It is not merely cosmetic. The polyline is the SOURCE a rebuilt footprint reads its
+        ///     <c>RenderedWetHalfWidthMeters</c> from, and the plan's footprint is discarded and rebuilt whenever the
+        ///     water features are replaced - so a narrowed entry ratchets: the next build re-authors a 7.30 m rendered
+        ///     half-width, which shrinks the carve envelope from 52 m to 39.3 m and drops the ribbon's width floor
+        ///     with it. Publishing the AUTHORED width closes that ratchet without touching the fit, whose narrowed
+        ///     target stays on the footprint point where it is actually consumed.
+        ///     </para>
+        /// </remarks>
         private void SyncSourceRiverWidths(Feature feature)
         {
             if (feature.Kind != FeatureKind.River || SourcePlan?.Rivers == null)
@@ -89,7 +108,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     var point = feature.Points[i];
                     if (point.SourceIndex < 0 || point.SourceIndex >= river.WidthMeters.Length)
                         continue;
-                    river.WidthMeters[point.SourceIndex] = point.TargetWetWidthMeters;
+                    river.WidthMeters[point.SourceIndex] =
+                        Mathf.Max(0.5f, point.AuthoredWetHalfWidthMeters > 0f
+                            ? point.AuthoredWetHalfWidthMeters
+                            : point.ResolveRenderedHalfWidth()) * 2f;
                 }
 
                 return;

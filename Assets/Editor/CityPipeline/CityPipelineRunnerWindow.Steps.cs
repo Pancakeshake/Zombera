@@ -355,7 +355,13 @@ namespace Zombera.Editor
                 var durationMs = stageWatch.ElapsedMilliseconds;
                 log.AppendLine(stageId + ": ok " + stageWatch.Elapsed.TotalSeconds.ToString("F1") + "s");
                 _lastPipelineStageLog = log.ToString();
-                WorldBuilderHubPerfReportWriter.RecordStage(stageId, descriptor.DisplayName, durationMs);
+                // Only the water stage has metrics, and it publishes them through the renderer INTERFACE, so a
+                // slow inland build can be attributed without this assembly referencing Crest.
+                var water = stageId == WorldBuildStageId.BuildWaterSurfaces
+                    ? TryGetWorldBuilderService()?.WaterRenderer?.LastMetrics ?? default
+                    : default;
+                WorldBuilderHubPerfReportWriter.RecordStage(
+                    stageId, descriptor.DisplayName, durationMs, water);
                 Debug.Log(
                     "[WorldBuilderHub] stage=" + stageId +
                     " name=\"" + descriptor.DisplayName + "\"" +

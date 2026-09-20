@@ -216,6 +216,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder.LiveEdit
             // the carve rebuild it from the restored plan, which is what a build does.
             context.Artifacts.Hydrology?.InvalidateFootprintPlan();
 
+            // Same reasoning for the precision heightmap overlay: it is a pure function of the pre-carve heights
+            // and the (now invalidated) footprint, so restoring the field without discarding it would leave the
+            // next bake applying a cross-section derived from the previous run's widths and levels.
+            context.Artifacts.SetInlandWaterOverlay(null);
+
             return true;
         }
 

@@ -202,7 +202,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     // inside the network.
                     if (!IsRealJunction(in context, feature, point))
                         continue;
-                    StampDisc(mask, field, point.CenterXZ, ResolveBankRadius(point, context.Profile));
+                    StampDisc(mask, field, point.CenterXZ, InlandWaterFootprintPlan.ResolveBankRadius(point, context.Profile));
                 }
             }
 
@@ -221,7 +221,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (point.IsJunction)
                 return true;
 
-            var reach = ResolveBankRadius(point, context.Profile);
+            var reach = InlandWaterFootprintPlan.ResolveBankRadius(point, context.Profile);
             if (OceanWithin(context.Plan, context.Field, point.CenterXZ, reach))
                 return true;
 
@@ -450,7 +450,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var primitive = probe != null
                 ? controlDisc ? "disc" + primitiveIndex : "seg" + primitiveIndex
                 : null;
-            var outerRadius = Mathf.Max(ResolveBankRadius(a, profile), ResolveBankRadius(b, profile));
+            var outerRadius = Mathf.Max(InlandWaterFootprintPlan.ResolveBankRadius(a, profile), InlandWaterFootprintPlan.ResolveBankRadius(b, profile));
             if (outerRadius <= 0f)
                 return;
 
@@ -620,7 +620,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float along,
             float spanLength,
             float distanceToSegment,
-            in CrossSection section)
+            in RiverCrossSection section)
         {
             var beyond = along < 0f ? -along : along > spanLength ? along - spanLength : 0f;
             var lateral = Mathf.Sqrt(Mathf.Max(0f, distanceToSegment * distanceToSegment - beyond * beyond));
@@ -653,7 +653,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float outsideWaterMeters,
             bool insideSpan,
             bool endKernelOnly,
-            in CrossSection section,
+            in RiverCrossSection section,
             bool isRiver,
             bool ownedByOtherKind,
             ulong featureId,
@@ -671,7 +671,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 // hard the bed is dug, but the freeboard guarantee is a correctness requirement, not a look
                 // - scaling it would leave low perimeter terrain short of the surface and fail the
                 // perimeter gate.
-                var raiseTo = ResolveRaiseTarget(distance, in section, out var raisesOnly);
+                var raiseTo = ResolveRaiseTarget(distance, before, in section, out var raisesOnly);
                 probeRaises = raisesOnly;
                 if (!raisesOnly)
                 {
@@ -700,7 +700,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     // ground out to RaiseClosureReachMeters (64 m) and does NOT reduce the perimeter freeboard
                     // shortfall at all (23.66 -> 27.39 m across a 7-river map). The river bank is already raised to
                     // Surface + Freeboard AT the rendered edge by ResolveRaiseTarget, which ramps to its peak at
-                    // CrossSection.ConcealedRadius - i.e. at TargetWetHalfWidth. Adding an apron on top of a ramp
+                    // RiverCrossSection.ConcealedRadius - i.e. at TargetWetHalfWidth. Adding an apron on top of a ramp
                     // that already peaks in the right place is not the missing piece.
                     if (isRiver || section.Freeboard <= 0f || outsideWaterMeters > RaiseClosureReachMeters)
                     {
@@ -892,174 +892,57 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             context.ConnectionMask[cellIndex];
 
         /// <summary>
-        /// Terrain the bed pulls down to. The bed radius holds the configured clearance; the shore
-        /// band rises smoothly to the surface, which places the true waterline at
-        /// <see cref="CrossSection.ShorelineRadius"/>.
+        /// Terrain the bed pulls down to, from the SHARED cross-section evaluator: the bed radius holds
+        /// the configured clearance and the shore band rises smoothly to the surface, which places the
+        /// true waterline at <see cref="RiverCrossSection.ShorelineRadius" />.
         /// </summary>
+        /// <remarks>
+        ///     A thin adapter, deliberately. The shape lives in <see cref="RiverCrossSection.Evaluate(float, float, out RiverSectionBand)" />
+        ///     so the carver and the terrain heightmap overlay evaluate ONE definition; all this adds is the
+        ///     Bed/Shore distinction, which decides whether the dig is strength-graded or a hard floor.
+        /// </remarks>
         private static float ResolveDigTarget(
             float distance,
-            in CrossSection section,
+            in RiverCrossSection section,
             out bool digs,
             out bool hardFloor)
         {
-            if (distance <= section.BedRadius)
-            {
-                digs = true;
-                hardFloor = true;
-                return section.BedWorldY;
-            }
-
-            if (distance > section.ShorelineRadius)
-            {
-                digs = false;
-                hardFloor = false;
-                return 0f;
-            }
-
-            digs = true;
-            hardFloor = false;
-            var rise = SmoothStep(Mathf.InverseLerp(section.BedRadius, section.ShorelineRadius, distance));
-            return Mathf.Lerp(section.BedWorldY, section.SurfaceWorldY, rise);
+            var target = section.Evaluate(distance, out var band);
+            digs = band == RiverSectionBand.Bed || band == RiverSectionBand.Shore;
+            hardFloor = band == RiverSectionBand.Bed;
+            return digs ? target : 0f;
         }
 
         /// <summary>
-        /// Terrain the concealed bank lifts to. The raise ramps up across the concealed band and back
-        /// to zero across the shoulder, so it never disturbs terrain beyond
-        /// <see cref="CrossSection.BankRadius"/>.
+        /// Terrain the concealed bank lifts to, from the SHARED evaluator, merged back into
+        /// <paramref name="baselineWorldY" /> across the shoulder so the change tapers to untouched ground.
         /// </summary>
-        private static float ResolveRaiseTarget(float distance, in CrossSection section, out bool raises)
+        /// <remarks>
+        ///     THE BANK LANDS ON THE BASELINE, which is the whole reason it is passed in. The old outer leg fell to
+        ///     the water surface instead, so wherever the ground beside the river sat below that surface - which is
+        ///     most of a channel levelled under follow-terrain - the raise stopped at the water and left a step of
+        ///     the full ditch depth at the blend edge: a canyon wall around a 24 m shoulder.
+        /// </remarks>
+        private static float ResolveRaiseTarget(
+            float distance,
+            float baselineWorldY,
+            in RiverCrossSection section,
+            out bool raises)
         {
-            // The bank must start OUTSIDE the interior bed, not at the shoreline. The rasterisation
-            // floor can make BedRadius exceed ShorelineRadius (bed 16m vs shoreline 2.04m on a
-            // repair-shrunk control), and starting the ramp at the shoreline then draped the whole
-            // shoulder ramp across the dug channel - the raise is applied with Mathf.Max, so it lifted
-            // the bed straight back up and the bed gate correctly failed on it.
-            var raiseStart = Mathf.Max(section.BedRadius, section.ShorelineRadius);
-            var concealed = Mathf.Max(section.ConcealedRadius, raiseStart);
-            if (section.Freeboard <= 0f || distance <= raiseStart)
-            {
-                raises = false;
-                return 0f;
-            }
-
-            float ramp;
-            if (distance <= concealed)
-                ramp = SmoothStep(Mathf.InverseLerp(raiseStart, concealed, distance));
-            else if (distance <= section.BankRadius)
-                ramp = 1f - SmoothStep(Mathf.InverseLerp(concealed, section.BankRadius, distance));
-            else
-            {
-                raises = false;
-                return 0f;
-            }
-
-            raises = true;
-            return section.SurfaceWorldY + section.Freeboard * ramp;
+            var target = section.Evaluate(distance, baselineWorldY, out var band);
+            raises = band == RiverSectionBand.Bank;
+            return raises ? target : 0f;
         }
 
-        /// <summary>One interpolated cross-section between two footprint control points.</summary>
-        private readonly struct CrossSection
-        {
-            public readonly float SurfaceWorldY;
-            public readonly float BedWorldY;
-            public readonly float BedRadius;
-            public readonly float ShorelineRadius;
-            public readonly float ConcealedRadius;
-            public readonly float BankRadius;
-            public readonly float Freeboard;
-
-            public CrossSection(
-                float surfaceWorldY,
-                float bedWorldY,
-                float bedRadius,
-                float shorelineRadius,
-                float concealedRadius,
-                float bankRadius,
-                float freeboard)
-            {
-                SurfaceWorldY = surfaceWorldY;
-                BedWorldY = bedWorldY;
-                BedRadius = bedRadius;
-                ShorelineRadius = shorelineRadius;
-                ConcealedRadius = concealedRadius;
-                BankRadius = bankRadius;
-                Freeboard = freeboard;
-            }
-        }
-
-        private static CrossSection ResolveCrossSection(
+        /// <summary>One interpolated cross-section between two footprint controls, from the shared evaluator.</summary>
+        private static RiverCrossSection ResolveCrossSection(
             InlandWaterFootprintPlan.Point a,
             InlandWaterFootprintPlan.Point b,
             float t,
             HydrologyProfile profile,
             float cellSize,
-            bool isRiver)
-        {
-            var surface = Mathf.Lerp(a.SurfaceWorldY, b.SurfaceWorldY, t);
-            var clearance = Mathf.Max(0.25f, Mathf.Lerp(
-                a.RequestedBedClearanceMeters, b.RequestedBedClearanceMeters, t));
-            var shoreline = Mathf.Lerp(
-                InlandWaterFootprintPlan.ResolveShorelineHalfWidth(a, profile),
-                InlandWaterFootprintPlan.ResolveShorelineHalfWidth(b, profile), t);
-            var concealed = Mathf.Lerp(
-                a.TargetWetHalfWidthMeters, b.TargetWetHalfWidthMeters, t);
-            var bank = Mathf.Lerp(ResolveBankRadius(a, profile), ResolveBankRadius(b, profile), t);
-            var freeboard = Mathf.Lerp(
-                InlandWaterFootprintPlan.ResolveBankFreeboard(a, profile),
-                InlandWaterFootprintPlan.ResolveBankFreeboard(b, profile), t);
-
-            // Interior bed radius comes from the footprint, resolved once at build time, so the carve
-            // and the bed-clearance validation agree on where clearance is actually required.
-            var bed = Mathf.Min(
-                Mathf.Lerp(
-                    InlandWaterFootprintPlan.ResolveInteriorBedHalfWidth(a, profile),
-                    InlandWaterFootprintPlan.ResolveInteriorBedHalfWidth(b, profile),
-                    t),
-                shoreline);
-
-            // Authored bed fraction. Rivers and lakes have SEPARATE knobs (see ResolveTunedBedHalfWidth): a lake
-            // keeps its classic shore-blend bed unless the lake override is explicitly set.
-            var tuned = InlandWaterFootprintPlan.ResolveTunedBedHalfWidth(
-                t <= 0.5f ? a : b, profile, isRiver);
-            if (tuned >= 0f)
-                bed = Mathf.Min(tuned, shoreline);
-
-            // Rasterisation floor. Repair can shrink a control's half-width below one cell (observed:
-            // halfWidth 2.00m against a 16m cell), and a bed that narrow reaches NO cell centre - so
-            // the channel is never excavated and the bed gate correctly fails on a stretch repair has
-            // effectively deleted. Widening the BED the carver digs is the narrow fix: it changes
-            // neither the plan's widths, the rendered ribbon, nor the bank bounds, which is what keeps
-            // this inside the plan's "defer all river-width and RadiusMultiplier changes".
-            var bedFloor = profile != null && profile.RiverCarveTuning != null
-                ? cellSize * profile.RiverCarveTuning.BedFloorCells
-                : cellSize;
-            if (bedFloor > 0f)
-                bed = Mathf.Min(Mathf.Max(bed, bedFloor), Mathf.Max(bank, concealed));
-            return new CrossSection(
-                surface,
-                surface - clearance,
-                bed,
-                shoreline,
-                Mathf.Max(concealed, shoreline),
-                Mathf.Max(bank, concealed),
-                Mathf.Max(0f, freeboard));
-        }
-
-        /// <summary>Outer edge of the carve: the rendered wet extent plus the shoulder.</summary>
-        private static float ResolveBankRadius(InlandWaterFootprintPlan.Point point, HydrologyProfile profile)
-        {
-            if (point == null)
-                return 0f;
-
-            var shoulder = point.BankShoulderMeters > 0f
-                ? point.BankShoulderMeters
-                : profile != null ? profile.CarveShoulderWidthMeters : 0f;
-            var tuning = profile != null ? profile.RiverCarveTuning : null;
-            if (tuning != null && point.BankShoulderMeters <= 0f)
-                shoulder = tuning.BankShoulderMeters;
-            return Mathf.Max(0f, point.TargetWetHalfWidthMeters) + Mathf.Max(0f, shoulder);
-        }
-
+            bool isRiver) =>
+            RiverCrossSection.Interpolate(a, b, t, profile, cellSize, isRiver);
         /// <summary>
         /// Records one reconstructed primitive judgment for a probed cell, or does nothing when no probe is
         /// attached (every normal run). A primitive is recorded when it reached the cell - anything beyond its
@@ -1082,7 +965,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             bool aboveCeiling,
             bool excluded,
             bool oceanOwned,
-            in CrossSection section,
+            in RiverCrossSection section,
             bool digs,
             bool hardFloor,
             bool raises,
@@ -1110,13 +993,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 context.InteriorBedMask != null && cellIndex >= 0 &&
                 cellIndex < context.InteriorBedMask.Length && context.InteriorBedMask[cellIndex]);
             probe.Record(cellIndex, in verdict);
-        }
-
-        /// <summary>Smoothstep ramp used by the dig and raise targets.</summary>
-        private static float SmoothStep(float t)
-        {
-            t = Mathf.Clamp01(t);
-            return t * t * (3f - 2f * t);
         }
     }
 }

@@ -348,10 +348,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             if (feature?.Points == null || feature.Points.Count == 0)
                 return;
-            var cap = Mathf.Max(MinCredibleBankMeters, bedHalfWidth);
             for (var i = 0; i < feature.Points.Count; i++)
             {
                 var point = feature.Points[i];
+                // The CARVE OPENING floors this cap, and only for a control that carries one. This is the widest
+                // of the shrink paths - it caps the WHOLE feature from one measured sample - so without a floor a
+                // single 3 m waterline reading re-sized a 40 m river to 3 m and left water standing over ground
+                // the carve no longer dug. The floor is the opening rather than the authored width because the
+                // opening is the invariant the carve is held to, while the rendered width is one fixed radius on
+                // the Crest side and cannot be lost by narrowing a control.
+                var cap = Mathf.Max(
+                    Mathf.Max(MinCredibleBankMeters, bedHalfWidth),
+                    Mathf.Max(0f, point.CarveOpeningHalfWidthMeters));
                 if (point.TargetWetHalfWidthMeters > cap)
                     point.TargetWetHalfWidthMeters = cap;
             }
@@ -387,7 +395,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             for (var i = from; i <= to; i++)
             {
                 var point = feature.Points[i];
-                var localCap = cap;
+                // The carve opening floors the cap for EVERY neighbour, endpoints included, for the same reason
+                // the exempt Source above used to drag its neighbour down: on a generated river the trench is one
+                // width along the whole course, so there is no control whose opening may be lost.
+                var localCap = Mathf.Max(cap, Mathf.Max(0f, point.CarveOpeningHalfWidthMeters));
                 if (floor > 0f && !IsConstrainedEndpoint(point))
                     localCap = Mathf.Max(localCap, Mathf.Max(MinCredibleBankMeters, floor));
                 if (point.TargetWetHalfWidthMeters > localCap)
@@ -434,7 +445,24 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return IsCarveOwned(position);
         }
 
-        /// <summary>Perpendicular (bank) direction of the control polyline at a point.</summary>
+        /// <summary>
+        ///     Perpendicular (bank) direction of the control polyline at a point.
+        /// </summary>
+        /// <remarks>
+        ///     KNOWN DEFECT, LEFT IN PLACE DELIBERATELY. Taking the immediately adjacent controls means that where
+        ///     ribbon repair has INSERTED a cluster, the tangent between two controls a metre apart is repair jitter
+        ///     rather than a heading, and every measurement that samples along the resulting "normal" - the clearance
+        ///     gate's five bed samples, its bilinear-kernel test, the shore profile, and this file's own bank crossings
+        ///     - measures the wrong axis.
+        ///     <para>
+        ///     It is NOT fixed here because fixing it is not local. Requiring the two ends to be at least a cell apart
+        ///     (searching outward without moving any control) was implemented and measured: the two residual
+        ///     bed-clearance failures became FOURTEEN, because the stable direction finds larger and real shortfalls
+        ///     that the jittery one under-reported. The repair loop sits downstream of this measurement, so correcting
+        ///     the measurement moves its fixed point, and the corrected state is only better if the CARVE is fixed to
+        ///     match. Fix the carve's bed at clustered controls first; then this.
+        ///     </para>
+        /// </remarks>
         public static Vector2 ResolveBankDirection(System.Collections.Generic.List<Point> points, int index)
         {
             var before = Mathf.Max(0, index - 1);

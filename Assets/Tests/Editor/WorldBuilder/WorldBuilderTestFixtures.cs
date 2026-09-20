@@ -1,4 +1,5 @@
 #if UNITY_EDITOR
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 using Zombera.World.CityPipeline.WorldBuilder;
@@ -108,6 +109,12 @@ namespace Zombera.Tests.Editor.WorldBuilder
         }
 
         /// <summary>Hydrology profile matching the inland-water carve defaults the tests assert on.</summary>
+        /// <remarks>
+        ///     <paramref name="maxRiverDepthMeters" /> is accepted and IGNORED: bed depth became
+        ///     <c>HydrologyProfile.MaxRiverDepthConstant</c>, so there is no longer a serialized value to set.
+        ///     The parameter is kept so existing call sites keep compiling while their expectations are revisited
+        ///     by whoever owns the de-knobbing refactor.
+        /// </remarks>
         public static HydrologyProfile CreateInlandWaterHydrologyProfile(
             float seaLevel = 0f,
             float minRiverBedDepthBelowSea = 2f,
@@ -116,19 +123,82 @@ namespace Zombera.Tests.Editor.WorldBuilder
             float carveShoulderWidthMeters = 36f,
             float maxRiverDepthMeters = 8f)
         {
+            _ = maxRiverDepthMeters;
+
             var profile = ScriptableObject.CreateInstance<HydrologyProfile>();
             var so = new SerializedObject(profile);
-            so.FindProperty("seaLevelWorldY").floatValue = seaLevel;
-            so.FindProperty("minRiverBedDepthBelowSea").floatValue = minRiverBedDepthBelowSea;
-            so.FindProperty("minLakeBedDepthBelowSea").floatValue = minLakeBedDepthBelowSea;
-            so.FindProperty("maxRiverLandElevationAboveSeaMeters").floatValue =
-                maxRiverLandElevationAboveSeaMeters;
-            so.FindProperty("carveShoulderWidthMeters").floatValue = carveShoulderWidthMeters;
-            so.FindProperty("maxRiverDepthMeters").floatValue = maxRiverDepthMeters;
-            so.FindProperty("lakeMinimumDepthMeters").floatValue = 2f;
-            so.FindProperty("hydrologyAlgorithmVersion").intValue = 8;
+            SetFloat(so, "seaLevelWorldY", seaLevel);
+            SetFloat(so, "minRiverBedDepthBelowSea", minRiverBedDepthBelowSea);
+            SetFloat(so, "minLakeBedDepthBelowSea", minLakeBedDepthBelowSea);
+            // The field is now maxWaterSurfaceElevationAboveSeaMeters. The OLD name survives only as the
+            // read-only alias HydrologyProfile.MaxRiverLandElevationAboveSeaMeters, so it is the new SERIALIZED
+            // name that has to be written here.
+            SetFloat(so, "maxWaterSurfaceElevationAboveSeaMeters", maxRiverLandElevationAboveSeaMeters);
+
+            // Carve geometry has ONE source of truth now: the carve tuning asset. There is no
+            // carveShoulderWidthMeters field to write (it became a computed property), so bind a tuning asset
+            // carrying the requested shoulder - which is exactly what production resolves through
+            // HydrologyProfile.CarveShoulderWidthMeters.
+            SetObjectReference(so, "riverCarveTuning", CreateCarveTuning(carveShoulderWidthMeters));
+
+            // lakeMinimumDepthMeters and hydrologyAlgorithmVersion are constants now
+            // (HydrologyAlgorithmVersionValue = 17). The refactor removed them as fields so a second serialized
+            // value could not disagree with the asset the carve actually reads. Nothing is left to write.
             so.ApplyModifiedPropertiesWithoutUndo();
             return profile;
+        }
+
+        /// <summary>
+        ///     Carve tuning assets, cached per shoulder width.
+        /// </summary>
+        /// <remarks>
+        ///     Cached rather than created per call: these are ScriptableObjects, and one per call would leak an
+        ///     undisposed asset for every water test in the suite (Unity reports those as leaked objects at
+        ///     teardown). A handful of distinct widths means a handful of assets. HideAndDontSave keeps them out
+        ///     of the asset database and the scene.
+        /// </remarks>
+        private static readonly Dictionary<float, RiverCarveTuningProfile> _carveTunings = new();
+
+        /// <summary>Carve tuning asset carrying the requested bank shoulder, matching production resolution.</summary>
+        private static RiverCarveTuningProfile CreateCarveTuning(float bankShoulderMeters)
+        {
+            if (_carveTunings.TryGetValue(bankShoulderMeters, out var cached) && cached != null)
+                return cached;
+
+            var tuning = ScriptableObject.CreateInstance<RiverCarveTuningProfile>();
+            tuning.hideFlags = HideFlags.HideAndDontSave;
+            var tuningSo = new SerializedObject(tuning);
+            SetFloat(tuningSo, "bankShoulderMeters", bankShoulderMeters);
+            tuningSo.ApplyModifiedPropertiesWithoutUndo();
+            _carveTunings[bankShoulderMeters] = tuning;
+            return tuning;
+        }
+
+        /// <summary>Writes a serialized float, naming the field when it is gone.</summary>
+        /// <remarks>
+        ///     FindProperty returns null for a renamed or removed field, and this fixture used to dereference it
+        ///     straight away - so a profile rename turned every test that needed the fixture into an unexplained
+        ///     NullReferenceException at a line number instead of naming the missing field.
+        /// </remarks>
+        private static void SetFloat(SerializedObject so, string fieldName, float value)
+        {
+            var property = so.FindProperty(fieldName);
+            if (property == null)
+                throw new System.InvalidOperationException(
+                    "HydrologyProfile has no serialized field '" + fieldName + "'; the fixture is stale.");
+
+            property.floatValue = value;
+        }
+
+        /// <summary>Writes a serialized object reference, naming the field when it is gone.</summary>
+        private static void SetObjectReference(SerializedObject so, string fieldName, UnityEngine.Object value)
+        {
+            var property = so.FindProperty(fieldName);
+            if (property == null)
+                throw new System.InvalidOperationException(
+                    "HydrologyProfile has no serialized field '" + fieldName + "'; the fixture is stale.");
+
+            property.objectReferenceValue = value;
         }
 
         public static HydrologyPlan CreateWaterPlan(

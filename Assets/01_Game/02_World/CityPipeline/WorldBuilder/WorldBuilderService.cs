@@ -21,6 +21,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private WorldStateManager _stateManager;
         [SerializeField] private MonoBehaviour _oceanWaterRendererSource;
         [SerializeField] private MonoBehaviour _waterRendererSource;
+
+        /// <summary>
+        ///     Scene-visible authored inland water. Referenced EXPLICITLY, never searched for at runtime, so a
+        ///     missing source is a wiring mistake the inspector can show instead of a silent fall back to the
+        ///     diagonal placeholder course.
+        /// </summary>
+        [SerializeField] private MonoBehaviour _waterAuthoringSource;
+
         [SerializeField] private MonoBehaviour _naturePlacerSource;
         [SerializeField] private MonoBehaviour _poiSinkSource;
         [SerializeField] private MonoBehaviour _environmentBackendSource;
@@ -28,6 +36,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         private IOceanWaterRenderer _oceanWaterRenderer;
         private IWorldWaterRenderer _waterRenderer;
+        private IWorldWaterSourceProvider _waterAuthoring;
         private IWorldNaturePlacer _naturePlacer;
         private IWorldPoiSink _poiSink;
         private IWorldEnvironmentBackend _environmentBackend;
@@ -70,6 +79,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         public IOceanWaterRenderer OceanWaterRenderer => _oceanWaterRenderer;
         public IWorldWaterRenderer WaterRenderer => _waterRenderer;
+
+        /// <summary>Authored inland water for the current run, or null when none is bound.</summary>
+        public IWorldWaterSourceProvider WaterAuthoring => _waterAuthoring;
         public IWorldNaturePlacer NaturePlacer => _naturePlacer;
         public IWorldPoiSink PoiSink => _poiSink;
         public IWorldEnvironmentBackend EnvironmentBackend => _environmentBackend;
@@ -454,6 +466,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             _oceanWaterRenderer = CastSource<IOceanWaterRenderer>(
                 _oceanWaterRendererSource, nameof(_oceanWaterRendererSource), log);
             _waterRenderer = CastSource<IWorldWaterRenderer>(_waterRendererSource, nameof(_waterRendererSource), log);
+            _waterAuthoring = CastSource<IWorldWaterSourceProvider>(
+                _waterAuthoringSource, nameof(_waterAuthoringSource), log);
             _naturePlacer = CastSource<IWorldNaturePlacer>(_naturePlacerSource, nameof(_naturePlacerSource), log);
             _poiSink = CastSource<IWorldPoiSink>(_poiSinkSource, nameof(_poiSinkSource), log);
             _environmentBackend = CastSource<IWorldEnvironmentBackend>(

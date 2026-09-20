@@ -26,6 +26,7 @@ public sealed class ScratchSceneSetUpFixture
     private Scene _previousScene;
     private Scene _scratchScene;
     private bool _created;
+    private bool _adopted;
 
     [OneTimeSetUp]
     public void OpenScratchScene()
@@ -37,9 +38,14 @@ public sealed class ScratchSceneSetUpFixture
         // untitled scene unsaved"). That untitled scene IS the scratch scene: it has no asset behind it, so
         // nothing collected in it can be saved. Adopting it is what keeps this fixture from throwing in
         // OneTimeSetUp, which used to fail EVERY test in the assembly at once.
+        //
+        // It must also be made ACTIVE. A scratch scene that is merely open collects nothing, and every GameObject
+        // a test creates lands in whatever scene IS active - which is how the persistent World_Gen scene kept
+        // getting dirtied and blocking the next run at the test-runner guard.
         if (string.IsNullOrEmpty(_previousScene.path))
         {
-            _created = false;
+            _adopted = true;
+            SceneManager.SetActiveScene(_previousScene);
             return;
         }
 
@@ -65,12 +71,18 @@ public sealed class ScratchSceneSetUpFixture
     [OneTimeTearDown]
     public void CloseScratchScene()
     {
+        if (!_created && !_adopted)
+            return;
+
+        if (_previousScene.IsValid())
+            SceneManager.SetActiveScene(_previousScene);
+
+        // An adopted scene belongs to the runner, so it is left alone; only a scene this fixture created is
+        // closed, and it was never saved.
         if (!_created)
             return;
 
         _created = false;
-        if (_previousScene.IsValid())
-            SceneManager.SetActiveScene(_previousScene);
         if (_scratchScene.IsValid())
             EditorSceneManager.CloseScene(_scratchScene, removeScene: true);
     }

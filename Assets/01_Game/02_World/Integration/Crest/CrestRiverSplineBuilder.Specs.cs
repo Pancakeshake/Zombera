@@ -62,14 +62,12 @@ namespace Zombera.World.Crest
 
                     var stacks = new CrestInlandSplineFactory.SplineStackSettings(
                         preset,
-                        Mathf.Clamp(
-                            preset.PointFlowVelocity,
-                            Mathf.Min(settings.MinimumFlowVelocity, settings.MaximumFlowVelocity),
-                            Mathf.Max(settings.MinimumFlowVelocity, settings.MaximumFlowVelocity)),
+                        ResolvePointFlowVelocity(preset.PointFlowVelocity, settings),
                         feature.Closed,
                         settings.Spectrum,
-                        // RadiusMultiplier 1, so the root's authored radius IS the width. The footprint width is
-                        // authored to match it: a ribbon wider than its trench spreads over undug ground.
+                        // ONE authored width: the multiplier is 1 at every control, so radius * multiplier
+                        // reproduces the preset radius exactly along the whole course, mouth included. The carve is
+                        // held to the same single width, so the ribbon cannot spread over undug ground.
                         uniformSplineRadius: true);
 
                     specs.Add(new CrestInlandWaterReconciler.RootSpec(

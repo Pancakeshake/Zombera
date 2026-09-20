@@ -183,21 +183,14 @@ namespace Zombera.Tests.Editor.WorldBuilder
             Object.DestroyImmediate(profile);
         }
 
-        private static HydrologyProfile CreateHydrologyProfile(float seaLevel)
-        {
-            var profile = ScriptableObject.CreateInstance<HydrologyProfile>();
-            var so = new SerializedObject(profile);
-            so.FindProperty("seaLevelWorldY").floatValue = seaLevel;
-            so.FindProperty("minRiverBedDepthBelowSea").floatValue = 2f;
-            so.FindProperty("minLakeBedDepthBelowSea").floatValue = 4f;
-            so.FindProperty("maxRiverLandElevationAboveSeaMeters").floatValue = 56f;
-            so.FindProperty("carveShoulderWidthMeters").floatValue = 36f;
-            so.FindProperty("maxRiverDepthMeters").floatValue = 8f;
-            so.FindProperty("lakeMinimumDepthMeters").floatValue = 2f;
-            so.FindProperty("hydrologyAlgorithmVersion").intValue = 8;
-            so.ApplyModifiedPropertiesWithoutUndo();
-            return profile;
-        }
+        /// <summary>The shared inland-water profile, so this class cannot go stale on its own.</summary>
+        /// <remarks>
+        ///     This used to be a second copy of the same SerializedObject field lookups. When HydrologyProfile
+        ///     de-knobbed several fields, both copies went stale at once and both threw an unexplained
+        ///     NullReferenceException from a fixture line; delegating leaves ONE place to track the profile.
+        /// </remarks>
+        private static HydrologyProfile CreateHydrologyProfile(float seaLevel) =>
+            WorldBuilderTestFixtures.CreateInlandWaterHydrologyProfile(seaLevel: seaLevel);
     }
 }
 #endif

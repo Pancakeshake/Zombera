@@ -99,7 +99,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 catalog,
                 Tiles,
                 context.Session.Seed ^ detailSeedXor,
-                applyDetailNoise: false);
+                applyDetailNoise: false,
+                // The precision river overlay must ride every rebake, or this full-tile write restores the coarse
+                // 15 m trench over the 39 m opening the carve stage just baked.
+                inlandWaterOverlay: context.Artifacts.InlandWaterOverlay);
             SyncScopedHeightmaps(catalog, Tiles);
             context.Artifacts.SetHighwayCorridorsBakedPostRefine(true);
             return carved;

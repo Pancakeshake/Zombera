@@ -310,6 +310,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             // nothing reads it any more. A fingerprint may only hash what can still change the world: hashing
             // a dead knob made a meaningless edit invalidate a good world.
             hasher.Append(hydrology.RiverWidthMeters);
+            // The carve opening and the concealed overlap it derives. Both decide how wide a hole is dug under a
+            // ribbon of unchanged width, so a change here rebuilds terrain without changing the water mesh - which
+            // is exactly the kind of edit that used to be silently skipped.
+            hasher.Append(hydrology.CarveOpeningWidthMeters);
+            hasher.Append(hydrology.ConcealedEdgeOverlapMeters);
             hasher.Append(hydrology.LakeWidthMeters);
             hasher.Append(hydrology.EdgeBurialMeters);
             hasher.Append(hydrology.DitchDepthMeters);
@@ -333,6 +338,31 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             hasher.Append(hydrology.WaterSoftCostPerMeterDepth);
             hasher.Append(hydrology.BridgeDeckClearanceMeters);
             hasher.Append(WorldWaterPlacementGate.DefaultMinDistanceToWaterMeters);
+            AppendRiverRouting(ref hasher, hydrology);
+        }
+
+        /// <summary>
+        ///     Hashes the route-search cost model and the downstream grade limit.
+        /// </summary>
+        /// <remarks>
+        ///     ROUTING DECIDES WHERE THE WATER GOES, so a change to any of these moves the course, the carve and the
+        ///     rendered spline. They used to be <c>const</c> fields inside the pad router, which made them immune to
+        ///     a fingerprint only because they could not be edited without a recompile. Now that they are authored
+        ///     they must be hashed, or retuning the search would appear to do nothing until the editor restarted.
+        /// </remarks>
+        public static void AppendRiverRouting(ref StableHash64 hasher, HydrologyProfile hydrology)
+        {
+            hasher.Append(hydrology.RouteApronPenaltyPerMeter);
+            hasher.Append(hydrology.RouteLateralPenaltyPerMeter);
+            hasher.Append(hydrology.RouteUphillPenaltyPerMeter);
+            hasher.Append(hydrology.RouteMaxLocalReliefMeters);
+            hasher.Append(hydrology.RouteReliefPenaltyPerMeter);
+            hasher.Append(hydrology.RouteMaxStepDropMeters);
+            hasher.Append(hydrology.RouteTurnPenaltyPer45Degrees);
+            hasher.Append(hydrology.RouteDetourWindowMeters);
+            hasher.Append(hydrology.RouteSearchBudget);
+            hasher.Append(hydrology.MaxDownstreamGrade);
+            hasher.Append(hydrology.RouteObstacleClearanceMeters);
         }
 
         /// <summary>

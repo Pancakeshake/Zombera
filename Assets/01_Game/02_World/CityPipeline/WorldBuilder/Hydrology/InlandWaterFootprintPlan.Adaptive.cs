@@ -73,6 +73,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 ConcealedEdgeMeters = template.ConcealedEdgeMeters,
                 BankFreeboardMeters = template.BankFreeboardMeters,
                 BedHalfWidthMeters = template.BedHalfWidthMeters,
+                DugBedHalfWidthMeters = template.DugBedHalfWidthMeters,
+                // The two WIDTH-CONTRACT data come across for the same reason the concealed band does. A control
+                // that loses its carve opening silently falls back to its rendered width, so the trench would
+                // widen to whatever the ribbon happens to be at exactly the controls repair inserted.
+                AuthoredWetHalfWidthMeters = template.AuthoredWetHalfWidthMeters,
+                CarveOpeningHalfWidthMeters = template.CarveOpeningHalfWidthMeters,
+                InOceanOverlap = template.InOceanOverlap,
                 Role = role,
                 SourceIndex = sourceIndex
             });
@@ -257,6 +264,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             SurfaceWorldY = Mathf.Lerp(from.SurfaceWorldY, to.SurfaceWorldY, t),
             TargetWetHalfWidthMeters = Mathf.Lerp(
                 from.TargetWetHalfWidthMeters, to.TargetWetHalfWidthMeters, t),
+            // The WIDTH CONTRACT crosses the interpolation too. A refined control is a real control the carve and
+            // the validator both measure, so losing these left it with no carve opening at all - and the opening's
+            // accessor then falls back to the rendered width, quietly widening the trench at exactly the controls
+            // that segment subdivision inserted.
+            RenderedWetHalfWidthMeters = Mathf.Lerp(
+                from.ResolveRenderedHalfWidth(), to.ResolveRenderedHalfWidth(), t),
+            CarveOpeningHalfWidthMeters = Mathf.Lerp(
+                from.CarveOpeningHalfWidthMeters, to.CarveOpeningHalfWidthMeters, t),
+            AuthoredWetHalfWidthMeters = Mathf.Lerp(
+                from.AuthoredWetHalfWidthMeters, to.AuthoredWetHalfWidthMeters, t),
+            InOceanOverlap = from.InOceanOverlap || to.InOceanOverlap,
+            DugBedHalfWidthMeters = Mathf.Lerp(
+                from.DugBedHalfWidthMeters, to.DugBedHalfWidthMeters, t),
             BankShoulderMeters = Mathf.Max(from.BankShoulderMeters, to.BankShoulderMeters),
             RequestedBedClearanceMeters = Mathf.Max(
                 from.RequestedBedClearanceMeters, to.RequestedBedClearanceMeters),

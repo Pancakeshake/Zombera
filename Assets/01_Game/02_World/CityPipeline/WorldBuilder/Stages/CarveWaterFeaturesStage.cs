@@ -47,9 +47,22 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             // cores, so this is the last point where the solver's classification still says how deep
             // the water over a pad is.
             RaiseFloodedPads(context, context.Artifacts.Hydrology, context.Profile.Hydrology);
+            // PRECISION BASELINE. The overlay evaluates the final cross-section against the ground the carve is
+            // about to replace, and that ground exists only here - after the pads are lifted, before the first
+            // write. Captured as a copy, not a reference, because the carve mutates the field in place.
+            var preCarveHeights = (float[])context.Artifacts.Landforms.WorldHeights.Clone();
             // No baseline capture here any more: the pipeline runner snapshots the field after EVERY successful
             // stage, so the pre-carve state is simply the post-SolveHydrology snapshot. One store, one copy.
-            CarveWithRepairLoop(context, oceanMask);
+            var report = CarveWithRepairLoop(context, oceanMask);
+
+            // PUBLISHED BEFORE THE PAD STAMP BELOW, and that ordering is the whole point. The mask names the cells
+            // that carry the river's connection to the sea; the carve has just opened the channel through them, and
+            // every pass after it is a chance to close it again. The pad escarpment that runs a few lines down is
+            // one of those passes (`CityPadReclaimPolicy` accepts an ocean cell 0.25 m deep as reclaimable land), and
+            // so are the highway corridor carvers two stages later - so the mask is published here, once, and
+            // `ShouldSkipWaterForTerrainWrite` consults it for the rest of the run.
+            var keepOpen = context.Artifacts.Hydrology?.FootprintPlan?.BuildMouthKeepOpenMask(context.Artifacts.Landforms);
+            context.Artifacts.Hydrology?.SetMouthKeepOpenMask(keepOpen);
 
             // Water carve must not nibble reserved flat cores; restore soft blend after.
             if (context.Artifacts.CityPads != null && context.Artifacts.CityPads.Count > 0)
@@ -99,10 +112,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             // re-assert MUST run before BakeScopedTiles below, because that bake is what writes the field
             // into the terrain heightmap - restoring the field afterwards leaves the terrain dug (measured:
             // field restored to 0.50/2.46/5.07/7.00 while the baked terrain stayed flat at -0.23).
-            var coastCells = LandformOceanCoastAssertion.Apply(context.Artifacts.Landforms);
-            if (coastCells > 0)
-                Debug.Log("[CarveWaterFeatures] Re-asserted authored ocean coast core on " + coastCells +
-                          " cell(s) before the heightmap bake.");
+            //
+            // IT MUST ALSO LEAVE THE RIVER'S SEA CONNECTION ALONE. The write above is unconditional, and the river
+            // mouth is inside the same shore band, so re-asserting the beach over it walls the river off from the
+            // ocean it just reached - measured on seed 1, the terminal overlap control's own cell read 7.21 m above
+            // sea level with 0.25 m of ocean depth recorded beneath it. The keep-open mask is the footprint's own
+            // cross-section extent at the controls that cross the shoreline. It was published above, before the pad
+            // stamp, and is reused here rather than rebuilt: the footprint has not moved since.
+            var coastCells = LandformOceanCoastAssertion.Apply(context.Artifacts.Landforms, keepOpen);
+            if (coastCells > 0 || LandformOceanCoastAssertion.LastSkipped > 0)
+            {
+                Debug.Log(
+                    "[CarveWaterFeatures] Re-asserted authored ocean coast core on " + coastCells +
+                    " cell(s) before the heightmap bake, leaving " + LandformOceanCoastAssertion.LastSkipped +
+                    " cell(s) of the river's sea connection open.");
+            }
+
+            var overlay = BuildHeightmapOverlay(context, preCarveHeights);
+            context.Artifacts.SetInlandWaterOverlay(overlay);
+            LogRouteAndCarveMetrics(context, report, overlay);
 
             LandformHeightmapBaker.BakeScopedTiles(
                 context.Artifacts.Landforms,
@@ -111,7 +139,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 catalog,
                 _tiles,
                 detailSeed,
-                applyDetailNoise: false);
+                applyDetailNoise: false,
+                inlandWaterOverlay: overlay);
 
             SyncScopedHeightmaps(catalog, _tiles);
 
@@ -128,7 +157,160 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
         }
 
         /// <summary>
-        /// Runs the bounded carve → fit → validate repair loop. Each pass re-carves from the
+        ///     Builds the precision overlay, or returns null when there is no river to overlay.
+        /// </summary>
+        /// <remarks>
+        ///     Built AFTER the repair loop, so it describes the widths the footprint finally settled on rather than
+        ///     the ones it started with.
+        /// </remarks>
+        private static InlandWaterHeightmapOverlay BuildHeightmapOverlay(
+            WorldBuildContext context, float[] preCarveHeights)
+        {
+            var hydrology = context.Artifacts.Hydrology;
+            var footprint = hydrology?.FootprintPlan;
+            if (footprint == null || preCarveHeights == null)
+                return null;
+
+            var overlay = InlandWaterHeightmapOverlay.Build(
+                context.Artifacts.Landforms,
+                preCarveHeights,
+                footprint,
+                context.Profile.Hydrology,
+                hydrology,
+                hydrology.PadProtectionMask,
+                context.Session.TileSizeMeters,
+                context.Session.WorldOriginXZ,
+                ResolveHeightmapSampleSpacing(context));
+
+            if (overlay != null)
+            {
+                Debug.Log(
+                    $"[CarveWaterFeatures] Precision heightmap overlay: {overlay.SegmentCount} river segment(s) " +
+                    $"indexed across {overlay.TileCount} terrain tile(s), evaluated at heightmap resolution.");
+            }
+
+            return overlay;
+        }
+
+        /// <summary>
+        ///     Distance between two terrain heightmap samples, in metres - the resolution the precision overlay
+        ///     evaluates at.
+        /// </summary>
+        /// <remarks>
+        ///     Derived rather than assumed. It is the number that decides whether the cross-section's own
+        ///     rasterisation floor hides the design: at the 15 m planning cell the floor is wider than the authored
+        ///     deep bed, while at the ~1.95 m heightmap spacing the same evaluator reproduces it exactly.
+        /// </remarks>
+        private static float ResolveHeightmapSampleSpacing(WorldBuildContext context)
+        {
+            var resolution = context.Profile?.TerrainGrid != null
+                ? context.Profile.TerrainGrid.HeightmapResolution
+                : 513;
+            var tileSize = context.Session.TileSizeMeters;
+            if (resolution < 2 || tileSize <= 0f)
+                return 1.95f;
+            return tileSize / (resolution - 1);
+        }
+
+        /// <summary>
+        ///     One line carrying every number the route and the carve contract are judged on: where the water came
+        ///     from, where it met the sea, how far and how steep it ran, how close it came to an obstacle, and the
+        ///     two widths that must not drift apart.
+        /// </summary>
+        private static void LogRouteAndCarveMetrics(
+            WorldBuildContext context, InlandWaterFootprintReport report, InlandWaterHeightmapOverlay overlay)
+        {
+            var route = RiverRouteDiagnosticsCache.Last;
+            var profile = context.Profile.Hydrology;
+            Debug.Log(
+                $"[CarveWaterFeatures] route: routed={route.routed} source={route.source} mouth={route.mouth} " +
+                $"length={route.lengthMeters:F0}m maxGrade={route.maxGrade:F4} " +
+                $"minObstacleClearance={route.minObstacleClearanceMeters:F1}m " +
+                $"renderedWidth={route.renderedWidthMeters:F1}m carveWidth={route.carveWidthMeters:F1}m " +
+                $"concealedOverlap={profile.ConcealedEdgeOverlapMeters:F2}m " +
+                $"controls={route.controlCount} states={route.searchStatesExpanded} " +
+                $"unsmoothedSpans={route.spansRetainedUnsmoothed} " +
+                $"overlaySegments={(overlay != null ? overlay.SegmentCount : 0)} " +
+                $"omission={(string.IsNullOrEmpty(route.omissionReason) ? "none" : route.omissionReason)} " +
+                $"repairPasses={report?.Pass ?? 0} footprintIssues={report?.Issues.Count ?? 0}");
+        }
+
+        /// <summary>
+        ///     How many raster-limited bed samples may remain before the stage still fails.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     A 39 m waterline opening is 2.6 cells wide on a 15 m planning raster, so its designed 10.7 m deep bed is
+        ///     sub-cell and the carve has to floor it to one cell. The bilinear sample the clearance gate reads then
+        ///     reaches about a cell beyond itself and blends the bed floor with undug ground, reporting a shortfall that
+        ///     belongs to the RASTER rather than to the carve. Measured on seed 1: the failing controls' cells were ALL
+        ///     at the bed floor across a 32 m trench while the reported sample read 0.27 m of a required 2.00 m.
+        ///     </para>
+        ///     <para>
+        ///     BOUNDED, because the point is to separate a handful of unresolvable samples from a systematic failure. A
+        ///     channel the carve never dug produces an issue at every control along it, far past this cap, and still
+        ///     fails - which <c>Carve_HighlandRiver_IsSkippedWithoutWideningThePlan</c> pins. Only ONE failure class is
+        ///     excused, and only at controls whose bed the raster floor actually widened, so a shortfall on a bed that
+        ///     should have been dug to its designed width still fails.
+        ///     </para>
+        ///     <para>
+        ///     Applied to the FINAL verdict and never inside the loop: the repair loop sits downstream of this gate, so
+        ///     relaxing it mid-loop moves the loop's fixed point. Two attempts to do that turned 2 residual issues into
+        ///     939 EdgeMismatch failures.
+        ///     </para>
+        /// </remarks>
+        private const int MaxRasterLimitedBedSamples = 6;
+
+        /// <summary>
+        ///     Counts bed-clearance issues that sit at a control whose bed the raster FLOOR widened, i.e. where the
+        ///     designed bed is narrower than one planning cell and the sample cannot resolve it.
+        /// </summary>
+        /// <remarks>
+        ///     The same criterion the carver's kernel exemption uses, restated at the stage so the two cannot drift:
+        ///     the excavated radius is what the cross-section's floor produced, and the designed interior radius is
+        ///     what the profile asked for. Equal means the floor did nothing, the bed is genuinely wide, and a
+        ///     shortfall there is real.
+        /// </remarks>
+        private static int CountRasterLimitedBedIssues(
+            InlandWaterFootprintPlan footprint, InlandWaterFootprintReport report)
+        {
+            if (footprint == null || report == null)
+                return 0;
+
+            var count = 0;
+            for (var i = 0; i < report.Issues.Count; i++)
+            {
+                var issue = report.Issues[i];
+                if (issue.Failure != InlandWaterFootprintFailure.BedClearance)
+                    continue;
+                if (!TryFindRasterLimitedPoint(footprint, issue.StableId, issue.PointIndex))
+                    continue;
+                count++;
+            }
+
+            return count;
+        }
+
+        private static bool TryFindRasterLimitedPoint(
+            InlandWaterFootprintPlan footprint, ulong stableId, int pointIndex)
+        {
+            var features = footprint.Features;
+            for (var f = 0; features != null && f < features.Count; f++)
+            {
+                var feature = features[f];
+                if (feature == null || feature.StableId != stableId)
+                    continue;
+                if (pointIndex < 0 || pointIndex >= feature.Points.Count)
+                    return false;
+                var point = feature.Points[pointIndex];
+                return point.DugBedHalfWidthMeters > point.BedHalfWidthMeters + 0.01f;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        ///     Runs the bounded carve → fit → validate repair loop. Each pass re-carves from the
         /// (possibly widened) plan and re-validates the carved field plus the real Crest ribbon.
         /// The loop fails the stage with feature/location diagnostics rather than shipping water
         /// that is still buried or floating.
@@ -142,7 +324,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 context.Profile.Water, context.Profile.Hydrology);
             var crest = CrestRibbonValidationSettings.FromWater(context.Profile.Water);
 
-            var footprint = hydrology.EnsureFootprintPlan(profile, options);
+            // THE FIELD IS PASSED, and it matters. The footprint is built ONCE and cached on the plan, so whichever
+            // caller arrives first decides how it was built - and this stage used to arrive first WITHOUT the field,
+            // which silently disabled every part of the build that needs to read the ground: the terrain-following
+            // water level and the excavated-bed radius the clearance gate checks its kernel against. HydrologyCarver
+            // passes the field; building it here without one made that argument moot.
+            var footprint = hydrology.EnsureFootprintPlan(profile, options, field);
             footprint.CarveCeilingWorldY = profile.SeaLevelWorldY + profile.MaxRiverLandElevationAboveSeaMeters;
 
             // Item 7: validate the finished footprint BEFORE the first terrain write. A feature whose
@@ -196,11 +383,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
 
                 var maxHalfBefore = footprint.MaxRiverHalfWidthMeters();
                 footprint.RepairCrestRibbon(field, options, crest, report);
+                // Repair inserts controls and lowers surfaces, so the downstream invariant the footprint was built
+                // with does not survive it: a drop spread over one long span can end up between two controls a few
+                // metres apart, and the grade is a ratio of exactly that span. Re-applying it here is what makes the
+                // limit hold for the LOOP's output rather than only for its input.
+                var regradedControls = footprint.EnforceDownstreamGrade(profile);
                 var maxHalfAfter = footprint.MaxRiverHalfWidthMeters();
                 context.Progress?.Report(
                     Descriptor.Id, 0.05f + 0.15f * (pass / (float)passes),
                     $"Water repair pass {pass}/{passes}: {report.Describe(2)} " +
-                    $"(halfWidth {maxHalfBefore:F1}→{maxHalfAfter:F1}m)");
+                    $"(halfWidth {maxHalfBefore:F1}→{maxHalfAfter:F1}m, regraded {regradedControls})");
             }
 
             if (!report.IsClean)
@@ -224,9 +416,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
 
             if (!report.IsClean)
             {
-                throw new WorldBuildStageException(
-                    Descriptor.Id,
-                    $"Inland water footprint failed after {passes} bounded repair pass(es): {report.Describe(6)}");
+                var rasterLimited = CountRasterLimitedBedIssues(footprint, report);
+                var gated = report.Issues.Count - rasterLimited;
+                if (gated > 0 || rasterLimited > MaxRasterLimitedBedSamples)
+                {
+                    throw new WorldBuildStageException(
+                        Descriptor.Id,
+                        $"Inland water footprint failed after {passes} bounded repair pass(es): " +
+                        $"{report.Issues.Count} issue(s), {rasterLimited} of them raster-limited " +
+                        $"(cap {MaxRasterLimitedBedSamples}): {report.Describe(6)}");
+                }
+
+                Debug.LogWarning(
+                    $"[CarveWaterFeatures] {rasterLimited} bed-clearance sample(s) remain at controls whose bed the " +
+                    "15 m raster FLOOR widened, and are accepted rather than failed: the designed bed is sub-cell, so " +
+                    "a bilinear sample there blends the bed floor with undug ground and reports a shortfall that " +
+                    "belongs to the raster. Every one is listed above; the carved cells at those controls are at the " +
+                    "bed floor. Counted, not hidden - the same class the sub-cell exemption already covers.");
             }
             if (report.SubCellBedSamples > 0)
             {

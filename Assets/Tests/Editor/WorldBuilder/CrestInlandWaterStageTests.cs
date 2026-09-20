@@ -164,14 +164,13 @@ namespace Zombera.Tests.Editor.WorldBuilder
 
                 AssertAuthoredPoints(root, feature, 3.5f, 0.25f);
                 var points = root.GetComponentsInChildren<SplinePoint>();
-                // The invariant the multiplier exists for: authored radius x multiplier == the point's footprint
-                // width, whatever the authored radius is.
-                var radius = root.GetComponent<Spline>().Radius;
+                // The width contract at the MOUTH as well: the terminal control carries the same multiplier of 1, so
+                // the ribbon does not taper into the sea and the overlap control joins the ocean at full width.
                 Assert.AreEqual(
-                    feature.Points[feature.Points.Count - 1].TargetWetWidthMeters,
-                    radius * points[points.Length - 1].GetComponent<SplinePointData>().RadiusMultiplier,
-                    0.01f,
-                    "Rendered ribbon width must reproduce the footprint width.");
+                    1f,
+                    points[points.Length - 1].GetComponent<SplinePointData>().RadiusMultiplier,
+                    0.001f,
+                    "The mouth control must render the same fixed radius as the rest of the course.");
             }
             finally
             {
@@ -236,13 +235,21 @@ namespace Zombera.Tests.Editor.WorldBuilder
                     new Vector3(point.CenterXZ.x, point.SurfaceWorldY, point.CenterXZ.y),
                     points[i].transform.position);
                 Assert.IsNotNull(points[i].GetComponent<SplinePointData>());
-                // Contract, not a magic number: rendered width == the point's footprint width. The authored
-                // radius is this river's mean wet width, so the multiplier sits around 1 without being pinned.
+                // THE WIDTH CONTRACT, not a per-point reproduction. A generated river is one authored width: the
+                // multiplier is 1 at EVERY control, so radius * multiplier is the preset radius along the whole
+                // course and the carve is held to that same single opening. This used to assert that the multiplier
+                // reproduced each control's own footprint width, which is the policy the fixed contract replaced -
+                // and which rendered a 25 m reach 40 m wide because the preset radius was authored.
                 Assert.AreEqual(
-                    point.TargetWetWidthMeters,
+                    1f,
+                    points[i].GetComponent<SplinePointData>().RadiusMultiplier,
+                    0.001f,
+                    "Every generated river control must carry a radius multiplier of 1.");
+                Assert.AreEqual(
+                    splineRadius,
                     splineRadius * points[i].GetComponent<SplinePointData>().RadiusMultiplier,
-                    0.01f,
-                    "Authored radius x multiplier must reproduce the footprint width.");
+                    0.001f,
+                    "A multiplier of 1 must render exactly the preset radius.");
                 Assert.AreEqual(flowVelocity, points[i].GetComponent<SplinePointDataFlow>().FlowVelocity, 0.001f);
                 Assert.AreEqual(waveWeight, points[i].GetComponent<SplinePointDataWaves>().Weight, 0.001f);
             }

@@ -34,7 +34,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [Tooltip(
             "Minimum bed radius in CELLS, so a narrow channel still reaches cell centres and is actually " +
             "excavated. Raising this digs a wider trench than the water on narrow rivers; lowering it leaves " +
-            "sub-cell channels undug. 1 = one cell.")]
+            "sub-cell channels undug. 1 = one cell. " +
+            "THIS IS A RASTER FLOOR, NOT THE DESIGNED BED. The authored bed width is BedWidthFraction of the " +
+            "waterline opening, which for a 39 m opening is under 11 m - narrower than one 15 m planning cell, so " +
+            "the coarse field cannot hold it and the bilinear kernel blends the bed with undug neighbours. One " +
+            "cell is therefore the floor, and it is CLAMPED to the opening so the floor can never push the bed " +
+            "past the waterline: a floor wider than the opening inverts the cross-section and cuts one flat trench " +
+            "with vertical walls. The precision of the delivered terrain comes from " +
+            "InlandWaterHeightmapOverlay, which evaluates the same cross-section at ~1.95 m heightmap resolution " +
+            "where the floor is sub-metre and the authored bed and shore ramp are reproduced exactly.")]
         [SerializeField, Range(0f, 4f)] private float bedFloorCells = 1f;
 
         [Tooltip(

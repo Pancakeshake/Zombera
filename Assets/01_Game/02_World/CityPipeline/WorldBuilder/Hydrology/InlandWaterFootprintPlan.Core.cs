@@ -37,8 +37,37 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             /// </summary>
             public float AuthoredWetHalfWidthMeters;
 
+            /// <summary>
+            ///     Half of the width this control asks Crest to RENDER, in metres. Zero on a control built before the
+            ///     width contract, in which case the rendered datum falls back to
+            ///     <see cref="TargetWetHalfWidthMeters" />.
+            /// </summary>
+            /// <remarks>
+            ///     WRITE-ONCE, unlike <see cref="TargetWetHalfWidthMeters" />. That field is the fit's working datum
+            ///     and repair narrows it - correctly, for a plan wider than the ground it was dug into. The RENDERED
+            ///     width may not be narrowed that way: a generated river is drawn at one fixed radius with a
+            ///     multiplier of one, so a shrunk datum would only make the footprint misreport what is on screen
+            ///     and let the carve drift away from the ribbon.
+            /// </remarks>
+            public float RenderedWetHalfWidthMeters;
+
             public float BankShoulderMeters;
             public float RequestedBedClearanceMeters;
+
+            /// <summary>
+            ///     Half of the TERRAIN OPENING (the waterline) this control is carved to, in metres, or zero when
+            ///     the control predates the width contract and the concealed band is resolved from the profile
+            ///     instead.
+            ///     <para>
+            ///     THIS IS THE CARVE WIDTH, and it is deliberately narrower than
+            ///     <see cref="TargetWetHalfWidthMeters" />. The two are separate data because they answer separate
+            ///     questions - how wide the water is DRAWN, and how wide a hole is DUG - and the difference between
+            ///     them is what conceals the ribbon's edge under rising ground. Deriving the opening from a fraction
+            ///     of the rendered width instead, which is what this replaced, made it drift with every repair pass
+            ///     and every retune.
+            ///     </para>
+            /// </summary>
+            public float CarveOpeningHalfWidthMeters;
 
             /// <summary>
             /// Concealed edge band at this control point, measured inward from the rendered spline
@@ -61,6 +90,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             /// </summary>
             public float BedHalfWidthMeters;
 
+            /// <summary>
+            ///     Radius the carve ACTUALLY excavated at this control, in metres, or zero when it was never
+            ///     resolved.
+            /// </summary>
+            /// <remarks>
+            ///     Distinct from <see cref="BedHalfWidthMeters" />, which is the DESIGNED interior radius. On a
+            ///     planning grid the designed bed can be narrower than one cell, so the cross-section's own
+            ///     rasterisation floor widens what is dug - a 10.7 m designed bed becomes a 15 m excavated one.
+            ///     Recording the excavated radius is what lets the clearance gate tell "the carve did not dig" from
+            ///     "this raster cannot measure it": a bilinear sample whose kernel reaches past the EXCAVATED radius
+            ///     is blending with ground the carve was never asked to dig.
+            /// </remarks>
+            public float DugBedHalfWidthMeters;
+
             public bool IsJunction;
             public PointRole Role;
 
@@ -79,6 +122,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             /// </summary>
             public bool CarveSkipped;
 
+            /// <summary>
+            ///     True when this control lies PAST the shoreline, inside the ocean: the router appends one rendered
+            ///     half-width of course into the sea so the ribbon overlaps the ocean instead of stopping at it.
+            ///     <para>
+            ///     The carve tapers the bed into ocean bathymetry here and suppresses the concealed bank, because a
+            ///     bank raised across the genuine meeting of river and sea is a wall standing in the water.
+            ///     </para>
+            /// </summary>
+            public bool InOceanOverlap;
+
             /// <summary>Measured wet half-spans from the last <see cref="FitToCarvedField"/> pass.</summary>
             public float MeasuredLeftMeters;
             public float MeasuredRightMeters;
@@ -87,6 +140,34 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public bool RightBankMissing;
 
             public float TargetWetWidthMeters => Mathf.Max(0f, TargetWetHalfWidthMeters * 2f);
+
+            /// <summary>Half of the width this control asks Crest to RENDER, in metres.</summary>
+            /// <remarks>
+            ///     The explicit contract value when the control carries one, otherwise the fit's working datum, so a
+            ///     control built before the contract still reports something honest.
+            /// </remarks>
+            public float ResolveRenderedHalfWidth() =>
+                RenderedWetHalfWidthMeters > 0f
+                    ? RenderedWetHalfWidthMeters
+                    : Mathf.Max(0f, TargetWetHalfWidthMeters);
+
+            /// <summary>Full rendered wet width, in metres - what Crest draws edge to edge.</summary>
+            public float RenderedWetWidthMeters => ResolveRenderedHalfWidth() * 2f;
+
+            /// <summary>
+            ///     Full width of the carved terrain opening (the waterline), in metres. Falls back to the rendered
+            ///     width when the control carries no explicit opening, so an un-migrated control still carves.
+            /// </summary>
+            public float CarveOpeningWidthMeters => CarveOpeningHalfWidthMeters > 0f
+                ? CarveOpeningHalfWidthMeters * 2f
+                : RenderedWetWidthMeters;
+
+            /// <summary>
+            ///     Concealed overlap per bank, in metres: the band of the rendered ribbon that lies over ground the
+            ///     carve holds at or above the water. Derived, and zero when the opening is wider than the ribbon.
+            /// </summary>
+            public float ConcealedEdgeOverlapMeters =>
+                Mathf.Max(0f, ResolveRenderedHalfWidth() - CarveOpeningHalfWidthMeters);
 
             public bool IsPinned => (Role & PinnedRoleMask) != 0;
 
@@ -98,15 +179,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 SurfaceWorldY = SurfaceWorldY,
                 TargetWetHalfWidthMeters = TargetWetHalfWidthMeters,
                 AuthoredWetHalfWidthMeters = AuthoredWetHalfWidthMeters,
+                RenderedWetHalfWidthMeters = RenderedWetHalfWidthMeters,
                 BankShoulderMeters = BankShoulderMeters,
                 RequestedBedClearanceMeters = RequestedBedClearanceMeters,
+                CarveOpeningHalfWidthMeters = CarveOpeningHalfWidthMeters,
                 ConcealedEdgeMeters = ConcealedEdgeMeters,
                 BankFreeboardMeters = BankFreeboardMeters,
                 BedHalfWidthMeters = BedHalfWidthMeters,
+                DugBedHalfWidthMeters = DugBedHalfWidthMeters,
                 IsJunction = IsJunction,
                 Role = Role,
                 SourceIndex = SourceIndex,
                 CarveSkipped = CarveSkipped,
+                InOceanOverlap = InOceanOverlap,
                 MeasuredLeftMeters = MeasuredLeftMeters,
                 MeasuredRightMeters = MeasuredRightMeters,
                 LeftBankMissing = LeftBankMissing,
@@ -392,6 +477,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             var count = river.PointsXZ.Length;
             var fallback = ResolveInitialSurface(plan, river, profile.SeaLevelWorldY);
+            var carveOpeningHalfWidth = Mathf.Max(0.5f, profile.CarveOpeningHalfWidthMeters);
             for (var i = 0; i < count; i++)
             {
                 var width = HydrologyPolylineSampler.ResolveWidthMeters(river.WidthMeters, i);
@@ -402,78 +488,212 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     SurfaceWorldY = ResolveRiverSurface(plan, river.PointsXZ[i], fallback),
                     TargetWetHalfWidthMeters = Mathf.Max(0.5f, width * 0.5f),
                     AuthoredWetHalfWidthMeters = Mathf.Max(0.5f, width * 0.5f),
+                    // The rendered width, recorded once and never narrowed by the fit.
+                    RenderedWetHalfWidthMeters = Mathf.Max(0.5f, width * 0.5f),
+                    // THE WIDTH CONTRACT. The opening is the profile's own carve width, not a fraction of the
+                    // rendered one, so the concealed overlap is exactly (rendered - opening) / 2 a side.
+                    CarveOpeningHalfWidthMeters = carveOpeningHalfWidth,
                     BankShoulderMeters = Mathf.Max(0f, profile.CarveShoulderWidthMeters),
                     RequestedBedClearanceMeters = profile.RiverCarveTuning != null
                         ? Mathf.Max(0.25f, profile.RiverCarveTuning.BedClearanceMeters)
                         : Mathf.Max(profile.MinRiverBedDepthBelowSea, depth * 0.1f),
                     SourceIndex = i,
+                    InOceanOverlap = IsInOceanAt(river, i),
                     CarveSkipped = IsCarveSkippedAt(plan, river.PointsXZ[i])
                 });
             }
 
             OrderUpstreamToMouth(river, feature.Points);
             MarkRiverRoles(river, feature.Points);
-            EnforceRiverHeights(river, feature.Points, profile.SeaLevelWorldY, profile.FollowTerrain);
-            if (profile.FollowTerrain && field != null)
-                ApplyDitchDepth(field, river, feature, profile);
+            SolveRiverElevations(field, river, feature, profile);
+            RecordExcavatedBedRadii(feature, profile, field);
             feature.SurfaceWorldY = feature.Points[0].SurfaceWorldY;
             return feature;
         }
 
         /// <summary>
-        /// Applies <see cref="HydrologyProfile.DitchDepthMeters" /> directly to each control's surface, so the
-        /// channel is a uniform, light ditch under the ground it follows.
+        ///     Records the radius the carve will actually excavate at every control, from the SAME cross-section the
+        ///     carver evaluates.
         /// </summary>
         /// <remarks>
-        ///     Only used when the profile follows terrain. The alternative - sampling the feature's own surface -
-        ///     gives a level that descends to the sea, which is right for traced drainage and wrong for an
-        ///     authored channel: it forces the carve to cut a canyon wherever the ground is high. Setting the
-        ///     surface to <c>terrain - depth</c> instead makes depth the invariant and the water height follow the
-        ///     land, which is what "light ditch blended into the terrain" means.
+        ///     Done here, at build time, because the clearance gate runs on a footprint and has no profile to
+        ///     evaluate a cross-section with. Without it the gate compares a bilinear sample against the DESIGNED
+        ///     bed radius and reports a shortfall that is purely the kernel reaching past the excavated trench.
         /// </remarks>
-        private static void ApplyDitchDepth(
-            LandformField field,
-            RiverPolyline river,
-            Feature feature,
-            HydrologyProfile profile)
+        private static void RecordExcavatedBedRadii(Feature feature, HydrologyProfile profile, LandformField field)
         {
-            if (field == null || profile == null || feature?.Points == null)
+            if (feature?.Points == null || profile == null)
                 return;
 
-            var depth = Mathf.Max(0f, profile.DitchDepthMeters);
-            var shoulder = Mathf.Max(0f, profile.CarveShoulderWidthMeters);
+            var cellSize = field != null ? field.CellSize : 0f;
             for (var i = 0; i < feature.Points.Count; i++)
             {
                 var point = feature.Points[i];
-                if (point.CarveSkipped)
+                point.DugBedHalfWidthMeters = RiverCrossSection
+                    .At(point, profile, cellSize, feature.IsRiver)
+                    .BedRadius;
+            }
+        }
+
+        /// <summary>True when the source polyline marks this control as past the shoreline, inside the ocean.</summary>
+        private static bool IsInOceanAt(RiverPolyline river, int index) =>
+            river.InOceanAtPoint != null &&
+            index >= 0 &&
+            index < river.InOceanAtPoint.Length &&
+            river.InOceanAtPoint[index];
+
+        /// <summary>
+        ///     Solves every control's water surface: a level from a NARROW centreline neighbourhood, then the
+        ///     downstream constraint, so the reach never rises and never falls faster than the authored grade.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     NARROW, NOT BROAD. The level used to be the LOW point of a disc as wide as the bank shoulder -
+        ///     101 m on the shipped tuning - so one distant hollow dragged the whole surface down and the channel
+        ///     came out deeply sunken, with a canyon's worth of ground to blend back. The neighbourhood is now the
+        ///     width of the opening, capped at two cells: the ground the water will actually occupy.
+        ///     </para>
+        ///     <para>
+        ///     THE DOWNSTREAM PASS IS A CLAMP, NOT A WALK. Each control is held between the level of the control
+        ///     below it (never lower, so the water never flows uphill) and that level plus the maximum grade over
+        ///     the distance between them (never a steeper fall than the profile allows). Bounding one control by
+        ///     the next, from the mouth backwards, makes the whole reach monotone by induction and pins the mouth
+        ///     as the lowest point by construction.
+        ///     </para>
+        /// </remarks>
+        private static void SolveRiverElevations(
+            LandformField field, RiverPolyline river, Feature feature, HydrologyProfile profile)
+        {
+            var points = feature?.Points;
+            if (points == null || points.Count == 0 || profile == null)
+                return;
+
+            ApplyBaseLevels(field, points, profile);
+            ApplyDownstreamConstraint(river, points, profile);
+        }
+
+        private static void ApplyBaseLevels(
+            LandformField field, List<Point> points, HydrologyProfile profile)
+        {
+            var depth = Mathf.Max(0f, profile.DitchDepthMeters);
+            for (var i = 0; i < points.Count; i++)
+            {
+                var point = points[i];
+
+                // The ocean overlap control IS sea: no ditch, no clearance, exactly the sea level.
+                if (point.InOceanOverlap)
+                {
+                    point.SurfaceWorldY = profile.SeaLevelWorldY;
                     continue;
-                var groundY = SampleGround(field, point.CenterXZ, shoulder);
+                }
+
+                if (!profile.FollowTerrain || field == null || point.CarveSkipped)
+                    continue;
+
+                var groundY = SampleCenterlineGround(field, point);
                 point.SurfaceWorldY = groundY - depth;
-                // The bed sits exactly `depth` under the ground that was sampled, and the carve holds the
-                // floor at surface - clearance, so clearance must equal the depth or the two disagree.
-                point.RequestedBedClearanceMeters = depth;
+            }
+        }
+
+        private static void ApplyDownstreamConstraint(
+            RiverPolyline river, List<Point> points, HydrologyProfile profile) =>
+            ApplyDownstreamConstraint(river, points, profile, Mathf.Max(0f, profile.MaxDownstreamGrade));
+
+        /// <summary>
+        ///     Clamps every control between the level below it and that level plus the maximum grade, returning how
+        ///     many controls it moved.
+        /// </summary>
+        private static int ApplyDownstreamConstraint(
+            RiverPolyline river, List<Point> points, HydrologyProfile profile, float grade)
+        {
+            var moved = 0;
+            for (var i = points.Count - 2; i >= 0; i--)
+            {
+                var downstream = points[i + 1].SurfaceWorldY;
+                var step = Vector2.Distance(points[i].CenterXZ, points[i + 1].CenterXZ);
+                var allowedDrop = river != null && IsWaterfallAt(river, points[i])
+                    ? float.PositiveInfinity
+                    : grade * step;
+                var ceiling = float.IsPositiveInfinity(allowedDrop)
+                    ? float.PositiveInfinity
+                    : downstream + allowedDrop;
+                var clamped = Mathf.Clamp(points[i].SurfaceWorldY, downstream, ceiling);
+                if (Mathf.Abs(clamped - points[i].SurfaceWorldY) <= 0.0001f)
+                    continue;
+                points[i].SurfaceWorldY = clamped;
+                moved++;
             }
 
-            feature.SurfaceWorldY = feature.Points[0].SurfaceWorldY;
+            return moved;
         }
 
         /// <summary>
-        /// Lowest ground in a disc around a control, so the ditch follows the terrain's LOW point.
+        ///     Re-applies the downstream grade constraint to every river run, and reports how many controls it moved.
         /// </summary>
         /// <remarks>
-        ///     Sampling the centre cell alone is fragile on a 15 m grid: one stray high cell makes the channel
-        ///     shallower than the ditch depth there, and the water surface pops above the ground beside it.
-        ///     Taking the low point over the shoulder width keeps the ditch continuous through a small rise.
+        ///     CALLED AFTER RIBBON REPAIR, not only at build time. Repair inserts controls and lowers surfaces, so an
+        ///     invariant established once when the footprint was built does not survive it - and the failure is
+        ///     invisible to every other gate. Measured on seed 1: a course that respected the 0.05 limit when it was
+        ///     built reached a 0.239 fall per metre after repair, because a drop that had been spread across one
+        ///     long control span ended up between two controls a few metres apart, and the reported grade is a
+        ///     ratio of exactly that span.
         /// </remarks>
-        private static float SampleGround(LandformField field, Vector2 centerXZ, float radiusMeters)
+        public int EnforceDownstreamGrade(HydrologyProfile profile)
         {
+            if (profile == null)
+                return 0;
+
+            var grade = Mathf.Max(0f, profile.MaxDownstreamGrade);
+            var moved = 0;
+            for (var f = 0; f < _features.Count; f++)
+            {
+                var feature = _features[f];
+                if (feature == null || !feature.IsRiver || feature.Points.Count < 2)
+                    continue;
+                moved += ApplyDownstreamConstraint(null, feature.Points, profile, grade);
+            }
+
+            return moved;
+        }
+
+        /// <summary>True when the source declared a deliberate waterfall at this control, which may exceed the grade.</summary>
+        private static bool IsWaterfallAt(RiverPolyline river, Point point)
+        {
+            var flags = river.WaterfallAtPoint;
+            var index = point.SourceIndex;
+            return flags != null && index >= 0 && index < flags.Length && flags[index];
+        }
+
+        /// <summary>
+        ///     Lowest ground in the channel's OWN footprint around a control: a sub-cell neighbourhood, so the ditch
+        ///     follows the ground the water occupies and nothing else.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     SUB-CELL, NOT THE OPENING. Sampling the min over the waterline opening seemed reasonable - "the ground
+        ///     the water will occupy" - and is still far too wide. On a plateau edge or any cliff, a disc that
+        ///     reaches even ten metres sideways falls off the edge and returns ground HUNDREDS of metres below the
+        ///     channel, so the solved surface is pinned to the valley floor and the carve excavates a chasm through
+        ///     the plateau to reach it.
+        ///     </para>
+        ///     <para>
+        ///     Measured on seed 1: a source control on smooth ground (49 m of local relief) sampled 95 m of ground
+        ///     through a 19.5 m disc while standing at 800 m, which put its water at 90 m and drove the carve 712 m
+        ///     down. After the carve the same control read 867 m of relief, and the river's waterline was no longer
+        ///     measurable. Half a cell keeps the original anti-fragility property - a single stray high cell cannot
+        ///     make the ditch shallower than its depth - without ever reaching past the channel.
+        ///     </para>
+        /// </remarks>
+        private static float SampleCenterlineGround(LandformField field, Point point)
+        {
+            var radius = field.CellSize * 0.5f;
             var minY = float.MaxValue;
-            var radius = Mathf.Max(field.CellSize, radiusMeters);
-            var minX = Mathf.FloorToInt((centerXZ.x - radius - field.OriginXZ.x) / field.CellSize);
-            var maxX = Mathf.CeilToInt((centerXZ.x + radius - field.OriginXZ.x) / field.CellSize);
-            var minZ = Mathf.FloorToInt((centerXZ.y - radius - field.OriginXZ.y) / field.CellSize);
-            var maxZ = Mathf.CeilToInt((centerXZ.y + radius - field.OriginXZ.y) / field.CellSize);
+            var minX = Mathf.FloorToInt((point.CenterXZ.x - radius - field.OriginXZ.x) / field.CellSize);
+            var maxX = Mathf.CeilToInt((point.CenterXZ.x + radius - field.OriginXZ.x) / field.CellSize);
+            var minZ = Mathf.FloorToInt((point.CenterXZ.y - radius - field.OriginXZ.y) / field.CellSize);
+            var maxZ = Mathf.CeilToInt((point.CenterXZ.y + radius - field.OriginXZ.y) / field.CellSize);
             var radiusSq = radius * radius;
+
             for (var z = minZ; z <= maxZ; z++)
             {
                 if (z < 0 || z >= field.Height)
@@ -483,7 +703,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     if (x < 0 || x >= field.Width)
                         continue;
                     var cell = field.CellCenterXZ(x, z);
-                    if ((cell - centerXZ).sqrMagnitude > radiusSq)
+                    if ((cell - point.CenterXZ).sqrMagnitude > radiusSq)
                         continue;
                     var y = field.WorldHeights[z * field.Width + x];
                     if (y < minY)
@@ -491,7 +711,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 }
             }
 
-            return minY == float.MaxValue ? field.WorldHeights[0] : minY;
+            return minY == float.MaxValue
+                ? LandformFieldSampling.SampleBilinear(field, point.CenterXZ.x, point.CenterXZ.y)
+                : minY;
         }
 
         /// <summary>
@@ -523,19 +745,38 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         private static void MarkRiverRoles(RiverPolyline river, List<Point> points)
         {
-            var last = points.Count - 1;
+            var mouthIndex = ResolveMouthControlIndex(points);
             points[0].Role |= PointRole.Source;
-            points[last].Role |= PointRole.Mouth;
+            points[mouthIndex].Role |= PointRole.Mouth;
 
             if (river.SourceLakeStableId != 0)
                 points[0].Role |= PointRole.LakeConnection;
             if (river.JoinLakeStableId != 0)
-                points[last].Role |= PointRole.LakeConnection;
+                points[mouthIndex].Role |= PointRole.LakeConnection;
 
             MarkConfluence(river, points);
             MarkBends(points);
             MarkWidthExtrema(points);
             MarkElevationTransitions(points);
+        }
+
+        /// <summary>
+        ///     The control that carries the Mouth role: the last one still on LAND.
+        /// </summary>
+        /// <remarks>
+        ///     The router appends an ocean overlap control past the shoreline. Marking THAT as the mouth would put
+        ///     the pinned, sea-level terminal control out in open sea, where the carve yields to ocean ownership and
+        ///     the ribbon has nothing to join to.
+        /// </remarks>
+        private static int ResolveMouthControlIndex(List<Point> points)
+        {
+            for (var i = points.Count - 1; i >= 0; i--)
+            {
+                if (!points[i].InOceanOverlap)
+                    return i;
+            }
+
+            return points.Count - 1;
         }
 
         private static void MarkConfluence(RiverPolyline river, List<Point> points)
@@ -608,32 +849,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 points[i].Role |= PointRole.ElevationTransition;
                 points[i - 1].Role |= PointRole.ElevationTransition;
             }
-        }
-
-        /// <summary>
-        /// Forces non-increasing downstream heights and pins an ocean mouth to sea level so a
-        /// spline can never render a step up into the ocean.
-        /// </summary>
-        /// <remarks>
-        ///     Skipped entirely when <paramref name="followTerrain" /> is set, because the two cannot both hold:
-        ///     a monotonic surface descends to the sea regardless of the ground, while a light ditch holds its
-        ///     depth and therefore rises and falls with the land. In that mode the surface is authored by
-        ///     <see cref="ApplyDitchDepth" /> instead.
-        /// </remarks>
-        private static void EnforceRiverHeights(
-            RiverPolyline river,
-            List<Point> points,
-            float seaLevelWorldY,
-            bool followTerrain)
-        {
-            if (followTerrain)
-                return;
-
-            if (river.HasOceanMouth && points.Count > 0)
-                points[points.Count - 1].SurfaceWorldY = seaLevelWorldY;
-
-            for (var i = points.Count - 2; i >= 0; i--)
-                points[i].SurfaceWorldY = Mathf.Max(points[i].SurfaceWorldY, points[i + 1].SurfaceWorldY);
         }
 
         /// <summary>

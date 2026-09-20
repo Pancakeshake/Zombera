@@ -17,9 +17,40 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public float[] DepthMeters = Array.Empty<float>();
         public float FlowAccumulation;
 
+        /// <summary>
+        ///     Authored water-level target per point, or empty when the reach is fitted rather than authored.
+        /// </summary>
+        /// <remarks>
+        ///     A source that carries one - a spline point's transform Y - wants that surface honoured instead of a
+        ///     level derived from the terrain. Empty is the honest "the author did not say", which is different
+        ///     from a level of zero.
+        /// </remarks>
+        public float[] SurfaceWorldYMeters = Array.Empty<float>();
+
+        /// <summary>
+        ///     True where this point is an explicit waterfall, or empty when the reach declares none.
+        /// </summary>
+        /// <remarks>
+        ///     Only these points may introduce a discontinuous drop. Without them the fit is entitled to smooth
+        ///     every step, which would erase a deliberate cascade.
+        /// </remarks>
+        public bool[] WaterfallAtPoint = Array.Empty<bool>();
+
         /// <summary>True when tracing reached an ocean cell and presentation may bridge to its seam.</summary>
         public bool HasOceanMouth;
         public Vector2 OceanMouthXZ;
+
+        /// <summary>
+        ///     True where this control lies PAST the shoreline, inside the ocean, or empty when the reach declares
+        ///     none.
+        /// </summary>
+        /// <remarks>
+        ///     The router appends one rendered half-width of course inside the sea so the Crest ribbon overlaps the
+        ///     ocean instead of stopping at it. The carve must know which controls those are: the bed tapers into
+        ///     ocean bathymetry there and the concealed bank is suppressed, because a bank built across the genuine
+        ///     meeting of river and sea is a wall in the water.
+        /// </remarks>
+        public bool[] InOceanAtPoint = Array.Empty<bool>();
 
         public bool HasConfluence;
         public Vector2 ConfluenceXZ;
@@ -89,6 +120,33 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         public void SetPadProtectionMask(bool[] mask) =>
             PadProtectionMask = mask ?? Array.Empty<bool>();
+
+        /// <summary>
+        ///     Cells that carry the river's connection to the sea, which NO later terrain write may raise.
+        ///     <para>
+        ///     PUBLISHED here rather than left on the footprint because the writers it has to stop do not all live in
+        ///     the carve stage. The mouth cell is classified
+        ///     <see cref="WorldWaterClass.Ocean" /> with about 0.25 m of depth, and
+        ///     <c>CityPadReclaimPolicy.IsReclaimable</c> treats an ocean cell that shallow as reclaimable land - so
+        ///     the pad escarpment and the highway corridor carver are both entitled to fill it, and measured on seed
+        ///     1 the terminal ocean-overlap control's cell ended up 7.21 m above sea level with a beach written over
+        ///     the river's only way out. Those writers run in stages AFTER the carve, so the mask has to be reachable
+        ///     from them; <c>CityPadReclaimPolicy.ShouldSkipWaterForTerrainWrite</c> is the one gate they all consult.
+        ///     </para>
+        ///     <para>
+        ///     Contains no pad-core cell by construction: the ocean mask had the pad cores cleared out of it before
+        ///     it was rasterised, so a cell that is Ocean at solve time cannot be inside a core. Protecting these
+        ///     cells therefore cannot open a pad core to excavation.
+        ///     </para>
+        /// </summary>
+        public bool[] MouthKeepOpenMask { get; private set; } = Array.Empty<bool>();
+
+        public void SetMouthKeepOpenMask(bool[] mask) =>
+            MouthKeepOpenMask = mask ?? Array.Empty<bool>();
+
+        /// <summary>True when this cell index is part of the river's sea connection.</summary>
+        public bool IsMouthKeepOpen(int index) =>
+            index >= 0 && index < MouthKeepOpenMask.Length && MouthKeepOpenMask[index];
 
         public void SetCrossings(IReadOnlyList<WaterCrossing> crossings) =>
             Crossings = crossings ?? Array.Empty<WaterCrossing>();

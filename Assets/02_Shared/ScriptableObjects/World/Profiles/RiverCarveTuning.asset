@@ -12,13 +12,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ffddfb6f0f453cb41b8d39a25048a352, type: 3}
   m_Name: RiverCarveTuning
   m_EditorClassIdentifier: Zombera.World.City::Zombera.World.CityPipeline.WorldBuilder.RiverCarveTuningProfile
-  bedWidthFraction: 0.709
-  bedFloorCells: 1.96
-  bedClearanceMeters: 5.81
-  edgeBurialFraction: 0.489
-  bankShoulderMeters: 101.3
-  bankFreeboardMeters: 5.97
-  bankSealReachMeters: 67.7
-  bedSealMarginCells: 0.67
-  carveStrength: 0.765
+  bedWidthFraction: 0.55
+  bedFloorCells: 1
+  bedClearanceMeters: 2
+  edgeBurialFraction: 0.025
+  bankShoulderMeters: 24
+  bankFreeboardMeters: 0.25
+  bankSealReachMeters: 20
+  bedSealMarginCells: 1
+  carveStrength: 0.65
   lakeBedWidthFraction: 0

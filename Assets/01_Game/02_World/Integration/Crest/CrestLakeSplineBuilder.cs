@@ -11,12 +11,66 @@ namespace Zombera.World.Crest
     /// width follows the measured cross-section, so a lake reproduces varying widths without ever
     /// rendering a step.
     /// </summary>
+    /// <remarks>
+    ///     Lakes deliberately keep the PER-POINT radius multiplier (unlike rivers, which render one authored
+    ///     width): a lake's width IS its cross-section, so flattening it to a single radius would erase the
+    ///     outline. <see cref="BuildLakeSpecs" /> is the entry point the renderer uses.
+    /// </remarks>
     public static class CrestLakeSplineBuilder
     {
         internal static WorldWaterProfile.CrestSplinePreset ResolvePreset(WorldWaterProfile water) =>
             water != null ? water.LakePreset : WorldWaterProfile.CrestSplinePreset.LakeDefault;
 
-        /// <summary>Spawns one Crest root per in-scope lake feature. Returns how many were built.</summary>
+        /// <summary>
+        ///     Root specs for every in-scope lake, named <c>Lake_&lt;stableId&gt;</c>.
+        /// </summary>
+        /// <remarks>
+        ///     The renderer reconciles these TOGETHER with the river specs. Building lakes straight into the
+        ///     water folder and then reconciling a river-only spec list made every freshly built lake root look
+        ///     unwanted, so reconciliation deleted it in the same build that created it - the most expensive
+        ///     possible way to do nothing, since a destroy is what dominated this stage historically.
+        /// </remarks>
+        internal static List<CrestInlandWaterReconciler.RootSpec> BuildLakeSpecs(
+            HydrologyPlan plan,
+            InlandWaterFootprintPlan footprint,
+            WorldBuildScope scope,
+            WorldWaterProfile water,
+            OceanWaveSpectrum spectrum,
+            float seaLevelWorldY)
+        {
+            var specs = new List<CrestInlandWaterReconciler.RootSpec>();
+            if (plan?.Lakes == null || footprint == null)
+                return specs;
+
+            var preset = ResolvePreset(water);
+            var tolerance = water != null
+                ? water.CrestLakeSeaLevelToleranceMeters
+                : LakeCrestPlacementUtility.DefaultSeaLevelToleranceMeters;
+            for (var i = 0; i < plan.Lakes.Length; i++)
+            {
+                var lake = plan.Lakes[i];
+                if (!CrestLakeWaterBodyPlacementUtility.TryBuildPlacement(
+                        lake, seaLevelWorldY, tolerance, scope, out var placement))
+                    continue;
+                if (!footprint.TryGetFeature(lake.StableId, out var feature))
+                    continue;
+
+                var spec = BuildLakeSpec(feature, placement, preset, spectrum);
+                if (spec.HasValue)
+                    specs.Add(spec.Value);
+            }
+
+            return specs;
+        }
+
+        /// <summary>
+        ///     Spawns one Crest root per in-scope lake directly into <paramref name="parent" />.
+        /// </summary>
+        /// <remarks>
+        ///     Kept for callers that own their folder outright (tests, and any future isolated preview). The
+        ///     renderer does NOT use it: it reconciles river and lake specs in one pass, because this method
+        ///     creates roots that a river-only reconciliation would immediately delete.
+        /// </remarks>
         public static int SpawnLakes(
             Transform parent,
             HydrologyPlan plan,
@@ -62,6 +116,24 @@ namespace Zombera.World.Crest
             WorldWaterProfile.CrestSplinePreset preset,
             OceanWaveSpectrum spectrum)
         {
+            var spec = BuildLakeSpec(feature, placement, preset, spectrum);
+            if (!spec.HasValue)
+                return null;
+
+            var value = spec.Value;
+            return CrestInlandSplineFactory.Build(parent, value.Name, value.Points, value.Settings);
+        }
+
+        /// <summary>
+        ///     The single definition of a lake root's contents, shared by the spec list and the direct spawn so
+        ///     the two cannot drift.
+        /// </summary>
+        private static CrestInlandWaterReconciler.RootSpec? BuildLakeSpec(
+            InlandWaterFootprintPlan.Feature feature,
+            CrestLakeWaterBodyPlacementUtility.LakePlacement placement,
+            WorldWaterProfile.CrestSplinePreset preset,
+            OceanWaveSpectrum spectrum)
+        {
             if (feature?.Points == null || feature.Points.Count < 2)
                 return null;
 
@@ -78,8 +150,8 @@ namespace Zombera.World.Crest
                 preset.PointFlowVelocity,
                 feature.Closed,
                 spectrum);
-            return CrestInlandSplineFactory.Build(
-                parent, $"Lake_{placement.StableId}", points, stacks);
+            return new CrestInlandWaterReconciler.RootSpec(
+                $"Lake_{placement.StableId}", points, stacks);
         }
     }
 }

@@ -58,6 +58,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// <summary>Cells written by the most recent <see cref="Apply"/>, or -1 when it never ran.</summary>
         public static int LastApplied { get; private set; } = -1;
 
+        /// <summary>
+        ///     Cells the most recent <see cref="Apply"/> deliberately left alone because they carry the river's sea
+        ///     connection, or -1 when it never ran.
+        /// </summary>
+        public static int LastSkipped { get; private set; } = -1;
+
         /// <summary>Cells captured by the most recent <see cref="Begin"/>/<see cref="Record"/> pair.</summary>
         public static int LastRecorded { get; private set; } = -1;
 
@@ -78,6 +84,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 _samples.Clear();
             LastRecorded = 0;
             LastApplied = -1;
+            LastSkipped = -1;
             Armed = true;
         }
 
@@ -106,7 +113,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         ///     stage that digs the coast calls it. Returns how many cells were written (0 when nothing was
         ///     captured).
         /// </summary>
-        public static int Apply(LandformField field)
+        /// <param name="keepOpenMask">
+        ///     Cells this assertion must NOT touch, indexed like <paramref name="field" />, or null for none.
+        ///     <para>
+        ///     NEEDED BECAUSE THIS WRITE IS UNCONDITIONAL. The authored coast is re-asserted over whatever is
+        ///     there, which is the point - but the carve puts the river's SEA CONNECTION there too, and stamping
+        ///     the beach back over it walls the river off from the ocean it just reached. Measured on seed 1: the
+        ///     terminal ocean-overlap control's cell read 7.21 m above sea level while the plan recorded 0.25 m of
+        ///     ocean depth there, because the carve had dug it and this had put the beach back.
+        ///     </para>
+        /// </param>
+        public static int Apply(LandformField field, bool[] keepOpenMask = null)
         {
             List<Sample> samples;
             lock (Gate)
@@ -129,6 +146,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var origin = field.OriginXZ;
             var cellSize = field.CellSize;
             var applied = 0;
+            var skipped = 0;
             for (var i = 0; i < samples.Count; i++)
             {
                 var sample = samples[i];
@@ -141,11 +159,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (index < 0 || index >= heights.Length)
                     continue;
 
+                if (keepOpenMask != null && index < keepOpenMask.Length && keepOpenMask[index])
+                {
+                    skipped++;
+                    continue;
+                }
+
                 heights[index] = sample.Height;
                 applied++;
             }
 
             LastApplied = applied;
+            LastSkipped = skipped;
             return applied;
         }
     }

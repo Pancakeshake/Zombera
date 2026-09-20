@@ -15,6 +15,7 @@ MonoBehaviour:
   seaLevelWorldY: 0
   cellSizeMeters: 15
   riverWidthMeters: 40
+  carveOpeningWidthMeters: 39
   lakeWidthMeters: 200
   edgeBurialMeters: 4
   ditchDepthMeters: 5
@@ -33,3 +34,4 @@ MonoBehaviour:
   waterSoftCostPerMeterDepth: 28
   bridgeDeckClearanceMeters: 1.5
   riverCarveTuning: {fileID: 11400000, guid: 1eac953d796447f459fb263aa01a25fe, type: 2}
+  riverRouting: {fileID: 11400000, guid: 7b3c1d94a6f24e0d8e5a2c9b13f60d47, type: 2}

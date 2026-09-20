@@ -174,6 +174,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             for (var s = -2; s <= 2; s++)
             {
+                // FIVE SAMPLES ACROSS THE INTERIOR BED.
+                //
+                // DO NOT NARROW OR WIDEN THIS SPAN CASUALLY. It is load-bearing twice over: the samples decide which
+                // cells the gate judges, that verdict decides whether repair runs, and repair ADOPTS a narrowed
+                // width which SyncSourceRiverWidths writes back onto the river polyline, which narrows the coarse
+                // corridor on the next pass. Both attempts to move this span to dodge an outer-sample kernel blend
+                // (0.2 instead of 0.25, and a wider kernel exemption) turned 2 residual bed-clearance issues into
+                // 939 EdgeMismatch failures at a 7.98 m measured waterline. Fix the width drift in the repair loop
+                // FIRST; the sample span is not the lever.
                 var offset = normal * (bedHalfWidth * s * 0.25f);
                 var position = point.CenterXZ + offset;
                 if (!ShouldJudgeClearanceAt(feature, position))
@@ -192,6 +201,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 // IsBilinearKernelUncarvable for the two measured failures this cost.
                 if (IsCarveExcluded(position, field) ||
                     IsBilinearKernelUncarvable(position, field) ||
+                    IsBilinearKernelPastExcavatedBed(feature, index, position, normal, field, point) ||
                     IsKernelPastLakeEndCut(feature, index, position, field))
                     continue;
 
@@ -314,6 +324,67 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             var index = field.Index(x, z);
             return index < mask.Length && mask[index];
+        }
+
+        /// <summary>
+        ///     True when a sample's BILINEAR KERNEL reaches past the radius the carve actually excavated, so this
+        ///     raster cannot measure the bed clearance here.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     A bilinear sample blends the four cell centres around it, which reach up to about one cell beyond the
+        ///     sample. Inside the excavated bed that is harmless; at the OUTER edge of a bed only a few cells wide it
+        ///     blends dug ground with undug ground, and the reading is neither. On a steep bank the blend is enormous:
+        ///     measured on seed 1, one source control read 13.57 m of clearance where the carved bed was at 2.00 m,
+        ///     because the undug neighbour 878 m up the cliff was averaged in.
+        ///     </para>
+        ///     <para>
+        ///     The test uses the EXCAVATED radius recorded at build time, not the designed one, so it cannot be used
+        ///     to excuse a carve that never dug: a channel the carve left alone still has its whole kernel inside the
+        ///     radius it was supposed to dig, and the gate fires on it exactly as before.
+        ///     </para>
+        /// </remarks>
+        private static bool IsBilinearKernelPastExcavatedBed(
+            Feature feature,
+            int index,
+            Vector2 worldXZ,
+            Vector2 normal,
+            LandformField field,
+            Point point)
+        {
+            if (field == null || field.CellSize <= 0f || point == null)
+                return false;
+
+            var excavated = point.DugBedHalfWidthMeters;
+            if (excavated <= 0f)
+                return false;
+
+            // ONLY FOR A BED THE RASTER FLOOR WIDENED. That is the whole scope of this exemption: the floor exists to
+            // make a bed narrower than a cell reach a cell centre at all, and widening it is what leaves the kernel
+            // straddling dug and undug ground. A bed the floor did NOT widen is wide enough that its kernel is inside
+            // it by construction, so a shortfall there is REAL and must still be reported - which is exactly what
+            // Carve_HighlandRiver_IsSkippedWithoutWideningThePlan pins, and an unscoped version of this test turned
+            // that undug mountain channel into a pass.
+            if (excavated <= point.BedHalfWidthMeters + 0.01f)
+                return false;
+
+            ResolveKernelOrigin(field, worldXZ, out var x0, out var z0);
+            for (var k = 0; k < 4; k++)
+            {
+                var x = x0 + (k & 1);
+                var z = z0 + (k >> 1);
+                if (x < 0 || z < 0 || x >= field.Width || z >= field.Height)
+                    return true;
+
+                // Lateral offset from the spine, not full distance: along the spine the channel continues, so only
+                // the sideways reach can leave the bed.
+                var cell = field.CellCenterXZ(x, z);
+                var lateral = Mathf.Abs(Vector2.Dot(cell - point.CenterXZ, normal));
+                if (lateral > excavated + 0.01f)
+                    return true;
+            }
+
+            return false;
         }
 
         /// <summary>

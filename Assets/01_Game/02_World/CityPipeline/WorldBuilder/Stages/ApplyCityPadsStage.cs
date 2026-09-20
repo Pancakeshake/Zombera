@@ -314,7 +314,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 catalog,
                 _tiles,
                 context.Session.Seed ^ unchecked((int)0xCAD50001),
-                applyDetailNoise: false);
+                applyDetailNoise: false,
+                // Unconditional full-tile rebake, so without the overlay it silently restores the coarse river
+                // trench on every build - the pad stamp is not supposed to touch the water at all.
+                inlandWaterOverlay: context.Artifacts.InlandWaterOverlay);
             return bakeSw.ElapsedMilliseconds;
         }
 

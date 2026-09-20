@@ -54,6 +54,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (point == null)
                 return 0f;
 
+            // THE WIDTH CONTRACT WINS. When the control carries an explicit carve opening, the concealed band is
+            // the difference between the two authored widths - 0.5 m a side for a 40 m ribbon over a 39 m opening.
+            // Resolving it from a FRACTION of the rendered width instead made it scale with every repair pass and
+            // every retune: at the shipped 0.489 fraction a 20 m half-width concealed 9.78 m a side, so the
+            // waterline collapsed to 10.2 m under a 40 m ribbon and the carve never dug the width the water drew.
+            var rendered = point.ResolveRenderedHalfWidth();
+            if (point.CarveOpeningHalfWidthMeters > 0f && rendered > 0f)
+                return Mathf.Clamp(rendered - point.CarveOpeningHalfWidthMeters, 0f, rendered);
+
             var requested = point.ConcealedEdgeMeters > 0f
                 ? point.ConcealedEdgeMeters
                 : profile != null ? profile.InlandWaterEdgeBurialMeters : 0f;
@@ -83,10 +92,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// True shoreline radius from the spine: the rendered extent less the concealed band, so the
         /// waterline always sits inside the spline edge.
         /// </summary>
+        /// <remarks>
+        ///     When the control carries an explicit carve opening, that opening IS the answer - returned directly,
+        ///     not re-derived from the rendered extent. The fit narrows <c>TargetWetHalfWidthMeters</c> and is
+        ///     entitled to; going through the subtraction would then move the waterline with it and let the trench
+        ///     drift away from the ribbon the renderer is still drawing at a fixed radius.
+        /// </remarks>
         public static float ResolveShorelineHalfWidth(Point point, HydrologyProfile profile) =>
             point == null
                 ? 0f
-                : Mathf.Max(0f, point.TargetWetHalfWidthMeters - ResolveConcealedEdge(point, profile));
+                : point.CarveOpeningHalfWidthMeters > 0f
+                    ? point.CarveOpeningHalfWidthMeters
+                    : Mathf.Max(0f, point.TargetWetHalfWidthMeters - ResolveConcealedEdge(point, profile));
 
         /// <summary>
         /// Interior bed radius where clearance is actually held: the shoreline less the underwater
@@ -106,6 +123,28 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             var shoreBlend = Mathf.Max(0f, profile != null ? profile.ShoreBlendWidthMeters : 0f);
             return Mathf.Max(0f, shoreline - Mathf.Min(shoreBlend, shoreline * 0.5f));
+        }
+
+        /// <summary>
+        ///     Outer edge of the carve: the rendered wet extent plus the bank shoulder, which is where the
+        ///     cross-section's influence ends and the terrain is untouched.
+        /// </summary>
+        /// <remarks>
+        ///     Lives here rather than on the carver because the cross-section evaluator needs it too, and a second
+        ///     copy on the heightmap side would be a second definition of where the trench ends.
+        /// </remarks>
+        public static float ResolveBankRadius(Point point, HydrologyProfile profile)
+        {
+            if (point == null)
+                return 0f;
+
+            var shoulder = point.BankShoulderMeters > 0f
+                ? point.BankShoulderMeters
+                : profile != null ? profile.CarveShoulderWidthMeters : 0f;
+            var tuning = profile != null ? profile.RiverCarveTuning : null;
+            if (tuning != null && point.BankShoulderMeters <= 0f)
+                shoulder = tuning.BankShoulderMeters;
+            return point.ResolveRenderedHalfWidth() + Mathf.Max(0f, shoulder);
         }
 
         /// <summary>

@@ -13,6 +13,19 @@ namespace Zombera.Editor
         public string stageId;
         public string displayName;
         public long durationMs;
+
+        /// <summary>
+        ///     Optional water metrics, written only for the water stage.
+        /// </summary>
+        /// <remarks>
+        ///     A defaulted field on the existing entry rather than a second entry type, so a report written by a
+        ///     build that predates these metrics still deserializes, and a reader that has never heard of the
+        ///     field still works: JsonUtility fills missing members with their default and ignores unknown ones.
+        /// </remarks>
+        public WorldWaterBuildMetrics water;
+
+        /// <summary>True when this entry actually carries water metrics.</summary>
+        public bool HasWaterMetrics => water.specCount > 0 || water.rootCount > 0 || water.HasRun;
     }
 
     [Serializable]
@@ -42,13 +55,25 @@ namespace Zombera.Editor
             _currentRun.Clear();
         }
 
-        public static void RecordStage(WorldBuildStageId stageId, string displayName, long durationMs)
+        /// <summary>
+        ///     Records one stage's timing, plus optional water metrics.
+        /// </summary>
+        /// <remarks>
+        ///     <paramref name="water" /> defaults, so every existing caller keeps working and only the water stage
+        ///     has to pass anything.
+        /// </remarks>
+        public static void RecordStage(
+            WorldBuildStageId stageId,
+            string displayName,
+            long durationMs,
+            WorldWaterBuildMetrics water = default)
         {
             _currentRun.Add(new WorldBuilderHubStageEntry
             {
                 stageId = stageId.ToString(),
                 displayName = displayName ?? stageId.ToString(),
-                durationMs = durationMs
+                durationMs = durationMs,
+                water = water
             });
         }
 

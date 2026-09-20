@@ -73,7 +73,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             WorldTileCatalog catalog,
             IReadOnlyList<WorldTileCoord> tiles,
             int detailSeed,
-            bool applyDetailNoise = true)
+            bool applyDetailNoise = true,
+            InlandWaterHeightmapOverlay inlandWaterOverlay = null)
         {
             if (field == null || catalog == null || tiles == null || gridProfile == null) return;
 
@@ -87,7 +88,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (!catalog.TryGetTile(tiles[i], out var info) ||
                     !WorldTileInfoUtility.TryGetLiveTerrain(info, out var terrain))
                     continue;
-                BakeTerrain(terrain, field, baseY, vertical, detailNoise, seaLevel);
+                BakeTerrain(terrain, field, baseY, vertical, detailNoise, seaLevel, inlandWaterOverlay);
             }
         }
 
@@ -97,7 +98,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float terrainBaseY,
             float verticalSize,
             DeterministicNoise2D detailNoise,
-            float seaLevel = float.NegativeInfinity)
+            float seaLevel = float.NegativeInfinity,
+            InlandWaterHeightmapOverlay inlandWaterOverlay = null)
         {
             if (terrain == null || terrain.terrainData == null || field == null) return;
 
@@ -124,6 +126,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                         worldY += (detail - 0.5f) * 10f;
                         worldY += detailRidge * 8f;
                     }
+
+                    // The precision overlay runs LAST, so neither the planner's own blur nor the detail noise can
+                    // re-raise a bed the cross-section has already placed. Without it the baked terrain carries the
+                    // coarse 15 m trench and the 39 m opening cannot survive the resample at all.
+                    if (inlandWaterOverlay != null)
+                        worldY = inlandWaterOverlay.Resolve(worldX, worldZ, worldY);
 
                     heights[z, x] = Mathf.Clamp01((worldY - terrainBaseY) * invVertical);
                 }

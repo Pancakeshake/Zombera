@@ -51,6 +51,28 @@ namespace Zombera.World.Crest
                 water != null ? water.RiverMaximumFlowSpeedMetersPerSecond : DefaultMaximumFlowVelocity);
 
         /// <summary>
+        ///     The authored per-point flow velocity, clamped into the configured window.
+        /// </summary>
+        /// <remarks>
+        ///     A ZERO-LENGTH window means "not configured", NOT "no flow". <c>new RiverSplineSettings()</c>
+        ///     zero-initialises the struct rather than running the constructor with its optional-parameter
+        ///     defaults - a C# struct rule, because an all-optional-parameter constructor is not a parameterless
+        ///     one - so a caller that default-constructs the settings carries a 0..0 window. Clamping into it
+        ///     silently zeroed every point's flow, which is how an authored 2 m/s preset produced motionless
+        ///     water. A null profile is a different case again: it resolves to a real 0.75..4 window.
+        /// </remarks>
+        internal static float ResolvePointFlowVelocity(
+            float authoredVelocity,
+            in RiverSplineSettings settings)
+        {
+            var low = Mathf.Min(settings.MinimumFlowVelocity, settings.MaximumFlowVelocity);
+            var high = Mathf.Max(settings.MinimumFlowVelocity, settings.MaximumFlowVelocity);
+            if (high <= 0f)
+                return Mathf.Max(0f, authoredVelocity);
+            return Mathf.Clamp(authoredVelocity, low, high);
+        }
+
+        /// <summary>
         ///     Spawns one root per logical river, containing one ordered child spline per physical run.
         ///     Returns how many roots were built.
         ///     <para>
@@ -189,15 +211,12 @@ namespace Zombera.World.Crest
             var positions = BuildOrderedPositions(feature, river, seaLevelWorldY);
             var stacks = new CrestInlandSplineFactory.SplineStackSettings(
                 preset,
-                Mathf.Clamp(
-                    preset.PointFlowVelocity,
-                    Mathf.Min(settings.MinimumFlowVelocity, settings.MaximumFlowVelocity),
-                    Mathf.Max(settings.MinimumFlowVelocity, settings.MaximumFlowVelocity)),
+                ResolvePointFlowVelocity(preset.PointFlowVelocity, settings),
                 feature.Closed,
                 settings.Spectrum,
-                // Every point takes RadiusMultiplier 1, so the root's authored radius IS the width. The plan's
-                // footprint width is authored to match it (HydrologyProfile.minRiverWidthMeters), because a
-                // ribbon wider than its trench spreads over undug ground and the banks bury it.
+                // ONE authored width: the multiplier is 1 at every control, so radius * multiplier reproduces the
+                // preset radius exactly along the whole course, mouth included. The carve is held to the same
+                // single width, so the ribbon cannot spread over undug ground.
                 uniformSplineRadius: true);
 
             var root = CrestInlandSplineFactory.Build(

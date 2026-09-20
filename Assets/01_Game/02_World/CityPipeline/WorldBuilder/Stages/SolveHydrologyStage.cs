@@ -25,7 +25,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 context.Profile.Hydrology,
                 context.Profile.Landforms,
                 context.Session,
-                context.Artifacts.CityPads);
+                context.Artifacts.CityPads,
+                // Authored courses replace the placeholder. Null is legal and reported by the solver rather than
+                // thrown: no scene authors water yet, so failing here would refuse to build every world.
+                context.WorldBuilder?.WaterAuthoring);
             context.Artifacts.SetHydrology(plan);
             context.WorldBuilder?.BindArtifactFields(
                 context.Artifacts.Landforms,

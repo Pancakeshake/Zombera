@@ -25,7 +25,7 @@ namespace Zombera.World.Crest
         ///     Version of the hashing scheme. Bump this whenever the hashed input set changes: a root carrying an
         ///     older version recomputes instead of matching, so the change cannot be silently skipped.
         /// </summary>
-        internal const int Version = 1;
+        internal const int Version = 2;
 
         internal static ulong Compute(
             string name,
@@ -81,6 +81,13 @@ namespace Zombera.World.Crest
                 hash.Append(point.CenterXZ.y);
                 hash.Append(point.SurfaceWorldY);
                 hash.Append(point.TargetWetWidthMeters);
+
+                // BOTH WIDTHS, because the two answer different questions and either one changing must rebuild.
+                // The rendered width reaches Crest; the carve opening reaches the TERRAIN, which this hash cannot
+                // see - so without it, a carve-width edit kept the water root and left the trench at the old size.
+                // The concealed overlap is derived from the pair and needs no term of its own.
+                hash.Append(point.CarveOpeningWidthMeters);
+                hash.Append(point.ConcealedEdgeOverlapMeters);
             }
         }
     }
