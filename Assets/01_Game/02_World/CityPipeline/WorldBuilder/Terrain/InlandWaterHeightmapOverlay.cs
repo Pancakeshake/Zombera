@@ -28,16 +28,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     ///     any touching reach's surface is WET, so nothing may raise it. Raising first would let a bank fill a bed
     ///     the dig had just cut - the failure the coarse carver's pass-wide bed veto was written for.
     ///     </para>
+    ///     <para>
+    ///     SEGMENT COLLECTION AND INDEXING LIVE IN <c>InlandWaterHeightmapOverlay.Segments.cs</c>, which also owns
+    ///     the two spatial indexes and the flat geometry the per-sample reject reads.
+    ///     </para>
     /// </remarks>
-    public sealed class InlandWaterHeightmapOverlay
+    public sealed partial class InlandWaterHeightmapOverlay
     {
-        /// <summary>One consecutive pair of river controls, with the profile needed to evaluate between them.</summary>
-        private sealed class Segment
-        {
-            public InlandWaterFootprintPlan.Point A;
-            public InlandWaterFootprintPlan.Point B;
-        }
-
         private readonly float[] _preCarveHeights;
         private readonly int _fieldWidth;
         private readonly int _fieldHeight;
@@ -62,16 +59,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private readonly float _ceilingWorldY;
         private readonly bool[] _excludedCells;
         private readonly HydrologyProfile _profile;
-        private readonly List<Segment> _segments;
-        private readonly Dictionary<WorldTileCoord, List<int>> _segmentsByTile;
-
-        /// <summary>Cached last tile lookup, so a row-major bake pays one dictionary probe per tile, not per sample.</summary>
-        private WorldTileCoord _lastTile;
-        private List<int> _lastTileSegments;
-        private bool _hasLastTile;
-
-        public int SegmentCount => _segments.Count;
-        public int TileCount => _segmentsByTile.Count;
 
         private InlandWaterHeightmapOverlay(
             float[] preCarveHeights,
@@ -99,6 +86,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             _excludedCells = BuildExclusionMask(field, plan, exclusionMask);
             _segments = new List<Segment>();
             _segmentsByTile = new Dictionary<WorldTileCoord, List<int>>();
+            _segmentsByCell = new Dictionary<WorldTileCoord, List<int>>();
         }
 
         /// <summary>
@@ -133,7 +121,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 worldOriginXZ,
                 evaluationCellSizeMeters);
             overlay.CollectSegments(footprint);
-            overlay.IndexSegmentsByTile();
+            overlay.PrepareSegmentGeometry();
+            overlay.IndexSegments();
             return overlay.SegmentCount == 0 ? null : overlay;
         }
 
@@ -162,67 +151,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             }
 
             return excluded;
-        }
-
-        private void CollectSegments(InlandWaterFootprintPlan footprint)
-        {
-            var features = footprint.Features;
-            for (var f = 0; features != null && f < features.Count; f++)
-            {
-                var feature = features[f];
-                if (feature == null || !feature.IsRiver || feature.Points.Count < 2)
-                    continue;
-                for (var i = 1; i < feature.Points.Count; i++)
-                {
-                    var a = feature.Points[i - 1];
-                    var b = feature.Points[i];
-                    if (a.InOceanOverlap && b.InOceanOverlap)
-                        continue;
-                    _segments.Add(new Segment { A = a, B = b });
-                }
-            }
-        }
-
-        /// <summary>
-        ///     Buckets each segment into every terrain tile its influence can reach, so a bake only tests the
-        ///     segments near it rather than the whole river network.
-        /// </summary>
-        private void IndexSegmentsByTile()
-        {
-            for (var i = 0; i < _segments.Count; i++)
-            {
-                var segment = _segments[i];
-                var reach = Mathf.Max(
-                    InlandWaterFootprintPlan.ResolveBankRadius(segment.A, _profile),
-                    InlandWaterFootprintPlan.ResolveBankRadius(segment.B, _profile));
-                var min = Vector2.Min(segment.A.CenterXZ, segment.B.CenterXZ) - Vector2.one * reach;
-                var max = Vector2.Max(segment.A.CenterXZ, segment.B.CenterXZ) + Vector2.one * reach;
-                ForEachTile(min, max, tile => AddToTile(tile, i));
-            }
-        }
-
-        private void AddToTile(WorldTileCoord tile, int segmentIndex)
-        {
-            if (!_segmentsByTile.TryGetValue(tile, out var list))
-            {
-                list = new List<int>(4);
-                _segmentsByTile[tile] = list;
-            }
-
-            list.Add(segmentIndex);
-        }
-
-        private void ForEachTile(Vector2 minXZ, Vector2 maxXZ, System.Action<WorldTileCoord> visit)
-        {
-            var minX = Mathf.FloorToInt((minXZ.x - _worldOriginXZ.x) / _tileSizeMeters);
-            var maxX = Mathf.FloorToInt((maxXZ.x - _worldOriginXZ.x) / _tileSizeMeters);
-            var minZ = Mathf.FloorToInt((minXZ.y - _worldOriginXZ.y) / _tileSizeMeters);
-            var maxZ = Mathf.FloorToInt((maxXZ.y - _worldOriginXZ.y) / _tileSizeMeters);
-            for (var z = minZ; z <= maxZ; z++)
-            {
-                for (var x = minX; x <= maxX; x++)
-                    visit(new WorldTileCoord(x, z));
-            }
         }
 
         /// <summary>
@@ -259,7 +187,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (baseline > _ceilingWorldY)
                 return fieldWorldY;
 
-            var indices = ResolveTileSegments(worldX, worldZ);
+            var indices = ResolveCellSegments(worldX, worldZ);
             if (indices == null || indices.Count == 0)
                 return fieldWorldY;
 
@@ -267,46 +195,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return ResolveEnvelope(indices, position, baseline, fieldWorldY, ref inEnvelope);
         }
 
-        private List<int> ResolveTileSegments(float worldX, float worldZ)
-        {
-            var tile = new WorldTileCoord(
-                Mathf.FloorToInt((worldX - _worldOriginXZ.x) / _tileSizeMeters),
-                Mathf.FloorToInt((worldZ - _worldOriginXZ.y) / _tileSizeMeters));
-            if (_hasLastTile && tile.Equals(_lastTile))
-                return _lastTileSegments;
-
-            _lastTile = tile;
-            _hasLastTile = true;
-            _lastTileSegments = _segmentsByTile.TryGetValue(tile, out var list) ? list : null;
-            return _lastTileSegments;
-        }
-
-        /// <summary>
-        ///     True when this world XZ lies in a tile that actually holds segments, and can therefore be affected.
-        /// </summary>
-        /// <remarks>
-        ///     Lets a bake skip the overlay wholesale for tiles its geometry never reaches. The overlay only reshapes
-        ///     ground within a few tens of metres of a river, so on a whole-map bake the overwhelming majority of tiles are
-        ///     untouched - and asking each of their 263,169 heightmap samples to discover that individually is most of the
-        ///     cost of the pass. One tile-granularity test replaces all of them.
-        /// </remarks>
-        public bool MayAffect(float worldX, float worldZ)
-        {
-            var tile = new WorldTileCoord(
-                Mathf.FloorToInt((worldX - _worldOriginXZ.x) / _tileSizeMeters),
-                Mathf.FloorToInt((worldZ - _worldOriginXZ.y) / _tileSizeMeters));
-            return _segmentsByTile.ContainsKey(tile);
-        }
-
-        /// <remarks>
-        ///     The per-segment cross-section is resolved ONCE per segment per sample and reused by both passes. The
-        ///     earlier shape called <see cref="TrySample"/> in each pass, which doubled the segment tests for every sample
-        ///     - measured at 637 million tests across a 144-tile bake, with each test building a cross-section struct. The
-        ///     buffer is a field rather than a local so the per-sample work allocates nothing.
-        /// </remarks>
         /// <summary>
         ///     The two ordered passes: resolve every dig, then raise only where the sample did not end up wet.
         /// </summary>
+        /// <remarks>
+        ///     The per-segment cross-section is resolved ONCE per segment per sample and reused by both passes, and the
+        ///     resolved pairs live in fields rather than locals so the per-sample work allocates nothing. An earlier
+        ///     shape rebuilt the cross-section in each pass - measured at 637 million tests across a 144-tile bake,
+        ///     with a fresh section struct at every one.
+        /// </remarks>
         private float ResolveEnvelope(
             List<int> indices, Vector2 position, float baseline, float fieldWorldY, ref bool inEnvelope)
         {
@@ -315,10 +212,57 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var count = 0;
             EnsureSampleBuffer(indices.Count);
 
+            var px = position.x;
+            var pz = position.y;
+            var segmentAX = _segmentAX;
+            var segmentAZ = _segmentAZ;
+            var segmentAbX = _segmentAbX;
+            var segmentAbZ = _segmentAbZ;
+            var segmentLengthSq = _segmentLengthSq;
+            var segmentMaxBankSq = _segmentMaxBankSq;
+            var segments = _segments;
+
+            // THE REACH TEST IS WRITTEN OUT HERE, NOT CALLED. It runs once per candidate per sample - hundreds of
+            // millions of times for one 144-tile bake - and virtually every candidate is out of reach, so the cost of
+            // this loop IS the cost of the reject. Every operand is a flat array element and every comparison is on
+            // SQUARED distance, which is what took a candidate from ~93 ns to arithmetic. The bound is deliberately
+            // slacker than the exact one, so the reject can only ever skip work the checks below would have discarded.
             for (var k = 0; k < indices.Count; k++)
             {
-                if (!TrySample(indices[k], position, out var section, out var distance))
+                var index = indices[k];
+                var ax = segmentAX[index];
+                var az = segmentAZ[index];
+                var abX = segmentAbX[index];
+                var abZ = segmentAbZ[index];
+                var lengthSq = segmentLengthSq[index];
+                var dx = px - ax;
+                var dz = pz - az;
+                float t;
+                if (lengthSq <= 0.0001f)
+                {
+                    t = 0f;
+                }
+                else
+                {
+                    t = Mathf.Clamp01((dx * abX + dz * abZ) / lengthSq);
+                }
+
+                var ex = px - (ax + t * abX);
+                var ez = pz - (az + t * abZ);
+                var distanceSq = ex * ex + ez * ez;
+                if (distanceSq > segmentMaxBankSq[index])
+                {
+                    LastSegmentsRejected++;
                     continue;
+                }
+
+                var distance = Mathf.Sqrt(distanceSq);
+                var segment = segments[index];
+                var section = RiverCrossSection.Interpolate(
+                    segment.A, segment.B, t, _profile, _evaluationCellSize, true);
+                if (section.IsDegenerate)
+                    continue;
+
                 _sampleSections[count] = section;
                 _sampleDistances[count] = distance;
                 count++;
@@ -376,33 +320,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             _sampleDistances = new float[size];
         }
 
-        /// <summary>Segment tests issued by the last bake. Diagnostics for the overlay's own cost.</summary>
+        /// <summary>Segments that resolved a cross-section on the last bake. Diagnostics for the overlay's cost.</summary>
         public static long LastSegmentsTested;
 
+        /// <summary>
+        ///     Segments dismissed by <see cref="Segment.MaxBankRadius" /> before any cross-section was built.
+        /// </summary>
+        /// <remarks>
+        ///     Reported beside <see cref="LastSegmentsTested" /> because the RATIO is the point: a test that never
+        ///     builds a section costs one distance, while a test that does resolves four profile lookups per endpoint
+        ///     plus the bed radius - and the rejected ones used to pay all of that only to be thrown away by the very
+        ///     distance check that now runs first.
+        /// </remarks>
+        public static long LastSegmentsRejected;
+
         /// <summary>Resets the overlay's own diagnostics, so a run reports its own numbers.</summary>
-        public static void ResetDiagnostics() => LastSegmentsTested = 0;
-
-        private bool TrySample(int segmentIndex, Vector2 position, out RiverCrossSection section, out float distance)
+        public static void ResetDiagnostics()
         {
-            section = default;
-            distance = 0f;
-            var segment = _segments[segmentIndex];
-            var ab = segment.B.CenterXZ - segment.A.CenterXZ;
-            var lengthSq = ab.sqrMagnitude;
-            float t;
-            if (lengthSq <= 0.0001f)
-            {
-                t = 0f;
-                distance = Vector2.Distance(position, segment.A.CenterXZ);
-            }
-            else
-            {
-                t = Mathf.Clamp01(Vector2.Dot(position - segment.A.CenterXZ, ab) / lengthSq);
-                distance = Vector2.Distance(position, segment.A.CenterXZ + t * ab);
-            }
-
-            section = RiverCrossSection.Interpolate(segment.A, segment.B, t, _profile, _evaluationCellSize, true);
-            return !section.IsDegenerate;
+            LastSegmentsTested = 0;
+            LastSegmentsRejected = 0;
         }
     }
 }

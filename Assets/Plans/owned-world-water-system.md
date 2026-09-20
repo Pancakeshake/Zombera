@@ -334,31 +334,63 @@ alongside the first gameplay consumer (buoyancy or swimming).
 6. **`BuildWaterSurfaces` reset `_lastMetrics`**, discarding the ocean counts its own stage had
    recorded, so a build with a generated ocean reported `ocean=0`.
 
-### Build time: 398 s → 205 s (1.9×)
+### Build time: 398 s → 205 s → 16.6 s (24×)
 
 `LandformHeightmapBaker.BakeScopedTiles` was **97.5%** of the build: it evaluates the river overlay
 once per heightmap sample (144 tiles × 513² = **37.9 M evaluations**). Everything else — all four
 carve passes, the whole footprint fit/validate/repair loop, the coast assertion, the sync, and the
 entire water system — is under 10 s.
 
-Two fixes in `InlandWaterHeightmapOverlay`:
+Three rounds, each measured on the same 10-stage `ResetGeneratedWorld..CarveWaterFeatures` run
+(seed 1, Large tier), which is the cheapest run that produces the carve:
 
-- `ResolveEnvelope` called `TrySample` **twice per segment per sample** (two full passes). The
-  cross-section is now resolved once into a reuse buffer and shared by both passes.
-- `Evaluate` past `BankRadius` returns band `Untouched` and zero, so those segments are now skipped
-  outright, and the overlay is skipped wholesale for tiles no segment reaches (`MayAffect`).
+| | Original | Round 1 | Round 2 | Round 3 |
+|---|---|---|---|---|
+| `CarveWaterFeatures` | 199,093 ms | 38,031 ms | 18,621 ms | **9,486 ms** |
+| Whole run | ~203,791 ms | 43,180 ms | 24,115 ms | **16,623 ms** |
+| Bake | 195,542 ms | 34,391 ms | 15,111 ms | **6,000 ms** |
+| Bake loop | ~193,000 ms | 31,815 ms | 12,501 ms | **3,480 ms** |
+| Overlay-tile loop | — | 4,974 ms | 1,754 ms | **261 ms** |
+| Plain-tile loop | — | 14 ms | 14 ms | **13 ms** |
+| Overlay candidate tests | 637,154,084 → 318,543,234 | — | — | **4,299,168** |
+| `SetHeights` (one bake) | — | 2,439 ms | 2,463 ms | 2,367 ms |
 
-| | Before | After |
-|---|---|---|
-| Total build | 398.0 s | **205.2 s** |
-| Overlay evaluations | 37,896,336 | **1,579,014** |
-| Overlay segment tests | 637,154,084 | **318,543,234** |
-| `SetHeights` | — | 2.4 s (negligible) |
+**Round 1 — stop building a cross-section in order to throw it away.** `ResolveEnvelope` resolved a
+`RiverCrossSection` for every candidate of every sample and checked the distance only *afterwards*, so
+**99.4% of 318 million section builds per bake were discarded immediately**. `Segment.MaxBankRadius`
+bounds the station's bank radius along the whole pair (`IsWet` implies `distance <= ShorelineRadius <=
+ConcealedRadius <= BankRadius`, and a lerp never exceeds its larger endpoint), so the reach test now
+runs first, using the distance that was already being computed. Provably the same answer.
 
-Phase timings are kept in `LandformHeightmapBaker.LogBakeSummary`, `CarveWaterFeaturesStage`
-(`phases:` / `tail phases:`) and `CarveWaterFeaturesStage`'s per-stage metrics. They are what made
-the hotspot findable in one run and match the existing `LogRouteAndCarveMetrics` style.
+**Round 2 — write the reject out instead of calling it.** With the section builds gone, the reject
+*was* the cost: ~93 ns per candidate, 30 s of a 34 s bake. The geometry is now flattened into parallel
+arrays (endpoints, direction, squared length, squared reach) and the reject is scalar arithmetic
+compared on **squared** distance, with a 0.1 % slacked bound so it can only ever skip work the exact
+checks below would have discarded. 33 ns per candidate.
 
-**Remaining lever on the 192 s bake loop:** heightmap resolution, which trades terrain fidelity.
-Nothing else in the water path is worth stripping — it is 57 ms combined.
+**Round 3 — index the segments at the scale of the thing being tested.** The candidate list was
+bucketed by 1000 m terrain tile, which handed every sample the entire river reach inside its tile:
+~202 candidates per sample, of which fewer than one in a hundred was ever in reach. A second index at
+64 m — used only for the per-sample lookup, while `MayAffect` stays tile-granular — cut candidates 74×.
+The reach also sets how much finer is worth it: stations sit ~2.8 m apart along the spine, so any cell
+still holds every station within one reach either side of it, about forty of them.
+
+**Fixed while indexing:** the bucket bound was the endpoints' `ResolveBankRadius`, which is *narrower*
+than the station's true bank radius whenever a control's target wet width outruns its shoreline — so a
+segment could be left out of a candidate list it genuinely reached. Both indexes now bound with
+`MaxBankRadius`. Exactly 3,505 more sections resolve out of 1.95 M, and every reported diagnostic
+(coast re-assert 113,827 cells, 6 footprint issues, each bed-clearance/freeboard measurement to 2 dp)
+is **identical** across all three rounds and the original run.
+
+Phase timings are kept in `LandformHeightmapBaker.LogBakeSummary`, which reports the plain and the
+overlay tile groups separately — both fill the same number of samples, so the gap between their
+averages IS the overlay's per-tile cost, obtained with no clock read inside the loop. It also reports
+the candidate/resolved/rejected split, which is what identified each round's hotspot.
+`CarveWaterFeaturesStage` logs `phases:` / `tail phases:` beside it.
+
+**Remaining lever:** an ~8 m reach raster to skip whole *samples*, not just candidates. The candidate
+count is now floored by geometry rather than by indexing — stations are ~2.8 m apart along the spine,
+so any cell holds ~40 stations within one reach, and 1.58 M samples × ~40 tests is most of the
+remaining 3.5 s loop.
+
 
