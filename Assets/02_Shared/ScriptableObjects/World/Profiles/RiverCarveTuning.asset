@@ -19,7 +19,7 @@ MonoBehaviour:
   bankShoulderMeters: 16
   maxBankShoulderMeters: 48
   maxBankSlopeDegrees: 14
-  bankFreeboardMeters: 0
+  bankFreeboardMeters: 1
   bankSealReachMeters: 12
   bedSealMarginCells: 1
   carveStrength: 1

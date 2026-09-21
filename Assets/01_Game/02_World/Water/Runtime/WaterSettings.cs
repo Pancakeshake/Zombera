@@ -79,6 +79,12 @@ namespace Zombera.World.Ocean
         /// </remarks>
         public float RiverSurfaceOverlapMeters;
 
+        /// <summary>
+        ///     Longitudinal subdivision count for the RENDERED river ribbon, independent of the carve's subdivision
+        ///     count. See <see cref="WorldWaterProfile.RiverRenderSubdivisionCount" /> for why the two are separate.
+        /// </summary>
+        public int RiverRenderSubdivisionCount;
+
         // ---- Rendering ------------------------------------------------------------------------------------
 
         /// <summary>
@@ -168,6 +174,7 @@ namespace Zombera.World.Ocean
             RiverRenderHalfWidthMeters = 40f,
             LakeRenderHalfWidthMeters = 20f,
             RiverSurfaceOverlapMeters = 0f,
+            RiverRenderSubdivisionCount = 3,
             ShallowColor = new Color(0.16f, 0.85f, 0.70f, 0.80f),
             DeepColor = new Color(0.01f, 0.13f, 0.30f, 0.96f),
             DepthTintFadeMeters = 45f,
@@ -217,6 +224,7 @@ namespace Zombera.World.Ocean
             settings.LakeRenderHalfWidthMeters = water.LakeRenderHalfWidthMeters;
             settings.RiverMinimumFlowSpeedMetersPerSecond = water.RiverMinimumFlowSpeedMetersPerSecond;
             settings.RiverMaximumFlowSpeedMetersPerSecond = water.RiverMaximumFlowSpeedMetersPerSecond;
+            settings.RiverRenderSubdivisionCount = water.RiverRenderSubdivisionCount;
 
             settings.FoamEnabled = water.EnableFoam;
             settings.FoamStrength = water.FoamStrength;

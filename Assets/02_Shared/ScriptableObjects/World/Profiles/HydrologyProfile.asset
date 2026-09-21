@@ -22,7 +22,7 @@ MonoBehaviour:
   followTerrain: 1
   maxWaterSurfaceElevationAboveSeaMeters: 950
   minRiverBedDepthBelowSea: 2
-  minLakeBedDepthBelowSea: 4
+  minLakeBedDepthBelowSea: 20
   cityPadWaterClearanceMeters: 5
   cityWaterSetbackMeters: 64
   fordMaxDepthMeters: 0.3

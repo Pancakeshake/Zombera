@@ -261,10 +261,29 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             // landed in bed the carve (driven by the original four) had never dug. Measured on seed 1: every
             // residual bed-clearance failure after the lake-spine work was a role=Inserted LAKE control,
             // with a shortfall that DIVERGED across the repair passes (1.44 -> 2.97 -> 3.49 -> 3.67 m)
-            // because every pass re-subdivided and re-measured. Merging below still applies to both kinds.
+            // because every pass re-subdivided and re-measured.
             if (feature.IsRiver)
                 RefineLongSegments(points, options.MaxPointSpacingMeters);
-            MergeShortSegments(points, options.MinPointSpacingMeters);
+
+            // AND RIVERS ONLY FOR THE MERGE TOO, which is the half that was still wrong.
+            //
+            // MinPointSpacingMeters is the RIVER simplification budget - 300 m on the shipped profile - and applying
+            // it to a lake spine deletes the spine. TryBuildOutlineFittedSpine deliberately places a station every
+            // LakeOutlineStationSpacingMeters (25 m) so the carve follows the ring the author DREW, and every one of
+            // those gaps is far under 300 m, so MergeShortSegments removed all of them and left the two ends.
+            //
+            // Measured on an authored 24-point circle of radius 200 m: the plan's lake record carried the correct
+            // 24-point outline and 550 basin cells, while the FOOTPRINT came out as a 2-point spine with a uniform
+            // half-width of 26.1 m. The carve therefore dug a narrow capsule through the middle of a 400 m lake and
+            // left the centre above water - the "ring" the owner reported - and because the rendered mesh is built
+            // from LakeRecord.OutlineXZ while the carve works from this spine, the water and the basin were different
+            // shapes by construction. A 90-degree change to the ring's phase moved the spine but never restored it,
+            // which is what ruled out vertex alignment and pointed here.
+            //
+            // A fitted lake spine is already bounded by MaxLakeSpinePoints (48), so it needs no merge budget to stay
+            // small; the "few and far apart" reasoning above describes the STRAIGHT spine this fit replaced.
+            if (feature.IsRiver)
+                MergeShortSegments(points, options.MinPointSpacingMeters);
         }
 
         private static void RefineLongSegments(List<Point> points, float maxSpacingMeters)

@@ -123,7 +123,22 @@ namespace Zombera.World.Ocean
                     continue;
                 }
 
-                if (previous.Fingerprint == candidate.Body.Fingerprint)
+                // A FINGERPRINT MATCH IS NOT ENOUGH WHEN THE PREVIOUS HOST IS GONE. The caller recreates each generated
+                // folder once per build (WorldWaterSystem.EnsureGeneratedFolder), and that destroys every host beneath
+                // it BEFORE this reconciler runs. Keeping a body whose host is already gone therefore registers a body
+                // that answers volume queries while nothing at all renders - measured on a real build as
+                // `bodies ocean=1 lake=1 river=1 skips=0` against an EMPTY Rivers folder, its host destroyed twice over:
+                // once with the folder, then again by DestroyHost below.
+                //
+                // Unity's null test reports a destroyed Object as null, so a body whose host is gone must fall through
+                // to the Updated path, which adopts the freshly built host instead of discarding it.
+                //
+                // A BODY WITH NO MESH IS NOT THAT CASE, and the `candidate.Host == null` arm is what separates them. A
+                // body that legitimately produced no mesh carries a null host on BOTH sides, and must stay Unchanged -
+                // treating it as updated would re-run and re-count it on every rebuild, which is exactly the
+                // fingerprint gate's whole purpose and what `Reconcile_...UnchangedBodyIdempotent` pins.
+                if (previous.Fingerprint == candidate.Body.Fingerprint &&
+                    (previous.MeshHost != null || candidate.Host == null))
                 {
                     // Geometry is identical, so the EXISTING body and host are kept. Adopting the new host here would
                     // leak the old one and make an unchanged body cost a full mesh upload, which is the whole cost the

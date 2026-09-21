@@ -1,0 +1,211 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3f4f0bdbfe2824a4387a88b8490900f7, type: 3}
+  m_Name: AuthoredWaterCourses
+  m_EditorClassIdentifier: Zombera.World.Water::Zombera.World.Ocean.WorldRiverCourseAsset
+  _courses:
+  - Name: Seed 1 Lake
+    _closed: 1
+    _pointsAreMouthFirst: 0
+    _points:
+    - Position: {x: 4242.724, y: 111.9, z: 5738.498}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 4244.982, y: 111.9, z: 5807.6465}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 4240.502, y: 111.9, z: 5876.5527}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 4230.598, y: 111.9, z: 5945.892}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 4214.1626, y: 111.9, z: 6015.8633}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 4187.956, y: 111.9, z: 6084.914}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 4148.0386, y: 111.9, z: 6149.131}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 4091.7622, y: 111.9, z: 6202.7075}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 4019.4639, y: 111.9, z: 6239.468}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3935.0781, y: 111.9, z: 6254.9194}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3845.3225, y: 111.9, z: 6248.0347}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3757.7, y: 111.9, z: 6221.9937}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3678.0828, y: 111.9, z: 6183.4897}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3608.8572, y: 111.9, z: 6140.763}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3548.41, y: 111.9, z: 6101.027}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3492.219, y: 111.9, z: 6068.241}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3435.1516, y: 111.9, z: 6042.066}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3374.0615, y: 111.9, z: 6018.3945}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3309.622, y: 111.9, z: 5991.257}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3246.6096, y: 111.9, z: 5955.345}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3192.4575, y: 111.9, z: 5908.1816}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3154.5957, y: 111.9, z: 5851.0728}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3137.603, y: 111.9, z: 5788.51}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3141.299, y: 111.9, z: 5726.2734}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3160.5645, y: 111.9, z: 5669.0425}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3187.0164, y: 111.9, z: 5618.4927}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3211.9424, y: 111.9, z: 5572.68}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3229.3967, y: 111.9, z: 5526.9907}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3238.2969, y: 111.9, z: 5476.2866}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3242.7332, y: 111.9, z: 5417.406}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3250.3894, y: 111.9, z: 5351.01}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3269.6885, y: 111.9, z: 5282.0186}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3306.7485, y: 111.9, z: 5218.4272}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3363.2751, y: 111.9, z: 5168.923}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3436.1245, y: 111.9, z: 5140.1807}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3518.6086, y: 111.9, z: 5134.8496}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3602.9453, y: 111.9, z: 5150.9336}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3682.85, y: 111.9, z: 5182.755}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3755.2732, y: 111.9, z: 5223.074}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3820.6821, y: 111.9, z: 5265.5273}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3881.9058, y: 111.9, z: 5306.467}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 3942.1455, y: 111.9, z: 5345.5933}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 4003.0447, y: 111.9, z: 5385.2637}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 4063.6455, y: 111.9, z: 5428.897}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 4120.614, y: 111.9, z: 5479.2144}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 4169.567, y: 111.9, z: 5537.0586}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 4206.844, y: 111.9, z: 5601.218}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0
+    - Position: {x: 4230.907, y: 111.9, z: 5669.2007}
+      _widthMeters: 40
+      _depthMeters: 20
+      _waterfall: 0

@@ -46,6 +46,29 @@ namespace Zombera.World.Ocean
         [Tooltip("Authored courses. An open course is a river reach; a closed one becomes a lake.")]
         private List<AuthoredWaterCourseData> _courses = new();
 
+        [SerializeField]
+        [Tooltip(
+            "Asset-backed courses, used only when this component holds none of its own. Set this so the authored " +
+            "set survives a domain reload - the world scene is regenerated and never saved, so courses stored only " +
+            "here are lost on every recompile.")]
+        private WorldRiverCourseAsset _persistentAsset;
+
+        /// <summary>
+        ///     The asset this source falls back to when it holds no courses of its own, or null.
+        /// </summary>
+        public WorldRiverCourseAsset PersistentAsset
+        {
+            get => _persistentAsset;
+            set => _persistentAsset = value;
+        }
+
+        /// <summary>
+        ///     True when this component is reading the ASSET rather than its own list - i.e. the courses came from
+        ///     persistent storage and were not authored on this object.
+        /// </summary>
+        public bool IsReadingFromAsset =>
+            (_courses == null || _courses.Count == 0) && _persistentAsset != null && _persistentAsset.HasCourses;
+
         /// <summary>Stable identity of this source. Auto-assigned, and settable for tests and tooling.</summary>
         public string SourceGuid
         {
@@ -65,8 +88,61 @@ namespace Zombera.World.Ocean
             set => _fallbackDepthMeters = Mathf.Max(0.25f, value);
         }
 
-        /// <summary>Authored courses, for tooling and tests.</summary>
-        public IReadOnlyList<AuthoredWaterCourseData> Courses => _courses ??= new List<AuthoredWaterCourseData>();
+        /// <summary>
+        ///     Authored courses, for tooling and tests.
+        /// </summary>
+        /// <remarks>
+        ///     THE COMPONENT'S OWN COURSES WIN; the asset is only a fallback, and only when the component holds none.
+        ///     A course edited in the scene is therefore never silently replaced by a stale asset, and a test can build
+        ///     a source in memory with no asset at all. See <see cref="WorldRiverCourseAsset" /> for why the fallback
+        ///     exists: the world scene is never saved, so scene-only courses die on every domain reload.
+        /// </remarks>
+        public IReadOnlyList<AuthoredWaterCourseData> Courses
+        {
+            get
+            {
+                _courses ??= new List<AuthoredWaterCourseData>();
+                if (_courses.Count > 0)
+                    return _courses;
+                if (_persistentAsset != null && _persistentAsset.HasCourses)
+                    return _persistentAsset.Courses;
+                return _courses;
+            }
+        }
+
+        /// <summary>
+        ///     Copies this component's own courses into its asset, creating nothing - the asset must already be
+        ///     assigned. Returns how many were written, or 0 when there is nothing to write or nowhere to write it.
+        /// </summary>
+        /// <remarks>
+        ///     Deliberately not called on read. Persisting is an explicit act so that a build can never overwrite the
+        ///     saved set with whatever happened to be in memory.
+        /// </remarks>
+        public int PersistCoursesToAsset()
+        {
+            if (_persistentAsset == null || _courses == null || _courses.Count == 0)
+                return 0;
+
+            return _persistentAsset.ReplaceAll(_courses);
+        }
+
+        /// <summary>Replaces this component's own courses with deep copies of the asset's, and clears the fallback.</summary>
+        public int LoadCoursesFromAsset()
+        {
+            if (_persistentAsset == null || !_persistentAsset.HasCourses)
+                return 0;
+
+            _courses = new List<AuthoredWaterCourseData>();
+            var from = _persistentAsset.Courses;
+            for (var i = 0; i < from.Count; i++)
+            {
+                var copy = WorldRiverCourseAsset.CopyOf(from[i]);
+                if (copy != null)
+                    _courses.Add(copy);
+            }
+
+            return _courses.Count;
+        }
 
         /// <summary>Adds a course and returns it, assigning identity if needed.</summary>
         public AuthoredWaterCourseData AddCourse(string name, bool closed)
@@ -76,6 +152,41 @@ namespace Zombera.World.Ocean
             var course = new AuthoredWaterCourseData { Name = name, Closed = closed };
             _courses.Add(course);
             return course;
+        }
+
+        /// <summary>
+        ///     Removes every course this component owns, leaving it to read the ASSET's set instead.
+        /// </summary>
+        /// <remarks>
+        ///     Needed because a source can accumulate courses across a session - each authoring call that adds rather
+        ///     than replaces leaves the previous one behind, and persisted together they make a set nobody intended.
+        ///     Removing is deliberately not implicit: an authoring tool has to say it means to discard.
+        /// </remarks>
+        public void ClearCourses() => _courses?.Clear();
+
+        /// <summary>Removes the course at <paramref name="index" />. Returns false when it is out of range.</summary>
+        public bool RemoveCourseAt(int index)
+        {
+            if (_courses == null || index < 0 || index >= _courses.Count)
+                return false;
+
+            _courses.RemoveAt(index);
+            return true;
+        }
+
+        /// <summary>Removes the first course with this name. Returns false when there is none.</summary>
+        public bool RemoveCourse(string name)
+        {
+            if (_courses == null)
+                return false;
+
+            for (var i = 0; i < _courses.Count; i++)
+            {
+                if (string.Equals(_courses[i]?.Name, name, StringComparison.Ordinal))
+                    return RemoveCourseAt(i);
+            }
+
+            return false;
         }
 
         /// <summary>

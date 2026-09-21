@@ -29,7 +29,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public const float BaseSpacingMeters = 16f;
 
         private const int SmoothingIterations = 5;
-        private const int MaxSubdivisions = 12;
+
+        /// <summary>
+        ///     Ceiling on the subdivision count. Public because the RENDER's own subdivision setting is clamped against
+        ///     it, so there is one source of truth for how finely this sampler can be asked to walk a curve.
+        /// </summary>
+        public const int MaxSubdivisions = 12;
 
         private Vector3[] _controls = Array.Empty<Vector3>();
         private float[] _controlMultipliers = Array.Empty<float>();

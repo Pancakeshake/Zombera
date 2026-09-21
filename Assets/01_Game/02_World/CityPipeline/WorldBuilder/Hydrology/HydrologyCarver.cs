@@ -230,13 +230,22 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var maxGameplayDepth = Mathf.Max(profile.MaxRiverDepthMeters, profile.MinLakeBedDepthBelowSea);
 
             var count = Mathf.Min(plan.WaterClass.Length, field.WorldHeights.Length);
+            var seenLake = 0;
+            var seenRiver = 0;
+            var skippedCeiling = 0;
+            var skippedNotInteriorBed = 0;
+            var dug = 0;
             for (var i = 0; i < count; i++)
             {
                 var waterClass = plan.WaterClass[i];
                 if (waterClass != WorldWaterClass.River && waterClass != WorldWaterClass.Lake)
                     continue;
+                if (waterClass == WorldWaterClass.Lake) seenLake++; else seenRiver++;
                 if (field.WorldHeights[i] > maxLandY)
+                {
+                    skippedCeiling++;
                     continue;
+                }
 
                 // Top up clearance ONLY where the carve excavated the interior bed. Digging every classified
                 // cell flattens the shore blend - the cross-section deliberately rises back to the water
@@ -245,10 +254,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 // 13308609463662049896: ground at the rendered edge read 84.9 = surface 88.9 minus the 4 m
                 // lake clearance on nearly every control, i.e. bed floor right out to the waterline.
                 if (interiorBedMask != null && i < interiorBedMask.Length && !interiorBedMask[i])
+                {
+                    skippedNotInteriorBed++;
                     continue;
+                }
 
                 var clearance = waterClass == WorldWaterClass.Lake ? lakeClearance : riverClearance;
                 var bedFloor = plan.SurfaceWorldY[i] - clearance;
+                if (field.WorldHeights[i] > bedFloor)
+                    dug++;
                 field.WorldHeights[i] = Mathf.Min(field.WorldHeights[i], bedFloor);
                 if (!updatePlanDepths)
                     continue;
@@ -263,6 +277,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
                 plan.DepthMeters[i] = Mathf.Min(stampDepth, maxGameplayDepth);
             }
+
+            // THE SECOND OF TWO COUNTS. Paired with the one in HydrologySolver.RasterizeLakes so a lake that loses
+            // its cells, or reaches here only to be refused, says so instead of silently carving nothing.
+            // `interiorBedMask` is PUBLISHED BY THE CARVE, so skippedNotInteriorBed counts cells the carve never
+            // flagged as dug bed - which is also what an inert carve looks like from this side.
+            Debug.Log(
+                $"[Hydrology] inland bathymetry: seen(lake={seenLake} river={seenRiver}) " +
+                $"skippedAboveCeiling={skippedCeiling} skippedNotInteriorBed={skippedNotInteriorBed} " +
+                $"lowered={dug} interiorBedMask={(interiorBedMask == null ? "null" : interiorBedMask.Length.ToString())}" +
+                (seenLake > 0 && dug == 0
+                    ? "  <-- LAKE CELLS SEEN BUT NOTHING LOWERED: the lake bed is never dug"
+                    : string.Empty));
         }
 
         private static void CarveOceanHeights(LandformField field, float seaLevel)

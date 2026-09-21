@@ -14,6 +14,7 @@
 // exhausted budget can never be mistaken for a clean measurement.
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -118,7 +119,7 @@ namespace Zombera.Editor.CityPipeline
             AppendHeader(text, service, plan, profile);
             AppendRoute(text);
             AppendRivers(text, plan, profile, field);
-            AppendElevations(text, footprint, profile);
+            AppendElevations(text, footprint, profile, field);
             AppendObstacleClearance(text, plan, field, profile);
             AppendFailureProfiles(text, field, footprint, profile);
             AppendBedProfile(text, field, footprint, profile);
@@ -243,13 +244,33 @@ namespace Zombera.Editor.CityPipeline
                         : "VIOLATION (a control is not at the profile width)")
                     .Append('\n');
 
-                var last = river.PointsXZ[river.PointsXZ.Length - 1];
-                var groundAtMouth = LandformFieldSampling.SampleBilinear(field, last.x, last.y);
-                text.Append("  terminalGroundY=").Append(groundAtMouth.ToString("F2"))
+                // THE MOUTH IS THE LAST CONTROL STILL ON LAND, NOT THE LAST CONTROL. The router deliberately appends a
+                // control one rendered half-width INSIDE the sea so the ribbon overlaps the ocean instead of stopping at
+                // it, and that control's ground is below sea level BY DESIGN - so asking "is the mouth at sea level?"
+                // about it reports OFF for every correct river. That is exactly what it did: this line said
+                // mouthAtSeaLevel=OFF with terminalGroundY=-8.00 while the elevation section further down said
+                // atSeaLevel=OK about the same course, because the two resolve "mouth" differently.
+                var mouthIndex = river.PointsXZ.Length - 1;
+                for (var i = river.PointsXZ.Length - 1; i >= 0; i--)
+                {
+                    if (river.InOceanAtPoint != null && i < river.InOceanAtPoint.Length && river.InOceanAtPoint[i])
+                        continue;
+                    mouthIndex = i;
+                    break;
+                }
+
+                var mouth = river.PointsXZ[mouthIndex];
+                var groundAtMouth = LandformFieldSampling.SampleBilinear(field, mouth.x, mouth.y);
+                var terminal = river.PointsXZ[river.PointsXZ.Length - 1];
+                var groundAtTerminal = LandformFieldSampling.SampleBilinear(field, terminal.x, terminal.y);
+                text.Append("  mouthControl=").Append(mouthIndex).Append(" of ").Append(river.PointsXZ.Length - 1)
+                    .Append(" mouthGroundY=").Append(groundAtMouth.ToString("F2"))
                     .Append(" seaLevel=").Append(profile.SeaLevelWorldY.ToString("F2"))
                     .Append(" mouthAtSeaLevel=")
                     .Append(Mathf.Abs(groundAtMouth - profile.SeaLevelWorldY) <= 2f ? "OK" : "OFF")
                     .Append('\n');
+                text.Append("  terminalOverlapGroundY=").Append(groundAtTerminal.ToString("F2"))
+                    .Append(" (the appended ocean-overlap control; below sea level is correct for it)\n");
             }
         }
 
@@ -258,7 +279,7 @@ namespace Zombera.Editor.CityPipeline
         ///     mouth solved to exact sea level.
         /// </summary>
         private static void AppendElevations(
-            StringBuilder text, InlandWaterFootprintPlan footprint, HydrologyProfile profile)
+            StringBuilder text, InlandWaterFootprintPlan footprint, HydrologyProfile profile, LandformField field)
         {
             text.Append("\n--- solved elevations ---\n");
             if (footprint == null)
@@ -277,6 +298,8 @@ namespace Zombera.Editor.CityPipeline
             var onTerrainFloor = 0;
             var boundedControls = 0;
             var worstSurfaceAboveFloor = 0f;
+            string flowLine = null;
+            string sourceDump = null;
 
             var features = footprint.Features;
             for (var f = 0; features != null && f < features.Count; f++)
@@ -308,6 +331,16 @@ namespace Zombera.Editor.CityPipeline
                 mouthDelta = Mathf.Max(
                     mouthDelta,
                     Mathf.Abs(points[points.Count - 1].SurfaceWorldY - profile.SeaLevelWorldY));
+
+                // FLOW PROFILE, for the first river run. Flow is a MOTION property, so no still frame can show whether
+                // it follows the water's own fall - and the rendered flow lives in CPU volume data this probe cannot
+                // reach. This applies the RENDERER'S OWN RULE (the square root of the local surface gradient, clamped to
+                // the authored window) to the fitted surfaces, so a regression back to the positional ramp it replaced
+                // would show here as an even, straight-line progression instead of one that tracks the ground.
+                if (flowLine == null && points.Count >= 2)
+                    flowLine = DescribeFlowProfile(points, profile);
+                if (sourceDump == null && points.Count >= 2)
+                    sourceDump = DescribeSourceCascade(field, points);
 
                 // How the level was SET, not just what it is: a control standing on its terrain floor is bounded by
                 // the ground, while one above it was raised by the clamp's floor. That is the difference between a
@@ -344,9 +377,132 @@ namespace Zombera.Editor.CityPipeline
                 .Append("     terrain: the level is the ground less the ditch depth, and ground may fall faster than the\n")
                 .Append("     profile grade. The bound that governs the carve is terrainFloorControls above; the grade\n")
                 .Append("     line is kept only to show how far the ground's own fall departs from the profile's.\n");
+            if (flowLine != null)
+                text.Append(flowLine);
+            if (sourceDump != null)
+                text.Append(sourceDump);
             text.Append("worstMouthDeltaFromSeaLevel=").Append(mouthDelta.ToString("F4"))
                 .Append(" atSeaLevel=").Append(mouthDelta <= 0.05f ? "OK" : "OFF").Append('\n');
         }
+
+        /// <summary>
+        ///     The speed the renderer derives along the reach, sampled at eight stations from source to mouth.
+        /// </summary>
+        /// <remarks>
+        ///     Uses the SHIPPED speed window (0.75 to 4 m/s) because this probe has no water profile to read it from;
+        ///     that is stated rather than buried, since a retuned window would change the absolutes here without
+        ///     changing the shape the line exists to show.
+        /// </remarks>
+        private static string DescribeFlowProfile(
+            List<InlandWaterFootprintPlan.Point> points, HydrologyProfile profile)
+        {
+            const float MinSpeed = 0.75f;
+            const float MaxSpeed = 4f;
+            const int Stations = 8;
+            _ = profile;
+
+            // The renderer's rule: speed is placed by how far the water has FALLEN, as a fraction of the reach's total
+            // fall. Reported because flow is a motion property no still frame can judge, and because the local-gradient
+            // rule this replaced looked plausible and measured as a step function.
+            var sourceY = points[0].SurfaceWorldY;
+            var totalFall = Mathf.Max(0.001f, sourceY - points[points.Count - 1].SurfaceWorldY);
+
+            var text = new StringBuilder("flowProfile m/s, 8 stations source->mouth (0.75..4.00 window):");
+            for (var s = 0; s < Stations; s++)
+            {
+                var i = Mathf.Clamp(Mathf.RoundToInt(s / (float)(Stations - 1) * (points.Count - 1)), 0, points.Count - 1);
+                var t = Mathf.Clamp01((sourceY - points[i].SurfaceWorldY) / totalFall);
+                text.Append(' ').Append(Mathf.Lerp(MinSpeed, MaxSpeed, t).ToString("F2"));
+            }
+
+            return text.Append('\n').ToString();
+        }
+
+        /// <summary>
+        ///     The first controls of a reach: the fitted level against BOTH the ground under it and the clamp's own floor.
+        /// </summary>
+        /// <remarks>
+        ///     Written for a measured defect: the rendered river was exhaustive-measured as 19.8% / 20.0% buried along its
+        ///     EDGE lanes - which is the designed concealed band - but with every worst case clustered in one 30x60 m
+        ///     patch at roughly (6159, 5815), which is the reach's own SOURCE, where the probe separately reports
+        ///     worstGrade=0.64. This dump exists to say WHICH constraint binds there, because a level too low and terrain
+        ///     too high need opposite fixes and look identical in the levels alone.
+        ///     <para>
+        ///     <c>aboveFloor</c> is the discriminator. Zero means the solve drove the level down onto its floor and
+        ///     stopped, so the LEVEL is what binds; a positive value means the clamp had room and the level came from
+        ///     somewhere else. <c>level-ground</c> then says whether water is currently under the ground there.
+        ///     </para>
+        ///     <para>
+        ///     The ground column is read from the field the probe HOLDS, which is POST-carve - the probe has no pre-carve
+        ///     snapshot. So it answers "is the water under the ground now", not "was it before the carve"; the carve's own
+        ///     raise passes mean those can differ, and the column is labelled for what it is.
+        ///     </para>
+        /// </remarks>
+        private static string DescribeSourceCascade(
+            LandformField field, List<InlandWaterFootprintPlan.Point> points)
+        {
+            const int Count = 20;
+            var limit = Mathf.Min(Count, points.Count);
+            var text = new StringBuilder();
+            text.Append("sourceCascade: first ").Append(limit)
+                .Append(" controls of the first river run (ground is POST-carve)\n");
+            // g0/gL/gR are the ground at the centre and one rendered half-width either side, so the BED DIG can be
+            // separated from the BANK shape: bedY is surface - requested clearance, and a g0 far below bedY means the
+            // carve dug past the bed it was asked for, while a g0 above bedY means the water is buried instead.
+            text.Append("   i        centerXZ   levelY    floorY   groundY      gL      g0      gR      bedY   digPastBed  skipped   role\n");
+            for (var i = 0; i < limit; i++)
+            {
+                var point = points[i];
+                if (point == null)
+                    continue;
+
+                var ground = LandformFieldSampling.SampleBilinear(field, point.CenterXZ.x, point.CenterXZ.y);
+                var floor = point.SurfaceFloorWorldY;
+
+                // Cross-section sample either side, using the local tangent so the offsets are perpendicular to the
+                // channel rather than to the world axes.
+                Vector2 tangent;
+                if (points.Count >= 3)
+                {
+                    var previous = points[Mathf.Max(0, i - 1)];
+                    var next = points[Mathf.Min(points.Count - 1, i + 1)];
+                    tangent = (next.CenterXZ - previous.CenterXZ).normalized;
+                }
+                else
+                {
+                    tangent = Vector2.right;
+                }
+
+                var normal = new Vector2(-tangent.y, tangent.x);
+                var reach = Mathf.Max(1f, point.TargetWetHalfWidthMeters);
+                var left = LandformFieldSampling.SampleBilinear(
+                    field, point.CenterXZ.x + normal.x * reach, point.CenterXZ.y + normal.y * reach);
+                var right = LandformFieldSampling.SampleBilinear(
+                    field, point.CenterXZ.x - normal.x * reach, point.CenterXZ.y - normal.y * reach);
+                var bedY = point.SurfaceWorldY - point.RequestedBedClearanceMeters;
+
+                text.Append(i.ToString().PadLeft(4)).Append("  ")
+                    .Append(point.CenterXZ.x.ToString("F0").PadLeft(7)).Append(',')
+                    .Append(point.CenterXZ.y.ToString("F0").PadLeft(6)).Append("  ")
+                    .Append(point.SurfaceWorldY.ToString("F2").PadLeft(8)).Append("  ")
+                    .Append(FormatOptional(floor).PadLeft(8)).Append("  ")
+                    .Append(ground.ToString("F2").PadLeft(8)).Append("  ")
+                    .Append(left.ToString("F2").PadLeft(7)).Append("  ")
+                    .Append(ground.ToString("F2").PadLeft(7)).Append("  ")
+                    .Append(right.ToString("F2").PadLeft(7)).Append("  ")
+                    .Append(bedY.ToString("F2").PadLeft(8)).Append("  ")
+                    .Append((bedY - ground).ToString("F2").PadLeft(10))
+                    .Append("  ").Append(point.CarveSkipped ? "SKIPPED" : "-")
+                    .Append(point.InOceanOverlap ? " OCEAN" : "")
+                    .Append("  ").Append(point.Role)
+                    .Append('\n');
+            }
+
+            return text.ToString();
+        }
+
+        private static string FormatOptional(float value) =>
+            float.IsNaN(value) || float.IsInfinity(value) ? "n/a" : value.ToString("F2");
 
         /// <summary>
         ///     How close the routed controls come to each kind of HARD exclusion: a pad core cell, and terrain above

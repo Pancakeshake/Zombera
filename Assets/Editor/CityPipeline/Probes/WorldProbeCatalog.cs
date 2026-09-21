@@ -45,7 +45,10 @@ namespace Zombera.Editor
                 "waviness, bay/headland count). The west-only trace cannot see a flat north edge."),
             (LakeSiteProbe, 200000,
                 "Recommends a drainable lake site on the LIVE terrain: land above sea level, gentle slope, inland " +
-                "and below the carve ceiling, with the bearing to the nearest sea for the river that must drain it.")
+                "and below the carve ceiling, with the bearing to the nearest sea for the river that must drain it."),
+            (RiverClipProbe, 500000,
+                "Measures the rendered river meshes against the terrain, split by ribbon lane. Edge burial is the " +
+                "designed concealed band; CENTRE burial is a clip, where open water has gone under the ground.")
         };
 
         /// <summary>Runs one probe. Never throws; a failure comes back as <see cref="EditorJobResult"/>.</summary>
@@ -63,6 +66,7 @@ namespace Zombera.Editor
                     ShorePaintProbe => RunShorePaint(),
                     ShoreEdgesProbe => RunShoreEdges(sampleBudget),
                     LakeSiteProbe => RunLakeSite(sampleBudget),
+                    RiverClipProbe => RunRiverClip(sampleBudget),
                     _ => EditorJobResult.Failure(
                         "Unknown probe '" + probeName + "'. Known: " + KnownNames())
                 };

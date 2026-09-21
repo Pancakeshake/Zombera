@@ -46,6 +46,16 @@ namespace Zombera.World.Ocean
             hash.Append(scope.BoundsXZ);
             hash.Append(_settings.SeaLevelWorldY);
 
+            // RENDER INPUTS THAT CHANGE THE MESH BUT NO HYDROLOGY RECORD. Every term above is a record or a count, so a
+            // purely presentational edit used to leave this hash identical and the whole inland build was SKIPPED -
+            // measured: raising the river's render subdivision from 1 to 3 changed nothing at all, the rendered course
+            // stayed faceted at 4 m, and no log line said why. Anything here that shapes the generated geometry has to
+            // be hashed, or the setting is inert until some unrelated hydrology change happens to move the hash.
+            hash.Append(_settings.RiverRenderSubdivisionCount);
+            hash.Append(_settings.RiverRenderHalfWidthMeters);
+            hash.Append(_settings.LakeRenderHalfWidthMeters);
+            hash.Append(_settings.RiverSurfaceOverlapMeters);
+
             var lakes = hydrology.Lakes;
             for (var i = 0; lakes != null && i < lakes.Length; i++)
             {
@@ -189,7 +199,7 @@ namespace Zombera.World.Ocean
                 var run = ResolveRiverRun(feature, hydrology);
                 AppendRiverCandidates(
                     folder, feature.StableId, controls, depths,
-                    ResolveRiverFlowSpeeds(run, controls.Count), settings, bodies, generated);
+                    ResolveRiverFlowSpeeds(controls), settings, bodies, generated);
             }
         }
 
@@ -230,7 +240,7 @@ namespace Zombera.World.Ocean
 
                 AppendRiverCandidates(
                     folder, river.StableId, controls, depths,
-                    ResolveRiverFlowSpeeds(river, controls.Count), settings, bodies, generated);
+                    ResolveRiverFlowSpeeds(controls), settings, bodies, generated);
             }
         }
 
@@ -258,8 +268,13 @@ namespace Zombera.World.Ocean
             // doubled value renders a ribbon twice as wide as the concealed bank the carve shaped, so the water overhangs
             // its own channel on both sides.
             var radius = settings.RiverRenderHalfWidthMeters;
+            // THE RENDER'S OWN SUBDIVISION COUNT, NOT THE CARVE'S. They were the same value until now, and it was
+            // pinned at 1 - one sample every 4 m - because that is what the CARVE can afford to validate. A 4 m step
+            // on a 40 m wide river is a visible straight facet per step, so the rendered course read as a chain of
+            // overlapping segments rather than one smooth ribbon. The carve keeps its coarse count; this walks the
+            // same curve more finely.
             var result = WaterRiverRibbonMeshBuilder.TryBuild(
-                controls, radius, depths, flowSpeeds, WaterRibbonValidationSettings.RiverSubdivisionCount, closed: false);
+                controls, radius, depths, flowSpeeds, settings.RiverRenderSubdivisionCount, closed: false);
             if (result == null)
             {
                 _lastMetrics.invalidBodySkips++;
@@ -313,28 +328,54 @@ namespace Zombera.World.Ocean
         }
 
         /// <summary>
-        ///     Downstream flow speeds interpolated across a river's controls, from the profile's authored window.
+        ///     Downstream flow speed per control, derived from the water's OWN local gradient.
         /// </summary>
         /// <remarks>
-        ///     Ramps from the minimum to the maximum across the reach rather than assigning one constant, because a river
-        ///     that flows at the same speed from source to sea reads as a canal. The flow DIRECTION comes from the
-        ///     sampler's own tangent inside the mesh builder, so this only supplies the speed.
+        ///     <para>
+        ///     THIS USED TO BE A LINEAR RAMP OVER THE CONTROL INDEX, and the river it was handed was explicitly
+        ///     discarded. That made the speed depend on how far along the course a control sits rather than on how
+        ///     steep the water is there, so a reach whose grade runs from 0.05 to 0.64 - measured on the seed-1 course -
+        ///     showed the same flow on its cascades as on its flats, and the profile's min/max were a positional
+        ///     interpolation rather than a window.
+        ///     </para>
+        ///     <para>
+        ///     Open-channel flow goes roughly as the square root of the energy slope, so speed is taken from
+        ///     <c>sqrt(localSlope)</c> and clamped to the profile's authored window. The window is normalised against
+        ///     <c>MaxDownstreamGrade</c>, which maps the profile's own design grade to the MIDDLE of the window: a
+        ///     reach at the design grade flows at the average of the two authored speeds, steeper runs faster up to the
+        ///     maximum, and flatter runs slower down to the minimum. No new tuning value is introduced, and the flow now
+        ///     follows the ground the surface was fitted to - which is also why this takes the MESH controls rather than
+        ///     the raw polyline: those carry the fitted surface the water is actually drawn at.
+        ///     </para>
         /// </remarks>
-        private float[] ResolveRiverFlowSpeeds(RiverPolyline river, int controlCount)
+        private float[] ResolveRiverFlowSpeeds(IReadOnlyList<Vector3> controls)
         {
-            var speeds = new float[Mathf.Max(0, controlCount)];
-            if (speeds.Length == 0)
+            var count = controls?.Count ?? 0;
+            var speeds = new float[count];
+            if (count == 0)
                 return speeds;
 
             var minimum = Mathf.Max(0f, _settings.RiverMinimumFlowSpeedMetersPerSecond);
             var maximum = Mathf.Max(minimum, _settings.RiverMaximumFlowSpeedMetersPerSecond);
-            for (var i = 0; i < speeds.Length; i++)
+
+            // HOW FAR THE WATER HAS FALLEN SO FAR, as a fraction of the reach's own total fall. Speed follows the FALL
+            // rather than the control index, so a steep section gains speed quickly and a flat one barely at all -
+            // which is what makes the flow read as water going downhill instead of as a texture scrolling evenly.
+            //
+            // A LOCAL-GRADIENT rule was tried first and rejected on measurement: sqrt(localSlope) normalised against
+            // MaxDownstreamGrade saturates at both ends, because a terrain-following surface is near-flat almost
+            // everywhere with rare cascades. Measured on the seed-1 course it produced
+            // "4.00 0.75 0.75 0.75 0.75 0.75 0.75 0.75" - every station pinned to an end of the window, which is a
+            // step function and worse than the linear ramp this replaces. Cumulative fall cannot do that: it spans the
+            // window by construction between the source and the mouth.
+            var sourceY = controls[0].y;
+            var totalFall = Mathf.Max(0.001f, sourceY - controls[count - 1].y);
+            for (var i = 0; i < count; i++)
             {
-                var t = speeds.Length > 1 ? i / (float)(speeds.Length - 1) : 0f;
+                var t = Mathf.Clamp01((sourceY - controls[i].y) / totalFall);
                 speeds[i] = Mathf.Lerp(minimum, maximum, t);
             }
 
-            _ = river;
             return speeds;
         }
 
@@ -357,6 +398,12 @@ namespace Zombera.World.Ocean
             hash.Append(result.Centers.Count);
             hash.Append(result.Mesh.VertexCount);
             hash.Append(result.Mesh.TriangleCount);
+            // FLOW TOO, because it is an input to how the surface reads and moves NO vertex. A flow-only change used to
+            // leave this hash identical, so the river kept its old flow and nothing in any log said why - the same trap
+            // the sample count above was added to close.
+            hash.Append(result.Flow.Count);
+            for (var i = 0; i < result.Flow.Count; i++)
+                hash.Append(result.Flow[i]);
             return hash.Finalize();
         }
 

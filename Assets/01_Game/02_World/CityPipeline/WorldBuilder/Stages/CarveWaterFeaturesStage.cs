@@ -88,12 +88,28 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             var footprint = context.Artifacts.Hydrology?.FootprintPlan;
             if (footprint != null)
             {
-                var resealed = footprint.SealLakeEnds(context.Artifacts.Landforms, context.Profile.Hydrology);
-                if (resealed > 0)
+                var resealed = footprint.SealLakeEnds(context.Artifacts.Landforms, context.Profile.Hydrology);                if (resealed > 0)
                 {
                     Debug.Log(
                         $"[CarveWaterFeatures] Re-sealed {resealed} cell(s) in front of lake end cuts after the " +
                         "city-pad core stamp moved ground there.");
+                }
+
+                // THE LAKE BOWL GOES LAST, AFTER EVERY RAISE, AND THIS IS THE SECOND TIME ITS PLACEMENT MATTERED.
+                //
+                // It first sat before the seals and the shore seal filled it. Moved after those, it still lost cells,
+                // because THIS re-seal runs later still: measured on the 7x natural lake, five cells read exactly
+                // `surface + freeboard` (112.90 in the COARSE field, so not a bake artefact) after the bowl had dug
+                // them, and a dry wedge sat inside the water. The bowl is DIG-ONLY and reaches exactly the shoreline
+                // depth at the ring, so running it after every raise cannot undo a seal outside the ring or lift
+                // anything a seal placed - it can only put the bed back where the author drew it.
+                var lakeBowlCells = footprint.CarveLakeBasins(context.Artifacts.Landforms, context.Profile.Hydrology);
+                if (lakeBowlCells > 0)
+                {
+                    Debug.Log(
+                        $"[CarveWaterFeatures] Lake bowl: lowered {lakeBowlCells} cell(s) onto a bowl that is deepest " +
+                        "at each basin's own centre, from the authored ring - the same three values the lake mesh is " +
+                        "built from, so the water and its basin are one shape by construction.");
                 }
             }
 
@@ -603,6 +619,24 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     $"{InlandWaterFootprintPlan.ResolveBankSealReachMeters(profile):F0}m past each rendered edge, so the " +
                     "water's edge meets rising ground instead of stopping in the air.");
             }
+
+            // LAKES GET THE SAME RIM, which they never did: SealRiverBanks skips every non-river feature, so a
+            // lake's level plane stopped in the air wherever the ground outside its spline was lower. Measured on the
+            // authored seed-1 lake, only 46 of 100 perimeter stations had ground above the water and the worst
+            // deficit was 13.98 m, GROWING outward to 22.63 m at +60 m - a lake on a hillside, not in a hollow.
+            var sealedShores = footprint.SealLakeShores(field, profile);
+            if (sealedShores > 0)
+            {
+                Debug.Log(
+                    $"[CarveWaterFeatures] Sealed {sealedShores} cell(s) around lake shores to the water level plus " +
+                    $"{profile.InlandWaterBankFreeboardMeters:F1}m freeboard, out to " +
+                    $"{InlandWaterFootprintPlan.ResolveBankSealReachMeters(profile):F0}m past each spline edge, so the " +
+                    "water's edge meets rising ground instead of stopping in the air.");
+            }
+
+            // THE LAKE BOWL IS NOT HERE. It runs in the stage's TAIL, after the lake end re-seal, because that
+            // re-seal raises ground the bowl had already dug - see the note there. Running it here as well would be
+            // redundant work whose result the later call overwrites.
 
             // Bank freeboard is validated after convergence, before the stage bakes terrain. It is
             // REPORTED rather than fatal on purpose: FitToCarvedField adopts the measured waterline as

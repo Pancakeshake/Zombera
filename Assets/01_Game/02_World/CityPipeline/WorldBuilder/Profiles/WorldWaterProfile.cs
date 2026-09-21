@@ -107,6 +107,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [Tooltip("Maximum downstream flow speed assigned to river controls, in metres per second.")]
         private float riverMaximumFlowSpeedMetersPerSecond = 4f;
 
+        [SerializeField, Range(0, WaterRibbonSampler.MaxSubdivisions)]
+        [Tooltip(
+            "Longitudinal subdivision count for the RENDERED river ribbon. The ribbon is sampled every " +
+            "16 / 2^(subdivisions + 1) metres along the course, so 0 is 8 m, 1 is 4 m, 2 is 2 m and 3 is 1 m. " +
+            "PRESENTATION ONLY, and deliberately separate from the carve's own subdivision count: the carve samples " +
+            "the same curve coarsely because every sample it validates costs, while the render needs it sampled " +
+            "finely because every sample it does NOT take is a straight facet you can see. One value used to drive " +
+            "both, pinned at 1 - a 4 m step on a 40 m wide river - which is why a river reads as a chain of " +
+            "overlapping straight segments instead of one smooth curve.")]
+        private int riverRenderSubdivisionCount = 3;
+
         // =====================================================================================================
         // Carve - consumed by CarveWaterFeaturesStage, not by presentation. Do not remove with a backend.
         // =====================================================================================================
@@ -247,6 +258,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public float LakeRenderHalfWidthMeters => lakeRenderHalfWidthMeters;
 
         public float RiverRenderHalfWidthMeters => riverRenderHalfWidthMeters;
+
+        /// <summary>
+        ///     Longitudinal subdivision count for the rendered river ribbon. See the field's own remark for why this is
+        ///     a render knob rather than the carve's.
+        /// </summary>
+        public int RiverRenderSubdivisionCount =>
+            Mathf.Clamp(riverRenderSubdivisionCount, 0, WaterRibbonSampler.MaxSubdivisions);
         public float RiverMinimumFlowSpeedMetersPerSecond => riverMinimumFlowSpeedMetersPerSecond;
         public float RiverMaximumFlowSpeedMetersPerSecond => riverMaximumFlowSpeedMetersPerSecond;
 

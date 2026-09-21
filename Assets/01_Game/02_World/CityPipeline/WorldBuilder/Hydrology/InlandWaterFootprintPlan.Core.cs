@@ -319,6 +319,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return result;
 
             result.SourcePlan = plan;
+            // HALF A PLANNING CELL, AND IT HAS TO BE SET HERE. `RepairInsertMinGapMeters` was declared, documented
+            // and READ, but assigned NOWHERE in the repository - so it defaulted to zero, `HasRoomForInsert` returned
+            // true unconditionally, and the runaway it exists to prevent happened on every build. Measured on the
+            // authored seed-1 river: thirteen controls inside a ~10 m span at (1515, 5811), every one Inserted, which
+            // is the same 0.27-4.55 m cluster its own documentation records.
+            //
+            // Repair needs a floor that the build-time merge cannot supply, because a repair insert deliberately lands
+            // INSIDE a gap and `MinPointSpacingMeters` (300 m on the shipped profile) would forbid every one of them.
+            // Half a cell is the widest floor that keeps every legitimate insert reachable: two controls 15 m apart
+            // still describe two different stations either side of a 15 m raster cell, while an insert 0.3 m from its
+            // neighbour changes no excavated cell at all. It also BOUNDS the count - a gap can be split once and then
+            // never again - which matters because repair inserts up to 256 controls per pass and re-measures.
+            //
+            // Set BEFORE AddRivers, because the adaptive and lake passes insert through the same guarded path.
+            if (field != null)
+                result.RepairInsertMinGapMeters = field.CellSize * 0.5f;
+
             AddRivers(result, plan, profile, field);
             AddLakes(result, plan, profile);
             result.ApplyAdaptiveControlPoints(options);

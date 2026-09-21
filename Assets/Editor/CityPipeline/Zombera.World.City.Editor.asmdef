@@ -1,8 +1,9 @@
-﻿{
+{
   "name": "Zombera.World.City.Editor",
   "rootNamespace": "Zombera.Editor",
     "references": [
     "Zombera.World.City",
+    "Zombera.World.Water",
     "Zombera.World.Enviro",
     "Zombera.Core",
     "MapMagic",

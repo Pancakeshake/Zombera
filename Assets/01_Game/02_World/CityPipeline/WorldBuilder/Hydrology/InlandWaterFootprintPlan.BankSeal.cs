@@ -60,6 +60,53 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
 
         /// <summary>
+        ///     Raises the ground around every LAKE's shore, the same way <see cref="SealRiverBanks"/> does for a
+        ///     river's sides.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     WHY A LAKE NEEDED THIS AND DID NOT HAVE IT. <see cref="SealRiverBanks"/> skips every non-river
+        ///     feature, so a lake got no rim at all. A lake's surface is a level plane clipped to its ribbon exactly
+        ///     as a river's is, so wherever the ground just outside the spline sits below that level the plane simply
+        ///     stops in the air - and the authored seed-1 lake measured BADLY on this: a perimeter scan at its own
+        ///     spline found only 46 of 100 stations with ground above the water, and a worst deficit of 13.98 m, so
+        ///     more than half its rim stood proud of the terrain it was supposed to blend into. The deficit grew
+        ///     outward rather than shrinking (16.76 m at +10 m, 22.63 m at +60 m), which is the signature of a lake
+        ///     dropped onto a hillside rather than one lying in a hollow.
+        ///     </para>
+        ///     <para>
+        ///     The machinery is identical because the geometry is: <c>SealFeatureBanks</c> walks the spine segment by
+        ///     segment between the waterline and the rendered edge plus the reach, and for a lake that band IS the
+        ///     shoreline ring. Lakes are fitted to an outline-fitted SPINE with per-control half-widths
+        ///     (<c>ResolveLakeSpine</c>), so their points and widths mean the same thing a river's do, and the same
+        ///     lift-only band applies unchanged.
+        ///     </para>
+        ///     <para>
+        ///     Runs after the repair loop has converged and before the terrain is baked, for the reason the class
+        ///     comment gives: inside the loop the raise competes with the dig and the bathymetry top-up, and whichever
+        ///     runs last wins.
+        ///     </para>
+        /// </remarks>
+        public int SealLakeShores(LandformField field, HydrologyProfile profile)
+        {
+            if (field == null || _features == null)
+                return 0;
+
+            var noRaise = CarveExclusionMask;
+            var sealedCells = 0;
+            for (var f = 0; f < _features.Count; f++)
+            {
+                var feature = _features[f];
+                if (feature == null || feature.IsRiver || feature.Points.Count < 2)
+                    continue;
+
+                sealedCells += SealFeatureBanks(field, profile, feature, noRaise);
+            }
+
+            return sealedCells;
+        }
+
+        /// <summary>
         ///     The bank-seal reach actually in force: the tuning asset's value when it is bound, otherwise the
         ///     authored constant. A SINGLE definition, shared with the log in <c>CarveWaterFeaturesStage</c> -
         ///     that log used to print the constant while the seal really reached the tuning value (20 m reported

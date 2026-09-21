@@ -154,11 +154,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             bool[] lakeMask,
             int[] nearestLakeIndex)
         {
+            var masked = 0;
+            var classified = 0;
             for (var i = 0; i < lakeMask.Length; i++)
             {
                 if (!lakeMask[i]) continue;
+                masked++;
                 if (plan.WaterClass[i] == WorldWaterClass.Ocean) continue;
                 plan.WaterClass[i] = WorldWaterClass.Lake;
+                classified++;
 
                 var lakeIndex = nearestLakeIndex != null && i < nearestLakeIndex.Length
                     ? nearestLakeIndex[i]
@@ -171,6 +175,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 plan.SurfaceWorldY[i] = best.SurfaceWorldY;
                 plan.DepthMeters[i] = Mathf.Max(plan.DepthMeters[i], best.MaxDepthMeters * 0.5f);
             }
+
+            // THE FIRST OF TWO COUNTS, and it exists because a lake silently lost 85% of its cells. Measured on the
+            // authored seed-1 lake: BasinCellCentersXZ held 548 cells and only 84 of them were Lake by the time the
+            // carve read the plan, so ApplyInlandBathymetry skipped 464 of them - its opening test is
+            // `waterClass != River && waterClass != Lake` - and the lake carved NOTHING while every existing gate
+            // passed. This line and the one in HydrologyCarver.ApplyInlandBathymetry bracket the loss; whichever step
+            // the count drops at is the culprit. A build whose two counts disagree is broken even when it reports ok.
+            var authored = 0;
+            for (var l = 0; l < (lakes?.Length ?? 0); l++)
+                authored += lakes[l]?.BasinCellCentersXZ?.Length ?? 0;
+
+            Debug.Log(
+                $"[Hydrology] lake raster: authoredBasinCells={authored} maskedCells={masked} " +
+                $"classifiedLake={classified}" +
+                (authored > 0 && classified < authored
+                    ? "  <-- FEWER CLASSIFIED THAN AUTHORED: lake cells are being lost here"
+                    : string.Empty));
         }
 
         private static void RasterizeRivers(

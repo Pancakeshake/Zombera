@@ -19,6 +19,9 @@ namespace Zombera.World.Ocean
         private readonly List<WaterBodyRuntime> _lakeBodies = new();
         private readonly List<WaterBodyRuntime> _riverBodies = new();
 
+        /// <summary>Set once when a host was created without a material, so the warning is not repeated per body.</summary>
+        private static bool _warnedMissingMaterial;
+
         /// <summary>
         ///     Merges one kind's freshly generated bodies into what already exists, destroying the hosts that were
         ///     replaced or dropped.
@@ -277,7 +280,23 @@ namespace Zombera.World.Ocean
             host.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = host.AddComponent<MeshRenderer>();
             if (material != null)
+            {
                 renderer.sharedMaterial = material;
+            }
+            else if (!_warnedMissingMaterial)
+            {
+                // A HOST WITH NO MATERIAL IS INVISIBLE OR WRONG-LOOKING, AND SILENTLY SO. WaterMaterialSet returns null
+                // materials when Shader.Find fails for BOTH the owned shader and its fallback, and this path then
+                // produced a renderer with nothing assigned - a body that is registered, answers volume queries, and
+                // draws something that looks nothing like water. Logged ONCE per domain rather than per body, because a
+                // large map creates hundreds.
+                _warnedMissingMaterial = true;
+                Debug.LogWarning(
+                    "[WorldWater] A generated water host was created with NO material, so it will render with Unity's " +
+                    "default instead of water. Check that the owned water shader is importable and that " +
+                    "WaterMaterialSet found one - it falls back silently only as far as its fallback shader exists.",
+                    host);
+            }
             // Water is authored, not lit by the shadow cascade: it casts nothing, and receiving shadows on a transparent
             // surface produces a hard shadow edge the shader cannot soften.
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
