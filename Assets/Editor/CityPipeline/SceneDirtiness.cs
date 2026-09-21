@@ -57,6 +57,36 @@ namespace Zombera.Editor
 
             return cleared;
         }
+
+        /// <summary>
+        ///     The Test Runner guard: clears every dirty flag in memory and logs one line saying what it did.
+        /// </summary>
+        /// <remarks>
+        ///     CALL IT AT BOTH ENDS OF A TEST RUN. Before the run, because the framework refuses to start while any
+        ///     open scene is dirty and otherwise puts up a save prompt. And again when the run FINISHES, because the
+        ///     tests dirty the scene they ran in - which is what makes the prompt come back on the next run, so
+        ///     clearing only the first time looks like the fix and is not.
+        ///     <para>
+        ///     Nothing is saved, nothing is unloaded and no file is touched: only the flag changes. World_Gen.unity
+        ///     must never be written (it is ~1.7 GB and fully regenerated), so a prompt here is not a nuisance to be
+        ///     clicked away - accepting it would commit a 1.7 GB scene to disk.
+        ///     </para>
+        /// </remarks>
+        /// <param name="phase">Short label for the log line, e.g. <c>before test run</c>.</param>
+        /// <returns>Number of flags cleared, or -1 if the internal API is unavailable.</returns>
+        public static int ClearForTests(string phase)
+        {
+            var cleared = ClearAll();
+            if (cleared < 0)
+                Debug.LogWarning(
+                    "[SceneDirtiness] " + phase + ": could not clear dirty flags, so the Test Runner may ask to " +
+                    "save the open scene(s). Do NOT accept that prompt on World_Gen.unity - see the " +
+                    "'Running tests: never let Unity prompt to save the scene' section of AGENTS.md.");
+            else
+                Debug.Log("[SceneDirtiness] " + phase + ": cleared " + cleared +
+                          " dirty scene flag(s) in memory; nothing saved, nothing unloaded.");
+            return cleared;
+        }
     }
 }
 #endif

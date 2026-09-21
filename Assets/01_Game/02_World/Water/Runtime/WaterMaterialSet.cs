@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 namespace Zombera.World.Ocean
 {
@@ -44,7 +44,6 @@ namespace Zombera.World.Ocean
         ///     Fallback shader name when the owned shader asset cannot be found, usually because a build stripped it.
         /// </summary>
         private const string WaterShaderName = "Zombera/Water/URP Water";
-        private const string OceanShaderName = "Zombera/Water/URP Ocean";
         private const string FallbackShaderName = "Universal Render Pipeline/Lit";
 
         public Material OceanMaterial { get; private set; }
@@ -56,7 +55,7 @@ namespace Zombera.World.Ocean
 
         public WaterMaterialSet()
         {
-            var shader = Shader.Find(WaterShaderName) ?? Shader.Find(OceanShaderName);
+            var shader = Shader.Find(WaterShaderName);
             UsesOwnedShader = shader != null && shader.name != FallbackShaderName;
             if (shader == null)
             {

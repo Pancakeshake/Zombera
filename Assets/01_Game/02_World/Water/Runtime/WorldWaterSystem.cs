@@ -71,7 +71,7 @@ namespace Zombera.World.Ocean
         ///     happened to be bumped for an unrelated reason; the rivers and lakes kept their displaced meshes, which is
         ///     exactly the failure this constant exists to make impossible.
         /// </remarks>
-        private const int BodyRenderRevision = 1;
+        private const int BodyRenderRevision = 4;
 
         [Header("Diagnostics")]
         [SerializeField]
@@ -189,7 +189,7 @@ namespace Zombera.World.Ocean
         }
 
         /// <summary>
-        ///     Builds the ocean ring. Idempotent for an identical request: the generated geometry is keyed by a
+        ///     Builds the ocean sheet. Idempotent for an identical request: the generated geometry is keyed by a
         ///     fingerprint of every input that shaped it, and a repeat short-circuits.
         /// </summary>
         public IEnumerator BuildOceanSurfaces(OceanSurfaceBuildRequest request)

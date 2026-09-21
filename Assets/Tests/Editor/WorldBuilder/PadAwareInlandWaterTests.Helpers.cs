@@ -75,7 +75,7 @@ namespace Zombera.Tests.Editor.WorldBuilder
         /// is skipped when <c>MeanderMaximumBankWidths &lt;= 0</c>, which keeps the spine straight so
         /// tests can address band distances along a fixed axis instead of the true spline normal.
         /// </summary>
-        private static HydrologyProfile CreateProfile()
+        private static HydrologyProfile CreateProfile(bool followTerrain = true)
         {
             // Built through the canonical fixture so the constants this test does not care about (the algorithm version,
             // the lake minimum depth, the carve tuning asset) are whatever production uses. The old inline version wrote
@@ -93,7 +93,8 @@ namespace Zombera.Tests.Editor.WorldBuilder
                 carveStrength: 1f,
                 bankFreeboardMeters: 1f,
                 edgeBurialMeters: 16f,
-                shoreBlendWidthMeters: 12f);
+                shoreBlendWidthMeters: 12f,
+                followTerrain: followTerrain);
 
             var so = new SerializedObject(profile);
             // Meander is skipped when its bank-width threshold is non-positive, which keeps the spine straight so tests

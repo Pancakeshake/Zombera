@@ -53,7 +53,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             var preCarveHeights = (float[])context.Artifacts.Landforms.WorldHeights.Clone();
             // No baseline capture here any more: the pipeline runner snapshots the field after EVERY successful
             // stage, so the pre-carve state is simply the post-SolveHydrology snapshot. One store, one copy.
-            var report = CarveWithRepairLoop(context, oceanMask);
+            var report = CarveWithRepairLoop(context, oceanMask, preCarveHeights);
 
             // PUBLISHED BEFORE THE PAD STAMP BELOW, and that ordering is the whole point. The mask names the cells
             // that carry the river's connection to the sea; the carve has just opened the channel through them, and
@@ -344,7 +344,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
         /// The loop fails the stage with feature/location diagnostics rather than shipping water
         /// that is still buried or floating.
         /// </summary>
-        private InlandWaterFootprintReport CarveWithRepairLoop(WorldBuildContext context, bool[] oceanMask)
+        private InlandWaterFootprintReport CarveWithRepairLoop(
+            WorldBuildContext context, bool[] oceanMask, float[] preCarveHeights)
         {
             var field = context.Artifacts.Landforms;
             var hydrology = context.Artifacts.Hydrology;
@@ -360,6 +361,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             // passes the field; building it here without one made that argument moot.
             var footprint = hydrology.EnsureFootprintPlan(profile, options, field);
             footprint.CarveCeilingWorldY = profile.SeaLevelWorldY + profile.MaxRiverLandElevationAboveSeaMeters;
+
+            // The shoulder is resolved once, when the footprint is built, against the natural terrain. Report
+            // it here rather than at the tuning asset: a cap-limited shoulder is the one case the slope limit
+            // cannot hold, and it is invisible in every other number the stage prints.
+            var shoulder = footprint.ShoulderFit;
+            if (shoulder.Controls > 0)
+            {
+                Debug.Log(
+                    $"[CarveWaterFeatures] bank shoulders: widened={shoulder.Widened}/{shoulder.Controls} " +
+                    $"controls, widest={shoulder.WidestMeters:F1}m, capLimited={shoulder.Capped}. " +
+                    "A cap-limited control sits on ground steeper than the tuning's maxBankSlopeDegrees, where " +
+                    "the cross-section's blend inherits the terrain's own fall and no width can bring it under " +
+                    "the limit.");
+            }
 
             // Item 7: validate the finished footprint BEFORE the first terrain write. A feature whose
             // ribbon cannot be built is omitted here with a diagnostic instead of being carved, then
@@ -379,15 +394,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     "around them to meet the water.");
             }
 
-            // At least two passes so there is always one re-carve after a repair, even when the
-            // profile's repair-pass limit is zero. Raised to three minimum and one spare pass because the
-            // ribbon's uphill-overshoot fixpoint is iterative: raising the bank now moves terrain on far
-            // more cells (measured 109k -> 187k applied), which shifts where the carved waterline is
-            // measured, which changes the controls width repair inserts - and a repaired plan that has
-            // not been re-carved and re-repaired cannot flatten the runs that introduces. Two overshoots
-            // of 0.52 m and 0.29 m against a 0.25 m tolerance survived the old budget.
+            // At least two passes so there is always one re-carve after a repair, even when the profile's
+            // repair-pass limit is zero. Raised to three minimum and one spare pass because the ribbon's
+            // uphill-overshoot fixpoint is iterative: raising the bank now moves terrain on far more cells
+            // (measured 109k -> 187k applied), which shifts where the carved waterline is measured, which
+            // changes the controls width repair inserts - and a repaired plan that has not been re-carved and
+            // re-repaired cannot flatten the runs that introduces. Two overshoots of 0.52 m and 0.29 m against
+            // a 0.25 m tolerance survived the old budget.
             var passes = Mathf.Max(3, options.RepairPassLimit + 2);
             InlandWaterFootprintReport report = null;
+            var releveledTotal = 0;
+
+            // NOT ZERO, because repair flattens uphill runs by lowering controls to their downstream height and that
+            // work has to survive into the next carve. NOT GENEROUS EITHER: this is the whole difference between a
+            // channel and a canyon, since the carve excavates whatever the surface sits below its ground, so 2 m
+            // bounds a pass's cut to the ditch depth plus 2 m plus the bed clearance. The measured walk with no bound
+            // at all was 141.66 m at the opening edge over four passes.
+            const float repairLoweringAllowanceMeters = 2f;
             // Per-phase timing, reported once at the end. The carve is by far the most expensive stage in the pipeline
             // (measured 390 s of a 397 s run) and the loop runs it up to four times, so which phase dominates is the
             // only thing that makes the cost addressable. Accumulated rather than logged per pass so a multi-pass run
@@ -401,6 +424,34 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             for (var pass = 1; pass <= passes; pass++)
             {
                 context.Cancellation.ThrowIfRequested();
+
+                // BACK TO THE PRE-CARVE GROUND BEFORE EVERY PASS. Repair may only narrow a plan and lower a
+                // surface, and each pass used to carve on top of the previous pass's hole, so the excavation
+                // COMPOUNDED: pass two dug the bed pass one had already dug, pass three dug that again. The
+                // plan is what carries repair's work forward - it is re-carved from the original terrain with
+                // the repaired widths and levels. Restoring here is also what lets the strength taper mean the
+                // same thing on every pass: `RiverCarveStrength` is applied against the IMMUTABLE baseline
+                // rather than against whatever the last pass left.
+                //
+                // The snapshot is taken after the flooded pads are lifted and before the first write, and the
+                // 2 m allowance below still bounds how much of repair's lowering survives - restoring does not
+                // remove that bound, it removes a second, unbounded source of the same error.
+                if (preCarveHeights != null && preCarveHeights.Length == field.WorldHeights.Length)
+                    System.Array.Copy(preCarveHeights, field.WorldHeights, preCarveHeights.Length);
+
+                // RE-IMPOSE THE TERRAIN LEVEL BEFORE THIS PASS'S CARVE. Repair may only ever LOWER a surface, and
+                // nothing inside this loop re-derived the terrain level, so each pass dug to a level the previous
+                // pass had pushed down and the lowering compounded with no bound: measured on seed 1, 456 of 1044
+                // stations cut deeper than 15 m and the worst 141.57 m - a tunnel through the hillside. Raising is
+                // safe HERE and only here, because this pass's carve has not run yet.
+                //
+                // The allowance is NOT zero, because repair flattens uphill runs by lowering controls to their
+                // downstream height and that work has to survive into the next carve. It is small because it is the
+                // whole difference between a channel and a canyon: the carve excavates whatever the surface sits
+                // below its ground, so 2 m bounds a pass's cut to the ditch depth plus 2 m plus the bed clearance.
+                var releveled = footprint.EnforceTerrainLevel(field, profile, repairLoweringAllowanceMeters);
+                if (releveled > 0)
+                    releveledTotal += releveled;
                 var ticks = System.Diagnostics.Stopwatch.GetTimestamp();
                 HydrologyCarver.Carve(
                     field,
@@ -408,7 +459,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     profile,
                     exclusionMask: hydrology.PadProtectionMask,
                     oceanMask: oceanMask,
-                    options: options);
+                    options: options,
+                    preCarveHeights: preCarveHeights);
                 carveMs += ElapsedMsSince(ticks);
 
                 ticks = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -430,6 +482,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 ticks = System.Diagnostics.Stopwatch.GetTimestamp();
                 footprint.RepairRenderedRibbon(field, options, crest, report);
                 repairMs += ElapsedMsSince(ticks);
+
                 // Repair inserts controls and lowers surfaces, so the downstream invariant the footprint was built
                 // with does not survive it: a drop spread over one long span can end up between two controls a few
                 // metres apart, and the grade is a ratio of exactly that span. Re-applying it here is what makes the
@@ -444,12 +497,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     $"(halfWidth {maxHalfBefore:F1}→{maxHalfAfter:F1}m, regraded {regradedControls})");
             }
 
+            // AND ONCE MORE, AFTER THE LOOP - this is the one that fixes the BAKED terrain.
+            //
+            // The raise before each carve bounds what the coarse carve digs, but the LAST thing a pass does is repair,
+            // which may only lower. The fine heightmap overlay is built from the plan's levels and runs AFTER this
+            // stage, so a level repair lowered is the level the fine terrain is cut down to - even though the coarse
+            // carve never used it. That is the canyon: measured at a station 16 m from the mouth, surface 10.08 over
+            // ground 138.16 with neither `CarveSkipped` nor `InOceanOverlap` set, giving 139.07 m of bed dig and 445
+            // of 1044 stations cut deeper than 15 m. Re-levelling here cannot disturb the coarse field, because the
+            // carving is already finished; it only restores the datum the overlay reads.
+            releveledTotal += footprint.EnforceTerrainLevel(field, profile, repairLoweringAllowanceMeters);
+
             Debug.Log(
                 $"[CarveWaterFeatures] phases: passes={passes} " +
                 $"footprintBuild={ElapsedMsSince(buildTicks) - (carveMs + validateMs + ribbonMs + repairMs + regradeMs)}ms " +
                 $"carve={carveMs}ms validate={validateMs}ms ribbon={ribbonMs}ms " +
                 $"repair={repairMs}ms regrade={regradeMs}ms " +
-                $"controls={CountControls(footprint)}");
+                $"releveled={releveledTotal} controls={CountControls(footprint)}");
 
             if (!report.IsClean)
             {

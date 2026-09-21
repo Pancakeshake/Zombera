@@ -3,10 +3,11 @@
 
 // Wave evaluation, shared by the water shader and by anything else that needs to agree with it.
 //
-// THIS IS THE PARITY CONTRACT. WaterWaveSampler.Sample in C# and the two functions below compute the same surface, and
-// WaterWaveParityTests asserts the height and the normal agree over a grid of XZ positions and times. Any change to one
-// without the other makes a queried surface disagree with the drawn one - floating objects sink or hover, and nothing
-// else in the project reports it.
+// THIS IS THE PARITY CONTRACT, AND NOTHING ENFORCES IT. WaterWaveSampler.Sample in C# and the two functions below are
+// meant to compute the same surface. What exists is WaterWaveSamplingTests, which compares the C# sampler against a C#
+// transcription of these functions - it never compiles or runs this file. So editing ONE side silently makes a queried
+// surface disagree with the drawn one: floating objects sink or hover, and nothing else in the project reports it.
+// Re-check both sides by hand whenever this file changes.
 //
 // Wave packing, one float4 per slot (see WaterMaterialSet.ToVector):
 //   x = wavenumber k (radians per metre)

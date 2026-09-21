@@ -201,6 +201,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public float RouteObstacleClearanceMeters => riverRouting != null
             ? riverRouting.ObstacleClearanceMeters
             : 0f;
+
+        /// <summary>Depth below sea level a river's terminus has to reach, from the routing asset.</summary>
+        public float RouteMinMouthDepthMeters => riverRouting != null
+            ? riverRouting.MinMouthDepthMeters
+            : RiverRoutingProfile.DefaultMinMouthDepthMeters;
         public float LakeWidthMeters => lakeWidthMeters;
         public float EdgeBurialMeters => edgeBurialMeters;
         public float DitchDepthMeters => ditchDepthMeters;

@@ -8,17 +8,15 @@ namespace Zombera.World.Ocean
     /// <remarks>
     ///     <para>
     ///     THE reference implementation of the wave surface. The shader duplicates this maths in HLSL because a GPU cannot
-    ///     call into C#, and the two are kept honest by <c>WaterWaveParityTests</c>, which evaluates the C# entry points
-    ///     and a C# mirror of the HLSL expressions over a grid of positions and times and asserts they agree.
+    ///     call into C#, and <see cref="SampleHeightShaderForm"/> and <see cref="SampleNormalShaderForm"/> are an
+    ///     INDEPENDENT transcription of it, so <c>WaterWaveSamplingTests</c> does cover the C#-against-C#-mirror half.
     ///     </para>
     ///     <para>
-    ///     TWO phase conventions live here and they MUST agree. <see cref="Sample"/> uses each wave's own phase speed to
-    ///     derive its angular frequency; the shader form derives the wavenumber from the angular frequency using
-    ///     <see cref="ReferenceSpeedMetersPerSecond"/>. Because the wave set is built with
-    ///     <c>angularFrequency = wavenumber * speed</c> and the reference speed is one, both recover the same wavenumber -
-    ///     which is what lets the shader carry one float4 per wave instead of two. Changing either side without the other
-    ///     breaks parity silently, so <see cref="ReferenceSpeedMetersPerSecond"/> mirrors
-    ///     <c>ZOMBERA_WATER_REFERENCE_SPEED</c> in <c>ZomberaWaterWaves.hlsl</c> and the two must be edited together.
+    ///     THE MIRROR IS NOT THE SHADER, AND THAT GAP IS UNTESTED. Nothing here compiles or executes
+    ///     <c>ZomberaWaterWaves.hlsl</c> against these entry points. Editing the HLSL alone therefore breaks the parity
+    ///     the rendered surface depends on: a queried height and the drawn one drift apart, floating objects sink or
+    ///     hover, and no test in this project reports it. Treat <c>WaterWaveSamplingTests</c> as covering the C# half
+    ///     only, and re-check the HLSL by hand - or add a real GPU-side test - until that is fixed.
     ///     </para>
     ///     <para>
     ///     Allocation-free and free of Unity object access, so it is safe to call per query per frame and usable from a
@@ -27,12 +25,6 @@ namespace Zombera.World.Ocean
     /// </remarks>
     public static class WaterWaveSampler
     {
-        /// <summary>
-        ///     Phase speed the shader uses to recover a wavenumber from an angular frequency. Mirrors
-        ///     <c>ZOMBERA_WATER_REFERENCE_SPEED</c> in the HLSL include; the two must be changed together.
-        /// </summary>
-        public const float ReferenceSpeedMetersPerSecond = 1f;
-
         /// <summary>Vertical displacement of the surface at a world XZ, in metres relative to the still-water level.</summary>
         public static float SampleHeight(in WaterWaveParameters parameters, Vector2 pointXZ) =>
             Sample(parameters, pointXZ, out _, out _);

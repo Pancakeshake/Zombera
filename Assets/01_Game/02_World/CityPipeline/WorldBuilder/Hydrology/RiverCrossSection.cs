@@ -241,9 +241,21 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             band = RiverSectionBand.Untouched;
             var raiseStart = Mathf.Max(BedRadius, ShorelineRadius);
             var concealed = Mathf.Max(ConcealedRadius, raiseStart);
-            if (Freeboard <= 0f || distance <= raiseStart)
+            if (distance <= raiseStart)
                 return 0f;
 
+            // THE CREST IS THE WATER SURFACE WHEN FREEBOARD IS ZERO, and the leg still runs.
+            //
+            // Freeboard's job is to raise a RIM above the water so the rendered ribbon's edge ends buried under
+            // higher ground. That rim is a bank the player sees: a lip running along the channel, and a second
+            // slope beyond it where the rim falls back to the terrain. Turning it off used to switch the whole
+            // outer leg off as well, which is why a zero freeboard looked like "dig only" and every rise back to
+            // the surrounding ground became a step at the shoreline.
+            //
+            // With the crest AT the surface there is no rim and no second slope: the concealed band holds the
+            // waterline at the water's own level across the rendered edge, and the outer leg is ONE smooth ramp
+            // from there to the terrain the channel is cut into. That is a channel the river sits down inside,
+            // with nothing raised beside it.
             var crest = SurfaceWorldY + Freeboard;
             if (distance <= concealed)
             {

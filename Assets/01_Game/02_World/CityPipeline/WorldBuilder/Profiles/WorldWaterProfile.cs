@@ -64,12 +64,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             "drop the ocean behind the camera. One chunk means the whole ocean is always submitted.")]
         private int oceanChunkCount = 16;
 
-        [SerializeField, Range(2, 64)]
-        [Tooltip(
-            "Radial samples between the shore and the outer edge of the ocean ring. Samples are biased toward the " +
-            "shore, so this spends most of its vertices where the breakers and shoreline foam actually are.")]
-        private int oceanRadialSamples = 12;
-
         // =====================================================================================================
         // Lake
         // =====================================================================================================
@@ -247,7 +241,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public float OceanWaveWeight => oceanWaveWeight;
         public float WindDirectionDegrees => windDirectionDegrees;
         public int OceanChunkCount => oceanChunkCount;
-        public int OceanRadialSamples => oceanRadialSamples;
 
         public float LakeWindSpeedKph => lakeWindSpeedKph;
         public float LakeWaveWeight => lakeWaveWeight;

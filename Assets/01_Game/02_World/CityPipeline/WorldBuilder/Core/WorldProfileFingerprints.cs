@@ -363,6 +363,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             hasher.Append(hydrology.RouteSearchBudget);
             hasher.Append(hydrology.MaxDownstreamGrade);
             hasher.Append(hydrology.RouteObstacleClearanceMeters);
+            // Decides where the course TERMINATES, so it moves the mouth, the last few hundred metres of course
+            // and the channel dug through the shelf - terrain, not just routing.
+            hasher.Append(hydrology.RouteMinMouthDepthMeters);
         }
 
         /// <summary>
@@ -394,6 +397,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             hasher.Append(tuning.BedClearanceMeters);
             hasher.Append(tuning.EdgeBurialFraction);
             hasher.Append(tuning.BankShoulderMeters);
+            // The slope-aware ceiling and limit decide how wide the shoulder resolves to, so they move terrain
+            // even when the floor above is untouched - exactly the edit that would otherwise appear to do
+            // nothing until the session restarted.
+            hasher.Append(tuning.MaxBankShoulderMeters);
+            hasher.Append(tuning.MaxBankSlopeDegrees);
             hasher.Append(tuning.BankFreeboardMeters);
             hasher.Append(tuning.BankSealReachMeters);
             hasher.Append(tuning.BedSealMarginCells);
@@ -430,7 +438,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             hasher.Append(water.OceanWaveWeight);
             hasher.Append(water.WindDirectionDegrees);
             hasher.Append(water.OceanChunkCount);
-            hasher.Append(water.OceanRadialSamples);
 
             // Lake
             hasher.Append(water.LakeWindSpeedKph);

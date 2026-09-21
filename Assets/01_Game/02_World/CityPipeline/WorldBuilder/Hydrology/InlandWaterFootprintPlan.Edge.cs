@@ -98,12 +98,29 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         ///     entitled to; going through the subtraction would then move the waterline with it and let the trench
         ///     drift away from the ribbon the renderer is still drawing at a fixed radius.
         /// </remarks>
-        public static float ResolveShorelineHalfWidth(Point point, HydrologyProfile profile) =>
-            point == null
-                ? 0f
-                : point.CarveOpeningHalfWidthMeters > 0f
-                    ? point.CarveOpeningHalfWidthMeters
-                    : Mathf.Max(0f, point.TargetWetHalfWidthMeters - ResolveConcealedEdge(point, profile));
+        public static float ResolveShorelineHalfWidth(Point point, HydrologyProfile profile)
+        {
+            if (point == null)
+                return 0f;
+
+            if (point.CarveOpeningHalfWidthMeters <= 0f)
+                return Mathf.Max(0f, point.TargetWetHalfWidthMeters - ResolveConcealedEdge(point, profile));
+
+            // CAPPED AT THE RENDERED EXTENT, which is NOT the re-derivation the remark above forbids. That ban is on
+            // going back through `TargetWetHalfWidthMeters`, which the fit narrows; the RENDERED width is write-once
+            // and is what the renderer actually draws, so capping to it cannot let the trench drift off the ribbon.
+            //
+            // Without the cap the opening is a bare PROFILE constant and a river authored narrower than it is carved
+            // WIDER THAN ITS OWN WATER. The shipped profile opens 39 m, so a 20 m river got a 39 m trench whose
+            // `ConcealedEdgeOverlapMeters` was pinned at zero - no concealed band at all, and nearly double the
+            // excavation the water needs. Measured on the narrow-river fixture: a 19.5 m shoreline against a 10 m
+            // ribbon half-width. Production is unaffected: every authored river is at or above the 40 m width floor,
+            // so its rendered extent already exceeds the opening and the cap does not bind.
+            var rendered = point.ResolveRenderedHalfWidth();
+            return rendered > 0f
+                ? Mathf.Min(point.CarveOpeningHalfWidthMeters, rendered)
+                : point.CarveOpeningHalfWidthMeters;
+        }
 
         /// <summary>
         /// Interior bed radius where clearance is actually held: the shoreline less the underwater

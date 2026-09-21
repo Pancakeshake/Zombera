@@ -124,13 +124,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         ///     cut a notch into a mountainside. Measured on seed 1: the chosen source carried the course 21.2 m from a
         ///     barrier cell while the carve's own validator demanded the full ribbon radius of clearance.
         ///     <para>
-        ///     ENFORCED FOR AN AUTHORED SOURCE ONLY, AND THAT IS DELIBERATE. Applying it to the AUTO-SELECTED
-        ///     candidates too was tried and does remove the violation - on seed 1 it moved the mouth from (568,6973)
-        ///     to (4243,8848) and lifted the clearance from 21.2 m to 91.0 m - but the route it then chose could not
-        ///     be carved: the stage failed with 8 raster-limited BedClearance issues against a cap of 6, where the
-        ///     rejected route had 3. A source that is clear of cliffs is not yet a source whose trench the carve can
-        ///     finish, and routing cannot see the carve. The filter belongs here only once the carve can hold the
-        ///     route it selects; until then it trades a reported violation for a failed build.
+        ///     ENFORCED FOR AN AUTHORED SOURCE ONLY, AND THAT IS A MEASURED DECISION RATHER THAN AN OVERSIGHT. Applying
+        ///     it to the AUTO-SELECTED candidates was tried twice and measured both times. It does fix what it targets:
+        ///     the mouth moved from (568,6973) to (4243,8848), barrier clearance went 21.2 m to 150.3 m, and the
+        ///     source's 5x5 local relief fell from 821 m to 172 m. But the route it then chose cut a much worse
+        ///     channel - the overlay's maximum cut below the coarse field rose from 23.4 m to 478.6 m, and the cut at
+        ///     the shoulder edge from 15.3 m to 52.2 m. Clearance from CLIFFS is not the same objective as a gentle
+        ///     carve: a course can stand far from every >950 m wall and still cross a ridge. Making the carve gentle
+        ///     means preferring LOW CROSS-SLOPE along the course, and this test does not measure that. Keep the
+        ///     numbers above as the objective to beat before re-applying it.
         ///     </para>
         /// </remarks>
         public bool IsRibbonClear(Vector2 worldXZ)
@@ -200,6 +202,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         ///     wide: measured on seed 1, a source at 168 m read 67.7 m of relief over 3x3 while the walls 30 m
         ///     either side stood at 800-1000 m, so the guard let it through and the river ran down a slot. Widening
         ///     to 5x5 costs one linear pass and is the difference between seeing the canyon and not.
+        ///     </para>
+        ///     <para>
+        ///     IT IS STILL NOT WIDE ENOUGH, AND WIDENING IT IS NOT THE FIX. Widening to the swept radius (7x7, 45 m)
+        ///     was measured: this guard's reading for the live source rose only from 112.9 m to 183.3 m, still far
+        ///     below the 300 m exclusion, and the build then failed with 446 EdgeMismatch issues. The reason is not
+        ///     the window - the delivered terrain around that same source reads walls of 929 m and 927 m ONE CELL
+        ///     diagonally with the channel floor at 132 m, so the router is measuring roughly 183 m of spread where
+        ///     the baked terrain has 800 m. A bigger window on the same field cannot see a wall the field does not
+        ///     contain.
         ///     </para>
         /// </remarks>
         private static float[] BuildReliefField(LandformField field)
@@ -367,9 +378,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
 
         /// <summary>
-        ///     The coastline frontier: an ocean cell with at least one land neighbour. A route ENDS here, which is
-        ///     exactly the sub-cell land/ocean crossing the mouth is later resolved on.
+        ///     The coastline frontier: a SEA-connected ocean cell with at least one land neighbour. A route ENDS
+        ///     here, which is exactly the sub-cell land/ocean crossing the mouth is later resolved on.
         /// </summary>
+        /// <remarks>
+        ///     CONNECTIVITY IS PART OF THE PREDICATE, and it did not used to be. "Ocean cell with a land neighbour"
+        ///     is satisfied by any below-sea-level puddle, so on a coastal shelf of near-sea-level noise a course
+        ///     could end in the first gap between two shoals - measured on seed 1, 301 m short of open water, with
+        ///     islets standing between the mouth and the sea. Flood-filling from the map edge first means a body of
+        ///     water only counts as the sea if it actually reaches it.
+        /// </remarks>
         private static bool[] BuildGoalMask(in RiverRouteRequest request)
         {
             var field = request.Field;
@@ -378,17 +396,89 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (ocean == null || ocean.Length != goal.Length)
                 return goal;
 
+            var sea = BuildSeaMask(request);
             for (var z = 0; z < field.Height; z++)
             {
                 for (var x = 0; x < field.Width; x++)
                 {
                     var i = field.Index(x, z);
-                    if (ocean[i] && HasLandNeighbour(field, ocean, x, z))
+                    if (ocean[i] && sea[i] && HasLandNeighbour(field, ocean, x, z))
                         goal[i] = true;
                 }
             }
 
             return goal;
+        }
+
+        /// <summary>
+        ///     Ocean cells reachable from the map edge through other ocean cells: the SEA, as opposed to every
+        ///     puddle and lagoon the ocean classification also covers.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     SEEDED FROM THE MAP EDGE because that is where the sea is by definition; the per-edge boundary
+        ///     layout already distinguishes an ocean edge from a mountain one, and a mountain edge simply seeds
+        ///     nothing.
+        ///     </para>
+        ///     <para>
+        ///     A FLOOD FILL THAT FINDS NOTHING FALLS BACK TO THE RAW MASK rather than to an empty goal set. A map
+        ///     whose sea never touches its edge - an enclosed map, or one whose ocean ring was classified a cell
+        ///     inside - would otherwise have no goal at all, and every river would fail to route. The fallback
+        ///     keeps the router no worse than it was on any world this logic does not understand.
+        ///     </para>
+        /// </remarks>
+        internal static bool[] BuildSeaMask(in RiverRouteRequest request)
+        {
+            var field = request.Field;
+            var ocean = request.OceanMask;
+            var count = field.Width * field.Height;
+            var sea = new bool[count];
+            if (ocean == null || ocean.Length != count)
+                return sea;
+
+            var queue = new Queue<int>(4096);
+            for (var x = 0; x < field.Width; x++)
+            {
+                TrySeedSea(field, ocean, sea, queue, x, 0);
+                TrySeedSea(field, ocean, sea, queue, x, field.Height - 1);
+            }
+
+            for (var z = 0; z < field.Height; z++)
+            {
+                TrySeedSea(field, ocean, sea, queue, 0, z);
+                TrySeedSea(field, ocean, sea, queue, field.Width - 1, z);
+            }
+
+            if (queue.Count == 0)
+            {
+                System.Array.Copy(ocean, sea, count);
+                return sea;
+            }
+
+            while (queue.Count > 0)
+            {
+                var i = queue.Dequeue();
+                var x = i % field.Width;
+                var z = i / field.Width;
+                TrySeedSea(field, ocean, sea, queue, x - 1, z);
+                TrySeedSea(field, ocean, sea, queue, x + 1, z);
+                TrySeedSea(field, ocean, sea, queue, x, z - 1);
+                TrySeedSea(field, ocean, sea, queue, x, z + 1);
+            }
+
+            return sea;
+        }
+
+        private static void TrySeedSea(
+            LandformField field, bool[] ocean, bool[] sea, Queue<int> queue, int x, int z)
+        {
+            if (x < 0 || z < 0 || x >= field.Width || z >= field.Height)
+                return;
+            var i = field.Index(x, z);
+            if (sea[i] || !ocean[i])
+                return;
+            sea[i] = true;
+            queue.Enqueue(i);
         }
 
         private static bool HasLandNeighbour(LandformField field, bool[] ocean, int x, int z)

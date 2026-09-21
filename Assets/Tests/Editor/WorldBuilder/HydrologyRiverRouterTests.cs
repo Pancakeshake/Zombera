@@ -197,8 +197,22 @@ namespace Zombera.Tests.Editor.WorldBuilder
             Assert.Greater(closest, 1f, "the route must have been obstructed, or the test proves nothing");
         }
 
+        /// <summary>
+        ///     A terrain-following surface is NOT graded, and these are the two bounds that replace the grade: the
+        ///     level may never float above the ground it occupies, and it may never sit more than the ditch depth
+        ///     below it. The second bound is the one that keeps the carve shallow.
+        /// </summary>
+        /// <remarks>
+        ///     THIS TEST USED TO ASSERT THE OPPOSITE - that the surface is non-increasing downstream and never falls
+        ///     faster than the profile grade. That is the contract for a GRADED surface (<c>FollowTerrain</c> off),
+        ///     and it cannot also hold for one that follows the terrain, because the ground climbs and falls at its
+        ///     own rate. Clamping the level to the grade is exactly what excavated the chasms this work removed:
+        ///     measured on seed 1, a 45.23 m cut at the opening edge through a channel the profile describes as 5 m
+        ///     deep, and a level standing 55.03 m ABOVE its own ground where the land dipped. So the grade bound is
+        ///     gone from the product and must not be asserted here either - a rise is legal now.
+        /// </remarks>
         [Test]
-        public void Route_KeepsTheWaterSurfaceNonIncreasingDownstreamAndWithinTheGrade()
+        public void Route_TerrainFollowingSurface_StaysWithinTheDitchAndNeverFloatsAboveTheGround()
         {
             var field = BuildSlope(out var oceanMask);
             var profile = BuildProfile();
@@ -225,18 +239,89 @@ namespace Zombera.Tests.Editor.WorldBuilder
             Assert.IsTrue(footprint.TryGetRiverRuns(river.StableId, out var runs), "the routed river must produce a run");
 
             var points = runs[0].Points;
-            var grade = profile.MaxDownstreamGrade;
-            for (var i = 0; i < points.Count - 1; i++)
+            var ditch = profile.DitchDepthMeters;
+            var deepest = float.NegativeInfinity;
+            var highest = float.NegativeInfinity;
+            var checkedControls = 0;
+            for (var i = 0; i < points.Count; i++)
             {
-                var drop = points[i].SurfaceWorldY - points[i + 1].SurfaceWorldY;
-                Assert.GreaterOrEqual(drop, -0.01f, "water must never run uphill at control " + i);
-                var step = Vector2.Distance(points[i].CenterXZ, points[i + 1].CenterXZ);
-                Assert.LessOrEqual(drop, grade * step + 0.05f,
-                    "the surface may not fall faster than the configured grade at control " + i);
+                // Ocean-overlap controls are SEA, not river: they are pinned to exact sea level by the solve and the
+                // ditch rule deliberately does not apply to them.
+                if (points[i].InOceanOverlap || points[i].CarveSkipped)
+                    continue;
+
+                var ground = LowestGroundInHalfCell(field, points[i].CenterXZ);
+                deepest = Mathf.Max(deepest, ground - points[i].SurfaceWorldY);
+                highest = Mathf.Max(highest, points[i].SurfaceWorldY - ground);
+                checkedControls++;
             }
+
+            Assert.Greater(checkedControls, 0, "the test must have checked something, or it proves nothing");
+
+            // THE BOUND THAT KEEPS THE CARVE SHALLOW. The level is the lowest ground the control occupies, less the
+            // ditch depth, so it can never be dug deeper than the ditch - which is the property that replaced the
+            // grade clamp. Measured before this bound existed, on seed 1: a 45.23 m cut through a 5 m ditch.
+            //
+            // The allowance is for passes that run AFTER the solve - ribbon repair and the waterline fit may lower a
+            // level a little, and on this 95%-slope fixture the worst such correction measured 1.11 m. It is held
+            // small on purpose: it must stay far below the chasm this assertion exists to catch, so 2 m against a
+            // 45 m failure is the whole discrimination.
+            const float PostSolveRepairAllowanceMeters = 2f;
+            Assert.LessOrEqual(deepest, ditch + PostSolveRepairAllowanceMeters,
+                "the level may never sit deeper than the ditch below its own ground; a larger value is a chasm, " +
+                "not a channel. Deepest was " + deepest.ToString("F2") + " m against a " + ditch.ToString("F2") +
+                " m ditch.");
+
+            // AND THE BOUND THAT KEEPS IT IN THE GROUND. A follower cannot rise above the lowest ground it occupies,
+            // because the level IS that ground less a non-negative ditch.
+            Assert.LessOrEqual(highest, 0.01f,
+                "the water may never sit above the lowest ground it occupies. Highest was " +
+                highest.ToString("F2") + " m.");
 
             Assert.AreEqual(SeaLevel, points[points.Count - 1].SurfaceWorldY, 0.01f,
                 "the mouth must be solved to exact sea level");
+        }
+
+        /// <summary>
+        ///     The lowest ground in a HALF-CELL disc of cell centres around a position, reproducing
+        ///     <c>InlandWaterFootprintPlan.SampleCenterlineGround</c>.
+        /// </summary>
+        /// <remarks>
+        ///     A reconstruction, because that method is private to the plan - and kept EXACT on purpose. The level
+        ///     solve is required to take this value less the ditch depth, so a tolerance wide enough to hide a wrong
+        ///     reconstruction would also be wide enough to pass a chasm, which is the one thing this test exists to
+        ///     catch. Measured on this fixture, which slopes at roughly 95%: the half-cell minimum stands about 7 m
+        ///     ABOVE the bilinear sample at the control's own centre, so sampling the centre instead would report a
+        ///     ~2 m float on a surface that is in fact exactly right.
+        /// </remarks>
+        private static float LowestGroundInHalfCell(LandformField field, Vector2 centerXZ)
+        {
+            var radius = field.CellSize * 0.5f;
+            var minY = float.MaxValue;
+            var minX = Mathf.FloorToInt((centerXZ.x - radius - field.OriginXZ.x) / field.CellSize);
+            var maxX = Mathf.CeilToInt((centerXZ.x + radius - field.OriginXZ.x) / field.CellSize);
+            var minZ = Mathf.FloorToInt((centerXZ.y - radius - field.OriginXZ.y) / field.CellSize);
+            var maxZ = Mathf.CeilToInt((centerXZ.y + radius - field.OriginXZ.y) / field.CellSize);
+            var radiusSq = radius * radius;
+
+            for (var z = minZ; z <= maxZ; z++)
+            {
+                if (z < 0 || z >= field.Height)
+                    continue;
+                for (var x = minX; x <= maxX; x++)
+                {
+                    if (x < 0 || x >= field.Width)
+                        continue;
+                    var cell = field.CellCenterXZ(x, z);
+                    if ((cell - centerXZ).sqrMagnitude > radiusSq)
+                        continue;
+                    minY = Mathf.Min(minY, field.WorldHeights[z * field.Width + x]);
+                }
+            }
+
+            return minY == float.MaxValue
+                ? LandformFieldSampling.SampleBilinear(field, centerXZ.x, centerXZ.y)
+                : minY;
         }
 
         [Test]

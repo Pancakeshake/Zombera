@@ -5,7 +5,7 @@ using Zombera.World.CityPipeline.WorldBuilder;
 namespace Zombera.World.Ocean
 {
     /// <summary>
-    /// Mesh and body generation for the ocean ring, and the fingerprint that decides whether it must be regenerated.
+    /// Mesh and body generation for the ocean sheet, and the fingerprint that decides whether it must be regenerated.
     /// </summary>
     public sealed partial class WorldWaterSystem
     {
@@ -16,10 +16,10 @@ namespace Zombera.World.Ocean
         ///     Fingerprint of an ocean build request.
         /// </summary>
         /// <remarks>
-        ///     Covers the four bounds, the sea level, the ring and density settings, and the wave parameters that displace
-        ///     the surface. The bounds are in because the ring is generated from them; the sea level is in because every
-        ///     vertex's height derives from it; the wave parameters are in because the query answers depend on them even
-        ///     when the mesh does not change, so a weather-driven rebuild must not reuse a stale body.
+        ///     Covers the bounds, the sea level, the chunking, and the wave parameters that displace the surface. The
+        ///     bounds are in because the sheet is generated from them; the sea level is in because every vertex's height
+        ///     derives from it; the wave parameters are in because the query answers depend on them even when the mesh
+        ///     does not change, so a weather-driven rebuild must not reuse a stale body.
         /// </remarks>
         private static ulong FingerprintOceanRequest(OceanSurfaceBuildRequest request, in WaterSettings settings)
         {
@@ -36,7 +36,6 @@ namespace Zombera.World.Ocean
             hash.Append(request.BoundaryLayout.North == WorldMapBoundaryKind.Ocean);
             hash.Append(settings.SeaLevelWorldY);
             hash.Append(settings.OceanChunkCount);
-            hash.Append(settings.OceanRadialSamples);
             hash.Append(settings.OceanWindSpeedKph);
             hash.Append(settings.OceanWaveWeight);
             hash.Append(settings.WindDirectionDegrees);
@@ -44,14 +43,14 @@ namespace Zombera.World.Ocean
         }
 
         /// <summary>
-        ///     Generates the ocean ring: one chunked mesh per requested density, plus the body records that answer queries
-        ///     over the whole sea.
+        ///     Generates the ocean sheet: one chunked flat mesh over the whole session bounds, plus the body records that
+        ///     answer queries over the whole sea.
         /// </summary>
         /// <remarks>
-        ///     The ring is generated in TWO parts with different jobs. The MESH is the visible band between the playable
-        ///     core and the outer ocean bounds, chunked for culling. The BODY is a single record covering the whole
-        ///     session bounds, because containment on the ocean is a bounds test and splitting it into chunks would make
-        ///     a query near a chunk seam ambiguous for no benefit.
+        ///     The sheet is generated in TWO parts with different jobs. The MESH is the visible surface, covering the
+        ///     terrain footprint and chunked for culling. The BODY is a single record covering the whole session bounds,
+        ///     because containment on the ocean is a bounds test and splitting it into chunks would make a query near a
+        ///     chunk seam ambiguous for no benefit.
         /// </remarks>
         private void BuildOceanBodies(
             OceanSurfaceBuildRequest request,
@@ -63,29 +62,23 @@ namespace Zombera.World.Ocean
             var folder = EnsureGeneratedFolder(_oceanFolderName);
 
             var chunks = new List<WaterMeshData>(settings.OceanChunkCount);
-            var chunkCount = WaterOceanRingMeshBuilder.Build(
-                request.CoreWorldBoundsXZ,
+            // ONE FLAT SHEET OVER THE WHOLE TERRAIN FOOTPRINT, not a band around the playable core.
+            //
+            // The ring existed to avoid paying for water under the land, which the terrain hides anyway: the sheet
+            // is drawn at sea level and every cell whose ground is above it occludes the water by ordinary depth
+            // testing. What the ring cost was a second, differently-shaped ocean bound to agree with the carve -
+            // its own inner and outer edges, its own chunking, its own shore bias - and every disagreement between
+            // that shape and the terrain showed up as sea in the wrong place. A sheet the exact size of the
+            // terrain cannot disagree with it.
+            //
+            // The terrain-height clip is therefore the depth buffer for land above sea level, and the material's
+            // own shore blend for the shallows. Nothing here needs to know where the coast is.
+            var chunkCount = WaterOceanRingMeshBuilder.BuildFlat(
                 request.SurfaceBoundsXZ,
                 settings.SeaLevelWorldY,
                 depthField,
                 chunks,
-                settings.OceanChunkCount,
-                settings.OceanRadialSamples);
-
-            if (chunkCount == 0)
-            {
-                // No ring means the playable core already covers the whole surface, so the sea has to cover the interior
-                // too. This is a real case, not a failure: a map with no ocean ring and an all-ocean boundary layout
-                // produces exactly it. It used to fall through to a body with NO MESH, which rendered a map with no water
-                // in it while reporting a successful build.
-                chunks.Clear();
-                chunkCount = WaterOceanRingMeshBuilder.BuildFlat(
-                    request.SurfaceBoundsXZ,
-                    settings.SeaLevelWorldY,
-                    depthField,
-                    chunks,
-                    settings.OceanChunkCount);
-            }
+                settings.OceanChunkCount);
 
             if (chunkCount <= 0)
             {
@@ -141,7 +134,6 @@ namespace Zombera.World.Ocean
             hash.Append(request.CoreWorldBoundsXZ);
             hash.Append(settings.SeaLevelWorldY);
             hash.Append(chunkCount);
-            hash.Append(settings.OceanRadialSamples);
             hash.Append(settings.OceanChunkCount);
             return hash.Finalize();
         }
@@ -213,9 +205,8 @@ namespace Zombera.World.Ocean
         }
 
         /// <summary>
-        ///     Strip depth for the ocean band, in metres. Derived from the bounds rather than read from a profile,
-        ///     because the owned ocean's inner edge is the playable core and the ring only has to be deep enough to
-        ///     reach past the shoreline.
+        ///     Strip depth for the ocean, in metres. Derived from the bounds rather than read from a profile, because the
+        ///     owned ocean's edge is the map edge and it only has to be deep enough to reach past the shoreline.
         /// </summary>
         private static float ResolveStripDepth(Rect bounds) =>
             Mathf.Max(48f, Mathf.Max(bounds.width, bounds.height) * 0.05f);

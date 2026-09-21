@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 namespace Zombera.World.Ocean
 {
@@ -18,8 +18,9 @@ namespace Zombera.World.Ocean
     ///     </para>
     ///     <para>
     ///     Surface height and normal are WAVE-DISPLACED, using the same CPU parameters that drive the shader, so a
-    ///     sampled height and the drawn surface agree to within the wave model's own precision. That parity is the
-    ///     contract <c>WaterWaveParityTests</c> pins.
+    ///     sampled height and the drawn surface are intended to agree to within the wave model's own precision. That
+    ///     parity is NOT currently tested against the shader - see <c>WaterWaveSampler</c> - so treat it as a design
+    ///     intent rather than a guaranteed invariant.
     ///     </para>
     /// </remarks>
     public interface IWorldWaterVolumeQuery

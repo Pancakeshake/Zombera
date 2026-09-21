@@ -37,6 +37,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         public readonly float SeaLevelWorldY;
 
+        /// <summary>
+        ///     How far below sea level the ground must be for a river to be allowed to END there, in metres.
+        /// </summary>
+        /// <remarks>
+        ///     Zero restores "the first cell at or below sea level", which on a coastal shelf of near-sea-level
+        ///     noise is the first puddle the course meets - measured on seed 1, 301 m short of open water.
+        /// </remarks>
+        public readonly float MinMouthDepthMeters;
+
         /// <summary>Highest land the water may occupy, in world metres.</summary>
         public readonly float WaterCeilingWorldY;
 
@@ -54,7 +63,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float bankShoulderMeters,
             float seaLevelWorldY,
             float waterCeilingWorldY,
-            WorldMapBoundaryLayout boundary)
+            WorldMapBoundaryLayout boundary,
+            float minMouthDepthMeters = 0f)
         {
             Field = field;
             Profile = profile;
@@ -67,6 +77,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             SeaLevelWorldY = seaLevelWorldY;
             WaterCeilingWorldY = waterCeilingWorldY;
             Boundary = boundary;
+            MinMouthDepthMeters = Mathf.Max(0f, minMouthDepthMeters);
         }
 
         /// <summary>Radius the swept trench occupies around any control, in metres.</summary>

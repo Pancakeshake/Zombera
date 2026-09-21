@@ -1,12 +1,12 @@
-﻿Shader "Zombera/Water/URP Water"
+Shader "Zombera/Water/URP Water"
 {
     Properties
     {
         [Header(Shading)]
-        _ShallowColor("Shallow Color", Color) = (0.23, 0.55, 0.58, 0.72)
-        _DeepColor("Deep Color", Color) = (0.02, 0.13, 0.20, 0.92)
-        _DepthFadeMeters("Depth Fade (m)", Range(0.1, 200)) = 26
-        _Absorption("Absorption", Color) = (0.35, 0.09, 0.06, 0)
+        _ShallowColor("Shallow Scatter Color", Color) = (0.16, 0.85, 0.70, 0.80)
+        _DeepColor("Deep Scatter Color", Color) = (0.01, 0.13, 0.30, 0.96)
+        _DepthFadeMeters("Depth Fade (m)", Range(0.1, 200)) = 45
+        _Absorption("Absorption", Color) = (0.70, 0.22, 0.18, 0)
 
         [Header(Surface)]
         _Smoothness("Smoothness", Range(0, 1)) = 0.92
@@ -14,7 +14,7 @@
         _NormalScale("Normal Detail Scale", Range(0.01, 4)) = 0.25
 
         [Header(Reflection)]
-        _ReflectionStrength("Reflection Strength", Range(0, 1)) = 0.85
+        _ReflectionStrength("Reflection Strength", Range(0, 1)) = 0.32
         _ReflectionRoughness("Reflection Roughness", Range(0, 1)) = 0.08
         _FresnelPower("Fresnel Power", Range(0.5, 8)) = 5
 
@@ -247,14 +247,24 @@
                 float3 sceneColor = tier >= 1 ? SampleSceneColor(refractedUV).rgb : _ShallowColor.rgb;
 
                 // ---- Base water colour ---------------------------------------------------------------------------
-                // Depth tint: shallow water shows the bed through it, deep water reaches the deep colour. Then
-                // Beer-Lambert absorption over the water column darkens and shifts what is seen through the surface.
+                // SINGLE-SCATTERING BODY COLOUR, so the sea has a colour of its own.
+                //
+                // The previous model MULTIPLIED the bed by the tint and then by Beer-Lambert absorption:
+                //     transmitted = sceneColor * lerp(shallow, deep, depthT) * exp(-absorption * depth)
+                // Three multiplies can only ever remove light, and at real ocean depths the last one wins:
+                // exp(-0.32 * 50) is 1e-7 in red, so the water body went to BLACK and the only thing left on screen
+                // was the sky reflection. That is why deep water read as flat grey - it was a mirror, not water, and
+                // no amount of editing the tint could fix it, because a multiplier cannot add the missing colour.
+                //
+                // The standard single-scattering form keeps both terms and lets depth choose between them:
+                //     L = L_bed * T + L_scatter * (1 - T),   T = exp(-absorption * depth)
+                // Shallow water is mostly the bed (T -> 1); deep water is entirely the water's own scattered colour
+                // (T -> 0), which is exactly where a sea gets its saturated blue-green from.
                 float depthT = saturate(waterColumnDepth / max(_DepthFadeMeters, 0.001));
-                float3 waterColor = lerp(_ShallowColor.rgb, _DeepColor.rgb, depthT);
-                float3 transmitted = sceneColor * waterColor;
+                float3 scatterColor = lerp(_ShallowColor.rgb, _DeepColor.rgb, depthT);
 
-                float3 absorption = exp(-_Absorption.rgb * waterColumnDepth);
-                transmitted *= absorption;
+                float3 transmission = exp(-_Absorption.rgb * waterColumnDepth);
+                float3 transmitted = sceneColor * transmission + scatterColor * (1.0 - transmission);
 
                 // ---- Reflection ----------------------------------------------------------------------------------
                 Light mainLight = GetMainLight();

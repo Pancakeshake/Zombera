@@ -17,7 +17,10 @@ namespace Zombera.Tests.Editor.WorldBuilder
         [Test]
         public void Carve_RiverCorridor_KeepsWetFootprintClearAndShoulderUntouched()
         {
-            var profile = WorldBuilderTestFixtures.CreateInlandWaterHydrologyProfile();
+            // TERRAIN FOLLOWING OFF, on purpose: this test asserts the preserved free surface comes from the wet
+            // raster the fixture marked. That is the branch ApplyBaseLevels leaves alone; with the shipped default
+            // (followTerrain = 1) the solve correctly replaces it with the ground less the ditch.
+            var profile = WorldBuilderTestFixtures.CreateInlandWaterHydrologyProfile(followTerrain: false);
             try
             {
                 var field = WorldBuilderTestFixtures.CreateFlatLandforms(Size, Size, Cell, LandY);

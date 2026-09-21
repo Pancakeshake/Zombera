@@ -90,13 +90,24 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var ring = Mathf.Max(0, oceanRingTiles);
             var tileSize = tileSizeMeters > 0f ? tileSizeMeters : WorldMapSizeSettings.TileSizeMeters;
             var fullTiles = coreTiles + ring * 2;
-            var origin = new Vector2(
-                coreOriginXZ.x - ring * tileSize,
-                coreOriginXZ.y - ring * tileSize);
             var fullSide = fullTiles * tileSize;
             var coreSide = coreTiles * tileSize;
+            // THE FRAME STARTS AT THE ORIGIN AND THE CORE SITS INSIDE IT, OFFSET BY THE RING. Those are two
+            // separate things and conflating them produced both of the failures this method has had:
+            //
+            //   * `origin = coreOrigin - ring * tileSize`, which is what this used to be, put the FRAME in the
+            //     negative and left the core at the corner of it - so the whole generated world did not start at
+            //     the origin the profile names, and the sea sat on the west and south edges only;
+            //   * `origin = coreOrigin`, which is what it became, anchored the frame correctly but APPENDED the
+            //     ring on +X/+Z, turning the ring into an L along two sides instead of a band around the core.
+            //
+            // The core keeps its authored size and is pushed inward by exactly one ring width, so the frame spans
+            // 0..fullSide and the core spans ringOffset..fullSide-ringOffset with sea on ALL FOUR sides.
+            var ringOffset = ring * tileSize;
+            var origin = coreOriginXZ;
+            var coreOrigin = new Vector2(coreOriginXZ.x + ringOffset, coreOriginXZ.y + ringOffset);
             var fullBounds = new Rect(origin.x, origin.y, fullSide, fullSide);
-            var coreBounds = new Rect(coreOriginXZ.x, coreOriginXZ.y, coreSide, coreSide);
+            var coreBounds = new Rect(coreOrigin.x, coreOrigin.y, coreSide, coreSide);
             return new WorldMapSession(new WorldMapSessionArgs
             {
                 Tier = tier,

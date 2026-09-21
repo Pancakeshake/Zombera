@@ -17,7 +17,6 @@ MonoBehaviour:
   oceanWaveWeight: 1
   windDirectionDegrees: 45
   oceanChunkCount: 16
-  oceanRadialSamples: 12
   lakeWindSpeedKph: 4
   lakeWaveWeight: 0.15
   lakeRenderHalfWidthMeters: 40
@@ -30,18 +29,18 @@ MonoBehaviour:
   repairPassLimit: 2
   minPointSpacing: 300
   maxPointSpacing: 500
-  shallowColor: {r: 0.23, g: 0.55, b: 0.58, a: 0.72}
-  deepColor: {r: 0.02, g: 0.13, b: 0.2, a: 0.92}
-  depthTintFadeMeters: 26
-  absorption: {r: 0.35, g: 0.09, b: 0.06, a: 0}
+  shallowColor: {r: 0.16, g: 0.85, b: 0.7, a: 0.8}
+  deepColor: {r: 0.01, g: 0.13, b: 0.3, a: 0.96}
+  depthTintFadeMeters: 45
+  absorption: {r: 0.7, g: 0.22, b: 0.18, a: 0}
   refractionStrengthMeters: 0.35
-  reflectionStrength: 0.85
+  reflectionStrength: 0.32
   reflectionRoughness: 0.08
   enableFoam: 1
   foamStrength: 0.35
   foamShoreWidthMeters: 20
   volumeGridCellSizeMeters: 128
-  underwaterFogColor: {r: 0.03, g: 0.16, b: 0.22, a: 1}
+  underwaterFogColor: {r: 0.01, g: 0.1, b: 0.22, a: 1}
   underwaterFogDensity: 0.055
   underwaterTransitionMeters: 1.2
   quality: 1

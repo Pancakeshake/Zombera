@@ -216,7 +216,7 @@ namespace Zombera.World.Ocean
         ///     </para>
         ///     <para>
         ///     IT IS PINNED TO THE WORLD ORIGIN, and that is load-bearing rather than tidiness. Every builder emits
-        ///     ABSOLUTE world coordinates - the ocean ring's vertices are literally <c>new Vector3(xz.x, seaLevel, xz.y)</c>
+        ///     ABSOLUTE world coordinates - the ocean sheet's vertices are literally <c>new Vector3(xz.x, seaLevel, xz.y)</c>
         ///     - and the hosts beneath it are parented at <c>localPosition = zero</c>. A folder that simply inherited its
         ///     parent's transform therefore displaced every vertex by wherever the water system happens to sit. Measured:
         ///     the builder stack is at (-1000, 2522.5, -1000), so the ocean rendered 2522 m ABOVE sea level and a
@@ -236,6 +236,12 @@ namespace Zombera.World.Ocean
             folder.transform.SetParent(parent, worldPositionStays: false);
             // World identity, not local: see the remark above. Setting the LOCAL transform to zero would leave the
             // folder wherever the parent is, which is exactly the displacement this avoids.
+            //
+            // THERE IS NO VERTICAL OFFSET PARAMETER, AND THAT IS THE POINT. One used to exist and was serialized on
+            // this component, so it outlived the code that set it: the scene kept a stale -11.5 long after the field's
+            // initializer had been corrected to zero, and the entire sea sheet rendered 11.5 m BELOW the sea level the
+            // body records reported. Absolute-coordinate geometry has exactly one correct placement - world identity -
+            // so there is nothing here for a per-scene value to legitimately tune.
             folder.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             folder.transform.localScale = Vector3.one;
             _generatedRoots.Add(folder);

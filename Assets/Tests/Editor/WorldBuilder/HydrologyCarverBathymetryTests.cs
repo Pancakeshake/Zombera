@@ -73,7 +73,11 @@ namespace Zombera.Tests.Editor.WorldBuilder
             plan.WaterClass[preservedCell] = WorldWaterClass.River;
             plan.SurfaceWorldY[preservedCell] = 12f;
 
-            var profile = CreateHydrologyProfile(seaLevel: 0f);
+            // TERRAIN FOLLOWING OFF, on purpose: this test's subject is that a surface ALREADY MARKED on the plan is
+            // preserved, and that is the branch ApplyBaseLevels leaves alone (`if (!profile.FollowTerrain ... continue`).
+            // With the shipped default (followTerrain = 1) the solve legitimately replaces the marked 12 with the
+            // ground less the ditch, so the assertion below would be testing the wrong mode.
+            var profile = CreateHydrologyProfile(seaLevel: 0f, followTerrain: false);
             HydrologyCarver.Carve(field, plan, profile);
 
             var foundRiver = false;
@@ -169,17 +173,33 @@ namespace Zombera.Tests.Editor.WorldBuilder
 
             Assert.AreEqual(22f, lake.SurfaceWorldY, 0.01f);
             var foundLake = false;
+            var deepest = float.MaxValue;
             for (var i = 0; i < plan.WaterClass.Length; i++)
             {
                 if (plan.WaterClass[i] != WorldWaterClass.Lake)
                     continue;
                 foundLake = true;
-                Assert.LessOrEqual(field.WorldHeights[i], lake.SurfaceWorldY - 4f + 0.05f);
+                // EVERY claimed lake cell must be dug BELOW the lake's surface. This is the invariant the raise
+                // closure and the carver's owner-wet-bed veto exist to protect: a claimed cell left above the
+                // surface is the water plane standing proud of its own bed.
+                Assert.Less(field.WorldHeights[i], lake.SurfaceWorldY,
+                    "a cell claimed as lake water must be dug below the lake surface");
                 Assert.AreEqual(lake.SurfaceWorldY, plan.SurfaceWorldY[i], 0.01f);
                 Assert.LessOrEqual(plan.DepthMeters[i], 8f + 0.01f);
+                deepest = Mathf.Min(deepest, field.WorldHeights[i]);
             }
 
             Assert.IsTrue(foundLake, "Expected stamped lake cells.");
+
+            // AND THE BED ITSELF must still hold the configured clearance - asserted on the DEEPEST cell, not on
+            // every cell. With LakeBedWidthFraction at 0 the lake keeps its "classic bed", which the tuning asset's
+            // own tooltip defines as derived from ShoreBlendWidthMeters, i.e. an interior bed with a shore RAMP
+            // outside it, so the cells on that ramp are correctly shallower than full clearance. Demanding full
+            // clearance on every claimed cell would require a flat shelf across the whole lake, which is the opposite
+            // of what the shipped asset asks for.
+            Assert.LessOrEqual(deepest, lake.SurfaceWorldY - 4f + 0.05f,
+                "the lake bed must hold its configured clearance; deepest was " + deepest.ToString("F2") +
+                " against a surface of " + lake.SurfaceWorldY.ToString("F2"));
             Object.DestroyImmediate(profile);
         }
 
@@ -189,8 +209,9 @@ namespace Zombera.Tests.Editor.WorldBuilder
         ///     de-knobbed several fields, both copies went stale at once and both threw an unexplained
         ///     NullReferenceException from a fixture line; delegating leaves ONE place to track the profile.
         /// </remarks>
-        private static HydrologyProfile CreateHydrologyProfile(float seaLevel) =>
-            WorldBuilderTestFixtures.CreateInlandWaterHydrologyProfile(seaLevel: seaLevel);
+        private static HydrologyProfile CreateHydrologyProfile(float seaLevel, bool followTerrain = true) =>
+            WorldBuilderTestFixtures.CreateInlandWaterHydrologyProfile(
+                seaLevel: seaLevel, followTerrain: followTerrain);
     }
 }
 #endif

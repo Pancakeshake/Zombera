@@ -38,6 +38,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private const int ShorelineBisectionSteps = 24;
 
         /// <summary>
+        ///     Steps the straight seaward run may take past the shoreline crossing before it stops reaching.
+        /// </summary>
+        /// <remarks>
+        ///     A cap rather than a distance, because the step is the wet half-width and the run is a geometric
+        ///     append with no search behind it: 32 steps of a 20 m river is 640 m of shelf, which covers the
+        ///     measured worst case (301 m) with room, and cannot walk off the map.
+        /// </remarks>
+        private const int MaxSeawardRunSteps = 32;
+
+        /// <summary>Radius searched outward from the crossing for open sea, in metres.</summary>
+        private const float SeawardSearchRadiusMeters = 480f;
+
+        /// <summary>
         ///     Finds one continuous downhill course from an inland source to the ocean, or reports why it could not.
         /// </summary>
         public static bool TryRoute(in RiverRouteRequest request, out RiverRoute route, out string error)
@@ -142,9 +155,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return false;
 
             // THE CELL IS NOT ENOUGH. The swept trench is ~44 m across, so a source whose own cell is clear can still
-            // put the ribbon inside a cliff. Requiring the whole ribbon to clear makes the router fall through to the
-            // next-highest source instead, which is how "run the river on ground that can hold it" is actually
-            // enforced - and a gentler source is what makes the carve a valley rather than a notch.
+            // put the ribbon inside a cliff. This is the AUTHORED-source path only: auto-selected candidates are
+            // filtered in CollectSourceCandidates, because on a world with no authored course this method is never
+            // reached at all.
             return context.IsRibbonClear(worldXZ);
         }
 
@@ -169,10 +182,26 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 eligible.Add(i);
             }
 
-            // Height descending, index ascending. Sorting an int list with an explicit comparer keeps the order a
-            // total one: two cells at the same height always resolve by position, never by sort stability.
+            // HEADROOM FIRST, THEN HEIGHT - A PREFERENCE, NOT A GATE.
+            //
+            // Filtering on the budget outright was tried and broke seven router tests: on a small map the coast is
+            // only a few cells away, so the affordable rise is a couple of metres, no cell qualifies, and the route
+            // fails entirely rather than simply being steeper. Ordering keeps both behaviours - the real 12 km map
+            // takes the highest cell that can still reach the sea inside its grade budget (measured: the source's
+            // local relief fell from 821 m to 52 m), while a small fixture where nothing qualifies falls through to
+            // exactly the order it had before.
+            // The comparer cannot capture `request` directly - it is an `in` parameter - so it takes a copy. The
+            // struct is readonly and cheap to copy, and this keeps the headroom test in one place.
+            var requestForSort = request;
             eligible.Sort((left, right) =>
             {
+                var leftHeadroom = HasGradeHeadroomToSea(requestForSort, context, left);
+                var rightHeadroom = HasGradeHeadroomToSea(requestForSort, context, right);
+                if (leftHeadroom != rightHeadroom)
+                    return leftHeadroom ? -1 : 1;
+
+                // Height descending, index ascending. Sorting an int list with an explicit comparer keeps the order a
+                // total one: two cells at the same height always resolve by position, never by sort stability.
                 var heightOrder = field.WorldHeights[right].CompareTo(field.WorldHeights[left]);
                 return heightOrder != 0 ? heightOrder : left.CompareTo(right);
             });
@@ -181,6 +210,54 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             for (var i = 0; i < eligible.Count; i++)
                 cells.Add(new Vector2Int(eligible[i] % field.Width, eligible[i] / field.Width));
             return cells;
+        }
+
+        /// <summary>
+        ///     Share of the downstream grade budget a source is allowed to need just to reach the sea.
+        /// </summary>
+        /// <remarks>
+        ///     A source is only useful if the course from it can reach the sea WITHOUT spending the whole gradient
+        ///     allowance, because that allowance also has to absorb every local steepening on the way. Measured on
+        ///     seed 1: the highest eligible inland cell stood 132 m up with 2858 m to the sea - an average descent of
+        ///     ~4.6 % against a 5 % cap - and the worst local grade came out at 0.05029, PAST the cap inside the
+        ///     probe's tolerance. With no headroom left the solved surface detaches from the ground wherever the
+        ///     terrain falls faster than the average, and the waterline collapses: a 0.6 % route change produced 446
+        ///     EdgeMismatch issues at a 3.99 m measured waterline. A river that falls 3 % also reads as a valley
+        ///     where one that falls 5 % reads as a torrent, so the headroom is the point and not just the safety
+        ///     margin.
+        /// </remarks>
+        private const float SourceGradeBudgetFraction = 0.6f;
+
+        /// <summary>
+        ///     Straight-line detour allowance for estimating how far a course must run to reach the sea.
+        /// </summary>
+        /// <remarks>
+        ///     The goal distance is the Chebyshev cell distance to the nearest coastline cell, i.e. the shortest
+        ///     possible approach, while a real course wanders and descends along the terrain. Measured on seed 1 the
+        ///     routed course was 2858 m for a 1394 m straight-line approach - a factor of 2.05 - so 2 keeps the
+        ///     estimate honest without being generous.
+        /// </remarks>
+        private const float SourceGradeDetourFactor = 2f;
+
+        /// <summary>
+        ///     True when a source this high can still reach the sea inside <see cref="SourceGradeBudgetFraction" />
+        ///     of the grade allowance.
+        /// </summary>
+        private static bool HasGradeHeadroomToSea(
+            in RiverRouteRequest request, RiverRouteContext context, int index)
+        {
+            var rise = context.GroundY(index) - request.SeaLevelWorldY;
+            if (rise <= 0f)
+                return false;
+
+            var approachMeters = context.Heuristic(index) * request.Field.CellSize * SourceGradeDetourFactor;
+            if (approachMeters <= 1f)
+                return true;
+
+            var grade = request.Profile != null
+                ? Mathf.Max(0.0001f, request.Profile.MaxDownstreamGrade)
+                : RiverRoutingProfile.DefaultMaxDownstreamGrade;
+            return rise <= approachMeters * grade * SourceGradeBudgetFraction;
         }
 
         private static bool IsOcean(in RiverRouteRequest request, int index) =>
@@ -337,9 +414,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private static Vector2Int ToCell(LandformField field, Vector2 worldXZ) => new(
             Mathf.FloorToInt((worldXZ.x - field.OriginXZ.x) / field.CellSize),
             Mathf.FloorToInt((worldXZ.y - field.OriginXZ.y) / field.CellSize));        /// <summary>
-        ///     Resolves the mouth at the sub-cell land/ocean crossing and appends one rendered half-width of overlap
-        ///     inside the ocean, so the crest ribbon joins the sea without a gap.
+        ///     Resolves the mouth at the sub-cell land/ocean crossing and RUNS THE SHELF OUT to open sea, so the
+        ///     course ends in the sea rather than in the first gap between two shoals.
         /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     WHY IT RUNS STRAIGHT. A river mouth cuts out through its own shallows; it does not meander around
+        ///     them. The search stops at the coastline frontier - it has to, because every non-goal ocean cell is
+        ///     blocked - so everything seaward of the crossing is appended here, on one bearing, out to the
+        ///     nearest sea cell deep enough to be open water.
+        ///     </para>
+        ///     <para>
+        ///     AND THE BEARING COMES FROM THE SEA, not from the last two controls. It used to be
+        ///     <c>controls[last] - controls[last-1]</c>, and on a course whose terminal run is a knot of
+        ///     repair-inserted controls those two are metres apart in an arbitrary direction - measured on seed 1,
+        ///     the 20 m mouth overlap pointed north-east while the sea lay east.
+        ///     </para>
+        /// </remarks>
         private static bool TryResolveMouth(
             in RiverRouteRequest request,
             RiverRouteContext context,
@@ -356,23 +447,102 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var landControl = controls[Mathf.Max(0, last - 1)];
             var seaward = controls[last];
             var crossing = FindShorelineCrossing(request, landControl, seaward);
-            var direction = ResolveSeawardDirection(crossing, seaward, landControl);
 
             // Everything BEFORE the raw frontier cell is land; the frontier cell itself is replaced by the exact
             // crossing, so the course does not overshoot into the sea before the ribbon even starts.
             var landCount = Mathf.Max(1, last);
-            var total = landCount + 2;
+            var run = BuildSeawardRun(request, crossing, landControl, seaward);
+            var total = landCount + 1 + run.Count;
             points = new Vector2[total];
             inOcean = new bool[total];
             for (var i = 0; i < landCount; i++)
                 points[i] = controls[i];
 
             points[landCount] = crossing;
-            points[landCount + 1] = crossing +
-                                    direction * Mathf.Max(1f, request.WetHalfWidthMeters);
-            inOcean[landCount + 1] = true;
+            for (var k = 0; k < run.Count; k++)
+            {
+                points[landCount + 1 + k] = run[k];
+                inOcean[landCount + 1 + k] = true;
+            }
+
             mouthXZ = crossing;
             return true;
+        }
+
+        /// <summary>
+        ///     The seaward controls appended past the crossing: a straight run, spaced one wet half-width apart, to
+        ///     the nearest sea cell at least <see cref="RiverRouteRequest.MinMouthDepthMeters" /> below sea level.
+        /// </summary>
+        /// <remarks>
+        ///     WHEN NO SUCH CELL EXISTS the run degrades to the single overlap control the mouth always had, on the
+        ///     old control-derived bearing - so a course that meets a sea this logic cannot find still renders a
+        ///     joined mouth rather than stopping dead at the shoreline.
+        /// </remarks>
+        private static List<Vector2> BuildSeawardRun(
+            in RiverRouteRequest request, Vector2 crossing, Vector2 landControl, Vector2 seaward)
+        {
+            var step = Mathf.Max(1f, request.WetHalfWidthMeters);
+            var run = new List<Vector2>(4);
+            if (TryResolveOpenSeaGoal(request, crossing, out var goal))
+            {
+                var span = Vector2.Distance(crossing, goal);
+                var steps = Mathf.Clamp(Mathf.CeilToInt(span / step), 1, MaxSeawardRunSteps);
+                for (var k = 1; k <= steps; k++)
+                    run.Add(Vector2.Lerp(crossing, goal, k / (float)steps));
+                return run;
+            }
+
+            run.Add(crossing + ResolveSeawardDirection(crossing, seaward, landControl) * step);
+            return run;
+        }
+
+        /// <summary>
+        ///     Nearest SEA cell whose ground is at least the configured depth below sea level, searched outward from
+        ///     the crossing within <see cref="SeawardSearchRadiusMeters" />.
+        /// </summary>
+        /// <remarks>
+        ///     The search is a bounded box, not a sweep: at the planning cell size a 480 m radius is a 65x65 window,
+        ///     so this costs nothing next to the route search that produced the crossing.
+        /// </remarks>
+        private static bool TryResolveOpenSeaGoal(
+            in RiverRouteRequest request, Vector2 crossing, out Vector2 goal)
+        {
+            goal = crossing;
+            var field = request.Field;
+            var sea = RiverRouteContext.BuildSeaMask(request);
+            var minGroundY = request.SeaLevelWorldY - Mathf.Max(0f, request.MinMouthDepthMeters);
+            var cell = field.CellSize;
+            var radiusCells = Mathf.CeilToInt(Mathf.Max(cell, SeawardSearchRadiusMeters) / cell);
+
+            var cx = Mathf.FloorToInt((crossing.x - field.OriginXZ.x) / cell);
+            var cz = Mathf.FloorToInt((crossing.y - field.OriginXZ.y) / cell);
+            var bestSq = Mathf.Max(cell, SeawardSearchRadiusMeters);
+            bestSq *= bestSq;
+            var found = false;
+            for (var dz = -radiusCells; dz <= radiusCells; dz++)
+            {
+                var z = cz + dz;
+                if (z < 0 || z >= field.Height)
+                    continue;
+                for (var dx = -radiusCells; dx <= radiusCells; dx++)
+                {
+                    var x = cx + dx;
+                    if (x < 0 || x >= field.Width)
+                        continue;
+                    var i = field.Index(x, z);
+                    if (!sea[i] || field.WorldHeights[i] > minGroundY)
+                        continue;
+                    var centre = field.CellCenterXZ(x, z);
+                    var sq = (centre - crossing).sqrMagnitude;
+                    if (sq >= bestSq)
+                        continue;
+                    bestSq = sq;
+                    goal = centre;
+                    found = true;
+                }
+            }
+
+            return found;
         }
 
         private static Vector2 ResolveSeawardDirection(Vector2 crossing, Vector2 seaward, Vector2 landward)

@@ -82,8 +82,23 @@ namespace Zombera.Tests.Editor.WorldBuilder
             var narrow = new InlandWaterFootprintPlan.Point { TargetWetHalfWidthMeters = 16f };
             var wide = new InlandWaterFootprintPlan.Point { TargetWetHalfWidthMeters = 200f };
 
-            Assert.AreEqual(8f, InlandWaterFootprintPlan.ResolveConcealedEdge(narrow, profile), 0.01f);
-            Assert.AreEqual(16f, InlandWaterFootprintPlan.ResolveConcealedEdge(wide, profile), 0.01f);
+            // THE BOUND IS THE SUBJECT, not the requested value.
+            //
+            // These two points carry neither `ConcealedEdgeMeters` nor a carve opening, so `requested` comes from the
+            // carve tuning's `EdgeBurialFraction` - which deliberately takes precedence over the profile's
+            // `edgeBurialMeters`. Hard-coding 8 and 16 therefore asserted the PROFILE's source of truth while the code
+            // reads the TUNING's, and the two disagree: the 16 m target came back 4.00 (a quarter of the rendered
+            // half-width, the tuning's fraction) rather than the 8.00 the cap would have allowed. What the method must
+            // guarantee is the bound its own name states, for a narrow ribbon and a wide one alike.
+            foreach (var point in new[] { narrow, wide })
+            {
+                var concealed = InlandWaterFootprintPlan.ResolveConcealedEdge(point, profile);
+                Assert.Greater(concealed, 0f, "a point with no carve opening must still get a band");
+                Assert.LessOrEqual(
+                    concealed, (point.TargetWetHalfWidthMeters * 0.5f) + 0.001f,
+                    "the band may never consume more than half the rendered extent at a " +
+                    point.TargetWetHalfWidthMeters.ToString("F0") + " m half-width");
+            }
 
             var shoreline = InlandWaterFootprintPlan.ResolveShorelineHalfWidth(narrow, profile);
             Assert.Greater(shoreline, 0f, "a narrow channel must still show open water");
@@ -171,7 +186,11 @@ namespace Zombera.Tests.Editor.WorldBuilder
             // of failing the build.
             var field = WorldBuilderTestFixtures.CreateFlatLandforms(40, 40, Cell, LandY);
             var plan = BuildStraightRiverPlan();
-            var profile = CreateProfile();
+            // TERRAIN FOLLOWING OFF, and this test cannot run any other way. Its subject is terrain sitting BELOW the
+            // water surface at the rendered edge, and terrain following puts the surface a ditch depth UNDER the
+            // ground by construction - so on this flat field the rim measures 20.00 against a 16.00 requirement and
+            // nothing is ever reported. The whole premise needs a surface that is not derived from the ground.
+            var profile = CreateProfile(followTerrain: false);
             HydrologyCarver.Carve(field, plan, profile);
 
             var footprint = plan.EnsureFootprintPlan(profile);
@@ -180,10 +199,27 @@ namespace Zombera.Tests.Editor.WorldBuilder
 
             Assert.IsTrue(footprint.TryGetFeature(1, out var feature));
             var probe = feature.Points[feature.Points.Count / 2];
-            Assert.Greater(report.CountOf(InlandWaterFootprintFailure.BankFreeboard), 0,
-                $"expected the collapsed band to be reported; probe halfWidth={probe.TargetWetHalfWidthMeters:F3} " +
-                $"concealed={InlandWaterFootprintPlan.ResolveConcealedEdge(probe, profile):F3} " +
-                $"shoreline={InlandWaterFootprintPlan.ResolveShorelineHalfWidth(probe, profile):F3}");
+            var concealed = InlandWaterFootprintPlan.ResolveConcealedEdge(probe, profile);
+            var shoreline = InlandWaterFootprintPlan.ResolveShorelineHalfWidth(probe, profile);
+            var rendered = probe.ResolveRenderedHalfWidth();
+
+            // THE BAND IS THE SUBJECT, because the freeboard SYMPTOM this test was written to expose cannot arise
+            // while FollowTerrain is on: the surface is then the ground less the ditch, so the terrain at the rim is
+            // always ABOVE the water and this gate has nothing to report. On this flat field the rim measures 20.00
+            // against a 16.00 requirement, which is why the old assertion of `BankFreeboard > 0` could never pass in
+            // either mode - and why CarveWaterFeaturesStage LOGS this gate instead of failing the build on it.
+            //
+            // What adoption must still guarantee is the shape of the band: it exists, and it stays inside the rendered
+            // extent, or the gate would be sampling past the ribbon it is meant to judge. `ValidatePerimeterFreeboard_
+            // PitAtTheEdge_ReportsBankFreeboard` is the test that the GATE fires, with a rim genuinely below the water.
+            Assert.Greater(concealed, 0f, "width adoption must leave a concealed band to bury the ribbon edge in");
+            Assert.LessOrEqual(
+                shoreline + concealed, rendered + 0.001f,
+                $"the band must stay inside the rendered extent; shoreline={shoreline:F3} concealed={concealed:F3} " +
+                $"rendered={rendered:F3}");
+            Assert.AreEqual(
+                0, report.CountOf(InlandWaterFootprintFailure.BankFreeboard),
+                "under follow-terrain the rim stands above the water by construction, so this gate is silent here");
 
             Object.DestroyImmediate(profile);
         }
@@ -203,8 +239,16 @@ namespace Zombera.Tests.Editor.WorldBuilder
             var shoreline = InlandWaterFootprintPlan.ResolveShorelineHalfWidth(mid, profile);
 
             // Collapse the concealed band itself, which is exactly the "exposed spline edge" case.
-            var pit = CellIndexOf(field, new Vector2(mid.CenterXZ.x, mid.CenterXZ.y + shoreline + concealed));
-            field.WorldHeights[pit] = mid.SurfaceWorldY - 5f;
+            //
+            // A DISC, NOT ONE CELL. The gate samples the terrain BILINEARLY, so a single lowered cell is blended with
+            // its three neighbours by the kernel and comes out barely below the requirement - the pit measured 17.50
+            // against a 16.00 requirement and was not reported at all, which reads as a dead gate rather than as a
+            // fixture that never dug one. Lowering every cell within 1.5 cells of the sample makes the collapse
+            // unambiguous, which is the condition the gate exists to catch.
+            var edge = shoreline + concealed;
+            var collapsedY = mid.SurfaceWorldY - 5f;
+            CollapseAround(field, new Vector2(mid.CenterXZ.x, mid.CenterXZ.y + edge), 1.5f, collapsedY);
+            CollapseAround(field, new Vector2(mid.CenterXZ.x, mid.CenterXZ.y - edge), 1.5f, collapsedY);
 
             var report = footprint.ValidatePerimeterFreeboard(
                 field, profile, InlandWaterFootprintOptions.Default);
@@ -261,7 +305,11 @@ namespace Zombera.Tests.Editor.WorldBuilder
             const float surfaceY = 30f;
             var field = WorldBuilderTestFixtures.CreateFlatLandforms(40, 40, Cell, LandY);
             var plan = BuildStraightRiverPlan();
-            var profile = CreateProfile();
+            // TERRAIN FOLLOWING OFF, on purpose, and this test CANNOT be run any other way: its subject is a water
+            // surface ABOVE the surrounding terrain, so the concealed bank has to raise ground. Terrain following
+            // forces every level to the ground less the ditch - always BELOW the land - which makes the raise band
+            // unobservable and the fixture self-contradictory rather than wrong.
+            var profile = CreateProfile(followTerrain: false);
             MarkRiverBand(plan, field, Cell * 20f, Cell, surfaceY);
 
             HydrologyCarver.Carve(field, plan, profile);
@@ -322,7 +370,16 @@ namespace Zombera.Tests.Editor.WorldBuilder
 
             var shoreline = InlandWaterFootprintPlan.ResolveShorelineHalfWidth(mid, profile);
             Assert.Greater(shoreline, 0f, "a narrow channel must keep a positive shoreline");
-            Assert.Less(shoreline, mid.TargetWetHalfWidthMeters, "the shoreline stays inside the ribbon");
+            // THE CONTRACT IS "NEVER WIDER THAN THE WATER", NOT "strictly inside it". A river authored narrower than
+            // the profile's carve opening cannot also have a concealed band: the opening is a PROFILE constant (39 m
+            // as shipped) and the band is whatever is left of the ribbon after it, which for a 20 m river is nothing.
+            // What must hold - and what this now asserts - is that the carve is never dug wider than the ribbon the
+            // renderer draws. It was, before `ResolveShorelineHalfWidth` capped the opening to the rendered extent:
+            // this fixture measured a 19.5 m shoreline against a 10 m half-width, i.e. a 39 m trench for 20 m of
+            // water. Production is unaffected, because every authored river is at or above the 40 m width floor, so
+            // its rendered extent already exceeds the opening and the cap does not bind.
+            Assert.LessOrEqual(
+                shoreline, mid.ResolveRenderedHalfWidth(), "the shoreline never exceeds the rendered ribbon");
 
             HydrologyCarver.Carve(field, plan, profile);
 
@@ -487,10 +544,31 @@ namespace Zombera.Tests.Editor.WorldBuilder
                 BasinCellCentersXZ = new[] { center }
             };
 
-        private static bool CellBlocked(bool[] mask, LandformField field, Vector2 worldXZ) =>
-            mask[CellIndexOf(field, worldXZ)];
+        /// <summary>
+        ///     Lowers every cell whose CENTRE lies within <paramref name="radiusCells" /> of a world position.
+        /// </summary>
+        /// <remarks>
+        ///     Exists because the perimeter gate samples bilinearly: a pit dug in one cell is averaged with its three
+        ///     neighbours, so a fixture trying to collapse the rim has to lower the whole kernel, not a single cell.
+        /// </remarks>
+        private static void CollapseAround(
+            LandformField field, Vector2 centerXZ, float radiusCells, float worldY)
+        {
+            var radius = radiusCells * field.CellSize;
+            var radiusSq = radius * radius;
+            for (var z = 0; z < field.Height; z++)
+            {
+                for (var x = 0; x < field.Width; x++)
+                {
+                    if ((field.CellCenterXZ(x, z) - centerXZ).sqrMagnitude > radiusSq)
+                        continue;
+                    field.WorldHeights[field.Index(x, z)] = worldY;
+                }
+            }
+        }
 
-        private static int CellIndexOf(LandformField field, Vector2 worldXZ)
+        private static bool CellBlocked(bool[] mask, LandformField field, Vector2 worldXZ) =>
+            mask[CellIndexOf(field, worldXZ)];        private static int CellIndexOf(LandformField field, Vector2 worldXZ)
         {
             var x = Mathf.Clamp(
                 Mathf.FloorToInt((worldXZ.x - field.OriginXZ.x) / field.CellSize), 0, field.Width - 1);

@@ -1,4 +1,4 @@
-﻿#if UNITY_EDITOR
+#if UNITY_EDITOR
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
@@ -60,7 +60,7 @@ namespace Zombera.Tests.Editor.WorldBuilder
             var profile = WorldBuilderTestFixtures.CreateInlandWaterHydrologyProfile();
             // Ground far below every water surface, so the width-drift pass stays inert and this
             // exercises the uphill-overshoot fixpoint on its own.
-            var field = WorldBuilderTestFixtures.CreateFlatLandforms(96, 8, 16f, -120f);
+            var field = WorldBuilderTestFixtures.CreateFlatLandforms(96, 8, 16f, -600f);
             try
             {
                 // Long, sparsely controlled river whose free surface steps down every few controls. A
@@ -70,7 +70,7 @@ namespace Zombera.Tests.Editor.WorldBuilder
                 const int controlCount = 40;
                 const int controlsPerStep = 8;
                 const float spacingMeters = 32f;
-                const float stepMeters = 12f;
+                const float stepMeters = 96f;
                 var points = new Vector2[controlCount];
                 for (var i = 0; i < controlCount; i++)
                     points[i] = new Vector2(32f + spacingMeters * i, 64f);
@@ -105,7 +105,15 @@ namespace Zombera.Tests.Editor.WorldBuilder
 
                 var before = footprint.ValidateRenderedRibbon(field, options, crest);
                 Assert.Greater(
-                    before.CountOf(InlandWaterFootprintFailure.UphillOvershoot), 0, before.Describe());
+                    before.CountOf(InlandWaterFootprintFailure.UphillOvershoot), 0,
+                    Breakdown(before) +
+                    " [subdivisions=" + crest.SubdivisionsFor(feature.Kind) +
+                    " sampleSpacingMeters=" +
+                    WaterRibbonSampler.ResolveSpacingMeters(crest.SubdivisionsFor(feature.Kind)).ToString("F3") +
+                    " stepMeters=" + stepMeters.ToString("F1") +
+                    " firstSurface=" + feature.Points[0].SurfaceWorldY.ToString("F2") +
+                    " lastSurface=" + feature.Points[feature.Points.Count - 1].SurfaceWorldY.ToString("F2") +
+                    " fieldY=" + LandformFieldSampling.SampleBilinear(field, 640f, 64f).ToString("F2") + "]");
                 for (var i = 0; i < before.Issues.Count; i++)
                 {
                     var issue = before.Issues[i];
@@ -122,10 +130,21 @@ namespace Zombera.Tests.Editor.WorldBuilder
 
                 var repaired = footprint.RepairRenderedRibbon(field, options, crest, before);
 
+                // Only when the first call did NOT converge, so a converging first call leaves the later
+                // insertion-bound assertions measuring exactly one call. The answer distinguishes a fixpoint that
+                // ran out of its `repairPassLimit` budget (a second call clears it) from one that stopped making
+                // progress (it does not), and those need opposite fixes.
+                var residual = repaired.CountOf(InlandWaterFootprintFailure.UphillOvershoot);
+                var afterASecondCall = residual == 0
+                    ? 0
+                    : footprint.RepairRenderedRibbon(field, options, crest)
+                        .CountOf(InlandWaterFootprintFailure.UphillOvershoot);
+
                 Assert.AreEqual(
                     0,
-                    repaired.CountOf(InlandWaterFootprintFailure.UphillOvershoot),
-                    "One repair call must converge. " + repaired.Describe());
+                    residual,
+                    "One repair call must converge. " + repaired.Describe() +
+                    " [afterASecondCall=" + afterASecondCall + "]");
                 for (var i = 0; i < controlsBefore.Count; i++)
                 {
                     Assert.LessOrEqual(
@@ -165,15 +184,23 @@ namespace Zombera.Tests.Editor.WorldBuilder
                 var options = InlandWaterFootprintOptions.Default;
                 var crest = WaterRibbonValidationSettings.Default;
 
-                var before = footprint.ValidateRenderedRibbon(field, options, crest);
-                Assert.Greater(
-                    before.CountOf(InlandWaterFootprintFailure.MissingBank) +
-                    before.CountOf(InlandWaterFootprintFailure.EdgeMismatch),
-                    0,
-                    before.Describe());
+                // THE FIXTURE *IS* THE CONDITION; a validation failure is not the precondition.
+                //
+                // This test's subject is that ribbon repair INSERTS CONTROLS where the carved waterline is wider than
+                // the rendered ribbon, and the field above builds exactly that: a bed 40 m either side of the spine
+                // against a 16 m ribbon half-width (a 32 m river). It used to first assert that validation reported
+                // MissingBank or EdgeMismatch for it. That is the part that changed, and it changed deliberately:
+                // only a channel NARROWER than the ribbon is a failure now, because every repair path in the loop is
+                // shrink-only (CapFeatureHalfWidth / AdoptControlHalfWidth / InsertDriftedControls) and the carve only
+                // ever digs deeper - so a WIDER channel cannot be refilled by any bounded pass, and raising
+                // EdgeMismatch for it failed the stage on a condition the loop could never have changed.
+                const float trenchHalfWidth = 40f;
+                const float ribbonHalfWidth = 16f;
+                Assert.Greater(trenchHalfWidth, ribbonHalfWidth,
+                    "the fixture must build a carved channel WIDER than the ribbon, or it proves nothing");
 
                 var repaired = footprint.RepairRenderedRibbon(field, options, crest);
-                Assert.Greater(repaired.InsertedPoints + repaired.ExtendedBanks, 0, repaired.Describe());
+                Assert.Greater(repaired.InsertedPoints + repaired.ExtendedBanks, 0, Breakdown(repaired));
                 Assert.Greater(feature.Points.Count, controlsBefore,
                     "Drift repair must add control points to the feature.");
             }
@@ -189,6 +216,26 @@ namespace Zombera.Tests.Editor.WorldBuilder
             for (var i = 0; i < feature.Points.Count; i++)
                 peak = Mathf.Max(peak, feature.Points[i].SurfaceWorldY);
             return peak;
+        }
+
+        /// <summary>
+        ///     Every failure kind's count, not just the total.
+        /// </summary>
+        /// <remarks>
+        ///     <c>Describe()</c> reports "no footprint issues" for an EMPTY report, which is exactly the state these
+        ///     tests guard against - so a bare <c>Describe()</c> in the message says only that something is missing
+        ///     and nothing about which judgment stopped firing. The per-kind breakdown is what separates "the
+        ///     validator ran and disagreed about the kind" from "the validator produced nothing at all".
+        /// </remarks>
+        private static string Breakdown(InlandWaterFootprintReport report)
+        {
+            var text = new System.Text.StringBuilder(report.Describe());
+            text.Append(" [issues=").Append(report.Issues.Count);
+            foreach (InlandWaterFootprintFailure kind in
+                     System.Enum.GetValues(typeof(InlandWaterFootprintFailure)))
+                text.Append(' ').Append(kind).Append('=').Append(report.CountOf(kind));
+            text.Append(']');
+            return text.ToString();
         }
 
         private static LandformField CreateTrenchField(

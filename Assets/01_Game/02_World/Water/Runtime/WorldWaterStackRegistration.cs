@@ -70,9 +70,36 @@ namespace Zombera.World.Ocean
             // The authoring source is provisioned alongside the renderer so an authored river set has somewhere to live
             // without the author having to hand-add a component to the right object. It authors nothing until courses are
             // added, which is the valid "no rivers authored" state.
-            var authoring = Ensure<WorldRiverCourseSource>(host);
+            var authoring = ResolveAuthoringSource(host);
 
             return new WorldWaterStackBinding(system, system, authoring, consumer);
+        }
+
+        /// <summary>
+        ///     The authoring source to bind: a hand-added spline source when there is one, otherwise the point-list
+        ///     source, which is attached on demand.
+        /// </summary>
+        /// <remarks>
+        ///     The spline source is NEVER auto-added, so finding one means an author put it there on purpose - and a
+        ///     drawn course states intent more specifically than an empty point list does. Having both is a mistake
+        ///     worth naming rather than quietly resolving, because whichever loses authors nothing and the author
+        ///     then sees no water from the component they just configured.
+        /// </remarks>
+        private static MonoBehaviour ResolveAuthoringSource(GameObject host)
+        {
+            var spline = host.GetComponent<WorldRiverSplineSource>();
+            if (spline == null)
+                return Ensure<WorldRiverCourseSource>(host);
+
+            if (host.GetComponent<WorldRiverCourseSource>() != null)
+            {
+                Debug.LogWarning(
+                    "[WorldWaterStackRegistration] Both a WorldRiverSplineSource and a WorldRiverCourseSource sit " +
+                    "on this object; the SPLINE source is authoritative, so the point-list courses author nothing. " +
+                    "Remove one of the two so it is clear which authors the water.", host);
+            }
+
+            return spline;
         }
 
         private static T Ensure<T>(GameObject host) where T : Component

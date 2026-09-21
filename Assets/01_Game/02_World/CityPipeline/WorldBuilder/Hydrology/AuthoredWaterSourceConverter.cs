@@ -7,7 +7,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     /// Turns authored courses into the <see cref="RiverPolyline" /> records the rest of the pipeline reasons
     /// about, so nothing downstream needs to know whether a course was authored or derived.
     /// </summary>
-    public static class AuthoredWaterSourceConverter
+    public static partial class AuthoredWaterSourceConverter
     {
         /// <summary>
         ///     Stable id for one authored course, derived from the source GUID and spline index.
@@ -57,6 +57,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var ids = new HashSet<ulong>();
             for (var i = 0; i < courses.Count; i++)
             {
+                // A CLOSED course is a LAKE, not a reach, and is built by BuildLakes. Emitting it here as well
+                // would route the lake's shoreline ring as a river CENTRELINE: a ring-shaped trench dug around
+                // the basin, with a ribbon tracing the shore instead of covering the open water.
+                if (courses[i] != null && courses[i].Closed)
+                    continue;
+
                 var river = BuildRiver(courses[i], field, oceanMask, ids, rejected);
                 if (river != null)
                     rivers.Add(river);

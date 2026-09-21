@@ -39,6 +39,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             LandformField field,
             HydrologyPlan plan,
             HydrologyProfile profile,
+            InlandWaterFootprintOptions options,
+            float[] preCarveHeights) =>
+            Carve(field, plan, profile, exclusionMask: null, oceanMask: null, options, preCarveHeights);
+
+        public static void Carve(
+            LandformField field,
+            HydrologyPlan plan,
+            HydrologyProfile profile,
             bool[] exclusionMask,
             bool[] oceanMask = null) =>
             Carve(field, plan, profile, exclusionMask, oceanMask, InlandWaterFootprintOptions.Default);
@@ -49,7 +57,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             HydrologyProfile profile,
             bool[] exclusionMask,
             bool[] oceanMask,
-            InlandWaterFootprintOptions options)
+            InlandWaterFootprintOptions options,
+            float[] preCarveHeights = null)
         {
             if (field == null || plan == null || profile == null) return;
             var resolved = options.Normalized().WithProfileFloor(profile);
@@ -63,7 +72,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             // closure below, which shape the GROUND around a level lake rather than moving the water.
 
             CarveOcean(field, plan, profile.SeaLevelWorldY, oceanMask);
-            CarveInland(field, plan, profile, footprint, exclusionMask, markWater: true);
+            CarveInland(field, plan, profile, footprint, exclusionMask, markWater: true, preCarveHeights);
             PublishOceanForbiddenCells(footprint, exclusionMask, plan);
             ApplyInlandBathymetry(field, plan, profile, updatePlanDepths: true, footprint.InteriorBedMask);
             footprint.FitToCarvedField(field, resolved);
@@ -116,8 +125,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 profile, InlandWaterFootprintOptions.Default.WithProfileFloor(profile));
 
             CarveOceanHeights(field, profile.SeaLevelWorldY);
-            CarveInland(field, plan, profile, footprint, exclusionMask, markWater: false);
-            ApplyInlandBathymetry(field, plan, profile, updatePlanDepths: false);
+            CarveInland(field, plan, profile, footprint, exclusionMask, markWater: false);            ApplyInlandBathymetry(field, plan, profile, updatePlanDepths: false);
         }
 
         /// <summary>
@@ -130,7 +138,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             HydrologyProfile profile,
             InlandWaterFootprintPlan footprint,
             bool[] exclusionMask,
-            bool markWater)
+            bool markWater,
+            float[] preCarveHeights = null)
         {
             // Publish the forbidden cells so validation is scoped exactly as the carve is: rasterisation
             // and carving both skip pad-protected cells, so demanding a bed there is a false failure.
@@ -141,25 +150,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 ? profile.RiverCarveTuning.CarveStrength
                 : Mathf.Clamp(profile.RiverCarveStrength, 0f, 1f);
 
-            // DO NOT DELETE THIS FIRST CALL. It looks redundant - Apply is invoked again immediately below with
-            // the same geometry and the same carveStrength, and this call's only distinct feature is that it
-            // passes no masks. It is NOT redundant: an A/B on a pinned pipeline path (EnsureWorldBuilderStack ->
-            // CarveWaterFeatures) measured a DIFFERENT carved field without it.
-            //   with this call:    terrainSum=122858650.4  carveFieldSum=42644893532.1685
-            //   without this call: terrainSum=122843207.3  carveFieldSum=42639677430.0831
-            // The mechanism is the interior-bed record: the raise phase consults it to avoid filling another
-            // feature's bed back in, and passing null here rather than a fresh array changes which writes the
-            // raise makes. Removing the call also saves only ~1.1 s of a ~14.8 s section (about 7%, measured),
-            // NOT the ~50% a "twice the work" reading would suggest, so the trade is not worth taking.
-            HydrologyInlandCarver.Apply(
-                field,
-                plan,
-                profile,
-                footprint,
-                exclusionMask,
-                carveStrength,
-                markWater);
-
+            // ONE CALL, WITH THE MASKS. This used to invoke Apply twice - once bare, once with the
+            // stamped/interior-bed records - because an A/B on a pinned pipeline path measured a different
+            // carved field with and without the bare call. That measurement was taken against the old
+            // per-feature dig/raise pairing, where the raise was written immediately and passing null instead
+            // of a fresh interior-bed array changed which writes it made. The raise is now recorded pass-wide
+            // and committed once against the dig's own masks, so a second call would only re-dig settled
+            // ground and re-commit a bank the first pass had already shaped - and the bare call's null
+            // interior-bed record would let a bank overwrite a bed the dig had just cut.
             var stamped = markWater ? new bool[plan.WaterClass.Length] : null;
             var interiorBed = markWater ? new bool[plan.WaterClass.Length] : null;
 
@@ -172,7 +170,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 carveStrength,
                 markWater,
                 stamped,
-                interiorBed);
+                interiorBed,
+                preCarveHeights);
 
             if (stamped != null)
                 ReconcileInlandWaterClasses(plan, stamped);

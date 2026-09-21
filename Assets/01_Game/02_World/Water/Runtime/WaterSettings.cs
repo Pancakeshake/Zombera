@@ -34,11 +34,8 @@ namespace Zombera.World.Ocean
         /// <summary>Grid cells per side of the ocean ring, if the caller wants to override the session's value.</summary>
         public int OceanRingTiles;
 
-        /// <summary>Chunks the ocean ring is split into, for frustum culling.</summary>
+        /// <summary>Chunks the ocean sheet is split into, for frustum culling.</summary>
         public int OceanChunkCount;
-
-        /// <summary>Radial samples across the ocean ring. Higher spends more vertices near the shore.</summary>
-        public int OceanRadialSamples;
 
         /// <summary>Wind speed driving the ocean's wave set, in kph.</summary>
         public float OceanWindSpeedKph;
@@ -84,16 +81,35 @@ namespace Zombera.World.Ocean
 
         // ---- Rendering ------------------------------------------------------------------------------------
 
-        /// <summary>Shallow-water tint, blended toward <see cref="DeepColor"/> with depth.</summary>
+        /// <summary>
+        ///     Colour the water body SCATTERS in the shallows, blended toward <see cref="DeepColor"/> with depth.
+        /// </summary>
+        /// <remarks>
+        ///     This is the water's own colour, not a tint laid over the bed. The shader adds
+        ///     <c>scatter * (1 - exp(-absorption * depth))</c> to the transmitted bed, so deep water is entirely this
+        ///     colour and shallow water is mostly the bed. Treating it as a multiplier instead is what once turned the
+        ///     open sea black and therefore grey, because no multiplier can add the light the water should scatter.
+        /// </remarks>
         public Color ShallowColor;
 
-        /// <summary>Deep-water tint.</summary>
+        /// <summary>Colour the water body scatters once it is deeper than <see cref="DepthTintFadeMeters"/>.</summary>
         public Color DeepColor;
 
-        /// <summary>Depth in metres at which the tint has fully reached <see cref="DeepColor"/>.</summary>
+        /// <summary>Depth in metres over which scattering blends from <see cref="ShallowColor"/> to <see cref="DeepColor"/>.</summary>
         public float DepthTintFadeMeters;
 
-        /// <summary>Per-channel absorption coefficient. Higher absorbs faster and darkens with distance.</summary>
+        /// <summary>
+        ///     Per-channel absorption coefficient over the water column. Higher absorbs faster, so it decides how
+        ///     quickly the BED stops showing through and the water's own scattered colour takes over.
+        /// </summary>
+        /// <remarks>
+        ///     THIS CONTROLS THE DEEP-WATER HUE, WHICH IS NOT OBVIOUS. In the single-scattering model the deep water
+        ///     settles on <see cref="DeepColor"/>, but only once the bed term has decayed; while any of it survives it
+        ///     leaks the bed's own colour in. Measured on the built world, green at 0.10 let 37% of a blown-out white
+        ///     terrain bed through at 110 m, and because red absorbs hardest that leak arrived green-dominant - so the
+        ///     sea read turquoise no matter what <see cref="DeepColor"/> was set to. Keep blue lowest so depth reads
+        ///     blue rather than green.
+        /// </remarks>
         public Color Absorption;
 
         /// <summary>How far scene depth is refracted behind the surface, in metres. Zero disables refraction.</summary>
@@ -142,7 +158,6 @@ namespace Zombera.World.Ocean
             GenerationEnabled = true,
             OceanRingTiles = 0,
             OceanChunkCount = WaterOceanRingMeshBuilder.DefaultChunkCount,
-            OceanRadialSamples = WaterOceanRingMeshBuilder.DefaultRadialSamples,
             OceanWindSpeedKph = 28f,
             OceanWaveWeight = 1f,
             WindDirectionDegrees = 45f,
@@ -153,18 +168,18 @@ namespace Zombera.World.Ocean
             RiverRenderHalfWidthMeters = 40f,
             LakeRenderHalfWidthMeters = 20f,
             RiverSurfaceOverlapMeters = 0f,
-            ShallowColor = new Color(0.23f, 0.55f, 0.58f, 0.72f),
-            DeepColor = new Color(0.02f, 0.13f, 0.20f, 0.92f),
-            DepthTintFadeMeters = 26f,
-            Absorption = new Color(0.35f, 0.09f, 0.06f, 0f),
+            ShallowColor = new Color(0.16f, 0.85f, 0.70f, 0.80f),
+            DeepColor = new Color(0.01f, 0.13f, 0.30f, 0.96f),
+            DepthTintFadeMeters = 45f,
+            Absorption = new Color(0.70f, 0.22f, 0.18f, 0f),
             RefractionStrengthMeters = 0.35f,
-            ReflectionStrength = 0.85f,
+            ReflectionStrength = 0.32f,
             ReflectionRoughness = 0.08f,
             FoamEnabled = true,
             FoamStrength = 0.35f,
             FoamShoreWidthMeters = 20f,
             VolumeGridCellSizeMeters = 128f,
-            UnderwaterFogColor = new Color(0.03f, 0.16f, 0.22f, 1f),
+            UnderwaterFogColor = new Color(0.01f, 0.10f, 0.22f, 1f),
             UnderwaterFogDensity = 0.055f,
             UnderwaterTransitionMeters = 1.2f,
             Quality = WorldWaterQualityTier.Medium
@@ -221,7 +236,6 @@ namespace Zombera.World.Ocean
 
             settings.Quality = water.Quality;
             settings.OceanChunkCount = water.OceanChunkCount;
-            settings.OceanRadialSamples = water.OceanRadialSamples;
             settings.VolumeGridCellSizeMeters = water.VolumeGridCellSizeMeters;
             return settings;
         }

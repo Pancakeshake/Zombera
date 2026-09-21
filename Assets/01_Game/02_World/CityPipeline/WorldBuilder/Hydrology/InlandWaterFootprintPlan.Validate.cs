@@ -183,6 +183,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             // resolved - repair-inserted controls reach here at 0 - would otherwise resolve to the full
             // target and probe right at the shoreline.
             var bedHalfWidth = Mathf.Max(0.5f, ResolveInteriorBedHalfWidth(point, null));
+
+            // A BED NARROWER THAN A CELL IS UNMEASURABLE AT THIS RASTER, and this has to be known BEFORE the kernel
+            // exemptions below, because one of them swallows exactly that case.
+            // `IsBilinearKernelPastExcavatedBed` exists so a kernel that reaches past the excavated bed - and so
+            // blends uncarved ground into the sample - is not judged; for a sub-cell bed the kernel ALWAYS reaches
+            // past it, so the sample was skipped there and the sub-cell COUNT below was unreachable. Measured on the
+            // sub-cell fixture: `SubCellBedSamples` stayed 0, so the diagnostic CarveWaterFeaturesStage logs could
+            // never appear, and a genuinely unmeasurable sample was indistinguishable from one never sampled.
+            var subCellBed = bedHalfWidth * 2f < field.CellSize;
             var worstShortfall = float.NegativeInfinity;
             // The sample that produced the worst reading, so the diagnostics below reconstruct the kernel the
             // gate actually judged. The control's own centre is a DIFFERENT point - five samples are taken
@@ -219,7 +228,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 // IsBilinearKernelUncarvable for the two measured failures this cost.
                 if (IsCarveExcluded(position, field) ||
                     IsBilinearKernelUncarvable(position, field) ||
-                    IsBilinearKernelPastExcavatedBed(feature, index, position, normal, field, point) ||
+                    // NOT for a sub-cell bed: the kernel reaching past the bed is EXPECTED there, and the sample
+                    // must fall through to the sub-cell count rather than be silently dropped (see `subCellBed`).
+                    (!subCellBed &&
+                     IsBilinearKernelPastExcavatedBed(feature, index, position, normal, field, point)) ||
                     IsKernelPastLakeEndCut(feature, index, position, field))
                     continue;
 
@@ -252,7 +264,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 // diagnostic visible instead. See InlandWaterFootprintReport.SubCellBedSamples for the
                 // measurements behind this. Undug WIDE channels still report normally - the "never dug"
                 // failure mode the gate exists for stays intact.
-                if (bedHalfWidth * 2f < field.CellSize)
+                if (subCellBed)
                 {
                     Report.SubCellBedSamples++;
                     return;

@@ -79,6 +79,11 @@ namespace Zombera.Editor.CityPipeline
             _collector = new ResultCollector(className);
             _api.RegisterCallbacks(_collector);
 
+            // BEFORE THE RUN. The framework refuses to start - or puts up a save prompt - while any open scene is
+            // dirty, and a world build always leaves World_Gen.unity dirty. Clearing the flag in memory is what lets
+            // the suite run without writing that ~1.7 GB scene. Paired with the clear in RunFinished.
+            SceneDirtiness.ClearForTests("before river-water tests");
+
             var filter = new Filter
             {
                 testMode = TestMode.EditMode,
@@ -132,6 +137,7 @@ namespace Zombera.Editor.CityPipeline
 
             EditorApplication.update -= WatchRunStart;
             _watchdogArmed = false;
+            SceneDirtiness.ClearForTests("river-water tests (no run started)");
             var text = "river-water test report\nutc=" +
                        DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture) +
                        "\nNO RUN STARTED: the test framework accepted no run within " +
@@ -207,6 +213,10 @@ namespace Zombera.Editor.CityPipeline
 
             public void RunFinished(ITestResultAdaptor result)
             {
+                // AFTER THE RUN, and this half is the one that is easy to leave out. The tests dirty the scene they
+                // ran in, so a suite that clears only before the run hands the NEXT run exactly the prompt it was
+                // written to avoid.
+                SceneDirtiness.ClearForTests("after river-water tests");
                 Write(result);
                 // Release the registration HERE, at the end of the run, rather than waiting for the next one to ask.
                 // A registration that outlives its run is what wedged every subsequent run.

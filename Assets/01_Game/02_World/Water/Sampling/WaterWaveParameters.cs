@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 namespace Zombera.World.Ocean
 {
@@ -62,7 +62,11 @@ namespace Zombera.World.Ocean
     ///     This struct is the parity contract. <c>WorldWaterSystem</c> builds one of these, hands it to the CPU sampler
     ///     for query answers, and uploads the SAME four waves to the material for rendering. A gameplay surface height
     ///     and the drawn surface therefore agree by construction rather than by two authoring paths happening to match.
-    ///     <c>WaterWaveParityTests</c> pins that the two paths produce the same displacement for the same inputs.
+    ///     </para>
+    ///     <para>
+    ///     THAT PARITY IS NOT CURRENTLY TESTED. <c>WaterWaveSamplingTests</c> compares the CPU sampler against a C#
+    ///     transcription of the HLSL, not against the shader itself, so a change to <c>ZomberaWaterWaves.hlsl</c> alone
+    ///     breaks it silently.
     ///     </para>
     ///     <para>
     ///     Exactly <see cref="MaxWaves"/> waves are supported so the count can be a fixed-size shader array. Quality

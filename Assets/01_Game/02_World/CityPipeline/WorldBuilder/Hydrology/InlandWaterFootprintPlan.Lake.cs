@@ -32,10 +32,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public readonly Vector2 Center;
             public readonly float HalfWidth;
 
-            public SpineSample(Vector2 center, float halfWidth)
+            /// <summary>
+            ///     True when <see cref="HalfWidth" /> was measured from an AUTHORED outline rather than derived from
+            ///     the profile's single ideal radius. A fitted sample's own width wins over that radius; see
+            ///     <see cref="ResolveTargetHalfWidth" />.
+            /// </summary>
+            public readonly bool Fitted;
+
+            public SpineSample(Vector2 center, float halfWidth, bool fitted = false)
             {
                 Center = center;
                 HalfWidth = halfWidth;
+                Fitted = fitted;
             }
         }
 
@@ -78,14 +86,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 {
                     CenterXZ = spine[i].Center,
                     SurfaceWorldY = lake.SurfaceWorldY,
-                    // One width for the whole lake, from the profile's IDEAL carve radius. Not fitted, not
-                    // measured, not widened per control: a lake is carved and rendered to ONE radius, and that
-                    // radius is a design value. Fitting it against the terrain is what produced the 62-448 m
-                    // spread this replaces, and every repair that re-fitted a control against a waterline
-                    // fought it. The area-derived estimate below is only the fallback for an unset radius.
-                    TargetWetHalfWidthMeters = idealHalfWidth > 0f
-                        ? idealHalfWidth
-                        : Mathf.Max(uniformHalfWidth, spine[i].HalfWidth),
+                    TargetWetHalfWidthMeters = ResolveTargetHalfWidth(spine[i], idealHalfWidth, uniformHalfWidth),
                     BankShoulderMeters = shoulder,
                     RequestedBedClearanceMeters = clearance,
                     Role = ResolveLakeEndpointRole(i, spine.Count)
@@ -404,11 +405,35 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// </summary>
         private static List<SpineSample> ResolveLakeSpine(LakeRecord lake, HydrologyProfile profile)
         {
+            // An AUTHORED outline is FOLLOWED when there is one: its per-station cross-sections supply both the centre
+            // and the width, so the basin is dug to the shape that was drawn - and the mesh is built from that same
+            // ring, so the two finally describe the same water.
+            if (TryBuildOutlineFittedSpine(lake, out var fitted))
+                return fitted;
+
+            // Otherwise the profile's ONE ideal radius, exactly as before. A generated lake, or one that reached the
+            // footprint plan carrying bounds alone, has no outline to follow and must not change shape.
             if (TryResolveAxisSpan(lake, out var centroid, out var axis, out var min, out var max,
                     out var halfWidth))
                 return BuildStraightSpine(centroid, axis, min, max, halfWidth);
             return BuildBoundsSpine(lake, profile);
         }
+
+        /// <summary>
+        ///     The rendered half-width for one lake control: a FITTED sample's own width, otherwise the profile radius.
+        /// </summary>
+        /// <remarks>
+        ///     The profile's ideal radius is a single design number for the whole map, so applying it to every control
+        ///     carves a straight capsule through a drawn shape. It remains the answer for a lake with no outline to
+        ///     follow, which is why this is a per-sample choice rather than a change of policy.
+        /// </remarks>
+        private static float ResolveTargetHalfWidth(
+            SpineSample sample,
+            float idealHalfWidth,
+            float uniformHalfWidth) =>
+            sample.Fitted
+                ? Mathf.Max(MinCredibleBankMeters, sample.HalfWidth)
+                : (idealHalfWidth > 0f ? idealHalfWidth : Mathf.Max(uniformHalfWidth, sample.HalfWidth));
 
         /// <summary>
         /// The lake's own major axis and its transverse half-extent, measured from the ordered shoreline

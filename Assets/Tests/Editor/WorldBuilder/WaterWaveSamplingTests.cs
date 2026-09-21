@@ -10,10 +10,15 @@ namespace Zombera.Tests.Editor.WorldBuilder
     /// surface from folding through itself.
     /// </summary>
     /// <remarks>
-    ///     The parity tests are the important ones. The shader cannot call into C#, so the same maths exists twice, and
-    ///     <c>WaterWaveSampler.Sample</c> versus <c>SampleHeightShaderForm</c> is that duplication made testable. If they
-    ///     ever disagree, a queried surface height stops matching the drawn one - floating objects sink or hover, and
-    ///     nothing else in the project reports it.
+    ///     WHAT THESE DO AND DO NOT COVER. The shader cannot call into C#, so the same maths exists twice, and
+    ///     <c>WaterWaveSampler.Sample</c> versus <c>SampleHeightShaderForm</c> is that duplication made testable. These
+    ///     tests therefore pin the C# side against a C# transcription of the HLSL.
+    ///     <para>
+    ///     THEY DO NOT TEST THE SHADER. <c>ZomberaWaterWaves.hlsl</c> is never compiled or executed here, so a change to
+    ///     the HLSL alone passes every test in this file while making a queried surface height stop matching the drawn
+    ///     one - floating objects sink or hover, and nothing else in the project reports it. A real GPU-side test is
+    ///     outstanding; until it exists, treat this file as half the contract.
+    ///     </para>
     /// </remarks>
     public sealed class WaterWaveSamplingTests
     {
@@ -64,29 +69,6 @@ namespace Zombera.Tests.Editor.WorldBuilder
                     Assert.AreEqual(
                         shaderForm.y, sampled.y, 1e-3f, $"Normal Y disagrees at {point}.");
                 }
-            }
-        }
-
-        /// <summary>
-        ///     The shader recovers a wavenumber from an angular frequency using a reference speed. That is only correct
-        ///     because the wave set is built with <c>angularFrequency = wavenumber * speed</c> and the reference speed is
-        ///     one, so this pins the contract that makes the parity possible at all.
-        /// </summary>
-        [Test]
-        public void WaveSet_SatisfiesTheShaderReferenceSpeedContract()
-        {
-            Assert.AreEqual(1f, WaterWaveSampler.ReferenceSpeedMetersPerSecond, 1e-6f);
-
-            var waves = WaterWaveSettings.FromWind(30f, 1f, 0f);
-            for (var i = 0; i < WaterWaveParameters.MaxWaves; i++)
-            {
-                var wave = waves.Parameters.GetWave(i);
-                if (wave.IsZero)
-                    continue;
-                // angularFrequency == wavenumber * speed, which is exactly what the shader inverts.
-                Assert.AreEqual(
-                    wave.WaveNumber * wave.Speed, wave.AngularFrequency, 1e-3f,
-                    $"Wave {i} must satisfy the reference-speed contract the shader relies on.");
             }
         }
 

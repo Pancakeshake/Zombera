@@ -42,7 +42,10 @@ namespace Zombera.Editor
                 "Needs a run that reaches PaintNaturalSurfaces."),
             (ShoreEdgesProbe, 900000,
                 "Traces the coastline on ALL FOUR edges and reports articulation per side (path length ratio, " +
-                "waviness, bay/headland count). The west-only trace cannot see a flat north edge.")
+                "waviness, bay/headland count). The west-only trace cannot see a flat north edge."),
+            (LakeSiteProbe, 200000,
+                "Recommends a drainable lake site on the LIVE terrain: land above sea level, gentle slope, inland " +
+                "and below the carve ceiling, with the bearing to the nearest sea for the river that must drain it.")
         };
 
         /// <summary>Runs one probe. Never throws; a failure comes back as <see cref="EditorJobResult"/>.</summary>
@@ -59,6 +62,7 @@ namespace Zombera.Editor
                     ShoreBandsProbe => RunShoreBands(sampleBudget),
                     ShorePaintProbe => RunShorePaint(),
                     ShoreEdgesProbe => RunShoreEdges(sampleBudget),
+                    LakeSiteProbe => RunLakeSite(sampleBudget),
                     _ => EditorJobResult.Failure(
                         "Unknown probe '" + probeName + "'. Known: " + KnownNames())
                 };

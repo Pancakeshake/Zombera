@@ -34,8 +34,18 @@ namespace Zombera.Editor.CityPipeline
         /// <summary>Hard cap on river controls visited by the clearance and elevation sweeps.</summary>
         private const int MaxControlSamples = 400;
 
-        /// <summary>Hard cap on cross-section stations sampled for the terrain-delta ladder.</summary>
-        private const int MaxOverlayStations = 40;
+        /// <summary>
+        ///     Hard cap on cross-section stations sampled for the terrain-delta ladder.
+        /// </summary>
+        /// <remarks>
+        ///     RAISED FROM 40, WHICH WAS HIDING THE THING IT MEASURES. The ladder walked `i += 4` and stopped at 40
+        ///     stations, so on a 383-control course it only ever looked at the FIRST ~160 controls - and a canyon the
+        ///     user could see in the terrain was outside that window, while the reported worst case stayed a gentle
+        ///     6.44 m. A cap that reports "trimmedByBudget=True" is not a measurement of the course; it is a
+        ///     measurement of its beginning. 512 covers every control the plan can produce at
+        ///     <see cref="MaxControlSamples" /> plus headroom, and the ladder is four reads per station.
+        /// </remarks>
+        private const int MaxOverlayStations = 4096;
 
         /// <summary>Hard cap on baked-terrain reads, so the probe stays a measurement and not a terrain sweep.</summary>
         private const int MaxTerrainReads = 60;
@@ -116,6 +126,7 @@ namespace Zombera.Editor.CityPipeline
             AppendOceanOverlap(text, plan, field, profile);
             AppendMouthCorridor(text, plan, field, profile, overlay);
             AppendTerrainReadback(text, service, plan, field, profile);
+            AppendCrossSections(text, service, plan, field, profile);
 
             var report = text.ToString();
             Write(report);
@@ -263,6 +274,9 @@ namespace Zombera.Editor.CityPipeline
             var mouthDelta = 0f;
             var runs = 0;
             var samples = 0;
+            var onTerrainFloor = 0;
+            var boundedControls = 0;
+            var worstSurfaceAboveFloor = 0f;
 
             var features = footprint.Features;
             for (var f = 0; features != null && f < features.Count; f++)
@@ -294,15 +308,42 @@ namespace Zombera.Editor.CityPipeline
                 mouthDelta = Mathf.Max(
                     mouthDelta,
                     Mathf.Abs(points[points.Count - 1].SurfaceWorldY - profile.SeaLevelWorldY));
+
+                // How the level was SET, not just what it is: a control standing on its terrain floor is bounded by
+                // the ground, while one above it was raised by the clamp's floor. That is the difference between a
+                // shallow terrain-following channel and a graded ditch, and the two look identical in the levels.
+                var bounded = Mathf.Min(points.Count, MaxControlSamples);
+                for (var i = 0; i < bounded; i++)
+                {
+                    var floor = points[i].SurfaceFloorWorldY;
+                    if (float.IsNegativeInfinity(floor))
+                        continue;
+                    boundedControls++;
+                    var above = points[i].SurfaceWorldY - floor;
+                    if (above <= 0.0005f)
+                        onTerrainFloor++;
+                    else
+                        worstSurfaceAboveFloor = Mathf.Max(worstSurfaceAboveFloor, above);
+                }
             }
 
             text.Append("riverRuns=").Append(runs).Append(" elevationSamples=").Append(samples).Append('\n');
             text.Append("worstUpstreamRise=").Append(worstRise.ToString("F4"))
-                .Append(" (must be 0)\n");
+                .Append(" (a rise is EXPECTED while the surface follows the terrain; it is only an error on a\n")
+                .Append("     graded surface, where FollowTerrain is off and this must be 0)\n");
             text.Append("worstGrade=").Append(worstGrade.ToString("F5"))
                 .Append(" at (").Append(worstGradeAt.x.ToString("F0")).Append(',')
-                .Append(worstGradeAt.y.ToString("F0")).Append(") limit=").Append(grade.ToString("F5"))
-                .Append(" withinLimit=").Append(worstGrade <= grade + 0.0005f ? "OK" : "VIOLATION").Append('\n');
+                .Append(worstGradeAt.y.ToString("F0")).Append(") profileGrade=").Append(grade.ToString("F5"))
+                .Append(" overProfileGrade=").Append(worstGrade <= grade + 0.0005f ? "no" : "yes").Append('\n');
+            text.Append("terrainFloorControls=").Append(onTerrainFloor).Append(" of ").Append(boundedControls)
+                .Append(" bounded controls sit ON the terrain floor (the grade clamp could not cut below them)")
+                .Append('\n');
+            text.Append("worstSurfaceAboveTerrainFloorMeters=").Append(worstSurfaceAboveFloor.ToString("F2"))
+                .Append(" (0 means every level is exactly ground - ditchDepth)\n");
+            text.Append("note=exceeding the profile grade is EXPECTED, not a violation, while the surface follows the\n")
+                .Append("     terrain: the level is the ground less the ditch depth, and ground may fall faster than the\n")
+                .Append("     profile grade. The bound that governs the carve is terrainFloorControls above; the grade\n")
+                .Append("     line is kept only to show how far the ground's own fall departs from the profile's.\n");
             text.Append("worstMouthDeltaFromSeaLevel=").Append(mouthDelta.ToString("F4"))
                 .Append(" atSeaLevel=").Append(mouthDelta <= 0.05f ? "OK" : "OFF").Append('\n');
         }
@@ -713,6 +754,17 @@ namespace Zombera.Editor.CityPipeline
             var samples = 0;
             var trimmed = false;
             var bedMaxDrop = 0f;
+            var bedWorstStation = -1;
+            var bedWorstXZ = Vector2.zero;
+            var bedWorstSurfaceY = 0f;
+            var bedWorstCoarseY = 0f;
+            var bedWorstCarveSkipped = false;
+            var bedWorstOceanOverlap = false;
+            var bedWorstRole = InlandWaterFootprintPlan.PointRole.None;
+            var bedWorstSourceIndex = -1;
+            var bedWorstPlanGroundY = 0f;
+            var bedStationsOver5 = 0;
+            var bedStationsOver15 = 0;
             var edgeMaxDelta = 0f;
             var shoulderMaxDelta = 0f;
             var beyondMaxDelta = 0f;
@@ -728,7 +780,7 @@ namespace Zombera.Editor.CityPipeline
                 if (feature == null || !feature.IsRiver || feature.Points.Count < 2)
                     continue;
 
-                for (var i = 0; i < feature.Points.Count; i += 4)
+                for (var i = 0; i < feature.Points.Count; i++)
                 {
                     if (stations >= MaxOverlayStations)
                     {
@@ -743,9 +795,46 @@ namespace Zombera.Editor.CityPipeline
 
                     // The first three bands are SUPPOSED to be in the envelope, so they do not feed the
                     // beyond-shoulder check; only the outermost band does.
+                    // PER STATION, SO THE MAXIMUM CAN BE ATTRIBUTED. A bare maximum cannot tell a single hard station
+                    // on a long course from a systematic regression, and those need opposite responses - so the worst
+                    // station is recorded with its position, and the count of stations past two thresholds is kept.
+                    var stationBedDrop = 0f;
                     samples += MeasureLadder(
                         field, overlay, point.CenterXZ, normal, section, 0f,
-                        ref bedMaxDrop, ref ignoreOutside, ref ignoreEnvelope);
+                        ref stationBedDrop, ref ignoreOutside, ref ignoreEnvelope);
+                    if (stationBedDrop > bedMaxDrop)
+                    {
+                        bedMaxDrop = stationBedDrop;
+                        bedWorstStation = i;
+                        bedWorstXZ = point.CenterXZ;
+                        // WHAT THE DEEP CUT IS MADE OF, because `bedDugMaxMeters` alone cannot say. The overlay's
+                        // target is the cross-section's bed level, so `surface` against the coarse ground at the SAME
+                        // spot separates the two possible causes: a level solved far below its ground (a level
+                        // problem) from ground far above the level (a terrain problem). Without these two numbers the
+                        // reading is a magnitude with no attribution.
+                        bedWorstSurfaceY = point.SurfaceWorldY;
+                        bedWorstCoarseY = LandformFieldSampling.SampleBilinear(
+                            field, point.CenterXZ.x, point.CenterXZ.y);
+                        // AND WHICH FLAG OWNS ITS LEVEL. `CarveSkipped` means the plan classed this cell as ocean or
+                        // lake, so the carve leaves it alone; `InOceanOverlap` is the router's ribbon-into-the-sea
+                        // marker, which pins the level to sea level. They are INDEPENDENT flags and only one of them
+                        // can explain a level pinned near sea level over 138 m of ground.
+                        bedWorstCarveSkipped = point.CarveSkipped;
+                        bedWorstOceanOverlap = point.InOceanOverlap;
+                        // AND WHOSE CONTROL IT IS. A level that is not terrain-following has to have been set by
+                        // something other than the solve, and the candidates are named by these three: an INSERTED
+                        // control was created by repair AFTER `SolveRiverElevations` and never saw a base level, a
+                        // SourceIndex outside the routed course says the same thing, and the plan-side centreline
+                        // ground says whether the solve even saw the ground a bilinear read reports.
+                        bedWorstRole = point.Role;
+                        bedWorstSourceIndex = point.SourceIndex;
+                        bedWorstPlanGroundY = PlanCentrelineGround(field, point.CenterXZ);
+                    }
+
+                    if (stationBedDrop > 5f)
+                        bedStationsOver5++;
+                    if (stationBedDrop > 15f)
+                        bedStationsOver15++;
                     samples += MeasureLadder(
                         field, overlay, point.CenterXZ, normal, section, section.ShorelineRadius,
                         ref edgeMaxDelta, ref ignoreOutside, ref ignoreEnvelope);
@@ -762,7 +851,24 @@ namespace Zombera.Editor.CityPipeline
             text.Append("stations=").Append(stations).Append(" samples=").Append(samples)
                 .Append(" trimmedByBudget=").Append(trimmed).Append('\n');
             text.Append("bedDugMaxMeters=").Append(bedMaxDrop.ToString("F2"))
-                .Append(" (positive means the overlay cut the bed below the coarse field)\n");
+                .Append(" at station=").Append(bedWorstStation)
+                .Append(" xz=(").Append(bedWorstXZ.x.ToString("F0")).Append(',')
+                .Append(bedWorstXZ.y.ToString("F0")).Append(')')
+                .Append(" stationsOver5m=").Append(bedStationsOver5)
+                .Append(" stationsOver15m=").Append(bedStationsOver15)
+                .Append(" of ").Append(stations)
+                .Append(" (positive means the overlay cut the bed below the coarse field)")
+                .Append('\n');
+            text.Append("bedWorstSurfaceY=").Append(bedWorstSurfaceY.ToString("F2"))
+                .Append(" bedWorstCoarseGroundY=").Append(bedWorstCoarseY.ToString("F2"))
+                .Append(" surfaceMinusGround=").Append((bedWorstSurfaceY - bedWorstCoarseY).ToString("F2"))
+                .Append(" carveSkipped=").Append(bedWorstCarveSkipped)
+                .Append(" oceanOverlap=").Append(bedWorstOceanOverlap)
+                .Append(" role=").Append(bedWorstRole)
+                .Append(" sourceIndex=").Append(bedWorstSourceIndex)
+                .Append(" planCentrelineGround=").Append(bedWorstPlanGroundY.ToString("F2"))
+                .Append(" (a level FAR below its ground is a level problem; ground far above the level is a\n")
+                .Append("     terrain problem, and the two need opposite fixes)\n");
             text.Append("atOpeningEdgeMaxDeltaMeters=").Append(edgeMaxDelta.ToString("F2")).Append('\n');
             text.Append("atShoulderEdgeMaxDeltaMeters=").Append(shoulderMaxDelta.ToString("F2"))
                 .Append(" (must taper toward 0)\n");
@@ -790,6 +896,45 @@ namespace Zombera.Editor.CityPipeline
         /// </summary>
         private static string Verdict(float meters, float sweptRadius, float cellSize) =>
             meters == float.MaxValue || meters > sweptRadius - cellSize ? "OK" : "VIOLATION";
+
+        /// <summary>
+        ///     The plan's own <c>SampleCenterlineGround</c>, reproduced because that method is private.
+        /// </summary>
+        /// <remarks>
+        ///     The question it answers is whether the PLAN saw the ground a bilinear read at the same position
+        ///     reports. If this returns ~138 m while the control's level is 10 m, then the level did not come from the
+        ///     solve at all, and `role` / `sourceIndex` say who set it instead.
+        /// </remarks>
+        private static float PlanCentrelineGround(LandformField field, Vector2 centerXZ)
+        {
+            var radius = field.CellSize * 0.5f;
+            var minY = float.MaxValue;
+            var minX = Mathf.FloorToInt((centerXZ.x - radius - field.OriginXZ.x) / field.CellSize);
+            var maxX = Mathf.CeilToInt((centerXZ.x + radius - field.OriginXZ.x) / field.CellSize);
+            var minZ = Mathf.FloorToInt((centerXZ.y - radius - field.OriginXZ.y) / field.CellSize);
+            var maxZ = Mathf.CeilToInt((centerXZ.y + radius - field.OriginXZ.y) / field.CellSize);
+            var radiusSq = radius * radius;
+
+            for (var z = minZ; z <= maxZ; z++)
+            {
+                if (z < 0 || z >= field.Height)
+                    continue;
+                for (var x = minX; x <= maxX; x++)
+                {
+                    if (x < 0 || x >= field.Width)
+                        continue;
+                    var cell = field.CellCenterXZ(x, z);
+                    if ((cell - centerXZ).sqrMagnitude > radiusSq)
+                        continue;
+                    var y = field.WorldHeights[z * field.Width + x];
+                    if (y < minY)
+                        minY = y;
+                }
+            }
+
+            var center = LandformFieldSampling.SampleBilinear(field, centerXZ.x, centerXZ.y);
+            return minY == float.MaxValue ? center : Mathf.Max(minY, center - field.CellSize);
+        }
 
         private static int MeasureLadder(
             LandformField field,

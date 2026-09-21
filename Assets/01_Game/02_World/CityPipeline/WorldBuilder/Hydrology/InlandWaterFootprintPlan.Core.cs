@@ -22,6 +22,32 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public Vector2 CenterXZ;
             public float SurfaceWorldY;
 
+            /// <summary>
+            ///     Lowest this control's water surface may be pushed, or <c>NegativeInfinity</c> when nothing bounds it.
+            ///     Written by <c>ApplyBaseLevels</c> as <c>ground - ditchDepth</c>; read by the downstream clamp.
+            /// </summary>
+            /// <remarks>
+            ///     THE CLAMP NEEDS A FLOOR. <c>ApplyBaseLevels</c> puts the surface a ditch depth beneath the ground the
+            ///     channel occupies - the shallow, terrain-following profile this system wants. The downstream pass then
+            ///     clamps each control to at most one grade step above the control below it, and on ground that climbs
+            ///     faster than the profile's grade that ceiling is far BELOW the local ground: the clamp stops gentling
+            ///     the fall and starts dragging the surface down through the hillside, with the carve excavating
+            ///     everything between the two. Measured on seed 1, a 0.05 profile grade against ground rising far
+            ///     faster cut 45.23 m at the opening edge through a channel the profile describes as 5 m deep. This
+            ///     floor bounds the cut to the ditch depth the profile already declares, which is all the water occupies.
+            ///     <para>
+            ///     <c>NegativeInfinity</c> rather than zero so an unresolvable control (an ocean-overlap mouth, a
+            ///     carve-skipped control, or <c>FollowTerrain</c> off) makes the bound a no-op instead of pinning the
+            ///     surface to sea level.
+            ///     </para>
+            ///     <para>
+            ///     APPLIED ONLY IN <c>SolveRiverElevations</c>, before the carve. The post-carve regrade pass runs over
+            ///     ground that has already been excavated, where raising a surface silently makes the bed shallower than
+            ///     its clearance - see the note there.
+            ///     </para>
+            /// </remarks>
+            public float SurfaceFloorWorldY = float.NegativeInfinity;
+
             /// <summary>Half of the desired wet waterline span in metres.</summary>
             public float TargetWetHalfWidthMeters;
 
@@ -177,6 +203,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             {
                 CenterXZ = CenterXZ,
                 SurfaceWorldY = SurfaceWorldY,
+                SurfaceFloorWorldY = SurfaceFloorWorldY,
                 TargetWetHalfWidthMeters = TargetWetHalfWidthMeters,
                 AuthoredWetHalfWidthMeters = AuthoredWetHalfWidthMeters,
                 RenderedWetHalfWidthMeters = RenderedWetHalfWidthMeters,
@@ -296,8 +323,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             AddLakes(result, plan, profile);
             result.ApplyAdaptiveControlPoints(options);
             result.ApplyProfileEdgeDefaults(profile);
+            // AFTER the levels are solved and the edge defaults are in: the shoulder is measured from the bank
+            // crest the cross-section will actually raise to, so it needs both. Runs against the NATURAL terrain,
+            // which is the only moment the ground the river is about to be dug into still exists.
+            result.ShoulderFit = result.ApplySlopeAwareBankShoulders(field, profile);
             return result;
         }
+
+        /// <summary>
+        ///     What the slope-aware shoulder pass resolved when this footprint was built. Reported by
+        ///     <c>CarveWaterFeaturesStage</c> so a cap-limited shoulder is visible rather than silent.
+        /// </summary>
+        public ShoulderFitReport ShoulderFit { get; private set; } = ShoulderFitReport.Empty;
 
         public bool TryGet(ulong stableId, out Feature feature) => _byId.TryGetValue(stableId, out feature);
 
@@ -569,7 +606,52 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return;
 
             ApplyBaseLevels(field, points, profile);
-            ApplyDownstreamConstraint(river, points, profile);
+
+            // A TERRAIN-FOLLOWING SURFACE IS NOT GRADED. Each control's level is the ground it occupies, less the
+            // ditch depth, and that is the whole rule: the surface climbs and falls with the terrain because the
+            // water is a shallow sheet lying in the ground's own hollow rather than a graded plane carried over it.
+            //
+            // CLAMPING IT ANYWAY IS WHAT EXCAVATED THE CHASMS. The clamp holds every control between the one below
+            // it and that level plus the profile grade, and BOTH bounds fight ground that does not obey the grade:
+            // where the land climbs faster than the grade the CEILING drags the surface down through the hillside
+            // (measured on seed 1: a 45.23 m cut at the opening edge through a channel the profile describes as 5 m
+            // deep), and where the land dips the FLOOR hauls the surface up above its own bed (measured: a level
+            // standing 55.03 m above ground - ditch, which the raise closure then has to fill). Neither is a tuning
+            // problem; a level that must also follow the ground cannot be monotone.
+            //
+            // The clamp is still the right rule for a GRADED surface, which is what FollowTerrain = false asks for,
+            // so it keeps running in that mode.
+            if (!profile.FollowTerrain)
+                ApplyDownstreamConstraint(river, points, profile);
+
+            ElevateToTerrainFloor(points);
+        }
+
+        /// <summary>
+        ///     Lifts every control back to its terrain floor, undoing a grade clamp that would otherwise excavate a
+        ///     chasm through a hillside the course climbs faster than the profile's grade allows.
+        /// </summary>
+        /// <remarks>
+        ///     Runs AFTER the downstream pass, on purpose: the clamp's ceiling is the bound that can go wrong, and its
+        ///     floor (never lower than the control below) raises levels rather than cutting them, so re-imposing the
+        ///     terrain floor afterwards can only undo damage. Returns how many controls it moved, so a caller can
+        ///     report that the surface is terrain-following rather than grade-following at those stations.
+        /// </remarks>
+        private static int ElevateToTerrainFloor(List<Point> points)
+        {
+            var moved = 0;
+            for (var i = 0; i < points.Count; i++)
+            {
+                var point = points[i];
+                var floor = point.SurfaceFloorWorldY;
+                if (float.IsNegativeInfinity(floor) || point.SurfaceWorldY >= floor)
+                    continue;
+
+                point.SurfaceWorldY = floor;
+                moved++;
+            }
+
+            return moved;
         }
 
         private static void ApplyBaseLevels(
@@ -579,18 +661,44 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             for (var i = 0; i < points.Count; i++)
             {
                 var point = points[i];
+                var terrainFollowing = profile.FollowTerrain && field != null && !point.CarveSkipped;
 
-                // The ocean overlap control IS sea: no ditch, no clearance, exactly the sea level.
                 if (point.InOceanOverlap)
                 {
-                    point.SurfaceWorldY = profile.SeaLevelWorldY;
+                    // THE OCEAN OVERLAP CONTROL IS SEA - BUT ONLY WHERE THE GROUND IS ACTUALLY SEA.
+                    //
+                    // The flag comes from the ocean MASK, a 2D classification whose coastal strip reaches a long way
+                    // inland, so a control it flags can be standing on a CLIFF. Pinning such a control to sea level
+                    // puts the water surface far under the ground it occupies, and the carve then excavates the whole
+                    // difference. Measured on seed 1, 16 m from the mouth (xz 9672,4347): surface 10.08 against ground
+                    // 138.16 - a level 128.08 m below its own bed - which drove 139.07 m of bed dig, 141.66 m at the
+                    // opening edge, and 445 of 1044 stations cut deeper than 15 m. That is the tunnel the terrain
+                    // showed, and it sits at the MOUTH, which is why it read as a canyon "heading toward the water".
+                    //
+                    // The tolerance is the ditch depth: ground within a ditch of sea level is sea for this purpose,
+                    // and anything higher follows the terrain like every other control - which is both shallower and
+                    // what FollowTerrain means.
+                    var overlapGround = terrainFollowing
+                        ? SampleCenterlineGround(field, point)
+                        : profile.SeaLevelWorldY;
+                    if (!terrainFollowing || overlapGround <= profile.SeaLevelWorldY + depth)
+                    {
+                        point.SurfaceWorldY = profile.SeaLevelWorldY;
+                        continue;
+                    }
+
+                    point.SurfaceFloorWorldY = overlapGround - depth;
+                    point.SurfaceWorldY = overlapGround - depth;
                     continue;
                 }
 
-                if (!profile.FollowTerrain || field == null || point.CarveSkipped)
+                if (!terrainFollowing)
                     continue;
 
                 var groundY = SampleCenterlineGround(field, point);
+                // The ditch depth the profile declares IS the bound on how far the grade clamp may cut below the
+                // ground, so the same subtraction serves as both the level and its floor.
+                point.SurfaceFloorWorldY = groundY - depth;
                 point.SurfaceWorldY = groundY - depth;
             }
         }
@@ -598,6 +706,68 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private static void ApplyDownstreamConstraint(
             RiverPolyline river, List<Point> points, HydrologyProfile profile) =>
             ApplyDownstreamConstraint(river, points, profile, Mathf.Max(0f, profile.MaxDownstreamGrade));
+
+        /// <summary>
+        ///     Re-imposes the terrain level on every river control, allowing at most
+        ///     <paramref name="maxRepairLoweringMeters" /> of accumulated lowering to survive.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     WHY THIS HAS TO RUN BETWEEN CARVE PASSES. <c>CarveWaterFeaturesStage</c> loops
+        ///     carve -> validate -> repair -> regrade, and <c>RepairRenderedRibbon</c> may only LOWER a surface.
+        ///     Nothing re-derived the terrain level inside that loop - <c>SolveRiverElevations</c> runs once, when the
+        ///     footprint is built, before the stage - so every pass carved to a level the previous pass had pushed
+        ///     down, and the lowering COMPOUNDED with nothing to stop it. Measured on seed 1: 456 of 1044 stations
+        ///     excavated more than 15 m, the worst 141.57 m at the opening edge and 139.00 m at the bed, which is the
+        ///     tunnel that was visible in the terrain. Over a 5.7 km course at 4 passes there is no bound on that
+        ///     walk at all.
+        ///     </para>
+        ///     <para>
+        ///     BEFORE THE CARVE, NEVER AFTER. Raising a level over ground that has already been excavated leaves the
+        ///     bed shallower than the clearance the carve was told to dig - measured in an earlier round as 22
+        ///     BedClearance failures at repair-inserted controls - while raising it BEFORE the carve simply means the
+        ///     carve digs to the terrain level, which is the whole point.
+        ///     </para>
+        ///     <para>
+        ///     RIVERS ONLY, because a lake's surface is deliberately level rather than terrain-following, and the
+        ///     ocean-overlap and carve-skipped controls are left exactly as they are for the same reason
+        ///     <c>ApplyBaseLevels</c> leaves them: their level belongs to the sea or to another body of water.
+        ///     </para>
+        /// </remarks>
+        /// <returns>How many controls it raised.</returns>
+        public int EnforceTerrainLevel(
+            LandformField field, HydrologyProfile profile, float maxRepairLoweringMeters)
+        {
+            if (field == null || profile == null || !profile.FollowTerrain)
+                return 0;
+
+            var ditch = Mathf.Max(0f, profile.DitchDepthMeters);
+            var allowance = Mathf.Max(0f, maxRepairLoweringMeters);
+            var raised = 0;
+            for (var f = 0; f < _features.Count; f++)
+            {
+                var feature = _features[f];
+                if (feature == null || !feature.IsRiver || feature.Points == null)
+                    continue;
+
+                var points = feature.Points;
+                for (var i = 0; i < points.Count; i++)
+                {
+                    var point = points[i];
+                    if (point.InOceanOverlap || point.CarveSkipped)
+                        continue;
+
+                    var floor = SampleCenterlineGround(field, point) - ditch - allowance;
+                    if (point.SurfaceWorldY >= floor)
+                        continue;
+
+                    point.SurfaceWorldY = floor;
+                    raised++;
+                }
+            }
+
+            return raised;
+        }
 
         /// <summary>
         ///     Clamps every control between the level below it and that level plus the maximum grade, returning how
@@ -643,6 +813,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (profile == null)
                 return 0;
 
+            // NOTHING TO ENFORCE ON A TERRAIN-FOLLOWING SURFACE, and enforcing it here is worse than useless: this
+            // pass runs AFTER the carve, so re-clamping would rewrite the levels the terrain was excavated to and
+            // leave the plan reporting a surface the ground beneath it does not match. See SolveRiverElevations for
+            // why the clamp cannot hold a level that follows the ground.
+            if (profile.FollowTerrain)
+                return 0;
+
             var grade = Mathf.Max(0f, profile.MaxDownstreamGrade);
             var moved = 0;
             for (var f = 0; f < _features.Count; f++)
@@ -651,6 +828,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (feature == null || !feature.IsRiver || feature.Points.Count < 2)
                     continue;
                 moved += ApplyDownstreamConstraint(null, feature.Points, profile, grade);
+                // THE TERRAIN FLOOR IS DELIBERATELY NOT RE-APPLIED HERE, and this is the one place that must not
+                // forget it. This pass runs AFTER the carve, so it may only ever LOWER a surface: a lower surface
+                // over ground that was already excavated is simply a deeper bed, while a RAISED one leaves the bed
+                // shallower than the clearance the carve was told to dig. Measured on seed 1: re-imposing the floor
+                // here lifted 22 inserted controls and failed BedClearance on every one of them (1.62 m against a
+                // 2.00 m limit). The floor's whole purpose is to bound what the carve is ALLOWED to cut, which is
+                // decided in SolveRiverElevations, before any terrain moves.
             }
 
             return moved;
@@ -711,9 +895,22 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 }
             }
 
-            return minY == float.MaxValue
-                ? LandformFieldSampling.SampleBilinear(field, point.CenterXZ.x, point.CenterXZ.y)
-                : minY;
+            var center = LandformFieldSampling.SampleBilinear(field, point.CenterXZ.x, point.CenterXZ.y);
+            if (minY == float.MaxValue)
+                return center;
+
+            // NEVER MORE THAN ONE CELL OF DROP BELOW THE CENTRE SAMPLE.
+            //
+            // The disc-min exists so a single stray HIGH cell cannot make the ditch shallower than its depth. It must
+            // NOT be allowed to fall off a cliff that happens to lie INSIDE the disc: the surface is then pinned tens
+            // of metres under the ground the water actually occupies, and the carve excavates the whole difference.
+            // Measured on the live world with the unbounded min: 131.03 m of bed dig, 140.90 m at the opening edge and
+            // 117.71 m at the shoulder edge, with 123 of 512 stations cut deeper than 15 m - a canyon, not a channel,
+            // and the reason the terrain showed a tunnel.
+            //
+            // One cell of drop is about a 100% grade across the raster, which is already steeper than any river bank,
+            // so this bound cannot bite on a legitimate channel and does bite on a cliff.
+            return Mathf.Max(minY, center - field.CellSize);
         }
 
         /// <summary>

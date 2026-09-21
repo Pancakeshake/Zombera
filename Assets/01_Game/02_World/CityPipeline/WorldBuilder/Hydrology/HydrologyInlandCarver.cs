@@ -69,7 +69,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float carveStrength,
             bool markWater,
             bool[] stampedMask = null,
-            bool[] interiorBedMask = null)
+            bool[] interiorBedMask = null,
+            float[] preCarveHeights = null)
         {
             if (field == null || plan == null || profile == null || footprint == null)
                 return;
@@ -81,51 +82,140 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var context = new CarveContext(
                 field, plan, profile, footprint, exclusionMask,
                 Mathf.Clamp01(carveStrength), markWater, stampedMask, null,
-                CarvePhase.Dig, null, interiorBedMask);
-            context = context.WithConnectionMask(BuildConnectionMask(in context));
+                CarvePhase.Dig, null, interiorBedMask, preCarveHeights: preCarveHeights);
+            context = context
+                .WithConnectionMask(BuildConnectionMask(in context))
+                .WithBankAccumulator(new BankAccumulator(field.Width * field.Height))
+                .WithWetMask(new bool[plan.WaterClass.Length]);
 
-            // One pass-wide record of every cell a dig took below the water surface, shared by every feature
-            // in this pass (see ApplyFeature). Allocated once per carve, not per feature.
+            // EVERY DIG IN THE PASS, THEN EVERY RAISE. The two halves used to be paired per feature, which
+            // made the result depend on feature order: a later feature's dig cut through ground an earlier
+            // feature's raise had already lifted. Separating them makes every dig land on natural or
+            // already-dug ground and every raise see the whole pass's bed.
             var globalBedMask = new bool[plan.WaterClass.Length];
+            var dig = context.WithPhase(CarvePhase.Dig, globalBedMask);
             for (var f = 0; f < features.Count; f++)
-                ApplyFeature(in context, features[f], globalBedMask);
+                ApplyFeatureGeometry(in dig, features[f], features[f]?.Points);
+
+            // RAISES ARE RECORDED, NOT WRITTEN. A cell reaches the outer shoulder of several segments, and
+            // committing each in turn with Mathf.Max took the HIGHEST of them - so a cell one segment wanted
+            // at the bottom of its shoulder was left standing at another segment's crest. The accumulator
+            // keeps the single nearest segment's target per cell and one commit writes the pass, which is
+            // both order-independent and the only way a shoulder can be a signed deformation rather than a
+            // one-way lift.
+            var raise = context.WithPhase(CarvePhase.Raise, globalBedMask);
+            for (var f = 0; f < features.Count; f++)
+                ApplyFeatureGeometry(in raise, features[f], features[f]?.Points);
+
+            CommitBank(field, context.Banks, context.ConnectionMask, context.WetMask, interiorBedMask);
         }
 
         /// <summary>
-        /// Carves one feature: every dig in the pass, then every raise.
-        /// <para>
-        /// The two halves are deliberately SEPARATE SWEEPS over the feature instead of a dig-then-raise pair
-        /// per feature. A feature's raise must not be able to fill in bed that another feature dug, and with
-        /// per-feature pairing an EARLIER feature's raise runs before a LATER feature's dig, so it lifts
-        /// ground the later dig then has to cut through. Measured on seed 1 (lake 11237859066800968921 p0,
-        /// river 12477357174641768620): the river's bank raise lifted the shared cell to 41.82, the lake dug
-        /// its own bed to 36.82 on the same pass, and a neighbouring cell the lake also needed came out at
-        /// 41.82 - a metre PROUD of the 40.82 lake surface - which failed the bed-clearance gate on every
-        /// repair pass. Deferring the raises makes the result order-independent: every dig lands on natural or
-        /// already-dug ground, and every raise then sees the whole pass's bed.
-        /// </para>
-        /// <para>
-        /// <paramref name="globalBedMask"/> records, across the whole pass and every feature, the cells a
-        /// dig took below the water surface. It is the cross-feature authority the raise consults (see the
-        /// wet-bed vetoes in <see cref="ApplyCell"/>) where the per-feature <c>BedMask</c> cannot help.
-        /// </para>
+        ///     Writes the pass-wide bank: one signed deformation per cell, from the nearest segment that
+        ///     reached it.
         /// </summary>
-        private static void ApplyFeature(
-            in CarveContext context,
-            InlandWaterFootprintPlan.Feature feature,
-            bool[] globalBedMask)
+        /// <remarks>
+        ///     <para>
+        ///     SIGNED, which is the whole point. The cross-section's shoulder is a ramp from the bank crest
+        ///     down to the terrain the carve found, and the old commit (<c>Mathf.Max</c>) could only ever lift
+        ///     - so ground standing even slightly above the ramp kept its natural height and the ramp stopped
+        ///     dead against it. That step is the vertical faceted rib that runs along a carved river. Moving
+        ///     the cell TO the target in both directions is what makes the shoulder continuous, and because
+        ///     the target lands exactly on the untouched cell value at <c>BankRadius</c> nothing outside the
+        ///     shoulder moves at all.
+        ///     </para>
+        ///     <para>
+        ///     WET ALWAYS WINS. A cell inside ANY segment's waterline opening is water the dig owns, so no
+        ///     bank may touch it however near a different segment's shoulder put it. The mask is recorded
+        ///     during the dig phase, from the cross-section geometry rather than from the resulting height, so
+        ///     a shore cell the dig deliberately left above the surface is still protected.
+        ///     </para>
+        ///     <para>
+        ///     LIFT-ONLY ENTRIES STAY LIFT-ONLY. The lake raise closure beyond the bank is a fill, not a
+        ///     shape: its target is a flat <c>surface + freeboard</c> with no outer leg to land on, so
+        ///     applying it signed would shave every hill within its reach down to that level.
+        ///     </para>
+        /// </remarks>
+        private static void CommitBank(
+            LandformField field,
+            BankAccumulator bank,
+            bool[] connectionMask,
+            bool[] wetMask,
+            bool[] interiorBedMask)
         {
-            var points = feature?.Points;
-            if (points == null || points.Count == 0)
+            if (bank == null)
                 return;
 
-            var dig = context.WithPhase(CarvePhase.Dig, globalBedMask);
-            ApplyFeatureGeometry(in dig, feature, points);
+            var heights = field.WorldHeights;
+            var count = Mathf.Min(heights.Length, bank.Distance.Length);
+            for (var i = 0; i < count; i++)
+            {
+                if (float.IsPositiveInfinity(bank.Distance[i]))
+                    continue;
+                if (wetMask != null && i < wetMask.Length && wetMask[i])
+                    continue;
+                if (interiorBedMask != null && i < interiorBedMask.Length && interiorBedMask[i])
+                    continue;
+                if (connectionMask != null && i < connectionMask.Length && connectionMask[i])
+                    continue;
 
-            // Raises see EVERY feature's bed, so a bank can never fill in water another feature dug. The
-            // per-feature BedMask is not used: this is the same test widened from one feature to the pass.
-            var raise = context.WithPhase(CarvePhase.Raise, globalBedMask);
-            ApplyFeatureGeometry(in raise, feature, points);
+                var target = bank.Target[i];
+                // SIGNED ONLY ON THE SHOULDER. Inside the concealed band the cross-section is the BANK, and its
+                // crest is a correctness requirement rather than a look: it is what buries the ribbon's edge, and
+                // the freeboard gate reads exactly there. Cutting that band down would trade the guarantee for a
+                // smoother-looking number. Beyond it is the shoulder - ground that only has to MERGE into the
+                // terrain - and that is the half that has to move in both directions.
+                var signed = !bank.LiftOnly[i] && bank.Distance[i] > bank.LiftOnlyWithin[i];
+                heights[i] = signed ? target : Mathf.Max(heights[i], target);
+            }
+        }
+
+        /// <summary>
+        ///     Per-cell record of the single bank target the pass will commit, kept as a running
+        ///     nearest-segment winner rather than a stack of overlapping writes.
+        /// </summary>
+        /// <remarks>
+        ///     Nearest wins, strictly, so the first segment to record at a given distance keeps the cell:
+        ///     iteration order is fixed (feature, then segment, then control disc), which makes the result
+        ///     deterministic without a tie-break key. A cell no segment reached keeps an infinite distance and
+        ///     is never written.
+        /// </remarks>
+        private sealed class BankAccumulator
+        {
+            public readonly float[] Target;
+            public readonly float[] Distance;
+            public readonly bool[] LiftOnly;
+
+            /// <summary>
+            ///     Radius inside which the cell stays LIFT-ONLY even on a signed entry: the concealed band the
+            ///     ribbon's edge is buried in. See <see cref="CommitBank"/>.
+            /// </summary>
+            public readonly float[] LiftOnlyWithin;
+
+            public BankAccumulator(int count)
+            {
+                count = Mathf.Max(0, count);
+                Target = new float[count];
+                Distance = new float[count];
+                LiftOnly = new bool[count];
+                LiftOnlyWithin = new float[count];
+                for (var i = 0; i < count; i++)
+                    Distance[i] = float.PositiveInfinity;
+            }
+
+            /// <summary>Offers one segment's bank target for a cell; only a strictly nearer one replaces it.</summary>
+            public void Record(int cellIndex, float target, float distance, bool liftOnly, float liftOnlyWithin)
+            {
+                if (cellIndex < 0 || cellIndex >= Distance.Length)
+                    return;
+                if (distance >= Distance[cellIndex])
+                    return;
+
+                Distance[cellIndex] = distance;
+                Target[cellIndex] = target;
+                LiftOnly[cellIndex] = liftOnly;
+                LiftOnlyWithin[cellIndex] = liftOnlyWithin;
+            }
         }
 
         /// <summary>
@@ -160,11 +250,22 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var context = new CarveContext(
                 field, plan, profile, footprint, exclusionMask,
                 1f, true, null, null, CarvePhase.Dig, null, interiorBed);
-            context = context.WithConnectionMask(BuildConnectionMask(in context)).WithProbe(probe);
+            context = context
+                .WithConnectionMask(BuildConnectionMask(in context))
+                .WithBankAccumulator(new BankAccumulator(field.Width * field.Height))
+                .WithWetMask(new bool[plan.WaterClass.Length])
+                .WithProbe(probe);
 
+            // Same two sweeps as production, and deliberately NO CommitBank: the probe records verdicts and
+            // writes nothing, so the accumulator is only there to keep the raise path identical.
             var globalBedMask = new bool[plan.WaterClass.Length];
+            var dig = context.WithPhase(CarvePhase.Dig, globalBedMask);
             for (var f = 0; f < features.Count; f++)
-                ApplyFeature(in context, features[f], globalBedMask);
+                ApplyFeatureGeometry(in dig, features[f], features[f]?.Points);
+
+            var raise = context.WithPhase(CarvePhase.Raise, globalBedMask);
+            for (var f = 0; f < features.Count; f++)
+                ApplyFeatureGeometry(in raise, features[f], features[f]?.Points);
         }
 
         /// <summary>
@@ -202,11 +303,39 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     // inside the network.
                     if (!IsRealJunction(in context, feature, point))
                         continue;
-                    StampDisc(mask, field, point.CenterXZ, InlandWaterFootprintPlan.ResolveBankRadius(point, context.Profile));
+                    StampDisc(mask, field, point.CenterXZ, ResolveConnectionReach(point, context.Profile, field.CellSize));
                 }
             }
 
             return mask;
+        }
+
+        /// <summary>
+        ///     How far a connection suppresses the bank: the rendered water edge plus one cell, and deliberately
+        ///     NOT the bank radius.
+        /// </summary>
+        /// <remarks>
+        ///     WHAT THIS MASK IS FOR. A raised bank across a river mouth, a lake inlet or a confluence dams the
+        ///     join, so the raise is suppressed where two bodies of water actually meet. The ground that has to
+        ///     stay open is the ground the WATER's edge sits on - which is the rendered edge, one concealed band
+        ///     inside nothing and one cell of margin for the raster.
+        ///     <para>
+        ///     WHY IT IS NOT THE BANK RADIUS. It used to be, and at the old 24 m shoulder that was a 44 m disc -
+        ///     over-wide, but the bank raise only ever LIFTED, so the cost was a flat ring. With the shoulder
+        ///     slope-resolved to 96 m the same call stamped a 116 m disc, and the shoulder now CUTS as well as
+        ///     fills: inside the disc the hillside kept its natural height while everything around it was
+        ///     excavated to the shoulder ramp, which left thin vertical fins of untouched rock standing in a
+        ///     crater. Measured on seed 1 at river 4707761655080371282's terminal run - the pattern was 4-5 fins,
+        ///     each one to two cells thick, rising 40-60 m out of the bowl. A junction needs the waterline open,
+        ///     not the whole shoulder.
+        ///     </para>
+        /// </remarks>
+        private static float ResolveConnectionReach(
+            InlandWaterFootprintPlan.Point point, HydrologyProfile profile, float cellSize)
+        {
+            var rendered = point.ResolveRenderedHalfWidth();
+            var shoreline = InlandWaterFootprintPlan.ResolveShorelineHalfWidth(point, profile);
+            return Mathf.Max(rendered, shoreline) + Mathf.Max(0f, cellSize);
         }
 
         /// <summary>
@@ -221,6 +350,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (point.IsJunction)
                 return true;
 
+            // PROXIMITY IS STILL GENEROUS; ONLY THE SUPPRESSION IS NARROW. This test answers "is there other water
+            // within reach of this control", which is a different question from "how much ground must stay open".
+            // Narrowing it as well made a genuine river mouth that happens to sit far from the ocean MASK stop
+            // counting as a junction, so its bank was raised straight across the connection.
             var reach = InlandWaterFootprintPlan.ResolveBankRadius(point, context.Profile);
             if (OceanWithin(context.Plan, context.Field, point.CenterXZ, reach))
                 return true;
@@ -331,7 +464,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             /// <summary>Receives every cell this carve claims as water (nullable).</summary>
             public readonly bool[] StampedMask;
 
-            /// <summary>Which half of a feature's carve is running. See <see cref="ApplyFeature"/>.</summary>
+            /// <summary>Which half of a feature's carve is running.</summary>
             public readonly CarvePhase Phase;
 
             /// <summary>Cells this feature dug below the water surface, i.e. its actual wet bed.</summary>
@@ -339,6 +472,35 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             /// <summary>Cells dug as the interior bed, where clearance is required (nullable).</summary>
             public readonly bool[] InteriorBedMask;
+
+            /// <summary>
+            ///     The ground the carve is REPLACING, sampled per cell, or null when the caller has none.
+            /// </summary>
+            /// <remarks>
+            ///     THE OUTER BANK LEG NEEDS AN IMMUTABLE DATUM. Its target is
+            ///     <c>Lerp(baseline, crest, fall)</c>, and with the live cell height as the baseline that
+            ///     interpolation is not idempotent: a cell already sitting on the ramp becomes the new baseline
+            ///     next pass, so it moves a further step toward the crest every time the carve runs. Four repair
+            ///     passes would walk a shoulder 3 m under the terrain it started on. Against the PRE-CARVE ground
+            ///     the same cell resolves to the same height however many times it is carved, which is what lets
+            ///     the multi-pass loop converge instead of ratcheting - and it is what "a signed deformation
+            ///     against the immutable pre-carve terrain" means. Null falls back to the live value, which is
+            ///     exactly the single-pass behaviour.
+            /// </remarks>
+            public readonly float[] PreCarveHeights;
+
+            /// <summary>
+            ///     Cells inside ANY segment's waterline opening, recorded from the cross-section geometry during
+            ///     the dig phase. No bank may move one of these, however near a neighbouring segment's shoulder
+            ///     put it (nullable outside a carve).
+            /// </summary>
+            public readonly bool[] WetMask;
+
+            /// <summary>
+            ///     The pass-wide bank the raise phase records into and <see cref="CommitBank"/> writes
+            ///     (nullable in a record-only probe run).
+            /// </summary>
+            public readonly BankAccumulator Banks;
 
             /// <summary>Optional record-only listener; null in every normal run (see ApplyWithProbe).</summary>
             public readonly InlandWaterCarveProbe Probe;
@@ -356,7 +518,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 CarvePhase phase,
                 bool[] bedMask,
                 bool[] interiorBedMask,
-                InlandWaterCarveProbe probe = null)
+                InlandWaterCarveProbe probe = null,
+                bool[] wetMask = null,
+                BankAccumulator banks = null,
+                float[] preCarveHeights = null)
             {
                 Field = field;
                 Plan = plan;
@@ -371,22 +536,44 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 BedMask = bedMask;
                 InteriorBedMask = interiorBedMask;
                 Probe = probe;
+                WetMask = wetMask;
+                Banks = banks;
+                PreCarveHeights = preCarveHeights;
             }
 
             /// <summary>Same context plus the resolved connection mask.</summary>
             public CarveContext WithConnectionMask(bool[] connectionMask) =>
                 new(Field, Plan, Profile, Footprint, ExclusionMask, Strength, MarkWater, StampedMask,
-                    connectionMask, Phase, BedMask, InteriorBedMask, Probe);
+                    connectionMask, Phase, BedMask, InteriorBedMask, Probe, WetMask, Banks, PreCarveHeights);
 
             /// <summary>Same context in another carve phase, sharing the feature's bed mask.</summary>
             public CarveContext WithPhase(CarvePhase phase, bool[] bedMask) =>
                 new(Field, Plan, Profile, Footprint, ExclusionMask, Strength, MarkWater, StampedMask,
-                    ConnectionMask, phase, bedMask, InteriorBedMask, Probe);
+                    ConnectionMask, phase, bedMask, InteriorBedMask, Probe, WetMask, Banks, PreCarveHeights);
 
             /// <summary>Same context with a record-only probe attached.</summary>
             public CarveContext WithProbe(InlandWaterCarveProbe probe) =>
                 new(Field, Plan, Profile, Footprint, ExclusionMask, Strength, MarkWater, StampedMask,
-                    ConnectionMask, Phase, BedMask, InteriorBedMask, probe);
+                    ConnectionMask, Phase, BedMask, InteriorBedMask, probe, WetMask, Banks, PreCarveHeights);
+
+            /// <summary>Same context with the pass-wide bank accumulator attached.</summary>
+            public CarveContext WithBankAccumulator(BankAccumulator banks) =>
+                new(Field, Plan, Profile, Footprint, ExclusionMask, Strength, MarkWater, StampedMask,
+                    ConnectionMask, Phase, BedMask, InteriorBedMask, Probe, WetMask, banks, PreCarveHeights);
+
+            /// <summary>Same context with the geometric wet-opening mask attached.</summary>
+            public CarveContext WithWetMask(bool[] wetMask) =>
+                new(Field, Plan, Profile, Footprint, ExclusionMask, Strength, MarkWater, StampedMask,
+                    ConnectionMask, Phase, BedMask, InteriorBedMask, Probe, wetMask, Banks, PreCarveHeights);
+
+            /// <summary>
+            ///     The datum the dry bank's outer leg must land on: the pre-carve ground when the caller
+            ///     supplied it, otherwise the live cell value.
+            /// </summary>
+            public float BankBaseline(int cellIndex, float liveHeight) =>
+                PreCarveHeights != null && cellIndex >= 0 && cellIndex < PreCarveHeights.Length
+                    ? PreCarveHeights[cellIndex]
+                    : liveHeight;
         }
 
         /// <summary>Runs every segment and control disc of a feature in the context's current phase.</summary>
@@ -395,6 +582,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             InlandWaterFootprintPlan.Feature feature,
             System.Collections.Generic.List<InlandWaterFootprintPlan.Point> points)
         {
+            if (feature == null || points == null || points.Count == 0)
+                return;
+
             if (points.Count == 1)
             {
                 ApplySegment(in context, feature, points[0], points[0]);
@@ -671,7 +861,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 // hard the bed is dug, but the freeboard guarantee is a correctness requirement, not a look
                 // - scaling it would leave low perimeter terrain short of the surface and fail the
                 // perimeter gate.
-                var raiseTo = ResolveRaiseTarget(distance, before, in section, out var raisesOnly);
+                var raiseTo = ResolveRaiseTarget(
+                    distance, context.BankBaseline(cellIndex, before), in section, out var raisesOnly);
                 probeRaises = raisesOnly;
                 if (!raisesOnly)
                 {
@@ -715,6 +906,34 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                         return;
                     }
 
+                    // AND NEVER A CELL THE LAKE'S OWN DIG ALREADY PUT UNDER WATER. The closure exists to seal ground
+                    // sitting below the surface OUTSIDE the ribbon; a cell this pass dug below the surface and
+                    // classified as this lake's water is INSIDE it, and lifting it to surface + freeboard stands a
+                    // wall a metre PROUD of the water it is classified as. Measured on the lake fixture (surface 22,
+                    // freeboard 1): such a cell came out at 23.0.
+                    //
+                    // `BedMask` AND the classification, not either alone. The classification by itself is true on
+                    // huge areas the solver stamped Lake before this carve ran, and those cells are exactly what the
+                    // closure is FOR - skipping them would leave the lake plane proud of its own shore, which is the
+                    // bug the closure was added to fix. Requiring `BedMask` first narrows this to cells this pass
+                    // actually dug.
+                    //
+                    // SAFE HERE IN A WAY THE SAME TEST WAS NOT AS A GENERAL VETO, because this branch is LAKES ONLY -
+                    // the guard above returns for rivers, so nothing here can touch a river's bank. Applied generally
+                    // it was tried twice and produced 1934 and 1998 EdgeMismatch failures, every one of them on a
+                    // river (see the own-wet-bed veto above).
+                    if (context.BedMask != null && cellIndex < context.BedMask.Length &&
+                        context.BedMask[cellIndex] && IsWetBedForOwner(in context, planIndex, isRiver))
+                    {
+                        if (probe != null)
+                            RecordProbeVerdict(
+                                in context, probe, cellIndex, featureId, primitive,
+                                distance, along, false, false, false, false,
+                                in section, false, false, raisesOnly, false,
+                                outsideWaterMeters, "ownWaterNoClosure");
+                        return;
+                    }
+
                     raiseTo = section.SurfaceWorldY + section.Freeboard;
                     probeRaises = true;
                 }
@@ -738,6 +957,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 // recorded as bed and then refused a raise. Measured on seed 1 that left a 4 m pit strip right in
                 // front of a lake's end cut, i.e. the water's edge standing proud of it. Outside the footprint the
                 // veto has nothing to protect, so the closure is allowed to seal it.
+                //
+                // WIDENING THIS SCOPE IS NOT THE FIX FOR A RAISED WET CELL. Two independent formulations were tried
+                // and BOTH fail identically, which is what says the problem is geometric rather than a missing flag:
+                //
+                //   * gating on `IsWetBedForOwner` (a cell already classified as this feature's water) fixed the lake
+                //     fixture's 23-against-a-22-surface cell but produced 1934 EdgeMismatch failures on seed 1;
+                //   * requiring the same mask as well, and then a PER-FEATURE dig record (this feature's own cells dug
+                //     below its own surface this pass, excluding end-kernel padding) produced 1998 - the same count,
+                //     from a different predicate.
+                //
+                // THE MECHANISM, so it is not re-derived: vetoing these cells removes the raised bank on ONE side of
+                // a station. `FindBankCrossing` then fails on that side, and the symmetry fallback takes the found
+                // side's distance for both - so the channel is measured as NARROW (11.01 m against a 19.50 m ribbon)
+                // and reported as an EdgeMismatch. The cells are legitimately in the waterline of one station and in
+                // the bank of its neighbour, so "inside the water" has no single answer along a feature while the
+                // opening is a per-station constant. A per-cell veto cannot express that; the waterline would have to
+                // be made consistent along the feature first.
                 if (context.BedMask != null && cellIndex < context.BedMask.Length &&
                     context.BedMask[cellIndex] && outsideWaterMeters <= 0f)
                 {
@@ -777,7 +1013,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     return;
                 }
 
-                field.WorldHeights[cellIndex] = Mathf.Max(field.WorldHeights[cellIndex], raiseTo);
+                // RECORDED, NOT WRITTEN. The pass-wide commit picks the nearest segment's target for each
+                // cell, so an overlapping segment can neither out-vote this one with a higher crest nor be
+                // overwritten by a later, further one. The target is still the shared cross-section's own
+                // shoulder value, evaluated against the ground the cell has right now - which, because every
+                // dig in the pass has already run, is the natural ground in the bank band.
+                //
+                // `raisesOnly` false means this is the lake closure: a flat fill with no outer leg of its
+                // own, so it stays LIFT-ONLY at the commit. The cross-section shoulder is signed.
+                context.Banks?.Record(
+                    cellIndex, raiseTo, distance,
+                    liftOnly: !raisesOnly, liftOnlyWithin: section.ConcealedRadius);
                 if (probe != null)
                     RecordProbeVerdict(
                         in context, probe, cellIndex, featureId, primitive,
@@ -797,6 +1043,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 // surface - clearance unconditionally, and bed-clearance validation depends on it.
                 var dug = hardFloor ? target : Mathf.Lerp(before, target, context.Strength);
                 field.WorldHeights[cellIndex] = Mathf.Min(field.WorldHeights[cellIndex], dug);
+
+                // THE WET OPENING, recorded from GEOMETRY rather than from the height this pass reached. A
+                // cell inside the waterline is water the dig owns whatever the graded shore left it at, and
+                // the bank commit needs ONE answer per cell rather than one per segment. A height test cannot
+                // give it: a shore cell on a steep bank can finish above its own surface while a neighbouring
+                // segment's shoulder still reaches it.
+                if (context.WetMask != null && cellIndex < context.WetMask.Length &&
+                    distance <= section.ShorelineRadius)
+                    context.WetMask[cellIndex] = true;
 
                 // Publish the interior bed - cells dug to the hard floor, i.e. where clearance is genuinely
                 // required - so bathymetry can scope its top-up there instead of re-digging the whole wet

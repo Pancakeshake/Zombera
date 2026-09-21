@@ -41,6 +41,31 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
 
         /// <summary>
+        ///     Minimum distance a repair-inserted control must keep from either neighbour, in metres. Zero
+        ///     disables the floor.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     WHY REPAIR NEEDS A FLOOR AT ALL, when the build-time merge already has one. The build's
+        ///     <see cref="InlandWaterFootprintOptions.MinPointSpacingMeters" /> is a simplification budget - 300 m
+        ///     on the shipped profile - and a repair insert deliberately lands INSIDE a gap, so that bound would
+        ///     forbid every insert repair exists to make. The failure is the other direction: repair inserts 256
+        ///     controls per pass and re-measures, and a gap it has already halved can be halved again on the next
+        ///     pass. Measured on seed 1, the terminal run of river 4707761655080371282 ended with 147 controls
+        ///     inside a 40 m circle at 0.27-4.55 m spacing, every one of them Inserted, and the circular pond the
+        ///     whole cluster carved at the mouth.
+        ///     </para>
+        ///     <para>
+        ///     HALF A PLANNING CELL, not a whole one. Two controls 15 m apart still describe two different
+        ///     stations on either side of a 15 m raster cell, so splitting that gap is real work and must stay
+        ///     allowed; an insert 0.3 m from its neighbour changes no excavated cell at all. Half a cell is the
+        ///     widest floor that leaves every legitimate insert reachable, and it bounds the control count: a gap
+        ///     can be split once and then never again, so the set cannot run away.
+        ///     </para>
+        /// </remarks>
+        public float RepairInsertMinGapMeters { get; set; }
+
+        /// <summary>
         /// Inserts a control point into a feature. Used by the repair pass when the fitted Crest
         /// ribbon drifts past the carved edge tolerance.
         /// </summary>
@@ -56,6 +81,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return false;
 
             var insertAt = Mathf.Clamp(index, 0, feature.Points.Count);
+            if (!HasRoomForInsert(feature.Points, insertAt, centerXZ))
+                return false;
+
             var template = feature.Points[Mathf.Clamp(insertAt, 0, feature.Points.Count - 1)];
             var sourceIndex = _nextInsertedSourceIndex--;
             feature.Points.Insert(insertAt, new Point
@@ -83,6 +111,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 Role = role,
                 SourceIndex = sourceIndex
             });
+            return true;
+        }
+
+        /// <summary>
+        ///     True when the gap this insert would land in is wide enough to be worth splitting. Always true when
+        ///     the floor is switched off, so an un-configured plan behaves exactly as it did before.
+        /// </summary>
+        private bool HasRoomForInsert(List<Point> points, int insertAt, Vector2 centerXZ)
+        {
+            var floor = RepairInsertMinGapMeters;
+            if (floor <= 0f)
+                return true;
+
+            var floorSq = floor * floor;
+            if (insertAt > 0 && (points[insertAt - 1].CenterXZ - centerXZ).sqrMagnitude < floorSq)
+                return false;
+            if (insertAt < points.Count && (points[insertAt].CenterXZ - centerXZ).sqrMagnitude < floorSq)
+                return false;
+
             return true;
         }
 
@@ -262,6 +309,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             CenterXZ = Vector2.Lerp(from.CenterXZ, to.CenterXZ, t),
             SurfaceWorldY = Mathf.Lerp(from.SurfaceWorldY, to.SurfaceWorldY, t),
+            // The HIGHER of the two, so the inserted control keeps the tighter bound: a floor that is too low lets
+            // the clamp cut below the ground, and Max is also the right answer when one side is NegativeInfinity
+            // (unbounded) and the other is not.
+            SurfaceFloorWorldY = Mathf.Max(from.SurfaceFloorWorldY, to.SurfaceFloorWorldY),
             TargetWetHalfWidthMeters = Mathf.Lerp(
                 from.TargetWetHalfWidthMeters, to.TargetWetHalfWidthMeters, t),
             // The WIDTH CONTRACT crosses the interpolation too. A refined control is a real control the carve and

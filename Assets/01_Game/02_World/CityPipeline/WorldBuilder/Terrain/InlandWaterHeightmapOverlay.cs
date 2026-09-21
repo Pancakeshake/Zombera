@@ -183,7 +183,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (_excludedCells[fieldIndex])
                 return fieldWorldY;
 
-            var baseline = _preCarveHeights[fieldIndex];
+            var baseline = SamplePreCarveBilinear(worldX, worldZ);
             if (baseline > _ceilingWorldY)
                 return fieldWorldY;
 
@@ -196,19 +196,72 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
 
         /// <summary>
-        ///     The two ordered passes: resolve every dig, then raise only where the sample did not end up wet.
+        ///     The pre-carve ground at a heightmap sample, interpolated the same way
+        ///     <c>LandformFieldSampling.SampleBilinear</c> interpolates the live field.
         /// </summary>
         /// <remarks>
-        ///     The per-segment cross-section is resolved ONCE per segment per sample and reused by both passes, and the
-        ///     resolved pairs live in fields rather than locals so the per-sample work allocates nothing. An earlier
-        ///     shape rebuilt the cross-section in each pass - measured at 637 million tests across a 144-tile bake,
-        ///     with a fresh section struct at every one.
+        ///     BILINEAR, AND THAT IS THE POINT. Reading the containing planning cell's value instead made the
+        ///     bank blend into a 15 m STAIRCASE: the outer leg is <c>Lerp(baseline, crest, fall)</c>, so a
+        ///     baseline that jumps by the full cell-to-cell height difference at every cell boundary drew the
+        ///     same jump into the finished terrain - the faceted ribs that run along a carved river. The live
+        ///     field is resampled bilinearly everywhere else in the pipeline, so a baseline read any other way
+        ///     is also a second definition of the same ground.
+        /// </remarks>
+        private float SamplePreCarveBilinear(float worldX, float worldZ)
+        {
+            if (_preCarveHeights == null || _preCarveHeights.Length == 0)
+                return 0f;
+
+            var invCell = 1f / _fieldCellSize;
+            var fx = (worldX - _originXZ.x) * invCell - 0.5f;
+            var fz = (worldZ - _originXZ.y) * invCell - 0.5f;
+            var x0 = Mathf.FloorToInt(fx);
+            var z0 = Mathf.FloorToInt(fz);
+            var tx = fx - x0;
+            var tz = fz - z0;
+
+            var hx0 = Mathf.Lerp(SamplePreCarveClamped(x0, z0), SamplePreCarveClamped(x0 + 1, z0), tx);
+            var hx1 = Mathf.Lerp(SamplePreCarveClamped(x0, z0 + 1), SamplePreCarveClamped(x0 + 1, z0 + 1), tx);
+            return Mathf.Lerp(hx0, hx1, tz);
+        }
+
+        private float SamplePreCarveClamped(int x, int z)
+        {
+            x = Mathf.Clamp(x, 0, _fieldWidth - 1);
+            z = Mathf.Clamp(z, 0, _fieldHeight - 1);
+            return _preCarveHeights[z * _fieldWidth + x];
+        }
+
+        /// <summary>
+        ///     The two ordered passes: resolve every dig, then place the bank of the NEAREST reaching segment.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     WETNESS IS DECIDED AFTER THE DIG, from the dug height against the highest surface of any segment
+        ///     whose opening reaches this sample. Deciding it from the incoming field value instead made the
+        ///     answer depend on the order segments happened to be tested in: a bank resolved before the bed
+        ///     that overlaps it could lift a sample the dig had already put under water.
+        ///     </para>
+        ///     <para>
+        ///     THE BANK IS SIGNED AND COMES FROM ONE SEGMENT. <c>Mathf.Max</c> over every overlapping bank
+        ///     could only ever raise, so ground standing above the shoulder kept its natural height and the
+        ///     blend stopped dead against it - and taking the highest of several reaches put the sample on
+        ///     whichever segment had the highest crest rather than the one it is actually beside. The nearest
+        ///     segment's own target, applied in both directions, is continuous by construction and lands on the
+        ///     pre-carve ground at <c>BankRadius</c>, so the envelope's own edge introduces no step.
+        ///     </para>
+        ///     <para>
+        ///     The per-segment cross-section is resolved ONCE per segment per sample and reused by both passes,
+        ///     and the resolved pairs live in fields rather than locals so the per-sample work allocates
+        ///     nothing. An earlier shape rebuilt the cross-section in each pass - measured at 637 million tests
+        ///     across a 144-tile bake, with a fresh section struct at every one.
+        ///     </para>
         /// </remarks>
         private float ResolveEnvelope(
             List<int> indices, Vector2 position, float baseline, float fieldWorldY, ref bool inEnvelope)
         {
             var height = fieldWorldY;
-            var wetBelow = float.NegativeInfinity;
+            var wetSurface = float.NegativeInfinity;
             var count = 0;
             EnsureSampleBuffer(indices.Count);
 
@@ -270,13 +323,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (distance <= section.BankRadius)
                     inEnvelope = true;
                 if (section.IsWet(distance))
-                    wetBelow = Mathf.Max(wetBelow, section.SurfaceWorldY);
+                    wetSurface = Mathf.Max(wetSurface, section.SurfaceWorldY);
             }
 
-            // The coarse carve already lowered this ground under a reach's surface, so it IS wet bed even if the
-            // fine envelope puts the sample just outside the opening at this station.
-            var wet = fieldWorldY < wetBelow;
-
+            // PASS ONE: every dig, and the nearest bank candidate. The coarse carve already lowered this ground
+            // under a reach's surface, so it IS wet bed even if the fine envelope puts the sample just outside
+            // the opening at this station.
+            var bankIndex = -1;
+            var bankDistance = float.PositiveInfinity;
             for (var k = 0; k < count; k++)
             {
                 // PAST BankRadius the cross-section contributes nothing: EvaluateBank returns Untouched and a zero
@@ -292,12 +346,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (band == RiverSectionBand.Bed || band == RiverSectionBand.Shore)
                 {
                     height = Mathf.Min(height, target);
+                    continue;
                 }
-                else if (band == RiverSectionBand.Bank && !wet)
-                {
-                    height = Mathf.Max(height, target);
-                }
+
+                if (band != RiverSectionBand.Bank || _sampleDistances[k] >= bankDistance)
+                    continue;
+                bankDistance = _sampleDistances[k];
+                bankIndex = k;
             }
+
+            // PASS TWO: the one bank, and only if the dug sample is not wet. A sample below any touching
+            // reach's surface is water, so nothing may stand it back up.
+            if (bankIndex >= 0 && height >= wetSurface)
+                height = _sampleSections[bankIndex].Evaluate(bankDistance, baseline, out _);
 
             LastSegmentsTested += count;
             return height;

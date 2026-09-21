@@ -51,10 +51,24 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             HydrologyPadProtection.ClearMaskOnCore(oceanMask, padCore);
 
             var rejectedFeatures = new List<string>();
+            // Read the authored courses ONCE. The provider validates and logs as it builds, so asking it twice
+            // would double every warning it emits - and rivers and lakes are two readings of one course list, so
+            // they must see the same snapshot.
+            var courses = waterSource?.BuildRiverCourses();
             var rivers = ResolveRivers(
-                field, profile, layout, oceanMask, padCore, cityPads, waterSource, rejectedFeatures);
+                field, profile, layout, oceanMask, padCore, cityPads, courses,
+                waterSource != null, rejectedFeatures);
+            // Rejected against the pad CORE, never the apron. The apron covers about a fifth of a Large map and the
+            // protection class states plainly that rejecting against it removes ALL inland water - it is a routing
+            // preference, not a wall. At the lake threshold a lake must be half inside a core before it is dropped,
+            // so one sitting beside or across a city survives, which is the intended case: cities are sited near
+            // water on purpose.
+            var lakes = HydrologyPadProtection.RejectBlockedLakes(
+                field,
+                AuthoredWaterSourceConverter.BuildLakes(courses, field, rejectedFeatures),
+                padCore,
+                rejectedFeatures);
 
-            var lakes = Array.Empty<LakeRecord>();
             var plan = new HydrologyPlan(
                 field.Width,
                 field.Height,
@@ -63,12 +77,26 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 rivers,
                 lakes);
 
+            // CONNECT THE LAKE TO ITS RIVER BEFORE ANYTHING READS THE NETWORK. The footprint plan turns a link into a
+            // LakeConnection role on the river's end control, and that role is the only thing stopping the carve from
+            // raising a concealed bank straight across the junction where the two bodies must be continuous. A lake's
+            // own downstream control is already tagged by the footprint plan, so without this the junction has a bank
+            // on one side only. Reporting or rasterising first would describe a network that is about to change.
+            var lakeLinks = InlandWaterTopologyLinker.Link(plan);
+
             RasterizeOcean(field, plan, oceanMask, profile.SeaLevelWorldY);
+            // LAKES BEFORE RIVERS. The two rasterizers do NOT defer symmetrically: RasterizeRivers refuses a cell
+            // already classified Lake, while RasterizeLakes refuses only Ocean. Running rivers first would let a
+            // river claim the cells it crosses inside a lake, and the lake could never win them back - so a lake
+            // with a river running through it would come out classified as river along the whole crossing, and
+            // IsLakeBedOwned would then refuse to judge the bed the lake carve had just dug.
+            var lakeMask = BuildLakeMask(field, lakes, profile, out var nearestLakeIndex);
+            RasterizeLakes(plan, lakes, lakeMask, nearestLakeIndex);
             RasterizeRivers(field, plan, rivers, profile, padCore);
             plan.SetPadProtectionMask(padCore);
             HydrologyDistanceField.Compute(plan);
             ReportTopologyIssues(rivers, plan.Lakes);
-            LogSolveSummary(session, plan, padCore, rejectedFeatures);
+            LogSolveSummary(session, plan, padCore, rejectedFeatures, lakeLinks);
             return plan;
         }
 
@@ -87,12 +115,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             bool[] oceanMask,
             bool[] padCore,
             IReadOnlyList<CityFlattenPad> cityPads,
-            IWorldWaterSourceProvider waterSource,
+            IReadOnlyList<AuthoredWaterCourse> courses,
+            bool hasWaterSource,
             List<string> rejectedFeatures)
         {
             var apron = HydrologyPadProtection.BuildMask(
                 field, cityPads, profile.CityWaterSetbackMeters, HydrologyPadProtection.PadFootprint.Apron);
-            var courses = waterSource?.BuildRiverCourses();
             var authored = AuthoredWaterSourceConverter.BuildRivers(courses, field, oceanMask, rejectedFeatures);
             if (authored.Length > 0)
             {
@@ -104,7 +132,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             }
             else
             {
-                rejectedFeatures?.Add(waterSource == null
+                rejectedFeatures?.Add(!hasWaterSource
                     ? "no authored water source is bound; routing an invented course"
                     : "the bound water source authored no rivers; routing an invented course");
             }
@@ -206,7 +234,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 Mathf.Max(0f, profile.CarveShoulderWidthMeters),
                 profile.SeaLevelWorldY,
                 profile.SeaLevelWorldY + profile.MaxWaterSurfaceElevationAboveSeaMeters,
-                layout);
+                layout,
+                profile.RouteMinMouthDepthMeters);
 
             if (!HydrologyRiverRouter.TryRoute(request, out var route, out error))
                 return false;
@@ -314,7 +343,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             WorldMapSession session,
             HydrologyPlan plan,
             bool[] padCore,
-            List<string> rejectedFeatures)
+            List<string> rejectedFeatures,
+            int lakeLinks)
         {
             var rejected = rejectedFeatures != null && rejectedFeatures.Count > 0
                 ? " rejected=[" + string.Join("; ", rejectedFeatures) + "]"
@@ -326,10 +356,22 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var route = RiverRouteDiagnosticsCache.Last;
             Debug.Log(
                 $"[HydrologySolver] routed water: rivers={plan.Rivers.Length} lakes={plan.Lakes.Length} " +
+                $"lakeRiverLinks={lakeLinks} " +
                 $"length={length:F0}m padCore={HydrologyPadProtection.CountBlocked(padCore)} " +
                 $"source={route.source} mouth={route.mouth} minClearance={route.minObstacleClearanceMeters:F1}m " +
                 $"rendered={route.renderedWidthMeters:F1}m carve={route.carveWidthMeters:F1}m" +
                 $"{rejected} seed={session.Seed}");
+
+            // A lake only joins a river where their GEOMETRY touches, so an authored pair that does not quite meet
+            // produces a closed basin with no symptom beyond an unnaturally still lake. Naming it here is the only
+            // cheap way to catch that authoring mistake.
+            if (plan.Lakes.Length > 0 && lakeLinks == 0)
+            {
+                Debug.LogWarning(
+                    "[HydrologySolver] " + plan.Lakes.Length + " lake(s) were produced but NO river end meets one, " +
+                    "so every lake is a closed basin. A lake joins a river only where the two touch: check that the " +
+                    "authored river course actually starts at the lake's edge.");
+            }
 
             // A world with no inland water at all is a defect that used to pass as ok=True.
             if (plan.Rivers.Length == 0 && plan.Lakes.Length == 0)

@@ -99,6 +99,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             "pad wall is already inflated by the river's own swept width plus its bank shoulder.")]
         [SerializeField, Min(0f)] private float obstacleClearanceMeters;
 
+        [Tooltip(
+            "How far below sea level the ground must be before a river may END there, in metres. A river terminates " +
+            "at the nearest SEA-connected cell the ground is at least this far under, and runs straight out to it. " +
+            "Zero restores the old behaviour, which stopped at the first cell below sea level - and on a coastal " +
+            "shelf of near-sea-level noise that is a puddle a few metres wide, leaving the mouth hundreds of metres " +
+            "short of open water. 2-5 m skips the shoals without demanding a deep harbour.")]
+        [SerializeField, Min(0f)] private float minMouthDepthMeters = 3f;
+
         public float ApronPenaltyPerMeter => Mathf.Max(0f, apronPenaltyPerMeter);
         public float MaxLocalReliefMeters => Mathf.Max(0f, maxLocalReliefMeters);
         public float ReliefPenaltyPerMeter => Mathf.Max(0f, reliefPenaltyPerMeter);
@@ -112,6 +120,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public int RouteSearchBudget => Mathf.Max(1000, routeSearchBudget);
         public float MaxDownstreamGrade => Mathf.Clamp(maxDownstreamGrade, 0.0001f, 1f);
         public float ObstacleClearanceMeters => Mathf.Max(0f, obstacleClearanceMeters);
+
+        /// <summary>Depth below sea level a river's terminus has to reach. See the field's tooltip.</summary>
+        public float MinMouthDepthMeters => Mathf.Max(0f, minMouthDepthMeters);
 
         // ---------------------------------------------------------------- unbound fallbacks
         // Read by HydrologyProfile when no asset is assigned, so those accessors never have to restate a number.
@@ -128,5 +139,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public const float DefaultDetourWindowMeters = 900f;
         public const int DefaultRouteSearchBudget = 900000;
         public const float DefaultMaxDownstreamGrade = 0.05f;
+        public const float DefaultMinMouthDepthMeters = 3f;
     }
 }

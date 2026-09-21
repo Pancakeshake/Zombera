@@ -93,24 +93,39 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     ResolveShorelineHalfWidth(point, profile),
                     Mathf.Max(0f, point.BedHalfWidthMeters));
                 var outer = Mathf.Max(inner, point.TargetWetHalfWidthMeters) + reach;
-                var raiseTo = point.SurfaceWorldY + freeboard;
 
                 var next = points[Mathf.Min(p + 1, points.Count - 1)];
                 sealedCells += SealBankBand(
-                    field, point.CenterXZ, next.CenterXZ, inner, outer, raiseTo, noRaise);
+                    field, point.CenterXZ, next.CenterXZ, inner, outer,
+                    point.SurfaceWorldY, next.SurfaceWorldY, freeboard, noRaise);
             }
 
             return sealedCells;
         }
 
-        /// <summary>Raises the band between <paramref name="inner"/> and <paramref name="outer"/> of one segment.</summary>
+        /// <summary>
+        ///     Raises the band between <paramref name="inner"/> and <paramref name="outer"/> of one segment, to
+        ///     the water surface INTERPOLATED along it.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THE LEVEL IS INTERPOLATED, NOT TAKEN FROM ONE ENDPOINT. The band is 20 m wide but follows the
+        ///     whole segment, and a segment between two controls can be hundreds of metres long. Using the
+        ///     upstream control's surface for all of it lifted ground to a level that belongs to a different
+        ///     station entirely: measured on seed 1, one long segment of river 4707761655080371282 starts at a
+        ///     140.73 m surface and ends near 10 m, so the seal raised a 20 m ribbon of hillside - whose own
+        ///     ground is 24-52 m - to a flat 140.98 m. That ribbon is the tall thin wall that runs beside the
+        ///     carved channel. The carve resolves its cross-section by interpolating between the same two
+        ///     controls, so the seal has to interpolate too or it is sealing against a different river.
+        /// </remarks>
         private static int SealBankBand(
             LandformField field,
             Vector2 a,
             Vector2 b,
             float inner,
             float outer,
-            float raiseTo,
+            float surfaceA,
+            float surfaceB,
+            float freeboard,
             bool[] noRaise)
         {
             var span = outer + field.CellSize;
@@ -119,6 +134,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var minZ = Mathf.Max(0, Mathf.FloorToInt((Mathf.Min(a.y, b.y) - span - field.OriginXZ.y) / field.CellSize));
             var maxZ = Mathf.Min(field.Height - 1, Mathf.CeilToInt((Mathf.Max(a.y, b.y) + span - field.OriginXZ.y) / field.CellSize));
 
+            var axis = b - a;
+            var lengthSq = axis.sqrMagnitude;
             var sealedCells = 0;
             for (var z = minZ; z <= maxZ; z++)
             {
@@ -145,6 +162,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     if (noRaise != null && index < noRaise.Length && noRaise[index])
                         continue;
 
+                    var t = lengthSq <= 0.0001f
+                        ? 0f
+                        : Mathf.Clamp01(Vector2.Dot(center - a, axis) / lengthSq);
+                    var raiseTo = Mathf.Lerp(surfaceA, surfaceB, t) + freeboard;
                     if (field.WorldHeights[index] >= raiseTo)
                         continue;
 

@@ -205,7 +205,7 @@ namespace Zombera.Tests.Editor.WorldBuilder
         }
 
         [Test]
-        public void Build_LakeOutline_YieldsUniformWidthLakeRibbon()
+        public void Build_LakeOutline_YieldsWidthsThatFollowTheOutline()
         {
             var profile = WorldBuilderTestFixtures.CreateInlandWaterHydrologyProfile();
             try
@@ -238,16 +238,19 @@ namespace Zombera.Tests.Editor.WorldBuilder
                 Assert.GreaterOrEqual(feature.Points.Count, 2);
                 Assert.AreEqual(lake.SurfaceWorldY, feature.SurfaceWorldY, 0.001f);
 
-                // ONE rendered half-width for every control of the lake, and it is the profile's IDEAL carve
-                // radius - a design value, NOT the lake's own area-derived estimate.
+                // THE AUTHORED OUTLINE OWNS THE WIDTH. The rendered lake mesh is built from LakeRecord.OutlineXZ, so
+                // one profile radius for every control carves a straight capsule through a drawn shape and leaves
+                // water standing over ground that was never excavated - measured on a 400 m authored outline, 15.4%
+                // of its interior cells were dug and NONE of its corners.
                 //
-                // This assertion has been through two revisions. It first demanded a VARYING per-control
-                // cross-section, and that variation is what put seed 1's lake at 62 m at the thin end and 448 m
-                // mid-basin. It then demanded the area-derived average, which under-covers an elliptical basin
-                // (area / (2 * length) is the RECTANGLE relation) and left the ribbon edge standing in open
-                // water. The radius is now pinned by the profile, which is what the authored seed-1 lake
-                // measures: Crest radius 20 x RadiusMultiplier 24.6 = 246 m half-width.
+                // This assertion's two EARLIER revisions both failed for a reason that does not apply here. Varying
+                // the width per control failed while the width was FITTED AGAINST THE TERRAIN - seed 1 ran 62 m at
+                // the thin end to 448 m mid-basin, and the repair chain fought it. The area-derived average then
+                // failed because area / (2 * length) is the RECTANGLE relation and under-covers an ellipse. A width
+                // read off the DRAWN RING is bounded by construction, so it is neither of those.
                 var widths = new List<float>();
+                var minWidth = float.MaxValue;
+                var maxWidth = 0f;
                 for (var i = 0; i < feature.Points.Count; i++)
                 {
                     var point = feature.Points[i];
@@ -255,16 +258,22 @@ namespace Zombera.Tests.Editor.WorldBuilder
                         "Every lake control shares one constant surface height.");
                     if (!ContainsApproximately(widths, point.TargetWetHalfWidthMeters))
                         widths.Add(point.TargetWetHalfWidthMeters);
+                    minWidth = Mathf.Min(minWidth, point.TargetWetHalfWidthMeters);
+                    maxWidth = Mathf.Max(maxWidth, point.TargetWetHalfWidthMeters);
                 }
 
-                Assert.AreEqual(1, widths.Count,
-                    "Every lake control must carry the same rendered half-width.");
+                Assert.Greater(widths.Count, 1,
+                    "an authored outline must drive a per-control width, not one uniform radius.");
+                Assert.Greater(maxWidth, minWidth + 1f,
+                    "the drawn shape's width must actually vary along its own axis.");
 
-                Assert.AreEqual(
-                    profile.LakeWidthMeters * 0.5f,
-                    widths[0],
-                    0.5f,
-                    "The uniform half-width must come from the profile's lake width.");
+                // The fixture ellipse is 200 x 30 half-axes, so the drawn shape is 30 m half-wide at its waist. A
+                // uniform capsule of the profile radius would exceed that everywhere but the waist and run past the
+                // tips; these two bounds are what catch it.
+                Assert.LessOrEqual(maxWidth, 31f,
+                    "no control may be wider than the shape the author drew.");
+                Assert.Greater(maxWidth, 27f,
+                    "the widest control must reach the drawn shape's own half-width.");
 
                 var first = feature.Points[0].Role;
                 var last = feature.Points[feature.Points.Count - 1].Role;
@@ -272,6 +281,52 @@ namespace Zombera.Tests.Editor.WorldBuilder
                 Assert.IsTrue((first & InlandWaterFootprintPlan.PointRole.LakeConnection) != 0);
                 Assert.IsTrue((last & InlandWaterFootprintPlan.PointRole.Mouth) != 0);
                 Assert.IsTrue((last & InlandWaterFootprintPlan.PointRole.LakeConnection) != 0);
+            }
+            finally
+            {
+                Object.DestroyImmediate(profile);
+            }
+        }
+
+        [Test]
+        public void Build_LakeWithoutOutline_KeepsTheUniformProfileWidth()
+        {
+            var profile = WorldBuilderTestFixtures.CreateInlandWaterHydrologyProfile();
+            try
+            {
+                // A lake that reached the footprint plan with bounds and basin cells but NO ring - the shape a
+                // generated lake takes. There is nothing drawn to follow, so the profile's single authored radius has
+                // to remain the answer. This is the guarantee the outline-following change must not break.
+                var lake = new LakeRecord
+                {
+                    StableId = 11,
+                    CenterXZ = new Vector2(500f, 500f),
+                    SurfaceWorldY = 22f,
+                    MaxDepthMeters = 6f,
+                    AreaMetersSq = 24000f,
+                    BoundsXZ = new Rect(300f, 400f, 400f, 200f),
+                    BasinCellCentersXZ = new[]
+                    {
+                        new Vector2(420f, 460f), new Vector2(420f, 540f),
+                        new Vector2(500f, 440f), new Vector2(500f, 500f), new Vector2(500f, 560f),
+                        new Vector2(580f, 460f), new Vector2(580f, 540f)
+                    }
+                };
+                var plan = WorldBuilderTestFixtures.CreateWaterPlan(4, 4, 16f, null, new[] { lake });
+
+                var options = new InlandWaterFootprintOptions(0f, 1000f, 8f, 0.5f, 0.25f, 0.25f, 0.5f, 32f, 2);
+                var footprint = InlandWaterFootprintPlan.Build(plan, profile, options);
+                Assert.IsTrue(footprint.TryGetFeature(lake.StableId, out var feature));
+
+                var widths = new List<float>();
+                for (var i = 0; i < feature.Points.Count; i++)
+                {
+                    if (!ContainsApproximately(widths, feature.Points[i].TargetWetHalfWidthMeters))
+                        widths.Add(feature.Points[i].TargetWetHalfWidthMeters);
+                }
+
+                Assert.AreEqual(1, widths.Count,
+                    "with no outline to follow, every lake control must still carry one uniform half-width.");
             }
             finally
             {

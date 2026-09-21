@@ -125,7 +125,9 @@ namespace Zombera.Tests.Editor.WorldBuilder
             float carveStrength = 0.65f,
             float bankFreeboardMeters = 1f,
             float edgeBurialMeters = 4f,
-            float shoreBlendWidthMeters = 12f)
+            float shoreBlendWidthMeters = 12f,
+            bool followTerrain = true,
+            float maxBankShoulderMeters = 0f)
         {
             _ = maxRiverDepthMeters;
 
@@ -147,7 +149,7 @@ namespace Zombera.Tests.Editor.WorldBuilder
             SetObjectReference(
                 so,
                 "riverCarveTuning",
-                CreateCarveTuning(carveShoulderWidthMeters, carveStrength, bankFreeboardMeters));
+                CreateCarveTuning(carveShoulderWidthMeters, carveStrength, bankFreeboardMeters, maxBankShoulderMeters));
 
             // Shore blend is fully derived now (ShoreBlendWidthMeters returns a constant). The parameter is accepted so
             // call sites keep compiling, and deliberately not written: there is no field to disagree with the derived
@@ -156,6 +158,13 @@ namespace Zombera.Tests.Editor.WorldBuilder
 
             // edgeBurialMeters IS still a serialized field, and the inland-water cross-section reads it.
             SetFloat(so, "edgeBurialMeters", edgeBurialMeters);
+
+            // THE MODE, MADE EXPLICIT. `followTerrain` decides whether a control's level is the ground it occupies
+            // less the ditch depth, or the level somebody AUTHORED (a pre-marked plan surface, or a lake's fitted
+            // waterline). It defaults to true because that is what the shipped asset does, so a test whose subject is
+            // an authored or preserved level MUST pass false - otherwise the solve overwrites the very value under
+            // test and the failure reads as a broken assertion rather than a profile in the wrong mode.
+            SetBool(so, "followTerrain", followTerrain);
 
             // lakeMinimumDepthMeters and hydrologyAlgorithmVersion are constants now
             // (HydrologyAlgorithmVersionValue = 17). The refactor removed them as fields so a second serialized
@@ -179,12 +188,14 @@ namespace Zombera.Tests.Editor.WorldBuilder
         private static RiverCarveTuningProfile CreateCarveTuning(
             float bankShoulderMeters,
             float carveStrength,
-            float bankFreeboardMeters)
+            float bankFreeboardMeters,
+            float maxBankShoulderMeters = 0f)
         {
             // Keyed on every value it carries, not just the shoulder: two callers asking for the same shoulder but a
             // different strength are asking for different assets, and returning the first one's would silently give the
             // second caller the wrong cross-section.
-            var key = (bankShoulderMeters * 1000f) + (carveStrength * 10f) + bankFreeboardMeters;
+            var key = (bankShoulderMeters * 1000f) + (carveStrength * 10f) + bankFreeboardMeters +
+                      (maxBankShoulderMeters * 100000f);
             if (_carveTunings.TryGetValue(key, out var cached) && cached != null)
                 return cached;
 
@@ -194,6 +205,11 @@ namespace Zombera.Tests.Editor.WorldBuilder
             SetFloat(tuningSo, "bankShoulderMeters", bankShoulderMeters);
             SetFloat(tuningSo, "carveStrength", carveStrength);
             SetFloat(tuningSo, "bankFreeboardMeters", bankFreeboardMeters);
+            // ZERO MEANS NO SLOPE-AWARE WIDENING, and that is the right default for a fixture. The shoulder is
+            // resolved against the terrain, so a fixture that does not ask for widening would otherwise get a
+            // different trench width from every other fixture - and every assertion about a hardcoded distance
+            // would be measuring a width it never chose.
+            SetFloat(tuningSo, "maxBankShoulderMeters", maxBankShoulderMeters);
             tuningSo.ApplyModifiedPropertiesWithoutUndo();
             _carveTunings[key] = tuning;
             return tuning;
@@ -213,6 +229,17 @@ namespace Zombera.Tests.Editor.WorldBuilder
                     "HydrologyProfile has no serialized field '" + fieldName + "'; the fixture is stale.");
 
             property.floatValue = value;
+        }
+
+        /// <summary>Writes a serialized bool, naming the field when it is gone. See <see cref="SetFloat" />.</summary>
+        private static void SetBool(SerializedObject so, string fieldName, bool value)
+        {
+            var property = so.FindProperty(fieldName);
+            if (property == null)
+                throw new System.InvalidOperationException(
+                    "HydrologyProfile has no serialized field '" + fieldName + "'; the fixture is stale.");
+
+            property.boolValue = value;
         }
 
         /// <summary>Writes a serialized object reference, naming the field when it is gone.</summary>
