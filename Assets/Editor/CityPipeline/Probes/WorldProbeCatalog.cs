@@ -48,7 +48,25 @@ namespace Zombera.Editor
                 "and below the carve ceiling, with the bearing to the nearest sea for the river that must drain it."),
             (RiverClipProbe, 500000,
                 "Measures the rendered river meshes against the terrain, split by ribbon lane. Edge burial is the " +
-                "designed concealed band; CENTRE burial is a clip, where open water has gone under the ground.")
+                "designed concealed band; CENTRE burial is a clip, where open water has gone under the ground."),
+            (RiverCarveProbe, 200000,
+                "The river carve's acceptance test: 200 centreline stations measured for minimum depth, and 400 edge " +
+                "stations measured for terrain meeting the water rather than clipping through it."),
+            (RiverBankProbe, 200000,
+                "Cross-sections of the terrain either side of the river spline at the reach's highest and lowest " +
+                "surface controls, 200 stations each, so the unevenness the carve has to blend into is a number."),
+            (RiverTraceProbe, 200000,
+                "Per-station three-way split - what the carve INTENDED, what the coarse field HOLDS, and what the " +
+                "terrain BAKED - so a wrong channel can be attributed to the carve, the bake, or the design."),
+            (RiverBlendProbe, 200000,
+                "What the carve DID to the ground, measured against the pre-carve heights: fill vs cut, how wide, how " +
+                "tall, and how steep the flank - the embankment as a number rather than as a render."),
+            (TerrainSnapshotProbe, 200000,
+                "SNAPSHOT the terrain around the river spine, the lake ring and the ocean join, with the geometry, to " +
+                "artifacts/probes/terrain-snapshot.csv. Run BEFORE a hand edit, then 'terrain-diff' after it."),
+            (TerrainDiffProbe, 200000,
+                "Re-reads the LIVE terrain and reports what a HAND EDIT moved, by how much, at what distance from the " +
+                "feature line - the shape of the edit, so the rule behind it can be recovered. Do not rebuild first.")
         };
 
         /// <summary>Runs one probe. Never throws; a failure comes back as <see cref="EditorJobResult"/>.</summary>
@@ -67,6 +85,12 @@ namespace Zombera.Editor
                     ShoreEdgesProbe => RunShoreEdges(sampleBudget),
                     LakeSiteProbe => RunLakeSite(sampleBudget),
                     RiverClipProbe => RunRiverClip(sampleBudget),
+                    RiverCarveProbe => RunRiverCarve(sampleBudget),
+                    RiverBankProbe => RunRiverBank(sampleBudget),
+                    RiverTraceProbe => RunRiverTrace(sampleBudget),
+                    RiverBlendProbe => RunRiverBlend(sampleBudget),
+                    TerrainSnapshotProbe => RunTerrainSnapshot(sampleBudget),
+                    TerrainDiffProbe => RunTerrainDiff(sampleBudget),
                     _ => EditorJobResult.Failure(
                         "Unknown probe '" + probeName + "'. Known: " + KnownNames())
                 };

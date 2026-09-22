@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 namespace Zombera.World.CityPipeline.WorldBuilder
 {
@@ -40,6 +40,33 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 : Mathf.Min(MaxControlRecentreMeters, nearest * 0.5f);
         }
 
+        /// <summary>
+        ///     Samples the ribbon a feature is RENDERED as: the Catmull-Rom the mesh builder walks, not the straight line
+        ///     between controls.
+        /// </summary>
+        /// <remarks>
+        ///     THE INSTRUMENTS WERE MEASURING A DIFFERENT CURVE FROM THE ONE ON SCREEN, and that is what let the water hang
+        ///     in the air through four rounds of tuning. <c>WaterRibbonSampler</c> is a Catmull-Rom hull with a tangent
+        ///     scale of 0.39, so between two controls the drawn surface is a curve that can sit metres away from the chord
+        ///     - while every probe measured the chord, and the carve's own per-cell evaluation interpolates the chord too.
+        ///     Exposing the sampler here is what lets an instrument ask the question the owner actually asks: does the
+        ///     water I can SEE sit in the ground?
+        /// </remarks>
+        public static bool TrySampleRenderedRibbon(
+            Feature feature, WaterRibbonValidationSettings crest, WaterRibbonSampler sampler)
+        {
+            if (feature?.Points == null || feature.Points.Count < 2 || sampler == null)
+                return false;
+
+            var radius = crest.SplineRadiusFor(feature.Kind);
+            return sampler.TrySample(
+                BuildControlPositions(feature),
+                BuildControlMultipliers(feature, radius),
+                radius,
+                crest.SubdivisionsFor(feature.Kind),
+                feature.Closed);
+        }
+
         public InlandWaterFootprintReport ValidateRenderedRibbon(
             LandformField field,
             InlandWaterFootprintOptions options,
@@ -60,13 +87,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (feature?.Points == null || feature.Points.Count < 2)
                     continue;
 
-                var radius = crest.SplineRadiusFor(feature.Kind);
-                if (!sampler.TrySample(
-                        BuildControlPositions(feature),
-                        BuildControlMultipliers(feature, radius),
-                        radius,
-                        crest.SubdivisionsFor(feature.Kind),
-                        feature.Closed))
+                if (!TrySampleRenderedRibbon(feature, crest, sampler))
                 {
                     Report.Add(
                         feature.StableId, feature.Kind, 0,

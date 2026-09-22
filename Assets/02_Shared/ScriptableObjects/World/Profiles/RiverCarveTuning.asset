@@ -1,4 +1,4 @@
-%YAML 1.1
+﻿%YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
 --- !u!114 &11400000
 MonoBehaviour:
@@ -12,9 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ffddfb6f0f453cb41b8d39a25048a352, type: 3}
   m_Name: RiverCarveTuning
   m_EditorClassIdentifier: Zombera.World.City::Zombera.World.CityPipeline.WorldBuilder.RiverCarveTuningProfile
-  bedWidthFraction: 0.4
+  bedWidthFraction: 0.25
   bedFloorCells: 1
-  bedClearanceMeters: 2
+  bedClearanceMeters: 5.5
   edgeBurialFraction: 0.025
   bankShoulderMeters: 16
   maxBankShoulderMeters: 48

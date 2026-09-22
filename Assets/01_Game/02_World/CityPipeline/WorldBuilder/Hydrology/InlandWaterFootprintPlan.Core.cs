@@ -333,8 +333,21 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             // never again - which matters because repair inserts up to 256 controls per pass and re-measures.
             //
             // Set BEFORE AddRivers, because the adaptive and lake passes insert through the same guarded path.
+            //
+            // THE FLOOR IS THE RIBBON'S OWN RADIUS, NOT HALF A CELL. Half a cell (7.5 m) let repair pack controls 8-15 m
+            // apart through a ribbon 19.5 m in radius, and `WaterRibbonSampler.ResolveOverlaps` then did exactly what it
+            // is for: it narrowed the ribbon where consecutive stations overlapped. The validator measured the result
+            // and reported the ribbon at roughly half its required width - 438 `EdgeMismatch` issues, every one of them
+            // in the first few controls at the confluence, which is where repair inserts most densely.
+            //
+            // Two controls closer together than the ribbon is wide cannot both be honoured: whatever the carve does,
+            // the rendered surface overlaps itself there. Spacing the inserts by the drawn radius is the width contract
+            // stated as a spacing, and it bounds the count for the same reason the previous floor did.
             if (field != null)
-                result.RepairInsertMinGapMeters = field.CellSize * 0.5f;
+            {
+                var halfWidth = profile != null ? Mathf.Max(0.5f, profile.RiverWidthMeters * 0.5f) : field.CellSize;
+                result.RepairInsertMinGapMeters = Mathf.Max(field.CellSize, halfWidth);
+            }
 
             AddRivers(result, plan, profile, field);
             AddLakes(result, plan, profile);
@@ -553,16 +566,172 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                         : Mathf.Max(profile.MinRiverBedDepthBelowSea, depth * 0.1f),
                     SourceIndex = i,
                     InOceanOverlap = IsInOceanAt(river, i),
-                    CarveSkipped = IsCarveSkippedAt(plan, river.PointsXZ[i])
+                    // A CONTROL INSIDE A LAKE IS CARVE-SKIPPED, because the lake owns that ground.
+                    //
+                    // The river corridor already declines to write any cell inside a lake outline - the lake's bowl, its
+                    // inset shoreline and its ring guard have all decided it - so a source control sitting within the
+                    // ring is a control nothing carves. Leaving it un-skipped made the validator measure a river ribbon
+                    // against a shore the LAKE built, and it reported the ribbon at roughly half width: measured on the
+                    // seed-1 inlet after the spine fix, 438 EdgeMismatch issues, all of them in the first few controls
+                    // at the confluence. This is the same "the lake wins where they meet" rule stated once more, at the
+                    // point the control is built rather than at the point the ground is written.
+                    CarveSkipped = IsCarveSkippedAt(plan, river.PointsXZ[i]) || IsInsideAnyLakeOutline(plan, river.PointsXZ[i])
                 });
             }
 
             OrderUpstreamToMouth(river, feature.Points);
             MarkRiverRoles(river, feature.Points);
             SolveRiverElevations(field, river, feature, profile);
+            // NOT ANCHORED HERE. The anchor is applied by the STAGE, after its repair loop has converged - see
+            // AnchorRiversToLakes. Doing it at build time was overwritten every time, because the loop rebuilds the
+            // footprint and re-solves and then repairs the levels up to six times.
             RecordExcavatedBedRadii(feature, profile, field);
             feature.SurfaceWorldY = feature.Points[0].SurfaceWorldY;
             return feature;
+        }
+
+        /// <summary>
+        ///     Applies the lake anchor to every river. Call this AFTER any repair loop has finished with the levels.
+        /// </summary>
+        /// <remarks>
+        ///     THE ORDER IS THE WHOLE POINT. <see cref="AnchorRiverSourceToLake" /> was first called from
+        ///     <c>BuildRiverFeature</c>, which is inside the footprint build the repair loop re-runs - so the loop's own
+        ///     passes, `RibbonRepair` (a monotonic raise across controls) and `WaterlineFit` (fitted targets), wrote
+        ///     over it every iteration. Measured: the anchor moved the junction step from 3.43 m to 5.66 m, i.e. AWAY
+        ///     from the target. A boundary condition has to be imposed after the solver that would violate it has
+        ///     stopped, not before it starts.
+        /// </remarks>
+        public int AnchorRiversToLakes()
+        {
+            var plan = SourcePlan;
+            if (plan == null || Features == null)
+                return 0;
+
+            var anchored = 0;
+            for (var f = 0; f < Features.Count; f++)
+            {
+                var feature = Features[f];
+                if (feature == null || !feature.IsRiver || feature.Points.Count < 2)
+                    continue;
+
+                if (AnchorRiverSourceToLake(plan, feature))
+                    anchored++;
+            }
+
+            return anchored;
+        }
+
+        /// <summary>
+        ///     How far from a lake a river's source may sit and still be treated as draining it, in metres.
+        /// </summary>
+        private const float RiverLakeAnchorSearchMeters = 120f;
+
+        /// <summary>
+        ///     How far back along the river the lake's level is blended out, in metres.
+        /// </summary>
+        public const float RiverLakeAnchorBlendMeters = 200f;
+
+        /// <summary>
+        ///     Holds a river's SOURCE at the surface of the lake it drains, blending back to the terrain-following
+        ///     level over <see cref="RiverLakeAnchorBlendMeters" />.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     THE JUNCTION STEP, AND WHY IT IS NOT A CARVE PROBLEM. A river's level follows the terrain - the ground it
+        ///     occupies, less the ditch depth - and `ElevateToTerrainFloor` only ever RAISES a control. So any ground
+        ///     above the lake along the first stretch of the course lifts the source's level with it, and the river
+        ///     arrives at the lake ABOVE the lake's own surface: measured on the seed-1 inlet, 115.33 m against the
+        ///     lake's 111.90 m, a 3.43 m step at a confluence that is supposed to be one body of water.
+        ///     </para>
+        ///     <para>
+        ///     Re-routing was tried first and only got it from 41.08 m to 6.60 m, then to 3.43 m, because the step is a
+        ///     property of the LEVEL SOLVE rather than of the corridor. A confluence is a boundary condition: the lake
+        ///     has a level, the river must meet it, and no amount of choosing a cheaper path changes that.
+        ///     </para>
+        ///     <para>
+        ///     LOWERING THE LEVEL IS SAFE HERE because the carve digs the channel to `level - clearance`. Dropping the
+        ///     source to the lake's level does not put the water underground - it makes the channel deeper at its
+        ///     first stretch, which is what a real river does as it enters a lake. The blend exists so the change is
+        ///     distributed rather than a cliff in the water profile.
+        ///     </para>
+        /// </remarks>
+        private static bool AnchorRiverSourceToLake(HydrologyPlan plan, Feature feature)
+        {
+            var points = feature?.Points;
+            if (points == null || points.Count < 2 || plan?.Lakes == null || plan.Lakes.Length == 0)
+                return false;
+
+            var source = points[0];
+            var lake = FindNearestLake(plan, source.CenterXZ, out var distance);
+            if (lake == null || distance > RiverLakeAnchorSearchMeters)
+                return false;
+
+            var lakeLevel = lake.SurfaceWorldY;
+            var along = 0f;
+            for (var i = 0; i < points.Count; i++)
+            {
+                if (i > 0)
+                    along += Vector2.Distance(points[i - 1].CenterXZ, points[i].CenterXZ);
+
+                var t = Mathf.Clamp01(along / RiverLakeAnchorBlendMeters);
+                points[i].SurfaceWorldY = Mathf.Lerp(lakeLevel, points[i].SurfaceWorldY, t);
+                if (t >= 1f)
+                    break;
+            }
+
+            // The feature's own surface is the source's, so it has to follow or the ribbon and the carve disagree.
+            feature.SurfaceWorldY = points[0].SurfaceWorldY;
+            return true;
+        }
+
+        /// <summary>Nearest lake whose outline lies within the search radius, or null.</summary>
+        /// <summary>True when a point lies inside any lake outline. The same containment the carve and the bowl use.</summary>
+        private static bool IsInsideAnyLakeOutline(HydrologyPlan plan, Vector2 point)
+        {
+            if (plan?.Lakes == null)
+                return false;
+
+            for (var i = 0; i < plan.Lakes.Length; i++)
+            {
+                var ring = plan.Lakes[i]?.OutlineXZ;
+                if (ring == null || ring.Length < 3)
+                    continue;
+
+                var inside = false;
+                for (int k = 0, j = ring.Length - 1; k < ring.Length; j = k++)
+                {
+                    if ((ring[k].y > point.y) == (ring[j].y > point.y))
+                        continue;
+                    var x = (ring[j].x - ring[k].x) * (point.y - ring[k].y) / (ring[j].y - ring[k].y) + ring[k].x;
+                    if (point.x < x)
+                        inside = !inside;
+                }
+
+                if (inside)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static LakeRecord FindNearestLake(HydrologyPlan plan, Vector2 point, out float distance)        {
+            LakeRecord best = null;
+            distance = float.MaxValue;
+            for (var i = 0; i < plan.Lakes.Length; i++)
+            {
+                var lake = plan.Lakes[i];
+                if (lake?.OutlineXZ == null || lake.OutlineXZ.Length < 3)
+                    continue;
+
+                var d = DistanceToRing(lake.OutlineXZ, point);
+                if (d < distance)
+                {
+                    distance = d;
+                    best = lake;
+                }
+            }
+
+            return best;
         }
 
         /// <summary>
@@ -725,6 +894,90 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             ApplyDownstreamConstraint(river, points, profile, Mathf.Max(0f, profile.MaxDownstreamGrade));
 
         /// <summary>
+        ///     Re-fits every river control's level to the terrain it stands on. Call after any pass that inserts controls.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     THE FIX FOR THE EMBANKMENT, AND IT BELONGS IN THE LEVEL RATHER THAN IN THE CARVE. The carve's whole
+        ///     profile is relative to the water surface: the bed is `surface - clearance` and the rim is
+        ///     `surface + freeboard`. With `surface = ground - ditch` - which is what a terrain-following surface MEANS -
+        ///     that is a trench about 7 m deep and 39 m wide everywhere, which is the "extremely minor touchup" the
+        ///     owner asked for. No bound and no new blend rule is needed.
+        ///     </para>
+        ///     <para>
+        ///     What made it a 68 m embankment was that the surface at seven consecutive controls sat at exactly
+        ///     100.83 m while the ground beneath them ran 35 -> 67 m. They were repair INSERTS, and `InsertPoint` does
+        ///     not carry `SurfaceFloorWorldY` across from its template - so they had no floor, `EnforceTerrainLevel`
+        ///     skipped them on its first test, and nothing ever fitted them.
+        ///     </para>
+        ///     <para>
+        ///     SET, NOT RAISE, and that is the whole point. `EnforceTerrainLevel` only lifts a control to its floor,
+        ///     which cannot bring down a level that is already too high. This assigns the terrain's own level, so the
+        ///     surface follows the ground in BOTH directions - and because every control is fitted, the result is
+        ///     continuous. Correcting individual controls against unchanged neighbours is what produced 8 bed-clearance
+        ///     failures in the reverted attempt; fitting all of them has no step to create.
+        ///     </para>
+        ///     <para>
+        ///     Ocean controls and carve-skipped controls are left alone: their level is a boundary condition, not a
+        ///     terrain fit. This runs BEFORE the lake anchor for the same reason - the anchor is also a boundary.
+        ///     </para>
+        /// </remarks>
+        public int RefitRiverLevelsToTerrain(LandformField field, HydrologyProfile profile)
+        {
+            if (field == null || profile == null || !profile.FollowTerrain)
+                return 0;
+
+            var ditch = Mathf.Max(0f, profile.DitchDepthMeters);
+            var refitted = 0;
+            for (var f = 0; f < _features.Count; f++)
+            {
+                var feature = _features[f];
+                if (feature == null || !feature.IsRiver || feature.Points == null)
+                    continue;
+
+                var points = feature.Points;
+                for (var i = 0; i < points.Count; i++)
+                {
+                    var point = points[i];
+                    if (point.InOceanOverlap || point.CarveSkipped)
+                        continue;
+
+                    var ground = SampleCenterlineGround(field, point);
+                    if (float.IsNaN(ground))
+                        continue;
+
+                    var level = ground - ditch;
+                    if (Mathf.Abs(point.SurfaceWorldY - level) <= 0.01f)
+                        continue;
+
+                    point.SurfaceWorldY = level;
+                    point.SurfaceFloorWorldY = level;
+                    refitted++;
+                }
+            }
+
+            return refitted;
+        }
+
+        /// <summary>
+        ///     ALSO SAMPLING THE MIDPOINT GROUND WAS TRIED HERE AND REVERTED - it is not what the floating water was.
+        /// </summary>
+        /// <remarks>
+        ///     The reasoning was sound: the surface between two controls is a chord, so a control fitted only to the
+        ///     ground beneath it leaves the span to either neighbour unfitted. Measured against the rendered curve,
+        ///     though, it moved the floating count 326 -> 313 of 722 samples and the WORST case 10.16 -> 12.66 m, i.e.
+        ///     slightly worse. The reason is that lowering a level at every convex spot widens the height difference
+        ///     between neighbouring segments, and <c>StampSegments</c> takes the DEEPEST claim where two segments cover
+        ///     one cell - so a more corrugated profile digs more, not less.
+        ///     <para>
+        ///     It was also not the defect. The water in the air was a STALE MESH - see
+        ///     <c>WorldWaterSystem.FingerprintInlandRequest</c> - and no amount of re-fitting the levels could have
+        ///     fixed a mesh that was never rebuilt from them. Re-fitting harder in the face of a stale consumer is how a
+        ///     real bug gets a tuning value instead of a fix.
+        ///     </para>
+        /// </remarks>
+
+        /// <summary>
         ///     Re-imposes the terrain level on every river control, allowing at most
         ///     <paramref name="maxRepairLoweringMeters" /> of accumulated lowering to survive.
         /// </summary>
@@ -780,6 +1033,42 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
                     point.SurfaceWorldY = floor;
                     raised++;
+                }
+
+                // THEN THE GROUND BETWEEN THE CONTROLS, which is where the water was going under.
+                //
+                // A control can clear its own floor and the SEGMENT still be buried, because the level between two
+                // controls is an interpolation and the land is not. Measured on the seed-1 inlet: 16 of 200 centreline
+                // stations sat below the terrain with the worst at -27.50 m, and every one was BETWEEN controls - the
+                // controls themselves all cleared. At ~31 m spacing over a 3 km reach there is a lot of land the
+                // controls never sample.
+                //
+                // Sampling each segment's midpoint and lifting BOTH its controls is the smallest change that closes it:
+                // the surface then clears the highest ground the segment crosses, which is what the floor rule means
+                // when it is applied to a line rather than to a list of points.
+                for (var i = 0; i < points.Count - 1; i++)
+                {
+                    var a = points[i];
+                    var b = points[i + 1];
+                    if (a.CarveSkipped || b.CarveSkipped)
+                        continue;
+
+                    var midpoint = (a.CenterXZ + b.CenterXZ) * 0.5f;
+                    var midFloor = SampleGroundAt(field, midpoint) - ditch - allowance;
+                    if (float.IsNaN(midFloor))
+                        continue;
+
+                    if (a.SurfaceWorldY < midFloor)
+                    {
+                        a.SurfaceWorldY = midFloor;
+                        raised++;
+                    }
+
+                    if (b.SurfaceWorldY < midFloor)
+                    {
+                        b.SurfaceWorldY = midFloor;
+                        raised++;
+                    }
                 }
             }
 
@@ -887,12 +1176,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// </remarks>
         private static float SampleCenterlineGround(LandformField field, Point point)
         {
+            var center = LandformFieldSampling.SampleBilinear(field, point.CenterXZ.x, point.CenterXZ.y);
+            return ApplyDiscMin(field, point.CenterXZ, center);
+        }
+
+        /// <summary>The same centreline sample for an arbitrary XZ, used to check ground between controls.</summary>
+        private static float SampleGroundAt(LandformField field, Vector2 xz)
+        {
+            var center = LandformFieldSampling.SampleBilinear(field, xz.x, xz.y);
+            return ApplyDiscMin(field, xz, center);
+        }
+
+        private static float ApplyDiscMin(LandformField field, Vector2 centerXZ, float center)
+        {
             var radius = field.CellSize * 0.5f;
             var minY = float.MaxValue;
-            var minX = Mathf.FloorToInt((point.CenterXZ.x - radius - field.OriginXZ.x) / field.CellSize);
-            var maxX = Mathf.CeilToInt((point.CenterXZ.x + radius - field.OriginXZ.x) / field.CellSize);
-            var minZ = Mathf.FloorToInt((point.CenterXZ.y - radius - field.OriginXZ.y) / field.CellSize);
-            var maxZ = Mathf.CeilToInt((point.CenterXZ.y + radius - field.OriginXZ.y) / field.CellSize);
+            var minX = Mathf.FloorToInt((centerXZ.x - radius - field.OriginXZ.x) / field.CellSize);
+            var maxX = Mathf.CeilToInt((centerXZ.x + radius - field.OriginXZ.x) / field.CellSize);
+            var minZ = Mathf.FloorToInt((centerXZ.y - radius - field.OriginXZ.y) / field.CellSize);
+            var maxZ = Mathf.CeilToInt((centerXZ.y + radius - field.OriginXZ.y) / field.CellSize);
             var radiusSq = radius * radius;
 
             for (var z = minZ; z <= maxZ; z++)
@@ -904,7 +1206,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     if (x < 0 || x >= field.Width)
                         continue;
                     var cell = field.CellCenterXZ(x, z);
-                    if ((cell - point.CenterXZ).sqrMagnitude > radiusSq)
+                    if ((cell - centerXZ).sqrMagnitude > radiusSq)
                         continue;
                     var y = field.WorldHeights[z * field.Width + x];
                     if (y < minY)
@@ -912,7 +1214,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 }
             }
 
-            var center = LandformFieldSampling.SampleBilinear(field, point.CenterXZ.x, point.CenterXZ.y);
             if (minY == float.MaxValue)
                 return center;
 

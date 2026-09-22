@@ -36,6 +36,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     public sealed partial class InlandWaterHeightmapOverlay
     {
         private readonly float[] _preCarveHeights;
+
+        /// <summary>
+        ///     The ground BEFORE any water carve, exposed so a probe can measure what the carve actually did to it.
+        /// </summary>
+        /// <remarks>
+        ///     Fill and cut cannot be told apart from the finished terrain alone: a raised bank and an untouched hillside
+        ///     read the same in a cross-section. Comparing against this separates them, which is the difference between
+        ///     "the blend follows the land" and "the blend built an embankment" - and the owner's report was precisely
+        ///     *"a huge raised section, not a neat terrain responsive blend"*.
+        /// </remarks>
+        public float[] PreCarveHeights => _preCarveHeights;
         private readonly int _fieldWidth;
         private readonly int _fieldHeight;
         private readonly float _fieldCellSize;
@@ -123,6 +134,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             overlay.CollectSegments(footprint);
             overlay.PrepareSegmentGeometry();
             overlay.IndexSegments();
+            overlay._carvePlan = footprint;
+            overlay._carvedFieldWidth = field.Width;
+            overlay._carvedFieldHeight = field.Height;
             return overlay.SegmentCount == 0 ? null : overlay;
         }
 
@@ -182,6 +196,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var fieldIndex = cellZ * _fieldWidth + cellX;
             if (_excludedCells[fieldIndex])
                 return fieldWorldY;
+
+            // Which coarse cell this sample falls in, for the carve's channel classification.
+            _carvedCellIndex = fieldIndex;
 
             var baseline = SamplePreCarveBilinear(worldX, worldZ);
             if (baseline > _ceilingWorldY)
@@ -311,73 +328,237 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
                 var distance = Mathf.Sqrt(distanceSq);
                 var segment = segments[index];
-                var section = RiverCrossSection.Interpolate(
-                    segment.A, segment.B, t, _profile, _evaluationCellSize, true);
-                if (section.IsDegenerate)
-                    continue;
 
-                _sampleSections[count] = section;
-                _sampleDistances[count] = distance;
-                count++;
-
-                if (distance <= section.BankRadius)
-                    inEnvelope = true;
-                if (section.IsWet(distance))
-                    wetSurface = Mathf.Max(wetSurface, section.SurfaceWorldY);
-            }
-
-            // PASS ONE: every dig, and the nearest bank candidate. The coarse carve already lowered this ground
-            // under a reach's surface, so it IS wet bed even if the fine envelope puts the sample just outside
-            // the opening at this station.
-            var bankIndex = -1;
-            var bankDistance = float.PositiveInfinity;
-            for (var k = 0; k < count; k++)
-            {
-                // PAST BankRadius the cross-section contributes nothing: EvaluateBank returns Untouched and a zero
-                // target, and the envelope has already recorded that this segment does not reach here. Skipping those
-                // segments is the difference between a whole-map bake that only has to touch the ground near a river and
-                // one that samples the entire terrain against every segment - measured at 637 million segment tests for a
-                // 144-tile bake, of which the overwhelming majority were out of range.
-                if (_sampleDistances[k] > _sampleSections[k].BankRadius)
-                    continue;
-
-                var section = _sampleSections[k];
-                var target = section.Evaluate(_sampleDistances[k], baseline, out var band);
-                if (band == RiverSectionBand.Bed || band == RiverSectionBand.Shore)
+                // THE RETIRED SECTION NO LONGER GATES THE RIVER PATH, and gating on it was the last thing keeping the
+                // two writers apart. `ResolveChannelHeight` derives everything it needs from the segment's own points,
+                // but the loop still ran `RiverCrossSection.Interpolate` and skipped any section that came back
+                // degenerate - so a segment `RiverCrossSection` could not describe was silently dropped even when the
+                // channel profile was perfectly well defined for it.
+                //
+                // Measured at (1079,7226): `candidates=1` while the carve used the segment 0.1 m away. Segment 99
+                // (p99 -> p100, the coastal step) was the one dropped, so the overlay answered with segment 98 and a
+                // level of 52.10 instead of 27.30 - a 26.78 m disagreement produced by a check on a code path that is
+                // no longer used for anything.
+                var reach = Mathf.Max(segment.A.TargetWetHalfWidthMeters, segment.B.TargetWetHalfWidthMeters) +
+                            InlandWaterFootprintPlan.RiverLipWidthMeters;
+                if (distance > reach)
                 {
-                    height = Mathf.Min(height, target);
+                    LastSegmentsRejected++;
                     continue;
                 }
 
-                if (band != RiverSectionBand.Bank || _sampleDistances[k] >= bankDistance)
-                    continue;
-                bankDistance = _sampleDistances[k];
-                bankIndex = k;
+                _sampleDistances[count] = distance;
+                _sampleIndices[count] = index;
+                count++;
+
+                if (distance <= reach)
+                    inEnvelope = true;
             }
 
-            // PASS TWO: the one bank, and only if the dug sample is not wet. A sample below any touching
-            // reach's surface is water, so nothing may stand it back up.
-            if (bankIndex >= 0 && height >= wetSurface)
-                height = _sampleSections[bankIndex].Evaluate(bankDistance, baseline, out _);
+            // PASS ONE: the channel, from the SAME profile the coarse carve writes, and the nearest bank candidate.
+            // IT USED TO EVALUATE `RiverCrossSection` - the retired bank logic - and apply it with `Mathf.Min`, which
+            // made the overlay a SECOND AUTHORITY over the same ground at ten times the resolution. Measured on the
+            // seed-1 inlet, three stations of one channel read 5.4 m, 2.0 m and 12.85 m deep: the coarse pass wrote a
+            // consistent profile and the overlay re-interpreted it, and because `Mathf.Min` cannot raise it also
+            // re-dug channels the coarse pass had deliberately filled. Both writers now call the same function, so
+            // there is nothing left for them to disagree about.
+            // THE LIP IS ONLY ALLOWED WHERE THE CARVE ACTUALLY CARVED.
+            //
+            // This is the fix that the first attempt missed. Suppressing the lip on a carved cell changed NOTHING -
+            // the trace came back byte-identical at 115/99/105 - and that told us the failing cell had never been
+            // carved at all. (1079,7226) sits OUTSIDE the carve's 70 m corridor but INSIDE the overlay's reach, which
+            // is the old cross-section's BankRadius and larger. So the carve did not write it, the overlay applied a
+            // lip, and the lip's `max(natural, rim)` RAISED ground the coarse field held 26.79 m lower - with no carve
+            // to counter it because the carve had never been there.
+            //
+            // Two writers disagreeing about where the corridor ENDS, rather than about what it contains. A rim is part
+            // of a channel, so the overlay may only build one next to ground the carve actually cut.
+            var carvedHere = _carvePlan != null && _carvePlan.WasCarvedAsChannel(_carvedCellIndex);
+            var lipAllowed = carvedHere || AnyNeighbourCarvedAsChannel();
+
+            LastCandidateCount = count;
+            LastWinningSegmentIndex = -1;
+            LastWinningDistance = 0f;
+            LastWinningLevel = 0f;
+            LastWinningWasLip = false;
+
+            var channelTarget = float.NaN;
+            var lipTarget = float.NaN;
+            var lipDistance = float.PositiveInfinity;
+            for (var k = 0; k < count; k++)
+            {
+                var segment = segments[_sampleIndices[k]];
+                if (segment?.A == null || segment.B == null)
+                    continue;
+
+                var t = InlandWaterFootprintPlan.ProjectOnto(segment.A, segment.B, position);
+                var y = InlandWaterFootprintPlan.ResolveChannelHeight(
+                    segment.A, segment.B, t, _sampleDistances[k], baseline, out var outside, out var isLip);
+                if (outside)
+                    continue;
+
+                if (isLip)
+                {
+                    if (!lipAllowed)
+                        continue;
+
+                    // NEAREST SEGMENT WINS, NOT THE HIGHEST - the same rule the coarse pass already applies, and the
+                    // absence of it here was the wall the owner photographed.
+                    //
+                    // `y > lipTarget` looks harmless and is not. The band is 30 m wide and the controls are ~28 m
+                    // apart, so a sample on the bank is inside SEVERAL bands at once - and a segment 60 m away has
+                    // this sample at the far END of its band, where `smoothstep(across)` has already reached 1 and
+                    // the value IS the pre-carve hillside. Taking the maximum therefore hands the sample that
+                    // hillside, one metre out from the water.
+                    //
+                    // Measured on the seed-1 inlet's MID reach, right bank: ground read 0.26 m below the water at
+                    // +18 m and 7.62 m ABOVE it at +21 m, a 9.26 m climb in five metres (worst step 3.20 m between
+                    // samples 1.005 m apart) while the carve's own field over the same span moved 1.30 m. The
+                    // `field` column proved the coarse raster was innocent and `owner=bake only` proved the fine
+                    // overlay was not - and the coarse pass had ALREADY been fixed for exactly this, with
+                    // `lipDistance`. One rule, two writers, applied to one of them.
+                    if (_sampleDistances[k] < lipDistance)
+                    {
+                        lipDistance = _sampleDistances[k];
+                        lipTarget = y;
+                        LastWinningSegmentIndex = _sampleIndices[k];
+                        LastWinningDistance = _sampleDistances[k];
+                        LastWinningLevel = Mathf.Lerp(segment.A.SurfaceWorldY, segment.B.SurfaceWorldY, t);
+                        LastWinningWasLip = true;
+                    }
+
+                    continue;
+                }
+
+                if (float.IsNaN(channelTarget) || y < channelTarget)
+                {
+                    channelTarget = y;
+                    LastWinningSegmentIndex = _sampleIndices[k];
+                    LastWinningDistance = _sampleDistances[k];
+                    LastWinningLevel = Mathf.Lerp(segment.A.SurfaceWorldY, segment.B.SurfaceWorldY, t);
+                    LastWinningWasLip = false;
+                }
+            }
+
+            // The channel is SET, not dug down to, for the same reason the coarse pass sets it: on ground already
+            // below the water a `Min` does nothing, and the channel is never carved at all.
+            //
+            // AND THE BANK IS SET TOO. It used to be raise-only (`lipTarget > height`), which looked harmless and was
+            // not: on the HIGH side of the channel the blended bank sits BELOW the ground, so the test rejected it,
+            // `height` stayed at the coarse field's own value, and the fine bake inherited the 15 m carve's staircase
+            // verbatim - the serrated, tooth-edged channel the owner photographed. The overlay's whole purpose here is
+            // to resolve the channel edge at HEIGHTMAP resolution instead of cell resolution, and on the one side where
+            // that matters most it was declining to write.
+            //
+            // The guard against the overlay building a bank where the carve never went is `lipAllowed` above - a
+            // corridor test, which is the right shape for it. Raise-only was never that guard; it was a second,
+            // accidental one that only worked on the low side.
+            if (!float.IsNaN(channelTarget))
+                height = channelTarget;
+            else if (!float.IsNaN(lipTarget))
+                height = lipTarget;
 
             LastSegmentsTested += count;
             return height;
         }
 
+        /// <summary>
+        ///     Diagnostics for the last <see cref="Resolve(float, float, float)" /> call: how many candidate segments
+        ///     were found, which one produced the winning target, and what it classified as.
+        /// </summary>
+        /// <remarks>
+        ///     Added because four fixes to the lip condition produced byte-identical traces and it was impossible to
+        ///     tell, from outside, whether the winning candidate was the segment the carve used or a different one.
+        ///     Every earlier attempt assumed which segment the overlay resolved; this makes it a number.
+        /// </remarks>
+        public int LastCandidateCount { get; private set; }
+        public int LastWinningSegmentIndex { get; private set; } = -1;
+        public float LastWinningDistance { get; private set; }
+        public float LastWinningLevel { get; private set; }
+        public bool LastWinningWasLip { get; private set; }
+
         /// <summary>Per-sample scratch for the resolved cross-sections, grown on demand and never per sample.</summary>
         private RiverCrossSection[] _sampleSections = System.Array.Empty<RiverCrossSection>();
+
+        /// <summary>
+        ///     The carve's own channel classification, asked for BY INDEX every time rather than cached.
+        /// </summary>
+        /// <remarks>
+        ///     IT USED TO HOLD THE ARRAY, AND THAT WAS THE BUG. `CutRiverChannels` REALLOCATES `CarvedChannelCells` on
+        ///     every build, so an overlay that captured the reference kept an older - empty - one and silently treated
+        ///     every carved cell as uncarved. Two rounds of fixes to the lip condition changed nothing at all, and the
+        ///     reason is that the condition was being evaluated against an array with no `true` in it.
+        ///     <para>
+        ///     The give-away was that the trace came back BYTE-IDENTICAL - 115/99/105, worst 26.79 m - after two
+        ///     opposite changes to the same expression. A number that does not move when its cause is inverted is not
+        ///     measuring that cause.
+        ///     </para>
+        /// </remarks>
+        private InlandWaterFootprintPlan _carvePlan;
+
+        /// <summary>
+        ///     How far from a carved channel cell the overlay may shape a bank, in coarse cells.
+        /// </summary>
+        /// <remarks>
+        ///     ONE CELL WAS NOT ENOUGH, AND IT IS WHAT SERRATED THE CHANNEL. This is a CORRIDOR test - "may I write a
+        ///     bank here at all" - and at one cell it confined every bank the overlay could build to a 15 m strip, so the
+        ///     real transition (the carve's own 30 m band, from a 19.5 m half-width out to 49.5 m) was cut off after the
+        ///     first cell and the rest kept the carve field's own staircase. Measured on the seed-1 inlet: the channel
+        ///     walls came out as a sawtooth trench with near-vertical faces and a jagged top edge, which is the terrain
+        ///     the owner photographed - confirmed by hiding the water and rendering the ground alone.
+        ///     <para>
+        ///     Four cells is 60 m at the production raster, which covers `halfWidth + lip` (49.5 m) and still stops well
+        ///     inside the carve's own 70 m corridor - the boundary the original guard was written to respect, when the
+        ///     lip could only RAISE ground and a bank outside the corridor was an embankment across untouched terrain.
+        ///     </para>
+        /// </remarks>
+        private const int LipAllowedReachCells = 4;
+
+        /// <summary>True when any coarse cell within <see cref="LipAllowedReachCells" /> was carved as channel.</summary>
+        private bool AnyNeighbourCarvedAsChannel()
+        {
+            if (_carvePlan == null || _carvedFieldWidth <= 0)
+                return false;
+
+            var cellX = _carvedCellIndex % _carvedFieldWidth;
+            var cellZ = _carvedCellIndex / _carvedFieldWidth;
+            for (var dz = -LipAllowedReachCells; dz <= LipAllowedReachCells; dz++)
+            {
+                for (var dx = -LipAllowedReachCells; dx <= LipAllowedReachCells; dx++)
+                {
+                    var x = cellX + dx;
+                    var z = cellZ + dz;
+                    if (x < 0 || z < 0 || x >= _carvedFieldWidth || z >= _carvedFieldHeight)
+                        continue;
+                    if (_carvePlan.WasCarvedAsChannel(z * _carvedFieldWidth + x))
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Coarse field dimensions, needed to walk a cell index back to x/z for the neighbour test.</summary>
+        private int _carvedFieldWidth;
+        private int _carvedFieldHeight;
+
+        /// <summary>Index into <see cref="_carvedChannelCells" /> for the sample being resolved.</summary>
+        private int _carvedCellIndex = -1;
+
+        /// <summary>Per-sample scratch for each candidate's segment index, parallel to <see cref="_sampleDistances" />.</summary>
+        private int[] _sampleIndices = System.Array.Empty<int>();
 
         /// <summary>Per-sample scratch for each resolved section's distance, parallel to <see cref="_sampleSections"/>.</summary>
         private float[] _sampleDistances = System.Array.Empty<float>();
 
         private void EnsureSampleBuffer(int capacity)
         {
-            if (_sampleSections.Length >= capacity)
+            if (_sampleIndices.Length >= capacity)
                 return;
 
             // Grow with headroom so a sample with slightly more segments than the last does not reallocate every time.
             var size = Mathf.Max(capacity, 16);
-            _sampleSections = new RiverCrossSection[size];
+            _sampleIndices = new int[size];
             _sampleDistances = new float[size];
         }
 

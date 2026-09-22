@@ -79,6 +79,27 @@ namespace Zombera.World.Ocean
                 hash.Append(feature.RunIndex);
                 hash.Append(feature.Points?.Count ?? 0);
                 hash.Append(feature.SurfaceWorldY);
+
+                // EVERY CONTROL'S OWN POSITION AND LEVEL, and the count above is not a substitute for them.
+                //
+                // A count only changes when the COURSE changes, so every pass that re-fits the existing controls in
+                // place was invisible here: `RefitRiverLevelsToTerrain` moves 99 of 102 levels without adding or
+                // removing a control, and the lateral repair drifts controls without changing how many there are. The
+                // whole inland build was then skipped, the terrain was re-carved to the new levels, and the DRAWN water
+                // kept the old ones - which is water left hanging in the air over ground that had moved out from under
+                // it. Measured: BuildWaterSurfaces finished in 8 ms reporting `lake=0 river=0`, while the carve on the
+                // same run reported re-fitting 99 control levels.
+                //
+                // The whole depth raster is still deliberately not hashed; this is a few hundred floats per feature.
+                var points = feature.Points;
+                for (var p = 0; points != null && p < points.Count; p++)
+                {
+                    var point = points[p];
+                    if (point == null)
+                        continue;
+                    hash.Append(point.CenterXZ);
+                    hash.Append(point.SurfaceWorldY);
+                }
             }
 
             return hash.Finalize();

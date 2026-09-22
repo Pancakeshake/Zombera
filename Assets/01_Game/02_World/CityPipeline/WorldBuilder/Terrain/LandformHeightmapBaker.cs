@@ -42,6 +42,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             TilesBakedCount = 0;
             BakeProfiles.Clear();
             _lastPassStart = 0;
+            InlandWaterBankSmoothing.ResetDiagnostics();
         }
 
         private static float[,] RentHeightBuffer(int res)
@@ -85,6 +86,54 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return _worldZScratch;
         }
 
+        /// <summary>
+        ///     World X for an EXTENDED raster, where raster index <c>i</c> is tile sample <c>i - halo</c>.
+        /// </summary>
+        /// <remarks>
+        ///     The samples outside the tile are not padding: they are the neighbour's ground, computed from the same
+        ///     world position by the same formula, so this tile's halo and the neighbour's interior are identical
+        ///     numbers. That identity is what makes the tile join disappear rather than merely shrink.
+        /// </remarks>
+        private static float[] RentExtendedWorldXScratch(int res, int halo, Vector3 origin, Vector3 size)
+        {
+            var total = res + halo * 2;
+            if (_extWorldXScratch == null || _extWorldXScratch.Length != total)
+                _extWorldXScratch = new float[total];
+
+            var denom = Mathf.Max(1, res - 1);
+            for (var i = 0; i < total; i++)
+                _extWorldXScratch[i] = origin.x + (i - halo) / (float)denom * size.x;
+
+            return _extWorldXScratch;
+        }
+
+        /// <summary>World Z for an extended raster. See <see cref="RentExtendedWorldXScratch" />.</summary>
+        private static float[] RentExtendedWorldZScratch(int res, int halo, Vector3 origin, Vector3 size)
+        {
+            var total = res + halo * 2;
+            if (_extWorldZScratch == null || _extWorldZScratch.Length != total)
+                _extWorldZScratch = new float[total];
+
+            var denom = Mathf.Max(1, res - 1);
+            for (var i = 0; i < total; i++)
+                _extWorldZScratch[i] = origin.z + (i - halo) / (float)denom * size.z;
+
+            return _extWorldZScratch;
+        }
+
+        /// <summary>The flat raster the bake fills, extended by the halo when the bank brush will run.</summary>
+        private static float[] RentRasterScratch(int total)
+        {
+            if (_rasterScratch == null || _rasterScratch.Length != total)
+                _rasterScratch = new float[total];
+
+            return _rasterScratch;
+        }
+
+        private static float[] _extWorldXScratch;
+        private static float[] _extWorldZScratch;
+        private static float[] _rasterScratch;
+
         public static void BakeScopedTiles(
             LandformField field,
             TerrainGridProfile gridProfile,
@@ -98,6 +147,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (field == null || catalog == null || tiles == null || gridProfile == null) return;
 
             InlandWaterHeightmapOverlay.ResetDiagnostics();
+            InlandWaterBankSmoothing.ResetDiagnostics();
             _lastPassStart = BakeProfiles.Count;
             var seaLevel = hydrologyProfile != null ? hydrologyProfile.SeaLevelWorldY : 0f;
             var baseY = gridProfile.GetTerrainBaseY(seaLevel);
@@ -132,8 +182,26 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var origin = terrain.transform.position;
             var heights = RentHeightBuffer(res);
             var invVertical = 1f / Mathf.Max(0.01f, verticalSize);
-            var worldXByColumn = RentWorldXScratch(res, origin, size);
-            var worldZByRow = RentWorldZScratch(res, origin, size);
+
+            // Skipped wholesale for a tile no segment reaches. The overlay only reshapes ground within a few tens of
+            // metres of a river, so on a whole-map bake most tiles are untouched, and asking each of their 263,169
+            // samples to discover that individually is most of the cost of the pass.
+            var overlayApplies =
+                inlandWaterOverlay != null &&
+                inlandWaterOverlay.MayAffect(origin.x + size.x * 0.5f, origin.z + size.z * 0.5f);
+
+            // THE RASTER IS EXTENDED BEFORE ANYTHING IS COMPUTED ON IT. The bank brush is a blur, and a blur that can
+            // only see its own tile reads a clamped edge where its neighbour's ground should be - which bent every
+            // tile's border and lifted the map into 1000 m squares. The halo is built from the same world-position
+            // formula as the tile's own samples, so the two agree at the join by construction rather than by luck.
+            var halo = overlayApplies ? InlandWaterBankSmoothing.HaloSamples : 0;
+            var rasterRes = res + halo * 2;
+            var worldXByColumn = halo > 0
+                ? RentExtendedWorldXScratch(res, halo, origin, size)
+                : RentWorldXScratch(res, origin, size);
+            var worldZByRow = halo > 0
+                ? RentExtendedWorldZScratch(res, halo, origin, size)
+                : RentWorldZScratch(res, origin, size);
 
             // The field sample is the only per-sample cost on a tile the river does not reach, so its taps are
             // tabulated for the whole raster here rather than resolved per sample inside the loop. See
@@ -143,25 +211,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var useSampler =
                 fieldHeights != null &&
                 fieldHeights.Length > 0 &&
-                RasterSampler.Prepare(field, worldXByColumn, worldZByRow, res);
+                RasterSampler.Prepare(field, worldXByColumn, worldZByRow, rasterRes);
 
             // Per-phase timing. The bake is the single most expensive operation in the pipeline, and it is called
             // per tile, so which of the two per-sample costs dominates is the only thing that makes it addressable:
             // the field sample runs on every sample, while the overlay only runs on the tiles river geometry reaches.
             var sampleTicks = System.Diagnostics.Stopwatch.GetTimestamp();
             var overlayEvaluations = 0;
+            var raster = RentRasterScratch(rasterRes * rasterRes);
 
-            // Skipped wholesale for a tile no segment reaches. The overlay only reshapes ground within a few tens of
-            // metres of a river, so on a whole-map bake most tiles are untouched, and asking each of their 263,169
-            // samples to discover that individually is most of the cost of the pass.
-            var overlayApplies =
-                inlandWaterOverlay != null &&
-                inlandWaterOverlay.MayAffect(origin.x + size.x * 0.5f, origin.z + size.z * 0.5f);
-
-            for (var z = 0; z < res; z++)
+            for (var z = 0; z < rasterRes; z++)
             {
                 var worldZ = worldZByRow[z];
-                for (var x = 0; x < res; x++)
+                var row = z * rasterRes;
+                for (var x = 0; x < rasterRes; x++)
                 {
                     var worldX = worldXByColumn[x];
                     var worldY = useSampler
@@ -184,12 +247,29 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                         overlayEvaluations++;
                     }
 
-                    heights[z, x] = Mathf.Clamp01((worldY - terrainBaseY) * invVertical);
+                    raster[row + x] = Mathf.Clamp01((worldY - terrainBaseY) * invVertical);
                 }
             }
 
             var sampleMs = (System.Diagnostics.Stopwatch.GetTimestamp() - sampleTicks) * 1000L /
                            System.Diagnostics.Stopwatch.Frequency;
+
+            // THE OWNER'S SMOOTH BRUSH, AS CODE. Last writer of the three, so what reaches the TerrainData is the
+            // smoothed surface rather than a smoothed value some later pass re-interprets - the ordering mistake that
+            // produced §7.63.
+            if (halo > 0)
+            {
+                InlandWaterBankSmoothing.Apply(
+                    raster, rasterRes, res, halo, worldXByColumn, worldZByRow, inlandWaterOverlay, verticalSize);
+            }
+
+            // Only the tile's own samples reach the TerrainData; the halo was scaffolding for the blur.
+            for (var z = 0; z < res; z++)
+            {
+                var source = (halo + z) * rasterRes + halo;
+                for (var x = 0; x < res; x++)
+                    heights[z, x] = raster[source + x];
+            }
 
             var tap = System.Diagnostics.Stopwatch.GetTimestamp();
             data.SetHeights(0, 0, heights);
@@ -306,7 +386,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 $"overlayTiles={overlayTiles} avgOverlayLoopMs={overlayAvgMs} overlayShareMs={overlayShareMs} " +
                 $"overlayEvaluations={evaluations} " +
                 $"overlaySectionsResolved={InlandWaterHeightmapOverlay.LastSegmentsTested} " +
-                $"overlaySectionsRejected={InlandWaterHeightmapOverlay.LastSegmentsRejected}");
+                $"overlaySectionsRejected={InlandWaterHeightmapOverlay.LastSegmentsRejected} " +
+                // THE BANK SMOOTH MUST REPORT WHAT IT MOVED, not merely that it ran. `SmoothRiverBanks` was
+                // measurably inert for three builds before anyone noticed, precisely because "it ran" was the only
+                // thing being reported. A zero here is a finding, not a pass.
+                $"bankSmoothTiles={InlandWaterBankSmoothing.LastTilesSmoothed} " +
+                $"bankSmoothSamples={InlandWaterBankSmoothing.LastSamplesWritten} " +
+                $"bankSmoothMaxMove={InlandWaterBankSmoothing.LastMaxMoveMeters:F3}m");
         }
     }
 }

@@ -96,6 +96,21 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// <summary>Number of terrain tiles holding at least one segment.</summary>
         public int TileCount => _segmentsByTile.Count;
 
+        /// <summary>
+        ///     True when an ocean segment is genuinely out at sea, rather than the coastal step the overlay still needs.
+        /// </summary>
+        /// <remarks>
+        ///     A segment is treated as open sea only when BOTH endpoints are already at or below sea level AND their
+        ///     levels agree to within a metre. The second test is what keeps the useful case: a segment whose endpoints
+        ///     are pinned to sea level and whose upstream neighbour is far above it is exactly where the surface has a
+        ///     step, and it is the segment the carve resolves. Skipping it left the overlay to answer with its
+        ///     predecessor's level.
+        /// </remarks>
+        private static bool IsDeepOceanSegment(
+            InlandWaterFootprintPlan.Point a, InlandWaterFootprintPlan.Point b) =>
+            a.SurfaceWorldY <= 0f && b.SurfaceWorldY <= 0f &&
+            Mathf.Abs(a.SurfaceWorldY - b.SurfaceWorldY) <= 1f;
+
         private void CollectSegments(InlandWaterFootprintPlan footprint)
         {
             var features = footprint.Features;
@@ -108,15 +123,49 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 {
                     var a = feature.Points[i - 1];
                     var b = feature.Points[i];
-                    if (a.InOceanOverlap && b.InOceanOverlap)
+
+                    // THE OCEAN SEGMENTS ARE THE ONES THAT MATTER MOST, AND THEY WERE THE ONES SKIPPED.
+                    //
+                    // This dropped a segment whose two endpoints are BOTH `InOceanOverlap` - reasonable on the face of
+                    // it, since that stretch is sea and the overlay has no business building a channel there. But the
+                    // COASTAL STEP lives on exactly such a segment: the mouth control is pinned to sea level while its
+                    // upstream neighbour follows terrain 52 m higher, and both can carry the ocean flag because the
+                    // mask's coastal strip reaches a long way inland.
+                    //
+                    // So the overlay had no candidate for that segment and fell back to the one BEFORE it, whose level
+                    // is 52.10 - writing 50.10 over a bed the carve had dug to 23.32 from the correct level of 27.30.
+                    //
+                    // Measured directly: `candidates=1 winningSegment=98 distance=0.1 levelOfWinner=52.10` while the
+                    // NEAREST segment was 99 at the same 0.1 m with a level of 27.30. Both segments touch p99, so both
+                    // are 0.1 m away; only one was in the list.
+                    //
+                    // The carve does not skip these segments, so the overlay must not either - two writers disagreeing
+                    // about which segments EXIST cannot be reconciled by making them agree about arithmetic.
+                    if (a.InOceanOverlap && b.InOceanOverlap && IsDeepOceanSegment(a, b))
                         continue;
                     _segments.Add(new Segment
                     {
                         A = a,
                         B = b,
+                        // THE REACH MUST COVER WHAT THE CARVE STAMPED, and it did not.
+                        //
+                        // This took the reach from `RiverCrossSection` - the RETIRED bank logic - so a segment could
+                        // be indexed, and pass the reach test, over a radius SMALLER than the `halfWidth + lip` the
+                        // carve actually writes. The carve then stamped a cell from a segment the overlay had not
+                        // indexed for it, the overlay resolved a DIFFERENT - usually upstream - segment instead, and
+                        // wrote that segment's absolute level over the carved bed.
+                        //
+                        // Measured at (1079,7226): the field held 23.32 (the carve's bed for a level near 25) while
+                        // the overlay returned 50.10 (a profile for a level near 52, some 800 m upstream) - a 26.78 m
+                        // disagreement from geometry, not from arithmetic. Handing the overlay the same reach the
+                        // carve uses is what makes the two resolve the same segment.
                         MaxBankRadius = Mathf.Max(
-                            RiverCrossSection.At(a, _profile, _evaluationCellSize, true).BankRadius,
-                            RiverCrossSection.At(b, _profile, _evaluationCellSize, true).BankRadius)
+                            Mathf.Max(
+                                RiverCrossSection.At(a, _profile, _evaluationCellSize, true).BankRadius,
+                                RiverCrossSection.At(b, _profile, _evaluationCellSize, true).BankRadius),
+                            Mathf.Max(
+                                a.TargetWetHalfWidthMeters, b.TargetWetHalfWidthMeters) +
+                            InlandWaterFootprintPlan.RiverLipWidthMeters)
                     });
                 }
             }

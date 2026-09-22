@@ -105,8 +105,39 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// to descend.
         /// </para>
         /// </summary>
+        /// <summary>
+        ///     How far a control may sit BELOW its downstream neighbour's level and still count as downhill, in metres.
+        /// </summary>
+        /// <remarks>
+        ///     Strict monotonicity is right for a graded surface and wrong for a terrain-following one. This is the
+        ///     ripple a river is allowed over its own bed - small enough that the water never reads as running uphill,
+        ///     large enough that the surface can follow land that rises and falls.
+        /// </remarks>
+        private const float DownhillRippleToleranceMeters = 2f;
+
+        /// <summary>
+        ///     Whether the surface follows the terrain rather than a grade. Set by the STAGE from the profile, because
+        ///     this class never sees one.
+        /// </summary>
+        /// <remarks>
+        ///     Mirrors `HydrologyProfile.FollowTerrain` so the level passes can draw the same distinction the grade
+        ///     clamp already draws - `ApplyDownstreamConstraint` is skipped when the surface follows the ground, and
+        ///     the monotone clamp below must follow that rule or it undoes it.
+        /// </remarks>
+        public bool FollowTerrainSurface { get; set; }
+
         private void EnforceDownhillHeights()
         {
+            // THE `FollowTerrainSurface` SKIP WAS TRIED AND REVERTED - it made the thing it was meant to fix worse.
+            //
+            // The reasoning was that a running `Max` from the mouth upstream propagates any high level the whole way
+            // back, holding the surface above the land and forcing the carve to embank. Measured with `river-blend`
+            // before the change: worst fill 43.0 m. AFTER skipping the clamp for a terrain-following surface: worst fill
+            // **67.82 m**, over a 116 m band. The clamp was REDUCING the embankment, not causing it.
+            //
+            // So the fill comes from somewhere the monotone pass never touches, and the honest move is to put the clamp
+            // back and say so rather than keep a change that moved the number the wrong way. The probe is what caught
+            // it, which is the only reason this is a reverted experiment rather than a shipped regression.
             for (var f = 0; f < _features.Count; f++)
             {
                 var feature = _features[f];
@@ -119,8 +150,21 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
                 for (var i = points.Count - 2; i >= 0; i--)
                 {
+                    // A SMALL UPHILL TOLERANCE, because strict monotonicity turns a terrain-following surface into a
+                    // staircase over ground that is not itself monotone.
+                    //
+                    // `Max(own, downstream)` holds the surface at the highest downstream value, so a single high
+                    // control sets a plateau for everything upstream until the local ground happens to exceed it.
+                    // Measured on the seed-1 inlet after the spine fix, the surface sat at exactly 117.1 m for 35
+                    // consecutive controls and then 98.2 m for 21, while the natural ground 120 m either side swung
+                    // between 33 m and 133 m - a staircase over country that varies by a hundred metres.
+                    //
+                    // The tolerance lets the water follow the land's local RISE as well as its fall, which is what
+                    // `FollowTerrain` asks for and what a real river does across a pool-and-riffle bed. It stays small
+                    // on purpose: water that may climb without limit is water that runs uphill, which is the invariant
+                    // this method exists to protect.
                     points[i].SurfaceWorldY = Mathf.Max(
-                        points[i].SurfaceWorldY, points[i + 1].SurfaceWorldY);
+                        points[i].SurfaceWorldY, points[i + 1].SurfaceWorldY - DownhillRippleToleranceMeters);
                 }
             }
         }
@@ -173,7 +217,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             // corrected surfaces. Measured: the overshoot sweeps alone left 2 controls at 0.35 m and 0.82 m
             // against a 0.25 m tolerance, and MORE passes made one of them worse.
             EnforceDownhillHeights();
-
             var report = ValidateRenderedRibbon(field, resolved, crest);
             report.InsertedPoints = inserted + overshootInserts;
             report.FlattenedRuns = flattened;
@@ -219,7 +262,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 // RIVERS ONLY: a lake's downward-curved ends are intended, so it has no uphill defect.
                 if (!feature.IsRiver)
                     continue;
-                if (!TrySampleFeature(feature, crest, sampler))
+                if (!TrySampleRenderedRibbon(feature, crest, sampler))
                     continue;
 
                 for (var i = 1; i < sampler.Count; i++)
@@ -233,21 +276,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             }
 
             return new UphillOvershootMeasurement(count, excess);
-        }
-
-        /// <summary>Samples one feature's Crest ribbon; false when it is too degenerate to render.</summary>
-        private static bool TrySampleFeature(
-            Feature feature,
-            WaterRibbonValidationSettings crest,
-            WaterRibbonSampler sampler)
-        {
-            var radius = crest.SplineRadiusFor(feature.Kind);
-            return sampler.TrySample(
-                BuildControlPositions(feature),
-                BuildControlMultipliers(feature, radius),
-                radius,
-                crest.SubdivisionsFor(feature.Kind),
-                feature.Closed);
         }
 
         /// <summary>
@@ -275,7 +303,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (!feature.IsRiver)
                     continue;
 
-                if (!TrySampleFeature(feature, crest, sampler))
+                if (!TrySampleRenderedRibbon(feature, crest, sampler))
                     continue;
 
                 var budget = insertBudget - inserted;
@@ -434,20 +462,76 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return Mathf.Clamp(Mathf.RoundToInt(t * (sampler.ControlCount - 1)), 0, sampler.ControlCount - 1);
         }
 
+        /// <summary>
+        ///     The index an insert belongs at: just past the end of the segment it lies nearest to.
+        /// </summary>
+        /// <remarks>
+        ///     Order-preserving by construction. A point that projects inside segment (i, i+1) belongs between those
+        ///     two controls and nowhere else, so this cannot produce the reversals a parameter-derived index did -
+        ///     whatever the caller believed the index was.
+        /// </remarks>
+        private static int ResolveInsertIndexByPosition(Feature feature, Vector2 centerXZ)
+        {
+            var points = feature.Points;
+            if (points.Count < 2)
+                return points.Count;
+
+            var bestIndex = points.Count;
+            var bestDistance = float.MaxValue;
+            for (var i = 0; i < points.Count - 1; i++)
+            {
+                var a = points[i].CenterXZ;
+                var ab = points[i + 1].CenterXZ - a;
+                var lengthSq = ab.sqrMagnitude;
+                var t = lengthSq < 0.0001f ? 0f : Mathf.Clamp01(Vector2.Dot(centerXZ - a, ab) / lengthSq);
+                var distance = (centerXZ - (a + ab * t)).sqrMagnitude;
+                if (distance >= bestDistance)
+                    continue;
+
+                bestDistance = distance;
+                bestIndex = i + 1;
+            }
+
+            return bestIndex;
+        }
+
         /// <summary>Applies queued inserts back-to-front so every queued index stays valid.</summary>
+        /// <remarks>
+        ///     THE INDEX IS RESOLVED BY POSITION, NOT BY THE SAMPLE IT CAME FROM. `InsertPoint` used the caller's
+        ///     index, which `ResolveControlIndex` derives from a ribbon SAMPLE's parameter along the spline. That is
+        ///     consistent with how the sampler lays its samples out, but it is not where the control BELONGS in the
+        ///     list once earlier inserts exist: measured on the seed-1 inlet, 186 inserts piled into a 340 x 140 m box
+        ///     near the lake end while consecutive controls zigzagged backwards and forwards inside it, giving a
+        ///     footprint spine of 962 controls whose accumulated length was 28,626 m for a 2,698 m route - a ratio of
+        ///     **10.6x**, with **541 of 961 steps going backwards**.
+        ///     <para>
+        ///     A polyline whose steps reverse is not a polyline. Everything downstream walks segments between
+        ///     consecutive controls, so a scrambled order cuts channels between controls that are nowhere near each
+        ///     other: it explains the vertical walls, the 27 m outlier steps inside the carve, the coastal
+        ///     bed-clearance failures, and the segments that span a kilometre.
+        ///     </para>
+        ///     <para>
+        ///     The source polyline is clean - 1.12x, zero reversals - so this is entirely a repair-time defect.
+        ///     Inserting into the NEAREST SEGMENT is order-preserving by construction whatever the caller thinks the
+        ///     index is, which is what makes it the right place to fix rather than in the sampler.
+        ///     </para>
+        /// </remarks>
         private int ApplyRepairInserts(Feature feature, List<RibbonInsert> inserts, int maxInserts)
         {
             if (inserts.Count == 0 || maxInserts <= 0)
                 return 0;
 
+            // Back-to-front is no longer required now that every index is found fresh, but the sort is kept so the
+            // application order is deterministic and a failure part-way leaves a stable result.
             inserts.Sort((a, b) => b.Index.CompareTo(a.Index));
             var applied = 0;
             for (var i = 0; i < inserts.Count && applied < maxInserts; i++)
             {
                 var entry = inserts[i];
+                var insertAt = ResolveInsertIndexByPosition(feature, entry.CenterXZ);
                 if (!InsertPoint(
                         feature.StableId,
-                        entry.Index,
+                        insertAt,
                         entry.CenterXZ,
                         entry.HalfWidthMeters,
                         entry.SurfaceWorldY))

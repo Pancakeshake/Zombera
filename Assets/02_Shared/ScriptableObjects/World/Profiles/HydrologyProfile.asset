@@ -21,7 +21,7 @@ MonoBehaviour:
   ditchDepthMeters: 5
   followTerrain: 1
   maxWaterSurfaceElevationAboveSeaMeters: 950
-  minRiverBedDepthBelowSea: 2
+  minRiverBedDepthBelowSea: 5
   minLakeBedDepthBelowSea: 20
   cityPadWaterClearanceMeters: 5
   cityWaterSetbackMeters: 64

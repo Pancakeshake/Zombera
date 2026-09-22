@@ -43,7 +43,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (!feature.IsRiver)
                     continue;
 
-                if (!TrySampleFeature(feature, crest, sampler))
+                if (!TrySampleRenderedRibbon(feature, crest, sampler))
                     continue;
 
                 inserted += InsertDriftedControls(field, feature, sampler, options);

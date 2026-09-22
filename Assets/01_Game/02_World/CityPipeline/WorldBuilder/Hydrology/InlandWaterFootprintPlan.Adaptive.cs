@@ -90,6 +90,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             {
                 CenterXZ = centerXZ,
                 SurfaceWorldY = surfaceWorldY,
+                // AN INSERT IS ITS OWN FLOOR. Leaving this unset is what let seven consecutive repair inserts sit at
+                // 100.83 m over ground running 35 -> 67 m: with no floor, `EnforceTerrainLevel` skipped them on its
+                // first test and nothing ever fitted them, so the carve built a 68.9 m embankment to seat a channel at
+                // their level. An insert is placed AT a level, so that level is the bound it has to respect.
+                SurfaceFloorWorldY = surfaceWorldY,
                 TargetWetHalfWidthMeters = Mathf.Max(0.5f, halfWidthMeters),
                 BankShoulderMeters = template.BankShoulderMeters,
                 RequestedBedClearanceMeters = template.RequestedBedClearanceMeters,

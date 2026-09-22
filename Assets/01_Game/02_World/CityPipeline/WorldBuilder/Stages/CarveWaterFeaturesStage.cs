@@ -88,7 +88,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             var footprint = context.Artifacts.Hydrology?.FootprintPlan;
             if (footprint != null)
             {
-                var resealed = footprint.SealLakeEnds(context.Artifacts.Landforms, context.Profile.Hydrology);                if (resealed > 0)
+                var resealed = footprint.SealLakeEnds(context.Artifacts.Landforms, context.Profile.Hydrology);
+                if (resealed > 0)
                 {
                     Debug.Log(
                         $"[CarveWaterFeatures] Re-sealed {resealed} cell(s) in front of lake end cuts after the " +
@@ -103,13 +104,56 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 // them, and a dry wedge sat inside the water. The bowl is DIG-ONLY and reaches exactly the shoreline
                 // depth at the ring, so running it after every raise cannot undo a seal outside the ring or lift
                 // anything a seal placed - it can only put the bed back where the author drew it.
-                var lakeBowlCells = footprint.CarveLakeBasins(context.Artifacts.Landforms, context.Profile.Hydrology);
+                var lakeBowlCells = 0;
+                WaterWriteLedger.BeginPass("LakeBowl", context.Artifacts.Landforms, context.Artifacts.Hydrology);
+                lakeBowlCells = footprint.CarveLakeBasins(context.Artifacts.Landforms, context.Profile.Hydrology);
+                WaterWriteLedger.EndPass(context.Artifacts.Landforms, context.Artifacts.Hydrology);
                 if (lakeBowlCells > 0)
                 {
                     Debug.Log(
                         $"[CarveWaterFeatures] Lake bowl: lowered {lakeBowlCells} cell(s) onto a bowl that is deepest " +
                         "at each basin's own centre, from the authored ring - the same three values the lake mesh is " +
                         "built from, so the water and its basin are one shape by construction.");
+                }
+
+                // RIVER CHANNELS, FROM THE SPLINE WIDTH ALONE - AND THIS RETIRES THE BANK.
+                //
+                // It runs here, last of the water passes, because it takes OWNERSHIP of the whole river corridor: it
+                // rebuilds the channel from the spine's own width and depth, then restores NATURAL ground everywhere
+                // else in that corridor. That restore is what removes the shoulder the old bank logic raised - without
+                // it the retired bank would survive underneath the new channel. It therefore needs the pre-carve
+                // heights, not the field it is overwriting.
+                WaterWriteLedger.BeginPass("RiverChannels", context.Artifacts.Landforms, context.Artifacts.Hydrology);
+                var riverCells = footprint.CutRiverChannels(
+                    context.Artifacts.Landforms, context.Profile.Hydrology, preCarveHeights);
+                WaterWriteLedger.EndPass(context.Artifacts.Landforms, context.Artifacts.Hydrology);
+                if (riverCells > 0)
+                {
+                    Debug.Log(
+                        $"[CarveWaterFeatures] River channels: rewrote {riverCells} cell(s) from the spline width " +
+                        "alone - a channel where it is below the natural ground, a 0.1m lip where the ground is short " +
+                        "of the water, and natural terrain everywhere else, so each bank is whatever the landscape " +
+                        "already was rather than a shape the carve imposed.");
+                }
+
+                // SMOOTH THE BANK INTO THE HILLSIDE, after the pass that owns the corridor and before the bake.
+                //
+                // The profile's bank is a 30 m blend, but the blend only reaches the cells whose geometry the stamp
+                // claims; where the raster puts natural ground one cell outside the rendered edge instead, the join is
+                // a wall - measured on the seed-1 inlet, up to 9.25 m of it in a single metre. This relaxes the ground
+                // the carve wrote OUTSIDE the channel toward its own neighbours, so the wall becomes the slope the
+                // profile intended. The channel itself is exempt (see SmoothRiverBanks), so the bed and the waterline
+                // are untouched.
+                WaterWriteLedger.BeginPass("BankSmooth", context.Artifacts.Landforms, context.Artifacts.Hydrology);
+                var smoothedCells = footprint.SmoothRiverBanks(
+                    context.Artifacts.Landforms, preCarveHeights, InlandWaterFootprintPlan.BankSmoothPasses);
+                WaterWriteLedger.EndPass(context.Artifacts.Landforms, context.Artifacts.Hydrology);
+                if (smoothedCells > 0)
+                {
+                    Debug.Log(
+                        $"[CarveWaterFeatures] Bank smooth: relaxed {smoothedCells} bank cell(s) over " +
+                        $"{InlandWaterFootprintPlan.BankSmoothPasses} pass(es), so the cut meets the hillside on a " +
+                        "slope instead of a step. The channel's own cells are exempt and keep the profile exactly.");
                 }
             }
 
@@ -151,6 +195,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             var overlayMs = ElapsedMsSince(tailTicks);
             context.Artifacts.SetInlandWaterOverlay(overlay);
             LogRouteAndCarveMetrics(context, report, overlay);
+            LogWriteLedger();
 
             tailTicks = System.Diagnostics.Stopwatch.GetTimestamp();
             LandformHeightmapBaker.BakeScopedTiles(
@@ -437,6 +482,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             var repairMs = 0L;
             var regradeMs = 0L;
             var buildTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+
+            // The whole repair loop is bracketed as ONE pass. It rebuilds the footprint, re-carves and repairs up to
+            // `passes` times, and it RESTORES THE PRE-CARVE GROUND before each iteration - so from the outside it is a
+            // single producer of terrain, and what matters is where the tail passes disagree with it.
+            WaterWriteLedger.Reset();
+            footprint.FollowTerrainSurface = profile != null && profile.FollowTerrain;
+            WaterWriteLedger.BeginPass("WaterRepairLoop", field, context.Artifacts.Hydrology);
+
             for (var pass = 1; pass <= passes; pass++)
             {
                 context.Cancellation.ThrowIfRequested();
@@ -579,13 +632,58 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     "river-width deferral lifted (repair should not drive a half-width below ~one cell).");
             }
 
+            // Bracket every pass that writes terrain or a water level, so a later pass overwriting an earlier one is
+            // reported as a number instead of being discovered by bisecting renders. See WaterWriteLedger. The
+            // snapshot is taken BEFORE the pass and diffed after.
+            WaterWriteLedger.EndPass(field, context.Artifacts.Hydrology);
+
+            // RE-FIT EVERY CONTROL TO THE GROUND IT STANDS ON, BEFORE ANY BOUNDARY CONDITION IS IMPOSED.
+            //
+            // `ApplyBaseLevels` fits the surface to the terrain when the feature is BUILT, but repair then inserts
+            // controls, and an insert has no floor and no fit - so it keeps whatever level the ribbon sample gave it.
+            // Measured: seven consecutive inserts at exactly 100.83 m over ground running 35 -> 67 m, which the carve
+            // then filled up to 68.9 m to seat a channel at.
+            //
+            // The carve's profile is `surface - clearance` at the bed rising to `surface + freeboard` at the rim, so a
+            // FITTED surface makes the whole thing a ~7 m trench with no bound and no blend rule needed. Runs before
+            // the anchor because the anchor is a boundary condition and this is the fit it overlays.
+            WaterWriteLedger.BeginPass("RefitRiverLevels", field, context.Artifacts.Hydrology);
+            var refittedControls = footprint.RefitRiverLevelsToTerrain(field, context.Profile.Hydrology);
+            WaterWriteLedger.EndPass(field, context.Artifacts.Hydrology);
+            if (refittedControls > 0)
+            {
+                Debug.Log(
+                    $"[CarveWaterFeatures] Re-fitted {refittedControls} river control level(s) to the ground they " +
+                    "stand on, so the surface follows the terrain instead of the carve having to build up to it.");
+            }
+
+            // THE LAKE ANCHOR GOES HERE - after the loop, before everything else in the tail.
+            //
+            // A confluence is a boundary condition: the lake has a level and the river has to meet it. Imposing it
+            // inside the footprint build did not hold, because the loop re-runs that build and then repairs the levels
+            // up to six more times - measured, the anchor moved the junction step from 3.43 m to 5.66 m, i.e. away from
+            // the target. A boundary has to be imposed after the solver that would violate it has stopped.
+            WaterWriteLedger.BeginPass("LakeAnchor", field, context.Artifacts.Hydrology);
+            var anchoredRivers = footprint.AnchorRiversToLakes();
+            WaterWriteLedger.EndPass(field, context.Artifacts.Hydrology);
+            if (anchoredRivers > 0)
+            {
+                Debug.Log(
+                    $"[CarveWaterFeatures] Anchored {anchoredRivers} river source level(s) to the lake they drain, " +
+                    "blending back to the terrain-following level over " +
+                    $"{InlandWaterFootprintPlan.RiverLakeAnchorBlendMeters:F0}m, so a confluence is one body of water " +
+                    "rather than two planes at different heights.");
+            }
+
             // Seal the ground in front of every lake end cut. This runs AFTER the loop has converged and every
             // gate has passed, so it cannot mask a bed-clearance or ribbon failure, and BEFORE the freeboard
             // report and the heightmap bake so both see the sealed field. The carve's own raise closure cannot
             // be relied on here: it races the dig and the bathymetry top-up inside the loop, and whichever runs
             // last wins - measured on seed 1, a flat 4 m shelf survived in front of every lake end after the
             // closure had raised it, because ApplyInlandBathymetry re-dug the same cells afterwards.
+            WaterWriteLedger.BeginPass("SealLakeEnds", field, hydrology);
             var sealedCells = footprint.SealLakeEnds(field, profile);
+            WaterWriteLedger.EndPass(field, hydrology);
             if (sealedCells > 0)
             {
                 Debug.Log(
@@ -597,7 +695,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
 
             // Bed first, then banks: the two bands are disjoint (bed inside the interior radius, rim at and
             // outside the waterline), and lowering the bed after sealing would risk clipping the fresh rim.
+            WaterWriteLedger.BeginPass("DeepenRiverBeds", field, hydrology);
             var deepenedBedCells = footprint.DeepenRiverBeds(field, profile);
+            WaterWriteLedger.EndPass(field, hydrology);
             if (deepenedBedCells > 0)
             {
                 Debug.Log(
@@ -610,7 +710,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             // River banks get the same treatment, and for the same reason: the water's level plane stops at the
             // rendered edge, so ground below the surface there is a wall of water with nothing holding it. Only
             // ever lifts, and only at or outside the waterline, so it cannot touch the bed.
+            WaterWriteLedger.BeginPass("SealRiverBanks", field, hydrology);
             var sealedBankCells = footprint.SealRiverBanks(field, profile);
+            WaterWriteLedger.EndPass(field, hydrology);
             if (sealedBankCells > 0)
             {
                 Debug.Log(
@@ -624,7 +726,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             // lake's level plane stopped in the air wherever the ground outside its spline was lower. Measured on the
             // authored seed-1 lake, only 46 of 100 perimeter stations had ground above the water and the worst
             // deficit was 13.98 m, GROWING outward to 22.63 m at +60 m - a lake on a hillside, not in a hollow.
+            WaterWriteLedger.BeginPass("SealLakeShores", field, hydrology);
             var sealedShores = footprint.SealLakeShores(field, profile);
+            WaterWriteLedger.EndPass(field, hydrology);
             if (sealedShores > 0)
             {
                 Debug.Log(
@@ -663,6 +767,24 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             }
 
             return report;
+        }
+
+        /// <summary>
+        ///     Reports any pass that overwrote a value an earlier pass had already left.
+        /// </summary>
+        /// <remarks>
+        ///     Silent when nothing crossed, on purpose: the useful signal is a change in this block between two
+        ///     builds, and a line that always prints becomes furniture. Four defects in one session had exactly this
+        ///     shape - a pass computing the right answer and a later pass writing over it - and each was found by
+        ///     bisecting renders rather than by reading a number.
+        /// </remarks>
+        private static void LogWriteLedger()
+        {
+            var ledger = WaterWriteLedger.Report();
+            if (string.IsNullOrEmpty(ledger))
+                return;
+
+            Debug.LogWarning("[CarveWaterFeatures] " + ledger);
         }
 
         /// <summary>

@@ -209,3 +209,59 @@ MonoBehaviour:
       _widthMeters: 40
       _depthMeters: 20
       _waterfall: 0
+  - Name: Ocean Inlet
+    _closed: 0
+    _pointsAreMouthFirst: 0
+    _points:
+    - Position: {x: 3373.8682, y: 111.9, z: 6018.313}
+      _widthMeters: 40
+      _depthMeters: 2
+      _waterfall: 0
+    - Position: {x: 3201.9275, y: 102.575005, z: 6120.4717}
+      _widthMeters: 40
+      _depthMeters: 2
+      _waterfall: 0
+    - Position: {x: 3029.9868, y: 93.25, z: 6222.6304}
+      _widthMeters: 40
+      _depthMeters: 2
+      _waterfall: 0
+    - Position: {x: 2858.046, y: 83.925, z: 6324.789}
+      _widthMeters: 40
+      _depthMeters: 2
+      _waterfall: 0
+    - Position: {x: 2686.1052, y: 74.6, z: 6426.9473}
+      _widthMeters: 40
+      _depthMeters: 2
+      _waterfall: 0
+    - Position: {x: 2514.1646, y: 65.275, z: 6529.106}
+      _widthMeters: 40
+      _depthMeters: 2
+      _waterfall: 0
+    - Position: {x: 2342.2239, y: 55.95, z: 6631.2646}
+      _widthMeters: 40
+      _depthMeters: 2
+      _waterfall: 0
+    - Position: {x: 2170.283, y: 46.625004, z: 6733.4233}
+      _widthMeters: 40
+      _depthMeters: 2
+      _waterfall: 0
+    - Position: {x: 1998.3423, y: 37.3, z: 6835.582}
+      _widthMeters: 40
+      _depthMeters: 2
+      _waterfall: 0
+    - Position: {x: 1826.4016, y: 27.975, z: 6937.7407}
+      _widthMeters: 40
+      _depthMeters: 2
+      _waterfall: 0
+    - Position: {x: 1654.4608, y: 18.650002, z: 7039.8994}
+      _widthMeters: 40
+      _depthMeters: 2
+      _waterfall: 0
+    - Position: {x: 1482.5201, y: 9.324998, z: 7142.058}
+      _widthMeters: 40
+      _depthMeters: 2
+      _waterfall: 0
+    - Position: {x: 1310.5793, y: 0, z: 7244.2163}
+      _widthMeters: 40
+      _depthMeters: 2
+      _waterfall: 0
