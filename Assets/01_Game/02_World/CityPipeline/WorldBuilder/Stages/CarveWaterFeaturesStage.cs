@@ -47,6 +47,32 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             // cores, so this is the last point where the solver's classification still says how deep
             // the water over a pad is.
             RaiseFloodedPads(context, context.Artifacts.Hydrology, context.Profile.Hydrology);
+
+            // THE CURVATURE LIMIT IS NOT APPLIED, AND IT HAS NOW FAILED FROM BOTH PLACEMENTS.
+            //
+            // A bend tighter than the ribbon's half-width makes the rendered edge pass through itself and the water
+            // float (§7.73 - measured 17.7 m against a 19.5 m half-width). The diagnosis stands and
+            // `InlandWaterCurvatureLimit` works as a transform: run on the ROUTE, before anything builds a footprint,
+            // it reports `moved 78 route control(s); tightest bend 8.7m -> 32.0m`, keeps the route's length to within
+            // the 3% guard, and is not refused.
+            //
+            // AND THE FOOTPRINT STILL COLLAPSES: `controls 105 -> 3`, the channel flattens to a uniform 5.4 m ditch,
+            // `proud` 59 -> 175 of 400. Identical to the first attempt from inside `BuildRiverFeature` (§7.76), so
+            // the cause is NOT the compounding that was blamed there - a route-level change is applied exactly once
+            // and the result is the same. The relaxation is therefore not what collapses it; something DOWNSTREAM of
+            // the route reacts to a smoother course by discarding almost every control, and that has not been found.
+            //
+            // The next step is to instrument the FOOTPRINT BUILD (control count in, control count out, per pass of the
+            // repair loop) rather than to try a third placement. Re-enable this only with that measurement in hand.
+            //
+            // var curvature = InlandWaterCurvatureLimit.RelaxPlanRoutes(context.Artifacts.Hydrology);
+            //
+            // THE CURVATURE LIMIT IS APPLIED TO THE FOOTPRINT'S CONTROLS, NOT THE ROUTE - see RelaxFootprintControls.
+            // Relaxing earlier is what collapsed the course twice: `SimplifyFeature` keeps a control only where the
+            // course deviates laterally by more than its 8 m tolerance, so a pre-smoothed course loses almost every
+            // control before the carve ever sees it.
+            Debug.Log("[CurvatureDiag] routePoints=" +
+                      InlandWaterCurvatureLimit.RoutePointCount(context.Artifacts.Hydrology));
             // PRECISION BASELINE. The overlay evaluates the final cross-section against the ground the carve is
             // about to replace, and that ground exists only here - after the pads are lifted, before the first
             // write. Captured as a copy, not a reference, because the carve mutates the field in place.
@@ -487,6 +513,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             // `passes` times, and it RESTORES THE PRE-CARVE GROUND before each iteration - so from the outside it is a
             // single producer of terrain, and what matters is where the tail passes disagree with it.
             WaterWriteLedger.Reset();
+            Debug.Log("[CurvatureDiag] BEFORE loop: " + InlandWaterCurvatureLimit.DescribeControls(footprint));
             footprint.FollowTerrainSurface = profile != null && profile.FollowTerrain;
             WaterWriteLedger.BeginPass("WaterRepairLoop", field, context.Artifacts.Hydrology);
 
@@ -521,6 +548,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 var releveled = footprint.EnforceTerrainLevel(field, profile, repairLoweringAllowanceMeters);
                 if (releveled > 0)
                     releveledTotal += releveled;
+
+                // STRAIGHTEN BEFORE THE CARVE, EVERY PASS, AND NOWHERE ELSE.
+                //
+                // The fold is created by this loop's own inserts (measured §7.78: the course is simplified to 8
+                // controls and densified to 105 here), so it must be corrected after an insert and before the carve
+                // that lays a channel under it. That is exactly this moment: the previous pass has finished
+                // repairing, and this pass is about to excavate along the resulting centreline.
+                //
+                // Relaxing EARLIER is what failed three times - before `SimplifyFeature` it removes the lateral
+                // deviation that both the simplifier and the drift detector key on, collapsing 209 route points to 3
+                // controls and flattening the channel, with no error path because the result still validates.
+                InlandWaterCurvatureLimit.RelaxFootprintControls(footprint);
                 var ticks = System.Diagnostics.Stopwatch.GetTimestamp();
                 HydrologyCarver.Carve(
                     field,
@@ -636,6 +675,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             // reported as a number instead of being discovered by bisecting renders. See WaterWriteLedger. The
             // snapshot is taken BEFORE the pass and diffed after.
             WaterWriteLedger.EndPass(field, context.Artifacts.Hydrology);
+
+            Debug.Log("[CurvatureDiag] AFTER loop: " + InlandWaterCurvatureLimit.DescribeControls(footprint) +
+                      $" passes={passes}");
 
             // RE-FIT EVERY CONTROL TO THE GROUND IT STANDS ON, BEFORE ANY BOUNDARY CONDITION IS IMPOSED.
             //

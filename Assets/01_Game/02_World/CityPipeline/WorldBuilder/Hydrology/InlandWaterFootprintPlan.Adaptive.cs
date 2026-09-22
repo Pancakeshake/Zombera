@@ -116,8 +116,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 Role = role,
                 SourceIndex = sourceIndex
             });
+
+            // AN INSERT IS WHERE THE COURSE GETS BENT, SO AN INSERT IS WHERE IT IS KEPT STRAIGHT. `HasRoomForInsert`
+            // guards the gap; nothing guarded the SHAPE, and the fold at control 29 is built here - the routed course
+            // is simplified to 8 controls and the repair loop densifies it to 105, so a bend tighter than the ribbon's
+            // half-width is something this method creates (§7.78). Bounded to the insert and its two neighbours, and
+            // only while they violate, so it cannot collapse the course the way a whole-route relaxation did.
+            LastInsertCurvatureRepairs += InlandWaterCurvatureLimit.RelaxAroundInsert(feature.Points, insertAt);
             return true;
         }
+
+        /// <summary>Controls moved by the curvature repair at inserts, for diagnostics.</summary>
+        public static int LastInsertCurvatureRepairs { get; private set; }
 
         /// <summary>
         ///     True when the gap this insert would land in is wide enough to be worth splitting. Always true when

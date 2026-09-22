@@ -580,6 +580,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             }
 
             OrderUpstreamToMouth(river, feature.Points);
+            // CURVATURE LIMITING IS NOT APPLIED HERE, AND THE REASON IS THE SAME ONE THIS FILE ALREADY RECORDS FOR
+            // `AnchorRiversToLakes` TWENTY LINES BELOW. BuildRiverFeature runs INSIDE the repair loop, which rebuilds
+            // the footprint up to six times - so a relaxation placed here is applied six times to its own output.
+            // Measured: `controls 102 -> 3`, the channel profile flattened to a uniform 5.4 m ditch, `proud` 175 of
+            // 400. A Laplacian step shrinks a curve as well as smoothing it, and compounding it collapses the course.
+            //
+            // A curvature limit still looks like the right fix for the fold at control 29 (§7.73) - the design is in
+            // InlandWaterFootprintPlan.Curvature.cs - but it MUST be applied once, from the STAGE, after the repair
+            // loop has stopped, exactly as the lake anchor is. Doing it here was the documented mistake repeated.
             MarkRiverRoles(river, feature.Points);
             SolveRiverElevations(field, river, feature, profile);
             // NOT ANCHORED HERE. The anchor is applied by the STAGE, after its repair loop has converged - see

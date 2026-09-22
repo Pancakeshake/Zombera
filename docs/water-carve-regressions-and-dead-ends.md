@@ -2486,6 +2486,339 @@ was never inert, and "increase the intensity" was the right call from the owner 
 the coast with no tile edge visible. **The stronger check - a numeric discontinuity measured across a shared tile
 boundary inside the corridor - has NOT been run**, so this is visually confirmed and not yet measured.
 
+### 7.73 ONE TIGHT MEANDER explains the floating water AND the 23.50 m outlier AND the 4.31 m step
+
+**The owner, with two renders and orange spline handles drawn on:** *"we are down to two issues so in the centre the
+spline gets too wavy and fold on itself making the water float."*
+
+**Measured, one call, no build (`CURV`):**
+
+```
+minTurnRadius = 17.7 m at control 29  pos=(2676, 6289)
+halfWidthThere = 19.5 m
+controlsTighterThan1.5xHalfWidth = 6
+ribbon folds when radius < 19.5
+```
+
+**The centreline turns tighter than the ribbon is wide.** The rendered edge is an OFFSET of the centreline by
+`TargetWetHalfWidthMeters`; when the turn radius falls below that offset the inner offset curve reverses direction and
+passes through itself. Overlapping geometry, self-intersecting triangles, and water that reads as floating because part
+of the ribbon is no longer above the channel that was carved for it.
+
+**AND (2676, 6289) IS WHERE THREE SEPARATE UNEXPLAINED NUMBERS LIVE.** This is the unification, and it is why none of
+them ever responded to a fix aimed at something else:
+
+| Long-standing number | Location |
+|---|---|
+| `proud` worst **23.50 m** - survived EIGHT materially different builds (§7.68, §7.70, §7.71, §7.72) | (2679, 6283) |
+| `RIBBON`: curve ABOVE its own chord by **2.01 m** | (2681, 6282) |
+| `river-bank`: `step INSIDE the carve` max **4.31 m** - survived SIX builds | inside that fold |
+
+They are all inside ~10 m of the fold at control 29. Every previous attempt treated `proud 23.50` as a bank problem and
+`step INSIDE 4.31` as a bank problem; both are the same GEOMETRY problem, and the bank rules were being asked to fix a
+place where the ribbon has passed through itself. The `EDGE` stations there are not measuring the channel's edge at
+all - they are sampling a strip of ribbon that belongs to a different part of the river.
+
+**So the fix is upstream of everything §7.68 through §7.72 did: limit the centreline's curvature.** A relaxation over
+the spine's control points, in the same shape as `SmoothRiverBanks` - walk the interior controls, take the circumradius
+of each `(i-1, i, i+1)` triple, and where it falls under a minimum, move the control toward the midpoint of its
+neighbours. Its natural home is a new `InlandWaterFootprintPlan.Curvature.cs` partial, called from
+`CarveWaterFeaturesStage` BEFORE `CutRiverChannels` and before `RefitRiverLevelsToTerrain`, so the levels re-fit to the
+corrected course rather than the old one.
+
+**The minimum should be a multiple of the width, not an absolute** - `max(MinTurnRadiusMetres, halfWidth * k)` with
+`k` about 2 - because it is the RATIO that decides whether the offset folds, and the width varies along the reach.
+
+**NOT IMPLEMENTED, AND THE API IS NOW CONFIRMED SO THE NEXT STEP IS UNCONDITIONAL.** `Point` is a
+`public sealed class` in `InlandWaterFootprintPlan.Core.cs` with **public fields** - `public Vector2 CenterXZ;` (line 22)
+and `public float TargetWetHalfWidthMeters;` (line 52) - so a relaxation may simply write them. No setter plumbing, no
+`InsertPoint`-style construction. The pass is a small partial and one call site; it was not written only because the
+build-and-measure cycle to verify it would have been started without the room to finish.
+
+**Six controls violate at 1.5x half-width, so this is a handful of control points, not a re-route** - the authored
+course is otherwise fine. Expect the fix to move `proud worst` off its eight-build stand at 23.50 m, and to take
+`step INSIDE the carve` max with it; if those two do NOT move, the fold is not where it was measured to be and the
+measurement should be repeated rather than the relaxation retuned.
+
+### 7.74 The lake join: the spine STOPS ON the ring, and the lip paves a flat apron at water level
+
+**The owner:** *"the other is the spline that connect the lake near its entry it needs to be longer leading into the
+lake, currently the lake is not merging with the river and edges of the lake in this area need to be higher to clip the
+outside of the lake."*
+
+**Measured (`LAKEEND`), and note the spine runs LAKE -> OCEAN, so control 0 is the lake end:**
+
+```
+ctrl=0  pos=(3374,6018)  surfY=111.90  distToRing=0.2  insideLake=True   nearestRingPt=(3374,6018)
+ctrl=1  pos=(3342,6053)  surfY=104.57  distToRing=47.0  insideLake=False
+ctrl=2  pos=(3322,6062)  surfY=101.44  distToRing=67.7  insideLake=False
+lakeSurfaceY=111.90   riverCtrl0SurfaceY=111.90
+```
+
+**ISSUE ONE: THERE IS NO REACH INSIDE THE LAKE.** Control 0's nearest ring point **is its own position** - the spline
+begins exactly ON a lake outline vertex and every subsequent control is outside. So the river can only ever *touch* the
+lake at a point; there is no channel and no ribbon inside the water for it to merge with, and
+`RiverLakeEndSuppressMeters = 10` additionally refuses to write the first 10 m of arc. The fix is to extend the spine
+INWARD past the ring - the owner's *"needs to be longer leading into the lake"* - not to weaken the suppression, which
+would only carve a notch in the shore at the same one-point contact.
+
+**The level step is a second, separate symptom of the same short spine.** Control 0 sits at the lake's level (111.90
+both) and control 1 is already **7.33 m lower** 47 m away. So the river leaves the lake as a near-waterfall, and there
+is no length of channel at lake level for the two surfaces to meet along.
+
+**ISSUE TWO: THE GROUND OUTSIDE THE RING IS FLAT AT WATER LEVEL, SO NOTHING CONTAINS THE LAKE.**
+
+```
+ground +10m east of ctrl0 = 111.95
+ground +25m east of ctrl0 = 112.04
+ground +40m east of ctrl0 = 111.87
+ground +55m east of ctrl0 = 111.95
+```
+
+Every one of those is `lakeSurfaceY + ~0.1` - and `0.1` is `RiverLipAboveSurfaceMeters`. **That apron is the RIVER'S
+OWN LIP**, written as a flat shelf at `rim` across the ~50 m band east of control 0 (`half` 19.5 + `RiverLipWidthMeters`
+30). It is not the lake's shore and not the landform; it is the river's edge treatment paving a level shelf right where
+the lake needs a bank to sit in. That is exactly *"edges of the lake in this area need to be higher to clip the outside
+of the lake"*.
+
+**So both requests are one location with two layers, and the order matters.** Extending the spine into the lake (one)
+changes what the lip writes there, because the lip follows the spine; raising the lake's rim first (two) would be
+raising ground the river's lip then re-paves at `rim`. **Extend the spine first, then raise the rim, then re-measure.**
+
+**Neither is implemented.** Both need the build-and-measure cycle, and the spine extension in particular has a design
+question that should not be guessed: whether to append controls to the authored course asset or to let
+`AnchorRiversToLakes` (§7.32) push the existing end inward. Those differ in whether the change survives an authoring
+round-trip, which is the owner's call and not something to decide silently.
+
+### 7.75 The lake entry: the spine extension WORKS geometrically and does NOT produce the merge
+
+**Route chosen: derive it, do not edit the authored course asset.** `AnchorRiverSourceToLake` only ever writes
+`SurfaceWorldY` - it cannot move a control - so neither existing mechanism could extend a course. Deriving the
+extension means the asset keeps describing the route's INTENT while the pipeline supplies how far into the receiving
+water the course must reach; editing the asset would fix one lake on one route and be discarded on the next
+re-author. It is also safe at build time where the level anchor is not: this is GEOMETRY, and the repair loop rebuilds
+the footprint from the same routed course each pass, so the extension is recomputed identically and never fought over.
+
+**Implemented:** `InlandWaterFootprintPlan.LakeEntry.cs` - `ExtendSourceIntoLake`, called from `BuildRiverFeature`
+after `OrderUpstreamToMouth` and before the roles and the level solve. New controls carry the lake's level, the
+source's widths, and `CarveSkipped`.
+
+**Measured, build green - the extension is real:**
+
+```
+ctrl=0  pos=(3380,6012)  surfY=111.90  distToRing=8.6   insideLake=True  carveSkipped=True
+ctrl=1  pos=(3416,5975)  surfY=111.90  distToRing=60.6  insideLake=True  carveSkipped=True
+ctrl=2  pos=(3311,6052)  surfY=88.95   distToRing=60.5  insideLake=False carveSkipped=False
+RIBBON samples 734 -> 755   (more geometry exists)
+```
+
+**IT STILL DOES NOT MERGE, AND THE REASON IS A SECOND GATE.** `IsRibbonSampleSkipped` (Ribbon.cs:313) rejects a sample
+on `CarveSkipped` **and again on `!IsCarveOwned(originXZ)`** - and a lake is by rule not carve-owned. So the ribbon is
+only drawn where the carve owns the ground, which is why the render still shows a dark strip at the entry. The
+extension is necessary but not sufficient. **`CarveSkipped` is doing two jobs - "do not dig" and "do not render" - and
+the lake entry needs the first without the second.**
+
+**AND IT IS A NET REGRESSION AS IT STANDS** (`river-carve`, same build):
+
+| | before | after |
+|---|---|---|
+| CENTRELINE `buried` | 0 | **1** (worst -0.46 m at (3361,6015) - the lake entry) |
+| RIBBON `buried` | 0 of 734 | **3 of 755** |
+| `proud` | 59 | **73** |
+| `walled` worst | 4.44 | **12.21** |
+| `proud` worst | 23.50 at (2679,6283) | **7.67 at (2503,6412)** |
+
+The `worst proud` improvement is NOT evidence the §7.73 fold was fixed - the curvature was not touched. Blending the
+lake level over a longer reach moved every level near the entry, which moved which station is worst. **Do not read it
+as progress on the fold.**
+
+**So: either finish it or revert it, and do not leave it here.** Finishing means (a) splitting the two jobs of
+`CarveSkipped` so a lake-entry continuation renders but does not dig, and (b) fixing the buried bed at the entry, which
+is the level anchor now blending from a source 60 m further into the lake and shallowing the first reach. Reverting
+means deleting the `ExtendSourceIntoLake` call - the file can stay.
+
+### 7.76 I REPEATED THE §7.32 MISTAKE IN THE SAME FILE, AND IT DESTROYED THE RIVER
+
+**What I did:** implemented the curvature limit from §7.73 as `InlandWaterFootprintPlan.Curvature.cs`
+(`RelaxTightBends`, a Laplacian step on controls whose circumradius is under `2.5 x halfWidth`), and called it from
+`BuildRiverFeature` right after `OrderUpstreamToMouth`.
+
+**What it did:**
+
+| | before | after |
+|---|---|---|
+| `controls` | 105 | **3** |
+| CENTRELINE min / mean / max | 5.23 / 6.24 / 15.77 | **5.25 / 5.41 / 5.52** |
+| `proud` | 59 | **175 of 400** |
+| RIBBON `deeper than designed` | 276 of 734 | **0 of 676** |
+
+The course collapsed to three points and the channel flattened into a uniform 5.4 m ditch. **Reverted; baseline
+verified restored** (105 controls, 5.23/6.24/15.77, `buried 0`, 734 ribbon samples, `worst proud` back at 23.50 m).
+
+**WHY, AND IT IS WRITTEN IN THE SAME FILE TWENTY LINES BELOW WHERE I PUT THE CALL.** `BuildRiverFeature` runs INSIDE
+the repair loop, which rebuilds the footprint **up to six times**. So the relaxation was applied six times to its own
+output - and a Laplacian step SHRINKS a curve as well as smoothing it, so compounding it does not converge to a
+slightly straighter course, it collapses the course toward its chord.
+
+That is exactly the trap recorded for `AnchorRiversToLakes`: *"was first called from `BuildRiverFeature`, which is
+inside the footprint build the repair loop re-runs - so the loop's own passes wrote over it every iteration."* I read
+that comment, quoted it in my own note in §7.75, and then placed a new pass in the same wrong place.
+
+**THE LESSON IS NOT "READ THE COMMENT".** It is that a **stateful transform** - anything whose output is not a
+function of its input alone - is unsafe anywhere the pipeline can re-run, and this pipeline re-runs the footprint build
+by design. A relaxation is stateful in that sense. The fix must be applied **once, from the stage, after the repair
+loop has stopped**, exactly as the lake anchor is.
+
+**What is NOT in doubt:** the fold at control 29 (§7.73) is still real, still measured, and still unaddressed.
+`Curvature.cs` is kept - the detection and the ratio-based floor are right, the PLACEMENT was wrong. Re-applying it
+from the stage is the next attempt, and it should be measured against this baseline, not trusted.
+
+### 7.77 The curvature limit failed from BOTH placements identically - so §7.76's diagnosis was wrong
+
+**Second attempt, and it was built to avoid the first one's mistake.** `InlandWaterCurvatureLimit` now relaxes
+`HydrologyPlan.Rivers[].PointsXZ` - the ROUTE - once, from `CarveWaterFeaturesStage` before `CarveWithRepairLoop`.
+That placement was chosen because the route array is what `BuildRiverFeature` **rebuilds from** on every repair pass,
+so a change there is seen identically by every pass and cannot compound. It also carries a **shrink guard** that
+restores the route and refuses its own work if the polyline loses more than 3%.
+
+**The transform works, and it is measured:**
+
+```
+[CarveWaterFeatures] Curvature limit moved 78 route control(s);
+                     tightest bend 8.7m -> 32.0m (floor 50m), refused=0.
+ROUTE 0 points=209 length=2995 minRadius=32.0 at=177 violationsUnder50m=7
+```
+
+The tightest bend on the route was **8.7 m** - a near-cusp, on a course whose ribbon is 19.5 m half-width. Six passes
+took it to 32.0 m, the route kept its length, and the guard did not fire.
+
+**AND THE FOOTPRINT COLLAPSED ANYWAY, IDENTICALLY:**
+
+| | baseline | route-level attempt | build-level attempt (§7.76) |
+|---|---|---|---|
+| `controls` | 105 | **3** | **3** |
+| CENTRELINE min/mean/max | 5.23/6.24/15.77 | **5.25/5.41/5.52** | **5.25/5.41/5.52** |
+| `proud` | 59 | **175 of 400** | **175 of 400** |
+
+**BYTE-IDENTICAL OUTCOMES FROM TWO DIFFERENT PLACEMENTS MEANS THE COMPOUNDING WAS NOT THE CAUSE.** §7.76 blamed the
+repair loop re-running the build six times; that explanation is now falsified, because a route-level change is applied
+exactly once and produces the same collapse. The `controls 105 -> 3` regression was already in the tree at 06:00 and
+again at 06:10 with the relaxation nowhere near the same code path.
+
+**What is actually ruled out:** the route does not collapse (2995 m retained, guard silent); the relaxation is not
+over-applied; and the failure is not a compounding artefact.
+
+**The leading hypothesis, and it is testable in one build.** The relaxation mutates `plan.Rivers[].PointsXZ` from the
+CARVE stage - **after `HydrologySolver` has already built everything derived from that route** (the water-class raster,
+the topology links, the lake outlet, the authored-source conversion). The footprint build then reads a NEW route
+alongside STALE derived data, and a route/derived mismatch is a plausible way to discard almost every control. If that
+is it, the fix is to relax the route **inside the solver, before the derived structures are built**, not later.
+
+**The third attempt must be preceded by instrumentation, not another placement.** Specifically: log the footprint's
+control count on entry and exit of `BuildRiverFeature`, and per pass of the repair loop, for both the baseline and the
+relaxed route. Which pass drops 105 to 3 names the responsible step directly. **Three placements have now each cost a
+build and taught nothing about the mechanism; the cheap measurement has not been taken.**
+
+**Reverted, baseline verified: `controls=105`, CENTRELINE 5.23/6.24/15.77, `buried 0`, 734 ribbon samples,
+`proud 60` worst 23.50 m at (2679,6283).** `InlandWaterCurvatureLimit.cs` is kept unwired. The fold (§7.73) is still
+real, still measured, still the cause of the floating water, and still unfixed.
+
+### 7.78 THE MECHANISM: the route is simplified to EIGHT controls, and the repair loop BUILDS the course
+
+**Instrumented, and it took one build to end three failed attempts.** Counts either side of the repair loop:
+
+```
+[CurvatureDiag] routePoints=209
+[CurvatureDiag] BEFORE loop: features=2 rivers=1 riverControls=8
+[CurvatureDiag] AFTER loop:  features=2 rivers=1 riverControls=105 passes=4
+```
+
+**THE FOOTPRINT DOES NOT START WITH 105 CONTROLS. IT STARTS WITH EIGHT, AND THE REPAIR LOOP DENSIFIES IT TO 105 BY
+INSERTING.** That single fact invalidates the model all three earlier attempts were built on - each assumed the course
+existed before the loop and only needed straightening.
+
+**The chain, now measured rather than inferred:**
+
+| Step | Count |
+|---|---|
+| `HydrologySolver` routed course (`Rivers[].PointsXZ`) | 209 |
+| `InlandWaterFootprintPlan.Adaptive.SimplifyFeature`, `LateralToleranceMeters = 8` | **8** |
+| Repair loop inserts where the rendered ribbon drifts | **105** |
+
+**SO THE FOLD AT CONTROL 29 (radius 17.7 m against a 19.5 m half-width) DOES NOT EXIST IN THE INPUT - IT IS CREATED BY
+THE INSERTS.** A tight bend is something the repair loop builds, in the act of fixing ribbon drift.
+
+**Which explains both failures exactly, and neither for the reason previously recorded:**
+
+- **Relaxing the route or the features (before simplification)** removed the very lateral deviation
+  `SimplifyFeature` keys on. It kept 3 controls instead of 8, the repair loop then had no drift to key on either, and
+  the loop inserted NOTHING - `BEFORE=3, AFTER=3`. The result is a near-straight ditch that still passes validation,
+  so it fails silently: there is no error path, only a different river. **The 3% shrink guard could never have caught
+  it, because the route never lost its length - the loss was in the control COUNT, two steps downstream.** §7.76 and
+  §7.77 are both superseded on causation; the compounding theory was already falsified, and this is why.
+- **Relaxing after simplification (the current placement)** is a **measured no-op**: on 8 controls spread over 2995 m
+  every circumradius is enormous, nothing is under the 50 m floor, and the pass reports `moved 0`. It neither fixes nor
+  breaks anything.
+
+**WHERE THE FIX ACTUALLY BELONGS.** Either inside the repair loop's insert logic - refuse an insert that would create a
+bend tighter than the ribbon can carry, which is the only place the bend is created - or after the loop, which then
+requires a re-carve of the final geometry. The first is targeted and cheap; the second is structural. **Do not try a
+fourth placement of a pre-loop relaxation.**
+
+**State left in the tree:** `RelaxFootprintControls` is wired before the loop and is a measured no-op; it is kept as a
+guard for a simplified set that already contains a tight bend, which is legal input even if it is not today's. The two
+`[CurvatureDiag]` logs stay until the fold is fixed.
+
+**Baseline verified after all of it:** `controls=105`, CENTRELINE 5.23/6.24/15.77, `buried 0`, 734 ribbon samples,
+`proud 60` worst 23.50 m at (2679,6283), `walled` 168.
+
+### 7.79 FIXED: relax before every carve, in the loop - and the eight-build outlier is gone
+
+**The placement that works, after three that did not: at the TOP OF EACH REPAIR PASS, immediately before
+`HydrologyCarver.Carve`.**
+
+That is the only moment that satisfies all three constraints at once:
+
+| Constraint | Why this moment satisfies it |
+|---|---|
+| the fold must be corrected AFTER it is created | the loop's own inserts create it (§7.78), and a pass boundary is after the previous pass's repair |
+| the correction must be CARVED | the very next statement excavates along the corrected centreline |
+| it must not touch what the repair logic keys on | `SimplifyFeature` and the drift detector run in the repair step, AFTER the carve, so they see the un-relaxed course and keep their deviation signal |
+
+**Second, targeted change: `RelaxAroundInsert`.** `InsertPoint` is the single funnel for every repair insert and
+`HasRoomForInsert` guarded the GAP but never the SHAPE, so this repairs the turn radius at the insert and its two
+neighbours - at most three controls, only while they violate. Measured `insertRepairs=18`.
+
+**Measured, one green build:**
+
+| | baseline | now |
+|---|---|---|
+| `proud` | 60 | **43** |
+| **`worst proud`** | **23.50 m at (2679,6283)** | **2.79 m at (3268,6092)** |
+| `walled` worst | 4.44 | **1.58** |
+| `meeting the water` | 172 | **182** |
+| CENTRELINE min/mean/max | 5.23/6.24/15.77 | 5.23/6.06/10.50 |
+| `buried` | 0 | **0** |
+| RIBBON buried | 0 of 734 | **0 of 715** |
+
+**THE 23.50 m `proud` OUTLIER - WHICH SURVIVED EIGHT MATERIALLY DIFFERENT BUILDS AND WAS THE SUBJECT OF §7.68 THROUGH
+§7.72 - IS GONE**, and it did not merely shrink: it moved to a different place entirely, at (3268,6092), an 8.4x
+reduction in the worst case. That is the fold's signature leaving, exactly as §7.73 predicted when it located the tight
+bend at (2676,6289).
+
+Curvature, measured on the footprint: **`minTurnRadius` was 17.7 m at control 29 (the fold) and is now 32.6 m at
+control 69 - a different place entirely**, so the fold is no longer the tightest bend on the course, and
+`violationsUnderFloor` fell 12 -> 6.
+
+**Rendered at the fold coordinates: a smooth continuous channel, no loop, no overlapping ribbon.** The owner's
+screenshot and this one are the same ground.
+
+**Two honest caveats.** `minTurnRadius` 32.6 m is still under the 48.75 m floor and six controls still violate, so the
+course retains bends tighter than the rule wants - they are simply no longer the ones that fold, because a fold needs
+the radius under the HALF-WIDTH (19.5 m), not under the margin. And CENTRELINE `max` fell 15.77 -> 10.50, i.e.
+over-deep stations were reduced; that is a side effect of moving the centreline and has not been assessed for whether
+the remaining depth spread is the one the design wants.
+
 ---
 
 ## 8. Current state / restart checklist
