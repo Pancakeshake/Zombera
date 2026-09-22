@@ -244,6 +244,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     if (overlayApplies)
                     {
                         worldY = inlandWaterOverlay.Resolve(worldX, worldZ, worldY);
+                        // THE BANK IS RAISED BEFORE THE BRUSH SEES IT. A blur conserves the local mean, so at the lake
+                        // join - where the ground beside the river is 13-22 m below the lake surface - a shore the
+                        // brush may touch is a shore the brush pulls down. The owner's remedy, and it is the right
+                        // shape: raise the bank near the join, then let the brush blend it into a higher area.
+                        worldY = inlandWaterOverlay.ApplyLakeShoreBank(worldX, worldZ, worldY);
                         overlayEvaluations++;
                     }
 

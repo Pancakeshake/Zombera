@@ -133,6 +133,8 @@ namespace Zombera.Editor
                 .AppendLine();
             // Below zero means the WATER IS UNDER THE GROUND at the centre - a clip, not a shallow channel.
             builder.Append("    buried (clearance < 0): ").Append(centre.Buried).AppendLine();
+            builder.Append("    in the lake (water over the lake's own bed - not judged): ")
+                .Append(centre.InLake).AppendLine();
 
             builder.Append("  EDGES ").Append(RiverCarveEdgeStations).Append(" stations: ")
                 .Append(edges.Meeting).Append(" meeting the water (0..")
@@ -146,6 +148,7 @@ namespace Zombera.Editor
                 .Append(RiverCarveMaxEdgeMeetingMeters.ToString("F1")).Append("m above water): ").Append(edges.Walled)
                 .Append("   worst wall=").Append(edges.WorstAbove.ToString("F2")).Append('m')
                 .AppendLine();
+            builder.Append("    in the lake (not judged): ").Append(edges.InLake).AppendLine();
 
             AppendRenderedCurve(builder, curve);
             AppendDrawnMesh(builder, feature);
@@ -374,11 +377,23 @@ namespace Zombera.Editor
         }
 
         /// <summary>Stations along the spine, each measuring water-above-terrain.</summary>
-        private static (int AtLeast, int Buried, float Min, float Mean, float Max, float Worst, Vector2 WorstAt)
+        /// <remarks>
+        ///     STATIONS INSIDE THE LAKE ARE COUNTED SEPARATELY, NOT AS FAILURES. Once the course is carried into the
+        ///     lake (§7.85), part of the reach is standing water over the lake's own bed, and this test's rule - water
+        ///     above ground means the water is clipping into air - is a statement about a CHANNEL. Over a lake bed it
+        ///     is simply what a lake is.
+        ///     <para>
+        ///     The count is reported rather than skipped silently, because a test that quietly drops the stations it
+        ///     would fail is the §7.79 failure mode with better manners.
+        ///     </para>
+        /// </remarks>
+        private static (int AtLeast, int Buried, int InLake, float Min, float Mean, float Max, float Worst,
+            Vector2 WorstAt)
             SampleCentreline(TerrainGridSampler sampler, System.Collections.Generic.List<InlandWaterFootprintPlan.Point> points)
         {
             var atLeast = 0;
             var buried = 0;
+            var inLake = 0;
             var samples = 0;
             var min = float.MaxValue;
             var max = float.MinValue;
@@ -391,6 +406,12 @@ namespace Zombera.Editor
                 var along = s / (float)(RiverCarveCentreStations - 1) * (points.Count - 1);
                 var i = Mathf.Clamp(Mathf.FloorToInt(along), 0, points.Count - 2);
                 var t = along - i;
+                if (points[i].InLakeOverlap || points[i + 1].InLakeOverlap)
+                {
+                    inLake++;
+                    continue;
+                }
+
                 var xz = Vector2.Lerp(points[i].CenterXZ, points[i + 1].CenterXZ, t);
                 var surface = Mathf.Lerp(points[i].SurfaceWorldY, points[i + 1].SurfaceWorldY, t);
                 // The requirement is the station's own, so the test tracks the spec instead of a constant.
@@ -409,17 +430,19 @@ namespace Zombera.Editor
                 if (clearance < 0f) buried++;
             }
 
-            return (atLeast, buried, min, samples > 0 ? sum / samples : 0f, max, worst, worstAt);
+            return (atLeast, buried, inLake, min, samples > 0 ? sum / samples : 0f, max, worst, worstAt);
         }
 
         /// <summary>Stations along both rendered edges, each measuring terrain-above-water.</summary>
-        private static (int Meeting, int Proud, int Walled, float WorstProud, float WorstAbove, Vector2 WorstAt,
-            System.Collections.Generic.List<Vector2> ProudAt) SampleEdges(
+        /// <remarks>As <see cref="SampleCentreline" />: stations inside the lake are counted, not judged.</remarks>
+        private static (int Meeting, int Proud, int Walled, int InLake, float WorstProud, float WorstAbove,
+            Vector2 WorstAt, System.Collections.Generic.List<Vector2> ProudAt) SampleEdges(
             TerrainGridSampler sampler, System.Collections.Generic.List<InlandWaterFootprintPlan.Point> points)
         {
             var meeting = 0;
             var proud = 0;
             var walled = 0;
+            var inLake = 0;
             var worstProud = 0f;
             var worstAbove = 0f;
             var worstAt = Vector2.zero;
@@ -433,6 +456,11 @@ namespace Zombera.Editor
                     var along = s / (float)(perSide - 1) * (points.Count - 1);
                     var i = Mathf.Clamp(Mathf.FloorToInt(along), 0, points.Count - 2);
                     var t = along - i;
+                    if (points[i].InLakeOverlap || points[i + 1].InLakeOverlap)
+                    {
+                        inLake++;
+                        continue;
+                    }
 
                     var a = points[i];
                     var b = points[i + 1];
@@ -471,7 +499,7 @@ namespace Zombera.Editor
                 }
             }
 
-            return (meeting, proud, walled, worstProud, worstAbove, worstAt, proudAt);
+            return (meeting, proud, walled, inLake, worstProud, worstAbove, worstAt, proudAt);
         }
     }
 }

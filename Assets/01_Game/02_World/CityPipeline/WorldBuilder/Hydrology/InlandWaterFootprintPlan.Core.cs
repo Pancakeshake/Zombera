@@ -158,6 +158,26 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             /// </summary>
             public bool InOceanOverlap;
 
+            /// <summary>
+            ///     True when this control lies PAST the shoreline, inside the LAKE the river drains: the course is
+            ///     extended one ribbon width into the water so the ribbon overlaps the lake instead of stopping on its
+            ///     edge.
+            /// </summary>
+            /// <remarks>
+            ///     THE FLAG THAT SPLITS "DO NOT DIG" FROM "DO NOT DRAW", and it exists because those were the same
+            ///     test. `InOceanOverlap` is the ocean's version and it has been here all along; the lake had no
+            ///     equivalent, so a river's course could only ever STOP on the ring - touching its lake at a single
+            ///     point, with no channel and no ribbon inside the water for it to merge with.
+            ///     <para>
+            ///     These controls are ALSO <see cref="CarveSkipped" />, and that is not a contradiction: the lake owns
+            ///     the ground and the carve must leave it alone, while the RIBBON is the river's and must be drawn.
+            ///     Before this flag, `IsRibbonSampleSkipped` refused on `CarveSkipped` and on `IsCarveOwned` - two
+            ///     separate reasons, both about carving - so extending the course added controls that drew nothing.
+            ///     Measured in §7.75: the extension worked geometrically and produced no merge at all.
+            ///     </para>
+            /// </remarks>
+            public bool InLakeOverlap;
+
             /// <summary>Measured wet half-spans from the last <see cref="FitToCarvedField"/> pass.</summary>
             public float MeasuredLeftMeters;
             public float MeasuredRightMeters;
@@ -219,6 +239,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 SourceIndex = SourceIndex,
                 CarveSkipped = CarveSkipped,
                 InOceanOverlap = InOceanOverlap,
+                InLakeOverlap = InLakeOverlap,
                 MeasuredLeftMeters = MeasuredLeftMeters,
                 MeasuredRightMeters = MeasuredRightMeters,
                 LeftBankMissing = LeftBankMissing,
@@ -625,10 +646,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
                 if (AnchorRiverSourceToLake(plan, feature))
                     anchored++;
+
+                // AND THEN THE COURSE IS CARRIED INTO THE LAKE. Order matters: the anchor sets the junction's LEVEL
+                // from the authored course, and the extension then copies that level onto the new controls. Reversed,
+                // the anchor would measure its 200 m blend from a control 60 m inside the lake and lift the junction
+                // above the lake it is supposed to meet.
+                LastExtendedControls += ExtendSourceIntoLake(plan, feature);
             }
 
             return anchored;
         }
+
+        /// <summary>Controls added by the last <see cref="AnchorRiversToLakes" />: the course carried into its lake.</summary>
+        public int LastExtendedControls { get; private set; }
 
         /// <summary>
         ///     How far from a lake a river's source may sit and still be treated as draining it, in metres.

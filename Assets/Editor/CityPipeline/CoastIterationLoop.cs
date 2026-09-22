@@ -154,6 +154,25 @@ namespace Zombera.Editor
         public static bool StartToPaintedSurfaces(out string error) =>
             EditorJobQueue.TryBegin(PaintedStepName, RunPaintVerify, out error);
 
+        /// <summary>
+        ///     Queues Reset -> PaintNaturalSurfaces and returns a status string in one call.
+        /// </summary>
+        /// <remarks>
+        ///     The MCP-facing twin of <see cref="StartToPaintedSurfaces"/>, whose <c>out string</c> parameter the
+        ///     reflection tool cannot marshal - the same reason <see cref="QueueFullStep"/> exists alongside
+        ///     <see cref="StartToWaterSurfaces"/>. It is not merely a convenience: this is the shortest range that
+        ///     reaches the stages AFTER BuildWaterSurfaces, and a run that stops at the water stages structurally
+        ///     cannot observe what the city and surface stages subsequently do to the water just built. Diagnosing
+        ///     "the lakes and oceans disappeared" against the water-only range measures the half of the pipeline that
+        ///     was never the suspect.
+        /// </remarks>
+        public static string QueueToPaintedSurfaces()
+        {
+            if (EditorJobQueue.TryBegin(PaintedStepName, RunPaintVerify, out var error))
+                return "QUEUED '" + PaintedStepName + "' -> " + StatusPath;
+            return "REFUSED: " + error;
+        }
+
         /// <summary>Renders the current world to the loop artifact folder without running stages.</summary>
         public static string CaptureMapOnly()
         {

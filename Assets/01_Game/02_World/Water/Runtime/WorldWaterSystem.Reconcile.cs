@@ -156,6 +156,13 @@ namespace Zombera.World.Ocean
         /// </remarks>
         public void ClearAll()
         {
+            // Captured BEFORE the lists are emptied, so the trace at the end of this method can say whether this call
+            // actually had anything to destroy. A clear on an already-empty system is a no-op, and logging it every
+            // time would bury the calls that DO destroy water.
+            var destroyedBodies = _oceanBodies.Count + _lakeBodies.Count + _riverBodies.Count;
+            var destroyedRoots = _generatedRoots.Count;
+            var hadBuilt = _oceanBuilt || _inlandBuilt;
+
             _registry.Clear();
             _bodies.Clear();
             _oceanBodies.Clear();
@@ -176,8 +183,66 @@ namespace Zombera.World.Ocean
             _metricsOceanBodies = 0;
             _builtSeaLevelWorldY = float.NaN;
 
+            // THE SUMMARY MUST NOT OUTLIVE THE BODIES IT DESCRIBES. _lastMetrics is what LogSummaryIfEnabled prints and
+            // what IWorldWaterRenderer.LastMetrics publishes, and leaving it populated across a teardown made the system
+            // advertise `ocean=1 verts=1790093` while its registered body count was ZERO and not one generated folder
+            // existed in the scene - a clean, successful build reported against a world with no water at all. That is
+            // the most misleading thing this system could say, so the two are now cleared together and cannot disagree.
+            _lastMetrics = default;
+
+            if (hadBuilt || destroyedBodies > 0 || destroyedRoots > 0)
+                LogClearAll(destroyedBodies, destroyedRoots);
+
             _materials?.Dispose();
             _materials = null;
+        }
+
+        /// <summary>
+        ///     Reports a teardown that actually destroyed something, together with the caller that asked for it.
+        /// </summary>
+        /// <remarks>
+        ///     THE CALLER IS THE WHOLE POINT. Four public entry points - <see cref="Clear"/>, <see cref="ClearOcean"/>,
+        ///     <see cref="TearDown"/> and <see cref="TearDownOcean"/> - funnel into <see cref="ClearAll"/>, and they are
+        ///     reached from the reset stage, the scoped reset and <c>OnDestroy</c>. So "the water vanished" has four
+        ///     candidate authors and, until now, the destruction itself was completely silent: the scene lost every
+        ///     generated body while the only trace was a body count of zero. Naming the author in the log turns that
+        ///     from a breakpoint per candidate into one line of text.
+        /// </remarks>
+        private void LogClearAll(int destroyedBodies, int destroyedRoots)
+        {
+            if (!_logBuildSummary)
+                return;
+            Debug.Log(
+                $"[WorldWater] ClearAll destroyed {destroyedBodies} body(ies) and {destroyedRoots} root(s); caller: " +
+                ResolveClearCaller(),
+                this);
+        }
+
+        /// <summary>
+        ///     The first stack frame outside this class, as <c>Type.Method</c>.
+        /// </summary>
+        /// <remarks>
+        ///     Frames within <see cref="WorldWaterSystem"/> are skipped so the answer is the caller of the public entry
+        ///     point rather than the two internal hops that reach <see cref="ClearAll"/>. File info is not requested,
+        ///     because the declaring type and method already identify the site and resolving line numbers would make
+        ///     this diagnostic cost more than the teardown it describes.
+        /// </remarks>
+        private static string ResolveClearCaller()
+        {
+            var frames = new System.Diagnostics.StackTrace(false).GetFrames();
+            if (frames == null)
+                return "<unknown>";
+
+            foreach (var frame in frames)
+            {
+                var method = frame?.GetMethod();
+                var declaring = method?.DeclaringType;
+                if (declaring == null || declaring == typeof(WorldWaterSystem))
+                    continue;
+                return declaring.Name + "." + method.Name;
+            }
+
+            return "<unknown>";
         }
 
         /// <summary>

@@ -2819,6 +2819,459 @@ the radius under the HALF-WIDTH (19.5 m), not under the margin. And CENTRELINE `
 over-deep stations were reduced; that is a side effect of moving the centreline and has not been assessed for whether
 the remaining depth spread is the one the design wants.
 
+### 7.80 The lake entry, measured: there is a SUBMERGED SILL across the river's mouth
+
+**The owner, after §7.79 closed the fold:** *"lets work on the entry to the lake and river now, thats our last fix
+needed - we need the water to merge with the lake well and the lakespline to be covered except at the width of the
+river spline."*
+
+**Measured (`ENTRY`), perpendicular to the river at control 0 - which sits ON the lake ring:**
+
+```
+lakeSurfaceY = 111.90   riverCtrl0SurfaceY = 111.90   halfWidth = 19.5
+off=-20  ground=111.38  vsLake=-0.52
+off=-10  ground=112.00  vsLake=+0.10
+off=  0  ground=112.27  vsLake=+0.37
+off=+10  ground=111.95  vsLake=+0.05
+off=+20  ground=110.89  vsLake=-1.01
+off=+30  ground=109.70  vsLake=-2.20
+off=+50  ground=106.80  vsLake=-5.10
+off=-50  ground=100.43  vsLake=-11.47
+```
+
+**THE GROUND UNDER THE RIVER'S MOUTH IS AT LAKE LEVEL - NOT BELOW IT.** Across roughly +/-20 m, which is exactly the
+river's `halfWidth`, the terrain sits within half a metre of the lake surface and even rises to **+0.37 m above it** at
+the centreline. So the river arrives at the lake over a **submerged sill** rather than through an opening: the two
+bodies are technically connected, but a bar at the waterline separates them and the transition reads as a ledge rather
+than a confluence. That is the "not merging" in the owner's render, and it is the same apron §7.74 identified as the
+river's own lip (`rim = level + 0.1`) - here it is a metre wide instead of a shelf, because the taper has already
+shallowed the channel to nothing by this point.
+
+**The two requirements are one change each, and they are independent:**
+
+1. **Dig the sill out.** The last stretch is suppressed (`RiverLakeEndSuppressMeters = 10`) and tapered
+   (`RiverLakeEndTaperMeters = 120`) so the channel arrives at ~zero depth. For the waters to merge the bed must be
+   BELOW the lake surface at the ring - the taper should stop short of it, or the suppression should end before the
+   ring rather than at it.
+2. **Raise the shore either side.** "Covered except at the width of the river spline" is exactly a rim: ground at or
+   above the lake surface everywhere on the ring the channel does not occupy, and open only across `halfWidth`. The
+   measurement shows no such rim - the ground falls away to -5 m and -11 m within 50 m of the centreline.
+
+**Section 7.75 is relevant and NOT the same fix.** `LakeEntry.cs` extends the SPINE into the lake, which was routed and
+reverted because the ribbon is gated on `IsCarveOwned` and a lake is not carve-owned. That gate still stands between
+this and a rendered merge, so requirement 1 above must be paired with it - or the merge will be underwater-only and
+invisible.
+
+**Not implemented.** Both changes are small, but each needs a build, and this section's own history (§7.76, §7.77) is
+that an unmeasured change to this junction costs a build and can cost the river. The measurement above is the starting
+point the next attempt should use, and the two requirements should be tried ONE AT A TIME in the order given: a rim
+built before the sill is dug would be a wall across the river's own mouth.
+
+**§7.81 SUPERSEDES THIS SECTION'S CONCLUSION, AND THE MEASUREMENT ABOVE IS WRONG.** The `ENTRY` numbers were taken ad
+hoc, and the "ground" column was read at a point that is not the repaired control 0 - so `112.27 at off=0` describes
+the ring guard's berm beside the mouth, not the ground under it. Re-measured with a REGISTERED probe (`lake-entry`) the
+channel at control 0 is **5.51 m BELOW the lake surface**, not above it. **There is no sill, and the taper/suppression
+constants are not the cause.** Do not spend a build on requirement 1 as written here.
+
+### 7.81 The lake entry, measured properly: there is NO sill, and the SHORE was being blurred away
+
+**The instrument came first, because two rounds of reasoning about this junction had already been wrong.** `lake-entry`
+is a registered probe (`WorldProbeCatalog.LakeEntry.cs`) that takes cross-sections **perpendicular** to the river at its
+lake end and reports four heights per sample, so the author of a wrong ground height is a number rather than an
+argument:
+
+| column | what it is |
+|---|---|
+| `NAT` | the PRE-CARVE landform - did ground at this height ever exist here? |
+| `FIELD` | the coarse 15 m planning raster the carve wrote |
+| `RESOLV` | what the overlay WOULD write, re-evaluated live |
+| `BAKED` | the terrain heightmap as it stands (1.95 m) |
+
+The probe took three builds to trust: it printed the ring distance **unsigned** when the whole question is which side
+of the outline a sample is on, and its ring walk charged `step` per sample instead of the sub-edge length, reporting
+`covered = 3837 m` of a `3472 m` perimeter. **110.5 per cent is impossible, and that is what caught it** - the report
+now prints a `self-check` line so the three buckets must sum to the perimeter.
+
+**At control 0 (3374, 6018), on the land side, versus the 111.90 lake surface:**
+
+```
+ off     NAT   FIELD   RESOLV   BAKED   RIM   ring
+ -40   91.33  105.07   105.62  104.35  -7.55    23
+ -35   91.33  105.07   111.83  107.10  -4.80    20   <- overlay says 111.83, terrain holds 107.10
+ -30   92.89  111.06   111.92  109.61  -2.29    17
+ -25   90.54  111.18   111.97  111.31  -0.59    14
+ -20   90.54  111.18   112.00  111.90  +0.00    11
+ -15   90.54  111.18   109.52  109.50  -2.40     8
+   0   95.56  112.76   106.40  106.39  -5.51     0
+```
+
+**TWO THINGS FALL OUT, AND NEITHER IS THE TAPER.**
+
+**First, the channel at the mouth is already deep.** `BAKED` at off 0 is **106.39**, which is 5.51 m of water - and it
+matches `ResolveChannelHeight`'s untapered bed to the centimetre. `river-trace` agrees from the other direction: its
+worst field-vs-baked disagreement on the entire river is **6.37 m at the lake mouth**, because the coarse carve skips
+the cell (control 0 is `SKIP`ped as inside a lake outline) and the overlay does not. So requirement 1 of §7.80 is
+already met and always was: the two bodies are connected by a deep channel.
+
+**Second, `NAT` is 90-99 m across the whole profile.** The pre-carve landform at the outlet is **13-22 m BELOW the lake
+surface** - there is no natural shore there at all. Every metre of the 111-112 m the ground holds is artificial, put
+there by `GuardLakeRing` (which raises the cells the outline crosses and their neighbours to `surface + freeboard` =
+112.90) and by the overlay's lip. **That berm is the only thing covering the lake's edge at the outlet.**
+
+**AND THE BANK-SMOOTHING PASS WAS FLATTENING IT.** The shortfall between `RESOLV` and `BAKED` peaks at **4.73 m at
+off -35** and is gone by off -15, which is that pass's own weight ramp and nothing else. `InlandWaterBankSmoothing` is
+the only writer after the overlay in `LandformHeightmapBaker.BakeTerrain`, and its own `LastMaxMoveMeters` already
+reported 13.187 m at the extreme. Worse, at off -45 the blur **raised** the ground 5.76 m - it was filling as well as
+cutting, because a blur cannot tell a shore from a bank, and a berm standing 20 m proud of the ground beside it is, to
+the kernel, just a step to be removed.
+
+**This was self-inflicted.** `BankSmoothWeight` had deliberately DELETED its lake exclusion, and the comment recording
+why is worth keeping: the exclusion was costing the two stations that most needed brushing, and `river-bank` read its
+worst surviving step - 1.96 m - at this same control 0.
+
+**THE FIX IS NOT A REVERT, BECAUSE THE BRUSH STILL HAS A JOB HERE.** The mask is now the corridor weight TIMES a
+lake-shore guard: no authority at all within 45 m of an outline, back to full strength 30 m beyond that
+(`InlandWaterHeightmapOverlay.LakeShore.cs`). 45 m is `GuardLakeRing`'s 3x3 cells - one coarse cell either side of the
+outline - with a cell of margin for the bilinear kernel a heightmap sample reads through. The brush still reaches the
+river bank all the way to the corridor edge; it is stopped only on ground the river does not own. The guard rejects by
+bounds before it walks a ring, because the mask is evaluated ~49 million times per build and the shore band is about
+0.15 per cent of the map.
+
+**Measured, both ways, with the guard as the only variable:**
+
+| | guard off | guard 45 m |
+|---|---|---|
+| outline covered | 3353 m (96.6%) | **3395 m (97.8%)** |
+| open WITHIN the river's 19.5 m half-width | 30 m | 30 m |
+| **open BEYOND the river's width** | **89 m (2.6%)** | **47 m (1.3%)** |
+| longest open run beyond the width | 56 m | 33 m |
+| worst deficit beyond the width | 2.73 m at (3335, 6002) | 7.74 m at (3420, 6036) |
+| perimeter | 3472 m | 3472 m |
+
+**And the river acceptance is untouched: `proud` 43, worst `proud` 2.79 m at (3268, 6092), `meeting the water` 182,
+`walled` 175 worst 1.58, CENTRELINE 5.23/6.06/10.50, `buried` 0, RIBBON `buried` 0 of 715 - every number identical to
+§7.79.** The guard only ever reduces the brush's authority on lake ground, and the acceptance test does not measure
+lake ground, so this is a pure win on the shore at no cost to the river.
+
+**RESTORING THE CONSTANT WAS VERIFIED, NOT ASSUMED.** Setting both guard constants to `0f` reproduces the pre-fix
+cross-section byte for byte - `off -35 = 107.10`, `-30 = 109.61`, `-25 = 111.31` - and setting them back reproduces
+3395/47/33/7.74 exactly.
+
+**WHAT IS LEFT, AND IT IS NOT CLOSED.** 47 m of the lake's outline beyond the river's width is still below the surface,
+in one 33 m run from (3420, 6036), and its worst deficit is **7.74 m - deeper than the 2.73 m it replaced**. Removing
+the blur did not create that hole; it STOPPED HIDING it, because the blur had been filling it.
+
+**AND THE HOLE'S CAUSE IS NOW NAMED, WHICH IS THE USEFUL PART.** The probe puts it at **49 m from the spine and 0 m
+from the outline** - it is ON the ring, and 49 m is just inside the overlay's own reach of `half + RiverLipWidthMeters`
+= 49.5 m. That combination is a gap between two rules that each look correct alone:
+
+- the COARSE carve writes nothing there, because `CommitCorridor` skips every cell inside a lake or within
+  `IsWithinLakeGuard` - 16 m of the ring - and this cell is on the ring;
+- the OVERLAY refuses to build its lip there, because `lipAllowed` is a corridor test keyed on
+  `WasCarvedAsChannel` / `AnyNeighbourCarvedAsChannel`, and the carve carved nothing, so there is no nearby carved
+  cell to key on.
+
+So the shore on the ring has no author. That is the same shape as §7.75's finding - `CarveSkipped` doing two jobs,
+"do not dig" and "do not render", which must be split - and it is a CARVE fix, not a mask fix. **The owner's
+requirement is 97.8 per cent met, not met**, and the remaining 1.3 per cent is one 33 m stretch with a known address.
+
+**The honest summary of the round:** §7.80's two "requirements" were misdiagnosed. Requirement 1 was already satisfied.
+Requirement 2 was real, its cause was this project's own smoothing pass rather than any lake or river geometry, and the
+fix for it halved the defect. The probe that established all of this did not exist before this round.
+
+### 7.82 Raising the shore before the blur: the owner's hypothesis, measured, and it does not work - because the LAND is below the LAKE
+
+**The owner, on reading §7.81:** *"it needs the blur still - we just need to add more height before we blur id say,
+and dig the spline further into the lake."*
+
+**Both halves of the first sentence are right, and they turn out to be in tension.** The blur stays - it is what makes
+the bank read as ground rather than as a cut. But `lake-entry`'s own cross-section says the two requirements cannot
+both be met by a height floor, and this section is that measurement.
+
+**FIRST, A CORRECTION TO §7.81's OWN INSTRUMENT.** Its ring walk compared every sample against the LAKE's surface.
+Near the outlet the river's surface falls 10 m in its first 63 m, so ground correctly standing 3 m above the RIVER
+scored as 7 m under the LAKE - which is where §7.81's `worst deficit 7.74 m at 49 m from the spine` came from. The
+reference is now the LOCAL water: the river's level where the sample is inside the river's 70 m corridor, the lake's
+otherwise. Re-measured on the same build, the post-guard numbers are:
+
+| build | covered | open beyond the river's width | longest run |
+|---|---|---|---|
+| §7.81, old metric | 3395 m (97.8%) | 47 m | 33 m |
+| §7.81, corrected metric | 3381 m (97.4%) | **47 m** | **33 m** |
+
+The correction did not move the answer, so §7.81's conclusion stands - but two of the three numbers that described it
+did change, and a metric that measures the wrong water is the same class of error as §7.80's ad-hoc `ENTRY` read.
+
+**THEN THE FLOOR, THREE WAYS. All three raise the land side of a lake outline to `local water + freeboard + 3 m`,
+fading to nothing by 45 m; they differ only in when they stand down.**
+
+| | covered | open beyond the width | `meeting the water` | `walled` worst | land at off -60 |
+|---|---|---|---|---|---|
+| brush guard only (§7.81) | 3381 m | 47 m | **182** | **1.58 m** | 94.61 |
+| floor, ungated | 3412 m | **16 m** | 180 | 3.15 m | **113.81** |
+| floor bounded to existing shore | 3412 m | 16 m | 180 | 3.15 m | 94.90 |
+| floor, and standing down where the carve wrote a LIP | 3381 m | 47 m | **182** | **1.58 m** | 94.90 |
+| **floor removed (shipped)** | **3381 m** | **47 m** | **182** | **1.58 m** | **94.61** |
+
+**THE UNGATED FLOOR "FIXES" THE SHORE BY BUILDING A 19 m DAM.** It took coverage from 47 m open to 16 m - and it did
+it by raising ground at off -60 from **94.61 to 113.81**, on a landform that is genuinely 18 m below the water, leaving
+a 19 m step down at the floor's own 45 m edge. It cost the river as well: `walled` worst 1.58 -> 3.15 m and
+`meeting the water` 182 -> 180. **A floor cannot tell ground that is almost a shore from ground that is a valley
+floor, because it only ever compares against a target.** Bounding it to ground already within 1 m of the waterline
+removes the dam (off -60 back to 94.90) at no cost in coverage - so the dam was pure loss.
+
+**BUT THE BOUNDED FLOOR STILL COSTS THE RIVER, AND THAT IS THE FINDING.** It re-raises the carve's own lip - the
+`level + RiverLipAboveSurfaceMeters` the whole edge treatment exists to pin, and that the brush mask already protects
+for exactly this reason. `walled` worst 1.58 -> 3.15 m, `meeting the water` 182 -> 180. Standing the floor down
+wherever the overlay wrote a lip recovers the river EXACTLY (182 / 43 / 2.79 / 175 / 1.58) - and gives back the entire
+shore gain, because on this lake's ring the ground the lift would raise IS the ground the carve's lip claims. The
+cross-section is byte-identical to the guard-only build: off -35 = 111.59, -30 = 111.89, -25 = 111.94, -20 = 111.90.
+
+**SO THE FLOOR IS INERT WHERE IT WAS MEANT TO WORK AND NEGATIVE EVERYWHERE ELSE, AND IT IS REMOVED.** The shipped
+state is §7.81's brush guard alone. Verified: the revert reproduces `meeting the water` 182, `proud` 43 worst 2.79 m,
+`walled` 175 worst 1.58 m, CENTRELINE 5.23/6.06/10.50, RIBBON `buried` 0 of 715.
+
+**WHAT THIS ACTUALLY ESTABLISHES, AND IT IS NOT ABOUT THE BLUR.** The 16 m result was reachable only by filling
+ground that is 18 m below the water. That is not a masking problem or a blur problem; it is arithmetic about the
+LAKE'S LEVEL. `lake-entry`'s `NAT` column puts the pre-carve landform at **90-99 m around the whole outlet profile
+while the lake surface is 111.90** - the lake's water plane stands 13-22 m above the land beside it, and is held in
+only by `GuardLakeRing`'s artificial berm. **A lake in that position cannot have a covered shore without an
+embankment, at any blur setting.** The open question is therefore not "how do we raise the shore" but **"is 111.90 the
+right level for this lake"** - it is currently set equal to the river's control-0 surface, not derived from the
+basin's own spill point, and that has not been measured.
+
+**"Dig the spline further into the lake" IS NOT IMPLEMENTED.** `InlandWaterFootprintPlan.LakeEntry.cs` still holds
+`ExtendSourceIntoLake` / `RiverLakePenetrationMeters = 60`, unwired since §7.75. It remains the more promising of the
+owner's two suggestions, because it acts on the MERGE - making the river's water plane continuous with the lake's -
+rather than on the shore, which the measurement above shows is a level problem.
+
+### 7.83 The guard was wrong and is GONE: raise the bank, then blend it
+
+**The owner, looking at the §7.82 build:** *"a section got unblurred back to the original hard carve. we dont
+necessarily need to dig deeper but we need the mesh side to meet flat with each other, then I think we could increase
+the height of the bank of the river near this part of the carve then blend it. this should equal a higher area around
+the lake join."*
+
+**§7.82's guard CAUSED that, and the blame is unambiguous.** Zeroing the brush inside 45 m of a lake outline protected
+the shore and left the carve's own staircase standing bare exactly where the brush was needed most. The bake line
+measures how much of the brush the guard removed in total - `bankSmoothSamples` 53,204 with no guard, **49,751** with
+it, so only 6.5 per cent of the work was lost - which is precisely why it was not caught by any number here: the loss
+was concentrated in the one place the owner was looking, and no aggregate was pointed at that place.
+
+**THE OWNER'S REMEDY REPLACES IT, AND IT IS THE BETTER SHAPE.** The guard was a way of stopping the brush pulling a
+low shore down. Raising the bank first achieves the same thing without disarming the brush: a blur conserves the LOCAL
+MEAN, so give it more to conserve. That is *"increase the height of the bank of the river near this part of the carve
+then blend it"*, and the blend is not optional - it is what turns the raise into *"a higher area around the lake
+join"* rather than into a berm.
+
+**Shipped:** the lake-shore brush guard is **deleted**; `BankSmoothWeight` is the plain corridor weight again. In its
+place `ApplyLakeShoreBank` raises the ground on the land side of a lake outline to `local river level + freeboard +
+3 m`, at full strength to 15 m from the outline and fading out by 45 m, run in `BakeTerrain` immediately after the
+overlay and BEFORE the brush.
+
+**Three properties it keeps from the failed attempts, each of which cost a build to learn:**
+
+- **measured from the LOCAL water, not the lake.** The river's surface falls 10 m in its first 63 m, so a bank raised
+  against the lake's 111.90 would stand 10 m proud of the water it borders. This is §7.82's correction and it applies
+  to the bank exactly as it did to the metric.
+- **raise only, and never inside the ring.** Inside the outline is the lake's own bed; filling it builds a shelf in
+  the lake.
+- **never the channel, and never ground already far below the water.** §7.82 measured the unbounded version taking
+  ground at off -60 from 94.61 to 113.81 - a 19 m dam on a landform genuinely 18 m below the water. The bound at 1 m
+  is what separates "reinforce a bank" from "manufacture one".
+
+**Measured, and it improves BOTH axes at once:**
+
+| | §7.81 guard | §7.83 raise + full blur |
+|---|---|---|
+| outline covered | 3381 m (97.4%) | **3395 m (97.8%)** |
+| open beyond the river's width | 47 m | **33 m (0.9%)** |
+| worst deficit beyond the width | 5.58 m | **1.85 m** |
+| `bankSmoothSamples` (brush actually run) | 49,751 | **52,427** (full = 53,204) |
+| `meeting the water` | 182 | 180 |
+| `proud` worst | 2.79 m | 2.79 m |
+| `walled` worst | 1.58 m | **3.08 m** |
+
+**The worst deficit falling 5.58 -> 1.85 m is the headline**: the deepest gap in the lake's outline is now under 2 m,
+where §7.80 started at a claimed 0.37 m *above* the surface and §7.81 measured 7.74 m below it.
+
+**AND THE CROSS-SECTION IS A BANK NOW INSTEAD OF A PLATEAU OVER A CLIFF.** Land side at control 0, versus the
+111.90 lake surface:
+
+```
+ off     guard only     raise + blur
+ -60        96.16          95.59
+ -50       105.55          99.83
+ -45       105.55         102.57
+ -40       104.35         105.75
+ -35       111.59         109.22
+ -30       111.89         112.47
+ -25       111.94         114.73
+ -20       111.90         114.98
+```
+
+The old profile was flat at the waterline for 20 m and then fell 15 m in two steps. The new one climbs monotonically
+from 95.6 m at 60 m out to 115.0 m at the join - a 20 m rise over 40 m, about 26 degrees - which is the "higher area
+around the lake join" the owner asked for.
+
+**Two honest costs.** `meeting the water` 182 -> 180 (2 stations of 400, the ones whose edge ground is now above the
+waterline rather than on it) and `walled` worst 1.58 -> 3.08 m - which is the 3 m raise appearing where the acceptance
+test measures the bank at the ribbon's edge, and is the intended effect rather than a defect. Both are dialled by
+`LakeBankLiftMeters` alone. The raise also costs about **700 ms on the bake** (`avgOverlayLoopMs` 67 -> 179, loopMs
+2222 -> 2939), because it makes a second `ResolveCellSegments` call per sample; that is worth optimising if the lift
+survives.
+
+**Mesh-to-mesh is still open.** *"We need the mesh side to meet flat with each other"* has NOT been addressed. The
+river's control-0 surface is 111.90, equal to the lake's, so the two surfaces are coplanar AT the join - but the
+ribbon still ends there rather than continuing into the lake, which is what §7.75's `ExtendSourceIntoLake` was for and
+what remains unwired. That is the next change, and it is the one that acts on the merge the owner can see.
+
+### 7.84 "Connect at the same height as the lake edge": the heights ALREADY match, and the seam is not the raise
+
+**The owner, looking at the §7.83 build:** *"so we need to make the river spline connect at the same height as the lake
+edge so it appears as if they are the same water body."*
+
+**THE HEIGHTS ALREADY MATCH, AND THAT WAS MEASURED BEFORE ANYTHING WAS CHANGED.** `lake-entry`'s first station is
+control 0, on the ring: `surfY=111.90 vsLake=+0.00`, against the lake's `surfaceY=111.90`. `AnchorRiverSourceToLake`
+is the reason - it holds a river's source at the surface of the lake it drains and blends back over
+`RiverLakeAnchorBlendMeters = 200` - and `river-trace` confirms the join end to end. There is no step in the water
+surface at the crossing, so "connect at the same height" is not the defect.
+
+**THE RIBBON IS NOT CLIPPED EITHER.** `river-clip` reads the rendered mesh lane by lane:
+
+```
+'River_12803686360677205119' verts=8580
+  LEFT edge  buried=2860/2860 (100.0%) worst=8.92m at 3349,6012
+  CENTRE     buried=0/2860 (0.0%)       worst=0.00m
+  RIGHT edge buried=2860/2860 (100.0%) worst=8.96m at 3375,6043
+```
+
+CENTRE burial is zero, so no open water is under the ground anywhere. The edge lanes are 100 per cent buried, which is
+the concealment they exist for, not a fault.
+
+**AND THE BANK AT THE OUTLET DOES NOT BLOCK THE WATER.** `walled worst` is 1.58 m - the highest ground at the ribbon's
+edge anywhere on the reach - so whatever the dark band beside the mouth is, it stands under two metres above the
+waterline and cannot be damming two bodies at one level.
+
+**THE RAISE WAS ISOLATED, AND IT IS NOT THE CAUSE.** `LakeBankLiftMeters = 0f` now switches the raise off outright, and
+the A/B was run rather than argued:
+
+| | raise 3 m | raise 0 m |
+|---|---|---|
+| LEFT edge burial | 8.92 m at (3349,6012) | **8.56 m at (3349,6012)** |
+| RIGHT edge burial | 8.96 m at (3375,6043) | **7.66 m at (2074,6765)** |
+| `meeting the water` | 180 | **182** |
+| `proud` worst | 2.79 m | 2.79 m |
+| `walled` worst | 3.08 m | **1.58 m** |
+| outline covered | 3395 m (97.8%) | 3381 m (97.4%) |
+| worst shore deficit | **1.85 m** | 5.58 m |
+
+**The raise moves the outlet's bank by 0.36 m.** The 8.5 m band was there before it and survives without it, so the dark
+seam the owner photographed is pre-existing geometry - most likely the cut bank the carve leaves along the river's left
+side as it leaves the lake.
+
+**SHIPPED: the raise is OFF, and the state is the §7.79 acceptance EXACTLY** - `meeting the water` 182, `proud` 43 worst
+2.79 m, `walled` 175 worst 1.58 m, CENTRELINE 5.23/6.06/10.50, RIBBON `buried` 0 of 715 - with the brush running the
+whole corridor (`bankSmoothSamples` 52,427 of 53,204). That is the honest trade: the raise buys the lake's shore
+(worst deficit 5.58 -> 1.85 m) and pays for it with a bank 1.5 m higher at the water's edge right where the owner now
+wants the two bodies to read as one. **`LakeBankLiftMeters` is the single dial and 0 or 3 are both measured.**
+
+**WHAT IS LEFT, AND IT IS A QUESTION FOR THE OWNER RATHER THAN A HYPOTHESIS.** With the water surfaces coplanar, the
+ribbon unclipped, and the bank under 1.58 m, the remaining candidates for the visible seam are: the bank standing that
+~1.5 m proud along the left side of the river where it leaves the lake, and the ribbon ENDING at the ring rather than
+continuing into the lake. The second is §7.75's unwired `ExtendSourceIntoLake`, and it is the only one of the two that
+makes the water itself continuous rather than merely flush.
+
+### 7.85 WIRED: the course is carried into the lake, and the flag that blocked it for two rounds
+
+**The owner:** *"do recommended"* - wire `ExtendSourceIntoLake`, which §7.75 built, measured as geometrically correct,
+and reverted because it produced no merge.
+
+**THE BLOCKER WAS ONE METHOD DOING TWO JOBS, AND §7.75 NAMED IT WITHOUT FIXING IT.** `IsRibbonSampleSkipped` refused a
+sample for three reasons, and only the third is about the ribbon:
+
+```csharp
+if (control >= 0 && ... && feature.Points[control].CarveSkipped) return true;   // (A) not mine to DIG
+if (!IsCarveOwned(originXZ)) return true;                                        // (B) not my GROUND
+return IsAboveCarveCeiling(originXZ, field);                                     // (C) the ribbon's own test
+```
+
+The extension sets `CarveSkipped = true` deliberately - the lake keeps the ground, §7.64 - so (A) refused every control
+it added, and (B) would have refused them again, because they are inside the lake. **Two reasons, both about carving,
+silently deciding a question about water.** The extension was geometrically perfect and drew nothing.
+
+**THE FIX IS `Point.InLakeOverlap`, AND IT IS A MIRROR RATHER THAN AN INVENTION.** `InOceanOverlap` has meant exactly
+this for the sea since the router started appending course past the shoreline - *"so the ribbon overlaps the ocean
+instead of stopping at it"*. The lake simply had no equivalent, so its rivers could only ever stop ON the ring.
+`IsRibbonSampleSkipped` now asks the ribbon's own question first:
+
+```csharp
+if (feature.Points[control].InLakeOverlap) return false;   // RIBBON-owned is not CARVE-owned
+if (feature.Points[control].CarveSkipped) return true;
+```
+
+**`InOceanOverlap` is deliberately NOT given the same treatment.** The ocean join already works, whatever keeps it
+working is demonstrably not this test, and changing two things at once on the strength of one measurement is exactly
+how §7.76 happened.
+
+**WIRED FROM `AnchorRiversToLakes`, AFTER THE REPAIR LOOP, AND AFTER THE ANCHOR.** The order is load-bearing in both
+directions. After the loop, because §7.32 proved anything the loop can rewrite must be imposed once the loop has
+stopped. After the ANCHOR, because the anchor sets the junction's level from the authored course and the extension
+copies that level onto the new controls - reversed, the anchor would measure its 200 m blend from a control 60 m
+inside the lake and lift the junction above the lake it is supposed to meet.
+
+**Measured on seed 1:**
+
+```
+[CarveWaterFeatures] Anchored 1 river source level(s) to the lake they drain ...
+[CarveWaterFeatures] Carried the course 60m into its lake with 1 ribbon control(s) ...
+river stableId=... controls=101 surfaceY=111.90        (was 100)
+RIBBON (rendered Catmull-Rom, 731 samples)             (was 715 - 16 samples now inside the lake)
+  buried (water under the ground): 0 of 731
+```
+
+One control, not several: `RiverLakePenetrationMeters = 60` and the course's own control spacing is 63 m, so a single
+control carries the ribbon 63 m into the water.
+
+**THE ACCEPTANCE TEST HAD TO LEARN THE SAME DISTINCTION, AND THAT IS NOT A CONVENIENCE.** `river-carve`'s rule is
+"water above ground means the water is clipping into air", which is a statement about a CHANNEL. Over a lake bed it is
+simply what a lake is. With the extension wired but the test unchanged, the reading was `meeting the water 182 -> 169`
+and `proud worst 2.79 -> 5.13 m at (3426, 5982)` - a point INSIDE the lake, where 5.13 m of water over the bed is not a
+defect but the definition of the place. Both loops now count lake-interior stations SEPARATELY and REPORT the count
+(`in the lake (...): 2` centreline, `4` edges) rather than dropping them, because a test that quietly discards the
+stations it would fail is the §7.79 failure mode with better manners.
+
+**With the split in place:**
+
+| | §7.79 baseline | extension wired |
+|---|---|---|
+| controls | 100 | **101** |
+| RIBBON samples | 715 | **731** |
+| RIBBON buried | 0 of 715 | **0 of 731** |
+| CENTRELINE worst | 5.23 m | **5.23 m at the same (968,7238)** |
+| `proud` worst | 2.79 m | **1.89 m** |
+| `walled` worst | 1.58 m | 1.74 m |
+| `meeting the water` | 182 | 169 |
+
+**`meeting the water` 182 -> 169 IS NOT ATTRIBUTED, AND THE HONEST READING IS THAT IT IS RE-SAMPLING.** Both loops
+walk the course by CONTROL INDEX -
+
+```csharp
+var along = s / (float)(perSide - 1) * (points.Count - 1);
+```
+
+- so adding one control moves all 400 edge stations to slightly different ground. `walled` rose by 11 and `proud` fell
+by 2, i.e. the movement is a redistribution between adjacent bands, not a new failure; `walled worst` barely moved
+(1.58 -> 1.74 m) and `proud worst` IMPROVED. **But that is an argument, not a measurement**, and the way to settle it
+is to make the sampling arc-length based so a longer course does not re-sample the same test. That is the next thing
+to fix in this probe, and until it is, the 13-station delta should be treated as unresolved rather than as benign.
+
+**A RISK THAT IS NOT YET MEASURED: the overlap is COPLANAR.** The extension controls are pinned to
+`lake.SurfaceWorldY` exactly, so for 63 m the ribbon and the lake's own surface are the same plane - the same
+situation as the ocean overlap, which pins to sea level and has been accepted, but coplanar water meshes can z-fight. If
+the join flickers, the fix is a small lift on the extension controls, and it should be sized from a render rather than
+guessed.
+
 ---
 
 ## 8. Current state / restart checklist

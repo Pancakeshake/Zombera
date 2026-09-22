@@ -302,6 +302,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return IsCarveOwned(originXZ + normal * (direction * crossing.distance));
         }
 
+        /// <summary>
+        ///     Whether the ribbon is suppressed at a sample. Two of these three tests are about CARVING, and only the
+        ///     third is about the ribbon - which is why a river could not be drawn into its own lake.
+        /// </summary>
+        /// <remarks>
+        ///     THE SPLIT IS THE WHOLE FIX, and §7.75 is the measurement that demanded it. `CarveSkipped` means "the
+        ///     lake or ocean owns this ground, do not dig it", and `IsCarveOwned` means the same thing about a
+        ///     position. Neither says anything about whether WATER should be drawn, and both were being used as
+        ///     though they did - so extending a course into its lake added controls that were immediately refused,
+        ///     and the extension produced no merge at all despite being geometrically correct.
+        ///     <para>
+        ///     <see cref="Point.InLakeOverlap" /> is the ribbon's own answer for those controls, and it is checked
+        ///     FIRST. `InOceanOverlap` is deliberately NOT given the same treatment here: the ocean join already
+        ///     works, whatever keeps it working is not this test, and changing two things at once on the strength of
+        ///     one measurement is how §7.76 happened.
+        ///     </para>
+        /// </remarks>
         private bool IsRibbonSampleSkipped(
             Feature feature,
             WaterRibbonSampler sampler,
@@ -310,8 +327,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             LandformField field)
         {
             var control = ResolveControlIndex(sampleIndex, sampler);
-            if (control >= 0 && control < feature.Points.Count && feature.Points[control].CarveSkipped)
-                return true;
+            if (control >= 0 && control < feature.Points.Count)
+            {
+                if (feature.Points[control].InLakeOverlap)
+                    return false;
+                if (feature.Points[control].CarveSkipped)
+                    return true;
+            }
+
             if (!IsCarveOwned(originXZ))
                 return true;
             return IsAboveCarveCeiling(originXZ, field);

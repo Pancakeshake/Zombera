@@ -61,6 +61,10 @@ namespace Zombera.Editor
             (RiverBlendProbe, 200000,
                 "What the carve DID to the ground, measured against the pre-carve heights: fill vs cut, how wide, how " +
                 "tall, and how steep the flank - the embankment as a number rather than as a render."),
+            (LakeEntryProbe, 60000,
+                "Cross-sections PERPENDICULAR to the river at its lake end, with attribution: coarse FIELD, the " +
+                "overlay's own RESOLVed answer, the BAKED terrain, and the signed distance to the lake outline. " +
+                "Answers how wide the mouth is open and whether the rim covers the lake's edge either side."),
             (TerrainSnapshotProbe, 200000,
                 "SNAPSHOT the terrain around the river spine, the lake ring and the ocean join, with the geometry, to " +
                 "artifacts/probes/terrain-snapshot.csv. Run BEFORE a hand edit, then 'terrain-diff' after it."),
@@ -89,6 +93,7 @@ namespace Zombera.Editor
                     RiverBankProbe => RunRiverBank(sampleBudget),
                     RiverTraceProbe => RunRiverTrace(sampleBudget),
                     RiverBlendProbe => RunRiverBlend(sampleBudget),
+                    LakeEntryProbe => RunLakeEntry(sampleBudget),
                     TerrainSnapshotProbe => RunTerrainSnapshot(sampleBudget),
                     TerrainDiffProbe => RunTerrainDiff(sampleBudget),
                     _ => EditorJobResult.Failure(

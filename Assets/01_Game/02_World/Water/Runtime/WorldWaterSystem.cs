@@ -196,12 +196,28 @@ namespace Zombera.World.Ocean
         {
             var settings = ResolveSettings(request.Hydrology);
             var fingerprint = FingerprintOceanRequest(request, settings);
-            if (_oceanBuilt && fingerprint == _oceanBuildFingerprint)
+            // THE FLAGS AND FINGERPRINTS MUST NOT OUTLIVE THE CONTENT THEY DESCRIBE. `_oceanBuilt` claims the scene
+            // already holds this request's geometry, and it is cleared only by ClearAll or a sea-level move - so any
+            // OTHER way the tracked bodies can be emptied leaves the claim standing while the content is gone. The gate
+            // then short-circuits every later rebuild, the body list never refills, and the system reports a built ocean
+            // with zero bodies indefinitely. Measured on the ResetGeneratedWorld -> PaintNaturalSurfaces range:
+            // `_oceanBuilt=True _oceanBuildFingerprint=5660752922952798907 _oceanBodies.Count=0 BodyCount=0` while the
+            // ocean, lake and river meshes were all still sitting in the scene, untracked and unmanageable. Requiring
+            // tracked content makes the flag mean what it says and lets the system heal itself instead of latching.
+            if (_oceanBuilt && fingerprint == _oceanBuildFingerprint && _oceanBodies.Count > 0)
             {
                 _lastMetrics.unchangedBodies += _metricsOceanBodies;
                 yield break;
             }
 
+            if (_oceanBuilt && fingerprint == _oceanBuildFingerprint)
+                Debug.LogWarning(
+                    "[WorldWater] Ocean rebuild forced: the request fingerprint is unchanged, but no ocean body is " +
+                    "tracked - so the generated content was lost by something other than ClearAll. Rebuilding rather " +
+                    "than reporting a built ocean with no bodies.",
+                    this);
+
+            _clock.Restart();
             var startMs = ElapsedMs();
             var desired = new List<WaterBodyRuntime>(_metricsOceanBodies + 4);
             var generated = new List<GeneratedBody>(desired.Count + 4);
@@ -248,7 +264,13 @@ namespace Zombera.World.Ocean
             _lastMetrics.oceanBodyCount = oceanBodies;
             _lastMetrics.createdBodies = oceanCreated;
             _lastMetrics.updatedBodies = oceanUpdated;
-            _lastMetrics.unchangedBodies = oceanUnchanged;
+            // A NEGATIVE 'unchanged' IS IMPOSSIBLE FOR THE RECONCILER AND MUST NOT BE REPRINTED. WaterBodyReconciler
+            // only ever increments Unchanged, so a negative here can only be legacy corruption latched into this field
+            // by an earlier build - the arithmetic that used to produce it (subtracting the ocean count from a list
+            // that also holds lakes and rivers) is fixed, but a value already latched would otherwise be carried
+            // forward forever and reprinted as if it described the current build. Clamping refuses to propagate it;
+            // ClearAll now zeroes the whole struct as well, so the corruption also clears on the next real teardown.
+            _lastMetrics.unchangedBodies = System.Math.Max(0, oceanUnchanged);
             _lastMetrics.removedBodies = oceanRemoved;
             _lastMetrics.vertexCount = oceanVertices;
             _lastMetrics.triangleCount = oceanTriangles;
@@ -260,7 +282,6 @@ namespace Zombera.World.Ocean
                 yield break;
             }
 
-            var totalStartMs = ElapsedMs();
             var settings = ResolveSettings(hydrology);
             _settings = settings;
             if (!settings.GenerationEnabled)
@@ -277,10 +298,35 @@ namespace Zombera.World.Ocean
                     yield return oceanBuild.Current;
             }
 
+            // THE CLOCK STARTS HERE, AFTER THE OCEAN SUB-BUILD, and this is the first time it is started at all.
+            // The field's own comment claimed it was "restarted at the top of each build", but nothing ever called
+            // Restart, so ElapsedMs() returned 0 for every phase on every run - which is why every summary printed
+            // `total=0ms` and WorldWaterBuildMetrics.HasRun was permanently false. It is stamped after the ocean block
+            // rather than before it because BuildOceanSurfaces restarts the same shared clock, so a stamp taken
+            // earlier would make this stage's own total negative.
+            _clock.Restart();
+            var totalStartMs = ElapsedMs();
+
             var inlandFingerprint = FingerprintInlandRequest(hydrology, scope);
-            if (_inlandBuilt && inlandFingerprint == _inlandBuildFingerprint)
+            // The same content-liveness requirement as the ocean gate above, and for the same measured reason: this one
+            // is what printed `lake=0 river=0` against a scene whose lake and river meshes were present. A plan that
+            // genuinely has no lakes or rivers now simply rebuilds every time, which costs nothing because both
+            // builders return immediately - a far better trade than a gate that can latch on an empty body list.
+            if (_inlandBuilt && inlandFingerprint == _inlandBuildFingerprint && _lakeBodies.Count + _riverBodies.Count > 0)
             {
-                _lastMetrics.unchangedBodies += _bodies.Count - _lastMetrics.oceanBodyCount;
+                // THE COUNTS ARE READ FROM THE BODY LISTS, NOT CARRIED. This branch skips Reconcile entirely and the
+                // summary it prints is the one the hub reads, so its numbers have to describe what is registered RIGHT
+                // NOW. They previously did not. _lastMetrics is zeroed at the top of this method and only the OCEAN
+                // fields are restored, so this path printed `lake=0 river=0` no matter how many inland bodies existed -
+                // measured on a build whose lake and river bodies were both present. And the old
+                // `unchanged += _bodies.Count - oceanBodyCount` subtracted the ocean's count from a list that also holds
+                // lakes and rivers, which went negative and was then copied forward by the restore block above, so it
+                // compounded by -1 per repeat (-70 through -86 in one session). That made the single line that explains
+                // the inland build untrustworthy exactly when it mattered most.
+                _lastMetrics.oceanBodyCount = _oceanBodies.Count;
+                _lastMetrics.lakeBodyCount = _lakeBodies.Count;
+                _lastMetrics.riverBodyCount = _riverBodies.Count;
+                _lastMetrics.unchangedBodies += _lakeBodies.Count + _riverBodies.Count;
                 RebuildRegistry();
                 _lastMetrics.totalMs = ElapsedMs() - totalStartMs;
                 LogSummaryIfEnabled();

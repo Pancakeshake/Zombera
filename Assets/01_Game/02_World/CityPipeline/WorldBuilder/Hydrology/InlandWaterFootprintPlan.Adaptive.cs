@@ -113,6 +113,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 AuthoredWetHalfWidthMeters = template.AuthoredWetHalfWidthMeters,
                 CarveOpeningHalfWidthMeters = template.CarveOpeningHalfWidthMeters,
                 InOceanOverlap = template.InOceanOverlap,
+                InLakeOverlap = template.InLakeOverlap,
                 Role = role,
                 SourceIndex = sourceIndex
             });
@@ -360,6 +361,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             AuthoredWetHalfWidthMeters = Mathf.Lerp(
                 from.AuthoredWetHalfWidthMeters, to.AuthoredWetHalfWidthMeters, t),
             InOceanOverlap = from.InOceanOverlap || to.InOceanOverlap,
+            InLakeOverlap = from.InLakeOverlap || to.InLakeOverlap,
             DugBedHalfWidthMeters = Mathf.Lerp(
                 from.DugBedHalfWidthMeters, to.DugBedHalfWidthMeters, t),
             BankShoulderMeters = Mathf.Max(from.BankShoulderMeters, to.BankShoulderMeters),

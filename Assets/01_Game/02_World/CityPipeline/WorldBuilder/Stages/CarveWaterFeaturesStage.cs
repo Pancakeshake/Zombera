@@ -717,6 +717,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     "rather than two planes at different heights.");
             }
 
+            // And the course itself is carried INTO the lake, immediately after the anchor so it copies the anchored
+            // level rather than the terrain-following one. A course that stops on the ring can only touch its lake at
+            // a point - measured §7.75, the source's nearest ring point WAS its own position - so there was no channel
+            // and no ribbon inside the water for it to merge with. The new controls are carve-skipped (the lake keeps
+            // the ground) and ribbon-owned (the water is still the river's), which is the split that flag exists for.
+            if (footprint.LastExtendedControls > 0)
+            {
+                Debug.Log(
+                    $"[CarveWaterFeatures] Carried the course " +
+                    $"{InlandWaterFootprintPlan.RiverLakePenetrationMeters:F0}m into its lake with " +
+                    $"{footprint.LastExtendedControls} ribbon control(s), so the river overlaps the lake instead of " +
+                    "stopping on its outline.");
+            }
+
             // Seal the ground in front of every lake end cut. This runs AFTER the loop has converged and every
             // gate has passed, so it cannot mask a bed-clearance or ribbon failure, and BEFORE the freeboard
             // report and the heightmap bake so both see the sealed field. The carve's own raise closure cannot

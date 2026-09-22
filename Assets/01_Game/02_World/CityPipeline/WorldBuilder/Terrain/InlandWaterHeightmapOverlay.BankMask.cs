@@ -32,6 +32,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         ///     How strongly the bank-smoothing pass may act at a world position: 0 in the bed, 1 at the waterline,
         ///     0 out on the land. Outside the corridor it is 0 and the pass does nothing at all.
         /// </summary>
+        /// <remarks>
+        ///     THERE IS NO LAKE-SHORE GUARD HERE ANY MORE, AND ITS REMOVAL WAS THE OWNER'S CALL. A 45 m exclusion
+        ///     around every lake outline protected the shore and left the carve's staircase standing bare where the
+        ///     brush was most needed - *"a section got unblurred back to the original hard carve."* The brush runs the
+        ///     whole river corridor again; what keeps the shore up is the bank being RAISED before the brush sees it
+        ///     (<see cref="ApplyLakeShoreBank" />), which is the owner's own remedy: raise the bank, then blend it.
+        /// </remarks>
         public float BankSmoothWeight(float worldX, float worldZ)
         {
             var cellX = Mathf.FloorToInt((worldX - _originXZ.x) / _fieldCellSize);
@@ -57,7 +64,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (indices == null || indices.Count == 0)
                 return 0f;
 
-            if (!TryResolveNearestBand(indices, worldX, worldZ, out var distance, out var half))
+            if (!TryResolveNearestBand(indices, worldX, worldZ, out var distance, out var half, out _))
                 return 0f;
 
             // OUT ON THE LAND: past the corridor edge the carve owns nothing, so there is nothing to brush and
@@ -123,19 +130,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         /// <summary>
         ///     The nearest segment that actually reaches this point, with the interpolated half-widths the mask is
-        ///     measured against.
+        ///     measured against, and the water level there.
         /// </summary>
         /// <remarks>
         ///     NEAREST, for the same reason §7.68 had to fix the lip: the controls are ~28 m apart and the band is
         ///     30 m, so several segments reach any given bank sample, and a segment 60 m away measures this point
         ///     against a band it is nowhere near.
+        ///     <para>
+        ///     <paramref name="level" /> is what the bank raise measures its lift against. The bank beside the river is
+        ///     a bank for the RIVER, whose surface near the outlet falls 10 m in the first 63 m - so a raise taken from
+        ///     the LAKE's surface would stand 10 m proud of the water it is supposed to border.
+        ///     </para>
         /// </remarks>
         private bool TryResolveNearestBand(
             System.Collections.Generic.List<int> indices, float worldX, float worldZ,
-            out float distance, out float half)
+            out float distance, out float half, out float level)
         {
             distance = float.PositiveInfinity;
             half = 0f;
+            level = 0f;
 
             for (var k = 0; k < indices.Count; k++)
             {
@@ -162,6 +175,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
                 distance = candidate;
                 half = Mathf.Lerp(segment.A.TargetWetHalfWidthMeters, segment.B.TargetWetHalfWidthMeters, t);
+                level = Mathf.Lerp(segment.A.SurfaceWorldY, segment.B.SurfaceWorldY, t);
             }
 
             return !float.IsPositiveInfinity(distance);

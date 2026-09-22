@@ -35,11 +35,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     ///     solve, also means the elevation pass sees the longer reach rather than being corrected afterwards.
     ///     </para>
     ///     <para>
-    ///     THE NEW CONTROLS ARE CARVE-SKIPPED, which is not a shortcut but the existing lake rule stated once more.
-    ///     <c>BuildRiverFeature</c> already marks every control inside a lake outline that way - *"the lake wins where
-    ///     they meet"* - so the ground stays the lake's bowl. What the extension adds is RIBBON, and ribbon is what
-    ///     was missing: the carve has nothing to dig in open water, and the merge is a rendering fact, not a terrain
-    ///     one. Digging there would be the §7.64 erasure all over again.
+    ///     THE NEW CONTROLS ARE CARVE-SKIPPED **AND** RIBBON-OWNED, and those are two different questions that used to
+    ///     have one answer. <c>BuildRiverFeature</c> already marks every control inside a lake outline
+    ///     <c>CarveSkipped</c> - *"the lake wins where they meet"* - so the ground stays the lake's bowl. What the
+    ///     extension adds is RIBBON, and ribbon is what was missing: the carve has nothing to dig in open water, and
+    ///     the merge is a rendering fact, not a terrain one. Digging there would be the §7.64 erasure all over again.
+    ///     </para>
+    ///     <para>
+    ///     BUT <c>CarveSkipped</c> ALSO SILENCED THE RIBBON, which is why the first attempt measured as a total
+    ///     no-op. <c>IsRibbonSampleSkipped</c> refused on <c>CarveSkipped</c> and then on <c>IsCarveOwned</c> - two
+    ///     reasons, both about CARVING - so every control this method added was refused on sight and the extension
+    ///     drew nothing. It needed <see cref="Point.InLakeOverlap" /> to say the ribbon's answer separately, exactly
+    ///     as <see cref="Point.InOceanOverlap" /> has always done for the sea.
+    ///     </para>
+    ///     <para>
+    ///     IT RUNS FROM <c>AnchorRiversToLakes</c>, AFTER THE REPAIR LOOP, and not from <c>BuildRiverFeature</c>. The
+    ///     level anchor taught this the expensive way (§7.32): anything the loop can rewrite has to be imposed after
+    ///     the loop has stopped. The extension copies its level FROM the anchor, so it must also run after it.
     ///     </para>
     /// </remarks>
     public sealed partial class InlandWaterFootprintPlan
@@ -109,6 +121,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     BedHalfWidthMeters = source.BedHalfWidthMeters,
                     RequestedBedClearanceMeters = source.RequestedBedClearanceMeters,
                     CarveSkipped = true,
+                    InLakeOverlap = true,
                 });
                 added++;
             }

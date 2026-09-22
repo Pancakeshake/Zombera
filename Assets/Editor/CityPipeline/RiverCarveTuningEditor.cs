@@ -53,7 +53,7 @@ namespace Zombera.Editor
         public override void OnInspectorGUI()
         {
             EnsureAutoState();
-            DrawHeader();
+            DrawTuningHeader();
             DrawActions();
             DrawAutoRow();
             DrawAutoHint();
@@ -67,7 +67,16 @@ namespace Zombera.Editor
                 ScheduleAuto();
         }
 
-        private void DrawHeader()
+        /// <summary>
+        ///     Draws this inspector's own header.
+        /// </summary>
+        /// <remarks>
+        ///     Named for the surface rather than plain <c>DrawHeader</c> because <see cref="UnityEditor.Editor"/> already
+        ///     declares a public <c>DrawHeader</c>: the shorter name hid the inherited member and compiled with CS0108,
+        ///     which is a fair warning here - a reader cannot tell the two apart, and the base method is callable from
+        ///     this type.
+        /// </remarks>
+        private void DrawTuningHeader()
         {
             EditorGUILayout.LabelField("River Carve — live tuning", EditorStyles.boldLabel);
             EditorGUILayout.HelpBox(

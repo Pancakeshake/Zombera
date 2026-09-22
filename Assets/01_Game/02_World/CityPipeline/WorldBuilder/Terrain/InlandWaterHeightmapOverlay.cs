@@ -95,6 +95,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             _tileSizeMeters = Mathf.Max(1f, tileSizeMeters);
             _worldOriginXZ = worldOriginXZ;
             _excludedCells = BuildExclusionMask(field, plan, exclusionMask);
+            _lakeShores = CollectLakeShores(plan);
             _segments = new List<Segment>();
             _segmentsByTile = new Dictionary<WorldTileCoord, List<int>>();
             _segmentsByCell = new Dictionary<WorldTileCoord, List<int>>();
