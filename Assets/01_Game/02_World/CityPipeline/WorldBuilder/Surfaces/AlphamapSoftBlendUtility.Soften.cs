@@ -10,19 +10,29 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     public static partial class AlphamapSoftBlendUtility
     {
         private const int MaxTrackedActiveLayers = 32;
-        private static readonly int[] ActiveLayerBuffer = new int[MaxTrackedActiveLayers];
         private static float[] _planeOriginal;
         private static float[] _planeBlurred;
+        private static int[] _planeActiveLayers;
         private static readonly object SoftenPlaneLock = new();
 
         [System.ThreadStatic] private static int[] _tlsActiveLayers;
         [System.ThreadStatic] private static float[] _tlsPlaneOriginal;
         [System.ThreadStatic] private static float[] _tlsPlaneBlurred;
 
+        /// <summary>
+        ///     WRITES GO THROUGH THIS CALL, NEVER THROUGH A LOCAL, AND THAT IS THE FIX. This was a single
+        ///     <c>static readonly int[]</c> shared by every caller. One worker's soften and another worker's
+        ///     upscale then interleaved their <c>CollectActiveNaturalLayers</c> writes into the SAME 32-int
+        ///     array while each enumerated its own count - and because a shared count and a shared array
+        ///     disagree the moment two painters overlap, the run died with "Operations that change
+        ///     non-concurrent collections must have exclusive access". The exception names a collection, but
+        ///     the real fault was a SHARED SCRATCH BUFFER, exactly like the planes beside it, which had
+        ///     already been made thread-local. Sharing the plane but not the layer list is the same bug twice.
+        /// </summary>
         private static int[] ActiveLayersForThread()
         {
             if (!_tileWorkerMode)
-                return ActiveLayerBuffer;
+                return _planeActiveLayers ??= new int[MaxTrackedActiveLayers];
             return _tlsActiveLayers ??= new int[MaxTrackedActiveLayers];
         }
 

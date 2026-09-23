@@ -109,7 +109,8 @@ namespace Zombera.Editor
                 if (weight >= PartialHigh)
                     continue;
                 partial++;
-                var slot = (int)LayerFamilyOf(layer);
+                var name = _names != null && layer < _names.Length ? _names[layer] : null;
+                var slot = (int)SurfaceLayerFamilies.Of(name);
                 if (slot >= 0 && slot < FamilySlots)
                     _familyCounts[slot]++;
             }
@@ -444,51 +445,6 @@ namespace Zombera.Editor
             counts[key] = existing + 1;
         }
 
-        /// <summary>
-        ///     Coarse family of a layer from its PALETTE semantic name. Used only to count how many
-        ///     DIFFERENT families hold simultaneous partial weight at one texel - the measure of whether a
-        ///     linear blend would mix visually incompatible textures (the documented 1.848% sparkle) or only
-        ///     adjacent members of one family.
-        ///     <para>
-        ///     Names come from the shared palette helper, never from the terrain layer's texture name, so a
-        ///     texture swap cannot silently reclassify a layer.
-        ///     </para>
-        /// </summary>
-        private LayerFamily LayerFamilyOf(int layer)
-        {
-            if (layer >= WorldSurfacePalette.InfrastructureMinIndex &&
-                layer <= WorldSurfacePalette.InfrastructureMaxIndex)
-                return LayerFamily.Intersurface;
-            var name = _names != null && layer >= 0 && layer < _names.Length ? _names[layer] : null;
-            if (string.IsNullOrEmpty(name))
-                return LayerFamily.Unknown;
-            if (Contains(name, "Grass") || Contains(name, "Forest") || Contains(name, "Jungle") ||
-                Contains(name, "Meadow"))
-                return LayerFamily.Grass;
-            if (Contains(name, "Sand"))
-                return LayerFamily.Sand;
-            if (Contains(name, "Cliff") || Contains(name, "Rock") || Contains(name, "Lava"))
-                return LayerFamily.Rock;
-            if (Contains(name, "Dirt") || Contains(name, "Mud"))
-                return LayerFamily.Soil;
-            if (Contains(name, "Snow") || Contains(name, "Ice") || Contains(name, "Frozen"))
-                return LayerFamily.SnowIce;
-            return LayerFamily.Unknown;
-        }
-
-        private static bool Contains(string value, string token) =>
-            value.IndexOf(token, System.StringComparison.OrdinalIgnoreCase) >= 0;
-
-        private enum LayerFamily
-        {
-            Unknown = 0,
-            Grass = 1,
-            Sand = 2,
-            Rock = 3,
-            Soil = 4,
-            SnowIce = 5,
-            Intersurface = 6
-        }
     }
 }
 #endif

@@ -117,6 +117,10 @@ namespace Zombera.Editor
         private static void MenuMicroSplatPerTex() =>
             Queue(WorldProbeCatalog.MicroSplatPerTexProbe);
 
+        [MenuItem(MenuRoot + "Surface Sweep (boundary vs alpha)", priority = 75)]
+        private static void MenuSurfaceSweep() =>
+            Queue(WorldProbeCatalog.SurfaceSweepProbe);
+
         private static void Queue(string probeName)
         {
             if (Start(probeName, out var error))

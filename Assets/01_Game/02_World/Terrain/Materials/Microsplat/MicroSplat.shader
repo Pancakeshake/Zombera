@@ -6434,41 +6434,41 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
 
             // Point sample control maps so binary splat stamps (driveways/slabs)
             // stay hard-edged. Linear sampling softens every texel boundary.
-            w0 = SAMPLE_TEXTURE2D(_CustomControl0, shared_point_clamp_sampler, controlUV);
+            w0 = SAMPLE_TEXTURE2D(_CustomControl0, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
 
             #if !_MAX4TEXTURES
-            w1 = SAMPLE_TEXTURE2D(_CustomControl1, shared_point_clamp_sampler, controlUV);
+            w1 = SAMPLE_TEXTURE2D(_CustomControl1, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES
-            w2 = SAMPLE_TEXTURE2D(_CustomControl2, shared_point_clamp_sampler, controlUV);
+            w2 = SAMPLE_TEXTURE2D(_CustomControl2, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES && !_MAX12TEXTURES
-            w3 = SAMPLE_TEXTURE2D(_CustomControl3, shared_point_clamp_sampler, controlUV);
+            w3 = SAMPLE_TEXTURE2D(_CustomControl3, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX20TEXTURES || _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w4 = SAMPLE_TEXTURE2D(_CustomControl4, shared_point_clamp_sampler, controlUV);
+            w4 = SAMPLE_TEXTURE2D(_CustomControl4, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w5 = SAMPLE_TEXTURE2D(_CustomControl5, shared_point_clamp_sampler, controlUV);
+            w5 = SAMPLE_TEXTURE2D(_CustomControl5, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX28TEXTURES || _MAX32TEXTURES
-            w6 = SAMPLE_TEXTURE2D(_CustomControl6, shared_point_clamp_sampler, controlUV);
+            w6 = SAMPLE_TEXTURE2D(_CustomControl6, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX32TEXTURES
-            w7 = SAMPLE_TEXTURE2D(_CustomControl7, shared_point_clamp_sampler, controlUV);
+            w7 = SAMPLE_TEXTURE2D(_CustomControl7, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
          #else
@@ -6480,41 +6480,41 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                controlUV += (SAMPLE_TEXTURE2D(_NoiseUV, sampler_Diffuse, controlUV * _Control0_TexelSize.zw * 0.2 * _NoiseUVParams.x).ga - 0.5) * _Control0_TexelSize.xy * _NoiseUVParams.y;
             #endif
 
-            w0 = SAMPLE_TEXTURE2D(_Control0, shared_point_clamp_sampler, controlUV);
+            w0 = SAMPLE_TEXTURE2D(_Control0, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
 
             #if !_MAX4TEXTURES
-            w1 = SAMPLE_TEXTURE2D(_Control1, shared_point_clamp_sampler, controlUV);
+            w1 = SAMPLE_TEXTURE2D(_Control1, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES
-            w2 = SAMPLE_TEXTURE2D(_Control2, shared_point_clamp_sampler, controlUV);
+            w2 = SAMPLE_TEXTURE2D(_Control2, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES && !_MAX12TEXTURES
-            w3 = SAMPLE_TEXTURE2D(_Control3, shared_point_clamp_sampler, controlUV);
+            w3 = SAMPLE_TEXTURE2D(_Control3, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX20TEXTURES || _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w4 = SAMPLE_TEXTURE2D(_Control4, shared_point_clamp_sampler, controlUV);
+            w4 = SAMPLE_TEXTURE2D(_Control4, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w5 = SAMPLE_TEXTURE2D(_Control5, shared_point_clamp_sampler, controlUV);
+            w5 = SAMPLE_TEXTURE2D(_Control5, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX28TEXTURES || _MAX32TEXTURES
-            w6 = SAMPLE_TEXTURE2D(_Control6, shared_point_clamp_sampler, controlUV);
+            w6 = SAMPLE_TEXTURE2D(_Control6, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX32TEXTURES
-            w7 = SAMPLE_TEXTURE2D(_Control7, shared_point_clamp_sampler, controlUV);
+            w7 = SAMPLE_TEXTURE2D(_Control7, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
          #endif
@@ -13670,41 +13670,41 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
 
             // Point sample control maps so binary splat stamps (driveways/slabs)
             // stay hard-edged. Linear sampling softens every texel boundary.
-            w0 = SAMPLE_TEXTURE2D(_CustomControl0, shared_point_clamp_sampler, controlUV);
+            w0 = SAMPLE_TEXTURE2D(_CustomControl0, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
 
             #if !_MAX4TEXTURES
-            w1 = SAMPLE_TEXTURE2D(_CustomControl1, shared_point_clamp_sampler, controlUV);
+            w1 = SAMPLE_TEXTURE2D(_CustomControl1, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES
-            w2 = SAMPLE_TEXTURE2D(_CustomControl2, shared_point_clamp_sampler, controlUV);
+            w2 = SAMPLE_TEXTURE2D(_CustomControl2, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES && !_MAX12TEXTURES
-            w3 = SAMPLE_TEXTURE2D(_CustomControl3, shared_point_clamp_sampler, controlUV);
+            w3 = SAMPLE_TEXTURE2D(_CustomControl3, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX20TEXTURES || _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w4 = SAMPLE_TEXTURE2D(_CustomControl4, shared_point_clamp_sampler, controlUV);
+            w4 = SAMPLE_TEXTURE2D(_CustomControl4, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w5 = SAMPLE_TEXTURE2D(_CustomControl5, shared_point_clamp_sampler, controlUV);
+            w5 = SAMPLE_TEXTURE2D(_CustomControl5, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX28TEXTURES || _MAX32TEXTURES
-            w6 = SAMPLE_TEXTURE2D(_CustomControl6, shared_point_clamp_sampler, controlUV);
+            w6 = SAMPLE_TEXTURE2D(_CustomControl6, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX32TEXTURES
-            w7 = SAMPLE_TEXTURE2D(_CustomControl7, shared_point_clamp_sampler, controlUV);
+            w7 = SAMPLE_TEXTURE2D(_CustomControl7, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
          #else
@@ -13716,41 +13716,41 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                controlUV += (SAMPLE_TEXTURE2D(_NoiseUV, sampler_Diffuse, controlUV * _Control0_TexelSize.zw * 0.2 * _NoiseUVParams.x).ga - 0.5) * _Control0_TexelSize.xy * _NoiseUVParams.y;
             #endif
 
-            w0 = SAMPLE_TEXTURE2D(_Control0, shared_point_clamp_sampler, controlUV);
+            w0 = SAMPLE_TEXTURE2D(_Control0, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
 
             #if !_MAX4TEXTURES
-            w1 = SAMPLE_TEXTURE2D(_Control1, shared_point_clamp_sampler, controlUV);
+            w1 = SAMPLE_TEXTURE2D(_Control1, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES
-            w2 = SAMPLE_TEXTURE2D(_Control2, shared_point_clamp_sampler, controlUV);
+            w2 = SAMPLE_TEXTURE2D(_Control2, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES && !_MAX12TEXTURES
-            w3 = SAMPLE_TEXTURE2D(_Control3, shared_point_clamp_sampler, controlUV);
+            w3 = SAMPLE_TEXTURE2D(_Control3, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX20TEXTURES || _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w4 = SAMPLE_TEXTURE2D(_Control4, shared_point_clamp_sampler, controlUV);
+            w4 = SAMPLE_TEXTURE2D(_Control4, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w5 = SAMPLE_TEXTURE2D(_Control5, shared_point_clamp_sampler, controlUV);
+            w5 = SAMPLE_TEXTURE2D(_Control5, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX28TEXTURES || _MAX32TEXTURES
-            w6 = SAMPLE_TEXTURE2D(_Control6, shared_point_clamp_sampler, controlUV);
+            w6 = SAMPLE_TEXTURE2D(_Control6, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX32TEXTURES
-            w7 = SAMPLE_TEXTURE2D(_Control7, shared_point_clamp_sampler, controlUV);
+            w7 = SAMPLE_TEXTURE2D(_Control7, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
          #endif
@@ -20839,41 +20839,41 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
 
             // Point sample control maps so binary splat stamps (driveways/slabs)
             // stay hard-edged. Linear sampling softens every texel boundary.
-            w0 = SAMPLE_TEXTURE2D(_CustomControl0, shared_point_clamp_sampler, controlUV);
+            w0 = SAMPLE_TEXTURE2D(_CustomControl0, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
 
             #if !_MAX4TEXTURES
-            w1 = SAMPLE_TEXTURE2D(_CustomControl1, shared_point_clamp_sampler, controlUV);
+            w1 = SAMPLE_TEXTURE2D(_CustomControl1, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES
-            w2 = SAMPLE_TEXTURE2D(_CustomControl2, shared_point_clamp_sampler, controlUV);
+            w2 = SAMPLE_TEXTURE2D(_CustomControl2, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES && !_MAX12TEXTURES
-            w3 = SAMPLE_TEXTURE2D(_CustomControl3, shared_point_clamp_sampler, controlUV);
+            w3 = SAMPLE_TEXTURE2D(_CustomControl3, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX20TEXTURES || _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w4 = SAMPLE_TEXTURE2D(_CustomControl4, shared_point_clamp_sampler, controlUV);
+            w4 = SAMPLE_TEXTURE2D(_CustomControl4, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w5 = SAMPLE_TEXTURE2D(_CustomControl5, shared_point_clamp_sampler, controlUV);
+            w5 = SAMPLE_TEXTURE2D(_CustomControl5, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX28TEXTURES || _MAX32TEXTURES
-            w6 = SAMPLE_TEXTURE2D(_CustomControl6, shared_point_clamp_sampler, controlUV);
+            w6 = SAMPLE_TEXTURE2D(_CustomControl6, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX32TEXTURES
-            w7 = SAMPLE_TEXTURE2D(_CustomControl7, shared_point_clamp_sampler, controlUV);
+            w7 = SAMPLE_TEXTURE2D(_CustomControl7, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
          #else
@@ -20885,41 +20885,41 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                controlUV += (SAMPLE_TEXTURE2D(_NoiseUV, sampler_Diffuse, controlUV * _Control0_TexelSize.zw * 0.2 * _NoiseUVParams.x).ga - 0.5) * _Control0_TexelSize.xy * _NoiseUVParams.y;
             #endif
 
-            w0 = SAMPLE_TEXTURE2D(_Control0, shared_point_clamp_sampler, controlUV);
+            w0 = SAMPLE_TEXTURE2D(_Control0, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
 
             #if !_MAX4TEXTURES
-            w1 = SAMPLE_TEXTURE2D(_Control1, shared_point_clamp_sampler, controlUV);
+            w1 = SAMPLE_TEXTURE2D(_Control1, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES
-            w2 = SAMPLE_TEXTURE2D(_Control2, shared_point_clamp_sampler, controlUV);
+            w2 = SAMPLE_TEXTURE2D(_Control2, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES && !_MAX12TEXTURES
-            w3 = SAMPLE_TEXTURE2D(_Control3, shared_point_clamp_sampler, controlUV);
+            w3 = SAMPLE_TEXTURE2D(_Control3, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX20TEXTURES || _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w4 = SAMPLE_TEXTURE2D(_Control4, shared_point_clamp_sampler, controlUV);
+            w4 = SAMPLE_TEXTURE2D(_Control4, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w5 = SAMPLE_TEXTURE2D(_Control5, shared_point_clamp_sampler, controlUV);
+            w5 = SAMPLE_TEXTURE2D(_Control5, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX28TEXTURES || _MAX32TEXTURES
-            w6 = SAMPLE_TEXTURE2D(_Control6, shared_point_clamp_sampler, controlUV);
+            w6 = SAMPLE_TEXTURE2D(_Control6, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX32TEXTURES
-            w7 = SAMPLE_TEXTURE2D(_Control7, shared_point_clamp_sampler, controlUV);
+            w7 = SAMPLE_TEXTURE2D(_Control7, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
          #endif
@@ -27930,41 +27930,41 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
 
             // Point sample control maps so binary splat stamps (driveways/slabs)
             // stay hard-edged. Linear sampling softens every texel boundary.
-            w0 = SAMPLE_TEXTURE2D(_CustomControl0, shared_point_clamp_sampler, controlUV);
+            w0 = SAMPLE_TEXTURE2D(_CustomControl0, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
 
             #if !_MAX4TEXTURES
-            w1 = SAMPLE_TEXTURE2D(_CustomControl1, shared_point_clamp_sampler, controlUV);
+            w1 = SAMPLE_TEXTURE2D(_CustomControl1, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES
-            w2 = SAMPLE_TEXTURE2D(_CustomControl2, shared_point_clamp_sampler, controlUV);
+            w2 = SAMPLE_TEXTURE2D(_CustomControl2, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES && !_MAX12TEXTURES
-            w3 = SAMPLE_TEXTURE2D(_CustomControl3, shared_point_clamp_sampler, controlUV);
+            w3 = SAMPLE_TEXTURE2D(_CustomControl3, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX20TEXTURES || _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w4 = SAMPLE_TEXTURE2D(_CustomControl4, shared_point_clamp_sampler, controlUV);
+            w4 = SAMPLE_TEXTURE2D(_CustomControl4, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w5 = SAMPLE_TEXTURE2D(_CustomControl5, shared_point_clamp_sampler, controlUV);
+            w5 = SAMPLE_TEXTURE2D(_CustomControl5, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX28TEXTURES || _MAX32TEXTURES
-            w6 = SAMPLE_TEXTURE2D(_CustomControl6, shared_point_clamp_sampler, controlUV);
+            w6 = SAMPLE_TEXTURE2D(_CustomControl6, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX32TEXTURES
-            w7 = SAMPLE_TEXTURE2D(_CustomControl7, shared_point_clamp_sampler, controlUV);
+            w7 = SAMPLE_TEXTURE2D(_CustomControl7, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
          #else
@@ -27976,41 +27976,41 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                controlUV += (SAMPLE_TEXTURE2D(_NoiseUV, sampler_Diffuse, controlUV * _Control0_TexelSize.zw * 0.2 * _NoiseUVParams.x).ga - 0.5) * _Control0_TexelSize.xy * _NoiseUVParams.y;
             #endif
 
-            w0 = SAMPLE_TEXTURE2D(_Control0, shared_point_clamp_sampler, controlUV);
+            w0 = SAMPLE_TEXTURE2D(_Control0, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
 
             #if !_MAX4TEXTURES
-            w1 = SAMPLE_TEXTURE2D(_Control1, shared_point_clamp_sampler, controlUV);
+            w1 = SAMPLE_TEXTURE2D(_Control1, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES
-            w2 = SAMPLE_TEXTURE2D(_Control2, shared_point_clamp_sampler, controlUV);
+            w2 = SAMPLE_TEXTURE2D(_Control2, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES && !_MAX12TEXTURES
-            w3 = SAMPLE_TEXTURE2D(_Control3, shared_point_clamp_sampler, controlUV);
+            w3 = SAMPLE_TEXTURE2D(_Control3, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX20TEXTURES || _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w4 = SAMPLE_TEXTURE2D(_Control4, shared_point_clamp_sampler, controlUV);
+            w4 = SAMPLE_TEXTURE2D(_Control4, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w5 = SAMPLE_TEXTURE2D(_Control5, shared_point_clamp_sampler, controlUV);
+            w5 = SAMPLE_TEXTURE2D(_Control5, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX28TEXTURES || _MAX32TEXTURES
-            w6 = SAMPLE_TEXTURE2D(_Control6, shared_point_clamp_sampler, controlUV);
+            w6 = SAMPLE_TEXTURE2D(_Control6, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX32TEXTURES
-            w7 = SAMPLE_TEXTURE2D(_Control7, shared_point_clamp_sampler, controlUV);
+            w7 = SAMPLE_TEXTURE2D(_Control7, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
          #endif
@@ -35015,41 +35015,41 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
 
             // Point sample control maps so binary splat stamps (driveways/slabs)
             // stay hard-edged. Linear sampling softens every texel boundary.
-            w0 = SAMPLE_TEXTURE2D(_CustomControl0, shared_point_clamp_sampler, controlUV);
+            w0 = SAMPLE_TEXTURE2D(_CustomControl0, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
 
             #if !_MAX4TEXTURES
-            w1 = SAMPLE_TEXTURE2D(_CustomControl1, shared_point_clamp_sampler, controlUV);
+            w1 = SAMPLE_TEXTURE2D(_CustomControl1, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES
-            w2 = SAMPLE_TEXTURE2D(_CustomControl2, shared_point_clamp_sampler, controlUV);
+            w2 = SAMPLE_TEXTURE2D(_CustomControl2, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES && !_MAX12TEXTURES
-            w3 = SAMPLE_TEXTURE2D(_CustomControl3, shared_point_clamp_sampler, controlUV);
+            w3 = SAMPLE_TEXTURE2D(_CustomControl3, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX20TEXTURES || _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w4 = SAMPLE_TEXTURE2D(_CustomControl4, shared_point_clamp_sampler, controlUV);
+            w4 = SAMPLE_TEXTURE2D(_CustomControl4, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w5 = SAMPLE_TEXTURE2D(_CustomControl5, shared_point_clamp_sampler, controlUV);
+            w5 = SAMPLE_TEXTURE2D(_CustomControl5, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX28TEXTURES || _MAX32TEXTURES
-            w6 = SAMPLE_TEXTURE2D(_CustomControl6, shared_point_clamp_sampler, controlUV);
+            w6 = SAMPLE_TEXTURE2D(_CustomControl6, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX32TEXTURES
-            w7 = SAMPLE_TEXTURE2D(_CustomControl7, shared_point_clamp_sampler, controlUV);
+            w7 = SAMPLE_TEXTURE2D(_CustomControl7, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
          #else
@@ -35061,41 +35061,41 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                controlUV += (SAMPLE_TEXTURE2D(_NoiseUV, sampler_Diffuse, controlUV * _Control0_TexelSize.zw * 0.2 * _NoiseUVParams.x).ga - 0.5) * _Control0_TexelSize.xy * _NoiseUVParams.y;
             #endif
 
-            w0 = SAMPLE_TEXTURE2D(_Control0, shared_point_clamp_sampler, controlUV);
+            w0 = SAMPLE_TEXTURE2D(_Control0, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
 
             #if !_MAX4TEXTURES
-            w1 = SAMPLE_TEXTURE2D(_Control1, shared_point_clamp_sampler, controlUV);
+            w1 = SAMPLE_TEXTURE2D(_Control1, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES
-            w2 = SAMPLE_TEXTURE2D(_Control2, shared_point_clamp_sampler, controlUV);
+            w2 = SAMPLE_TEXTURE2D(_Control2, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES && !_MAX12TEXTURES
-            w3 = SAMPLE_TEXTURE2D(_Control3, shared_point_clamp_sampler, controlUV);
+            w3 = SAMPLE_TEXTURE2D(_Control3, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX20TEXTURES || _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w4 = SAMPLE_TEXTURE2D(_Control4, shared_point_clamp_sampler, controlUV);
+            w4 = SAMPLE_TEXTURE2D(_Control4, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w5 = SAMPLE_TEXTURE2D(_Control5, shared_point_clamp_sampler, controlUV);
+            w5 = SAMPLE_TEXTURE2D(_Control5, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX28TEXTURES || _MAX32TEXTURES
-            w6 = SAMPLE_TEXTURE2D(_Control6, shared_point_clamp_sampler, controlUV);
+            w6 = SAMPLE_TEXTURE2D(_Control6, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX32TEXTURES
-            w7 = SAMPLE_TEXTURE2D(_Control7, shared_point_clamp_sampler, controlUV);
+            w7 = SAMPLE_TEXTURE2D(_Control7, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
          #endif
@@ -42109,41 +42109,41 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
 
             // Point sample control maps so binary splat stamps (driveways/slabs)
             // stay hard-edged. Linear sampling softens every texel boundary.
-            w0 = SAMPLE_TEXTURE2D(_CustomControl0, shared_point_clamp_sampler, controlUV);
+            w0 = SAMPLE_TEXTURE2D(_CustomControl0, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
 
             #if !_MAX4TEXTURES
-            w1 = SAMPLE_TEXTURE2D(_CustomControl1, shared_point_clamp_sampler, controlUV);
+            w1 = SAMPLE_TEXTURE2D(_CustomControl1, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES
-            w2 = SAMPLE_TEXTURE2D(_CustomControl2, shared_point_clamp_sampler, controlUV);
+            w2 = SAMPLE_TEXTURE2D(_CustomControl2, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES && !_MAX12TEXTURES
-            w3 = SAMPLE_TEXTURE2D(_CustomControl3, shared_point_clamp_sampler, controlUV);
+            w3 = SAMPLE_TEXTURE2D(_CustomControl3, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX20TEXTURES || _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w4 = SAMPLE_TEXTURE2D(_CustomControl4, shared_point_clamp_sampler, controlUV);
+            w4 = SAMPLE_TEXTURE2D(_CustomControl4, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w5 = SAMPLE_TEXTURE2D(_CustomControl5, shared_point_clamp_sampler, controlUV);
+            w5 = SAMPLE_TEXTURE2D(_CustomControl5, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX28TEXTURES || _MAX32TEXTURES
-            w6 = SAMPLE_TEXTURE2D(_CustomControl6, shared_point_clamp_sampler, controlUV);
+            w6 = SAMPLE_TEXTURE2D(_CustomControl6, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX32TEXTURES
-            w7 = SAMPLE_TEXTURE2D(_CustomControl7, shared_point_clamp_sampler, controlUV);
+            w7 = SAMPLE_TEXTURE2D(_CustomControl7, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
          #else
@@ -42155,41 +42155,41 @@ void PrepareStochasticUVs(float scale, float2 uv, out float2 uv1, out float2 uv2
                controlUV += (SAMPLE_TEXTURE2D(_NoiseUV, sampler_Diffuse, controlUV * _Control0_TexelSize.zw * 0.2 * _NoiseUVParams.x).ga - 0.5) * _Control0_TexelSize.xy * _NoiseUVParams.y;
             #endif
 
-            w0 = SAMPLE_TEXTURE2D(_Control0, shared_point_clamp_sampler, controlUV);
+            w0 = SAMPLE_TEXTURE2D(_Control0, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
 
             #if !_MAX4TEXTURES
-            w1 = SAMPLE_TEXTURE2D(_Control1, shared_point_clamp_sampler, controlUV);
+            w1 = SAMPLE_TEXTURE2D(_Control1, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES
-            w2 = SAMPLE_TEXTURE2D(_Control2, shared_point_clamp_sampler, controlUV);
+            w2 = SAMPLE_TEXTURE2D(_Control2, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if !_MAX4TEXTURES && !_MAX8TEXTURES && !_MAX12TEXTURES
-            w3 = SAMPLE_TEXTURE2D(_Control3, shared_point_clamp_sampler, controlUV);
+            w3 = SAMPLE_TEXTURE2D(_Control3, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX20TEXTURES || _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w4 = SAMPLE_TEXTURE2D(_Control4, shared_point_clamp_sampler, controlUV);
+            w4 = SAMPLE_TEXTURE2D(_Control4, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX24TEXTURES || _MAX28TEXTURES || _MAX32TEXTURES
-            w5 = SAMPLE_TEXTURE2D(_Control5, shared_point_clamp_sampler, controlUV);
+            w5 = SAMPLE_TEXTURE2D(_Control5, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX28TEXTURES || _MAX32TEXTURES
-            w6 = SAMPLE_TEXTURE2D(_Control6, shared_point_clamp_sampler, controlUV);
+            w6 = SAMPLE_TEXTURE2D(_Control6, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
 
             #if _MAX32TEXTURES
-            w7 = SAMPLE_TEXTURE2D(_Control7, shared_point_clamp_sampler, controlUV);
+            w7 = SAMPLE_TEXTURE2D(_Control7, shared_linear_clamp_sampler, controlUV);
             COUNTSAMPLE
             #endif
          #endif

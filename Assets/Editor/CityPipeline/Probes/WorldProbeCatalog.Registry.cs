@@ -1,0 +1,182 @@
+#if UNITY_EDITOR
+// WorldProbeCatalog.Registry.cs
+// The probe registry: every named question, its budget, and how it runs.
+//
+// Split out of WorldProbeCatalog.cs, which was at the 500-line ceiling and could not take a new probe.
+// The table and the dispatch below are ONE thing - a name that is in the table but not the dispatch
+// silently fails at runtime, and a case with no entry is invisible to the 'list' probe - so they are kept
+// in the same file, next to the rule that governs both.
+//
+// RULE: probes are REGISTERED here, not hand-rolled in script-execute. A probe may only touch the world
+// through TerrainGridSampler, whose budget is enforced inside every sample, so no probe can run long
+// enough to exceed the MCP client timeout and be re-executed. Adding a question means adding an entry
+// here with a declared budget - not writing a loop in an MCP call.
+//
+// Each runner's own <c>Probe</c> constant lives with its implementation (WorldProbeCatalog.<Topic>.cs);
+// only ListProbe is a bare string, because listing is this file's own concern.
+
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace Zombera.Editor
+{
+    /// <summary>Registered, budget-bounded world probes.</summary>
+    public static partial class WorldProbeCatalog
+    {
+        public const string ListProbe = "list";
+
+        /// <summary>Every probe name plus the sample budget it needs and how it runs.</summary>
+        public static readonly (string Name, int Budget, string Description, Func<int, EditorJobResult> Run)[]
+            Probes =
+            {
+                (ListProbe, 1, "Lists the available probes. No world access.",
+                    _ => EditorJobResult.Success(DescribeProbes())),
+                (TerrainSummaryProbe, 60000,
+                    "Terrain grid: tile count/size/resolution, height range, share below sea level.",
+                    RunTerrainSummary),
+                (ShorelineProbe, 600000,
+                    "Traces the west shoreline: waviness, grid-lattice dominance, step histogram, beach profile.",
+                    RunShoreline),
+                (CoastProfileProbe, 5000,
+                    "Coast band sweep: straight vs warped edge distance, blend gate, predicted height and the " +
+                    "LIVE terrain height side by side. Uses the real landform/barrier seeds.",
+                    RunCoastProfile),
+                (ShoreBandsProbe, 600000,
+                    "Shelf and beach width at hundreds of points along the real coast, with spread. Near-constant " +
+                    "width means the band still hugs the map edge; high spread means it follows the contour.",
+                    RunShoreBands),
+                (ShorePaintProbe, 600000,
+                    "Painted layer histogram bucketed by height relative to sea level and by shoreline shelter. " +
+                    "Needs a run that reaches PaintNaturalSurfaces.",
+                    _ => RunShorePaint()),
+                (ShoreEdgesProbe, 900000,
+                    "Traces the coastline on ALL FOUR edges and reports articulation per side (path length ratio, " +
+                    "waviness, bay/headland count). The west-only trace cannot see a flat north edge.",
+                    RunShoreEdges),
+                (LakeSiteProbe, 200000,
+                    "Recommends a drainable lake site on the LIVE terrain: land above sea level, gentle slope, inland " +
+                    "and below the carve ceiling, with the bearing to the nearest sea for the river that must drain it.",
+                    RunLakeSite),
+                (RiverClipProbe, 500000,
+                    "Measures the rendered river meshes against the terrain, split by ribbon lane. Edge burial is the " +
+                    "designed concealed band; CENTRE burial is a clip, where open water has gone under the ground.",
+                    RunRiverClip),
+                (RiverCarveProbe, 200000,
+                    "The river carve's acceptance test: 200 centreline stations measured for minimum depth, and 400 edge " +
+                    "stations measured for terrain meeting the water rather than clipping through it.",
+                    RunRiverCarve),
+                (RiverBankProbe, 200000,
+                    "Cross-sections of the terrain either side of the river spline at the reach's highest and lowest " +
+                    "surface controls, 200 stations each, so the unevenness the carve has to blend into is a number.",
+                    RunRiverBank),
+                (RiverTraceProbe, 200000,
+                    "Per-station three-way split - what the carve INTENDED, what the coarse field HOLDS, and what the " +
+                    "terrain BAKED - so a wrong channel can be attributed to the carve, the bake, or the design.",
+                    RunRiverTrace),
+                (RiverBlendProbe, 200000,
+                    "What the carve DID to the ground, measured against the pre-carve heights: fill vs cut, how wide, how " +
+                    "tall, and how steep the flank - the embankment as a number rather than as a render.",
+                    RunRiverBlend),
+                (LakeEntryProbe, 60000,
+                    "Cross-sections PERPENDICULAR to the river at its lake end, with attribution: coarse FIELD, the " +
+                    "overlay's own RESOLVed answer, the BAKED terrain, and the signed distance to the lake outline. " +
+                    "Answers how wide the mouth is open and whether the rim covers the lake's edge either side.",
+                    RunLakeEntry),
+                (TerrainSnapshotProbe, 200000,
+                    "SNAPSHOT the terrain around the river spine, the lake ring and the ocean join, with the geometry, to " +
+                    "artifacts/probes/terrain-snapshot.csv. Run BEFORE a hand edit, then 'terrain-diff' after it.",
+                    RunTerrainSnapshot),
+                (TerrainDiffProbe, 200000,
+                    "Re-reads the LIVE terrain and reports what a HAND EDIT moved, by how much, at what distance from the " +
+                    "feature line - the shape of the edit, so the rule behind it can be recovered. Do not rebuild first.",
+                    RunTerrainDiff),
+                (PaintBlendProbe, 1300,
+                    "Measures the SHAPE of painted surface transitions: crossfade width in texels and metres, largest " +
+                    "single-texel weight step, which layers take over at boundaries, the live painter's mode/coarse-res/" +
+                    "soften state, and every control texture's real resolution. Distinguishes a hard cut from a ramp - " +
+                    "the one thing a render cannot tell you.",
+                    RunPaintBlend),
+                (SeamProbe, 3000,
+                    "Does a hard cut run along the TERRAIN TILE BOUNDARY in the alphamaps? Measures the step across each " +
+                    "shared tile edge against the ordinary per-texel change beside it, with the same tile's interior " +
+                    "edge as a control. paint-blend measures transitions strictly INSIDE tiles, so it cannot see this.",
+                    RunSeam),
+                (MicroSplatPerTexProbe, 1,
+                    "Dumps MicroSplat's PER-TEXTURE settings (interpolation contrast, tint, brightness/contrast/" +
+                    "saturation, height offset/contrast, noise + anti-tile strengths) straight from the live terrain's " +
+                    "propData, plus the authoritative layer-to-texture mapping. No world sampling; budget unused.",
+                    RunMicroSplatPerTex),
+                (SurfaceRenderProbe, 1,
+                    "FIXED-RIG top-down render of the terrain material with luma statistics: sparkle share (>215 luma) " +
+                    "and edge hardness (adjacent-pixel luma deltas). Writes artifacts/surface/sparkle-<tile>.png. " +
+                    "The only probe that measures what the SHADER produces, which is where a smooth alpha turns hard.",
+                    RunSurfaceRender),
+                (SurfaceSweepProbe, 1,
+                    "Renders 12 tiles with the fixed rig and reports each one's REGION-BOUNDARY WIDTH in metres next " +
+                    "to the ALPHA COMPETITION in the same framed region, so the same-family hypothesis can be " +
+                    "correlated against the render instead of assumed. Also shows whether Terrain_7_3 is representative.",
+                    RunSurfaceSweep),
+                (SeamDetailProbe, 8000,
+                    "One named tile edge, measured three ways: the boundary itself, the same pair 150m INLAND as a " +
+                    "control, and a render centred exactly ON the join. Separates 'the paint jumps at the tile edge' " +
+                    "from 'a real regional boundary happens to land there', which an absolute step cannot do. The " +
+                    "'seam' probe already showed heights are stitched (0.00m residual) while NORMALS are not.",
+                    RunSeamDetail),
+                (WeightProfileProbe, 40000,
+                    "Is a painted region DECISIVE or AMBIGUOUS? Reports the spread between the top two layer " +
+                    "weights per texel, plus each layer's mean weight and win share. 'presence=100% on four layers' " +
+                    "is the same number whether one layer wins every texel or none does - this separates them, and " +
+                    "they need opposite fixes. Compares the reported mountain tile against grass references.",
+                    RunWeightProfile)
+            };
+
+        /// <summary>Runs one probe. Never throws; a failure comes back as <see cref="EditorJobResult"/>.</summary>
+        public static EditorJobResult Run(string probeName, int sampleBudget)
+        {
+            try
+            {
+                var probes = Probes;
+                for (var i = 0; i < probes.Length; i++)
+                {
+                    if (string.Equals(probes[i].Name, probeName, StringComparison.Ordinal))
+                        return probes[i].Run(sampleBudget);
+                }
+
+                return EditorJobResult.Failure(
+                    "Unknown probe '" + probeName + "'. Known: " + KnownNames());
+            }
+            catch (Exception exception)
+            {
+                return EditorJobResult.Failure(exception.GetType().Name + ": " + exception.Message);
+            }
+        }
+
+        private static string KnownNames()
+        {
+            var builder = new StringBuilder();
+            for (var i = 0; i < Probes.Length; i++)
+            {
+                if (i > 0)
+                    builder.Append(", ");
+                builder.Append(Probes[i].Name);
+            }
+
+            return builder.ToString();
+        }
+
+        private static string DescribeProbes()
+        {
+            var builder = new StringBuilder();
+            builder.AppendLine("probe | budget | description");
+            for (var i = 0; i < Probes.Length; i++)
+            {
+                var probe = Probes[i];
+                builder.AppendLine(probe.Name + " | " + probe.Budget + " | " + probe.Description);
+            }
+
+            return builder.ToString();
+        }
+    }
+}
+#endif

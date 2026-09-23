@@ -137,13 +137,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             });
         }
 
-        private static readonly int[] UpscaleActiveLayerBuffer = new int[32];
+        private static int[] _planeUpscaleActiveLayers;
         [System.ThreadStatic] private static int[] _tlsUpscaleActiveLayers;
 
+        /// <summary>
+        ///     Thread-local for the same reason as <c>AlphamapSoftBlendUtility.ActiveLayersForThread</c>: a
+        ///     shared scratch array that two tile workers fill at once corrupts under the second writer.
+        /// </summary>
         private static int[] UpscaleActiveLayersForThread()
         {
             if (!_tileWorkerMode)
-                return UpscaleActiveLayerBuffer;
+                return _planeUpscaleActiveLayers ??= new int[32];
             return _tlsUpscaleActiveLayers ??= new int[32];
         }
 

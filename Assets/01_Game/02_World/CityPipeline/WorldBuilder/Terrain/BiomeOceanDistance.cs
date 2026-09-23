@@ -138,6 +138,37 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         ///     The shelter field on its own, for callers that are not writing a <see cref="BiomeField"/>
         ///     (diagnostics). Same algorithm as <see cref="FillShelter"/>.
         /// </summary>
+        /// <summary>
+        ///     Range multiplier on the shelter high-pass.
+        /// </summary>
+        /// <remarks>
+        ///     MEASURED WHY THIS IS NOT 1. The scale below is <c>2 / (radius * cellSize)</c>, and the
+        ///     comment above records the reasoning: the high-pass magnitude is about half the blur radius on a
+        ///     rounded headland. That makes the field saturate at <c>radius*cellSize/2</c> - 32 m at 16 m
+        ///     cells - i.e. **at a typical headland**. So a headland and a small cove both pin to +-1 and the
+        ///     field is effectively BINARY almost everywhere.
+        ///     <para>
+        ///     The consequence was measured with the <c>shore-paint</c> probe: 67.7% of the whole shore band
+        ///     classified EXPOSED against 22.4% sheltered. The design - "sand collects in coves, rock holds
+        ///     the exposed points" - therefore applied its rock rule to two thirds of the coastline, which is
+        ///     what the patchy rock on a beach actually is. The probe's own acceptance criterion ("EXPOSED
+        ///     should be cliff-dominated") also failed, because the biome stack paints grass and sand on
+        ///     exposed shore while the coastal blend adds rock on top of it.
+        ///     </para>
+        ///     <para>
+        ///     MEASURED NEGATIVE - keep at 1. Doubling the saturation range (0.5) was tried and did NOT
+        ///     rebalance the classification: the shore band went 22.4%/67.7% sheltered/exposed to
+        ///     20.4%/64.2%, and the ambiguous band grew 9.8% -> 15.4%. The 3:1 ratio is therefore in the SIGN
+        ///     distribution of the high-pass, not in its saturation. The render also got worse - hard
+        ///     adjacent-pixel pairs 5.477% -> 5.983% (+9.2%), and worse than the 5.714% it started at -
+        ///     because grading `exposed` down also reshapes the wet/dry sand bias it modulates, and the
+        ///     per-texel contest becomes less decisive rather than more. That is the same lesson as the
+        ///     same-family cap and the blend-contrast softening: reducing decisiveness makes this coast
+        ///     busier, not smoother.
+        ///     </para>
+        /// </remarks>
+        private const float ShelterRangeMultiplier = 1f;
+
         public static float[] BuildShelter(
             float[] distance, int width, int height, float cellSizeMeters, int radiusCells)
         {
@@ -148,7 +179,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             var radius = Mathf.Clamp(radiusCells, 1, 12);
             var blurred = BoxBlur(distance, width, height, radius);
-            var scale = 2f / (radius * Mathf.Max(0.5f, cellSizeMeters));
+            var scale = 2f / (radius * Mathf.Max(0.5f, cellSizeMeters)) * ShelterRangeMultiplier;
             for (var i = 0; i < cellCount; i++)
             {
                 var d = distance[i];
@@ -160,6 +191,29 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             return shelter;
         }
+
+        // ---------------------------------------------------------------------------------------------
+        // MEASURED NEGATIVE - a shelter re-centring pass was built twice and reverted twice. Recorded so
+        // it is not attempted a third time.
+        //
+        //   MEAN-centring (subtract the grid mean): the shore-band split was BYTE-IDENTICAL afterwards
+        //   (sheltered n=278 of 1239). The field is therefore already mean-centred, so the 3:1 split is a
+        //   COUNT asymmetry from the magnitude distribution - many shallow recesses, few strong
+        //   protrusions - and a small shift cannot move a value across zero when the typical magnitude is
+        //   far larger.
+        //
+        //   MEDIAN-centring (subtract the grid median, which forces a 50/50 split by construction): the
+        //   shore-band counts were ALSO unchanged (278 / 839). That is not a contradiction - it is the
+        //   point. The median balances all 562,500 cells, and the map is overwhelmingly inland, so the
+        //   global median says nothing about the ~1,239 CELLS THE DESIGN ACTUALLY CONSUMES. Centring the
+        //   whole field cannot rebalance a coastal subset.
+        //
+        // So: the 68% exposed share is a property of how this coastline's high-pass is distributed, and the
+        // only levers that move it are the ones that change the RESPONSE to it (downstream) or the
+        // coastline's shape. Do not re-attempt field-level re-centring.
+        // ---------------------------------------------------------------------------------------------
+
+
 
         /// <summary>Separable box blur, so the shelter pass stays O(cells) rather than O(cells x radius²).</summary>
         private static float[] BoxBlur(float[] source, int width, int height, int radius)

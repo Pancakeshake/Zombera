@@ -59,19 +59,31 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 SandLayers = ResolveCoastalSandLayers(
                     args.Biomes, cell, args.NaturalRecords, snapshot.DominantId)
             });
+            // Order matters: dropping same-family members lowers the texel's total, so the cap must run
+            // BEFORE the normalize or the splatmap reaches MicroSplat under-weighted.
+            LimitSameFamilyLayers(target.Map, target.Z, target.X, target.Layers);
+            LimitLayersPerTexel(target.Map, target.Z, target.X, target.Layers);
             NormalizeNatural(target.Map, target.Z, target.X, target.Layers);
         }
 
         private void AccumulateBiomeWeights(in AccumulatePaintArgs args)
         {
             var decision = BuildBeachDecision(in args);
+            // Each branch is tagged so the attribution report can name the OWNER of every layer. Without
+            // this a layer's presence cannot be traced to a path, and the fix becomes a guess.
+            EnterWritePath(PaintWritePath.CoastalSand);
             if (TryApplyOceanCoastal(in args, in decision))
                 return;
 
+            EnterWritePath(PaintWritePath.InlandWater);
             ApplyInlandWaterSurfaces(in args, in decision);
+            EnterWritePath(PaintWritePath.BiomeStack);
             TryPaintInlandBase(in args, in decision);
+            EnterWritePath(PaintWritePath.ElevationOverlay);
             ApplyElevationOverlays(in args, in decision);
+            EnterWritePath(PaintWritePath.EdgeCoastal);
             TryApplyEdgeCoastalOverlay(in args, in decision);
+            EnterWritePath(PaintWritePath.Unknown);
         }
 
         /// <summary>What inland water means for a texel: the water itself, its bank, or neither.</summary>

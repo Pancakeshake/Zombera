@@ -213,6 +213,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (tally == null || layer < 0 || layer >= tally.Length)
                 return;
             Interlocked.Increment(ref tally[layer]);
+            // Same deposit, second dimension: WHICH path made it. A layer index alone cannot say.
+            TallyPathWrite(layer);
         }
 
         private void ResetSemanticWriteTally(int layerCount)
@@ -221,6 +223,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 _semanticWriteTally = new long[layerCount];
             else
                 System.Array.Clear(_semanticWriteTally, 0, _semanticWriteTally.Length);
+            ResetWriteAttribution(layerCount);
         }
 
         /// <summary>
@@ -247,6 +250,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 " riverSandPainted=" + _inlandRiverSandTexels +
                 " (fix1=" + _blockBeachSandOnInlandWater + " fix2=" + _paintRiverSandOnInlandWater +
                 " guard=" + _inlandWaterGuardMeters + "m)");
+            WriteAttributionReport("paint stage");
         }
 
         /// <summary>Semantic name for a layer index, or the index when the palette does not name it.</summary>

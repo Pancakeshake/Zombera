@@ -27,6 +27,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                  "ONLY input to the beach-region decision: higher means fewer, larger beaches with longer " +
                  "gaps between them.")]
         [SerializeField, Range(0f, 0.95f)] private float _beachPresenceBareBelow = 0.35f;
+
+        [Tooltip(
+            "Half-width of the band over which the beach-presence decision is FEATHERED, in presence units. " +
+            "0 restores the hard `>=` stack swap. The decision swaps two whole biome stacks (the coastal sand " +
+            "family against the inland host) on a noise field, so a hard test draws that swap along a " +
+            "contour - the same shape of defect as the splat weight curve, whose removal was this lane's " +
+            "only large win.")]
+        [SerializeField, Range(0f, 0.45f)] private float _beachPresenceFeatherBand = 0.15f;
         [Tooltip("Inland guard: no beach at all further than this from the ocean edge, in metres.")]
         [SerializeField, Min(100f)] private float _beachMaxInlandDistanceMeters = 3000f;
         [Header("Inland water (two independent fixes)")]
@@ -68,6 +76,22 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private bool _softenAlphamapEdges = true;
         [SerializeField, Range(1, 4)] private int _alphamapSoftRadius = 2;
         [SerializeField, Range(0f, 1f)] private float _alphamapSoftStrength = 0.75f;
+
+        [Header("Same-family layer cap")]
+        [Tooltip(
+            "DIAGNOSTIC ONLY - measured negative, keep at 0. Most members of ONE family (grass / sand / " +
+            "rock / soil / snow-ice) allowed to hold weight at a single texel. Capping at 1 was baked and " +
+            "measured: hard adjacent-pixel pairs rose 0.168% -> 0.602%. The multi-layer mush is the symptom " +
+            "of a smooth weight ramp, not the cause of the hard boundary.")]
+        [SerializeField, Range(0, MaxFamilyLayerCap)] private int _sameFamilyLayerCap;
+
+        [Tooltip("GLOBAL cap on how many natural layers may hold weight at ONE texel, regardless of family; " +
+                 "0 disables it. NOT the same rule as the same-family cap above: that one drove texels to a " +
+                 "single winner and was measured negative, whereas this only removes the negligible tail. " +
+                 "The reported camera position had ELEVEN layers in one texel, the bottom five holding 0.142 " +
+                 "between them - less than the second layer alone.")]
+        [SerializeField, Range(0, MaxLayersPerTexelCap)] private int _maxLayersPerTexel;
+
         [Header("Surface paint quality")]
         [Tooltip("Alphamap PaintTexel stride for Quality mode (2 = 4× fewer samples than full-res).")]
         [SerializeField, Range(1, 4)] private int _qualityPaintTexelStride = 2;
@@ -315,6 +339,37 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             while (flush.MoveNext())
                 yield return flush.Current;
         }
+        /// <summary>Most members of one surface family allowed per texel; 0 means the rule is off.</summary>
+        public int SameFamilyLayerCap => _sameFamilyLayerCap;
+
+        /// <summary>Global cap on layers holding weight per texel; 0 means the rule is off.</summary>
+        public int MaxLayersPerTexel => _maxLayersPerTexel;
+
+        /// <summary>
+        ///     Sets the global per-texel layer cap. Policy lives in <see cref="TerrainPaintProfile"/> and is
+        ///     pushed here each run so a rebuild cannot inherit a stale value.
+        /// </summary>
+        public void ConfigureMaxLayersPerTexel(int cap) =>
+            _maxLayersPerTexel = Mathf.Clamp(cap, 0, MaxLayersPerTexelCap);
+
+        /// <summary>Biome records below this share of a texel contribute nothing to it.</summary>
+        public float BiomeBlendMinWeight => _biomeBlendMinWeight;
+
+        /// <summary>
+        ///     Sets the per-texel biome blend floor. Policy lives in <see cref="TerrainPaintProfile"/> and is
+        ///     pushed here each run, so a rebuild cannot inherit a stale value.
+        /// </summary>
+        public void ConfigureBiomeBlendFloor(float floor) =>
+            _biomeBlendMinWeight = Mathf.Clamp(floor, 0.001f, 0.95f);
+
+        /// <summary>
+        ///     Sets the same-family cap. Policy lives in a serialized field so it survives the session and is
+        ///     visible in the inspector; this setter exists so a probe or an A/B run can drive it without
+        ///     reaching into the serialized state.
+        /// </summary>
+        public void ConfigureFamilyLayerCap(int cap) =>
+            _sameFamilyLayerCap = Mathf.Clamp(cap, 0, MaxFamilyLayerCap);
+
         /// <summary>Non-allocating paint entry (avoids per-texel lambda).</summary>
         private void AddLayer(
             float[,,] map,

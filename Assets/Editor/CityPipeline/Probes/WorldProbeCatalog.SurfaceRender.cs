@@ -1,21 +1,21 @@
 #if UNITY_EDITOR
 // WorldProbeCatalog.SurfaceRender.cs
-// A FIXED-RIG top-down render of the terrain material, with luma statistics, so "does it look blended"
-// becomes a number that can be compared across a change.
+// A FIXED-RIG top-down render of the terrain material, with luma statistics AND a region-boundary measure.
 //
-// WHY: the paint census says the ALPHA is smooth, so the hard boundaries the eye sees are produced by the
+// WHY: the paint census says the ALPHA is smooth, so the boundaries the eye sees are produced by the
 // shader - and the shader is the one layer no alphamap probe can measure. This renders the material and
-// reports what changed: bright speckle (the artifact that forced HeightBlended and blocked linear
-// blending) and EDGE HARDNESS.
+// reports what changed.
 //
-// Edge hardness is the metric that matters here. A blend is smooth when neighbouring pixels differ
-// slightly and a hard edge is when they differ a lot, so the mean and the upper tail of |luma delta|
-// between horizontally adjacent pixels separate the two cases far better than a mean ever can.
+// The region-boundary section is the one that answers the actual question. The whole-frame statistics
+// (meanAbsLumaDelta, hard adjacent pairs) count per-pixel variance, which a hard region boundary is
+// indistinguishable from specks, normals or lighting inside - measured: the same-family cap moved the
+// hard-pair count 258% while the picture looked the same. The boundary measure reports a WIDTH IN METRES,
+// the same unit the alphamap probe uses, so the two are directly comparable.
 //
 // THE RIG IS FIXED AND DOCUMENTED because the whole value is comparability: same tile, same span, same
 // resolution, same clear colour, every run. Change any of them and the numbers stop being comparable to
-// the recorded base and to each other. The PNG is written alongside the numbers so a number that improves
-// while the image regresses is caught rather than believed.
+// the recorded base and to each other. The PNG is written alongside so a number that improves while the
+// image regresses is caught rather than believed.
 
 using System.Globalization;
 using System.IO;
@@ -38,40 +38,144 @@ namespace Zombera.Editor
 
         private const float CameraHeightAboveTerrain = 300f;
 
-        /// <summary>Luma above which a pixel counts as sparkle; the recorded base used 215.</summary>
-        private const int SparkleLuma = 215;
-
-        /// <summary>A neighbour delta at or above this counts as a hard edge, not a gradient.</summary>
-        private const int HardEdgeDelta = 25;
+        /// <summary>Scan every Nth row when measuring boundaries; 4 keeps the sweep cheap and representative.</summary>
+        private const int BoundaryScanStride = 4;
 
         private static EditorJobResult RunSurfaceRender(int sampleBudget)
         {
             _ = sampleBudget;
-            if (!TryResolveRenderTarget(out var terrain, out var reason))
+            var terrain = TryResolveRenderTarget(out var reason);
+            if (terrain == null)
                 return EditorJobResult.Failure(reason);
+
+            if (!TryRenderTile(terrain, out var frame, out var error))
+                return EditorJobResult.Failure(error);
+
+            try
+            {
+                var builder = new StringBuilder();
+                builder.AppendLine("=== surface render (fixed rig) ===");
+                builder.AppendLine("terrain=" + terrain.name +
+                                   " tileSize=" + terrain.terrainData.size.x.ToString("F0", CultureInfo.InvariantCulture) + "m" +
+                                   " alphamap=" + terrain.terrainData.alphamapWidth);
+                builder.AppendLine("rig=" + RenderWidth + "x" + RenderHeight +
+                                   " span=" + RenderSpanMeters.ToString("F0", CultureInfo.InvariantCulture) +
+                                   "m metresPerPixel=" +
+                                   frame.MetresPerPixel.ToString("F3", CultureInfo.InvariantCulture) +
+                                   " surfaceY=" + frame.SurfaceY.ToString("F0", CultureInfo.InvariantCulture) +
+                                   " clear=black");
+                builder.AppendLine("png=" + frame.PngPath);
+                builder.AppendLine();
+
+                AppendLumaSection(builder, frame);
+                builder.AppendLine();
+                AppendBoundarySection(builder, frame);
+                builder.AppendLine();
+                AppendFrameCensus(builder, terrain, frame);
+                return EditorJobResult.Success(builder.ToString());
+            }
+            finally
+            {
+                frame.Dispose();
+            }
+        }
+
+        /// <summary>One rendered frame plus the metadata needed to interpret it.</summary>
+        internal struct RenderedFrame
+        {
+            public int Width;
+            public int Height;
+            public double[] Luma;
+            public float MetresPerPixel;
+            public float SurfaceY;
+            public string PngPath;
+            private Texture2D Texture;
+
+            public void Attach(Texture2D texture) => Texture = texture;
+            public void Dispose()
+            {
+                if (Texture != null)
+                    UnityEngine.Object.DestroyImmediate(Texture);
+                Texture = null;
+            }
+
+            /// <summary>
+            ///     The world rectangle this frame actually covers. Reported because it is NOT simply the
+            ///     span about the centre: the camera height follows the terrain under the centre, so the
+            ///     visible extent moves with the ground - which is how a frame can be assumed to cross a
+            ///     tile boundary and in fact sit entirely inside one tile.
+            /// </summary>
+            public string WorldCoverage()
+            {
+                var halfW = MetresPerPixel * Width * 0.5f;
+                var halfH = MetresPerPixel * Height * 0.5f;
+                return "\u00b1" + halfW.ToString("F0", CultureInfo.InvariantCulture) + "m x \u00b1" +
+                       halfH.ToString("F0", CultureInfo.InvariantCulture) + "m about the frame centre";
+            }
+        }
+
+        /// <summary>
+        ///     Renders one tile with the fixed rig. Placement is relative to the SAMPLED SURFACE, not the
+        ///     terrain's bounding-box top: a tile's transform.position.y is its base and size.y its full
+        ///     vertical extent, so a box-top camera can sit hundreds of metres above ground that is near sea
+        ///     level - which is how the first version returned an all-black frame on a tile that has terrain
+        ///     in it.
+        /// </summary>
+        internal static bool TryRenderTile(Terrain terrain, out RenderedFrame frame, out string error)
+        {
+            if (terrain == null || terrain.terrainData == null)
+            {
+                frame = default;
+                error = "terrain has no TerrainData";
+                return false;
+            }
+
+            var o = terrain.transform.position;
+            var s = terrain.terrainData.size;
+            return TryRenderAt(
+                terrain, o.x + s.x * 0.5f, o.z + s.z * 0.5f,
+                RenderSpanMeters, RenderWidth, RenderHeight, terrain.name, out frame, out error);
+        }
+
+        /// <summary>
+        ///     Renders an arbitrary world position at an arbitrary span. Exists because the fixed rig could
+        ///     only ever centre on a TILE CENTRE, so it never crossed a tile boundary - and a seam lives on a
+        ///     boundary. No probe in this project could show a tile seam at all until this overload.
+        /// </summary>
+        internal static bool TryRenderAt(
+            Terrain terrain,
+            float centreX,
+            float centreZ,
+            float spanMeters,
+            int width,
+            int height,
+            string label,
+            out RenderedFrame frame,
+            out string error)
+        {
+            frame = default;
+            error = null;
+            if (terrain == null || terrain.terrainData == null)
+            {
+                error = "terrain has no TerrainData";
+                return false;
+            }
 
             var data = terrain.terrainData;
             var origin = terrain.transform.position;
-            // Place the camera relative to the SURFACE, not the terrain's bounding-box top. A tile's
-            // transform.position.y is its BASE and size.y its full vertical extent, so a box-top camera
-            // sits hundreds of metres above ground that may be near sea level - which is how the first
-            // version of this rig returned an all-black frame on a tile that has terrain in it.
-            var centreX = origin.x + data.size.x * 0.5f;
-            var centreZ = origin.z + data.size.z * 0.5f;
             var surfaceY = terrain.SampleHeight(new Vector3(centreX, 0f, centreZ)) + origin.y;
             var cameraY = surfaceY + CameraHeightAboveTerrain;
-            var centre = new Vector3(centreX, cameraY, centreZ);
 
-            // orthographicSize is HALF THE VERTICAL extent, so a landscape frame spanning RenderSpanMeters
+            // orthographicSize is HALF THE VERTICAL extent, so a landscape frame spanning spanMeters
             // horizontally needs it scaled by the aspect or the span and the numbers both move.
-            var orthoSize = RenderSpanMeters * 0.5f * RenderHeight / RenderWidth;
+            var orthoSize = spanMeters * 0.5f * height / width;
 
             var cameraObject = new GameObject("SurfaceRenderProbeCamera");
             RenderTexture target = null;
             try
             {
                 var camera = cameraObject.AddComponent<Camera>();
-                camera.transform.position = centre;
+                camera.transform.position = new Vector3(centreX, cameraY, centreZ);
                 camera.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
                 camera.orthographic = true;
                 camera.orthographicSize = orthoSize;
@@ -88,17 +192,44 @@ namespace Zombera.Editor
                 camera.useOcclusionCulling = false;
                 camera.cullingMask = ~0;
 
-                target = new RenderTexture(RenderWidth, RenderHeight, 24, RenderTextureFormat.ARGB32)
+                target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32)
                 {
                     filterMode = FilterMode.Point
                 };
                 camera.targetTexture = target;
-                camera.Render();
+
+                // Shadows OFF for the duration of the render, then restored. The rig measures the terrain
+                // MATERIAL's luma; a cast shadow adds a dark region that has nothing to do with the blend, and
+                // because it is cast from terrain geometry its boundary can be dead straight - which reads
+                // exactly like a hard edge. Measured: the four-tile corner frame came back half pure black
+                // from real cast shadow, over ground that is 130m above sea level and fully painted.
+                // The lights are toggled rather than the camera because URP ignores Camera.shadowDistance.
+                var lights = UnityEngine.Object.FindObjectsByType<Light>(
+                    FindObjectsInactive.Include, FindObjectsSortMode.None);
+                var shadowStates = new LightShadows[lights.Length];
+                for (var i = 0; i < lights.Length; i++)
+                {
+                    shadowStates[i] = lights[i].shadows;
+                    lights[i].shadows = LightShadows.None;
+                }
+
+                try
+                {
+                    camera.Render();
+                }
+                finally
+                {
+                    for (var i = 0; i < lights.Length; i++)
+                    {
+                        if (lights[i] != null)
+                            lights[i].shadows = shadowStates[i];
+                    }
+                }
 
                 var previous = RenderTexture.active;
                 RenderTexture.active = target;
-                var texture = new Texture2D(RenderWidth, RenderHeight, TextureFormat.RGB24, false);
-                texture.ReadPixels(new Rect(0, 0, RenderWidth, RenderHeight), 0, 0);
+                var texture = new Texture2D(width, height, TextureFormat.RGB24, false);
+                texture.ReadPixels(new Rect(0, 0, width, height), 0, 0);
                 texture.Apply();
                 RenderTexture.active = previous;
 
@@ -106,41 +237,29 @@ namespace Zombera.Editor
                 if (IsFrameEmpty(pixels))
                 {
                     UnityEngine.Object.DestroyImmediate(texture);
-                    return EditorJobResult.Failure(
-                        "the render is entirely black, so the rig did not see the terrain: surfaceY=" +
-                        surfaceY.ToString("F0", CultureInfo.InvariantCulture) +
-                        " cameraY=" + cameraY.ToString("F0", CultureInfo.InvariantCulture) +
-                        " orthoSize=" + orthoSize.ToString("F2", CultureInfo.InvariantCulture) +
-                        " - refusing to report a metric that would read as a perfect result");
+                    error = "the render is entirely black, so the rig did not see the terrain: surfaceY=" +
+                            surfaceY.ToString("F0", CultureInfo.InvariantCulture) +
+                            " cameraY=" + cameraY.ToString("F0", CultureInfo.InvariantCulture) +
+                            " - refusing to report a metric that would read as a perfect result";
+                    return false;
                 }
 
-                var pngPath = WritePng(texture, terrain.name);
-                UnityEngine.Object.DestroyImmediate(texture);
-
-                var builder = new StringBuilder();
-                builder.AppendLine("=== surface render (fixed rig) ===");
-                builder.AppendLine("terrain=" + terrain.name +
-                                   " tileSize=" + data.size.x.ToString("F0", CultureInfo.InvariantCulture) + "m" +
-                                   " alphamap=" + data.alphamapWidth);
-                builder.AppendLine("rig=" + RenderWidth + "x" + RenderHeight +
-                                   " span=" + RenderSpanMeters.ToString("F0", CultureInfo.InvariantCulture) +
-                                   "m orthoSize=" + orthoSize.ToString("F2", CultureInfo.InvariantCulture) +
-                                   " metresPerPixel=" +
-                                   (RenderSpanMeters / RenderWidth).ToString("F3", CultureInfo.InvariantCulture) +
-                                   " surfaceY=" + surfaceY.ToString("F0", CultureInfo.InvariantCulture) +
-                                   " cameraY=" + cameraY.ToString("F0", CultureInfo.InvariantCulture) +
-                                   " clear=black");
-                builder.AppendLine("png=" + pngPath);
-                builder.AppendLine();
-                AppendLuma(builder, pixels);
-                builder.AppendLine();
-                AppendEdgeHardness(builder, pixels);
-
-                return EditorJobResult.Success(builder.ToString());
+                frame = new RenderedFrame
+                {
+                    Width = width,
+                    Height = height,
+                    Luma = SurfaceRenderMetrics.LumaField(pixels),
+                    MetresPerPixel = spanMeters / width,
+                    SurfaceY = surfaceY,
+                    PngPath = WritePng(texture, label)
+                };
+                frame.Attach(texture);
+                return true;
             }
             catch (System.Exception exception)
             {
-                return EditorJobResult.Failure(exception.GetType().Name + ": " + exception.Message);
+                error = exception.GetType().Name + ": " + exception.Message;
+                return false;
             }
             finally
             {
@@ -154,38 +273,31 @@ namespace Zombera.Editor
             }
         }
 
-        private static bool TryResolveRenderTarget(out Terrain terrain, out string reason)
+        /// <summary>A fixed tile keeps the subject identical between runs; the centred tile is the fallback.</summary>
+        private static Terrain TryResolveRenderTarget(out string reason)
         {
-            terrain = null;
+            reason = null;
             var terrains = Terrain.activeTerrains;
             if (terrains == null || terrains.Length == 0)
             {
                 reason = "no active terrain; build the world first";
-                return false;
+                return null;
             }
 
-            // A fixed tile name keeps the subject identical between runs; the centred tile of the sorted
-            // grid is the fallback so the map edge (which paints differently) is not the subject.
             for (var i = 0; i < terrains.Length; i++)
             {
                 if (terrains[i] != null && terrains[i].terrainData != null && terrains[i].name == "Terrain_7_3")
-                {
-                    terrain = terrains[i];
-                    reason = null;
-                    return true;
-                }
+                    return terrains[i];
             }
 
             var ordered = SortedTiles(terrains);
             if (ordered.Count == 0)
             {
                 reason = "no terrain with TerrainData";
-                return false;
+                return null;
             }
 
-            terrain = ordered[ordered.Count / 2].Terrain;
-            reason = null;
-            return true;
+            return ordered[ordered.Count / 2].Terrain;
         }
 
         private static string WritePng(Texture2D texture, string terrainName)
@@ -193,8 +305,27 @@ namespace Zombera.Editor
             var directory = Path.Combine(ProjectRootForProbes, "artifacts", "surface");
             Directory.CreateDirectory(directory);
             var path = Path.Combine(directory, "sparkle-" + terrainName + ".png");
-            File.WriteAllBytes(path, texture.EncodeToPNG());
-            return path;
+            var bytes = texture.EncodeToPNG();
+            try
+            {
+                File.WriteAllBytes(path, bytes);
+                return path;
+            }
+            catch (IOException)
+            {
+                // A probe must never fail because an ARTEFACT is locked - an image viewer, a diff tool or the
+                // agent's own attachment copy can hold the previous PNG open, and the failure then takes the
+                // whole probe down after the measurement has already been taken. Measured: Win32 IO 1224 on
+                // sparkle-seam.png aborted a seam-detail run whose numbers were already computed and lost.
+                // Fall back to a unique name so the measurement always survives; the report prints the path.
+                var directoryPart = Path.GetDirectoryName(path) ?? ".";
+                var stem = Path.GetFileNameWithoutExtension(path);
+                var fallback = Path.Combine(
+                    directoryPart,
+                    stem + "-" + System.DateTime.Now.ToString("HHmmssfff", CultureInfo.InvariantCulture) + ".png");
+                File.WriteAllBytes(fallback, bytes);
+                return fallback + "  (primary path was LOCKED; wrote a unique name instead)";
+            }
         }
 
         /// <summary>Assets' parent directory, so probe artifacts land beside the other probe reports.</summary>
@@ -207,83 +338,183 @@ namespace Zombera.Editor
             }
         }
 
-        private static void AppendLuma(StringBuilder builder, Color32[] pixels)
+        private static void AppendLumaSection(StringBuilder builder, in RenderedFrame frame)
         {
-            double sum = 0d;
-            double sumSquares = 0d;
-            var sparkle = 0;
-            var veryPale = 0;
-            var black = 0;
-            for (var i = 0; i < pixels.Length; i++)
+            var stats = SurfaceRenderMetrics.Analyse(frame.Luma);
+            SurfaceRenderMetrics.AccumulateDeltas(
+                frame.Luma, frame.Width, frame.Height,
+                out var meanDelta, out var hard, out var severe);
+
+            builder.AppendLine("=== luma ===");
+            builder.AppendLine("meanLuma=" + stats.Mean.ToString("F3", CultureInfo.InvariantCulture) +
+                               " stdDev=" + stats.StdDev.ToString("F3", CultureInfo.InvariantCulture));
+            builder.AppendLine("meanAbsLumaDelta=" + meanDelta.ToString("F3", CultureInfo.InvariantCulture) +
+                               " hard(>=" + 25 + ")=" + hard.ToString("F3", CultureInfo.InvariantCulture) + "%" +
+                               " severe(>=40)=" + severe.ToString("F3", CultureInfo.InvariantCulture) + "%");
+            builder.AppendLine("pale(>140)=" + stats.Pale140 + " pale(>170)=" + stats.Pale170);
+            builder.AppendLine("NOTE these per-pixel numbers are a weak proxy for boundary hardness - see the");
+            builder.AppendLine("region-boundary section below, which reports width in metres.");
+        }
+
+        private static void AppendBoundarySection(StringBuilder builder, in RenderedFrame frame)
+        {
+            var boundaries = SurfaceRenderMetrics.AnalyseBoundaries(
+                frame.Luma, frame.Width, frame.Height, BoundaryScanStride);
+
+            builder.AppendLine("=== region boundaries (multi-scale step on scan lines) ===");
+            if (!boundaries.HasBoundaries)
             {
-                var luma = Luma(pixels[i]);
-                sum += luma;
-                sumSquares += luma * luma;
-                if (luma > SparkleLuma)
-                    sparkle++;
-                if (luma > 235)
-                    veryPale++;
-                if (luma < 2)
-                    black++;
+                builder.AppendLine("none found above the step threshold - the frame has no region structure.");
+                return;
             }
 
-            var count = Mathf.Max(1, pixels.Length);
-            var mean = sum / count;
-            var variance = sumSquares / count - mean * mean;
-            builder.AppendLine("=== luma ===");
-            builder.AppendLine("meanLuma=" + mean.ToString("F2", CultureInfo.InvariantCulture) +
-                               " stdDev=" + Mathf.Sqrt((float)Mathf.Max(0f, (float)variance))
-                                   .ToString("F2", CultureInfo.InvariantCulture));
-            builder.AppendLine("sparkle(>" + SparkleLuma + ")=" + Percent(sparkle, count) +
-                               "  veryPale(>235)=" + Percent(veryPale, count) +
-                               "  black(<2)=" + Percent(black, count));
-            builder.AppendLine("READ: sparkle is the artifact that made HeightBlended mandatory - measured");
-            builder.AppendLine("1.848% under NormalizedLinear against 0.000% under HeightBlended. A blend-mode");
-            builder.AppendLine("change is only safe when this is at or below 0.05%.");
-            builder.AppendLine("black means the terrain did not cover the frame; if it is large the rig missed.");
+            builder.AppendLine("boundaries=" + boundaries.Count +
+                               " meanStepLuma=" + boundaries.MeanStepLuma.ToString("F1", CultureInfo.InvariantCulture) +
+                               " meanWidth=" +
+                               (boundaries.MeanWidthPixels * frame.MetresPerPixel)
+                                   .ToString("F2", CultureInfo.InvariantCulture) + "m" +
+                               " narrow(<=3px, " +
+                               (3f * frame.MetresPerPixel).ToString("F2", CultureInfo.InvariantCulture) + "m)=" +
+                               boundaries.NarrowPercent.ToString("F1", CultureInfo.InvariantCulture) + "%");
+            builder.Append(SurfaceRenderMetrics.DescribeWidthBuckets(boundaries, frame.MetresPerPixel));
+            builder.AppendLine("READ: a cluster at <=2px with a large step is a HARD region edge. A cluster at");
+            builder.AppendLine("9-16px+ is a real gradient. Compare the mean width in metres against the");
+            builder.AppendLine("alphamap's own ramp width from the paint-blend probe: if the alpha ramps over");
+            builder.AppendLine("25m but the render steps in 0.6m, the renderer is throwing the ramp away.");
         }
 
         /// <summary>
-        ///     Edge hardness over horizontally adjacent pixel pairs. A smooth blend moves luma a little per
-        ///     pixel and piles up near zero; a hard texel boundary moves it a lot and shows up in the mean
-        ///     and, more sharply, in the tail.
+        ///     The framed region's alpha competition, so a boundary measure can be read against what the
+        ///     painter actually put in those texels rather than against a world-wide average.
         /// </summary>
-        private static void AppendEdgeHardness(StringBuilder builder, Color32[] pixels)
+        private static void AppendFrameCensus(StringBuilder builder, Terrain terrain, in RenderedFrame frame)
         {
-            double sum = 0d;
-            var hard = 0;
-            var pairs = 0;
-            var over40 = 0;
-            for (var y = 0; y < RenderHeight; y++)
+            var census = MeasureFrameCensus(terrain, out var error);
+            builder.AppendLine("=== alpha competition inside the framed region ===");
+            if (census.Texels == 0)
             {
-                var row = y * RenderWidth;
-                for (var x = 1; x < RenderWidth; x++)
+                builder.AppendLine("unavailable: " + (error ?? "no texels"));
+                return;
+            }
+
+            builder.AppendLine("texels=" + census.Texels +
+                               " meanPartialLayers=" + census.MeanPartial.ToString("F3", CultureInfo.InvariantCulture) +
+                               " meanSameFamilyPartial=" + census.MeanSameFamily.ToString("F3", CultureInfo.InvariantCulture) +
+                               " texelsWith2PlusSameFamily=" + census.ShareTwoPlus.ToString("F1", CultureInfo.InvariantCulture) + "%");
+            builder.AppendLine("layer presence: " + census.PresenceText);
+            builder.AppendLine("READ: meanSameFamilyPartial is the alpha side of the correlation. If a tile's");
+            builder.AppendLine("rendered mean boundary width is NARROW where this is HIGH, the same-family mush");
+            builder.AppendLine("is implicated; if the two do not track, it is not.");
+        }
+
+        internal struct FrameCensus
+        {
+            public int Texels;
+            public double MeanPartial;
+            public double MeanSameFamily;
+            public double ShareTwoPlus;
+            public string PresenceText;
+        }
+
+        /// <summary>Reads the tile's alphamap over the framed world rect and counts competition per texel.</summary>
+        internal static FrameCensus MeasureFrameCensus(Terrain terrain, out string error)
+        {
+            error = null;
+            var census = new FrameCensus();
+            if (terrain == null || terrain.terrainData == null)
+            {
+                error = "no terrain";
+                return census;
+            }
+
+            var data = terrain.terrainData;
+            var layers = data.alphamapLayers;
+            if (layers <= 0)
+            {
+                error = "no alphamap layers";
+                return census;
+            }
+
+            var palette = UnityEditor.AssetDatabase.LoadAssetAtPath<WorldSurfacePalette>(SurfacePaletteAssetPath);
+            var names = BiomeCoverageProductionRun.BuildSemanticNames(palette);
+
+            // The frame spans RenderSpanMeters about the tile centre, in both axes.
+            var half = RenderSpanMeters * 0.5f / Mathf.Max(1f, data.size.x);
+            var width = data.alphamapWidth;
+            var height = data.alphamapHeight;
+            var x0 = Mathf.Clamp(Mathf.FloorToInt((0.5f - half) * width), 0, width - 1);
+            var x1 = Mathf.Clamp(Mathf.CeilToInt((0.5f + half) * width), x0 + 1, width);
+            var z0 = Mathf.Clamp(Mathf.FloorToInt((0.5f - half) * height), 0, height - 1);
+            var z1 = Mathf.Clamp(Mathf.CeilToInt((0.5f + half) * height), z0 + 1, height);
+
+            var block = data.GetAlphamaps(x0, z0, x1 - x0, z1 - z0);
+            var bw = block.GetLength(1);
+            var bh = block.GetLength(0);
+            var presence = new int[layers];
+            var familyCounts = new int[SurfaceLayerFamilies.Count];
+            double partialSum = 0d;
+            double sameFamilySum = 0d;
+            var twoPlus = 0;
+
+            for (var z = 0; z < bh; z++)
+            {
+                for (var x = 0; x < bw; x++)
                 {
-                    var a = Luma(pixels[row + x - 1]);
-                    var b = Luma(pixels[row + x]);
-                    var delta = a > b ? a - b : b - a;
-                    sum += delta;
-                    pairs++;
-                    if (delta >= HardEdgeDelta)
-                        hard++;
-                    if (delta >= 40)
-                        over40++;
+                    for (var f = 0; f < familyCounts.Length; f++)
+                        familyCounts[f] = 0;
+
+                    var partial = 0;
+                    for (var l = 0; l < layers; l++)
+                    {
+                        var w = block[z, x, l];
+                        if (w <= 0.05f) continue;
+                        presence[l]++;
+                        if (w >= 0.95f) continue;
+                        partial++;
+                        var name = names != null && l < names.Length ? names[l] : null;
+                        var slot = (int)SurfaceLayerFamilies.Of(name);
+                        if (slot >= 0 && slot < familyCounts.Length)
+                            familyCounts[slot]++;
+                    }
+
+                    var worst = 0;
+                    for (var f = 0; f < familyCounts.Length; f++)
+                    {
+                        if (familyCounts[f] > worst) worst = familyCounts[f];
+                    }
+
+                    partialSum += partial;
+                    sameFamilySum += worst;
+                    if (worst >= 2) twoPlus++;
                 }
             }
 
-            var mean = pairs > 0 ? sum / pairs : 0d;
-            builder.AppendLine("=== edge hardness (horizontal pixel pairs) ===");
-            builder.AppendLine("pairs=" + pairs +
-                               " meanAbsLumaDelta=" + mean.ToString("F3", CultureInfo.InvariantCulture) +
-                               " hard(>=" + HardEdgeDelta + ")=" + Percent(hard, pairs) +
-                               " severe(>=40)=" + Percent(over40, pairs));
-            builder.AppendLine("READ: this is the direct measure of what the eye calls a hard boundary. A wide,");
-            builder.AppendLine("smooth blend lowers meanAbsLumaDelta and the tail together; a per-texel winner");
-            builder.AppendLine("flip raises the tail even when the mean barely moves. Compare like for like:");
-            builder.AppendLine("the same rig, the same tile, both runs.");
+            var texels = Mathf.Max(1, bw * bh);
+            census.Texels = texels;
+            census.MeanPartial = partialSum / texels;
+            census.MeanSameFamily = sameFamilySum / texels;
+            census.ShareTwoPlus = 100d * twoPlus / texels;
+            census.PresenceText = BuildPresence(presence, names, texels);
+            return census;
         }
 
-        private static int Luma(Color32 c) => (c.r * 299 + c.g * 587 + c.b * 114) / 1000;
+        private static string BuildPresence(int[] presence, string[] names, int texels)
+        {
+            var builder = new StringBuilder();
+            for (var l = 0; l < presence.Length; l++)
+            {
+                var share = 100d * presence[l] / texels;
+                if (share < 1d) continue;
+                if (builder.Length > 0) builder.Append(' ');
+                builder.Append(l).Append(':');
+                builder.Append(names != null && l < names.Length && !string.IsNullOrEmpty(names[l])
+                    ? names[l]
+                    : "layer" + l);
+                builder.Append('=').Append(share.ToString("F0", CultureInfo.InvariantCulture)).Append('%');
+            }
+
+            return builder.Length == 0 ? "(none above 1%)" : builder.ToString();
+        }
 
         /// <summary>
         ///     True when essentially nothing was drawn. Without this the luma statistics of an empty frame
@@ -294,17 +525,12 @@ namespace Zombera.Editor
             var black = 0;
             for (var i = 0; i < pixels.Length; i++)
             {
-                if (Luma(pixels[i]) < 2)
-                    black++;
+                var luma = pixels[i].r * 0.299d + pixels[i].g * 0.587d + pixels[i].b * 0.114d;
+                if (luma < 2d) black++;
             }
 
             return black >= pixels.Length * 99 / 100;
         }
-
-        private static string Percent(int part, int whole) =>
-            whole <= 0
-                ? "n/a"
-                : (100f * part / whole).ToString("F3", CultureInfo.InvariantCulture) + "%";
     }
 }
 #endif

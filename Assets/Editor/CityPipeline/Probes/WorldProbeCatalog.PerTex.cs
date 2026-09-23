@@ -35,7 +35,7 @@ namespace Zombera.Editor
         public const string MicroSplatPerTexProbe = "microsplat-pertex";
 
         /// <summary>Attribute rows carrying anything that affects how a layer blends or how bright it reads.</summary>
-        private static readonly int[] AuditRows = { 1, 2, 3, 4, 9, 10, 14 };
+        private static readonly int[] AuditRows = { 1, 2, 3, 4, 9, 10, 14, 19 };
 
         /// <summary>Documented meaning of each audited row, from MicroSplatPropData's own header comment.</summary>
         private static readonly string[] AuditRowLabels =
@@ -46,8 +46,18 @@ namespace Zombera.Editor
             "4  DetailNoiseStrength, DistanceNoiseStrength, DistanceResample, DisplacementMip",
             "9  TriplanarMode, TriplanarContrast, Stochastic, Saturation",
             "10 TextureClusterContrast, TextureClusterBoost, HeightOffset, HeightContrast",
-            "14 AntiTileArray Normal/Detail/Distance, DisplaceShaping"
+            "14 AntiTileArray Normal/Detail/Distance, DisplaceShaping",
+            "19 CurveWeight(r) - splat weight CURVE, see the warning below"
         };
+
+        /// <summary>
+        ///     The documented default for <c>ptCurveWeight</c>. The shader evaluates
+        ///     <c>weights = lerp(smoothstep(0.5 - r, 0.5 + r, w), w, r * 2)</c>, so at 0.5 the lerp factor is
+        ///     1.0 and the smoothstep is discarded - the weight passes through unchanged. Anything near 0
+        ///     makes the lerp factor ~0 and the smoothstep window ~[0.5, 0.5], i.e. a BINARY THRESHOLD on
+        ///     every splat weight, which discards a smooth alpha entirely.
+        /// </summary>
+        private const float NeutralCurveWeight = 0.5f;
 
         private static EditorJobResult RunMicroSplatPerTex(int sampleBudget)
         {
@@ -391,6 +401,7 @@ namespace Zombera.Editor
             builder.AppendLine("interpolationContrast (row1.a): " + DescribeCounts(contrastValues) +
                                "  -> tuned on " + contrastTuned + "/" + layers + " layers");
             builder.AppendLine("heightContrast (row10.a) values in use: " + DescribeHeightContrast(propData, layers));
+            AppendCurveWeightWarning(builder, propData, layers);
             builder.AppendLine("grass-family layers share ONE set of Tint/colour/contrast values: " +
                                (grassSettingsIdentical ? "YES" : "NO"));
             builder.AppendLine();
@@ -414,6 +425,39 @@ namespace Zombera.Editor
             name.IndexOf("Forest", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
             name.IndexOf("Jungle", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
             name.IndexOf("Meadow", System.StringComparison.OrdinalIgnoreCase) >= 0;
+
+        /// <summary>
+        ///     The single highest-severity check in this audit. A curve weight near 0 turns the entire splat
+        ///     into a per-pixel threshold at 0.5, which makes the paint irrelevant and produces hard,
+        ///     mottled region boundaries that survive every paint-side and blend-mode fix - because they
+        ///     discard the very information those fixes act on.
+        /// </summary>
+        private static void AppendCurveWeightWarning(StringBuilder builder, MicroSplatPropData propData, int layers)
+        {
+            var offending = 0;
+            var min = 1f;
+            for (var layer = 0; layer < layers; layer++)
+            {
+                var r = propData.GetValue(layer, 19).r;
+                if (r < min) min = r;
+                if (Mathf.Abs(r - NeutralCurveWeight) > 0.01f) offending++;
+            }
+
+            builder.AppendLine("ptCurveWeight (row19.r): min=" + min.ToString("F4", CultureInfo.InvariantCulture) +
+                               " layersOffDefault=" + offending + "/" + layers);
+            if (offending == 0)
+            {
+                builder.AppendLine("OK: every layer is at the neutral 0.500, so the splat weight passes through");
+                builder.AppendLine("the curve stage unchanged.");
+                return;
+            }
+
+            builder.AppendLine("*** WARNING: the splat weight CURVE is NOT neutral. ***");
+            builder.AppendLine("At r~0 the shader computes smoothstep(0.5-r, 0.5+r, w) with a lerp factor of ~0,");
+            builder.AppendLine("i.e. a BINARY THRESHOLD on every weight, per pixel. A smooth alpha is then discarded");
+            builder.AppendLine("and a ~5% alpha variation flips the surface - producing hard, mottled, grid-quantised");
+            builder.AppendLine("region boundaries that NO paint-side or blend-mode change can fix. Set row19.r = 0.5.");
+        }
 
         private static string DescribeHeightContrast(MicroSplatPropData propData, int layers)
         {

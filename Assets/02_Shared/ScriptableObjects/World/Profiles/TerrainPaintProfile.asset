@@ -17,3 +17,6 @@ MonoBehaviour:
   biomeBorderFeatherCells: 3
   biomeDominantThreshold: 0.62
   interiorMountainPaintMinMask: 0.62
+  sameFamilyLayerCap: 0
+  maxLayersPerTexel: 0
+  biomeBlendMinWeight: 0.08

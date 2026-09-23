@@ -182,9 +182,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             SuppressLayers(map, z, x, layerCount, rockT * 0.92f);
             if (cliffDark >= 0 && cliffDark < layerCount)
+            {
                 map[z, x, cliffDark] += rockT * 0.55f;
+                WorldSurfacePainter.TallyExternalWrite(cliffDark, PaintWritePath.QuayStamp);
+            }
+
             if (wetRock >= 0 && wetRock < layerCount)
+            {
                 map[z, x, wetRock] += rockT * 0.45f;
+                WorldSurfacePainter.TallyExternalWrite(wetRock, PaintWritePath.QuayStamp);
+            }
+
             NormalizeCell(map, z, x, layerCount);
             return true;
         }

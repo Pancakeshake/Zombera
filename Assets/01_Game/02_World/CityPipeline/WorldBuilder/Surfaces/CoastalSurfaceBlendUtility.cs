@@ -269,13 +269,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             Add(map, z, x, layerCount, blackSandLayer, Mathf.Min(cap, drySand * blackBias));
             // Rocky shelf — yellow cliff accent
             var shelf = t * midSlope * Mathf.Lerp(0.45f, 0.9f, detail);
-            shelf = Mathf.Max(shelf, t * exposed * Mathf.Lerp(0.4f, 0.7f, detail));
+            shelf = SmoothMax(shelf, t * exposed * Mathf.Lerp(0.4f, 0.7f, detail), RockTermMergeBand);
             Add(map, z, x, layerCount, layers.CliffBright, Mathf.Min(cap, shelf * 0.55f));
             Add(map, z, x, layerCount, layers.CliffPink, Mathf.Min(cap, shelf * 0.4f));
             Add(map, z, x, layerCount, layers.WetRock, Mathf.Min(cap, shelf * wetBias * 0.25f));
             // Steep cliff, plus exposed shore regardless of steepness.
             var cliff = t * steep * Mathf.Lerp(0.5f, 1f, macro);
-            cliff = Mathf.Max(cliff, t * exposed * Mathf.Lerp(0.45f, 0.75f, macro));
+            cliff = SmoothMax(cliff, t * exposed * Mathf.Lerp(0.45f, 0.75f, macro), RockTermMergeBand);
             Add(map, z, x, layerCount, layers.CliffDark, Mathf.Min(cap, cliff * 0.55f));
             Add(map, z, x, layerCount, layers.CliffPink, Mathf.Min(cap, cliff * 0.25f));
             if (p.PreferRedCliff)
@@ -311,6 +311,33 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return;
             map[z, x, layer] *= keep;
         }
+        /// <summary>
+        ///     Width of the band over which the two rock terms merge.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THE ROCK TERMS ARE MERGED RATHER THAN MAXED. Both the slope/shelf term and the
+        ///     exposure term are products of noise-derived factors (`detail`, `macro`), and they were
+        ///     combined with <c>Mathf.Max</c>. A max is continuous but its DERIVATIVE is not: where the two
+        ///     terms cross, the surface has a crease, and because the crossing line follows noise the crease
+        ///     wanders - which is what reads as a patchy, blobby rock-vs-sand edge. A quadratic smooth union
+        ///     removes the crease and slightly FILLS the join (it exceeds the max by at most band/4), so the
+        ///     design is preserved - rock still holds the exposed points and the steep faces - while the
+        ///     transition becomes a gradient.
+        /// </remarks>
+        private const float RockTermMergeBand = 0.15f;
+
+        /// <summary>
+        ///     Quadratic smooth union. At <c>a == b</c> it returns <c>max + band/4</c>, so it fills the crease
+        ///     rather than shaving the peak; away from the join it converges to <c>Mathf.Max</c> exactly.
+        /// </summary>
+        private static float SmoothMax(float a, float b, float band)
+        {
+            if (band <= 1e-4f)
+                return Mathf.Max(a, b);
+            var t = Mathf.Clamp01(0.5f + 0.5f * (b - a) / band);
+            return Mathf.Lerp(a, b, t) + band * t * (1f - t);
+        }
+
         private static void Add(float[,,] map, int z, int x, int layerCount, int layer, float amount)
         {
             if (amount <= 0f || layer < 0 || layer >= layerCount)
@@ -319,6 +346,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 layer <= WorldSurfacePalette.InfrastructureMaxIndex)
                 return;
             map[z, x, layer] += amount;
+            // Counted against its OWN path. This write bypasses WorldSurfacePainter.AddLayer, so without
+            // this hook the coastal blend is invisible to the attribution census - which is exactly how a
+            // whole second painter went unnoticed while every profile knob was being tuned.
+            WorldSurfacePainter.TallyExternalWrite(layer, PaintWritePath.CoastalBlend);
         }
     }
 }

@@ -49,8 +49,47 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [Range(0f, 1f)]
         [SerializeField] private float interiorMountainPaintMinMask = 0.55f;
 
+        [Tooltip(
+            "DIAGNOSTIC ONLY - measured negative, keep at 0. Most members of ONE surface family allowed to " +
+            "hold weight at a single texel. Capping at 1 raised hard adjacent-pixel pairs from 0.168% to " +
+            "0.602%: the multi-layer mush is the symptom of a smooth weight ramp, not the cause of the hard " +
+            "boundary, and thinning the ramp out makes every biome crossover a step.")]
+        [Range(0, WorldSurfacePainter.MaxFamilyLayerCap)]
+        [SerializeField] private int sameFamilyLayerCap;
+
+        [Tooltip(
+            "GLOBAL cap on how many natural layers may hold weight at ONE texel, regardless of family; 0 " +
+            "disables it. NOT the same rule as sameFamilyLayerCap above, which was measured negative because " +
+            "it drove texels to a single winner and left no ramp. This only removes the negligible tail: at " +
+            "the reported camera position eleven layers shared one texel, the bottom five holding 0.142 " +
+            "between them while the top two differed by 0.02. Unlike the biome blend floor, which gates which " +
+            "records may contribute, this acts on the accumulated weights, so it also catches layers that " +
+            "arrived by different paths.")]
+        [Range(0, WorldSurfacePainter.MaxLayersPerTexelCap)]
+        [SerializeField] private int maxLayersPerTexel;
+
         public WorldSurfacePalette SurfacePalette => surfacePalette;
         public int PaintAlgorithmVersion => paintAlgorithmVersion;
+
+        [Tooltip(
+            "A biome record holding less than this share of a texel contributes NOTHING to it. At the 0.08 " +
+            "default a coastal view measured ELEVEN layers present over 50-80% of the frame with no " +
+            "dominant surface (heaviest 0.167, the rest 0.03-0.14), so the per-texel winner is arbitrary and " +
+            "shows as hard patches. Raising it makes the surface decisive; biome-coverage-handoff.md " +
+            "already names 0.08 as what averages biome identity away.")]
+        [Range(0.001f, 0.5f)]
+        [SerializeField] private float biomeBlendMinWeight = 0.08f;
+
+        /// <summary>0 disables the same-family cap; otherwise at most this many per family per texel.</summary>
+        public int SameFamilyLayerCap =>
+            Mathf.Clamp(sameFamilyLayerCap, 0, WorldSurfacePainter.MaxFamilyLayerCap);
+
+        /// <summary>0 disables the global per-texel layer cap; otherwise at most this many layers per texel.</summary>
+        public int MaxLayersPerTexel =>
+            Mathf.Clamp(maxLayersPerTexel, 0, WorldSurfacePainter.MaxLayersPerTexelCap);
+
+        /// <summary>Records below this share of a texel contribute nothing to it.</summary>
+        public float BiomeBlendMinWeight => Mathf.Clamp(biomeBlendMinWeight, 0.001f, 0.5f);
 
         public int BiomeBorderFeatherCells =>
             Mathf.Clamp(biomeBorderFeatherCells, 0, MaxBiomeBorderFeatherCells);

@@ -58,6 +58,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     continue;
                 _layerIndexBySemantic[mapping.SemanticName] = mapping.LayerIndex;
             }
+            // Built from the SAME mapping list as _layerIndexBySemantic, so the layer index and its family
+            // can never disagree about which surface a layer is.
+            EnsureLayerFamilyTable(mappings);
             _layerSand = ResolveLayerIndex("Sand");
             _layerSand01 = ResolveLayerIndex("Sand01");
             _layerWetSand = ResolveLayerIndex("WetSand");

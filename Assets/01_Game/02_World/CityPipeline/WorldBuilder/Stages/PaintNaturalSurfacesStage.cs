@@ -103,6 +103,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 context.Session, context.Profile.Landforms, context.Profile.TerrainPaint);
             painter.BindBiomePalette(context.Profile.Biomes);
             painter.PreparePalette(context.Profile.Surfaces);
+            // Policy comes from the profile, not from the component's own last session value, so a rebuild
+            // cannot silently inherit a stale cap.
+            painter.ConfigureFamilyLayerCap(context.Profile.TerrainPaint.SameFamilyLayerCap);
+            painter.ConfigureMaxLayersPerTexel(context.Profile.TerrainPaint.MaxLayersPerTexel);
+            painter.ConfigureBiomeBlendFloor(context.Profile.TerrainPaint.BiomeBlendMinWeight);
             return mode;
         }
 

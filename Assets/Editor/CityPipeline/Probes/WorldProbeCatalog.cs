@@ -1,13 +1,12 @@
 #if UNITY_EDITOR
 // WorldProbeCatalog.cs
-// The named, bounded questions an agent may ask about the live world.
+// The terrain-summary probe, plus the sampling constants the shoreline probe measures against.
 //
-// RULE: probes are REGISTERED here, not hand-rolled in script-execute. A probe may only touch the world
-// through TerrainGridSampler, whose budget is enforced inside every sample, so no probe can run long
-// enough to exceed the MCP client timeout and be re-executed. Adding a question means adding a method
-// here with a declared budget - not writing a loop in an MCP call.
+// RULE: probes are REGISTERED in WorldProbeCatalog.Registry.cs, not hand-rolled in script-execute. A probe
+// may only touch the world through TerrainGridSampler, whose budget is enforced inside every sample, so no
+// probe can run long enough to exceed the MCP client timeout and be re-executed. Adding a question means
+// adding an entry to the registry with a declared budget - not writing a loop in an MCP call.
 
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -18,109 +17,9 @@ namespace Zombera.Editor
     /// <summary>Registered, budget-bounded world probes.</summary>
     public static partial class WorldProbeCatalog
     {
-        public const string ListProbe = "list";
         public const string TerrainSummaryProbe = "terrain-summary";
         public const string ShorelineProbe = "shoreline";
         public const string CoastProfileProbe = "coast-profile";
-
-        /// <summary>Every probe name plus the sample budget it needs.</summary>
-        public static readonly (string Name, int Budget, string Description)[] Probes =
-        {
-            (ListProbe, 1, "Lists the available probes. No world access."),
-            (TerrainSummaryProbe, 60000,
-                "Terrain grid: tile count/size/resolution, height range, share below sea level."),
-            (ShorelineProbe, 600000,
-                "Traces the west shoreline: waviness, grid-lattice dominance, step histogram, beach profile."),
-            (CoastProfileProbe, 5000,
-                "Coast band sweep: straight vs warped edge distance, blend gate, predicted height and the " +
-                "LIVE terrain height side by side. Uses the real landform/barrier seeds."),
-            (ShoreBandsProbe, 600000,
-                "Shelf and beach width at hundreds of points along the real coast, with spread. Near-constant " +
-                "width means the band still hugs the map edge; high spread means it follows the contour."),
-            (ShorePaintProbe, 600000,
-                "Painted layer histogram bucketed by height relative to sea level and by shoreline shelter. " +
-                "Needs a run that reaches PaintNaturalSurfaces."),
-            (ShoreEdgesProbe, 900000,
-                "Traces the coastline on ALL FOUR edges and reports articulation per side (path length ratio, " +
-                "waviness, bay/headland count). The west-only trace cannot see a flat north edge."),
-            (LakeSiteProbe, 200000,
-                "Recommends a drainable lake site on the LIVE terrain: land above sea level, gentle slope, inland " +
-                "and below the carve ceiling, with the bearing to the nearest sea for the river that must drain it."),
-            (RiverClipProbe, 500000,
-                "Measures the rendered river meshes against the terrain, split by ribbon lane. Edge burial is the " +
-                "designed concealed band; CENTRE burial is a clip, where open water has gone under the ground."),
-            (RiverCarveProbe, 200000,
-                "The river carve's acceptance test: 200 centreline stations measured for minimum depth, and 400 edge " +
-                "stations measured for terrain meeting the water rather than clipping through it."),
-            (RiverBankProbe, 200000,
-                "Cross-sections of the terrain either side of the river spline at the reach's highest and lowest " +
-                "surface controls, 200 stations each, so the unevenness the carve has to blend into is a number."),
-            (RiverTraceProbe, 200000,
-                "Per-station three-way split - what the carve INTENDED, what the coarse field HOLDS, and what the " +
-                "terrain BAKED - so a wrong channel can be attributed to the carve, the bake, or the design."),
-            (RiverBlendProbe, 200000,
-                "What the carve DID to the ground, measured against the pre-carve heights: fill vs cut, how wide, how " +
-                "tall, and how steep the flank - the embankment as a number rather than as a render."),
-            (LakeEntryProbe, 60000,
-                "Cross-sections PERPENDICULAR to the river at its lake end, with attribution: coarse FIELD, the " +
-                "overlay's own RESOLVed answer, the BAKED terrain, and the signed distance to the lake outline. " +
-                "Answers how wide the mouth is open and whether the rim covers the lake's edge either side."),
-            (TerrainSnapshotProbe, 200000,
-                "SNAPSHOT the terrain around the river spine, the lake ring and the ocean join, with the geometry, to " +
-                "artifacts/probes/terrain-snapshot.csv. Run BEFORE a hand edit, then 'terrain-diff' after it."),
-            (TerrainDiffProbe, 200000,
-                "Re-reads the LIVE terrain and reports what a HAND EDIT moved, by how much, at what distance from the " +
-                "feature line - the shape of the edit, so the rule behind it can be recovered. Do not rebuild first."),
-            (PaintBlendProbe, 1300,
-                "Measures the SHAPE of painted surface transitions: crossfade width in texels and metres, largest " +
-                "single-texel weight step, which layers take over at boundaries, the live painter's mode/coarse-res/" +
-                "soften state, and every control texture's real resolution. Distinguishes a hard cut from a ramp - " +
-                "the one thing a render cannot tell you."),
-            (MicroSplatPerTexProbe, 1,
-                "Dumps MicroSplat's PER-TEXTURE settings (interpolation contrast, tint, brightness/contrast/" +
-                "saturation, height offset/contrast, noise + anti-tile strengths) straight from the live terrain's " +
-                "propData, plus the authoritative layer-to-texture mapping. No world sampling; budget unused."),
-            (SurfaceRenderProbe, 1,
-                "FIXED-RIG top-down render of the terrain material with luma statistics: sparkle share (>215 luma) " +
-                "and edge hardness (adjacent-pixel luma deltas). Writes artifacts/surface/sparkle-<tile>.png. " +
-                "The only probe that measures what the SHADER produces, which is where a smooth alpha turns hard.")
-        };
-
-        /// <summary>Runs one probe. Never throws; a failure comes back as <see cref="EditorJobResult"/>.</summary>
-        public static EditorJobResult Run(string probeName, int sampleBudget)
-        {
-            try
-            {
-                return probeName switch
-                {
-                    ListProbe => EditorJobResult.Success(DescribeProbes()),
-                    TerrainSummaryProbe => RunTerrainSummary(sampleBudget),
-                    ShorelineProbe => RunShoreline(sampleBudget),
-                    CoastProfileProbe => RunCoastProfile(sampleBudget),
-                    ShoreBandsProbe => RunShoreBands(sampleBudget),
-                    ShorePaintProbe => RunShorePaint(),
-                    ShoreEdgesProbe => RunShoreEdges(sampleBudget),
-                    LakeSiteProbe => RunLakeSite(sampleBudget),
-                    RiverClipProbe => RunRiverClip(sampleBudget),
-                    RiverCarveProbe => RunRiverCarve(sampleBudget),
-                    RiverBankProbe => RunRiverBank(sampleBudget),
-                    RiverTraceProbe => RunRiverTrace(sampleBudget),
-                    RiverBlendProbe => RunRiverBlend(sampleBudget),
-                    LakeEntryProbe => RunLakeEntry(sampleBudget),
-                    TerrainSnapshotProbe => RunTerrainSnapshot(sampleBudget),
-                    TerrainDiffProbe => RunTerrainDiff(sampleBudget),
-                    PaintBlendProbe => RunPaintBlend(sampleBudget),
-                    MicroSplatPerTexProbe => RunMicroSplatPerTex(sampleBudget),
-                    SurfaceRenderProbe => RunSurfaceRender(sampleBudget),
-                    _ => EditorJobResult.Failure(
-                        "Unknown probe '" + probeName + "'. Known: " + KnownNames())
-                };
-            }
-            catch (Exception exception)
-            {
-                return EditorJobResult.Failure(exception.GetType().Name + ": " + exception.Message);
-            }
-        }
 
         /// <summary>Z spacing of the coarse shoreline pass; also the spacing inflections are measured on.</summary>
         private const float CrossingZStepMeters = 25f;
@@ -130,32 +29,6 @@ namespace Zombera.Editor
         ///     threshold the count measures trace noise rather than shape.
         /// </summary>
         private const float InflectionMinAmplitudeMeters = 40f;
-
-        private static string KnownNames()
-        {
-            var builder = new StringBuilder();
-            for (var i = 0; i < Probes.Length; i++)
-            {
-                if (i > 0)
-                    builder.Append(", ");
-                builder.Append(Probes[i].Name);
-            }
-
-            return builder.ToString();
-        }
-
-        private static string DescribeProbes()
-        {
-            var builder = new StringBuilder();
-            builder.AppendLine("probe | budget | description");
-            for (var i = 0; i < Probes.Length; i++)
-            {
-                var probe = Probes[i];
-                builder.AppendLine(probe.Name + " | " + probe.Budget + " | " + probe.Description);
-            }
-
-            return builder.ToString();
-        }
 
         // ---------------------------------------------------------------- terrain summary
 

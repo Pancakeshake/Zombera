@@ -5,7 +5,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     /// <summary>Soft multi-biome surface blending for <see cref="WorldSurfacePainter"/>.</summary>
     public sealed partial class WorldSurfacePainter
     {
-        private const float BiomeBlendMinWeight = 0.08f;
+        /// <summary>
+        ///     Per-session blend floor, owned by <see cref="TerrainPaintProfile"/>. Biome records holding less
+        ///     than this share of a texel contribute NOTHING to it.
+        /// </summary>
+        /// <remarks>
+        ///     MEASURED WHY THIS MATTERS. Sampling the alphamap at the points actually visible from a
+        ///     coastal camera found ELEVEN layers present over 50-80% of the frame with no dominant
+        ///     surface at all: the heaviest was 0.167 and the rest ran 0.03-0.14. At that point every
+        ///     renderer must still pick something per texel, and with eleven near-equal candidates the
+        ///     pick is arbitrary - which is what the hard-edged dark patches are.
+        ///     <para>
+        ///     The 0.08 default is what lets that happen, and the repo already had it written down:
+        ///     <c>biome-coverage-handoff.md</c> - "falls to a soft blend of every biome &gt;= 0.08 weight
+        ///     - averaging biome identity away."
+        ///     </para>
+        /// </remarks>
+        private float _biomeBlendMinWeight = 0.08f;
         private float StrongDominantBiomeThreshold => BiomeDominantThreshold;
         private static bool TryGetStrongDominantStableId(
             BiomeField biomes,
@@ -112,7 +128,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (biomeIndex < 0)
                     continue;
                 var weight = args.Coords.SampleWeight(args.Biomes, biomeIndex);
-                if (weight < BiomeBlendMinWeight)
+                if (weight < _biomeBlendMinWeight)
                     continue;
                 ApplyBiomeRecordWithElevation(BuildRecordElevationArgs(in args, record.StableId, weight));
             }
@@ -202,6 +218,56 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var id = ids[index];
             return string.IsNullOrEmpty(id) || id == fallback ? fallback : id;
         }
+        /// <summary>
+        ///     Feathers the beach-presence decision across a band around the threshold.
+        /// </summary>
+        /// <remarks>
+        ///     WHY. <see cref="ResolveBeachlessShoreId"/> tests <c>presence &gt;= _beachPresenceBareBelow</c> and
+        ///     swaps an ENTIRE biome stack on the result - the coastal sand family against the inland host.
+        ///     A hard test on a continuous noise field draws that swap along a contour, and a contour between
+        ///     two whole surfaces is a visible edge. This is the same shape of defect as the splat weight
+        ///     curve (which made a smooth alpha render as hard regions, and whose removal was this lane's only
+        ///     large win): a binary decision applied to a graded field.
+        ///     <para>
+        ///     This does NOT move the threshold, so the design is untouched - a beach still only exists where
+        ///     presence is high. It only stops the boundary being a step: inside the band both stacks are laid
+        ///     down with complementary weights, which is the same construction
+        ///     <c>TryApplyFeatheredBorder</c> already uses for biome seams.
+        ///     </para>
+        ///     <para>
+        ///     ⚠️ <c>Mathf.SmoothStep(from, to, t)</c> interpolates BETWEEN from and to - it is NOT a
+        ///     smoothstep of t. Using it here would return a value in [lo, hi] instead of [0, 1]. The
+        ///     smoothstep is therefore applied explicitly to the normalised position.
+        ///     </para>
+        /// </remarks>
+        private bool TryResolveBeachFeather(
+            in BiomeRecordElevationArgs args,
+            string effectiveId,
+            out string hostId,
+            out float coastalShare)
+        {
+            hostId = null;
+            coastalShare = 1f;
+            var band = _beachPresenceFeatherBand;
+            if (band <= 0.0001f)
+                return false;
+            if (effectiveId != WorldBiomeIds.Shore && effectiveId != WorldBiomeIds.Ocean)
+                return false;
+            if (!args.NearOceanCoast)
+                return false;
+
+            var presence = SampleBeachPresence(args.WorldX, args.WorldZ);
+            var lo = _beachPresenceBareBelow - band;
+            var hi = _beachPresenceBareBelow + band;
+            var k = Mathf.Clamp01(Mathf.InverseLerp(lo, hi, presence));
+            coastalShare = k * k * (3f - 2f * k);
+            if (coastalShare >= 0.999f)
+                return false;
+
+            hostId = ResolveInlandHostId(args.Biomes, args.Cell, effectiveId);
+            return !string.IsNullOrEmpty(hostId) && hostId != effectiveId;
+        }
+
         private void ApplyBiomeRecordWithElevation(in BiomeRecordElevationArgs args)
         {
             // Resolved ONCE: everything below keys off the record that actually paints, not the one the
@@ -214,6 +280,28 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 effectiveId, args.ElevAbove, args.Slope, args.InteriorMask) * args.Weight;
             if (scale <= 0.01f)
                 return;
+
+            // Feather the beach-presence stack swap BEFORE anything else paints. Both stacks go down with
+            // complementary shares, so the sand-to-host transition is a gradient across the band instead of
+            // a step along a contour. Nothing else about the decision changes.
+            if (TryResolveBeachFeather(in args, effectiveId, out var featherHostId, out var coastalShare))
+            {
+                var host = FindBiomeRecord(args.NaturalRecords, featherHostId);
+                if (host != null)
+                {
+                    var hostScale = ComputeBiomeSurfaceScale(
+                        featherHostId, args.ElevAbove, args.Slope, args.InteriorMask) * args.Weight;
+                    var target0 = args.Target;
+                    ApplyExplicitSurfaceWeights(
+                        target0.Map, target0.Z, target0.X, target0.Layers, host,
+                        hostScale * (1f - coastalShare));
+                    ApplyExplicitSurfaceWeights(
+                        target0.Map, target0.Z, target0.X, target0.Layers, record,
+                        scale * coastalShare);
+                    return;
+                }
+            }
+
             var paintMin = InteriorMountainPaintMinMask;
             var interiorGate = Mathf.SmoothStep(paintMin, 0.92f, args.InteriorMask);
             var target = args.Target;

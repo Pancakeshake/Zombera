@@ -122,6 +122,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             _fastPaintSampling = false;
             _skipAlphamapSoften = false;
             _paintTexelStride = 1;
+            // MEASURED NEGATIVE (P6) - keep this true. Adding the full-resolution post-upscale soften was
+            // tried to attack the alphamap's 0.11 max single-texel weight step, on the theory that the step
+            // is what renders hard. It DOUBLED the stage and barely moved the render:
+            //   soften  21,665 -> 130,451 ms CPU   (the coarse-grid cost model does NOT transfer: the
+            //                                       512-grid blur is ~6x more expensive per pass)
+            //   stage   24,761 -> 46,987 ms (+90%), whole build 68,491 -> 90,798 ms
+            //   meanAbsLumaDelta 3.450 -> 3.437 (-0.4%);  hard pairs 0.168% -> 0.164% (-2.4%)
+            // So the alphamap's texel-scale gradient is NOT the source of the visible hardness, and a wider
+            // blur is not the lever. Softening stays on the coarse grid only.
             _softBeforeUpscaleOnly = true;
             ApplyMinSoftSettingsLocal(
                 3,
