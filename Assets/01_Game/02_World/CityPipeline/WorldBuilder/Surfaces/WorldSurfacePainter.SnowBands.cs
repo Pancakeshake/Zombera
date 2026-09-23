@@ -21,11 +21,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             out float peakMin,
             out float peakFull)
         {
+            // Bands come from the world's own measured peak budget; see WorldSurfacePainter.ElevationBands.cs.
             var offset = SampleSnowLineOffsetMeters(worldX, worldZ);
-            snowMin = _snowMinElevationMeters + offset;
-            snowFull = Mathf.Max(snowMin + 40f, _snowFullElevationMeters + offset);
-            peakMin = _peakExclusiveMinElevationMeters + offset;
-            peakFull = Mathf.Max(peakMin + 40f, _peakExclusiveFullElevationMeters + offset);
+            snowMin = SnowMinElevation + offset;
+            snowFull = Mathf.Max(snowMin + 40f, SnowFullElevation + offset);
+            peakMin = PeakExclusiveMinElevation + offset;
+            peakFull = Mathf.Max(peakMin + 40f, PeakExclusiveFullElevation + offset);
         }
         private void ApplyPeakSnow(
             float[,,] map,

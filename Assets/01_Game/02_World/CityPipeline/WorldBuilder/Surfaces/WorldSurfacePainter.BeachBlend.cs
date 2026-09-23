@@ -4,6 +4,27 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     /// <summary>Noise-driven coastal / shore blending for <see cref="WorldSurfacePainter"/>.</summary>
     public sealed partial class WorldSurfacePainter
     {
+        /// <summary>How far below the waterline a beach cluster runs before the sea floor takes over.</summary>
+        private const float BeachSpillIntoWaterMeters = 10f;
+
+        /// <summary>
+        ///     The beach cluster mask at a point: 1 inside a cluster, 0 outside it. Returns 0 on the deep sea
+        ///     floor, where no cluster applies, and 0 further than the inland guard from the ocean, so a
+        ///     cluster can never reach into the interior. Evaluated once per texel and passed both as the
+        ///     absence (which scales the blend) and as the cluster (which drives the fill).
+        /// </summary>
+        private float BeachClusterAt(float elevAbove, float edgeDistMeters, float worldX, float worldZ)
+        {
+            if (elevAbove < -BeachSpillIntoWaterMeters)
+                return 0f;
+            // INLAND GUARD. A beach belongs to a coast, and the blend's own distance falloffs are generous
+            // enough that a cluster could otherwise be sampled on ground far from any water. Measured against
+            // the ocean edge rather than water generally, so an inland lake cannot pull one in either.
+            if (edgeDistMeters > _beachMaxInlandDistanceMeters)
+                return 0f;
+            return SampleBeachPresence(worldX, worldZ);
+        }
+
         private DeterministicNoise2D BeachBlendNoise =>
             _beachBlendNoise ??= new DeterministicNoise2D(_beachBlendNoiseSeed);
         private float ComputeBeachStrength(in BeachStrengthQueryArgs query) =>
@@ -115,7 +136,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 MacroNoise = macro,
                 DetailNoise = detail,
                 PreferWet = args.PreferWetSand || args.WaterClass == WorldWaterClass.Ocean,
-                PreferBlackSand = IsBlackSandCoastBiome(args.DominantId),
+                PreferBlackSand = args.BlackSandCoast,
                 PreferRedCliff = args.DominantId is WorldBiomeIds.Scrubland,
                 PreferDryDesert = args.DominantId is WorldBiomeIds.Scrubland,
                 // Backing biome's authored sand, so a dry coast keeps DesertSand and a marsh coast
@@ -123,13 +144,98 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 DrySandLayer = args.DrySandLayer,
                 WetSandLayer = args.WetSandLayer,
                 BlackSandLayer = args.BlackSandLayer,
+                // The gate reaches well BELOW the waterline so a beach cluster runs into the shallows; the
+                // deep floor is left ungated so it keeps the biome's own sand rather than a patchy fill.
+                BeachAbsence = 1f - BeachClusterAt(args.ElevAbove, args.EdgeDist, args.WorldX, args.WorldZ),
+                BeachCluster = BeachClusterAt(args.ElevAbove, args.EdgeDist, args.WorldX, args.WorldZ),
                 Shelter = args.Shelter
             };
             CoastalSurfaceBlendUtility.AccumulateCoastalLayers(
                 target.Map, target.Z, target.X, target.Layers, indices, blend);
         }
-        private static bool IsBlackSandCoastBiome(string dominantId) =>
-            dominantId is WorldBiomeIds.Shore or WorldBiomeIds.Ocean;
+        private float _beachPresenceLo;
+        private float _beachPresenceHi = 1f;
+        private bool _beachPresenceRangeReady;
+        private Rect _beachPresenceRangeBounds;
+
+        /// <summary>
+        ///     Measures the presence noise's OWN range once per session, so the gate below can reach zero.
+        /// </summary>
+        /// <remarks>
+        ///     Value-noise fBm does not span 0..1 — measured on this world it lands inside roughly 0.2..0.8.
+        ///     Thresholding it against absolute constants therefore never produced a zero: the first version
+        ///     scaled the coastal blend by about 0.5..1.0 across the whole map, which reduced how MUCH sand
+        ///     landed while leaving every cell's dominant layer unchanged, so the coast stayed sanded end to
+        ///     end and the change was invisible in the paint. Normalising first is what makes "no beach here"
+        ///     an actual outcome rather than a smaller beach.
+        /// </remarks>
+        private void EnsureBeachPresenceRange()
+        {
+            var bounds = _paintContextReady ? _paintSession.WorldBoundsXZ : default;
+            if (bounds.width <= 0f || bounds.height <= 0f)
+                return;
+            if (_beachPresenceRangeReady && _beachPresenceRangeBounds == bounds)
+                return;
+            _beachPresenceRangeBounds = bounds;
+            _beachPresenceRangeReady = false;
+
+            const int grid = 48;
+            var scale = Mathf.Max(24f, _beachPresenceNoiseScaleMeters);
+            var noise = BeachBlendNoise;
+            var lo = float.MaxValue;
+            var hi = float.MinValue;
+            for (var i = 0; i < grid; i++)
+            {
+                var z = Mathf.Lerp(bounds.yMin, bounds.yMax, (i + 0.5f) / grid);
+                for (var j = 0; j < grid; j++)
+                {
+                    var x = Mathf.Lerp(bounds.xMin, bounds.xMax, (j + 0.5f) / grid);
+                    var sample = noise.Fbm(x / scale, z / scale, 2);
+                    if (sample < lo) lo = sample;
+                    if (sample > hi) hi = sample;
+                }
+            }
+
+            if (hi - lo < 0.02f)
+                return;
+            _beachPresenceLo = lo;
+            _beachPresenceHi = hi;
+            _beachPresenceRangeReady = true;
+            Debug.Log(
+                $"[WorldSurfacePainter] beach presence noise range {lo:F3}..{hi:F3} ({grid}x{grid} samples, " +
+                $"scale {scale:F0}m) bareBelow={_beachPresenceBareBelow:F2}");
+        }
+
+        /// <summary>
+        ///     How much of a beach this stretch of coast is allowed, 1 = full beach, 0 = none.
+        /// </summary>
+        /// <remarks>
+        ///     ONE FIELD DECIDES, AND IT IS A NEW ONE. <c>_beachPresenceBareBelow</c> is the only input, because a
+        ///     SerializeField on this component keeps whatever value the loaded scene already holds - editing the
+        ///     initializer of an existing field changes nothing at runtime, and the two fields this replaced were
+        ///     stuck at 0.30/0.30 from the first version, whose lower edge of 0.0 meant the gate could never
+        ///     produce a bare coast at all. A field that has never been serialized is the only kind whose default
+        ///     is guaranteed to be honoured, so the whole decision is expressed through that one.
+        ///
+        ///     The noise is normalised to its measured range first, so the threshold is a percentile of the
+        ///     world rather than an absolute value of the noise function.
+        /// </remarks>
+        private float SampleBeachPresence(float worldX, float worldZ)
+        {
+            var scale = Mathf.Max(24f, _beachPresenceNoiseScaleMeters);
+            var noise = BeachBlendNoise.Fbm(worldX / scale, worldZ / scale, 2);
+            var normalized = _beachPresenceRangeReady
+                ? Mathf.Clamp01(Mathf.InverseLerp(_beachPresenceLo, _beachPresenceHi, noise))
+                : noise;
+            // Higher start = fewer beaches AND longer gaps between them; the fixed-width ramp keeps the edge
+            // soft without letting a stale serialized value move it to zero.
+            var start = Mathf.Clamp(_beachPresenceBareBelow, 0.05f, 0.9f);
+            // A SHORT ramp on purpose: the region should read as a whole beach, so a stretch is either beach
+            // or not, with only a narrow transition. A wide ramp spread the change across the entire coast
+            // and produced partial sand everywhere - spotty rather than full.
+            var full = Mathf.Min(1f, start + 0.08f);
+            return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(start, full, normalized));
+        }
         private float SampleBiomeWeightBilinear(
             BiomeField biomes,
             float worldX,

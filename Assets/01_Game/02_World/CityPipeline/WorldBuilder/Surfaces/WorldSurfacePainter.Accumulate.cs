@@ -6,6 +6,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     /// <summary>Per-texel natural surface accumulation for <see cref="WorldSurfacePainter"/>.</summary>
     public sealed partial class WorldSurfacePainter
     {
+        /// <summary>How far from an inland water body the beach-sand guard reaches, in metres.</summary>
+        private const float InlandBankWidthMeters = 14f;
+
+        /// <summary>River-sand weight on the water itself - the bed and the river's spine.</summary>
+        private const float InlandBedSandWeight = 0.9f;
+
+        /// <summary>River-sand weight at the water's edge on a bank.</summary>
+        private const float InlandBankSandWeight = 0.6f;
+
         private void PaintTexel(in PaintTexelArgs args)
         {
             var target = args.Target;
@@ -59,9 +68,101 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (TryApplyOceanCoastal(in args, in decision))
                 return;
 
+            ApplyInlandWaterSurfaces(in args, in decision);
             TryPaintInlandBase(in args, in decision);
             ApplyElevationOverlays(in args, in decision);
             TryApplyEdgeCoastalOverlay(in args, in decision);
+        }
+
+        /// <summary>What inland water means for a texel: the water itself, its bank, or neither.</summary>
+        private enum InlandWaterRole
+        {
+            None,
+            Water,
+            Bank
+        }
+
+        /// <summary>
+        ///     Runs the two inland-water fixes as SEPARATE, independently switchable steps.
+        /// </summary>
+        /// <remarks>
+        ///     They were one method, and that made them untestable: a change to the beach-sand block and a
+        ///     change to the river-sand placement moved the same numbers, so neither could be confirmed on its
+        ///     own. Each now has its own switch and its own texel counter, logged with the layer tally, so one
+        ///     can be measured with the other held still.
+        /// </remarks>
+        private void ApplyInlandWaterSurfaces(in AccumulatePaintArgs args, in BeachDecision decision)
+        {
+            var role = ResolveInlandWaterRole(in decision, out var bankFade);
+            if (role == InlandWaterRole.None)
+                return;
+            if (_blockBeachSandOnInlandWater)
+                BlockBeachSandOnInlandWater(args.Target, role);
+            if (_paintRiverSandOnInlandWater)
+                PaintRiverSandOnInlandWater(args.Target, role, bankFade);
+        }
+
+        /// <summary>
+        ///     Classifies a texel against INLAND water. "Inland" is "neither Ocean nor None" so this cannot
+        ///     drift if the water-class enum gains members: anything that is water and is not the sea is inland.
+        /// </summary>
+        private InlandWaterRole ResolveInlandWaterRole(in BeachDecision decision, out float bankFade)
+        {
+            bankFade = 1f;
+            if (decision.NearOceanCoast)
+                return InlandWaterRole.None;
+            if (decision.WaterClass != WorldWaterClass.Ocean &&
+                decision.WaterClass != WorldWaterClass.None)
+                return InlandWaterRole.Water;
+            if (decision.WaterDist > _inlandWaterGuardMeters)
+                return InlandWaterRole.None;
+            bankFade = 1f - Mathf.Clamp01(decision.WaterDist / Mathf.Max(1f, _inlandWaterGuardMeters));
+            return InlandWaterRole.Bank;
+        }
+
+        /// <summary>
+        ///     FIX 1 - no beach sand around inland water, at any distance inside the guard.
+        /// </summary>
+        /// <remarks>
+        ///     Zeroed rather than out-voted: which path laid the sand varied with the surrounding biome, so
+        ///     scaling the family to nothing makes the outcome the same whichever path it came from. The guard
+        ///     is deliberately wider than the classifier's shore band, because the rim that showed around
+        ///     inland lakes was wider than the band that produced it.
+        /// </remarks>
+        private void BlockBeachSandOnInlandWater(in AlphamapWriteTarget target, InlandWaterRole role)
+        {
+            _ = role;
+            ScaleToZero(target, _layerSand);
+            ScaleToZero(target, _layerWetSand);
+            ScaleToZero(target, _layerSand01);
+            ScaleToZero(target, _layerBlackSand);
+            _inlandBeachBlockedTexels++;
+        }
+
+        /// <summary>
+        ///     FIX 2 - river sand on an inland water body's bed and spine, fading across its bank.
+        /// </summary>
+        private void PaintRiverSandOnInlandWater(
+            in AlphamapWriteTarget target,
+            InlandWaterRole role,
+            float bankFade)
+        {
+            if (_layerRiverSand < 0)
+                return;
+            var amount = role == InlandWaterRole.Water
+                ? InlandBedSandWeight
+                : InlandBankSandWeight * bankFade;
+            if (amount <= 0.02f)
+                return;
+            AddLayerByIndex(
+                target.Map, target.Z, target.X, target.Layers, _layerRiverSand, amount);
+            _inlandRiverSandTexels++;
+        }
+
+        private static void ScaleToZero(in AlphamapWriteTarget target, int layer)
+        {
+            if (layer >= 0 && layer < target.Layers)
+                target.Map[target.Z, target.X, layer] = 0f;
         }
 
         private BeachDecision BuildBeachDecision(in AccumulatePaintArgs args)
@@ -140,6 +241,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 DrySandLayer = sand.DrySand,
                 WetSandLayer = sand.WetSand,
                 BlackSandLayer = sand.BlackSand,
+                BlackSandCoast = sand.BlackSandCoast,
                 Shelter = ShelterAt(args.Biomes, args.Cell)
             });
             return true;
@@ -179,7 +281,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     Slope = args.Slope,
                     InteriorMask = decision.InteriorMask,
                     WorldX = args.WorldX,
-                    WorldZ = args.WorldZ
+                    WorldZ = args.WorldZ,
+                    NearOceanCoast = decision.NearOceanCoast
                 });
             }
 
@@ -204,7 +307,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             {
                 ApplyDominantSpecialtySurfaces(
                     target.Map, target.Z, target.X, target.Layers,
-                    args.NaturalRecords, decision.DominantId);
+                    args.NaturalRecords, SpecialtyIdFor(in args, in decision));
                 return;
             }
 
@@ -227,8 +330,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             ApplyDominantSpecialtySurfaces(
                 target.Map, target.Z, target.X, target.Layers,
-                args.NaturalRecords, decision.DominantId);
+                args.NaturalRecords, SpecialtyIdFor(in args, in decision));
         }
+
+        /// <summary>
+        ///     The biome whose authored stack paints this cell, with a beachless shore resolved to the biome
+        ///     behind it. Shared by both specialty call sites so neither can quietly keep sanding the coast.
+        /// </summary>
+        private string SpecialtyIdFor(in AccumulatePaintArgs args, in BeachDecision decision) =>
+            ResolveBeachlessShoreId(
+                args.Biomes, args.Cell, decision.DominantId, args.WorldX, args.WorldZ,
+                decision.NearOceanCoast);
 
         private void TryReinforceMainGrass(in AccumulatePaintArgs args, in BeachDecision decision)
         {
@@ -323,6 +435,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 DrySandLayer = sand.DrySand,
                 WetSandLayer = sand.WetSand,
                 BlackSandLayer = sand.BlackSand,
+                BlackSandCoast = sand.BlackSandCoast,
                 Shelter = ShelterAt(args.Biomes, args.Cell)
             });
         }

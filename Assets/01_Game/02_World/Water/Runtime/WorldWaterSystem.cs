@@ -214,7 +214,8 @@ namespace Zombera.World.Ocean
                 Debug.LogWarning(
                     "[WorldWater] Ocean rebuild forced: the request fingerprint is unchanged, but no ocean body is " +
                     "tracked - so the generated content was lost by something other than ClearAll. Rebuilding rather " +
-                    "than reporting a built ocean with no bodies.",
+                    "than reporting a built ocean with no bodies. Live state: trackedRoots=" + _generatedRoots.Count +
+                    " registryBodies=" + _bodies.Count + " metricsOceanBodies=" + _metricsOceanBodies + ".",
                     this);
 
             _clock.Restart();

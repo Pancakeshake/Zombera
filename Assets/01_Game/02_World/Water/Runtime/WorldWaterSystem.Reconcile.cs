@@ -298,7 +298,19 @@ namespace Zombera.World.Ocean
             var parent = ResolveWaterRoot();
             var existing = parent.Find(folderName);
             if (existing != null)
+            {
+                // DESTROYING THE OLD FOLDER DESTROYS EVERY WATER MESH UNDER IT, and this used to happen with no log
+                // and no bookkeeping: _generatedRoots kept the dead entry, so the list grew by one per rebuild while
+                // the objects it named were already gone. That is exactly the "content lost by something other than
+                // ClearAll" the ocean gate warns about, and it is why a rebuild reported created=3 then 6 then 9 -
+                // each pass destroyed the previous folder and re-materialised the meshes somewhere else.
+                _generatedRoots.Remove(existing.gameObject);
+                if (_logBuildSummary)
+                    Debug.LogWarning(
+                        $"[WorldWater] replacing existing generated folder '{folderName}' - its water meshes are " +
+                        "destroyed and rebuilt. Tracked roots now " + _generatedRoots.Count + ".", this);
                 DestroyObject(existing.gameObject);
+            }
 
             var folder = new GameObject(folderName);
             folder.transform.SetParent(parent, worldPositionStays: false);
@@ -312,6 +324,8 @@ namespace Zombera.World.Ocean
             // so there is nothing here for a per-scene value to legitimately tune.
             folder.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             folder.transform.localScale = Vector3.one;
+            if (_logBuildSummary)
+                folder.AddComponent<WaterGeneratedRootTrace>();
             _generatedRoots.Add(folder);
             return folder.transform;
         }

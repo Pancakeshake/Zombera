@@ -109,6 +109,14 @@ namespace Zombera.Editor
         private static void MenuShoreline() =>
             Queue(WorldProbeCatalog.ShorelineProbe);
 
+        [MenuItem(MenuRoot + "Paint Blend (transition shape)", priority = 73)]
+        private static void MenuPaintBlend() =>
+            Queue(WorldProbeCatalog.PaintBlendProbe);
+
+        [MenuItem(MenuRoot + "MicroSplat Per-Texture Settings", priority = 74)]
+        private static void MenuMicroSplatPerTex() =>
+            Queue(WorldProbeCatalog.MicroSplatPerTexProbe);
+
         private static void Queue(string probeName)
         {
             if (Start(probeName, out var error))

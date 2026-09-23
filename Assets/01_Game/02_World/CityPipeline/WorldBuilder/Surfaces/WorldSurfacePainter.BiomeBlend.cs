@@ -131,22 +131,94 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 Weight = weight,
                 InteriorMask = args.InteriorMask,
                 WorldX = args.WorldX,
-                WorldZ = args.WorldZ
+                WorldZ = args.WorldZ,
+                Biomes = args.Biomes,
+                Cell = args.Cell,
+                NearOceanCoast = args.NearOceanCoast
             };
+
+        /// <summary>
+        ///     Resolves the record that actually paints this cell, turning the shore into a beach REGION.
+        /// </summary>
+        /// <remarks>
+        ///     THE SHORE'S OWN STACK IS THE SAND YOU SEE. Its authored weights are Sand 0.6 / WetSand 0.2 /
+        ///     BlackSand 0.1 / Dirt 0.1, and they are applied to every Shore cell the classifier produces, so
+        ///     the coast is sanded by a HEIGHT rule (low ground near water) rather than by a regional one - the
+        ///     coastal blend's own sand is a smaller addition on top, which is why gating only the blend left
+        ///     the coastline unchanged. Where this stretch carries no beach, the cell paints the biome BEHIND
+        ///     the shore instead - the same host the sand resolution already borrows from - so rock and grass
+        ///     run down to the waterline and only some stretches of coast read as beach.
+        /// </remarks>
+        private string ResolveBeachlessShoreId(in BiomeRecordElevationArgs args) =>
+            ResolveBeachlessShoreId(
+                args.Biomes, args.Cell, args.StableId, args.WorldX, args.WorldZ, args.NearOceanCoast);
+
+        /// <summary>
+        ///     The beach-region decision, in a form both the blended-biome path and the sparse-fill path can
+        ///     use. They are the two ways a Shore cell gets painted, and gating only the first left the sand
+        ///     in place: measured 26.41% -> 25.63% of the coastline when the sparse path still ignored it.
+        /// </summary>
+        private string ResolveBeachlessShoreId(
+            BiomeField biomes,
+            int cell,
+            string stableId,
+            float worldX,
+            float worldZ,
+            bool nearOceanCoast)
+        {
+            if (biomes == null)
+                return stableId;
+            // OCEAN COUNTS AS A COASTAL SAND BIOME HERE, and leaving it out is what put sand on inland low
+            // ground. The soft blend applies EVERY record holding at least 0.08 weight, and Ocean's authored
+            // elevation curve is LowBelow(0.2) - so on low interior ground Ocean still qualified and painted
+            // its own stack, which is Sand 0.7. Measured: 416,375 inland cells dominated by beach sand, and
+            // not one by the dry biome's own DesertSand or SandCracks.
+            if (stableId != WorldBiomeIds.Shore && stableId != WorldBiomeIds.Ocean)
+                return stableId;
+            if (!nearOceanCoast)
+                return ResolveInlandHostId(biomes, cell, stableId);
+            if (SampleBeachPresence(worldX, worldZ) >= _beachPresenceBareBelow)
+                return stableId;
+            return ResolveInlandHostId(biomes, cell, stableId);
+        }
+
+        /// <summary>
+        ///     The biome that should paint a cell instead of a coastal sand stack: the classifier's recorded
+        ///     shore host when there is one, otherwise whatever biome actually dominates the cell. The second
+        ///     fallback matters because an inland cell carrying stray Ocean weight has no shore host at all,
+        ///     so falling back to the original id would leave the sand exactly where it was.
+        /// </summary>
+        private static string ResolveInlandHostId(BiomeField biomes, int cell, string fallback)
+        {
+            if (biomes.TryGetShoreHostStableId(cell, out var hostId) && !string.IsNullOrEmpty(hostId))
+                return hostId;
+            var dominant = biomes.DominantBiomeIndex;
+            var ids = biomes.BiomeStableIds;
+            if (dominant == null || ids == null || cell < 0 || cell >= dominant.Length)
+                return fallback;
+            var index = dominant[cell];
+            if (index < 0 || index >= ids.Length)
+                return fallback;
+            var id = ids[index];
+            return string.IsNullOrEmpty(id) || id == fallback ? fallback : id;
+        }
         private void ApplyBiomeRecordWithElevation(in BiomeRecordElevationArgs args)
         {
-            var record = FindBiomeRecord(args.NaturalRecords, args.StableId);
+            // Resolved ONCE: everything below keys off the record that actually paints, not the one the
+            // classifier named, or a beachless shore would be scaled and underpainted as if it were Shore.
+            var effectiveId = ResolveBeachlessShoreId(in args);
+            var record = FindBiomeRecord(args.NaturalRecords, effectiveId);
             if (record == null || args.Weight <= 0f)
                 return;
             var scale = ComputeBiomeSurfaceScale(
-                args.StableId, args.ElevAbove, args.Slope, args.InteriorMask) * args.Weight;
+                effectiveId, args.ElevAbove, args.Slope, args.InteriorMask) * args.Weight;
             if (scale <= 0.01f)
                 return;
             var paintMin = InteriorMountainPaintMinMask;
             var interiorGate = Mathf.SmoothStep(paintMin, 0.92f, args.InteriorMask);
             var target = args.Target;
             // Forest underpaint only on coastal foothills — interior tiers own cliff layers.
-            if (args.StableId == WorldBiomeIds.Mountains && scale < 0.92f && interiorGate < 0.25f)
+            if (effectiveId == WorldBiomeIds.Mountains && scale < 0.92f && interiorGate < 0.25f)
             {
                 var forest = FindBiomeRecord(args.NaturalRecords, WorldBiomeIds.Forest);
                 if (forest != null)

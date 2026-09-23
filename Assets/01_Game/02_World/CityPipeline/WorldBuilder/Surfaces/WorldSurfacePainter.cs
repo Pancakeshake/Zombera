@@ -21,6 +21,29 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private float _beachInlandBlendMeters = 55f;
         [SerializeField] private float _beachMaxElevationAboveSea = 7f;
         [SerializeField] private float _oceanBeachMaxWaterDistanceMeters = 140f;
+        [Tooltip("Low-frequency noise scale for WHERE a beach exists. Larger = fewer, longer beaches.")]
+        [SerializeField] private float _beachPresenceNoiseScaleMeters = 420f;
+        [Tooltip("Presence below this is bare coast - the biome behind the shore paints instead. This is the " +
+                 "ONLY input to the beach-region decision: higher means fewer, larger beaches with longer " +
+                 "gaps between them.")]
+        [SerializeField, Range(0f, 0.95f)] private float _beachPresenceBareBelow = 0.35f;
+        [Tooltip("Inland guard: no beach at all further than this from the ocean edge, in metres.")]
+        [SerializeField, Min(100f)] private float _beachMaxInlandDistanceMeters = 3000f;
+        [Header("Inland water (two independent fixes)")]
+        [Tooltip("FIX 1: force the beach sand family to zero on inland water and its banks, so a lake or " +
+                 "river can never carry an ocean beach rim.")]
+        [SerializeField] private bool _blockBeachSandOnInlandWater = true;
+        [Tooltip("FIX 2: paint RiverSand on inland water - the bed and river spine, fading across the bank.")]
+        [SerializeField] private bool _paintRiverSandOnInlandWater = true;
+        [Tooltip("How far from an inland water body both inland fixes reach, in metres. Wider than the " +
+                 "classifier's shore band, because the rim seen around inland lakes was wider than that.")]
+        [SerializeField, Min(2f)] private float _inlandWaterGuardMeters = 60f;
+
+        /// <summary>Texels FIX 1 zeroed. Distinguishes "the guard ran" from "there was nothing to guard".</summary>
+        private long _inlandBeachBlockedTexels;
+
+        /// <summary>Texels FIX 2 gave river sand.</summary>
+        private long _inlandRiverSandTexels;
         [Header("Mountain snow / rock blend")]
         [SerializeField] private int _mountainBlendNoiseSeed = 0x4D6F756E;
         [SerializeField] private float _cliffSnowMaxWeight = 0.88f;
@@ -80,12 +103,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return _syncBackend;
             }
         }
-        private void Awake() => ValidateBackend(log: true);
+        private void Awake()
+        {
+            RefreshSummitCapOptOut();
+            ValidateBackend(log: true);
+        }
         private void OnValidate()
         {
             _beachBlendNoise = null;
             _mountainBlendNoise = null;
             _mainGrassNoise = null;
+            RefreshSummitCapOptOut();
             ValidateBackend(log: false);
         }
         public void PreparePalette(WorldSurfacePalette palette)
@@ -230,6 +258,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             EnsureNaturalRecordIndices(biomes, naturalRecords);
             EnsureLayerIndexCache(_palette);
             _paintLandforms = landforms;
+            EnsureWorldElevationBands(landforms, seaLevel);
+            EnsureBeachPresenceRange();
             _paintLandformOrigin = landforms.OriginXZ;
             _paintInvLandformCellSize = 1f / landforms.CellSize;
             if (!_paintSessionGridsReady)
@@ -299,6 +329,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (!_layerIndexBySemantic.TryGetValue(semantic, out var layer))
                 return;
             AddLayerByIndex(map, z, x, layers, layer, amount);
+            TallySemanticWrite(layer);
         }
         private static List<WorldBiomeRecord> CollectNaturalBiomeRecords(WorldBiomePalette palette)
         {

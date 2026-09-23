@@ -17,9 +17,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (IsRockyBiome(dominantId) || IsSnowyBiome(dominantId) || snowBiomeWeight >= 0.1f)
                 return true;
             if (interiorMask < paintMin)
-                return elevAbove >= _peakExclusiveMinElevationMeters;
+                return elevAbove >= PeakExclusiveMinElevation;
             return elevAbove >= _rockMinElevationMeters - 20f ||
-                   elevAbove >= _peakExclusiveMinElevationMeters - 20f;
+                   elevAbove >= PeakExclusiveMinElevation - 20f;
         }
         private float ApplyPartitionedCliffTiers(in CliffTierArgs args)
         {
@@ -115,7 +115,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                             Mathf.Clamp01(Mathf.InverseLerp(10f, 18f, args.Slope));
             var pink = interiorGate * pinkElev * pinkSlope * (1f - interiorRock * 0.85f) * 0.4f;
             // Negative when this biome's authored cliff already is CliffPink — one band owns the surface.
-            if (pink <= 0.02f || args.ElevAbove >= _peakExclusiveMinElevationMeters ||
+            if (pink <= 0.02f || args.ElevAbove >= PeakExclusiveMinElevation ||
                 args.Layers.PinkBand < 0)
                 return 0f;
             var target = args.Target;
@@ -126,11 +126,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             // Only Mountains authors a summit cap, so no other biome ever shows snow-rock.
             if (!args.Layers.AllowsSnow ||
-                args.ElevAbove < _snowMinElevationMeters - 50f || interiorRock <= 0.08f)
+                args.ElevAbove < SnowMinElevation - 50f || interiorRock <= 0.08f)
                 return 0f;
-            var snowMin = _snowMinElevationMeters + SampleSnowLineOffsetMeters(args.WorldX, args.WorldZ);
-            var snowFull = Mathf.Max(
-                snowMin + 40f, _snowFullElevationMeters + (snowMin - _snowMinElevationMeters));
+            var snowMin = SnowMinElevation + SampleSnowLineOffsetMeters(args.WorldX, args.WorldZ);
+            var snowFull = Mathf.Max(snowMin + 40f, SnowFullElevation + (snowMin - SnowMinElevation));
             if (args.ElevAbove < snowMin)
                 return 0f;
             var blend = EvaluateMountainSurfaceWeights(

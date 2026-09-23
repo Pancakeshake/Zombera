@@ -86,6 +86,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public int DrySandLayer;
             public int WetSandLayer;
             public int BlackSandLayer;
+            /// <summary>
+            /// True only when the backing biome AUTHORS black sand as its shore surface. Ocean and Shore
+            /// are not black-sand coasts: treating them as such biased the entire sea floor black.
+            /// </summary>
+            public bool BlackSandCoast;
             /// <summary>Signed shoreline shelter (see <see cref="BiomeField.ShoreShelter"/>).</summary>
             public float Shelter;
         }
@@ -115,6 +120,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public float InteriorMask;
             public float WorldX;
             public float WorldZ;
+            /// <summary>True only beside the OCEAN, so an inland shore cannot paint a beach.</summary>
+            public bool NearOceanCoast;
         }
 
         private struct BiomeRecordElevationArgs
@@ -128,6 +135,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public float InteriorMask;
             public float WorldX;
             public float WorldZ;
+            /// <summary>Carried so a shore with no beach can resolve the biome behind it.</summary>
+            public BiomeField Biomes;
+            /// <summary>Carried so a shore with no beach can resolve the biome behind it.</summary>
+            public int Cell;
+            /// <summary>True only beside the OCEAN, so an inland shore cannot paint a beach.</summary>
+            public bool NearOceanCoast;
         }
 
         private struct ValleyForestFloorArgs

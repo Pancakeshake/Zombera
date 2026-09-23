@@ -70,7 +70,20 @@ namespace Zombera.Editor
                 "artifacts/probes/terrain-snapshot.csv. Run BEFORE a hand edit, then 'terrain-diff' after it."),
             (TerrainDiffProbe, 200000,
                 "Re-reads the LIVE terrain and reports what a HAND EDIT moved, by how much, at what distance from the " +
-                "feature line - the shape of the edit, so the rule behind it can be recovered. Do not rebuild first.")
+                "feature line - the shape of the edit, so the rule behind it can be recovered. Do not rebuild first."),
+            (PaintBlendProbe, 1300,
+                "Measures the SHAPE of painted surface transitions: crossfade width in texels and metres, largest " +
+                "single-texel weight step, which layers take over at boundaries, the live painter's mode/coarse-res/" +
+                "soften state, and every control texture's real resolution. Distinguishes a hard cut from a ramp - " +
+                "the one thing a render cannot tell you."),
+            (MicroSplatPerTexProbe, 1,
+                "Dumps MicroSplat's PER-TEXTURE settings (interpolation contrast, tint, brightness/contrast/" +
+                "saturation, height offset/contrast, noise + anti-tile strengths) straight from the live terrain's " +
+                "propData, plus the authoritative layer-to-texture mapping. No world sampling; budget unused."),
+            (SurfaceRenderProbe, 1,
+                "FIXED-RIG top-down render of the terrain material with luma statistics: sparkle share (>215 luma) " +
+                "and edge hardness (adjacent-pixel luma deltas). Writes artifacts/surface/sparkle-<tile>.png. " +
+                "The only probe that measures what the SHADER produces, which is where a smooth alpha turns hard.")
         };
 
         /// <summary>Runs one probe. Never throws; a failure comes back as <see cref="EditorJobResult"/>.</summary>
@@ -96,6 +109,9 @@ namespace Zombera.Editor
                     LakeEntryProbe => RunLakeEntry(sampleBudget),
                     TerrainSnapshotProbe => RunTerrainSnapshot(sampleBudget),
                     TerrainDiffProbe => RunTerrainDiff(sampleBudget),
+                    PaintBlendProbe => RunPaintBlend(sampleBudget),
+                    MicroSplatPerTexProbe => RunMicroSplatPerTex(sampleBudget),
+                    SurfaceRenderProbe => RunSurfaceRender(sampleBudget),
                     _ => EditorJobResult.Failure(
                         "Unknown probe '" + probeName + "'. Known: " + KnownNames())
                 };

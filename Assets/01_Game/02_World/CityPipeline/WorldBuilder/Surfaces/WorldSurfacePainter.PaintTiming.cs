@@ -54,6 +54,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 " soften=" + _paintSoftenMs + "ms" +
                 " setAlphamap=" + _paintSetAlphamapMs + "ms" +
                 " sum=" + (_paintBindMs + _paintLoopMs + _paintUpscaleMs + _paintSoftenMs + _paintSetAlphamapMs) + "ms");
+            LogSemanticWriteTally();
         }
 
         private void BeginPaintPhase()

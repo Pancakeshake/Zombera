@@ -15,11 +15,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         /// <summary>Depth over which the forced wet-sand carpet fades out on a submerged sea floor (meters).</summary>
         public const float SubmergedWetFadeDepthMeters = 12f;
+
+        /// <summary>Height above sea level the forced wet sand reaches, in metres. Just the waterline.</summary>
+        public const float WetWaterlineBandMeters = 0.6f;
         public struct CoastalLayerIndices
         {
             public int Sand;
             public int Sand01;
             public int WetSand;
+            public int RiverSand;
             public int WetRock;
             public int BlackSand;
             public int CliffBright;
@@ -59,6 +63,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public int WetSandLayer;
             /// <summary>Black sand layer. Zero or negative falls back to <see cref="CoastalLayerIndices.BlackSand"/>.</summary>
             public int BlackSandLayer;
+            /// <summary>
+            /// How completely this stretch of coast has NO beach: 0 = beach allowed, 1 = no beach at all.
+            /// Zero is the "no opinion" default on purpose - a struct field cannot default to the
+            /// beach-allowed value of 1, so absence is expressed as the additive case instead.
+            /// </summary>
+            public float BeachAbsence;
+            /// <summary>
+            ///     Strength of the beach CLUSTER covering this cell, 0..1. Absence and cluster are not
+            ///     interchangeable: absence is 0 both inside a full cluster and on the deep sea floor, where
+            ///     no gate applies at all, so the cluster fill needs the mask stated positively.
+            /// </summary>
+            public float BeachCluster;
         }
         public struct BeachStrengthArgs
         {
@@ -151,11 +167,21 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (p.CoastalT <= 0.02f)
                 return;
             var t = Mathf.Clamp01(p.CoastalT);
+            // Beach PRESENCE is a separate decision from beach strength. Without it every low coast gets
+            // sand, because CoastalT is a smooth monotone of shore weight, distance and elevation with no
+            // noise in it at all - the noise below only ever varied the MIX, never whether there is a beach.
+            t *= 1f - Mathf.Clamp01(p.BeachAbsence);
+            if (t <= 0.02f)
+                return;
             if (t > 0.55f)
                 t = Mathf.Min(t, CoastalOverlayBudget);
             else
                 t = Mathf.Min(CoastalOverlayBudget, t * 0.92f);
-            var flat = Mathf.InverseLerp(32f, 6f, p.Slope);
+            // Sand needs a slope it can settle on, but the window used to be so narrow (full at 6 deg, none
+            // by 32) that a rugged coast only caught sand in the flattest pockets - which is what turned a
+            // beach region into a scatter of blobs. A beach region should read as beach across its whole
+            // frontage, so the window now opens earlier and closes later.
+            var flat = Mathf.InverseLerp(40f, 10f, p.Slope);
             var midSlope = Mathf.Clamp01(Mathf.InverseLerp(18f, 28f, p.Slope) *
                                          (1f - Mathf.InverseLerp(28f, 38f, p.Slope)));
             var steep = Mathf.InverseLerp(18f, 42f, p.Slope);
@@ -164,9 +190,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 : Mathf.Clamp01(Mathf.Exp(-p.WaterDist / 8f));
             var macro = p.MacroNoise;
             var detail = p.DetailNoise;
-            var dryBias = Mathf.Lerp(0.72f, 1f, detail) * Mathf.Lerp(0.5f, 0.92f, macro);
+            // Low-amplitude on purpose. These are the per-texel terms, and at their old amplitude
+            // (Lerp(0.5,0.92,macro) on dry sand) they swung the sand by ~2x every 55 m, so even a beach
+            // region came out mottled. Where a beach EXISTS is the presence gate's decision, made once at a
+            // regional scale; these only take the hard edge off its interior.
+            var dryBias = Mathf.Lerp(0.86f, 1f, detail) * Mathf.Lerp(0.74f, 1f, macro);
             var wetBias = wet * Mathf.Lerp(0.22f, 0.58f, 1f - macro * 0.65f);
-            var blackBias = p.PreferBlackSand ? Mathf.Lerp(0.25f, 0.55f, 1f - macro) : Mathf.Lerp(0.05f, 0.2f, detail);
+            // Black sand is a BIOME surface, not a beach variant, so off a black-sand coast it is not painted
+            // at all. The previous Lerp(0.05f, 0.2f, detail) floor laid a faint black tint along every coast
+            // in the world - measured 10.2M cells, 27% of the map - while never once becoming dominant.
+            var blackBias = p.PreferBlackSand ? Mathf.Lerp(0.25f, 0.55f, 1f - macro) : 0f;
             if (p.PreferDryDesert)
             {
                 wetBias *= 0.35f;
@@ -174,8 +207,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             }
             // PreferWet / waterline: bias toward WetSand over dry Sand.
             // Near sea level (elev → 0), force wet sand dominance for ocean biomes.
-            var nearSeaElev = 1f - Mathf.Clamp01(Mathf.Max(0f, p.ElevAbove) / 2.5f);
-            if (p.PreferWet || p.WaterDist < 3f)
+            // The wet strip is the WATERLINE, not the whole beach. Across 2.5 m this pinned wet sand and cut
+            // dry sand to 30%, so a beach read as a wet ribbon with no sand body behind it - the "all wet
+            // sand" measurement. Roughly a metre keeps a visible waterline and lets dry sand own the beach.
+            var nearSeaElev = 1f - Mathf.Clamp01(Mathf.Max(0f, p.ElevAbove) / 1f);
+            // THE WATERLINE IS WET; THE BEACH BEHIND IT IS NOT. PreferWet is true for every ocean-adjacent
+            // cell, so this pinned WetSand to 0.72 AND halved dry sand across the entire frontage - which is
+            // why a coast with 15% beach measured 14.9% WetSand and 0.4% Sand. Tying the pin to elevation
+            // instead confines it to the waterline it describes, and lets dry sand own the beach.
+            if (p.ElevAbove <= WetWaterlineBandMeters || p.WaterDist < 3f)
             {
                 wetBias = Mathf.Max(wetBias, 0.72f);
                 dryBias *= 0.45f;
@@ -183,7 +223,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (nearSeaElev > 0.05f)
             {
                 wetBias = Mathf.Max(wetBias, Mathf.Lerp(0.35f, 0.95f, nearSeaElev));
-                dryBias *= Mathf.Lerp(1f, 0.3f, nearSeaElev);
+                dryBias *= Mathf.Lerp(1f, 0.55f, nearSeaElev);
                 // Submerged margin: fade the forced wet carpet out with depth so the sea floor keeps
                 // the backing biome's authored sand (DesertSand off the dry interior)
                 // instead of one uniform WetSand ring around the whole map. The waterline itself is
@@ -210,10 +250,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             // Shelter shapes the shore: sand collects in coves, rock holds the exposed points. Slope cannot
             // express this - a flat exposed point and a flat sheltered bay have identical slope, which is why
             // the beach band used to paint ~28% CliffDark regardless of shape.
+            // Shelter shapes a coast, but at a 0.2 floor it erased dry sand from every exposed point, so a
+            // coast of alternating points and coves read as beads of sand. Shelter now biases the beach
+            // rather than vetoing it; the presence gate is what decides whether there is a beach at all.
             var exposed = Mathf.Clamp01(-p.Shelter);
             var sheltered = Mathf.Clamp01(p.Shelter);
-            wetBias *= Mathf.Lerp(1f, 0.45f, exposed);
-            dryBias *= Mathf.Lerp(1f, 0.2f, exposed);
+            wetBias *= Mathf.Lerp(1f, 0.75f, exposed);
+            dryBias *= Mathf.Lerp(1f, 0.6f, exposed);
             wetBias = Mathf.Min(1f, wetBias * Mathf.Lerp(1f, 1.15f, sheltered));
             dryBias = Mathf.Min(1f, dryBias * Mathf.Lerp(1f, 1.25f, sheltered));
 
@@ -238,6 +281,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (p.PreferRedCliff)
                 Add(map, z, x, layerCount, layers.CliffRed, Mathf.Min(cap, cliff * 0.35f));
             Add(map, z, x, layerCount, layers.WetRock, Mathf.Min(cap, cliff * wetBias * 0.2f));
+
+            // CLUSTER FILL - ADDED AFTER THE PER-LAYER CAP, DELIBERATELY. Everything above is a blend: it
+            // competes with the biome's own ground through a per-texel contest of slope, shelter and noise,
+            // which is why a beach kept coming out as a scatter of blobs and why raising any single term only
+            // ever nudged it. A beach cluster is supposed to WIN the cell, so inside one the sand is filled
+            // past the cap that exists to protect the biome. NormalizeNatural runs afterwards, so this is a
+            // share of the cell rather than an absolute weight.
+            var cluster = Mathf.Clamp01(p.BeachCluster);
+            if (cluster <= 0.05f)
+                return;
+            Add(map, z, x, layerCount, drySandLayer, cluster * 0.85f);
+            // Wet sand only within a metre of the waterline, so the cluster reads as sand with a wet hem.
+            // KEYED TO ELEVATION, NOT DISTANCE: WaterDist measures ~0 across the whole beach band, so an
+            // exponential falloff on it put the hem at full strength over the entire width and the beach
+            // measured 55% wet sand against 9% sand.
+            var hem = 1f - Mathf.Clamp01(p.ElevAbove / 0.8f);
+            Add(map, z, x, layerCount, wetSandLayer, cluster * hem * 0.9f);
         }
         /// <summary>
         /// Per-call layer override. Unset (0, the struct default) and unresolved (negative) both fall

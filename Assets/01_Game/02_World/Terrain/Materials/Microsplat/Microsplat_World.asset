@@ -214,7 +214,7 @@ MonoBehaviour:
     traxAO: {fileID: 0}
     traxAOChannel: 1
     splat: {fileID: 0}
-  - terrainLayer: {fileID: 8574412962073106934, guid: 3c7765e0382106648b579c863e2aebeb, type: 2}
+  - terrainLayer: {fileID: 8574412962073106934, guid: d6f2af32ed0e39c45b845c0fd30a2a59, type: 2}
     diffuse: {fileID: 2800000, guid: ea7e8818896fdbc40ac9ae551ecb18c6, type: 3}
     height: {fileID: 2800000, guid: 6e941cf2ae7460a469001e29780aca3f, type: 3}
     heightChannel: 1
@@ -402,7 +402,7 @@ MonoBehaviour:
     metal: {fileID: 0}
     metalChannel: 1
     specular: {fileID: 0}
-    noiseNormal: {fileID: 0}
+    noiseNormal: {fileID: 2800000, guid: 0dfc76f6aeb2a4b4ab78b17faf5a32ea, type: 3}
     detailNoise: {fileID: 0}
     detailChannel: 1
     distanceNoise: {fileID: 0}
@@ -794,15 +794,15 @@ MonoBehaviour:
     traxAO: {fileID: 0}
     traxAOChannel: 1
     splat: {fileID: 0}
-  - terrainLayer: {fileID: 8574412962073106934, guid: b5f0eb1f155980545b077b41b2c74797, type: 2}
-    diffuse: {fileID: 2800000, guid: 8542bdc618900c74db014fe571a77339, type: 3}
-    height: {fileID: 2800000, guid: 5f53ded2b6dec8d408493bb9e4abab75, type: 3}
+  - terrainLayer: {fileID: 0}
+    diffuse: {fileID: 2800000, guid: 8dde0aa499f114746a237c9822b077fb, type: 3}
+    height: {fileID: 2800000, guid: 58ed554ab69806f40b049e6217396d45, type: 3}
     heightChannel: 1
-    normal: {fileID: 2800000, guid: 5f26c051eace8f44a937455dcc028e64, type: 3}
-    smoothness: {fileID: 2800000, guid: 86f7f4684c9e4794c9b8bf190d0144e6, type: 3}
+    normal: {fileID: 2800000, guid: 462e4307f60ac6b40b1575ea021e1cf5, type: 3}
+    smoothness: {fileID: 2800000, guid: b4286b2134db22a429f61b638097edae, type: 3}
     smoothnessChannel: 1
     isRoughness: 1
-    ao: {fileID: 2800000, guid: bfb84ba24d441e245be5fb0d505e7928, type: 3}
+    ao: {fileID: 2800000, guid: 875a71464d1ca0d48a5728167f91433e, type: 3}
     aoChannel: 1
     emis: {fileID: 0}
     metal: {fileID: 0}

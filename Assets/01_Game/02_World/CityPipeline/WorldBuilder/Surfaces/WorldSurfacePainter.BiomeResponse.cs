@@ -13,6 +13,48 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     /// </summary>
     public sealed partial class WorldSurfacePainter
     {
+        [Header("Shared summit cap")]
+        [Tooltip("Surface laid on summits above the peak band by every biome that does not opt out, so a " +
+                 "summit reads as snowy because it is HIGH rather than because the classifier happened to " +
+                 "label it Mountains. A biome that authors PeakSemantic always uses its own instead.")]
+        [SerializeField] private string _sharedSummitCapSemantic = WorldSurfaceSemantics.Snow;
+
+        [Tooltip("Biomes that never receive the shared summit cap, however high their ground gets.")]
+        [SerializeField] private string[] _sharedSummitCapOptOut =
+        {
+            WorldBiomeIds.Scrubland,
+            WorldBiomeIds.Ocean,
+            WorldBiomeIds.Shore
+        };
+
+        private HashSet<string> _summitCapOptOutSet;
+
+        /// <summary>
+        ///     Rebuilds the opt-out lookup. Called from <c>Awake</c> and from the per-session palette cache,
+        ///     both on the main thread, because the paint loop reads it from parallel tile workers.
+        /// </summary>
+        private void RefreshSummitCapOptOut()
+        {
+            _summitCapOptOutSet = new HashSet<string>(
+                _sharedSummitCapOptOut ?? Array.Empty<string>(),
+                StringComparer.Ordinal);
+        }
+
+        private bool IsSummitCapOptedOut(string stableId)
+        {
+            if (string.IsNullOrEmpty(stableId))
+                return true;
+            var set = _summitCapOptOutSet;
+            if (set == null)
+            {
+                // Safety net for a painter that was never validated or woken; the build is idempotent.
+                RefreshSummitCapOptOut();
+                set = _summitCapOptOutSet;
+            }
+
+            return set.Contains(stableId);
+        }
+
         /// <summary>
         /// Resolved elevation-response layers for one biome. Sized as a struct so it can ride the
         /// existing paint argument bundles without allocating.
@@ -109,9 +151,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             var cliff = ResolveAuthoredLayer(record.CliffSemantic, _layerCliffDark);
             var highRock = ResolveAuthoredLayer(record.ResolvedHighRockSemantic, _layerSnowRock);
-            var peak = string.IsNullOrEmpty(record.PeakSemantic)
-                ? -1
-                : ResolveAuthoredLayer(record.PeakSemantic, _layerSnow);
+            ResolveSummitCap(record, out var peak, out var peakStrength);
             var pinkBand = string.IsNullOrEmpty(record.MidRockSemantic)
                 ? -1
                 : ResolveAuthoredLayer(record.MidRockSemantic, _layerCliffPink);
@@ -120,11 +160,38 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 cliff,
                 highRock,
                 peak,
-                Mathf.Clamp01(record.PeakCapStrength),
+                peakStrength,
                 pinkBand,
                 Mathf.Max(0f, record.CliffBandOffsetMeters),
                 hasGrass,
                 hasDirt);
+        }
+
+        /// <summary>
+        ///     Resolves a biome's summit cap. A biome that authors one uses its own layer and strength;
+        ///     every other biome shares <see cref="_sharedSummitCapSemantic"/> at full strength unless it
+        ///     opts out. Without the shared cap the summit band is gated on the biome LABEL, and because
+        ///     this world's high ground is classified Hills / Forest / Scrubland rather than Mountains,
+        ///     no summit ever received snow — measured: Snow was written on zero texels map-wide.
+        /// </summary>
+        private void ResolveSummitCap(WorldBiomeRecord record, out int peak, out float peakStrength)
+        {
+            if (!string.IsNullOrEmpty(record.PeakSemantic))
+            {
+                peak = ResolveAuthoredLayer(record.PeakSemantic, _layerSnow);
+                peakStrength = Mathf.Clamp01(record.PeakCapStrength);
+                return;
+            }
+
+            if (IsSummitCapOptedOut(record.StableId) || string.IsNullOrEmpty(_sharedSummitCapSemantic))
+            {
+                peak = -1;
+                peakStrength = 0f;
+                return;
+            }
+
+            peak = ResolveLayerIndexOrFallback(_sharedSummitCapSemantic, _layerSnow);
+            peakStrength = peak >= 0 ? 1f : 0f;
         }
 
         /// <summary>
@@ -196,11 +263,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public readonly int WetSand;
             public readonly int BlackSand;
 
-            public CoastalSandLayers(int drySand, int wetSand, int blackSand)
+            /// <summary>True when the backing biome authors black sand as its own shore surface.</summary>
+            public readonly bool BlackSandCoast;
+
+            public CoastalSandLayers(int drySand, int wetSand, int blackSand, bool blackSandCoast)
             {
                 DrySand = drySand;
                 WetSand = wetSand;
                 BlackSand = blackSand;
+                BlackSandCoast = blackSandCoast;
             }
         }
 
@@ -237,12 +308,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             {
                 wet = dry;
             }
-            // Black sand is a coast surface in its own right: when the biome authors it we publish it
-            // from the record, otherwise the shared BlackSand layer keeps its existing noise bias.
-            var black = record != null && IsSameSurface(record.ShoreSandSemantic, WorldBlackSandSemantic)
-                ? dry
-                : _layerBlackSand;
-            return new CoastalSandLayers(dry, wet, black);
+            // Black sand is a coast surface in its own right, but ONLY for a biome that authors it. Ocean
+            // and Shore must not qualify: the old check listed them, so PreferBlackSand was true across the
+            // whole sea floor and laid a Lerp(0.25f, 0.55f) black bias on 10.2M cells (27% of the map).
+            var blackSandCoast = record != null &&
+                                 IsSameSurface(record.ShoreSandSemantic, WorldBlackSandSemantic);
+            var black = blackSandCoast ? dry : _layerBlackSand;
+            return new CoastalSandLayers(dry, wet, black, blackSandCoast);
         }
 
         private static string ResolveShoreBackingStableId(

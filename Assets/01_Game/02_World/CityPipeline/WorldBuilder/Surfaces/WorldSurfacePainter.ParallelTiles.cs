@@ -110,6 +110,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 _cachedSeaLevelPlan = water;
             }
 
+            EnsureWorldElevationBands(landforms, seaLevel);
+            EnsureBeachPresenceRange();
+
             var naturalRecords = _cachedNaturalRecords ??= CollectNaturalBiomeRecords(_biomePalette);
             job = new NaturalSurfaceCpuJob(
                 terrain,

@@ -36,13 +36,21 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             if (palette == null)
                 return;
-            if (palette == _cachedLayerPalette)
+            // An empty map must never be treated as cached: it silently disables every authored surface,
+            // and the paint then falls back to the shared grass / rock ladders with no error at all.
+            if (palette == _cachedLayerPalette && _layerIndexBySemantic.Count > 0)
                 return;
+            var mappings = palette.Mappings;
+            if (mappings == null || mappings.Count == 0)
+            {
+                Debug.LogError(
+                    "[WorldSurfacePainter] surface palette '" + palette.name + "' carries no layer " +
+                    "mappings, so no authored surface can be painted. Keeping the previous mapping of " +
+                    _layerIndexBySemantic.Count + " semantic(s) rather than clearing it.");
+                return;
+            }
             _cachedLayerPalette = palette;
             _layerIndexBySemantic.Clear();
-            var mappings = palette.Mappings;
-            if (mappings == null)
-                return;
             for (var i = 0; i < mappings.Count; i++)
             {
                 var mapping = mappings[i];
@@ -70,6 +78,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             _layerCliffDark = ResolveLayerIndex("CliffDark");
             _layerCliffPink = ResolveLayerIndex("CliffPink");
             _layerCliffRed = ResolveLayerIndex("CliffRed");
+            // A new palette is a new paint session, so the per-layer write tally starts over here.
+            ResetSemanticWriteTally(WorldSurfacePalette.MaxLayerIndex + 1);
+            RefreshSummitCapOptOut();
         }
         private int ResolveLayerIndex(string semantic) =>
             _layerIndexBySemantic.TryGetValue(semantic, out var layer) ? layer : -1;
@@ -81,6 +92,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 Sand = _layerSand,
                 Sand01 = _layerSand01,
                 WetSand = _layerWetSand,
+                RiverSand = _layerRiverSand,
                 WetRock = _layerWetRock,
                 BlackSand = _layerBlackSand,
                 CliffBright = _layerCliffBright,
