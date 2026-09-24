@@ -239,16 +239,37 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             SyncScopedHeightmaps(catalog, _tiles);
             var syncMs = ElapsedMsSince(tailTicks);
 
+            // THE RASTER GOES LAST, AFTER EVERY PASS THAT CAN MOVE A RIVER LEVEL.
+            //
+            // The carve publishes each control's level into the per-cell raster as it digs, but the tail re-fits
+            // those controls to the ground and the refit had no way back into the raster. The two copies of "where
+            // is the water" then disagreed by whatever the fit had moved - measured on seed 1, up to 67 m on one
+            // cell, with the rendered ribbon at 32.7 m and the raster still claiming 100.83 m.
+            //
+            // It is the RASTER that every depth query reads, so a stale one does not look wrong: it invents deep
+            // water on dry bank, which is what made every river bridge span measure as sitting under 60 m of water
+            // and doubled each crossing's apparent width. Re-publishing here, once, means no later pass can be
+            // silently out of date, and the rendered river is untouched - this rewrites levels the mesh never read.
+            tailTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+            var republishedCells = context.Artifacts.Hydrology?.FootprintPlan
+                ?.RepublishRiverRaster(context.Artifacts.Landforms) ?? 0;
+            var rasterMs = ElapsedMsSince(tailTicks);
+            if (republishedCells > 0)
+            {
+                Debug.Log(
+                    $"[CarveWaterFeatures] Re-published {republishedCells} river raster cell(s) from the refitted " +
+                    "control levels, so sampled water depth matches the ribbon the river actually renders.");
+            }
+
             tailTicks = System.Diagnostics.Stopwatch.GetTimestamp();
             context.WorldBuilder?.BindArtifactFields(
                 context.Artifacts.Landforms,
                 context.Artifacts.Biomes,
                 context.Artifacts.Hydrology);
             var bindMs = ElapsedMsSince(tailTicks);
-
             Debug.Log(
                 $"[CarveWaterFeatures] tail phases: tiles={_tiles.Count} coast={coastMs}ms overlay={overlayMs}ms " +
-                $"bake={bakeMs}ms sync={syncMs}ms bind={bindMs}ms");
+                $"bake={bakeMs}ms sync={syncMs}ms raster={rasterMs}ms bind={bindMs}ms");
 
             context.Progress?.Report(Descriptor.Id, 1f, $"Carved {_tiles.Count} tiles");
 

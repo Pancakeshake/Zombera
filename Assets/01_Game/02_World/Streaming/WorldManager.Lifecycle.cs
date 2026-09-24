@@ -27,7 +27,16 @@ namespace Zombera.World
 
         private void Start()
         {
-            if (initializeOnStart && IsWorldSessionStateActive()) InitializeWorld();
+            if (!initializeOnStart || !IsWorldSessionStateActive()) return;
+
+            // When a GameManager exists it OWNS the order of session start: it applies the pending
+            // WorldSessionRequest (seed + tier from the menu, or a loaded save's seed) and only THEN calls
+            // InitializeWorld. Building here first would silently use this scene's serialized worldSeed instead, so
+            // "New Game" would hand the player the authored world rather than the one they asked for. Self-initialize
+            // only when there is no GameManager to drive it - the standalone/test-scene path.
+            if (GameManager.Instance != null) return;
+
+            InitializeWorld();
         }
 
         private void OnEnable()

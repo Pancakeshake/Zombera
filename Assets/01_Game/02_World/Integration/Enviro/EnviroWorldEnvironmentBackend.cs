@@ -95,9 +95,17 @@ namespace Zombera.World.Enviro
         private static void MarkEnviroSceneDirty(Component manager)
         {
 #if UNITY_EDITOR
+            // NOTHING TO MARK WHILE PLAYING, and asking is not free: EditorSceneManager.MarkSceneDirty throws a
+            // NullReferenceException on a play-mode scene, which failed ConfigureSkyAndWeather and stopped the whole
+            // session-start build with "[WorldBuild] Stopping RunRange after failed stage ConfigureSkyAndWeather".
+            //
+            // The call is also wrong on its own terms here. In play mode the edit-mode scene is not what was mutated,
+            // the mutation is discarded on exit, and dirtying the scene is how a "save the scene?" prompt gets raised
+            // over a world that is fully regenerated anyway - the prompt that produced the 1.7 GB scene backup.
+            if (Application.isPlaying) return;
             if (manager == null) return;
             UnityEditor.EditorUtility.SetDirty(manager.gameObject);
-            if (manager.gameObject.scene.IsValid())
+            if (manager.gameObject.scene.IsValid() && manager.gameObject.scene.isLoaded)
                 UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(manager.gameObject.scene);
 #endif
         }

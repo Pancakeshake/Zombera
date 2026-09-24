@@ -296,9 +296,8 @@ namespace Zombera.Core
 
         public void StartNewGame()
         {
-            // Compatibility wrapper: the default tier with a one-time non-zero seed.
-            var seed = UnityEngine.Random.Range(1, int.MaxValue);
-            StartNewGame(new WorldSessionRequest(WorldMapSizeTierDefaults.Default, seed));
+            // Compatibility wrapper: the one tier and the one seed. No roll - every new game is the same world.
+            StartNewGame(new WorldSessionRequest(WorldMapSizeTierDefaults.Default, WorldSeedDefaults.Pinned));
         }
 
         public void StartNewGame(WorldSessionRequest request)
@@ -307,9 +306,11 @@ namespace Zombera.Core
             _hasPendingWorldSessionRequest = true;
             if (_pendingWorldSessionRequest.Seed == 0)
             {
+                // Seed 0 means "the default world", not "roll a new one". It used to roll, which made the authored
+                // world unreachable from the menu and made every bug report seed-dependent.
                 _pendingWorldSessionRequest = new WorldSessionRequest(
                     _pendingWorldSessionRequest.Tier,
-                    UnityEngine.Random.Range(1, int.MaxValue));
+                    WorldSeedDefaults.Pinned);
             }
 
             SetGameState(GameState.LoadingWorld);

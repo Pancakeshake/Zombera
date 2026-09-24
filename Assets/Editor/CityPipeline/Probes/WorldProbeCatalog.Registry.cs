@@ -156,7 +156,21 @@ namespace Zombera.Editor
                     "searching layer NAMES for 'road', find none, and fall back to layer 0 = grass, which is why " +
                     "the ground went green along every road. A render cannot separate that from a legitimate grass " +
                     "verge; this can.",
-                    RunRoadPaint)
+                    RunRoadPaint),
+                (ContentCensusProbe, 1200000,
+                    "How MUCH content a finished build left behind, per family container: renderers, distinct " +
+                    "meshes and materials, colliders, LODGroups, lights. Per-stage milliseconds cannot separate a " +
+                    "stage that was cheap because it did little from one that was cheap because it did nothing - " +
+                    "GenerateRoadMarkings costs 6 ms and placed 0, GenerateParkedCars costs 2.7 s and placed 1648, " +
+                    "and both read as 'fast'. This separates them.",
+                    RunContentCensus),
+                (RenderBudgetProbe, 400000,
+                    "Where the draw calls go. Splits the parked-car family and the CityNamedAreas subtree into " +
+                    "renderer counts by container and by shared mesh/material, and reports each material's GPU " +
+                    "instancing flag and shader - so 'enable instancing', 'add an LODGroup', 'static batch' and " +
+                    "'cut the car count' can be told apart instead of guessed at. URP's SRP Batcher already " +
+                    "merges same-material draws WITHOUT instancing, which is why the sharing has to be counted.",
+                    RunRenderBudget)
             };
 
         /// <summary>Runs one probe. Never throws; a failure comes back as <see cref="EditorJobResult"/>.</summary>

@@ -197,7 +197,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     completeRoads,
                     settings,
                     SampleTerrainHeight,
-                    GroundClampedOptions());
+                    RebuildGroundClampOptions(settings));
                 Debug.Log(
                     $"[BuildEasyRoadsMeshesStage] Tunnel approach link: tunnels={snapped.Count} " +
                     $"artifactHighwaysLinked={artifactLinks} meshHighwaysLinked={meshLinks} " +
@@ -236,16 +236,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
         }
 
         /// <summary>
-        ///     Rebuild options for a corridor whose terrain is already final, with the RAW terrain handed in as the
-        ///     ground reference so each rebuilt strip vertex is lifted clear of ground that rises above it.
+        ///     Rebuild options for a corridor whose terrain is already final: the RAW terrain as the ground reference,
+        ///     so each rebuilt vertex is lifted clear of ground that rises above it.
         /// </summary>
         /// <remarks>
-        ///     These rebuilds are the paths most likely to clip: they replace the initial lifted strips with ones
-        ///     built straight off the heightmap, so they carry no lift of their own and sink wherever the corridor
-        ///     is not perfectly flat across its width.
+        ///     The rebuilds already apply the network's own <c>roadSurfaceLiftMeters</c> inside
+        ///     <c>ProceduralCityRoadBuilder</c>, so this must hand over the BARE ground. Adding the lift here as well
+        ///     would float every rebuilt strip by one lift above the rest of the network.
         /// </remarks>
-        private static ProceduralCityRoadBuildOptions GroundClampedOptions() =>
-            new() { GroundHeight = SampleTerrainHeight };
+        private static ProceduralCityRoadBuildOptions RebuildGroundClampOptions(RoadNetworkSettings settings) =>
+            new()
+            {
+                GroundHeight = SampleTerrainHeight,
+                GroundClearanceMeters = settings != null ? settings.roadGroundClearanceMeters : 0f
+            };
 
         private static void PlaceWaterCrossingBridges(
             WorldBuildContext context,
@@ -296,7 +300,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     completeRoads,
                     settings,
                     SampleTerrainHeight,
-                    GroundClampedOptions());
+                    RebuildGroundClampOptions(settings));
                 Debug.Log(
                     $"[BuildEasyRoadsMeshesStage] Bridge approach link: bridges={resolved.Count} " +
                     $"artifactRoadsLinked={artifactLinks} meshRoadsLinked={meshLinks} " +

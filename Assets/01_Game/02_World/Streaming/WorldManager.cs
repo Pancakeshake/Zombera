@@ -188,6 +188,20 @@ namespace Zombera.World
         private float _worldSimulationTimer;
         private float _nextValidationZombieAttemptAt;
         private bool _validationZombieAttemptFinished;
+
+        /// <summary>
+        ///     Guards <see cref="InitializeWorld"/> so one scene instance builds one world.
+        /// </summary>
+        /// <remarks>
+        ///     This is deliberately NOT <see cref="IsSimulationActive"/> any more. <c>Awake</c> calls
+        ///     <c>SetSimulationActive(IsWorldSessionStateActive())</c> to bring streaming up early, and during the
+        ///     LoadingWorld state that is TRUE - so the old <c>if (IsSimulationActive) return;</c> made
+        ///     <see cref="InitializeWorld"/> an unconditional no-op on every real session start, whether it was called
+        ///     from <c>Start</c> or from GameManager's world-session bootstrap. The symptom is a world with no terrain
+        ///     and no build log at all, which is indistinguishable from "the backend has nothing to do".
+        /// </remarks>
+        private bool _worldInitialized;
+
         [SerializeField] private ZombieManager zombieManager;
 
         public bool IsSimulationActive { get; private set; }

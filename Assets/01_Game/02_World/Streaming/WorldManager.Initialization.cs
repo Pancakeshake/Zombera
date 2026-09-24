@@ -23,9 +23,11 @@ namespace Zombera.World
 
         public void InitializeWorld()
         {
-            if (IsSimulationActive) return;
+            if (_worldInitialized) return;
 
             if (!IsWorldSessionStateActive()) return;
+
+            _worldInitialized = true;
 
             ResolveRuntimeReferencesIfNeeded(force: true);
             TrySuppressEasyBuildAutomaticPersistence();
@@ -144,19 +146,44 @@ namespace Zombera.World
             if (backend.TileStream != null)
                 tileStreamBridge = backend.TileStream;
 
-            var scope = BuildInitialPlayScope(session);
+            var scope = BuildInitialPlayScope(backend, session);
             StartCoroutine(backend.InitializeSession(session, scope));
             _hasPendingSavedPlanFingerprint = false;
             _pendingSavedPlanFingerprint = 0UL;
             Random.InitState(sessionSeed);
         }
 
-        private static WorldBuildScope BuildInitialPlayScope(WorldMapSession session)
+        /// <summary>
+        ///     The tiles the session-start build covers, sized from the profile rather than from a constant.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     The radius used to be a <c>const int radius = 1</c> here, while
+        ///     <see cref="WorldMapSizeSettings.InitialPlayAreaRadiusTiles"/> was read only by the profile FINGERPRINT -
+        ///     so changing the setting changed the world's identity hash without changing a single tile that got built.
+        ///     A setting that is hashed but not honoured is worse than no setting, because it looks like the knob works.
+        ///     </para>
+        ///     <para>
+        ///     Clamped so a raised radius can never walk off the grid, and logged once per session WITH the resulting
+        ///     tile count: the build cost is roughly quadratic in tiles, and this line is the only place the load budget
+        ///     for the session is stated up front.
+        ///     </para>
+        /// </remarks>
+        private static WorldBuildScope BuildInitialPlayScope(IWorldGenerationBackend backend, WorldMapSession session)
         {
             var tileSize = session.TileSizeMeters > 0f ? session.TileSizeMeters : 1000f;
             var tiles = Mathf.Max(1, session.TilesPerSide);
             var center = tiles / 2;
-            const int radius = 1;
+
+            var requestedRadius = ResolveInitialPlayAreaRadiusTiles(backend);
+            var radius = Mathf.Clamp(requestedRadius, 0, (tiles - 1) / 2);
+            if (radius != requestedRadius)
+            {
+                Debug.LogWarning(
+                    "[WorldManager] InitialPlayAreaRadiusTiles=" + requestedRadius +
+                    " does not fit a " + tiles + "-tile grid; clamped to " + radius + ".");
+            }
+
             var min = Mathf.Max(0, center - radius);
             var max = Mathf.Min(tiles - 1, center + radius);
             var origin = session.WorldOriginXZ;
@@ -166,7 +193,19 @@ namespace Zombera.World
                 origin.y + min * tileSize,
                 side * tileSize,
                 side * tileSize);
+
+            Debug.Log(
+                "[WorldManager] Initial play area: radius=" + radius + " tiles, " + side + "x" + side + " = " +
+                side * side + " tile(s) of " + tiles + "x" + tiles + ", origin=(" + bounds.x + "," + bounds.y +
+                ") size=" + bounds.width + "x" + bounds.height + ".");
+
             return WorldBuildScope.InitialPlayArea(bounds);
+        }
+
+        private static int ResolveInitialPlayAreaRadiusTiles(IWorldGenerationBackend backend)
+        {
+            var mapSize = (backend as WorldBuilderService)?.Profile?.MapSizeSettings;
+            return mapSize != null ? mapSize.InitialPlayAreaRadiusTiles : 1;
         }
 
         private WorldMapSession BuildBackendSession(IWorldGenerationBackend backend, int sessionSeed)

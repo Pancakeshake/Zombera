@@ -49,12 +49,26 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 var value = (byte)id;
                 if (value < from || value > to) continue;
 
+#if UNITY_EDITOR
+                // TEMPORARY DIAGNOSTIC - remove once the session-start stall is closed.
+                UnityEngine.Debug.Log(
+                    $"[WBPipe] begin stage={id} frame={UnityEngine.Time.frameCount} " +
+                    $"t={UnityEngine.Time.realtimeSinceStartup:0.00}");
+#endif
+
                 var run = RunStage(context, id, includeMissingPrerequisites);
                 while (run.MoveNext())
                     yield return run.Current;
 
                 if (!_records.TryGetValue(id, out var record))
                     continue;
+
+#if UNITY_EDITOR
+                // TEMPORARY DIAGNOSTIC - remove once the session-start stall is closed.
+                UnityEngine.Debug.Log(
+                    $"[WBPipe] stage={id} status={record.Status} frame={UnityEngine.Time.frameCount} " +
+                    $"t={UnityEngine.Time.realtimeSinceStartup:0.00}");
+#endif
 
                 if (record.Status != WorldBuildStageStatus.Failed)
                     continue;

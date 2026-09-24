@@ -14,6 +14,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     public static class WaterCrossingScanner
     {
         private const float SampleStepMeters = 8f;
+
+        /// <summary>
+        ///     Depth at which water counts as a crossing.
+        /// </summary>
+        /// <remarks>
+        ///     RAISING THIS WAS TRIED AND REVERTED. The spans measured 43.6-51.8 m against a 39 m rendered channel,
+        ///     which looked like the scan was spanning the wet raster's fringe rather than the channel, so the gate
+        ///     went to 0.35 m. Measured on seed 1 the width moved 43.6 -> 43.2 m - a sixth of one raster cell - so
+        ///     the fringe was never the cause and the change bought nothing. Left at 0.05 rather than kept as an
+        ///     unexplained tightening.
+        /// </remarks>
         private const float WetDepthMeters = 0.05f;
 
         private struct CrossingScanState
@@ -91,7 +102,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 state.Class,
                 road,
                 profile,
-                terrainQuery);
+                terrainQuery, hydrologyQuery);
         }
 
         private static void AdvanceSample(
@@ -143,7 +154,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     state.Class,
                     road,
                     profile,
-                    terrainQuery);
+                    terrainQuery, hydrologyQuery);
                 state.InWater = false;
                 state.MaximumDepth = 0f;
             }
@@ -261,7 +272,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             WorldWaterClass waterClass,
             RoadPolyline road,
             HydrologyProfile profile,
-            IWorldTerrainQuery terrainQuery)
+            IWorldTerrainQuery terrainQuery,
+            IWorldHydrologyQuery hydrologyQuery)
         {
             var width = Vector2.Distance(entry, exit);
             if (width < 1f && maxDepth < WetDepthMeters) return;
@@ -283,7 +295,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             hasher.Append(exit.x);
             hasher.Append(exit.y);
 
-            var deckY = ResolveDeckWorldY(entry, exit, waterClass, terrainQuery, profile);
+            var deckY = ResolveDeckWorldY(entry, exit, waterClass, terrainQuery, hydrologyQuery, profile);
             results.Add(new WaterCrossing(
                 hasher.Finalize(),
                 road.id,
@@ -297,21 +309,30 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
 
         /// <summary>
-        ///     Deck height, measured from the HIGHER BANK in both cases. The bank is the right datum because the
-        ///     road corridor has already been levelled into it by the infrastructure stamp, so the bank height at
-        ///     the waterline IS the road's own grade there - which is what makes an inland deck continue the
-        ///     carriageway and meet both abutments instead of stepping down to the water.
+        ///     Deck height: the higher bank plus the profile's clearance, which is the carriageway's own level because
+        ///     the infrastructure stamp has already levelled the road corridor into that bank.
         /// </summary>
         /// <remarks>
-        ///     Only the CLEARANCE differs by water class. An inland reach spans a channel whose banks sit either
-        ///     side of a narrow gap, so it needs just enough to clear them; open sea is spanned over water that
-        ///     can swell, so it keeps the larger authored value.
+        ///     <para>
+        ///     ONLY THE CLEARANCE DIFFERS BY WATER CLASS. An inland reach spans a channel whose banks sit either side
+        ///     of a narrow gap, so it needs just enough to clear them; open sea is spanned over water that can swell,
+        ///     so it keeps the larger authored value.
+        ///     </para>
+        ///     <para>
+        ///     WHY THE HIGHER BANK AND NOT AN INTERPOLATION. A bridge deck here is a LEVEL span seated on two
+        ///     abutments, so its height is set by the higher seat - a deck interpolated between the banks would bury
+        ///     one abutment in the ground. But that also means ONE bad bank sample sets the height for the whole
+        ///     crossing, which is how a single bank point on a cliff produced a deck 15 m above the road it was meant
+        ///     to continue. The fix for that is the crossing's EXTENT (a sample taken on a cliff is outside the
+        ///     channel), not a cleverer average here: averaging would trade a visible flyover for a buried abutment.
+        ///     </para>
         /// </remarks>
         private static float ResolveDeckWorldY(
             Vector2 entry,
             Vector2 exit,
             WorldWaterClass waterClass,
             IWorldTerrainQuery terrainQuery,
+            IWorldHydrologyQuery hydrologyQuery,
             HydrologyProfile profile)
         {
             if (terrainQuery == null)
@@ -325,7 +346,59 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 : inland
                     ? profile.InlandBridgeDeckClearanceMeters
                     : profile.BridgeDeckClearanceMeters;
-            return Mathf.Max(entryY, exitY) + clearance;
+
+            var deck = Mathf.Max(entryY, exitY) + clearance;
+
+            // FREEBOARD FLOOR. The bank is the carriageway's level, but a bank is not the water: the reaches
+            // measured 5.5-6.8 m deep, and a deck placed only `clearance` above the bank can sit level with or
+            // BELOW the surface it spans - a bridge standing in the river rather than over it. Taking the water
+            // surface as a second floor guarantees the deck clears the water by at least the clearance, while the
+            // bank term still keeps it above both abutments. Deck heights are a max of the two, never a mean, so
+            // neither constraint can pull the other down.
+            var waterSurface = ResolveCrossingWaterSurface(entry, exit, terrainQuery, hydrologyQuery);
+            if (!float.IsNaN(waterSurface))
+                deck = Mathf.Max(deck, waterSurface + clearance);
+
+            return deck;
+        }
+
+        /// <summary>
+        ///     Highest water surface on the span's own waterline, or NaN when neither end reports any.
+        /// </summary>
+        /// <remarks>
+        ///     Sampled AT THE WATERLINE ENDPOINTS rather than at the crossing's midpoint: the midpoint of a wide
+        ///     crossing can fall on a dry island or a shallow bar, and a surface read there would understate the
+        ///     water the deck actually has to clear.
+        /// </remarks>
+        private static float ResolveCrossingWaterSurface(
+            Vector2 entry,
+            Vector2 exit,
+            IWorldTerrainQuery terrainQuery,
+            IWorldHydrologyQuery hydrologyQuery)
+        {
+            var best = float.NaN;
+            best = MaxSurface(best, SurfaceAt(entry, terrainQuery, hydrologyQuery));
+            best = MaxSurface(best, SurfaceAt(exit, terrainQuery, hydrologyQuery));
+            return best;
+        }
+
+        private static float MaxSurface(float a, float b)
+        {
+            if (float.IsNaN(b))
+                return a;
+            return float.IsNaN(a) ? b : Mathf.Max(a, b);
+        }
+
+        private static float SurfaceAt(
+            Vector2 worldXZ,
+            IWorldTerrainQuery terrainQuery,
+            IWorldHydrologyQuery hydrologyQuery)
+        {
+            if (hydrologyQuery != null && hydrologyQuery.TrySampleWater(worldXZ, out var hydro))
+                return hydro.SurfaceWorldY;
+            if (terrainQuery != null && terrainQuery.TrySampleWater(worldXZ, out var terrain))
+                return terrain.SurfaceWorldY;
+            return float.NaN;
         }
     }
 }

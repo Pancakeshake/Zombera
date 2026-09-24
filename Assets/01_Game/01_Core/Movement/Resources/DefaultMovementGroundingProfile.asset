@@ -28,7 +28,7 @@ MonoBehaviour:
     - 6
     - 15
   bake:
-    voxelSize: 0.25
+    voxelSize: 0.35
     tileSize: 256
     maxSlopeDegrees: 45
     stepHeightMeters: 0.75

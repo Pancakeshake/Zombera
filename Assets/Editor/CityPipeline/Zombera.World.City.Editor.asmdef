@@ -3,6 +3,7 @@
   "rootNamespace": "Zombera.Editor",
     "references": [
     "Zombera.World.City",
+    "Zombera.World",
     "Zombera.World.Water",
     "Zombera.World.Enviro",
     "Zombera.Core",

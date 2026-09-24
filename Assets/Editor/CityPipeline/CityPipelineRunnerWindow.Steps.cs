@@ -361,6 +361,18 @@ namespace Zombera.Editor
                     " name=\"" + descriptor.DisplayName + "\"" +
                     " durationMs=" + durationMs);
 
+                // Stage-boundary terrain watch. ARMED AUTOMATICALLY at the stage that builds the road meshes, because
+                // that is the moment a baseline first means something: from here on, any RISE in the ground under a
+                // road centre is terrain moving under an already-built mesh, which is the clipping this exists to
+                // attribute. It costs one SampleHeight per sample point per stage, so it covers only the tail of the
+                // pipeline and writes its report to artifacts/probes/stage-terrain-movement.txt.
+                Zombera.Editor.WorldStageTerrainRecorder.RecordStage(stageId.ToString());
+                if (stageId == WorldBuildStageId.BuildEasyRoadsMeshes)
+                {
+                    var armed = Zombera.Editor.WorldStageTerrainRecorder.Arm();
+                    Debug.Log("[WorldBuilderHub] stage terrain recorder " + armed);
+                }
+
                 if (stageId == lastStageInclusive)
                 {
                     pipelineWatch.Stop();

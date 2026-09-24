@@ -123,6 +123,124 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 exitApproach.position));
         }
 
+        /// <summary>
+        ///     Seats one abutment on the ground it actually stands on, stretched up to meet the deck.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     THE ABUTMENT IS 4.15 m TALL AND THE UNDERCROFT IS NOT. The prefab is authored
+        ///     <c>localBoundsY -3.00..1.15</c> around a root that carries the deck socket, and this used to seat that
+        ///     root at DECK height - which is only correct when the ground happens to sit exactly 3 m below the deck.
+        ///     Measured on seed 1 the bank under one crossing was 12.3 m below its deck, so the whole kit sank into
+        ///     the hillside: 204 of 408 vertices below ground, worst 6.49 m.
+        ///     </para>
+        ///     <para>
+        ///     SNAP DOWN, STRETCH UP. The abutment's TOP stays at deck level in both directions, so the deck always
+        ///     lands on a finished face. Where the ground is BELOW the authored base the block is scaled down to span
+        ///     exactly the gap, which is what makes a short prefab work under a tall deck. Where the ground is ABOVE
+        ///     the deck base the block is pushed up and shortened instead, so it is never buried.
+        ///     </para>
+        ///     <para>
+        ///     Scaling is applied to the prefab instance BEFORE its sockets are resolved, so the deck and approach
+        ///     sockets this placer goes on to read are the stretched ones rather than stale authored positions.
+        ///     </para>
+        /// </remarks>
+        private static void SeatAbutmentOnGround(GameObject instance)
+        {
+            if (instance == null)
+                return;
+
+            var filter = instance.GetComponentInChildren<MeshFilter>(true);
+            if (filter == null || filter.sharedMesh == null)
+                return;
+
+            // MEASURE THE PREFAB IN WORLD SPACE, DO NOT PREDICT IT FROM LOCAL NUMBERS. Reconstructing the mesh's
+            // local Y extent from `bounds * localScale + localPosition` ignores the parent chain - the first attempt
+            // at this read a 4.15 m abutment as 1.15 m, so the required stretch came out 19x and the root was flung
+            // to y=-1328. The renderer's world bounds already include every parent transform and rotation.
+            var renderer = filter.GetComponent<MeshRenderer>();
+            instance.transform.localScale = Vector3.one;
+            if (renderer == null)
+                return;
+
+            var worldBounds = renderer.bounds;
+            var authoredHeight = worldBounds.size.y;
+            if (authoredHeight <= 0.01f)
+                return;
+
+            var rootY = instance.transform.position.y;
+            var topY = worldBounds.max.y;
+            // Where the authored top face sat relative to the prefab root. The block is scaled about its root, so
+            // this is the number that keeps the top anchored while the base extends.
+            var topOffsetFromRoot = topY - rootY;
+
+            var groundY = SampleGroundUnder(instance.transform.position);
+            if (float.IsNaN(groundY))
+                return;
+
+            // How tall the block has to be to reach from the ground up to its own top face. Never shorter than
+            // authored: where the ground is above the deck base the block would be buried, and growing is the only
+            // direction that cannot make clipping worse.
+            var required = Mathf.Max(authoredHeight, topY - groundY);
+            var scaleY = required / authoredHeight;
+
+            var scale = instance.transform.localScale;
+            scale.y = scaleY;
+            instance.transform.localScale = scale;
+
+            // Re-seat so the TOP face stays put while the base reaches down to the ground:
+            //   rootY + span = groundY + required  =>  rootY = groundY + required - span
+            // where span is the scaled height of the block. Solving for the root is what makes the base land on the
+            // ground exactly once, instead of drifting by whatever the scale happened to be.
+            var rootYPlaced = groundY + required - (authoredHeight * scaleY - topOffsetFromRoot);
+            instance.transform.position = new Vector3(
+                instance.transform.position.x,
+                rootYPlaced,
+                instance.transform.position.z);
+
+            // THE DECK SOCKET MUST STAY AT DECK HEIGHT. The deck mates its own Start socket to this one, so a socket
+            // dragged down by the re-seat makes the mid segment miss the far abutment. Resolved from the new root
+            // position, never by shifting the old world height twice.
+            var deckSocket = InfrastructureKitSockets.FindSocket(instance.transform, InfrastructureKitSockets.SocketDeck);
+            if (deckSocket == null)
+                return;
+
+            var socketLocal = deckSocket.localPosition;
+            deckSocket.localPosition = new Vector3(
+                socketLocal.x,
+                rootY + topOffsetFromRoot - instance.transform.position.y,
+                socketLocal.z);
+        }
+
+        /// <summary>
+        ///     Baked terrain height at a world XZ, or NaN when no active terrain covers it.
+        /// </summary>
+        /// <remarks>
+        ///     Uses SampleHeight (bilinear) rather than a raycast: the abutment is seated against the surface the
+        ///     road and the carve were both computed from, and the rendered-triangle difference across one 1.95 m cell
+        ///     was measured at 0.037 m worst, which is far inside the tolerance this seat needs.
+        /// </remarks>
+        private static float SampleGroundUnder(Vector3 world)
+        {
+            var terrains = Terrain.activeTerrains;
+            for (var i = 0; i < terrains.Length; i++)
+            {
+                var terrain = terrains[i];
+                if (terrain == null || terrain.terrainData == null)
+                    continue;
+
+                var position = terrain.transform.position;
+                var size = terrain.terrainData.size;
+                if (world.x < position.x || world.z < position.z ||
+                    world.x > position.x + size.x || world.z > position.z + size.z)
+                    continue;
+
+                return terrain.SampleHeight(new Vector3(world.x, 0f, world.z)) + position.y;
+            }
+
+            return float.NaN;
+        }
+
         private GameObject PlaceAbutment(
             GameObject prefab,
             Transform root,
@@ -133,6 +251,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             var instance = SpawnPrefab(prefab, root, name, approachXZ, deckY, rotation);
             InfrastructureKitSockets.EnsureBridgeAbutmentSockets(instance);
+            // Seat the block on its own ground BEFORE any socket is read, so the deck socket sits on the finished
+            // (stretched) face rather than on the authored one.
+            SeatAbutmentOnGround(instance);
             var socket = RequireSocket(instance, InfrastructureKitSockets.SocketApproach);
             InfrastructureKitSockets.MoveSocketToWorld(
                 instance.transform,

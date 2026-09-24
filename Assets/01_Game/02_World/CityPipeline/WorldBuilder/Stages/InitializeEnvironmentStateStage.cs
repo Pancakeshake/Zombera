@@ -39,8 +39,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     "[InitializeEnvironmentStateStage] WorldWeatherDirector not bound.",
                     context.WorldBuilder);
 
-            var backend = context.WorldBuilder?.EnvironmentBackend;
-            backend?.Configure(envContext);
+            // THE ENVIRONMENT BACKEND IS NOT CONFIGURED HERE, and it must not be. ConfigureSkyAndWeatherStage runs
+            // immediately before this stage in registry order and already calls backend.Configure with the same
+            // WorldEnvironmentContext, so this was a duplicate of work that had just completed.
+            //
+            // Measured on the seed-1 Large play-area build: the second call WEDGED THE MAIN THREAD. 11 stages had
+            // succeeded in ~14 s (CarveWaterFeatures 5.35 s, ClassifyBiomes 2.03 s, ConfigureSkyAndWeather 0.17 s),
+            // then InitializeEnvironmentState reported Running with duration 0 while Time.frameCount stayed at 3 for
+            // 360 s - the editor had to be restarted. Because the runner executes a stage body inline up to its first
+            // yield, a stage that never returns stops EVERY later stage: no tile ever reached ContentReady.
+            //
+            // Re-adding this call means re-adding that hang. The backend's Configure is not idempotent, and
+            // ConfigureSkyAndWeatherStage is the owner of "apply the environment profile".
             context.WorldBuilder?.OceanWaterRenderer?.RebindPrimaryLight();
 
             yield return null;

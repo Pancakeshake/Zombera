@@ -10,6 +10,18 @@ namespace Zombera.Editor
     {
         private const string SoWorldRoot = "Assets/02_Shared/ScriptableObjects/World";
 
+        /// <summary>
+        ///     Where the city generator's assets actually live. Named once because the table below previously listed
+        ///     five of its seven assets directly under <see cref="SoWorldRoot"/>, where none of them exist.
+        /// </summary>
+        /// <remarks>
+        ///     That wrong table failed SILENTLY, which is the part worth remembering: <c>Auto-Wire</c> skipped every
+        ///     path it could not load, reported success for the ones that happened to resolve, and left a freshly
+        ///     provisioned production builder with no road layout, no build config and no lot-terrain config - a state
+        ///     that only shows up later as a city that generates nothing.
+        /// </remarks>
+        private const string CityGenRoot = SoWorldRoot + "/City/CItygen";
+
         // Sourced from the shared palette so the description colour has ONE definition - the annotated profile
         // editors use the same value for their field notes.
         private static readonly Color DescriptionColor = WorldEditorPalette.Description;
@@ -17,13 +29,13 @@ namespace Zombera.Editor
 
         private static readonly Dictionary<string, string> SoPaths = new()
         {
-            ["layoutAsset"] = SoWorldRoot + "/CityMathRoadLayoutAsset.asset",
-            ["roadNetworkSettings"] = SoWorldRoot + "/RoadNetworkSettings.asset",
-            ["streetscapeConfig"] = SoWorldRoot + "/City/CItygen/CityStreetscapeConfig.asset",
-            ["regionAsset"] = SoWorldRoot + "/City/CItygen/CityRegion.asset",
-            ["buildConfig"] = SoWorldRoot + "/CityBuildConfig.asset",
-            ["districtLotTerrainConfig"] = SoWorldRoot + "/DistrictLotTerrainConfig.asset",
-            ["districtLotTerrainLayout"] = SoWorldRoot + "/DistrictLotTerrainLayout.asset",
+            ["layoutAsset"] = CityGenRoot + "/CityMathRoadLayoutAsset.asset",
+            ["roadNetworkSettings"] = CityGenRoot + "/RoadNetworkSettings.asset",
+            ["streetscapeConfig"] = CityGenRoot + "/CityStreetscapeConfig.asset",
+            ["regionAsset"] = CityGenRoot + "/CityRegion.asset",
+            ["buildConfig"] = CityGenRoot + "/CityBuildConfig.asset",
+            ["districtLotTerrainConfig"] = CityGenRoot + "/DistrictLotTerrainConfig.asset",
+            ["districtLotTerrainLayout"] = CityGenRoot + "/DistrictLotTerrainLayout.asset",
         };
 
         private static readonly Dictionary<string, string> SoDescriptions = new()
@@ -113,9 +125,42 @@ namespace Zombera.Editor
             }
         }
 
+        /// <summary>
+        ///     Fills in every unassigned ScriptableObject reference on <paramref name="builder"/>, and returns how many
+        ///     it wired. The callable form of the inspector's "Auto-Wire" button, so a scene-provisioning job does not
+        ///     have to restate <see cref="SoPaths"/> - a second copy of that table is a second thing to keep in sync.
+        /// </summary>
+        internal static int AutoWireMissingScriptableObjects(CityPrefabRoadNetworkBuilder builder)
+        {
+            if (builder == null)
+                return 0;
+
+            var serializedObject = new SerializedObject(builder);
+            var wired = WireMissing(serializedObject);
+            if (wired <= 0)
+                return 0;
+
+            serializedObject.ApplyModifiedProperties();
+            EditorUtility.SetDirty(builder);
+            Debug.Log(
+                $"[CityPrefabRoadNetworkBuilderEditor] Auto-wired {wired} ScriptableObject(s) on '{builder.name}'.");
+            return wired;
+        }
+
         private static void AutoWireScriptableObjects(SerializedObject serializedObject)
         {
+            var wired = WireMissing(serializedObject);
+            if (wired > 0)
+            {
+                serializedObject.ApplyModifiedProperties();
+                Debug.Log($"[CityPrefabRoadNetworkBuilderEditor] Auto-wired {wired} ScriptableObject(s).");
+            }
+        }
+
+        private static int WireMissing(SerializedObject serializedObject)
+        {
             var wired = 0;
+            var stale = 0;
             foreach (var kvp in SoPaths)
             {
                 var prop = serializedObject.FindProperty(kvp.Key);
@@ -124,17 +169,27 @@ namespace Zombera.Editor
 
                 var asset = AssetDatabase.LoadAssetAtPath<Object>(kvp.Value);
                 if (asset == null)
+                {
+                    // A path in this table that resolves to nothing is a stale entry, not an empty slot: reporting
+                    // the count is what turns "Auto-Wire wired 0" from an unexplained no-op into a pointer at the
+                    // table that needs fixing.
+                    stale++;
                     continue;
+                }
 
                 prop.objectReferenceValue = asset;
                 wired++;
             }
 
-            if (wired > 0)
+            if (stale > 0)
             {
-                serializedObject.ApplyModifiedProperties();
-                Debug.Log($"[CityPrefabRoadNetworkBuilderEditor] Auto-wired {wired} ScriptableObject(s).");
+                Debug.LogWarning(
+                    $"[CityPrefabRoadNetworkBuilderEditor] {stale} of {SoPaths.Count} ScriptableObject path(s) in " +
+                    "the auto-wire table resolve to nothing. The assets most likely moved; fix the table's paths " +
+                    "rather than assigning the fields by hand, or the next provisioned builder is empty again.");
             }
+
+            return wired;
         }
     }
 }

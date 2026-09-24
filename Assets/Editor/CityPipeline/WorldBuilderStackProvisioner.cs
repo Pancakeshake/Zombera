@@ -15,6 +15,9 @@ namespace Zombera.Editor
     internal static class WorldBuilderStackProvisioner
     {
         private const string StackChildName = "WorldBuilderStack";
+
+        /// <summary>Child of the stack that carries the NavMesh bake provider the pipeline drives.</summary>
+        private const string NavMeshServiceChildName = "StreamingNavMeshTileService";
         private const string DefaultProfilePath =
             "Assets/02_Shared/ScriptableObjects/World/WorldGenerationProfile.asset";
 
@@ -34,6 +37,45 @@ namespace Zombera.Editor
             EnsureForBuilder(builder);
         }
 
+        /// <summary>
+        ///     Production-scene provisioning: select the object carrying <see cref="WorldBuilderService"/> and this
+        ///     fills in the city builder, the road stack and the World Builder stack ON that object.
+        /// </summary>
+        /// <remarks>
+        ///     Selects strictly by the current selection, never by a scene-wide search, so it cannot reach into a
+        ///     different open scene (World_Gen holds its own builder).
+        /// </remarks>
+        [MenuItem("Tools/World/Provision World Builder Stack (Under Selected Service)")]
+        public static void ProvisionSelectedService()
+        {
+            var selected = Selection.activeGameObject;
+            var service = selected != null ? selected.GetComponentInParent<WorldBuilderService>() : null;
+            if (service == null)
+            {
+                Debug.LogWarning(
+                    "[WorldBuilderStackProvisioner] Select the GameObject carrying WorldBuilderService (in the " +
+                    "production scene, 'WorldBuilder'), then run this again. Nothing was changed.");
+                return;
+            }
+
+            var host = service.gameObject;
+            var builder = host.GetComponent<CityPrefabRoadNetworkBuilder>();
+            if (builder == null)
+            {
+                builder = Undo.AddComponent<CityPrefabRoadNetworkBuilder>(host);
+                Debug.Log(
+                    "[WorldBuilderStackProvisioner] Added CityPrefabRoadNetworkBuilder to '" + host.name +
+                    "'. The runtime pipeline REQUIRES one: BuildEasyRoadsMeshes throws without it and the run stops " +
+                    "before FinalizeTerrainTiles, leaving no tile ContentReady.",
+                    builder);
+            }
+
+            CityPrefabRoadStackProvisioner.EnsureForBuilder(builder);
+            builder.RefreshReferences();
+            EnsureForService(service, builder);
+            Selection.activeGameObject = host;
+        }
+
         public static WorldBuilderService TryGetForBuilder(CityPrefabRoadNetworkBuilder builder)
         {
             if (builder == null)
@@ -41,6 +83,57 @@ namespace Zombera.Editor
 
             var stackRoot = builder.transform.Find(StackChildName);
             return stackRoot != null ? stackRoot.GetComponent<WorldBuilderService>() : null;
+        }
+
+        /// <summary>
+        ///     Provisions the stack onto an ALREADY-AUTHORED service, instead of creating a new
+        ///     <c>WorldBuilderStack</c> child and a second service beside it.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     WHY THIS EXISTS: <see cref="EnsureForBuilder"/> always provisions into a "WorldBuilderStack" child of the
+        ///     builder. On a production scene that already carries a hand-wired <see cref="WorldBuilderService"/> -
+        ///     <c>World.unity</c> does - running that entry point leaves TWO services in the scene, and which one the
+        ///     runtime binds depends on which one <c>WorldBuilderService.ResolveCityBuilder</c> happens to reach first.
+        ///     A 50/50 wiring outcome is worse than no provisioning at all.
+        ///     </para>
+        ///     <para>
+        ///     Neither argument is resolved by search, on purpose: the authoring scene (World_Gen) also contains a
+        ///     CityPrefabRoadNetworkBuilder, and while both scenes are open additively a
+        ///     <c>FindFirstObjectByType</c> here would provision the wrong scene's builder. The caller passes what it
+        ///     means.
+        ///     </para>
+        ///     <para>
+        ///     Safe in edit mode: <see cref="WorldBuilderStackBootstrap.Ensure"/> is idempotent, and the water stack
+        ///     installs its provisioner hook through an <c>InitializeOnLoadMethod</c> as well as the play-mode
+        ///     initializer, so the hook is present without entering play mode. Binding never clears an existing
+        ///     reference (see <c>BindPipelineReferences</c>), so a half-provisioned scene converges rather than resets.
+        ///     </para>
+        /// </remarks>
+        /// <returns>True when something was added or rebound.</returns>
+        public static bool EnsureForService(WorldBuilderService service, CityPrefabRoadNetworkBuilder builder)
+        {
+            if (service == null)
+                return false;
+
+            var scene = service.gameObject.scene;
+            if (!scene.IsValid() || !scene.isLoaded)
+                return false;
+
+            var profile = service.Profile ?? LoadDefaultProfile();
+            var changed = WorldBuilderStackBootstrap.Ensure(service, builder, profile);
+            changed |= EnsureAuthoredCourseAsset(service.transform);
+
+            if (!changed)
+                return false;
+
+            EditorUtility.SetDirty(service);
+            EditorSceneManager.MarkSceneDirty(scene);
+            Debug.Log(
+                "[WorldBuilderStackProvisioner] Provisioned the stack onto the authored service in '" + scene.name +
+                "' (no second service created).",
+                service);
+            return true;
         }
 
         public static WorldBuilderService EnsureForBuilder(CityPrefabRoadNetworkBuilder builder)
@@ -67,6 +160,7 @@ namespace Zombera.Editor
             var profile = service.Profile ?? LoadDefaultProfile();
             var changed = WorldBuilderStackBootstrap.Ensure(service, builder, profile);
             changed |= EnsureAuthoredCourseAsset(stackRoot);
+            changed |= EnsureNavMeshBakeProvider(stackRoot);
 
             if (!changed && WorldBuilderStackBootstrap.IsComplete(service))
                 return service;
@@ -94,6 +188,43 @@ namespace Zombera.Editor
         ///     replaced by a stale asset.
         ///     </para>
         /// </remarks>
+        /// <summary>
+        ///     Ensures the stack carries a StreamingNavMeshTileService, so the pipeline can CREATE the NavMesh
+        ///     itself. Returns true when it changed anything.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THE PROVISIONER OWNS THIS. QueueNavMeshStage waits for tiles to reach NavigationReady, and
+        ///     the only writer of that transition is this service. In the world-gen scene it was absent, so the
+        ///     wait could never succeed: 0/144 for its whole budget, then a hard failure that also blocked
+        ///     ValidateAndPublish. The stage cannot fix that by itself without owning world setup, and the
+        ///     stage is not the owner of the stack - this is.
+        ///     <para>
+        ///     Idempotent and logged once: an existing service anywhere under the stack root is left alone, so
+        ///     re-provisioning a built scene changes nothing. No <c>[ExecuteAlways]</c> is involved, so adding
+        ///     it in edit mode runs no Awake/OnEnable and has no side effects; the bake is invoked explicitly by
+        ///     the stage.
+        ///     </para>
+        /// </remarks>
+        private static bool EnsureNavMeshBakeProvider(Transform stackRoot)
+        {
+            if (stackRoot == null)
+                return false;
+
+            if (stackRoot.GetComponentInChildren<Zombera.World.StreamingNavMeshTileService>(true) != null)
+                return false;
+
+            var go = new GameObject(NavMeshServiceChildName);
+            Undo.RegisterCreatedObjectUndo(go, "Create Streaming NavMesh Tile Service");
+            go.transform.SetParent(stackRoot, false);
+            Undo.AddComponent<Zombera.World.StreamingNavMeshTileService>(go);
+            Debug.Log(
+                "[WorldBuilderStackProvisioner] Provisioned a " + NavMeshServiceChildName +
+                " so QueueNavMesh can bake the NavMesh during the build instead of waiting for a runtime " +
+                "provider that is not present in this scene.",
+                go);
+            return true;
+        }
+
         private static bool EnsureAuthoredCourseAsset(Transform stackRoot)
         {
             if (stackRoot == null)

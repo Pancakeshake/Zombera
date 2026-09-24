@@ -16,7 +16,7 @@ namespace Zombera.World
     /// </summary>
     public sealed class ChunkGenerator : MonoBehaviour
     {
-        [SerializeField] private int worldSeed = 12345;
+        [SerializeField] private int worldSeed = WorldSeedDefaults.Pinned;
         [SerializeField] private bool logTerrainSamples;
 
         [SerializeField] [Min(1)] private int chunkGenerationSteps = 8;

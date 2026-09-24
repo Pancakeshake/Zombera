@@ -92,6 +92,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 DestroyAllocatedTerrains(context.WorldBuilder, catalog, _tiles);
             var msTerrains = watch.ElapsedMilliseconds;
 
+            // Drop the previous build's NavMesh with the terrain it was built from. Nothing was clearing it:
+            // RemoveAllTiles only ran from OnDisable, which does not fire in edit mode, and because the
+            // service's per-tile records are non-serialized a domain reload orphans the native instances
+            // outright - so each build STACKED a NavMesh on the leftovers. Cleared here (not only at bake
+            // time) so a run that dies before QueueNavMesh still cannot poison the next one.
+            // No-op at runtime: the hook is registered editor-only.
+            Zombera.Systems.TunnelNavMeshBakeHooks.ClearBakedNavMesh?.Invoke();
+
             var reset = context.WorldBuilder?.ResetScope(context.Scope, mode);
             if (reset != null)
             {

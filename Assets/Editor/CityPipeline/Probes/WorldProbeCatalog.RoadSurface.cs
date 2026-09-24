@@ -159,7 +159,7 @@ namespace Zombera.Editor
             }
 
             builder.AppendLine("road surface meshes=" + meshes +
-                               "  (corners are emitted in PAIRS, both sharing the centreline Y)");
+                               "  (corners are emitted in PAIRS, one per side of the carriageway)");
             AppendLane(builder, "EDGE A (pair+0)", left);
             AppendLane(builder, "EDGE B (pair+1)", right);
 
@@ -168,11 +168,10 @@ namespace Zombera.Editor
             var share = total > 0 ? 100f * buried / total : 0f;
             builder.AppendLine("  COMBINED buried=" + buried + "/" + total + " (" + share.ToString("F1") + "%)");
             builder.AppendLine(
-                "  a FLAT strip over cambered ground buries one edge and floats the other, so a large A/B " +
-                "asymmetry means cross-slope; a large SYMMETRIC burial means the whole deck is too low");
-            builder.AppendLine(
-                "  the strip samples height ONCE per station at the CENTRELINE, so the mesh is exact at the " +
-                "centre and can only be wrong toward an edge - these numbers bound that error");
+                "  a strip is FLAT across its width - both corners take the height sampled at the CENTRELINE - so " +
+                "the mesh is exact at the centre and was historically wrong toward an edge. A large A/B asymmetry " +
+                "means cross-slope; symmetric burial means the whole deck sits low. Per-corner ground clamping now " +
+                "raises each corner to its OWN ground, so any remainder is ground that moved after the mesh was built.");
         }
 
         private static void AppendLane(StringBuilder builder, string name, in RoadLane lane)

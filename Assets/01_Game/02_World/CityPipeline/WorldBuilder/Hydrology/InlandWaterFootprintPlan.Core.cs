@@ -999,6 +999,106 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
 
         /// <summary>
+        ///     Republishes EVERY river-classified cell's level from the control nearest to it, so the per-cell water
+        ///     raster and the footprint are one answer again.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     THE RASTER AND THE FOOTPRINT ARE TWO COPIES OF "WHERE IS THE WATER", AND THIS MAKES THEM EQUAL.
+        ///     The carve writes a control's level into the raster as it digs (<c>HydrologyInlandCarver</c> stamps
+        ///     <c>SurfaceWorldY[cell] = section.SurfaceWorldY</c>), but <see cref="RefitRiverLevelsToTerrain" /> then
+        ///     LOWERS the controls afterwards and nothing wrote the new levels back. The two then disagreed by
+        ///     whatever the fit had moved - measured on seed 1, the rendered ribbon sat at 32.7 m where the raster
+        ///     still claimed 100.83 m over the same cell.
+        ///     </para>
+        ///     <para>
+        ///     It matters because everything that asks "how deep is the water HERE?" reads the RASTER
+        ///     (<c>IWorldHydrologyQuery.SampleWaterDepth</c> / <c>TrySampleWater</c>), while everything that DRAWS
+        ///     reads the footprint. A stale raster does not look wrong; it silently invents metres of water on dry
+        ///     bank, which is what made every river bridge span measure as sitting under 60 m of water and inflated
+        ///     each crossing to twice the river's width.
+        ///     </para>
+        ///     <para>
+        ///     NEAREST CONTROL, NOT A RADIUS. A per-control disc sized to the rendered half-width leaves the older,
+        ///     WIDER carve corridor holding its pre-refit value - the defect that made the first attempt at this fix
+        ///     score worse than the bug. Every river cell is inside some control's catchment by definition, so
+        ///     assigning each cell to its nearest control is both complete and single-valued, and it needs no
+        ///     knowledge of how wide the corridor happens to be.
+        ///     </para>
+        ///     <para>
+        ///     ASSIGN, DO NOT MAX. A cell shared by two segments is claimed by whichever control is nearer, so the
+        ///     published level always belongs to one real control rather than to the highest bidder - maximising
+        ///     would rebuild exactly the stale high levels being removed.
+        ///     </para>
+        ///     <para>
+        ///     Rivers only, and only cells the carve already classified as this river's water: the raster is shared
+        ///     with the ocean and the lakes and must not be rewritten on their behalf.
+        ///     </para>
+        /// </remarks>
+        /// <returns>How many cells were republished.</returns>
+        public int RepublishRiverRaster(LandformField field)
+        {
+            var plan = SourcePlan;
+            if (plan?.WaterClass == null || plan.SurfaceWorldY == null || field?.WorldHeights == null)
+                return 0;
+
+            var cell = plan.CellSizeMeters;
+            if (cell <= 0.001f)
+                return 0;
+
+            // Every river control, flattened once, so the per-cell search does not walk feature lists.
+            var centers = new List<Vector2>(256);
+            var levels = new List<float>(256);
+            for (var f = 0; f < _features.Count; f++)
+            {
+                var feature = _features[f];
+                if (feature?.Points == null || feature.Kind != FeatureKind.River)
+                    continue;
+                for (var i = 0; i < feature.Points.Count; i++)
+                {
+                    centers.Add(feature.Points[i].CenterXZ);
+                    levels.Add(feature.Points[i].SurfaceWorldY);
+                }
+            }
+
+            if (centers.Count == 0)
+                return 0;
+
+            var published = 0;
+            var cellCount = plan.WaterClass.Length;
+            for (var index = 0; index < cellCount; index++)
+            {
+                if (plan.WaterClass[index] != WorldWaterClass.River)
+                    continue;
+
+                var x = index % plan.Width;
+                var z = index / plan.Width;
+                var xz = new Vector2(
+                    plan.OriginXZ.x + (x + 0.5f) * cell,
+                    plan.OriginXZ.y + (z + 0.5f) * cell);
+
+                var bestDistSq = float.MaxValue;
+                var bestLevel = 0f;
+                for (var c = 0; c < centers.Count; c++)
+                {
+                    var dx = centers[c].x - xz.x;
+                    var dz = centers[c].y - xz.y;
+                    var distSq = dx * dx + dz * dz;
+                    if (distSq >= bestDistSq)
+                        continue;
+                    bestDistSq = distSq;
+                    bestLevel = levels[c];
+                }
+
+                plan.SurfaceWorldY[index] = bestLevel;
+                plan.DepthMeters[index] = Mathf.Max(0f, bestLevel - field.WorldHeights[index]);
+                published++;
+            }
+
+            return published;
+        }
+
+        /// <summary>
         ///     ALSO SAMPLING THE MIDPOINT GROUND WAS TRIED HERE AND REVERTED - it is not what the floating water was.
         /// </summary>
         /// <remarks>

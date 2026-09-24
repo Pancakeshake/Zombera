@@ -156,13 +156,16 @@ namespace Zombera.World.Roads
             List<Vector2> polylineXZ,
             float widthMeters,
             System.Func<Vector2, float> sampleHeight,
-            float uvWorldUnitsPerTile = 0f)
+            float uvWorldUnitsPerTile = 0f,
+            System.Func<Vector2, float> sampleGround = null,
+            float groundClearanceMeters = 0f)
         {
             if (polylineXZ == null || polylineXZ.Count < 2 || sampleHeight == null)
                 return null;
 
             var half = Mathf.Max(0.5f, widthMeters) * 0.5f;
-            return BuildStripMeshWithHeightSampler(polylineXZ, half, half, sampleHeight, uvWorldUnitsPerTile);
+            return BuildStripMeshWithHeightSampler(
+                polylineXZ, half, half, sampleHeight, uvWorldUnitsPerTile, 0, sampleGround, groundClearanceMeters);
         }
 
         private static Mesh BuildStripMeshWithHeightSampler(
@@ -171,7 +174,9 @@ namespace Zombera.World.Roads
             float outerOffsetMeters,
             System.Func<Vector2, float> sampleHeight,
             float uvWorldUnitsPerTile,
-            int sideSign = 0)
+            int sideSign = 0,
+            System.Func<Vector2, float> sampleGround = null,
+            float groundClearanceMeters = 0f)
         {
             if (polylineXZ == null || polylineXZ.Count < 2 || sampleHeight == null)
                 return null;
@@ -206,7 +211,6 @@ namespace Zombera.World.Roads
             {
                 var p = samples[i];
                 var y = sampleHeight(p);
-
                 Vector3 tangent = i switch
                 {
                     0 => (ToV3(samples[1]) - ToV3(samples[0])).normalized,
@@ -236,6 +240,20 @@ namespace Zombera.World.Roads
                 {
                     innerV = new Vector3(p.x - right.x * half, y, p.y - right.z * half);
                     outerV = new Vector3(p.x + right.x * half, y, p.y + right.z * half);
+                }
+
+                // PER-CORNER GROUND CLAMP. The strip is a FLAT band - both corners take the height sampled at the
+                // CENTRELINE - so where the ground rises toward the edge of the carriageway the band passes under it
+                // and the road clips into its own shoulder. Clamping the centreline sample (which the caller already
+                // does) cannot fix that: the ground that matters is the ground under the CORNER, and it is not
+                // consulted until here, where the corner's own XZ is finally known.
+                //
+                // Only ever RAISES: a corner the surface already clears keeps the profile exactly, so a road on flat
+                // ground is unchanged and the deform is confined to the places that were clipping.
+                if (sampleGround != null && groundClearanceMeters > 0f)
+                {
+                    innerV.y = Mathf.Max(innerV.y, sampleGround(new Vector2(innerV.x, innerV.z)) + groundClearanceMeters);
+                    outerV.y = Mathf.Max(outerV.y, sampleGround(new Vector2(outerV.x, outerV.z)) + groundClearanceMeters);
                 }
 
                 if (i > 0)

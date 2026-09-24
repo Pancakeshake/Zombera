@@ -386,11 +386,18 @@ namespace Zombera.UI.Menus
 
             selectedMapSizeTier = WorldMapSizeTierDefaults.Default;
 
-            if (worldSeedInputField == null || string.IsNullOrWhiteSpace(worldSeedInputField.text))
+            // ONE SEED, and it is not read from the field. Same treatment as the tier above: while the game ships a
+            // single authored world, a typed seed would silently start a world nobody has ever looked at, and the
+            // field would look like it had been honoured. The control stays visible and shows the pinned value so it
+            // says which world you are about to get, rather than lying about being editable.
+            worldSeed = WorldSeedDefaults.Pinned;
+
+            if (worldSeedInputField == null)
                 return;
 
-            if (int.TryParse(worldSeedInputField.text.Trim(), out var parsedSeed))
-                worldSeed = parsedSeed;
+            var text = WorldSeedDefaults.Pinned.ToString();
+            if (!string.Equals(worldSeedInputField.text, text, StringComparison.Ordinal))
+                worldSeedInputField.text = text;
         }
     }
 }

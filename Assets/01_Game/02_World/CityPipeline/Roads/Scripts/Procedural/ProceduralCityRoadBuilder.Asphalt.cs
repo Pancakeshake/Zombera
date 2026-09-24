@@ -242,11 +242,13 @@ namespace Zombera.World.Roads
             Func<Vector2, float> resolveWidth)
         {
             var uvTile = Mathf.Max(0.25f, ctx.Settings.roadUvWorldUnitsPerTile);
+            var ground = ctx.Options.GroundHeight;
+            var clearance = ctx.Options.GroundClearanceMeters;
             return resolveWidth != null
                 ? RoadMeshBuilder.BuildVariableWidthStripMeshWithHeightSampler(
                     points, resolveWidth, resolveHeight, uvTile)
                 : RoadMeshBuilder.BuildStripMeshWithHeightSampler(
-                    points, ctx.Width, resolveHeight, uvTile);
+                    points, ctx.Width, resolveHeight, uvTile, ground, clearance);
         }
 
         private static void EmitAsphaltStrip(in AsphaltStripContext ctx, string objectName, Mesh mesh)

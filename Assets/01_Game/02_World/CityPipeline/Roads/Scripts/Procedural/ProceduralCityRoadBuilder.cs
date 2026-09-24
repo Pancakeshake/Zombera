@@ -224,7 +224,8 @@ namespace Zombera.World.Roads
                 JunctionOverlapMeters = overlap,
                 ClipRect = options.ClipRect,
                 Accumulator = options.Accumulator,
-                GroundHeight = options.GroundHeight
+                GroundHeight = options.GroundHeight,
+                GroundClearanceMeters = options.GroundClearanceMeters
             };
         }
     }
@@ -250,5 +251,11 @@ namespace Zombera.World.Roads
         ///     behaving exactly as before.
         /// </remarks>
         public Func<Vector2, float> GroundHeight;
+
+        /// <summary>
+        ///     Metres a strip corner is held above <see cref="GroundHeight" /> at the corner's OWN XZ. Positive
+        ///     enables the per-corner clamp; 0 or less leaves the strip exactly as the profile built it.
+        /// </summary>
+        public float GroundClearanceMeters;
     }
 }

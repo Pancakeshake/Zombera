@@ -80,7 +80,10 @@ namespace Zombera.World.Roads
                 {
                     PlaceAsphalt = true,
                     Accumulator = accumulator,
-                    GroundHeight = groundHeight
+                    GroundHeight = groundHeight,
+                    // Drives the PER-CORNER clamp: the centreline profile cannot see ground that rises under a
+                    // corner, so the corner's own XZ has to be sampled at emit time.
+                    GroundClearanceMeters = settings.roadGroundClearanceMeters
                 });
             var asphaltMs = sliceSw.ElapsedMilliseconds;
             var stripCount = proc.StripCount;

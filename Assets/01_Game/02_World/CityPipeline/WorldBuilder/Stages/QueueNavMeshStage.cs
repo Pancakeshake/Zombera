@@ -36,6 +36,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             }
 
             var start = Time.realtimeSinceStartup;
+
+            // THE PIPELINE CREATES THE NAVMESH. A pure wait could never complete in the world-gen scene:
+            // the only writer of NavigationReady is StreamingNavMeshTileService (via
+            // WorldBuilderService.ReportNavigationResult), that component was not present there, so 0/144
+            // was permanent - the stage burned its whole budget and threw. Bake synchronously first, then
+            // verify, and keep the wait loop below only as the path for a runtime session where an async
+            // service legitimately bakes over frames.
+            var bakeNote = TryBakeSynchronously(context);
+            if (!string.IsNullOrEmpty(bakeNote))
+            {
+                context.Progress?.Report(Descriptor.Id, 0.5f, bakeNote);
+                Debug.Log("[QueueNavMesh] " + bakeNote);
+            }
+
             while (true)
             {
                 context.Cancellation.ThrowIfRequested();
@@ -87,6 +101,36 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             }
 
             return count;
+        }
+
+        /// <summary>
+        ///     Asks the cross-assembly hook to bake the scoped tiles synchronously and returns its report, or
+        ///     explains that nothing is registered to bake with.
+        /// </summary>
+        /// <remarks>
+        ///     THE HOOK IS NULL AT RUNTIME BY DESIGN. It is registered editor-only, because in the editor
+        ///     nothing else will ever promote a tile to NavigationReady while at runtime the streaming service
+        ///     bakes each tile as it streams in - and a synchronous bake here would double-build the same
+        ///     NavMesh. A null hook therefore means "runtime path: wait, do not bake".
+        ///     <para>
+        ///     It also cannot be a direct call: this stage is in Zombera.World.City, and Zombera.World
+        ///     references it, so the reverse reference would be an assembly cycle.
+        ///     </para>
+        /// </remarks>
+        private static string TryBakeSynchronously(WorldBuildContext context)
+        {
+            var bake = Zombera.Systems.TunnelNavMeshBakeHooks.BakeTilesIntersectingBounds;
+            if (bake == null)
+                return null;
+
+            // The water line is what lets the bake skip tiles with no walkable surface: deep water is
+            // swim-only, so a fully submerged tile needs no NavMesh and building one costs ~2 s to produce
+            // nothing. NaN would mean "bake everything".
+            var seaLevel = context?.Profile?.Hydrology != null
+                ? context.Profile.Hydrology.SeaLevelWorldY
+                : float.NaN;
+
+            return "synchronous bake: " + bake(context.Scope.BoundsXZ, seaLevel);
         }
     }
 }

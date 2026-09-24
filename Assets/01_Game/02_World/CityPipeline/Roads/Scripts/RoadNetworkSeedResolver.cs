@@ -10,7 +10,11 @@ namespace Zombera.World.Roads
     /// </summary>
     public static class RoadNetworkSeedResolver
     {
-        public const int DefaultSeed = 12345;
+        /// <summary>
+        ///     Seed used when no session is running yet. Was a bare <c>12345</c>, which is how the first road pass
+        ///     ended up generating a different world's network than the session it was streaming into.
+        /// </summary>
+        public const int DefaultSeed = WorldSeedDefaults.Pinned;
 
         public static int Resolve(RoadNetworkSettings settings, UnityEngine.Object unusedSeedSource = null)
         {
