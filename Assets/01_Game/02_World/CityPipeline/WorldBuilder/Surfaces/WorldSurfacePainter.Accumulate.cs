@@ -36,9 +36,31 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     args.Landforms, args.WorldX, args.WorldZ, out elev, out slope);
             }
 
-            var snapshot = GetCellSnapshot(args.Landforms, args.Water, args.Biomes, cx, cz);
             var biomeCoords = BiomeBilinearCoords.FromWorld(
                 args.WorldX, args.WorldZ, _paintLandformOrigin, _paintInvLandformCellSize);
+
+            var dominantIndex = cell < args.Biomes.DominantBiomeIndex.Length
+                ? args.Biomes.DominantBiomeIndex[cell]
+                : -1;
+            string dominantId = null;
+            var dominantWeight = 0f;
+            if (dominantIndex >= 0 && dominantIndex < args.Biomes.BiomeStableIds.Length)
+            {
+                dominantId = args.Biomes.BiomeStableIds[dominantIndex];
+                dominantWeight = biomeCoords.SampleWeight(args.Biomes, dominantIndex);
+            }
+
+            var snapshot = GetCellSnapshot(args.Landforms, args.Water, args.Biomes, cx, cz);
+            // Which classification cell this texel sampled, recorded at the source. See the field-phase note in
+            // WriteAttribution.cs: the tile seam lands exactly on a 16 m field cell edge, and whether the two
+            // neighbouring cells actually disagree is the difference between a field bug and a painter bug.
+            CaptureFieldPhase(cx, cz, args.Biomes, cell);
+            CaptureBoundaryTexel(
+                cx, cz,
+                biomeCoords.X0, biomeCoords.Z0, biomeCoords.Tx, biomeCoords.Tz,
+                dominantIndex, dominantId, dominantWeight,
+                elev - args.SeaLevel, slope, snapshot.InteriorMask,
+                args.WorldX, args.WorldZ);
 
             ClearNatural(target.Map, target.Z, target.X, target.Layers);
             AccumulateBiomeWeights(new AccumulatePaintArgs
@@ -212,6 +234,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                                   snapshot.WaterDist < _oceanBeachMaxWaterDistanceMeters ||
                                   warpedDist <= EffectiveBeachOuterMeters * 0.9f);
 
+            // Record the DECISION INPUTS, not just the outcome. Without this the only way to explain why one
+            // tile painted sand and its neighbour painted grass was to guess which input differed - and the
+            // first guess (WaterClass) was wrong.
+            CaptureBeachDecision(
+                coastalT, forceBeachSand, onEdgeBeachBand, nearCoast,
+                args.ElevationLayers.GroundHasGrass, snapshot.DominantId,
+                warpedDist, snapshot.WaterDist);
+            // Same inputs, but recorded per ROW and per EDGE for the whole band. The banded capture above only
+            // covers the first AttributionEdgeBand rows at the MIN-Z edge, and the boundary defect measured on
+            // this world lies in three runs along the EAST edge - rows 74..84, 109..152 and 448..486 - none of
+            // which that capture can see. Keyed on an edge bit so a tile's east-edge record cannot be compared
+            // against its own west edge; without the bit the two overwrite and the comparison silently reads
+            // samples 1000 m apart.
+            CaptureDecisionRow(
+                coastalT, forceBeachSand, onEdgeBeachBand, nearCoast,
+                args.ElevationLayers.GroundHasGrass, snapshot.DominantId,
+                warpedDist, snapshot.WaterDist, LandformColumn(args),
+                args.WorldX, args.WorldZ, _currentPaintCellZ);
+
             return new BeachDecision
             {
                 CoastalT = coastalT,
@@ -221,13 +262,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 ElevAbove = elevAbove,
                 WaterDist = snapshot.WaterDist,
                 EdgeDist = warpedDist,
-                Moisture = snapshot.Moisture,
-                WaterClass = waterClass,
+                Moisture = snapshot.Moisture,                WaterClass = waterClass,
                 DominantId = snapshot.DominantId,
                 NearOceanCoast = nearCoast,
                 InteriorMask = snapshot.InteriorMask,
                 InOceanBarrier = snapshot.InOceanBarrierStrip
             };
+        }
+
+        /// <summary>
+        ///     The landform field's own X column for a texel. Recorded alongside every coastal blend call so a
+        ///     seam can be attributed to two neighbouring tiles resolving DIFFERENT landform cells at the same
+        ///     world X - which is what a hard, intermittent cut between tiles would look like numerically.
+        /// </summary>
+        private static int LandformColumn(in AccumulatePaintArgs args)
+        {
+            var landforms = args.Landforms;
+            if (landforms == null || landforms.Width <= 0 || args.Cell < 0)
+                return -1;
+            return args.Cell % landforms.Width;
         }
 
         private bool TryApplyOceanCoastal(in AccumulatePaintArgs args, in BeachDecision decision)
@@ -236,6 +289,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return false;
 
             var sand = args.SandLayers;
+            CaptureSeamCall(
+                new AccCoastalCapture(
+                    LandformColumn(args), 1f, decision.EdgeDist, decision.WaterDist, decision.ElevAbove,
+                    args.WorldX, args.WorldZ, decision.WaterClass, true),
+                true, decision.ForceBeachSand, decision.NearOceanCoast);
             ApplyCoastalBlend(new CoastalBlendApplyArgs
             {
                 Target = args.Target,
@@ -315,11 +373,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             // Vegetation belongs to the biome: a record whose authored ground carries no grass
             // family never receives the shared main-grass mix, whatever its moisture says.
+            //
+            // ATTEMPTED AND REVERTED: replacing this boolean with a blended grass weight, so the mix faded with
+            // how much of the texel's biome blend carried grass. Rationale was that a per-RECORD flag flipping
+            // between neighbouring cells produces a hard cut. Measured result: every boundary metric came back
+            // BYTE-IDENTICAL (94 rows over the 0.25 step bar, worst step 0.678 in L0, the same three row runs).
+            // It could not have worked, for a structural reason worth knowing before trying anything similar:
+            // the biome field is ~99% ONE-HOT, so there are no partial weights for a blend to be continuous
+            // THROUGH - the two sides are 1 and 0 of different records, and weighting them by grass share gives
+            // 1 and 0 again. Do not re-try this without first making the FIELD itself blended.
             if (!args.ElevationLayers.GroundHasGrass)
             {
                 ApplyDominantSpecialtySurfaces(
                     target.Map, target.Z, target.X, target.Layers,
-                    args.NaturalRecords, SpecialtyIdFor(in args, in decision));
+                    args.NaturalRecords, SpecialtyIdFor(in args, in decision), 1f);
                 return;
             }
 
@@ -342,7 +409,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             ApplyDominantSpecialtySurfaces(
                 target.Map, target.Z, target.X, target.Layers,
-                args.NaturalRecords, SpecialtyIdFor(in args, in decision));
+                args.NaturalRecords, SpecialtyIdFor(in args, in decision), 1f);
         }
 
         /// <summary>
@@ -358,6 +425,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             if (decision.ForceBeachSand)
                 return;
+            // See FillSparseNaturalBase: the blended-grass-weight variant of this gate was measured inert and
+            // slower, and is reverted. The original per-record boolean is restored.
             if (!args.ElevationLayers.GroundHasGrass)
                 return;
             if (!ShouldUseMainGrassBase(
@@ -430,6 +499,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return;
 
             var sand = args.SandLayers;
+            CaptureSeamCall(
+                new AccCoastalCapture(
+                    LandformColumn(args), overlayT, decision.EdgeDist, decision.WaterDist, decision.ElevAbove,
+                    args.WorldX, args.WorldZ, decision.WaterClass,
+                    decision.WaterDist < 5f || decision.ElevAbove < 2.5f),
+                false, decision.ForceBeachSand, decision.NearOceanCoast);
             ApplyCoastalBlend(new CoastalBlendApplyArgs
             {
                 Target = args.Target,

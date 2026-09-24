@@ -223,7 +223,8 @@ namespace Zombera.World.Roads
                 PlaceDriveways = options.PlaceDriveways,
                 JunctionOverlapMeters = overlap,
                 ClipRect = options.ClipRect,
-                Accumulator = options.Accumulator
+                Accumulator = options.Accumulator,
+                GroundHeight = options.GroundHeight
             };
         }
     }
@@ -237,5 +238,17 @@ namespace Zombera.World.Roads
         public float JunctionOverlapMeters;
         public Rect? ClipRect;
         public ProceduralLayerMeshAccumulator Accumulator;
+
+        /// <summary>
+        ///     RAW terrain height under an XZ, with no centreline profile, no lift and no tunnel/bridge approach
+        ///     applied. Used to push a strip's outer vertices up to the ground they would otherwise sink into.
+        /// </summary>
+        /// <remarks>
+        ///     Deliberately NOT <c>resolveHeight</c>: that delegate is the road's own design surface, so clamping
+        ///     against it would compare the road to itself and change nothing. This must be the bare ground. Null
+        ///     disables ground clamping, which is what keeps the runtime tile path and any non-terrain caller
+        ///     behaving exactly as before.
+        /// </remarks>
+        public Func<Vector2, float> GroundHeight;
     }
 }

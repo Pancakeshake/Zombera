@@ -79,7 +79,11 @@ namespace Zombera.Editor
                 "Builder", builder, typeof(CityPrefabRoadNetworkBuilder), true);
             worldProfile = (WorldGenerationProfile)EditorGUILayout.ObjectField(
                 "World Profile", worldProfile, typeof(WorldGenerationProfile), false);
-            editorMapTier = (WorldMapSizeTier)EditorGUILayout.EnumPopup("Map Size Tier", editorMapTier);
+            // Pinned to the one tier the hub builds. Shown as a disabled field rather than hidden so it is obvious
+            // which size a run will produce - a silently-absent control reads as an oversight, not a decision.
+            using (new EditorGUI.DisabledScope(true))
+                EditorGUILayout.EnumPopup("Map Size Tier", WorldMapSizeTierDefaults.Default);
+            editorMapTier = WorldMapSizeTierDefaults.Default;
             DrawMapSizeTierSummary();
             editorWorldSeed = EditorGUILayout.IntField("World Seed", editorWorldSeed);
             if (worldProfile != null && GUILayout.Button("Ping Profile Asset"))
@@ -88,35 +92,24 @@ namespace Zombera.Editor
 
         private void DrawMapSizeTierSummary()
         {
+            // Reports only what the bound profile actually says. No literal fallback: a made-up tile count in this
+            // summary is worse than admitting the profile is unbound, because the summary is what a run is judged by.
             var mapSize = worldProfile != null ? worldProfile.MapSizeSettings : null;
-            var tilesPerSide = mapSize != null
-                ? mapSize.GetTilesPerSide(editorMapTier)
-                : editorMapTier switch
-                {
-                    WorldMapSizeTier.Small => 4,
-                    WorldMapSizeTier.Large => 16,
-                    _ => 8
-                };
+            var tilesPerSide = mapSize != null ? mapSize.GetTilesPerSide(editorMapTier) : 0;
             var tileSize = WorldMapSizeSettings.TileSizeMeters;
             var worldKm = tilesPerSide * tileSize / 1000f;
-            var summary = $"Terrain grid: {tilesPerSide}×{tilesPerSide} tiles ({worldKm:F0} km²).";
+            var summary = mapSize != null
+                ? $"Terrain grid: {tilesPerSide}×{tilesPerSide} tiles ({worldKm:F0} km²)."
+                : "Terrain grid: unknown (no world profile or service profile bound).";
             if (mapSize != null)
             {
                 var ring = mapSize.GetOceanRingTiles(editorMapTier);
                 var core = mapSize.GetCoreTilesPerSide(editorMapTier);
                 var quotaMax = mapSize.ResolveQuota(editorMapTier, seed: 0, useMaxSettlements: true);
-                var settlementRange = editorMapTier switch
-                {
-                    WorldMapSizeTier.Small =>
-                        $"{mapSize.SmallSettlementMinCount}-{mapSize.SmallSettlementMaxCount}",
-                    WorldMapSizeTier.Large =>
-                        $"{mapSize.LargeSettlementMinCount}-{mapSize.LargeSettlementMaxCount}",
-                    _ =>
-                        $"{mapSize.MediumSettlementMinCount}-{mapSize.MediumSettlementMaxCount}"
-                };
                 summary +=
-                    $" Core {core}×{core}, ocean ring {ring}. Hierarchy: {quotaMax.Metropolis} metropolis, {quotaMax.City} city, " +
-                    $"{settlementRange} smaller settlements.";
+                    $" Core {core}×{core}, ocean ring {ring}. Hierarchy: {quotaMax.Metropolis} metropolis, " +
+                    $"{quotaMax.City} city, {mapSize.LargeSettlementMinCount}-{mapSize.LargeSettlementMaxCount} " +
+                    "smaller settlements.";
             }
 
             summary += " Site scatter uses the allocated WorldTerrainGrid footprint after Allocate Terrain Grid.";

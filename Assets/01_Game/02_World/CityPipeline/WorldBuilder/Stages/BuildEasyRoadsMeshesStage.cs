@@ -196,7 +196,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     cityBuilder.transform,
                     completeRoads,
                     settings,
-                    SampleTerrainHeight);
+                    SampleTerrainHeight,
+                    GroundClampedOptions());
                 Debug.Log(
                     $"[BuildEasyRoadsMeshesStage] Tunnel approach link: tunnels={snapped.Count} " +
                     $"artifactHighwaysLinked={artifactLinks} meshHighwaysLinked={meshLinks} " +
@@ -233,6 +234,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 ? height
                 : 0f;
         }
+
+        /// <summary>
+        ///     Rebuild options for a corridor whose terrain is already final, with the RAW terrain handed in as the
+        ///     ground reference so each rebuilt strip vertex is lifted clear of ground that rises above it.
+        /// </summary>
+        /// <remarks>
+        ///     These rebuilds are the paths most likely to clip: they replace the initial lifted strips with ones
+        ///     built straight off the heightmap, so they carry no lift of their own and sink wherever the corridor
+        ///     is not perfectly flat across its width.
+        /// </remarks>
+        private static ProceduralCityRoadBuildOptions GroundClampedOptions() =>
+            new() { GroundHeight = SampleTerrainHeight };
 
         private static void PlaceWaterCrossingBridges(
             WorldBuildContext context,
@@ -282,7 +295,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     cityBuilder.transform,
                     completeRoads,
                     settings,
-                    SampleTerrainHeight);
+                    SampleTerrainHeight,
+                    GroundClampedOptions());
                 Debug.Log(
                     $"[BuildEasyRoadsMeshesStage] Bridge approach link: bridges={resolved.Count} " +
                     $"artifactRoadsLinked={artifactLinks} meshRoadsLinked={meshLinks} " +

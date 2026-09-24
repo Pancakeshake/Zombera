@@ -1,10 +1,27 @@
 # Terrain Tile Seam — Handoff
 
+> ## ⚠️ PARTLY SUPERSEDED — read `terrain-blend-log.md` §0 (START HERE) first
+>
+> This document's **TL;DR below is wrong on its main conclusion.** It states the tile seam is a
+> vertex-normal discontinuity and that the **paint is "RULED OUT" by measurement**. Later measurement
+> contradicts that: at the `Terrain_0_6` → `Terrain_1_6` boundary (world **X=1000**) the alphamap steps by
+> **0.678 of a layer in one 1.95 m texel** — `GrassGreen` going `0.000 → 0.678` — in **94 of 512 rows**, in
+> three runs, reproduced across a dozen bakes. **The seam IS a paint defect.**
+>
+> The normal kink described here is real but is **not** what produces the visible straight cut, and the
+> controlled transect put it inside the inland range (0.40°/0.24°/0.59°/0.51° at 5/20/80/300 m). The normals
+> route also has **no viable fix** (baked C++-side, no setter), so following this document's recommendation
+> spends a session on a dead end.
+>
+> **What here is still good:** the `PaintNaturalSurfaces` concurrency crash fix (§2, verified), and the record
+> of which candidate mechanisms were ruled out and how. Treat everything about the seam's *root cause* as
+> superseded by `docs/terrain-blend-log.md` §0 and P21c–P21l.
+
 **Date:** 2026-09-23
 **Symptom reported:** a hard, straight seam in the painted terrain along the boundaries
 between terrain tiles (visible on sand and through shallow water alike).
-**Status:** one real bug fixed and verified; the seam itself diagnosed but **not yet
-fixed**; one unrelated high-severity defect found and left untouched.
+**Status:** ⚠️ superseded conclusion — see the warning above. The seam is diagnosed but
+**not yet fixed**; one unrelated high-severity defect found and left untouched.
 
 ---
 

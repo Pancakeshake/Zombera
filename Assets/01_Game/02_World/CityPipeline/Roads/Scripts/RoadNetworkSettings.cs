@@ -105,6 +105,11 @@ namespace Zombera.World.Roads
         [Tooltip("When enabled, stamp roads into terrain heights and splatmaps.")]
         public bool applyTerrainDeformationAndPaint = true;
 
+        [Tooltip("Paint the road corridor's alphamap with the road surface layer. Off keeps the terrain's own " +
+                 "natural surface under the road, which is what you want when the road MESH is the road: the " +
+                 "corridor is then only levelled, never recoloured. Heights are stamped either way.")]
+        public bool paintRoadCorridorTerrain = false;
+
         // ── Mountain Tunnels ──────────────────────────────────
         [Header("Mountain Tunnels")]
         [Tooltip("Scan refined highways for cut-peak tunnels and place a continuous modular bore through the mountain.")]
@@ -289,6 +294,11 @@ namespace Zombera.World.Roads
         [Min(0f)] public float proceduralSidewalkOuterEdgeDropMeters = 0.04f;
         [Tooltip("Vertical clearance above the sampled terrain for asphalt. Prevents coplanar terrain z-fighting.")]
         [Min(0f)] public float roadSurfaceLiftMeters = 0.08f;
+        [Tooltip("Keep every road-surface VERTEX at least this far above the terrain beneath it. The strip follows " +
+                 "its centreline profile, so on ground that rises toward the edge of the carriageway the flat band " +
+                 "sinks into the hill and the road appears to clip. This clamps each vertex up to the ground where " +
+                 "the ground is higher, and does nothing where the profile already clears. 0 disables the clamp.")]
+        [Min(0f)] public float roadGroundClearanceMeters = 0.05f;
         [Min(0.25f)] public float roadUvWorldUnitsPerTile = 4f;
         public Material kerbMaterial;
         public Material sidewalkMaterial;

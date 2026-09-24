@@ -5,8 +5,11 @@ using Zombera.World.Roads;
 namespace Zombera.World.CityPipeline.WorldBuilder
 {
     /// <summary>
-    ///     Detects road/ocean intersections and assigns Ford/Causeway/Bridge policy.
-    ///     Ocean-only: Lake/River/None are skipped for crossing detection.
+    ///     Detects road/water intersections and assigns Ford/Causeway/Bridge policy.
+    ///     Covers Ocean, Lake AND River: the inland river system is rasterized into the same
+    ///     <see cref="HydrologyPlan"/> as the ocean, so a river reach is a crossable water body for exactly the
+    ///     same reasons the sea is. Rejecting <see cref="WorldWaterClass.River"/> here silently produced NO
+    ///     crossing over any river, which is why no bridge was ever placed over one.
     /// </summary>
     public static class WaterCrossingScanner
     {
@@ -22,6 +25,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public Vector2 Entry;
             public float MaximumDepth;
             public float BankSlope;
+            public WorldWaterClass Class;
         }
 
         public static List<WaterCrossing> Scan(
@@ -84,6 +88,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 state.Previous,
                 state.MaximumDepth,
                 state.BankSlope,
+                state.Class,
                 road,
                 profile,
                 terrainQuery);
@@ -98,14 +103,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             List<WaterCrossing> results,
             ref CrossingScanState state)
         {
-            var wet = TrySampleOceanWet(point, terrainQuery, hydrologyQuery, out var depth);
+            var wet = TrySampleCrossableWet(point, terrainQuery, hydrologyQuery, out var depth, out var waterClass);
             if (!state.HasPrevious)
             {
                 state.HasPrevious = true;
                 state.Previous = point;
                 state.PreviousDepth = depth;
                 if (wet)
-                    BeginCrossing(point, depth, terrainQuery, ref state);
+                    BeginCrossing(point, depth, waterClass, terrainQuery, ref state);
                 return;
             }
 
@@ -116,7 +121,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     point,
                     state.PreviousDepth,
                     depth);
-                BeginCrossing(entry, depth, terrainQuery, ref state);
+                BeginCrossing(entry, depth, waterClass, terrainQuery, ref state);
             }
             else if (wet)
             {
@@ -135,6 +140,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     exit,
                     state.MaximumDepth,
                     state.BankSlope,
+                    state.Class,
                     road,
                     profile,
                     terrainQuery);
@@ -149,12 +155,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private static void BeginCrossing(
             Vector2 entry,
             float depth,
+            WorldWaterClass waterClass,
             IWorldTerrainQuery terrainQuery,
             ref CrossingScanState state)
         {
             state.InWater = true;
             state.Entry = entry;
             state.MaximumDepth = depth;
+            state.Class = waterClass;
             terrainQuery.TrySampleSlope(entry, out state.BankSlope);
         }
 
@@ -175,26 +183,34 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
 
         /// <summary>
-        ///     Prefers hydrology depth; wet only for Ocean class when class is available.
+        ///     Prefers hydrology depth; crossable when the cell belongs to a real water body. Ocean, Lake and
+        ///     River are ALL crossable - the river is the case this gate used to reject.
         /// </summary>
-        private static bool TrySampleOceanWet(
+        private static bool TrySampleCrossableWet(
             Vector2 worldXZ,
             IWorldTerrainQuery terrainQuery,
             IWorldHydrologyQuery hydrologyQuery,
-            out float depth)
+            out float depth,
+            out WorldWaterClass waterClass)
         {
             depth = SampleDepth(worldXZ, terrainQuery, hydrologyQuery);
+            waterClass = WorldWaterClass.None;
             if (depth <= WetDepthMeters)
                 return false;
 
-            if (!TryResolveWaterClass(worldXZ, terrainQuery, hydrologyQuery, out var waterClass))
+            if (!TryResolveWaterClass(worldXZ, terrainQuery, hydrologyQuery, out waterClass))
             {
-                // Depth without class: not ocean-confirmed in an ocean-only gate.
+                // Depth without class: not a confirmed water body.
                 return false;
             }
 
-            return waterClass == WorldWaterClass.Ocean;
+            return IsCrossable(waterClass);
         }
+
+        private static bool IsCrossable(WorldWaterClass waterClass) =>
+            waterClass == WorldWaterClass.Ocean ||
+            waterClass == WorldWaterClass.Lake ||
+            waterClass == WorldWaterClass.River;
 
         private static float SampleDepth(
             Vector2 worldXZ,
@@ -242,6 +258,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             Vector2 exit,
             float maxDepth,
             float bankSlope,
+            WorldWaterClass waterClass,
             RoadPolyline road,
             HydrologyProfile profile,
             IWorldTerrainQuery terrainQuery)
@@ -266,7 +283,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             hasher.Append(exit.x);
             hasher.Append(exit.y);
 
-            var deckY = ResolveDeckWorldY(entry, exit, terrainQuery, profile);
+            var deckY = ResolveDeckWorldY(entry, exit, waterClass, terrainQuery, profile);
             results.Add(new WaterCrossing(
                 hasher.Finalize(),
                 road.id,
@@ -279,9 +296,21 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 policy));
         }
 
+        /// <summary>
+        ///     Deck height, measured from the HIGHER BANK in both cases. The bank is the right datum because the
+        ///     road corridor has already been levelled into it by the infrastructure stamp, so the bank height at
+        ///     the waterline IS the road's own grade there - which is what makes an inland deck continue the
+        ///     carriageway and meet both abutments instead of stepping down to the water.
+        /// </summary>
+        /// <remarks>
+        ///     Only the CLEARANCE differs by water class. An inland reach spans a channel whose banks sit either
+        ///     side of a narrow gap, so it needs just enough to clear them; open sea is spanned over water that
+        ///     can swell, so it keeps the larger authored value.
+        /// </remarks>
         private static float ResolveDeckWorldY(
             Vector2 entry,
             Vector2 exit,
+            WorldWaterClass waterClass,
             IWorldTerrainQuery terrainQuery,
             HydrologyProfile profile)
         {
@@ -290,7 +319,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             terrainQuery.TrySampleHeight(entry, out var entryY);
             terrainQuery.TrySampleHeight(exit, out var exitY);
-            var clearance = profile != null ? profile.BridgeDeckClearanceMeters : 0f;
+            var inland = waterClass == WorldWaterClass.River || waterClass == WorldWaterClass.Lake;
+            var clearance = profile == null
+                ? 0f
+                : inland
+                    ? profile.InlandBridgeDeckClearanceMeters
+                    : profile.BridgeDeckClearanceMeters;
             return Mathf.Max(entryY, exitY) + clearance;
         }
     }

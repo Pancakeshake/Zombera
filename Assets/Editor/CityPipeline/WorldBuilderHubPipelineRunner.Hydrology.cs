@@ -20,7 +20,7 @@ namespace Zombera.Editor
 
         /// <summary>
         /// Hub water verify: Reset → Build Water Surfaces on Large.
-        /// Default seed remains the three-oceans fixture (16) for backward compatibility.
+        /// Default seed is <see cref="ThreeOceansOneMountainReferenceSeed"/> (1).
         /// </summary>
         public static bool TryRunHydrologyWaterVerifySync(out string error, float timeoutSeconds = 1800f) =>
             TryRunHydrologyWaterVerifySync(

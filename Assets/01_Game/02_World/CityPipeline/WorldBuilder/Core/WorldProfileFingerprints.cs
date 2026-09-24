@@ -99,8 +99,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             hasher.Append(settings.LargeCityCount);
             hasher.Append(settings.LargeSettlementMinCount);
             hasher.Append(settings.LargeSettlementMaxCount);
-            hasher.Append(settings.SmallCityTarget);
-            hasher.Append(settings.MediumCityTarget);
+            // Small/Medium city targets are gone from the hash: every tier resolves the large hierarchy now, so
+            // hashing them alongside LargeCityTarget only hashed the same number three times.
             hasher.Append(settings.LargeCityTarget);
             hasher.Append(settings.InitialPlayAreaRadiusTiles);
             hasher.Append(settings.EdgeClearanceMeters);
@@ -337,6 +337,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             hasher.Append(hydrology.BridgeCorridorMaxDepthMeters);
             hasher.Append(hydrology.WaterSoftCostPerMeterDepth);
             hasher.Append(hydrology.BridgeDeckClearanceMeters);
+            hasher.Append(hydrology.InlandBridgeDeckClearanceMeters);
             hasher.Append(WorldWaterPlacementGate.DefaultMinDistanceToWaterMeters);
             AppendRiverRouting(ref hasher, hydrology);
         }

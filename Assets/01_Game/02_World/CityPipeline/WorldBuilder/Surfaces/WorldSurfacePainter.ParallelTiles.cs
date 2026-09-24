@@ -26,6 +26,27 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public readonly float SeaLevel;
             public readonly List<WorldBiomeRecord> NaturalRecords;
 
+            /// <summary>
+            ///     Stable tile id (x * 4096 + z) resolved on the MAIN thread at job creation, so a paint worker
+            ///     never has to touch a Unity object to know which tile it is attributing.
+            /// </summary>
+            public readonly int TileId;
+
+            /// <summary>
+            ///     Column count of the grid the paint loop actually iterates (the coarse grid under
+            ///     cell-resolution paint, else the alphamap width). The seam capture converts its band through
+            ///     this, so an alphamap width here would put every coarse column outside the band and report a
+            ///     false "the blend never ran".
+            /// </summary>
+            public readonly int ColumnCount;
+
+            /// <summary>
+            ///     The terrain's name and world origin, resolved on the MAIN thread at job creation for the same
+            ///     reason as <see cref="TileId"/>: the paint workers cannot touch a Unity object, and a capture
+            ///     that cannot say which terrain a row belongs to cannot be read without inference.
+            /// </summary>
+            public readonly string TileName;
+
             public NaturalSurfaceCpuJob(
                 Terrain terrain,
                 TerrainData data,
@@ -38,7 +59,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 HydrologyPlan water,
                 BiomeField biomes,
                 float seaLevel,
-                List<WorldBiomeRecord> naturalRecords)
+                List<WorldBiomeRecord> naturalRecords,
+                int tileId,
+                int columnCount,
+                string tileName)
             {
                 Terrain = terrain;
                 Data = data;
@@ -52,6 +76,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 Biomes = biomes;
                 SeaLevel = seaLevel;
                 NaturalRecords = naturalRecords;
+                TileId = tileId;
+                ColumnCount = columnCount;
+                TileName = tileName;
             }
         }
 
@@ -114,6 +141,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             EnsureBeachPresenceRange();
 
             var naturalRecords = _cachedNaturalRecords ??= CollectNaturalBiomeRecords(_biomePalette);
+            // Resolve the column space the paint loop will use. Reading it here (main thread, before the worker
+            // starts) is what keeps the seam band aligned with the coarse loop instead of silently empty.
+            var columnCount = data.alphamapWidth;
+            if (_useCellResolutionPaint && landforms.CellSize > 0.01f)
+            {
+                ComputeCoarsePaintDimensions(
+                    data.size.x, data.size.z, landforms.CellSize, Mathf.Max(8, _coarsePaintResolution),
+                    out var coarseW, out _);
+                columnCount = coarseW;
+            }
+
             job = new NaturalSurfaceCpuJob(
                 terrain,
                 data,
@@ -126,7 +164,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 water,
                 biomes,
                 seaLevel,
-                naturalRecords);
+                naturalRecords,
+                tile.Coord.X * 4096 + tile.Coord.Z,
+                columnCount,
+                terrain.name);
             return true;
         }
 
@@ -172,10 +213,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 long loopMs;
                 long softenMs;
                 long upscaleMs;
-                if (_useCellResolutionPaint && job.Landforms.CellSize > 0.01f)
-                    PaintCellResolutionCpu(in args, out loopMs, out softenMs, out upscaleMs);
-                else
-                    PaintAlphamapResolutionCpu(in args, out loopMs, out softenMs, out upscaleMs);
+                // Arm the spatially-scoped attribution for this tile BEFORE any deposit, so the owner of the
+                // boundary texels is recorded rather than inferred. The id is carried on the job, NOT read from
+                // job.Terrain here: this runs on a parallel paint worker and Unity object access is main-thread
+                // only - doing it here threw "EnsureRunningOnMainThread can only be called from the main
+                // thread" and failed the whole bake.
+                BeginAttributionCapture(job.TileId, job.Height, job.ColumnCount, job.TileName, job.Origin);
+                try
+                {
+                    if (_useCellResolutionPaint && job.Landforms.CellSize > 0.01f)
+                        PaintCellResolutionCpu(in args, out loopMs, out softenMs, out upscaleMs);
+                    else
+                        PaintAlphamapResolutionCpu(in args, out loopMs, out softenMs, out upscaleMs);
+                }
+                finally
+                {
+                    EndAttributionCapture();
+                }
 
                 return new NaturalSurfacePendingApply
                 {

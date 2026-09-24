@@ -375,11 +375,16 @@ namespace Zombera.UI.Menus
 
         private void SyncWorldOptionsFromUi()
         {
+            // Only Large is selectable, so the dropdown is pinned to it rather than indexed. The tier used to be
+            // read straight from the option index, which made the enum's own numbering a UI contract; that is why
+            // Small and Medium cannot simply be deleted from the enum without renumbering saved worlds.
             if (mapSizeTierDropdown != null)
             {
-                var index = Mathf.Clamp(mapSizeTierDropdown.value, 0, 2);
-                selectedMapSizeTier = (WorldMapSizeTier)index;
+                mapSizeTierDropdown.value = 0;
+                mapSizeTierDropdown.RefreshShownValue();
             }
+
+            selectedMapSizeTier = WorldMapSizeTierDefaults.Default;
 
             if (worldSeedInputField == null || string.IsNullOrWhiteSpace(worldSeedInputField.text))
                 return;

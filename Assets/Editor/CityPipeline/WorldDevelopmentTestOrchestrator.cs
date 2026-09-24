@@ -33,7 +33,7 @@ namespace Zombera.Editor
             var stopwatch = Stopwatch.StartNew();
 
             RunStep(report, "Verify prerequisites", StepVerifyPrerequisites);
-            RunStep(report, "Configure Medium map + seed 16", StepConfigureTestSettings);
+            RunStep(report, "Configure Large map + reference seed", StepConfigureTestSettings);
             RunStep(report, "Run full world-build pipeline", StepRunFullPipeline);
             RunStep(report, "Validate WorldState", StepValidateState);
             RunStep(report, "Capture baseline hash", StepCaptureBaseline);
@@ -62,7 +62,7 @@ namespace Zombera.Editor
                 RunId = Guid.NewGuid().ToString("N"),
                 TestName = TestName,
                 WorldSeed = TestSeed,
-                MapSizeTier = WorldMapSizeTier.Small.ToString(),
+                MapSizeTier = WorldMapSizeTierDefaults.Default.ToString(),
                 StartedUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                 Steps = new List<WorldTestStepResult>(),
                 Issues = new List<string>(),
@@ -118,8 +118,8 @@ namespace Zombera.Editor
         {
             _window.ApplyVerticalSliceTestConfiguration();
             report.WorldSeed = TestSeed;
-            report.MapSizeTier = WorldMapSizeTier.Small.ToString();
-            return Pass("Medium map, seed 16, road cache reuse disabled.");
+            report.MapSizeTier = WorldMapSizeTierDefaults.Default.ToString();
+            return Pass("Large map, reference seed, road cache reuse disabled.");
         }
 
         private WorldTestStepResult StepRunFullPipeline(WorldTestRunReport report)

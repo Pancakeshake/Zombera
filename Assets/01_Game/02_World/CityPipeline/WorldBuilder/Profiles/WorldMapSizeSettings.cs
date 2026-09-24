@@ -72,11 +72,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public int LargeSettlementMinCount => largeSettlementMinCount;
         public int LargeSettlementMaxCount => largeSettlementMaxCount;
 
-        /// <summary>Legacy total used by fingerprints / UI; mirrors max hierarchy total.</summary>
-        public int SmallCityTarget => ResolveQuota(WorldMapSizeTier.Small, seed: 0, useMaxSettlements: true).Total;
+        /// <summary>
+        ///     Legacy name kept for existing callers. Every tier now resolves the LARGE hierarchy, so this equals
+        ///     <see cref="LargeCityTarget"/> - it is NOT a small-map count any more.
+        /// </summary>
+        [System.Obsolete("All tiers resolve the large hierarchy. Use LargeCityTarget.")]
+        public int SmallCityTarget => LargeCityTarget;
 
-        /// <summary>Legacy total used by fingerprints / UI; mirrors max hierarchy total.</summary>
-        public int MediumCityTarget => ResolveQuota(WorldMapSizeTier.Medium, seed: 0, useMaxSettlements: true).Total;
+        /// <summary>
+        ///     Legacy name kept for existing callers. Every tier now resolves the LARGE hierarchy, so this equals
+        ///     <see cref="LargeCityTarget"/> - it is NOT a medium-map count any more.
+        /// </summary>
+        [System.Obsolete("All tiers resolve the large hierarchy. Use LargeCityTarget.")]
+        public int MediumCityTarget => LargeCityTarget;
 
         /// <summary>Legacy total used by fingerprints / UI; mirrors max hierarchy total.</summary>
         public int LargeCityTarget => ResolveQuota(WorldMapSizeTier.Large, seed: 0, useMaxSettlements: true).Total;
@@ -101,27 +109,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             LargestCityFootprintRadiusMeters + RoadExitClearanceMeters;
 
         /// <summary>Core playable tiles per side (excludes ocean ring).</summary>
-        public int GetCoreTilesPerSide(WorldMapSizeTier tier)
-        {
-            return tier switch
-            {
-                WorldMapSizeTier.Small => Mathf.Max(1, smallTilesPerSide),
-                WorldMapSizeTier.Medium => Mathf.Max(1, mediumTilesPerSide),
-                WorldMapSizeTier.Large => Mathf.Max(1, largeTilesPerSide),
-                _ => Mathf.Max(1, mediumTilesPerSide)
-            };
-        }
+        /// <remarks>
+        ///     DELIBERATELY IGNORES <paramref name="tier"/>. The game builds one size now, and the parameter is
+        ///     still threaded through callers, still logged, and still saved. Keying this off it would let a save
+        ///     written before the change - or any caller passing Medium - silently produce an 8-tile world that
+        ///     looks like a broken build rather than a size choice nobody offers any more.
+        /// </remarks>
+        public int GetCoreTilesPerSide(WorldMapSizeTier tier) => Mathf.Max(1, largeTilesPerSide);
 
-        public int GetOceanRingTiles(WorldMapSizeTier tier)
-        {
-            return tier switch
-            {
-                WorldMapSizeTier.Small => Mathf.Max(0, smallOceanRingTiles),
-                WorldMapSizeTier.Medium => Mathf.Max(0, mediumOceanRingTiles),
-                WorldMapSizeTier.Large => Mathf.Max(0, largeOceanRingTiles),
-                _ => Mathf.Max(0, mediumOceanRingTiles)
-            };
-        }
+        /// <summary>Ocean-ring tiles per side. Ignores <paramref name="tier"/> for the same reason as above.</summary>
+        public int GetOceanRingTiles(WorldMapSizeTier tier) => Mathf.Max(0, largeOceanRingTiles);
 
         /// <summary>Full terrain grid tiles per side (core + 2× ocean ring).</summary>
         public int GetTilesPerSide(WorldMapSizeTier tier)
@@ -199,6 +196,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return GetWorldBoundsXZ(GetWorldOriginXZ(tier, coreOriginXZ), tier);
         }
 
+        /// <summary>
+        ///     Settlement hierarchy for the built size. Ignores <paramref name="tier"/>: the Small and Medium
+        ///     hierarchies stay serialized so their authored values are not lost, but neither is ever selected.
+        /// </summary>
         private void GetHierarchyCounts(
             WorldMapSizeTier tier,
             out int metro,
@@ -206,27 +207,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             out int minSettlements,
             out int maxSettlements)
         {
-            switch (tier)
-            {
-                case WorldMapSizeTier.Small:
-                    metro = smallMetropolisCount;
-                    city = smallCityCount;
-                    minSettlements = smallSettlementMinCount;
-                    maxSettlements = smallSettlementMaxCount;
-                    break;
-                case WorldMapSizeTier.Large:
-                    metro = largeMetropolisCount;
-                    city = largeCityCount;
-                    minSettlements = largeSettlementMinCount;
-                    maxSettlements = largeSettlementMaxCount;
-                    break;
-                default:
-                    metro = mediumMetropolisCount;
-                    city = mediumCityCount;
-                    minSettlements = mediumSettlementMinCount;
-                    maxSettlements = mediumSettlementMaxCount;
-                    break;
-            }
+            metro = largeMetropolisCount;
+            city = largeCityCount;
+            minSettlements = largeSettlementMinCount;
+            maxSettlements = largeSettlementMaxCount;
         }
 
         private static int RollSettlementCount(

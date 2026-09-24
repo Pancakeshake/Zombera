@@ -83,20 +83,32 @@ namespace Zombera.World.Roads
             var roadLayer = ResolveRoadLayerIndex(td);
             if (roadLayer < 0) roadLayer = 0;
 
+            // Heights and paint are separate concerns and are gated separately. With the paint switch OFF the
+            // corridor is still levelled for the road mesh, but its alphamap is left exactly as the natural
+            // surface pass produced it - so the terrain keeps its own colour and only the mesh reads as a road.
+            var paintCorridor = settings.paintRoadCorridorTerrain;
+
             var terrainRect = Rect.MinMaxRect(origin.x, origin.z, origin.x + size.x, origin.z + size.z);
             if (!TryBuildUnionStamp(
-                    roads, settings, tileQueryRect, terrainRect, alphamapOnlyForHighways,
+                    roads, settings, tileQueryRect, terrainRect, alphamapOnlyForHighways, paintCorridor,
                     out var unionRect, out var anyHeights, out var anyAlphas))
                 return false;
 
             if (!TryBuildSampleRegion(unionRect.xMin, unionRect.xMax, origin.x, size.x, heightRes,
                     out var heightStartX, out var heightWidth) ||
                 !TryBuildSampleRegion(unionRect.yMin, unionRect.yMax, origin.z, size.z, heightRes,
-                    out var heightStartZ, out var heightHeight) ||
-                !TryBuildSampleRegion(unionRect.xMin, unionRect.xMax, origin.x, size.x, alphaW,
-                    out var alphaStartX, out var alphaWidth) ||
-                !TryBuildSampleRegion(unionRect.yMin, unionRect.yMax, origin.z, size.z, alphaH,
-                    out var alphaStartZ, out var alphaHeight))
+                    out var heightStartZ, out var heightHeight))
+                return false;
+
+            var alphaStartX = 0;
+            var alphaStartZ = 0;
+            var alphaWidth = 0;
+            var alphaHeight = 0;
+            if (paintCorridor &&
+                (!TryBuildSampleRegion(unionRect.xMin, unionRect.xMax, origin.x, size.x, alphaW,
+                     out alphaStartX, out alphaWidth) ||
+                 !TryBuildSampleRegion(unionRect.yMin, unionRect.yMax, origin.z, size.z, alphaH,
+                     out alphaStartZ, out alphaHeight)))
                 return false;
 
             var heights = anyHeights

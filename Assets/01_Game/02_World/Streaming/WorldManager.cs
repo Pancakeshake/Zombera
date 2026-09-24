@@ -77,7 +77,7 @@ namespace Zombera.World
         [SerializeField]
         private bool randomizeWorldSeedEachSession;
 
-        private WorldMapSizeTier _pendingMapSizeTier = WorldMapSizeTier.Medium;
+        private WorldMapSizeTier _pendingMapSizeTier = WorldMapSizeTierDefaults.Default;
         private bool _hasPendingSessionRequest;
         private ulong _pendingSavedPlanFingerprint;
         private bool _hasPendingSavedPlanFingerprint;

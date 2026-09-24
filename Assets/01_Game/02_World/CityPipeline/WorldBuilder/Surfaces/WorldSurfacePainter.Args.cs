@@ -132,6 +132,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public float ElevAbove;
             public float Slope;
             public float Weight;
+            /// <summary>
+            /// The weight the BILINEAR sampler gave this record's biome, before <see cref="Weight"/> scales it.
+            /// Carried separately because one number cannot separate <c>ComputeBiomeSurfaceScale</c> from the
+            /// incoming weight, and on the dominant path <see cref="Weight"/> is a hard 1f - so without this the
+            /// dominant path and the soft loop are indistinguishable in the boundary ledger.
+            /// </summary>
+            public float SampleWeight;
+            /// <summary>The bilinear window this texel sampled, recorded so the ledger can show it rather than re-derive it.</summary>
+            public BiomeBilinearCoords Coords;
             public float InteriorMask;
             public float WorldX;
             public float WorldZ;

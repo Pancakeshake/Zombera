@@ -217,6 +217,10 @@ namespace Zombera.Editor
             var details = BuildDetails(PaintedStepName, ok, error, visuals, startedUtc);
             details += "note=surfaces are painted by this step, but the heightmap map cannot show them. " +
                        "Run the shore-paint probe to compare paint against the terrain shore.\n";
+            // Sampled HERE, at the end of the bake, because the ledger is in-memory static state: the probe runs
+            // in a later job and an assembly reload between the two would empty it. Reporting it on the BAKE's own
+            // line is what makes an EMPTY probe report distinguishable from a capture that never ran.
+            details += WorldSurfacePainter.DescribeBoundaryLedgerCapture();
             WriteStepFile(details);
             return new EditorJobResult(ok, details, error);
         }

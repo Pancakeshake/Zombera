@@ -224,6 +224,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             else
                 System.Array.Clear(_semanticWriteTally, 0, _semanticWriteTally.Length);
             ResetWriteAttribution(layerCount);
+            ResetAttributionCapture();
+            ResetDecisionCapture();
+            ResetSeamCapture();
+            ResetBiomeRegimeCounts();
+            ResetSnapshotCoast();
+            ResetCoarseBoundary();
+            ResetBoundaryLedger();
         }
 
         /// <summary>

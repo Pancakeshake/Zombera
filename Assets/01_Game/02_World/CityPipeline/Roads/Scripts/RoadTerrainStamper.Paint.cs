@@ -22,6 +22,7 @@ namespace Zombera.World.Roads
             Rect tileQueryRect,
             Rect terrainRect,
             bool alphamapOnlyForHighways,
+            bool paintCorridor,
             out Rect unionRect,
             out bool anyHeights,
             out bool anyAlphas)
@@ -45,12 +46,17 @@ namespace Zombera.World.Roads
 
                 unionRect = found ? UnionRect(unionRect, terrainStamp) : terrainStamp;
                 found = true;
-                anyAlphas = true;
-                if (!(alphamapOnlyForHighways && road.roadClass == RoadClass.Highway))
+
+                // Highway heights are deferred to the later road-bed bake; with the corridor paint off there is
+                // nothing left for a highway to contribute, so it must NOT widen the union or mark a write.
+                var writeHeights = !(alphamapOnlyForHighways && road.roadClass == RoadClass.Highway);
+                if (paintCorridor)
+                    anyAlphas = true;
+                if (writeHeights)
                     anyHeights = true;
             }
 
-            return found;
+            return found && (anyHeights || anyAlphas);
         }
 
         private static void StampOneRoadIntoBuffers(

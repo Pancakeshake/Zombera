@@ -292,11 +292,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             int x,
             int layers,
             List<WorldBiomeRecord> records,
-            string dominantId)
+            string dominantId,
+            float scale)
         {
+            if (scale <= 0.001f)
+                return;
             var record = FindBiomeRecord(records, dominantId);
-            ApplyExplicitSurfaceWeights(map, z, x, layers, record, 1f);
+            ApplyExplicitSurfaceWeights(map, z, x, layers, record, scale);
         }
+        // NOTE: the 'scale' parameter is retained (callers pass 1f) because the reverted P21d experiment is the
+        // only thing that ever passed anything else. It is kept rather than removed so a future attempt that
+        // needs a strength does not have to re-thread it through both call sites; delete it if that is not
+        // wanted.
         private Dictionary<string, WorldBiomeRecord> _biomeRecordByStableId;
         private List<WorldBiomeRecord> _cachedBiomeRecordList;
         private WorldBiomeRecord FindBiomeRecord(List<WorldBiomeRecord> records, string stableId)

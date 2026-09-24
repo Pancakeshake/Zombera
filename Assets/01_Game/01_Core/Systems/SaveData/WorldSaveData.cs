@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Serialization;
+using Zombera.Core;
 
 namespace Zombera.Core
 {
@@ -33,7 +34,7 @@ namespace Zombera.Core
         public int worldSeed;
         public string graphVersion = string.Empty;
         public int formatVersion = 3;
-        public WorldMapSizeTier mapSizeTier = WorldMapSizeTier.Medium;
+        public WorldMapSizeTier mapSizeTier = WorldMapSizeTierDefaults.Default;
         public int tilesPerSide;
         public int originTileX;
         public int originTileZ;

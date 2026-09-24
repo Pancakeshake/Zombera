@@ -32,6 +32,19 @@ namespace Zombera.Editor
         private const int SeamDetailStations = 64;
 
         /// <summary>
+        ///     The biome-field cell window the banded snapshot census prints. The seam at X=1000 lands exactly on
+        ///     a 16 m cell edge, so the decision there reads the two or three cells either side of it and the rest
+        ///     of the 640,000-cell grid cannot change the answer.
+        /// </summary>
+        private const int SnapshotBandCellXFrom = 70;
+        private const int SnapshotBandCellXTo = 80;
+        private const int SnapshotBandCellZFrom = 390;
+        private const int SnapshotBandCellZTo = 450;
+
+        /// <summary>Z stride for the banded census: every row would be 570 cells of one repeated value.</summary>
+        private const int SnapshotBandRowStride = 5;
+
+        /// <summary>
         ///     The tile pair the reported camera frame actually straddles, measured left-to-right. The scene
         ///     camera at world (956.6, 6993.1) stands on Terrain_0_6, and the frame crosses its eastern
         ///     boundary into Terrain_1_6.
@@ -94,6 +107,51 @@ namespace Zombera.Editor
                 builder.AppendLine();
                 AppendProfileVerdict(builder, profile);
                 builder.AppendLine();
+                AppendSeamFieldDetail(builder, grid, from, to, bounds.Vertical);
+                builder.AppendLine();
+                // The per-row decision ledger for the SAME two tiles, restricted to the rows the boundary walk
+                // flagged. The tile ids are the painter's own (x * 4096 + z) encoding.
+                builder.AppendLine("=== per-row beach decisions, " + from.x + "," + from.y + " vs " +
+                                   to.x + "," + to.y + " ===");
+                builder.AppendLine(World.CityPipeline.WorldBuilder.WorldSurfacePainter.DescribeDecisionRows(
+                    from.x * 4096 + from.y, to.x * 4096 + to.y, 60, 500));
+                builder.AppendLine();
+                builder.AppendLine("=== classification cell sampled per side, at the boundary ===");
+                builder.AppendLine(World.CityPipeline.WorldBuilder.WorldSurfacePainter.DescribeFieldPhase(
+                    from.x * 4096 + from.y, to.x * 4096 + to.y, 60, 500));
+                builder.AppendLine(World.CityPipeline.WorldBuilder.WorldSurfacePainter
+                    .DescribeBiomeRegimeCounts());
+                builder.AppendLine();
+                builder.AppendLine("=== snapshot coast fields, BANDED to the seam (the full 640,000-cell census is not printed: ===");
+                builder.AppendLine("=== it is cell-keyed world-space data and reduces to the same answer every run, and it was ===");
+                builder.AppendLine("=== 68 MB of this report. Ask for it explicitly if the whole field is what you need.) ===");
+                builder.AppendLine(World.CityPipeline.WorldBuilder.WorldSurfacePainter.DescribeSnapshotBand(
+                    SnapshotBandCellXFrom, SnapshotBandCellXTo, SnapshotBandCellZFrom, SnapshotBandCellZTo,
+                    SnapshotBandRowStride));
+                builder.AppendLine();
+                builder.AppendLine("=== coarse paint buffer at the join, BEFORE soften/upscale ===");
+                // Rows are the COARSE row index. The captures key on it directly and store the literal alpha row
+                // they came from; passing a probe-row range here compared a different span from the post-soften
+                // section below, which is the same class of mistake this lane has already paid for twice.
+                builder.AppendLine(World.CityPipeline.WorldBuilder.WorldSurfacePainter.DescribeCoarseBoundary(
+                    from.x * 4096 + from.y, to.x * 4096 + to.y, 30, 250));
+                builder.AppendLine(World.CityPipeline.WorldBuilder.WorldSurfacePainter.SummarizeCoarseBoundary(
+                    from.x * 4096 + from.y, to.x * 4096 + to.y, 30, 250));
+                builder.AppendLine();
+                builder.AppendLine("=== did the SOFTEN amplify that difference? ===");
+                builder.AppendLine("(same coarse rows 30..250 as above, so the two numbers ARE comparable)");
+                builder.AppendLine(World.CityPipeline.WorldBuilder.WorldSurfacePainter.SummarizeCoarseSoftenEffect(
+                    from.x * 4096 + from.y, to.x * 4096 + to.y, 30, 250));
+                builder.AppendLine();
+                AppendBoundaryLedgerSection(builder, left.name, right.name, from, to);
+                builder.AppendLine();
+                // Recorded during the BAKE at the exact moment the coastal blend was called, so it must be read
+                // in the same session as the build that produced the alphamap. It is deliberately dumped whole
+                // rather than filtered: reading a filtered subset of a previous run's capture is what produced
+                // the wrong hypothesis about this seam.
+                builder.AppendLine("=== coastal-blend calls inside the east seam band (from the last bake) ===");
+                builder.AppendLine(World.CityPipeline.WorldBuilder.WorldSurfacePainter.DescribeSeamCapture());
+                builder.AppendLine();
                 builder.AppendLine("=== painted surface either side, at each tile's own CENTRE ===");
                 builder.AppendLine("NOTE this is the fixed " + RemapRenderSpan.ToString("F0",
                     CultureInfo.InvariantCulture) +
@@ -118,8 +176,72 @@ namespace Zombera.Editor
             }
         }
 
-        private static void AppendRenderSection(StringBuilder builder, in RenderedFrame frame, string label)
+        /// <summary>
+        ///     The boundary-texel ledger: what the paint DECISION read and produced at the two texels that
+        ///     straddle this edge. Read the `PAIR` line first - it states whether those two texels are actually
+        ///     adjacent, so a table that could only ever show a difference cannot be mistaken for a finding.
+        /// </summary>
+        /// <remarks>
+        ///     ROW INDICES ARE IN TWO DIFFERENT GRIDS and the report says so rather than leaving it to be
+        ///     inferred. The walk above reads the ALPHAMAP (512 rows per tile here) one adjacent texel at a time;
+        ///     the ledger is keyed on COARSE paint rows (256), because that is the grid the paint loop iterates and
+        ///     therefore the grid the decisions are made on. The conversion is the upscale factor and it is
+        ///     printed, so neither number has to be taken on trust.
+        /// </remarks>
+        private static void AppendBoundaryLedgerSection(
+            StringBuilder builder, string nameA, string nameB, Vector2Int from, Vector2Int to)
         {
+            var tileA = from.x * 4096 + from.y;
+            var tileB = to.x * 4096 + to.y;
+
+            const int alphaRows = 512;
+            const int coarseRows = 256;
+            var alphaToCoarse = coarseRows / (float)alphaRows;
+
+            // The detail window: the defect runs the walk found, padded, plus a window around the worst row as a
+            // control. A control that reads IDENTICAL is as important as the defect rows - it is what shows the
+            // capture can report agreement at all.
+            const int controlFrom = 50;
+            const int controlTo = 66;
+            var detailFrom = int.MaxValue;
+            var detailTo = int.MinValue;
+            builder.AppendLine("=== what the paint DECISION read and produced at the two boundary texels ===");
+            builder.AppendLine("row index note: the walk above is in ALPHAMAP rows (" + alphaRows +
+                               "), the ledger in COARSE paint rows (" + coarseRows +
+                               "); alphaToCoarse=" + alphaToCoarse.ToString("F3", CultureInfo.InvariantCulture));
+            if (BoundaryLedgerRunsReady && BoundaryLedgerDetailRuns.Count > 0)
+            {
+                builder.Append("defect runs converted: ");
+                for (var i = 0; i < BoundaryLedgerDetailRuns.Count; i++)
+                {
+                    var run = BoundaryLedgerDetailRuns[i];
+                    var lo = Mathf.Max(0, Mathf.FloorToInt(run.x * alphaToCoarse) - BoundaryLedgerDetailPad);
+                    var hi = Mathf.Min(coarseRows - 1, Mathf.CeilToInt(run.y * alphaToCoarse) + BoundaryLedgerDetailPad);
+                    detailFrom = Mathf.Min(detailFrom, lo);
+                    detailTo = Mathf.Max(detailTo, hi);
+                    builder.Append(" alphamap ").Append(run.x).Append("..").Append(run.y)
+                        .Append(" -> coarse ").Append(lo).Append("..").Append(hi);
+                }
+
+                builder.AppendLine();
+            }
+            else
+            {
+                builder.AppendLine("defect runs: the boundary walk found none over the bar, so no run rows exist");
+                builder.AppendLine("to read the ledger over. This is NOT an empty capture - see the PAIR line below.");
+            }
+
+            detailFrom = Mathf.Min(detailFrom == int.MaxValue ? controlFrom : detailFrom, controlFrom);
+            detailTo = Mathf.Max(detailTo == int.MinValue ? controlTo : detailTo, controlTo);
+            builder.AppendLine("detail rows printed: coarse " + detailFrom + ".." + detailTo +
+                               " (defect runs padded, plus the coarse window around the worst alphamap row)");
+            builder.AppendLine(World.CityPipeline.WorldBuilder.WorldSurfacePainter.DescribeBoundaryLedger(
+                tileA, tileB, 0, coarseRows - 1, detailFrom, detailTo));
+            builder.AppendLine("(tileA=" + nameA + " id=" + tileA + ", tileB=" + nameB + " id=" + tileB +
+                               " - the ledger resolves each side's boundary column from the paint grid width)");
+        }
+
+        private static void AppendRenderSection(StringBuilder builder, in RenderedFrame frame, string label)        {
             builder.AppendLine("=== render (" + label + "), fixed rig ===");
             builder.AppendLine("rig=" + RemapRenderWidth + "x" + RemapRenderHeight +
                                " span=" + RemapRenderSpan.ToString("F0", CultureInfo.InvariantCulture) +

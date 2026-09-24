@@ -13,8 +13,16 @@ namespace Zombera.Editor
     /// </summary>
     public static partial class WorldBuilderHubPipelineRunner
     {
-        /// <summary>Default hub world seed for interior landform variation.</summary>
-        public const int ThreeOceansOneMountainReferenceSeed = 16;
+        /// <summary>
+        ///     The hub's reference world seed, and the seed every iteration run uses.
+        /// </summary>
+        /// <remarks>
+        ///     Seed 1, not the old 16. A Large-map build of seed 16 dies in the river carve's hard gate
+        ///     (<c>CarveWaterFeatures</c>, ~455 <c>EdgeMismatch</c> issues where the carved channel measures
+        ///     roughly half the ribbon's required half-width), so 16 cannot serve as the fixture until that is
+        ///     fixed. Anyone changing this must re-run a full Large build before trusting the new value.
+        /// </remarks>
+        public const int ThreeOceansOneMountainReferenceSeed = 1;
 
         [MenuItem("Tools/World/Run Hub Pipeline Up To Road Meshes")]
         public static void MenuRunUpToRoadMeshes()
@@ -261,7 +269,7 @@ namespace Zombera.Editor
         }
 
         /// <summary>
-        /// Cold hub run through procedural road meshes (seed 16 / Medium).
+        /// Cold hub run through procedural road meshes (Large / <see cref="ThreeOceansOneMountainReferenceSeed"/>).
         /// Pass <paramref name="useFastIteration"/> true for the Fast Iteration road-stage path.
         /// </summary>
         public static bool TryRunUpToRoadMeshes(

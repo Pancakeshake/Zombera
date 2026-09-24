@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using Zombera.Debugging;
 using Zombera.Debugging.DebugLogging;
+using Zombera.Core;
 using Zombera.UI;
 using Zombera.UI.Menus;
 
@@ -295,9 +296,9 @@ namespace Zombera.Core
 
         public void StartNewGame()
         {
-            // Compatibility wrapper: Medium tier with a one-time non-zero seed.
+            // Compatibility wrapper: the default tier with a one-time non-zero seed.
             var seed = UnityEngine.Random.Range(1, int.MaxValue);
-            StartNewGame(new WorldSessionRequest(WorldMapSizeTier.Medium, seed));
+            StartNewGame(new WorldSessionRequest(WorldMapSizeTierDefaults.Default, seed));
         }
 
         public void StartNewGame(WorldSessionRequest request)

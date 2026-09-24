@@ -116,6 +116,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private float waterSoftCostPerMeterDepth = 28f;
         [Tooltip("Deck clearance above the higher bank sample when resolving Bridge DeckWorldY.")]
         [SerializeField] private float bridgeDeckClearanceMeters = 1.5f;
+        [Tooltip("Deck clearance above the higher bank for an INLAND crossing (river/lake). Smaller than the sea " +
+                 "clearance because the deck continues the road profile across the width of a channel, not " +
+                 "rides above open water - too large a value steps the carriageway up at the bridge.")]
+        [SerializeField] private float inlandBridgeDeckClearanceMeters = 0.6f;
 
         /// <summary>
         ///     Bumped when carve or bathymetry policy changes, so fingerprints invalidate old worlds.
@@ -126,8 +130,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// </remarks>
         private const int HydrologyAlgorithmVersionValue = 18;
 
-        /// <summary>Bumped in code when the ocean water-crossing scan or policy changes.</summary>
-        private const int WaterCrossingAlgorithmVersionValue = 3;
+        /// <summary>
+        ///     Bumped in code when the water-crossing scan or policy changes.
+        /// </summary>
+        /// <remarks>
+        ///     v4: the scan admits Lake and River, not just Ocean, so inland reaches now produce crossings and
+        ///     bridges. Worlds built under v3 have no crossings over any river and must not be reused.
+        /// </remarks>
+        private const int WaterCrossingAlgorithmVersionValue = 4;
 
         public float SeaLevelWorldY => seaLevelWorldY;
         public float CellSizeMeters => cellSizeMeters;
@@ -236,6 +246,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public float BridgeCorridorMaxDepthMeters => bridgeCorridorMaxDepthMeters;
         public float WaterSoftCostPerMeterDepth => waterSoftCostPerMeterDepth;
         public float BridgeDeckClearanceMeters => bridgeDeckClearanceMeters;
+        public float InlandBridgeDeckClearanceMeters => inlandBridgeDeckClearanceMeters;
 
         public int HydrologyAlgorithmVersion => HydrologyAlgorithmVersionValue;
         public int WaterCrossingAlgorithmVersion => WaterCrossingAlgorithmVersionValue;

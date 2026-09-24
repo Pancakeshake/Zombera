@@ -32,7 +32,7 @@ namespace Zombera.Editor
 
         [SerializeField] private CityPrefabRoadNetworkBuilder builder;
         [SerializeField] private WorldGenerationProfile worldProfile;
-        [SerializeField] private WorldMapSizeTier editorMapTier = WorldMapSizeTier.Medium;
+        [SerializeField] private WorldMapSizeTier editorMapTier = WorldMapSizeTierDefaults.Default;
         [SerializeField] private int editorWorldSeed = ThreeOceansOneMountainReferenceSeed;
         [SerializeField] private bool pauseAfterStep;
         [SerializeField] private float stepDelaySeconds = 0.5f;

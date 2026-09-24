@@ -72,7 +72,7 @@ namespace Zombera.UI.Menus
         [SerializeField] private string loadingSceneName = "Loading";
 
         [Header("New Game World")]
-        [SerializeField] private WorldMapSizeTier selectedMapSizeTier = WorldMapSizeTier.Medium;
+        [SerializeField] private WorldMapSizeTier selectedMapSizeTier = WorldMapSizeTierDefaults.Default;
 
         [SerializeField] private int worldSeed;
         [SerializeField] private Dropdown mapSizeTierDropdown;

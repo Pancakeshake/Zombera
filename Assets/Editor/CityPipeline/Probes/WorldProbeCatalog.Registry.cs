@@ -123,12 +123,40 @@ namespace Zombera.Editor
                     "from 'a real regional boundary happens to land there', which an absolute step cannot do. The " +
                     "'seam' probe already showed heights are stitched (0.00m residual) while NORMALS are not.",
                     RunSeamDetail),
+                (SeamFrameProbe, 20000,
+                    "A CALIBRATED orthographic top-down frame over the X=1000 tile boundary, with the world " +
+                    "bounds printed, so a distance measured in PIXELS on the png converts to metres. Five scene " +
+                    "cameras all aim at X~1000 and their screenshots show hard axis-aligned rectangular patches " +
+                    "there, but no picture can say the GRID PITCH of those edges - and ~1000m means tile " +
+                    "boundaries while ~16m means the classification field. Also walks a line of texels " +
+                    "PERPENDICULAR to the boundary at six rows, printing the full layer stack at each offset: " +
+                    "the width and side of the transition, which the two-texel seam comparison cannot show.",
+                    RunSeamFrame),
                 (WeightProfileProbe, 40000,
                     "Is a painted region DECISIVE or AMBIGUOUS? Reports the spread between the top two layer " +
                     "weights per texel, plus each layer's mean weight and win share. 'presence=100% on four layers' " +
                     "is the same number whether one layer wins every texel or none does - this separates them, and " +
                     "they need opposite fixes. Compares the reported mountain tile against grass references.",
-                    RunWeightProfile)
+                    RunWeightProfile),
+                (RoadSurfaceProbe, 400000,
+                    "Does the road SURFACE sit on the terrain? Walks every procedural road strip's corner pairs and " +
+                    "reports burial split by the two EDGES, because the strip is built FLAT across its width from a " +
+                    "single centreline height sample - so it is exact at the centre and can only clip toward an " +
+                    "edge. A/B asymmetry means cross-slope; symmetric burial means the deck is simply too low.",
+                    RunRoadSurface),
+                (RoadCrossingsProbe, 60000,
+                    "Did the river get a bridge? Prints the crossing SCAN's own output by policy, then the bridge " +
+                    "roots actually present in the scene, then each span's deck height against the water surface. " +
+                    "'No crossing at all' and 'crossing resolved as a Ford' look identical in a render and need " +
+                    "opposite fixes, so the scan/scene/sanity split is the point.",
+                    RunRoadCrossings),
+                (RoadPaintProbe, 200000,
+                    "What is the terrain painted UNDER the road? Reads the dominant alphamap layer at road-mesh " +
+                    "centre points and reports the totals per layer. The road stamper used to select its layer by " +
+                    "searching layer NAMES for 'road', find none, and fall back to layer 0 = grass, which is why " +
+                    "the ground went green along every road. A render cannot separate that from a legitimate grass " +
+                    "verge; this can.",
+                    RunRoadPaint)
             };
 
         /// <summary>Runs one probe. Never throws; a failure comes back as <see cref="EditorJobResult"/>.</summary>

@@ -15,7 +15,7 @@ namespace Zombera.World
         public static bool IsActive { get; private set; }
         public static int WorldSeed { get; private set; }
         public static string GraphVersion { get; private set; } = string.Empty;
-        public static WorldMapSizeTier MapSizeTier { get; private set; } = WorldMapSizeTier.Medium;
+        public static WorldMapSizeTier MapSizeTier { get; private set; } = WorldMapSizeTierDefaults.Default;
         public static int TilesPerSide { get; private set; }
         public static int OriginTileX { get; private set; }
         public static int OriginTileZ { get; private set; }
@@ -24,7 +24,7 @@ namespace Zombera.World
 
         public static void Begin(int worldSeed, string graphVersion)
         {
-            Begin(worldSeed, graphVersion, WorldMapSizeTier.Medium, 8, 0, 0, 1, 0);
+            Begin(worldSeed, graphVersion, WorldMapSizeTierDefaults.Default, 8, 0, 0, 1, 0);
         }
 
         public static void Begin(
@@ -54,7 +54,7 @@ namespace Zombera.World
             IsActive = false;
             WorldSeed = 0;
             GraphVersion = string.Empty;
-            MapSizeTier = WorldMapSizeTier.Medium;
+            MapSizeTier = WorldMapSizeTierDefaults.Default;
             TilesPerSide = 0;
             OriginTileX = 0;
             OriginTileZ = 0;

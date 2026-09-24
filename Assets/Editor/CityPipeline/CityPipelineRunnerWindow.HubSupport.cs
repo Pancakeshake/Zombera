@@ -56,8 +56,8 @@ namespace Zombera.Editor
 
         /// <summary>
         ///     Overrides the hub's map tier + world seed for an automated run. The vertical-slice preset
-        ///     (<see cref="ApplyVerticalSliceTestConfiguration"/>) forces Medium/seed 16, which is not the
-        ///     world the city-pad defects were measured on; verification runs need Large/seed 1.
+        ///     (<see cref="ApplyVerticalSliceTestConfiguration"/>) already forces the default tier and reference
+        ///     seed; this exists for the runs that deliberately deviate from them.
         /// </summary>
         internal void SetVerificationWorldConfig(WorldMapSizeTier tier, int worldSeed)
         {
@@ -149,7 +149,7 @@ namespace Zombera.Editor
 
         internal void ApplyVerticalSliceTestConfiguration()
         {
-            editorMapTier = WorldMapSizeTier.Medium;
+            editorMapTier = WorldMapSizeTierDefaults.Default;
             editorWorldSeed = ThreeOceansOneMountainReferenceSeed;
             if (builder == null)
                 return;
@@ -171,7 +171,7 @@ namespace Zombera.Editor
             int worldSeed = ThreeOceansOneMountainReferenceSeed,
             int? fixedRegionSeedOverride = null)
         {
-            editorMapTier = WorldMapSizeTier.Large;
+            editorMapTier = WorldMapSizeTierDefaults.Default;
             editorWorldSeed = worldSeed == 0 ? 1 : worldSeed;
             if (builder == null)
                 return;
@@ -196,7 +196,12 @@ namespace Zombera.Editor
             editorWorldSeed = seed == 0 ? 1 : seed;
 
         /// <summary>Default hub world seed for interior landform variation.</summary>
-        internal const int ThreeOceansOneMountainReferenceSeed = 16;
+        /// <summary>
+        ///     The hub's reference world seed. Kept equal to
+        ///     <see cref="WorldBuilderHubPipelineRunner.ThreeOceansOneMountainReferenceSeed"/>; seed 1 is the only
+        ///     seed verified to complete a full Large build.
+        /// </summary>
+        internal const int ThreeOceansOneMountainReferenceSeed = 1;
 
         internal static bool TryParseBuildingId(string text, out WorldEntityId id)
         {

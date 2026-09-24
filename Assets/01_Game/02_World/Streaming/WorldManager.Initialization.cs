@@ -199,16 +199,11 @@ namespace Zombera.World
                 WorldMapSizeSettings.TileSizeMeters);
         }
 
-        private static int DefaultCoreTilesForTier(WorldMapSizeTier tier) =>
-            tier switch
-            {
-                WorldMapSizeTier.Small => 4,
-                WorldMapSizeTier.Large => 10,
-                _ => 8
-            };
+        // Only the default tier is ever built, so these read as its size rather than switching. The tier parameter
+        // stays in the signature because callers still pass and log it.
+        private static int DefaultCoreTilesForTier(WorldMapSizeTier tier) => 10;
 
-        private static int DefaultOceanRingTilesForTier(WorldMapSizeTier tier) =>
-            tier == WorldMapSizeTier.Large ? 3 : 0;
+        private static int DefaultOceanRingTilesForTier(WorldMapSizeTier tier) => 3;
 
         private static bool IsWorldSessionStateActive()
         {

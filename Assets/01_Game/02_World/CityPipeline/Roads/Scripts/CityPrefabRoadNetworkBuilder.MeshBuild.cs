@@ -65,6 +65,10 @@ namespace Zombera.World.Roads
             var terrainSampler = new RoadBuildTerrainSampler();
             var sampleHeight = (System.Func<Vector2, float>)(xz =>
                 terrainSampler.Sample(xz, ResolveGroundHeightWithoutHeightmap) + roadSurfaceLiftMeters);
+            // Raw ground with no lift: the ground clamp compares the built surface against the terrain itself, so
+            // folding roadSurfaceLiftMeters in here would make every vertex read as already clear.
+            var groundHeight = (System.Func<Vector2, float>)(xz =>
+                terrainSampler.Sample(xz, ResolveGroundHeightWithoutHeightmap));
 
             var sliceSw = System.Diagnostics.Stopwatch.StartNew();
             var proc = ProceduralCityRoadBuilder.Build(
@@ -75,7 +79,8 @@ namespace Zombera.World.Roads
                 new ProceduralCityRoadBuildOptions
                 {
                     PlaceAsphalt = true,
-                    Accumulator = accumulator
+                    Accumulator = accumulator,
+                    GroundHeight = groundHeight
                 });
             var asphaltMs = sliceSw.ElapsedMilliseconds;
             var stripCount = proc.StripCount;

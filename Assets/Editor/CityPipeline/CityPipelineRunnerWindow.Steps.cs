@@ -120,14 +120,8 @@ namespace Zombera.Editor
                 : service.Profile;
 
             var mapSize = profile != null ? profile.MapSizeSettings : null;
-            var tilesPerSide = mapSize != null
-                ? mapSize.GetTilesPerSide(editorMapTier)
-                : editorMapTier switch
-                {
-                    WorldMapSizeTier.Small => 4,
-                    WorldMapSizeTier.Large => 16,
-                    _ => 8
-                };
+            var tilesPerSide = mapSize != null ? mapSize.GetTilesPerSide(editorMapTier) : 0;
+            var oceanRingTiles = mapSize != null ? mapSize.GetOceanRingTiles(editorMapTier) : 0;
 
             var tileSize = WorldMapSizeSettings.TileSizeMeters;
             WorldMapSession session;
@@ -145,8 +139,8 @@ namespace Zombera.Editor
                     editorWorldSeed == 0 ? 1 : editorWorldSeed,
                     profile != null ? profile.ProfileVersion : 1,
                     Vector2.zero,
-                    editorMapTier == WorldMapSizeTier.Large ? 10 : tilesPerSide,
-                    editorMapTier == WorldMapSizeTier.Large ? 3 : 0,
+                    tilesPerSide,
+                    oceanRingTiles,
                     tileSize);
             }
 

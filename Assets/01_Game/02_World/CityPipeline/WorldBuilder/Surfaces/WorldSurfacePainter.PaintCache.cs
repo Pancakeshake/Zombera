@@ -46,6 +46,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         private const int FastPaintCoarseResolution = 32;
         private const int BalancedPaintCoarseResolution = 128;
+
+        /// <summary>
+        ///     Coarse columns per tile.
+        /// </summary>
+        /// <remarks>
+        ///     AN ODD COUNT WAS TRIED HERE AND IS NOT A FIX. The reasoning was that a tile's coarse cells are
+        ///     evaluated at their CENTRES, so with an even count the last centre of a tile lands half a cell inside
+        ///     its own edge and the two samples either side of a shared border are a whole cell apart with neither
+        ///     ON the border; an odd count makes a cell BOUNDARY coincide with the tile edge and the two
+        ///     neighbouring centres symmetric about it. Built, baked and measured at 255: every seam metric came
+        ///     back identical to 256 (`rowsOverBar=94`, `worstStep=0.678`, the same three row runs,
+        ///     `dominantPathTexels=6,814,368`). The boundary pair is still 3.922 m apart and still misses the edge,
+        ///     so parity was never the variable. Reverted to the shipped 256.
+        /// </remarks>
         private const int QualityPaintCoarseResolution = 256;
 
         /// <summary>Legacy bool bridge: true → Fast, false → Quality.</summary>
@@ -315,6 +329,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 FillLiveCoastSnapshotFields(ref snapshot, landforms, cx, cz);
             }
 
+            // Record which of the two SOURCES produced this snapshot's coast fields, and the values themselves.
+            // The session grid is world-space and cell-indexed, so two texels 3.9 m apart must get near-identical
+            // values from it; the live fallback recomputes per sample and can legitimately differ. Reading
+            // `EdgeDistMeters` off the decision captures could not distinguish those, and the difference between
+            // them is the difference between "the grid is tile-dependent" and "the grid is not in use".
+            CaptureSnapshotCoast(cx, cz, cell, _paintSessionGridsReady, in snapshot);
             return snapshot;
         }
 

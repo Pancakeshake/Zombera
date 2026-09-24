@@ -110,6 +110,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             }
         }
 
+        // TWO CHANGES WERE TRIED HERE AND BOTH WERE REVERTED - read this before touching the blur again.
+        //
+        // 1. REFLECT padding instead of clamping the window bounds. `rowsOverBar 94 -> 99`,
+        //    `worstStep 0.678 -> 0.780`. On a LINEAR ramp clamped and reflected samples average to exactly the
+        //    same value, so padding was never the bias: both are one-sided at an edge.
+        //
+        // 2. Dividing by the FULL window weight `2r+1` instead of the clamped in-bounds count. This is the
+        //    interesting one, because it IMPROVED every alphamap metric - `rowsOverBar 94 -> 81`,
+        //    `worstStep 0.678 -> 0.439` - and then FAILED THE RENDER. Measured on the calibrated seam frame
+        //    (`seam-frame`, 400 m over 1000 px, orthographic), seam-band `mean|dLuma|` went 6.42 -> 8.42 and the
+        //    band's worst 1-px luma jump 125 -> 167, with off-seam features unchanged to within 7%. More of the
+        //    image moves and the sharpest edge gets sharper.
+        //
+        // The lesson is the one this lane keeps paying for: an alphamap metric is not the artifact. P7 measured
+        // the correlation at r = +0.15, and this is that gap demonstrating itself on a change that looked like a
+        // 35% win. Do not re-apply (2) on the strength of alpha numbers alone.
+
         private static void BlurHorizontalPlanarParallel(
             float[] source,
             float[] dest,

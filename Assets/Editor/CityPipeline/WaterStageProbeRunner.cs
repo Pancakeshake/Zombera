@@ -39,6 +39,10 @@ namespace Zombera.Editor
             string label,
             Action<WorldBuilderService, string> inspect)
         {
+            // One size only. The parameter is kept so existing call sites and their log lines still compile, but a
+            // verification run must measure the world the game actually builds, not a smaller stand-in.
+            tier = WorldMapSizeTierDefaults.Default;
+
             if (EditorApplication.isPlayingOrWillChangePlaymode)
             {
                 Debug.LogError($"[WATERPROBE:{label}] leave play mode first.");

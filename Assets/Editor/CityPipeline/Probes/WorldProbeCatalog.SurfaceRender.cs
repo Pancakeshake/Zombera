@@ -265,6 +265,17 @@ namespace Zombera.Editor
             {
                 if (target != null)
                 {
+                    // Detach BEFORE releasing. A RenderTexture that is still some camera's targetTexture cannot be
+                    // released without Unity logging "Releasing render texture that is set as
+                    // Camera.targetTexture!" - the camera object is destroyed on the next line, so the order here
+                    // matters and getting it wrong costs two errors per render on every seam-detail run.
+                    if (cameraObject != null)
+                    {
+                        var camera = cameraObject.GetComponent<Camera>();
+                        if (camera != null && camera.targetTexture == target)
+                            camera.targetTexture = null;
+                    }
+
                     target.Release();
                     UnityEngine.Object.DestroyImmediate(target);
                 }

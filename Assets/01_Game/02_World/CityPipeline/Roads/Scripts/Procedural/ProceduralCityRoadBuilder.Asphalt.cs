@@ -25,6 +25,7 @@ namespace Zombera.World.Roads
             public float Width;
             public Func<Vector2, float> ResolveHeight;
             public RoadNetworkSettings Settings;
+            public ProceduralCityRoadBuildOptions Options;
             public int PolylineIndex;
             public int PolylineCount;
             public ProceduralLayerMeshAccumulator Accumulator;
@@ -89,6 +90,7 @@ namespace Zombera.World.Roads
                 Width = width,
                 ResolveHeight = resolveHeight,
                 Settings = settings,
+                Options = options,
                 PolylineCount = polylines.Count,
                 Accumulator = options.Accumulator
             };
@@ -143,6 +145,13 @@ namespace Zombera.World.Roads
                     liftedSurface(p),
                     approach);
             }
+
+            // GROUND CLAMP - see ProceduralCityRoadBuildOptions.GroundHeight. Applied last, so it lifts the final
+            // surface (profile + lift, or a graded approach) wherever the real ground is above it and leaves every
+            // other vertex untouched. Without this the strip is a FLAT band following the centreline while the
+            // terrain rises toward the carriageway edge, and the road sinks into the hill at its own shoulder.
+            resolveHeight = BuildGroundClampedSampler(
+                resolveHeight, ctx.Options.GroundHeight, ctx.Settings.roadGroundClearanceMeters);
             var resolveWidth = BuildTunnelApproachWidthSampler(ctx, infrastructure);
 
             for (var h = 0; h < parts.Count; h++)
@@ -167,6 +176,41 @@ namespace Zombera.World.Roads
                 EmitAsphaltStrip(ctx, goName, mesh);
                 stats.StripCount++;
             }
+        }
+
+        /// <summary>
+        ///     Returns a sampler that never reports below <paramref name="groundHeight"/> + clearance, so a strip
+        ///     vertex cannot finish under the terrain it spans.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///         THE PROBLEM THIS SOLVES. A strip is a FLAT band: both of its cross-section corners take the
+        ///         height sampled at the CENTRELINE (<c>RoadMeshBuilder.BuildStripMeshWithHeightSampler</c>). Where
+        ///         the terrain rises toward the edge of the carriageway - a cambered or cross-sloped corridor, a
+        ///         cut face, or the graded shoulder where the stamp's falloff has already released the ground back
+        ///         to its natural height - the flat band passes UNDER that ground and the road visibly clips.
+        ///     </para>
+        ///     <para>
+        ///         WHY A CLAMP AND NOT A CONFORMING SURFACE. Sampling the ground independently at each corner would
+        ///         remove the clipping too, but it would also make every strip twist across its own width, so a
+        ///         straight road on a side-slope stops reading as a road. Clamping only ever RAISES a vertex that
+        ///         would otherwise be buried, which leaves a road on flat ground byte-for-byte unchanged and
+        ///         disturbs it only where the alternative was clipping through a hill.
+        ///     </para>
+        ///     <para>
+        ///         <paramref name="groundHeight"/> must be the RAW terrain, never the road's own design surface:
+        ///         clamping a profile against itself is a no-op that looks like a fix.
+        ///     </para>
+        /// </remarks>
+        private static Func<Vector2, float> BuildGroundClampedSampler(
+            Func<Vector2, float> surface,
+            Func<Vector2, float> groundHeight,
+            float clearanceMeters)
+        {
+            if (surface == null || groundHeight == null || clearanceMeters <= 0f)
+                return surface;
+
+            return point => Mathf.Max(surface(point), groundHeight(point) + clearanceMeters);
         }
 
         private static Func<Vector2, float> BuildTunnelApproachWidthSampler(

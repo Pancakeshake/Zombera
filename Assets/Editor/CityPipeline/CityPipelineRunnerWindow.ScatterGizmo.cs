@@ -64,14 +64,7 @@ namespace Zombera.Editor
             }
             else
             {
-                var tilesPerSide = mapSize != null
-                    ? mapSize.GetTilesPerSide(editorMapTier)
-                    : editorMapTier switch
-                    {
-                        WorldMapSizeTier.Small => 4,
-                        WorldMapSizeTier.Large => 16,
-                        _ => 8
-                    };
+                var tilesPerSide = mapSize != null ? mapSize.GetTilesPerSide(editorMapTier) : 0;
 
                 session = mapSize != null
                     ? mapSize.CreateSession(
