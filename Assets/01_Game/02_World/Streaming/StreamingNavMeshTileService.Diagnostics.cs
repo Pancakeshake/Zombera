@@ -159,5 +159,16 @@ namespace Zombera.World
             var tri = NavMesh.CalculateTriangulation();
             return tri.indices != null && tri.indices.Length > 0;
         }
+
+        /// <summary>
+        ///     True when a NavMesh with geometry is already present in the scene, however it was built.
+        /// </summary>
+        /// <remarks>
+        ///     DISTINCT FROM <see cref="HasAnyBakedTiles" />, which counts only tiles THIS session baked and is
+        ///     therefore zero for the shipped world - its NavMesh is baked by the editor pipeline and merely loaded
+        ///     at runtime. Any gate that requires this session to have baked something waits out its whole timeout
+        ///     against a world that is already navigable, which is what the world-session "Nav Mesh" stage did.
+        /// </remarks>
+        public bool HasBakedNavMeshInScene => HasAnyNavMeshTriangles();
     }
 }

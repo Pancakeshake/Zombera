@@ -199,8 +199,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private bool UseFastPaintSampling => _fastPaintSampling;
 
         private BiomeField _cachedBiomeFieldForLookup;
-        private readonly Dictionary<string, int> _biomeIndexByStableId = new(16);
+        private Dictionary<string, int> _biomeIndexByStableId = new(16);
 
+        /// <summary>
+        ///     Maps a biome stable id to its index in <see cref="BiomeField.BiomeStableIds"/>.
+        /// </summary>
+        /// <remarks>
+        ///     Reached from the Parallel.For tile paint, so the rebuild is guarded for the same reason
+        ///     FindBiomeRecord is: two threads used to run Clear()+refill on the SAME dictionary, and a
+        ///     concurrent reader could then observe a half-cleared map or corrupt it outright. The replacement
+        ///     is built into a local and published complete, under the lock the cell-snapshot cache already
+        ///     uses.
+        /// </remarks>
         private int ResolveBiomeIndex(BiomeField biomes, string stableId)
         {
             if (biomes == null || string.IsNullOrEmpty(stableId))
@@ -208,12 +218,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             if (biomes != _cachedBiomeFieldForLookup)
             {
-                _cachedBiomeFieldForLookup = biomes;
-                _biomeIndexByStableId.Clear();
-                if (biomes.BiomeStableIds != null)
+                lock (_cellSnapshotLock)
                 {
-                    for (var i = 0; i < biomes.BiomeStableIds.Length; i++)
-                        _biomeIndexByStableId[biomes.BiomeStableIds[i]] = i;
+                    if (biomes != _cachedBiomeFieldForLookup)
+                    {
+                        var built = new Dictionary<string, int>(16);
+                        if (biomes.BiomeStableIds != null)
+                        {
+                            for (var i = 0; i < biomes.BiomeStableIds.Length; i++)
+                                built[biomes.BiomeStableIds[i]] = i;
+                        }
+
+                        _biomeIndexByStableId = built;
+                        _cachedBiomeFieldForLookup = biomes;
+                    }
                 }
             }
 

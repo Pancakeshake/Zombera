@@ -114,12 +114,9 @@ namespace Zombera.Core
                         BuildTerrainStageStatus,
                         BuildTerrainStageBottleneckSummary);
 
-                    yield return WaitForWorldDependencyLoadingStage(
-                        WorldLoadingStage.Roads,
-                        CharacterSpawnDependencyStage.Roads,
-                        roadsStageTimeoutSeconds,
-                        BuildRoadStageStatus,
-                        BuildRoadStageBottleneckSummary);
+                    // NO ROADS GATE HERE. Road meshes come from the editor world-build pipeline and are already in
+                    // the scene, so there was nothing to wait for - it passed in 0.00 s while showing "Generating
+                    // roads...". Spawn ordering still includes roads via WorldManager's dependency checks.
 
                     yield return WaitForNavMeshLoadingStage(spawner);
                     yield return WaitForPlayerLoadingStage(spawner);

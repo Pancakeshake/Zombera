@@ -91,32 +91,105 @@ namespace Zombera.World
         /// </summary>
         private static string BakeTilesForBoundsEditor(Rect boundsXZ, float seaLevelWorldY)
         {
-            var service = Object.FindFirstObjectByType<StreamingNavMeshTileService>(FindObjectsInactive.Include);
-            if (service == null)
+            // THE SERVICE AND THE BACKEND MUST BE THE PAIR THAT HOLDS THIS WORLD.
+            //
+            // Resolving each by FindFirstObjectByType is ambiguous the moment a scene carries more than one
+            // WorldBuilderService, and that is not hypothetical: on 2026-09-25 the hub provisioned its own
+            // "WorldBuilderStack" service (catalog 144 tiles, session 12x12) beside the scene's authored service on
+            // "WorldBuilder" (catalog 0 tiles), the search landed on the EMPTY one, CopyTilesIntersecting returned
+            // nothing, and the stage burned its full 120 s to report "NavMesh timeout: 0/144 tiles NavigationReady".
+            // The bake report said exactly what happened - requested=0, every other counter 0 - while the stage's
+            // own scan (which uses context.WorldBuilder, the correct service) saw 144.
+            //
+            // So the pair is chosen by CONTENT, not by search order: the backend whose catalog actually holds
+            // ContentReady tiles intersecting these bounds. Nothing to bake means nothing to choose, and that is
+            // reported as a wiring problem rather than silently baking nought tiles.
+            var services = Object.FindObjectsByType<StreamingNavMeshTileService>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            if (services == null || services.Length == 0)
                 return "no StreamingNavMeshTileService in the scene";
 
-            var backend = Object.FindFirstObjectByType<WorldBuilderService>(FindObjectsInactive.Include);
-            if (backend == null)
+            var backends = Object.FindObjectsByType<WorldBuilderService>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            if (backends == null || backends.Length == 0)
                 return "no WorldBuilderService in the scene";
 
-            var catalog = backend.TileCatalog;
-            if (catalog == null)
-                return "WorldBuilderService has no TileCatalog";
+            var buffer = new List<WorldTileInfo>(256);
+            WorldBuilderService backend = null;
+            WorldTileCatalog catalog = null;
+            var required = new List<WorldTileCoord>(256);
 
-            // Same selection rule QueueNavMeshStage uses, so the bake covers exactly the tiles the stage
-            // then verifies: intersecting the scope bounds, and at or above ContentReady.
-            var buffer = new List<WorldTileInfo>(64);
-            catalog.CopyTilesIntersecting(boundsXZ, buffer);
-            var required = new List<WorldTileCoord>(buffer.Count);
-            for (var i = 0; i < buffer.Count; i++)
+            for (var i = 0; i < backends.Length; i++)
             {
-                if (buffer[i].State >= WorldTileState.ContentReady)
-                    required.Add(buffer[i].Coord);
+                var candidate = backends[i];
+                var candidateCatalog = candidate != null ? candidate.TileCatalog : null;
+                if (candidateCatalog == null)
+                    continue;
+
+                // Same selection rule QueueNavMeshStage uses, so the bake covers exactly the tiles the stage
+                // then verifies: intersecting the scope bounds, and at or above ContentReady.
+                buffer.Clear();
+                candidateCatalog.CopyTilesIntersecting(boundsXZ, buffer);
+
+                var matches = new List<WorldTileCoord>(buffer.Count);
+                for (var t = 0; t < buffer.Count; t++)
+                {
+                    if (buffer[t].State >= WorldTileState.ContentReady)
+                        matches.Add(buffer[t].Coord);
+                }
+
+                if (matches.Count <= required.Count)
+                    continue;
+
+                backend = candidate;
+                catalog = candidateCatalog;
+                required = matches;
             }
 
+            if (backend == null || required.Count == 0)
+            {
+                return "no WorldBuilderService holds ContentReady tiles in these bounds (" +
+                       backends.Length + " candidate(s), catalogs=" + DescribeCatalogCounts(backends) + ")";
+            }
+
+            var service = PickServiceForBackend(services, backend);
             var report = service.BakeScopedTilesSynchronously(
                 catalog, required, backend, EditorBakeBudgetSeconds, seaLevelWorldY);
             return report.Describe();
+        }
+
+        /// <summary>Tile counts per candidate backend, for the "nothing to bake" report.</summary>
+        private static string DescribeCatalogCounts(WorldBuilderService[] backends)
+        {
+            var text = new System.Text.StringBuilder();
+            for (var i = 0; i < backends.Length; i++)
+            {
+                if (i > 0) text.Append(',');
+                var catalog = backends[i] != null ? backends[i].TileCatalog : null;
+                text.Append(backends[i] != null ? backends[i].gameObject.name : "null")
+                    .Append('=')
+                    .Append(catalog != null ? catalog.Count.ToString() : "no-catalog");
+            }
+
+            return text.ToString();
+        }
+
+        /// <summary>
+        ///     The service to bake with: one in the backend's own scene when there is a choice, so the NavMesh data
+        ///     is registered against the world being built rather than another scene's.
+        /// </summary>
+        private static StreamingNavMeshTileService PickServiceForBackend(
+            StreamingNavMeshTileService[] services,
+            WorldBuilderService backend)
+        {
+            var scene = backend != null ? backend.gameObject.scene : default;
+            for (var i = 0; i < services.Length; i++)
+            {
+                if (services[i] != null && services[i].gameObject.scene == scene)
+                    return services[i];
+            }
+
+            return services[0];
         }
 
         /// <summary>Seconds one editor bake pass may spend before reporting a timeout instead of hanging.</summary>

@@ -353,28 +353,21 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             }
 
             // Orphans: catalog lost refs after session reconfigure, but meshes remain.
-            destroyed += DestroyTerrainGridRoot(service);
-            destroyed += DestroyOrphanTerrainGrids(service);
+            // THE DIRECT CHILD FIRST, THEN EVERY OTHER GRID BY IDENTITY - not by "is it a child of the service".
+            var directGrid = service != null ? service.transform.Find(TerrainGridRootName) : null;
+            if (directGrid != null)
+            {
+                destroyed += directGrid.childCount;
+                DestroyHierarchy(directGrid.gameObject);
+            }
+
+            destroyed += DestroyOrphanTerrainGrids(directGrid);
 
             Debug.Log(
                 "[ResetGeneratedWorldStage] Destroyed WorldTerrainGrid tiles=" + destroyed + ".");
         }
 
-        private static int DestroyTerrainGridRoot(WorldBuilderService service)
-        {
-            if (service == null)
-                return 0;
-
-            var root = service.transform.Find(TerrainGridRootName);
-            if (root == null)
-                return 0;
-
-            var count = root.childCount;
-            DestroyHierarchy(root.gameObject);
-            return count;
-        }
-
-        private static int DestroyOrphanTerrainGrids(WorldBuilderService service)
+        private static int DestroyOrphanTerrainGrids(Transform alreadyDestroyed)
         {
             var destroyed = 0;
             var transforms = Object.FindObjectsByType<Transform>(
@@ -384,9 +377,22 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 var t = transforms[i];
                 if (t == null || t.name != TerrainGridRootName)
                     continue;
-                if (service != null && t.IsChildOf(service.transform))
-                    continue; // already handled
 
+                // PLAY MODE DEFERS Destroy TO END OF FRAME, so the grid handled above can still be found here;
+                // skip it BY IDENTITY. In edit mode it is already gone and the check is moot.
+                if (t == alreadyDestroyed)
+                    continue;
+
+                // NO "IS IT A CHILD OF THE SERVICE" EXEMPTION. That exemption assumed the only grid under the
+                // service is the direct child handled above, but the lookup there is a DIRECT-child Find, so a grid
+                // nested one level deeper - WorldBuilder/WorldBuilderStack/WorldTerrainGrid, which is exactly what
+                // the hub creates when it provisions its own stack - was claimed by the exemption and destroyed by
+                // NEITHER pass.
+                //
+                // Measured on 2026-09-25: after a TerrainAndContent reset reported "Destroyed WorldTerrainGrid
+                // tiles=0" in 53 ms, all 144 terrains were still standing under the duplicate WorldBuilderStack,
+                // the scene carried two EnviroRoot and two NatureRoot hierarchies, and the reset looked like it had
+                // not run at all.
                 destroyed += t.childCount;
                 DestroyHierarchy(t.gameObject);
             }

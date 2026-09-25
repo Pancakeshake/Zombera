@@ -81,8 +81,16 @@ namespace Zombera.Editor
             if (builder == null)
                 return null;
 
+            // The child first, for scenes that had no authored service...
             var stackRoot = builder.transform.Find(StackChildName);
-            return stackRoot != null ? stackRoot.GetComponent<WorldBuilderService>() : null;
+            var stacked = stackRoot != null ? stackRoot.GetComponent<WorldBuilderService>() : null;
+            if (stacked != null)
+                return stacked;
+
+            // ...then a service authored ON the builder, which is the production layout in World.unity. Without
+            // this the hub sees "no service" in a scene that has one, and provisions a duplicate beside it.
+            var authored = builder.GetComponent<WorldBuilderService>();
+            return authored != null ? authored : builder.GetComponentInChildren<WorldBuilderService>(true);
         }
 
         /// <summary>
@@ -123,6 +131,7 @@ namespace Zombera.Editor
             var profile = service.Profile ?? LoadDefaultProfile();
             var changed = WorldBuilderStackBootstrap.Ensure(service, builder, profile);
             changed |= EnsureAuthoredCourseAsset(service.transform);
+            changed |= EnsureNavMeshBakeProvider(service.transform);
 
             if (!changed)
                 return false;
@@ -143,6 +152,23 @@ namespace Zombera.Editor
             var scene = builder.gameObject.scene;
             if (!scene.IsValid() || !scene.isLoaded)
                 return null;
+
+            // AN AUTHORED SERVICE WINS, and creating a second one beside it is not a harmless duplicate.
+            //
+            // Measured on 2026-09-25 in World.unity: the hub provisioned this child, so the scene carried TWO
+            // services - 'WorldBuilderStack' (catalog 144 tiles, the one the build used) and the authored
+            // 'WorldBuilder' (catalog 0). Everything that finds the world by search then had two candidates and
+            // picked arbitrarily: the NavMesh editor bake landed on the EMPTY one, baked 0 tiles, and QueueNavMesh
+            // failed with "0/144 tiles NavigationReady" after burning its full 120 s.
+            var authored = builder.GetComponent<WorldBuilderService>();
+            if (authored == null)
+                authored = builder.GetComponentInChildren<WorldBuilderService>(true);
+
+            if (authored != null)
+            {
+                EnsureForService(authored, builder);
+                return authored;
+            }
 
             var stackRoot = builder.transform.Find(StackChildName);
             if (stackRoot == null)
@@ -173,21 +199,6 @@ namespace Zombera.Editor
             return service;
         }
 
-        /// <summary>
-        ///     Ensures the stack carries a course source wired to the authored-course ASSET. Returns true when it
-        ///     changed anything.
-        /// </summary>
-        /// <remarks>
-        ///     WHY THE PROVISIONER HAS TO DO THIS. The authored courses are stored on a component of the world stack,
-        ///     and the stack is a SCENE object that the pipeline recreates - so after a domain reload its serialized
-        ///     reference to the asset is gone along with everything else. Re-finding the asset by convention here is
-        ///     what makes persistence actually hold: without it the asset would exist, be correct, and never be read.
-        ///     <para>
-        ///     It attaches the source ONLY when the pipeline would otherwise author nothing, i.e. when no source
-        ///     exists yet. An existing source is left exactly as it is, so a course edited in the scene is never
-        ///     replaced by a stale asset.
-        ///     </para>
-        /// </remarks>
         /// <summary>
         ///     Ensures the stack carries a StreamingNavMeshTileService, so the pipeline can CREATE the NavMesh
         ///     itself. Returns true when it changed anything.
@@ -225,6 +236,21 @@ namespace Zombera.Editor
             return true;
         }
 
+        /// <summary>
+        ///     Ensures the stack carries a course source wired to the authored-course ASSET. Returns true when it
+        ///     changed anything.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THE PROVISIONER HAS TO DO THIS. The authored courses are stored on a component of the world stack,
+        ///     and the stack is a SCENE object that the pipeline recreates - so after a domain reload its serialized
+        ///     reference to the asset is gone along with everything else. Re-finding the asset by convention here is
+        ///     what makes persistence actually hold: without it the asset would exist, be correct, and never be read.
+        ///     <para>
+        ///     It attaches the source ONLY when the pipeline would otherwise author nothing, i.e. when no source
+        ///     exists yet. An existing source is left exactly as it is, so a course edited in the scene is never
+        ///     replaced by a stale asset.
+        ///     </para>
+        /// </remarks>
         private static bool EnsureAuthoredCourseAsset(Transform stackRoot)
         {
             if (stackRoot == null)

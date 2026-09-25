@@ -29,31 +29,6 @@ namespace Zombera.UI.Menus.CharacterCreation
             CharacterCreatorCameraHelper.TrackPreviewCameraFallbacks(candidateCamera, ref fallbackRenderTextureCamera, ref fallbackSceneCamera);
         }
 
-        private void TryAutoFramePreviewCamera()
-        {
-            CharacterCreatorCameraHelper.TryAutoFramePreviewCamera(
-                _previewAvatar,
-                TryResolvePreviewCamera(),
-                PreviewVerticalCenterBias,
-                PreviewVerticalPadding,
-                PreviewHorizontalPadding,
-                MinPreviewDistance,
-                MaxPreviewDistance,
-                PreviewDistanceOffset,
-                PreviewTopPadding,
-                PreviewBottomPadding);
-        }
-
-        private static Bounds ExpandPreviewBounds(Bounds sourceBounds)
-        {
-            return CharacterCreatorCameraHelper.ExpandPreviewBounds(sourceBounds, PreviewTopPadding, PreviewBottomPadding);
-        }
-
-        private static float ResolveCameraAspect(Camera candidateCamera)
-        {
-            return CharacterCreatorCameraHelper.ResolveCameraAspect(candidateCamera);
-        }
-
         private bool TryGetAvatarBounds(out Bounds bounds)
         {
             return CharacterCreatorCameraHelper.TryGetAvatarBounds(_previewAvatar, out bounds);

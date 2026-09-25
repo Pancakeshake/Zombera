@@ -173,6 +173,19 @@ namespace Zombera.Editor
         /// <summary>When enabled, the generator skips roof assembly, ceiling tiles, parapet walls, and guttering — leaving the top floor open.</summary>
         public bool SkipRoofAndCeiling;
 
+        /// <summary>
+        ///     When enabled, the generator bakes per-room coloured "RoomVis" floor quads into the prefab — one
+        ///     mesh per room cell, tinted by <c>RoomType</c>, "similar to city district lot fills".
+        /// </summary>
+        /// <remarks>
+        ///     OFF by default, because they are a DEBUG OVERLAY: nothing in the project reads them, they carry
+        ///     no collider, and each one costs a transparent draw while its mesh and material ship inside the
+        ///     prefab as baked sub-assets. The room data that IS used at runtime is unaffected either way —
+        ///     <see cref="Zombera.Data.RoomVolume"/> labels are created by CreateRoomLabels regardless of this
+        ///     flag, and ZombieManager.SpawnPlacementNavMesh reads those to keep spawns out of room interiors.
+        /// </remarks>
+        public bool CreateRoomFloorVisuals;
+
         /// <summary>The zone / district type for prefab naming and skin-table lookup.</summary>
         public CityDistrictType BuildingCategoryOverride = CityDistrictType.Residential;
 
@@ -1490,6 +1503,13 @@ namespace Zombera.Editor
                 new GUIContent("Skip roof assembly",
                     "When checked, the generator skips exterior roof assembly, parapet walls, and guttering. Ceilings are still placed to close rooms."),
                 _settings.SkipRoofAndCeiling);
+
+            _settings.CreateRoomFloorVisuals = EditorGUILayout.ToggleLeft(
+                new GUIContent("Create room floor visuals",
+                    "Bakes a coloured quad per room cell into the prefab, tinted by room type. Debug overlay only — " +
+                    "nothing reads it and it has no collider. Off by default: each quad is a transparent draw whose " +
+                    "mesh and material are stored as sub-assets inside the prefab. RoomVolume spawn data is unaffected."),
+                _settings.CreateRoomFloorVisuals);
 
             EditorGUI.indentLevel--;
         }

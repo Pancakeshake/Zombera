@@ -18,7 +18,6 @@ namespace Zombera.Core
             {
                 WorldLoadingStage.TerrainGeneration => "Terrain Generation",
                 WorldLoadingStage.NavMesh => "Nav Mesh",
-                WorldLoadingStage.Roads => "Roads",
                 WorldLoadingStage.Buildings => "Buildings",
                 WorldLoadingStage.Players => "Players",
                 WorldLoadingStage.Zombies => "Zombies",
@@ -32,7 +31,6 @@ namespace Zombera.Core
             {
                 WorldLoadingStage.TerrainGeneration => "Terrain generation...",
                 WorldLoadingStage.NavMesh => "Building nav mesh...",
-                WorldLoadingStage.Roads => "Generating roads...",
                 WorldLoadingStage.Buildings => "Spawning buildings...",
                 WorldLoadingStage.Players => "Spawning players...",
                 WorldLoadingStage.Zombies => "Activating zombies...",
@@ -46,9 +44,8 @@ namespace Zombera.Core
             {
                 WorldLoadingStage.TerrainGeneration => 0.640f,
                 WorldLoadingStage.NavMesh => 0.740f,
-                WorldLoadingStage.Roads => 0.820f,
-                WorldLoadingStage.Buildings => 0.890f,
-                WorldLoadingStage.Players => 0.940f,
+                WorldLoadingStage.Buildings => 0.860f,
+                WorldLoadingStage.Players => 0.930f,
                 WorldLoadingStage.Zombies => 0.985f,
                 _ => 0.640f
             };
@@ -59,9 +56,8 @@ namespace Zombera.Core
             return stage switch
             {
                 WorldLoadingStage.TerrainGeneration => 0.740f,
-                WorldLoadingStage.NavMesh => 0.820f,
-                WorldLoadingStage.Roads => 0.940f,
-                WorldLoadingStage.Buildings => 0.940f,
+                WorldLoadingStage.NavMesh => 0.860f,
+                WorldLoadingStage.Buildings => 0.930f,
                 WorldLoadingStage.Players => 0.985f,
                 WorldLoadingStage.Zombies => 0.998f,
                 _ => 0.998f
@@ -137,45 +133,19 @@ namespace Zombera.Core
                    + ", chunksLoaded=" + StreamedWorldMetrics.ChunksLoadedThisSession;
         }
 
-        private string BuildRoadStageStatus(float elapsedSeconds)
+        private GameplayRoadGraph ResolveLoadingRoadGraph()
         {
-            if (proceduralRoadSystem != null && proceduralRoadSystem.isActiveAndEnabled)
-            {
-                return "Generating roads... (processed=" + proceduralRoadSystem.ProcessedTileCount
-                       + ", " + elapsedSeconds.ToString("0.0") + "s)";
-            }
-
-            var easyRoadsBridge = ResolveLoadingRoadBridge();
-            if (easyRoadsBridge != null && easyRoadsBridge.isActiveAndEnabled)
-                return "Generating roads... (pending=" + easyRoadsBridge.PendingRoadSyncRequestCount
-                       + ", " + elapsedSeconds.ToString("0.0") + "s)";
-
-            var legacyRoadSystem = ResolveLoadingRoadNetworkSystem();
-            if (legacyRoadSystem != null
-                && legacyRoadSystem.isActiveAndEnabled
-                && legacyRoadSystem.UsesLegacyRoadRuntime)
-                return "Generating roads... (pending=" + legacyRoadSystem.PendingTileRoadRequestCount
-                       + ", " + elapsedSeconds.ToString("0.0") + "s)";
-
-            return "Generating roads... (" + elapsedSeconds.ToString("0.0") + "s)";
+            var service = ResolveLoadingRoadPlaybackService();
+            return service != null ? service.RoadGraph : null;
         }
 
-        private string BuildRoadStageBottleneckSummary()
+        private RoadGameplayService ResolveLoadingRoadPlaybackService()
         {
-            var easyRoadsBridge = ResolveLoadingRoadBridge();
-            if (easyRoadsBridge != null && easyRoadsBridge.isActiveAndEnabled)
-                return "mode=EasyRoads, pendingSync=" + easyRoadsBridge.PendingRoadSyncRequestCount
-                       + ", processedSync=" + easyRoadsBridge.HasProcessedRoadSync
-                       + ", hasRoadData=" + easyRoadsBridge.HasValidRoadData;
+            _loadingRoadPlaybackService = ResolveReference(_loadingRoadPlaybackService);
+            if (_loadingRoadPlaybackService == null)
+                _loadingRoadPlaybackService = FindFirstObjectByType<RoadGameplayService>();
 
-            var legacyRoadSystem = ResolveLoadingRoadNetworkSystem();
-            if (legacyRoadSystem != null
-                && legacyRoadSystem.isActiveAndEnabled
-                && legacyRoadSystem.UsesLegacyRoadRuntime)
-                return "mode=LegacyRoadRuntime, pendingTileRequests=" + legacyRoadSystem.PendingTileRoadRequestCount
-                       + ", processedTileRoads=" + legacyRoadSystem.HasProcessedTileRoads;
-
-            return "road runtime unavailable or disabled";
+            return _loadingRoadPlaybackService;
         }
 
         private string BuildBuildingStageStatus(float elapsedSeconds)
@@ -217,6 +187,7 @@ namespace Zombera.Core
             return "pendingTileBakes=" + navMeshService.PendingTileBakeCount
                    + ", rebuildInProgress=" + navMeshService.IsBootstrapRebuildInProgress
                    + ", hasAnyBakedTiles=" + navMeshService.HasAnyBakedTiles
+                   + ", bakedNavMeshInScene=" + navMeshService.HasBakedNavMeshInScene
                    + ", bootstrapHadTriangles=" + navMeshService.LastBootstrapHadTriangles;
         }
 

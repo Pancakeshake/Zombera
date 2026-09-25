@@ -61,6 +61,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             };
 
             var areaKm2 = Mathf.Max(0.01f, bounds.width * bounds.height * 1e-6f);
+            BuildRoadExclusionMask(bounds, context.Artifacts);
             var placeEntries = PlaceEntries(entries, areaKm2, state);
             while (placeEntries.MoveNext())
                 yield return placeEntries.Current;
@@ -71,7 +72,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 $"[WorldNaturePlacer] scope={bounds.width:F0}x{bounds.height:F0}m " +
                 $"areaKm2={areaKm2:F2} terrainTrees={state.TerrainTrees} " +
                 $"gameObjects={state.SpawnedGameObjects} rejected={state.RejectedAttempts} " +
-                $"terrainsCached={_terrainCache.Count}");
+                $"terrainsCached={_terrainCache.Count} roadMaskCells={RoadMaskCells} " +
+                $"roadSegments={RoadMaskSegments}");
         }
 
         private IEnumerator PlaceEntries(
@@ -85,7 +87,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (entry?.Prefab == null)
                     continue;
 
-                var targetCount = ComputeTargetCount(entry, areaKm2);
+                // Tile count comes from the cached terrain list, so MaxInstancesPerTile is applied per real
+                // tile rather than against the fixed 64 an 8x8 grid would have.
+                var targetCount = ComputeTargetCount(entry, areaKm2, _terrainCache.Count);
                 var placeEntry = PlaceEntryInstances(entry, targetCount, state);
                 while (placeEntry.MoveNext())
                     yield return placeEntry.Current;
@@ -137,17 +141,21 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return true;
         }
 
-        private static int ComputeTargetCount(WorldNatureEntry entry, float areaKm2)
+        private static int ComputeTargetCount(WorldNatureEntry entry, float areaKm2, int terrainCount)
         {
             var density = Mathf.Max(0f, entry.DensityPerKm2);
             if (density <= 0f)
                 return 0;
 
             var fromDensity = Mathf.RoundToInt(density * areaKm2);
-            if (entry.MaxInstancesPerTile <= 0)
+            if (entry.MaxInstancesPerTile <= 0 || terrainCount <= 0)
                 return fromDensity;
 
-            var cap = entry.MaxInstancesPerTile * 64;
+            // The cap is per TILE, so it has to scale with how many tiles the scope really spans. This was a
+            // fixed *64 - an 8x8 grid - while the world is 12x12 = 144 tiles, so the whole 144 km2 scope was
+            // silently capped at 64 tiles' worth: 11,776 trees, while the profile asked for 500/km2. Measured
+            // in the live world: 10,325 placed, and the profile's density never took effect.
+            var cap = entry.MaxInstancesPerTile * terrainCount;
             return Mathf.Min(fromDensity, cap);
         }
 
@@ -169,6 +177,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (!PassesGrassGate(entry, pos, _grassLayerScratch, state.GrassLayerCount))
                     continue;
                 if (CityExclusionBounds.ContainsAny(state.CitySites, pos))
+                    continue;
+                if (IsRoadExcluded(pos))
                     continue;
 
                 return true;

@@ -150,8 +150,14 @@ namespace Zombera.Characters
             Debug.LogWarning($"[PlayerSpawner] Failed to enable NavMeshAgent for {controller.name} after {timeoutSeconds}s near {controller.transform.position}. Spawner retry abandoned.", controller);
         }
 
-        private Vector3 ResolveDefaultSpawnPosition()
-        {
+        /// <summary>
+        ///     When enabled, the player always spawns inside a city site and the spawner WAITS for one instead
+        ///     of falling back to a wilderness spawn. Turn off to restore the previous generic
+        ///     flattest-point-in-the-deployed-rect behaviour.
+        /// </summary>
+        [SerializeField] private bool alwaysSpawnInCity = true;
+
+        private Vector3 ResolveDefaultSpawnPosition()        {
             var terrain = ResolveSpawnTerrain(transform.position);
             if (terrain == null || terrain.terrainData == null)
             {
@@ -191,6 +197,32 @@ namespace Zombera.Characters
             var fallbackPosition = spawnPoint != null ? spawnPoint.position : ResolveDefaultSpawnPosition();
 
             if (!useTerrainAsMainSpawn) return fallbackPosition;
+
+            // CITY-FIRST. The player is required to start inside a city, so this deliberately has NO fallback:
+            // if the world build has not produced a site plan yet, or the city's tiles have not streamed in,
+            // return the NaN "waiting" position the caller already understands and try again next tick.
+            // Falling through to the generic flatter-spawn below would drop the player in wilderness on a
+            // 12 km world, which is the situation this exists to avoid.
+            if (alwaysSpawnInCity)
+            {
+                var cityStatus = SpawnPointSelector.TrySelectCitySpawn(
+                    gameObject.scene,
+                    mapMagicFlatterSpawnSamples,
+                    terrainHeightOffset,
+                    ResolveSpawnTerrain,
+                    logSpawnTerrainDiagnostics,
+                    this,
+                    out var citySpawn);
+
+                if (cityStatus == CitySpawnStatus.Selected)
+                    return citySpawn;
+
+                if (logSpawnTerrainDiagnostics)
+                    Debug.Log(
+                        $"[PlayerSpawner] waiting for a city spawn ({cityStatus}) - deferring.", this);
+
+                return new Vector3(float.NaN, float.NaN, float.NaN);
+            }
 
             // When MapMagic is the terrain authority, prefer the center of the currently deployed tile rect.
             // This avoids spawning on the edge when only a subset of tiles has generated at bootstrap.

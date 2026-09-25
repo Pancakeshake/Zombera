@@ -70,6 +70,15 @@ namespace Zombera.World
         [SerializeField]
         private bool useProceduralStreamingWorld = true;
 
+        [Tooltip(
+            "Runs the legacy WorldGenerationManager stage pipeline (terrain wait -> roads -> buildings) at session start. " +
+            "OFF for the baked world: terrain, roads and buildings are authored into World.unity by the editor pipeline, " +
+            "and WorldGenerationManager's tile/road/city references are null in that scene, so the pipeline only walks " +
+            "its stages, logs a missing-tile-stream warning, and marks everything ready. Keep ON only for a world that " +
+            "is genuinely generated at runtime.")]
+        [SerializeField]
+        private bool runWorldGenerationPipeline;
+
         [SerializeField] [Min(1)] private int worldSeed = 12345;
 
         [Tooltip(

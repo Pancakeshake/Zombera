@@ -33,19 +33,24 @@ namespace Zombera.World.Roads
         }
 
         /// <summary>
-        ///     Apply <see cref="CityBuildConfig.showDistrictFillColors"/> to every
-        ///     fill MeshRenderer in the named-areas hierarchy —
-        ///     both top-level DistrictFill and per-lot fills under DistrictLots.
+        ///     Apply <see cref="CityBuildConfig.showDistrictFillColors" /> to the district overlay — the AREA
+        ///     fill is now a gizmo (<see cref="CityNamedAreaMarker.ShowAreaFillGizmo" />) and the per-lot fills
+        ///     under DistrictLots/ResidentialLots are still mesh renderers.
         ///     Call after changing the toggle — no regeneration needed.
         /// </summary>
         [ContextMenu("Sync District Fill Visibility")]
         public void SyncDistrictFillVisibility()
         {
-            var container = transform.Find(AreasContainerName);
-            if (container == null) return;
-
             var showDistrict = buildConfig != null && buildConfig.showDistrictFillColors;
-            var changed = ToggleFillVisibility(container, showDistrict);
+
+            // The area overlay is a gizmo now, so the toggle has to reach the marker, not a MeshRenderer.
+            // The per-lot fills stay meshes and are still toggled below - they are NOT purely visual: their
+            // mesh is the lot's rectangle record (CityDistrictLotPlacement.ExtractLotRect reads
+            // MeshFilter.sharedMesh.bounds), so only their RENDERER may be switched off.
+            CityNamedAreaMarker.ShowAreaFillGizmo = showDistrict;
+
+            var container = transform.Find(AreasContainerName);
+            var changed = container != null ? ToggleFillVisibility(container, showDistrict) : 0;
 
 #if UNITY_EDITOR
             UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(
@@ -53,7 +58,8 @@ namespace Zombera.World.Roads
 #endif
 
             Debug.Log(
-                $"[CityPrefabRoadNetworkBuilder] District fill visibility: {(showDistrict ? "ON" : "OFF")} — {changed} renderer(s) toggled.",
+                $"[CityPrefabRoadNetworkBuilder] District fill visibility: {(showDistrict ? "ON" : "OFF")} — " +
+                $"areaFill=gizmo lotFillRenderers={changed} toggled.",
                 this);
         }
 
@@ -290,59 +296,12 @@ namespace Zombera.World.Roads
 
 #if UNITY_EDITOR
                 Undo.RegisterCreatedObjectUndo(go, "Create Named Area");
-
-                if (ResolvedCreateEditorFloorVisuals)
-                    CreateEditorFloorVisual(go.transform, area, ResolvedFloorVisualHeight);
 #endif
             }
 
             // Apply the current show/hide toggle to freshly-created fills.
             SyncDistrictFillVisibility();
         }
-
-#if UNITY_EDITOR
-        private static void CreateEditorFloorVisual(Transform parent, CityNamedArea area, float floorHeight)
-        {
-            var visual = new GameObject("DistrictFill");
-            visual.transform.SetParent(parent, false);
-
-            var color = CityNamedAreaMarker.DistrictColor(area.districtType);
-            var material = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
-            material.color = new Color(color.r, color.g, color.b, 0.42f);
-            if (material.HasProperty("_Surface"))
-            {
-                material.SetFloat("_Surface", 1f);
-                material.SetFloat("_Blend", 0f);
-                material.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                material.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-                material.SetInt("_ZWrite", 0);
-                material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-                material.renderQueue = 3000;
-            }
-
-            var meshFilter = visual.AddComponent<MeshFilter>();
-            var renderer = visual.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = material;
-
-            var outline = area.outlineXZ != null && area.outlineXZ.Length >= 3
-                ? new List<Vector2>(area.outlineXZ)
-                : new List<Vector2>(BuildRectOutline(area.boundsXZ));
-
-            meshFilter.sharedMesh = CityNamedAreaOutlineBuilder.CreateFlatMesh(outline, parent.position, floorHeight);
-            Undo.RegisterCreatedObjectUndo(visual, "Create District Fill Visual");
-        }
-
-        private static Vector2[] BuildRectOutline(Rect rect)
-        {
-            return new[]
-            {
-                new Vector2(rect.xMin, rect.yMin),
-                new Vector2(rect.xMax, rect.yMin),
-                new Vector2(rect.xMax, rect.yMax),
-                new Vector2(rect.xMin, rect.yMax)
-            };
-        }
-#endif
 
         private static string BuildDistrictSummary(IReadOnlyList<CityNamedArea> areas)
         {

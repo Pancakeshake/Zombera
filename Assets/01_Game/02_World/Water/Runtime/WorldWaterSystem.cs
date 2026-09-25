@@ -147,6 +147,17 @@ namespace Zombera.World.Ocean
 
         private void OnEnable() => WorldWaterQueryRegistry.Register(this);
 
+        /// <summary>
+        ///     Restores the material on water hosts that came back from the scene.
+        /// </summary>
+        /// <remarks>
+        ///     Runs here rather than only in the build path because a LOADED world never reaches the build path: the
+        ///     water stages belong to the generation pipeline, which the shipped configuration does not run. The
+        ///     hosts are serialized, their materials are not, so without this a loaded world draws every ocean,
+        ///     lake and river with Unity's error shader.
+        /// </remarks>
+        private void Start() => EnsureHostMaterials();
+
         private void OnDisable() => WorldWaterQueryRegistry.Unregister(this);
 
         private void OnDestroy()
@@ -207,6 +218,9 @@ namespace Zombera.World.Ocean
             if (_oceanBuilt && fingerprint == _oceanBuildFingerprint && _oceanBodies.Count > 0)
             {
                 _lastMetrics.unchangedBodies += _metricsOceanBodies;
+                // The content is being adopted from the scene rather than rebuilt, so this is exactly the path on
+                // which a saved host can arrive with no material. Re-bind before reporting the build as done.
+                EnsureHostMaterials();
                 yield break;
             }
 
@@ -232,6 +246,7 @@ namespace Zombera.World.Ocean
             _lastMetrics.oceanMs += ElapsedMs() - startMs;
             _lastMetrics.oceanBodyCount = desired.Count;
             RebuildRegistry();
+            EnsureHostMaterials();
         }
 
         /// <summary>
@@ -329,6 +344,9 @@ namespace Zombera.World.Ocean
                 _lastMetrics.riverBodyCount = _riverBodies.Count;
                 _lastMetrics.unchangedBodies += _lakeBodies.Count + _riverBodies.Count;
                 RebuildRegistry();
+                // Adopted-from-scene path: the same reason as the ocean gate above. Saved inland hosts reload with
+                // no material because runtime water materials are never serialized.
+                EnsureHostMaterials();
                 _lastMetrics.totalMs = ElapsedMs() - totalStartMs;
                 LogSummaryIfEnabled();
                 yield break;
@@ -355,6 +373,7 @@ namespace Zombera.World.Ocean
             var registryStartMs = ElapsedMs();
             RebuildRegistry();
             _lastMetrics.registryMs += ElapsedMs() - registryStartMs;
+            EnsureHostMaterials();
 
             _inlandBuildFingerprint = inlandFingerprint;
             _inlandBuilt = true;

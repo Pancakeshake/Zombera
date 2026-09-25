@@ -7,6 +7,11 @@ namespace Zombera.UI.Menus.CharacterCreation
     /// </summary>
     public static class CharacterCreatorCameraHelper
     {
+        /// <summary>
+        ///     Smallest fraction of the subject's size a fit may collapse to.
+        /// </summary>
+        private const float MinDistanceRatio = 0.05f;
+
         public static Camera TryResolvePreviewCamera(
             Camera currentCamera, 
             GameObject owner,
@@ -68,7 +73,17 @@ namespace Zombera.UI.Menus.CharacterCreation
             if (fallbackSceneCamera == null) fallbackSceneCamera = candidateCamera;
         }
 
-        public static void TryAutoFramePreviewCamera(
+        /// <summary>
+        ///     Frames <paramref name="previewAvatar" /> inside <paramref name="framingCamera" /> so the whole
+        ///     subject fits in both axes, keeping the camera's authored rotation.
+        /// </summary>
+        /// <remarks>
+        ///     The distance is solved by projecting the eight corners of the subject's bounds into the camera's
+        ///     local frame and taking the largest distance any corner demands. That handles a pitched camera (the
+        ///     authored rig looks slightly down) and both the vertical and horizontal half-FOVs, which a
+        ///     height-based estimate cannot do — solving it either crops the feet or wastes the frame's width.
+        /// </remarks>
+        public static bool TryFitPreviewCamera(
             GameObject previewAvatar,
             Camera framingCamera,
             float previewVerticalCenterBias,
@@ -80,39 +95,95 @@ namespace Zombera.UI.Menus.CharacterCreation
             float previewTopPadding,
             float previewBottomPadding)
         {
-            if (previewAvatar == null || framingCamera == null) return;
+            if (previewAvatar == null || framingCamera == null) return false;
 
-            if (!TryGetAvatarBounds(previewAvatar, out var bounds)) return;
+            if (!TryGetAvatarBounds(previewAvatar, out var bounds)) return false;
 
             var expandedBounds = ExpandPreviewBounds(bounds, previewTopPadding, previewBottomPadding);
-            var target = expandedBounds.center + Vector3.up * (expandedBounds.extents.y * previewVerticalCenterBias);
 
-            if (framingCamera.orthographic)
-            {
-                framingCamera.orthographicSize = expandedBounds.extents.y * (1f + previewVerticalPadding);
-                var orthographicDistance = Mathf.Clamp(minPreviewDistance + previewDistanceOffset,
-                    minPreviewDistance,
-                    maxPreviewDistance);
-                framingCamera.transform.position = target - framingCamera.transform.forward * orthographicDistance;
-                return;
-            }
+            var target = expandedBounds.center
+                         + Vector3.up * (expandedBounds.extents.y * previewVerticalCenterBias);
 
-            var verticalFovRadians = Mathf.Max(1f, framingCamera.fieldOfView) * Mathf.Deg2Rad;
-            var aspect = ResolveCameraAspect(framingCamera);
-            var horizontalFovRadians = 2f * Mathf.Atan(Mathf.Tan(verticalFovRadians * 0.5f) * Mathf.Max(0.1f, aspect));
+            var distance = SolveDistanceForBounds(
+                framingCamera,
+                expandedBounds,
+                target,
+                previewVerticalPadding,
+                previewHorizontalPadding);
 
-            var halfHeight = expandedBounds.extents.y * (1f + previewVerticalPadding);
-            var halfWidth = Mathf.Max(expandedBounds.extents.x, expandedBounds.extents.z) *
-                            (1f + previewHorizontalPadding);
-
-            var distanceForHeight = halfHeight / Mathf.Tan(verticalFovRadians * 0.5f);
-            var distanceForWidth = halfWidth / Mathf.Tan(horizontalFovRadians * 0.5f);
-            var distance = Mathf.Clamp(
-                Mathf.Max(distanceForHeight, distanceForWidth) + previewDistanceOffset,
-                minPreviewDistance,
-                maxPreviewDistance);
+            distance = Mathf.Clamp(
+                distance + previewDistanceOffset,
+                Mathf.Max(0.01f, minPreviewDistance),
+                Mathf.Max(minPreviewDistance, maxPreviewDistance));
 
             framingCamera.transform.position = target - framingCamera.transform.forward * distance;
+            return true;
+        }
+
+        /// <summary>
+        ///     Largest camera distance any corner of <paramref name="expandedBounds" /> requires to stay inside
+        ///     the frame, given the camera's current rotation and field of view.
+        /// </summary>
+        public static float SolveDistanceForBounds(
+            Camera framingCamera,
+            Bounds expandedBounds,
+            Vector3 target,
+            float previewVerticalPadding,
+            float previewHorizontalPadding)
+        {
+            var frameRotation = framingCamera.transform.rotation;
+            var worldToFrame = Quaternion.Inverse(frameRotation);
+            var frameRight = frameRotation * Vector3.right;
+
+            var verticalFovRadians = Mathf.Max(1f, framingCamera.fieldOfView) * Mathf.Deg2Rad;
+            var horizontalFovRadians =
+                2f * Mathf.Atan(Mathf.Tan(verticalFovRadians * 0.5f) * Mathf.Max(0.1f, ResolveCameraAspect(framingCamera)));
+
+            // The padding is a fraction of the subject's half-extent, so it grows the angular envelope the
+            // subject has to fit inside rather than shrinking the frame after the fact.
+            var verticalLimit = Mathf.Tan(verticalFovRadians * 0.5f) / (1f + Mathf.Max(0f, previewVerticalPadding));
+            var horizontalLimit = Mathf.Tan(horizontalFovRadians * 0.5f) / (1f + Mathf.Max(0f, previewHorizontalPadding));
+
+            var corners = new Vector3[8];
+            FillBoundsCorners(expandedBounds, corners);
+
+            var distance = 0f;
+
+            for (var index = 0; index < corners.Length; index++)
+            {
+                var local = worldToFrame * (corners[index] - target);
+
+                // Unity cameras look down their local -Z axis. A point sits at view depth (distance + local.z)
+                // once the camera is pulled back by 'distance', so the constraint for staying inside a half-angle
+                // limit is |offset| <= limit * (distance + local.z) for the relevant offset.
+                var depthAtRest = local.z;
+                var rightOffset = Mathf.Abs(Vector3.Dot(local, frameRight));
+
+                var requiredForVertical = (Mathf.Abs(local.y) / verticalLimit) - depthAtRest;
+                var requiredForHorizontal = (rightOffset / horizontalLimit) - depthAtRest;
+                var required = Mathf.Max(requiredForVertical, requiredForHorizontal);
+
+                if (required <= 0f) continue;
+
+                if (required > distance) distance = required;
+            }
+
+            return Mathf.Max(distance, Mathf.Max(0.01f, expandedBounds.extents.magnitude * MinDistanceRatio));
+        }
+
+        private static void FillBoundsCorners(Bounds bounds, Vector3[] corners)
+        {
+            var center = bounds.center;
+            var extents = bounds.extents;
+
+            corners[0] = center + new Vector3(-extents.x, -extents.y, -extents.z);
+            corners[1] = center + new Vector3(-extents.x, -extents.y, extents.z);
+            corners[2] = center + new Vector3(-extents.x, extents.y, -extents.z);
+            corners[3] = center + new Vector3(-extents.x, extents.y, extents.z);
+            corners[4] = center + new Vector3(extents.x, -extents.y, -extents.z);
+            corners[5] = center + new Vector3(extents.x, -extents.y, extents.z);
+            corners[6] = center + new Vector3(extents.x, extents.y, -extents.z);
+            corners[7] = center + new Vector3(extents.x, extents.y, extents.z);
         }
 
         public static Bounds ExpandPreviewBounds(Bounds sourceBounds, float previewTopPadding, float previewBottomPadding)

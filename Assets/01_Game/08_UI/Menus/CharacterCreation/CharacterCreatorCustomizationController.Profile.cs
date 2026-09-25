@@ -258,16 +258,16 @@ namespace Zombera.UI.Menus.CharacterCreation
                 }
             }
 
-            if (refitCamera && autoFramePreviewCamera)
+            if (refitCamera && fitPreviewCameraToAvatar)
             {
-                TryAutoFramePreviewCamera();
+                FitPreviewCameraNow();
                 RequestAutoFramePasses();
             }
         }
 
         private void RequestAutoFramePasses()
         {
-            if (!autoFramePreviewCamera)
+            if (!fitPreviewCameraToAvatar)
             {
                 _remainingAutoFramePasses = 0;
                 return;

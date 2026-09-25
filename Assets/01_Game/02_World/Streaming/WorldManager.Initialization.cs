@@ -38,7 +38,7 @@ namespace Zombera.World
             TryResolvePlayerTransform();
             EnsureZombieManagerReady();
 
-            if (useProceduralStreamingWorld && worldGenerationManager != null)
+            if (runWorldGenerationPipeline && worldGenerationManager != null)
                 worldGenerationManager.StartGeneration();
 
             IsSimulationActive = true;

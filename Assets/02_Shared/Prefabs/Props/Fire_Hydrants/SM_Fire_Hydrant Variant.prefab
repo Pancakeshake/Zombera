@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 1030993306, guid: abc00000000017964961292108030719, type: 3}
       propertyPath: m_Name
-      value: SM_Fire_Hydrant
+      value: SM_Fire_Hydrant Variant
       objectReference: {fileID: 0}
     - target: {fileID: 1030993307, guid: abc00000000017964961292108030719, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,37 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 1030993306, guid: abc00000000017964961292108030719, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1039120437775108961}
   m_SourcePrefab: {fileID: 100100000, guid: abc00000000017964961292108030719, type: 3}
+--- !u!23 &2174108846166113434 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 1030993311, guid: abc00000000017964961292108030719, type: 3}
+  m_PrefabInstance: {fileID: 2174108847054014725}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &2174108846166113439 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1030993306, guid: abc00000000017964961292108030719, type: 3}
+  m_PrefabInstance: {fileID: 2174108847054014725}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &1039120437775108961
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2174108846166113439}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.020443529, y: 0.53146106, z: -0.0038238764}
+  m_Size: 1.0465933
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.012085019
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 2174108846166113434}
+  m_Enabled: 1

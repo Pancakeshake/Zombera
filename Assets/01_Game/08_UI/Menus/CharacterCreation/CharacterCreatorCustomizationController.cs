@@ -83,8 +83,6 @@ namespace Zombera.UI.Menus.CharacterCreation
         [Header("Preview Camera")] [SerializeField]
         private Camera previewCamera;
 
-        [SerializeField] private bool autoFramePreviewCamera;
-
         private readonly List<string> _beardOptions = new();
         private readonly Dictionary<string, Slider> _bodyControlSliders = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, TMP_Text> _bodyControlValueLabels = new(StringComparer.OrdinalIgnoreCase);
@@ -103,12 +101,16 @@ namespace Zombera.UI.Menus.CharacterCreation
         [Min(0f)] private const float PanelInnerPadding = 16f;
         [Min(0f)] private const float PanelSpacing = 10f;
         [Min(1)] private const int PostApplyRefitFrames = 4;
-        [Range(0f, 0.8f)] private const float PreviewBottomPadding = 0.08f;
-        private const float PreviewDistanceOffset = 0.10f;
-        [Range(0f, 1f)] private const float PreviewHorizontalPadding = 0.22f;
-        [Range(0f, 0.8f)] private const float PreviewTopPadding = 0.24f;
-        [Range(0f, 0.35f)] private const float PreviewVerticalCenterBias = 0.05f;
-        [Range(0f, 1f)] private const float PreviewVerticalPadding = 0.16f;
+
+        // Aiming the frame above the subject's centre costs footroom one-for-one, so an even margin needs a
+        // zero bias. Raise it only to deliberately crop the feet in favour of headroom.
+        [Range(-0.35f, 0.35f)] private const float PreviewVerticalCenterBias = 0f;
+
+        /// <summary>
+        ///     Extra vertical margin on top of the serialized top/bottom padding. Small, because the top/bottom
+        ///     padding already encodes the intended margin.
+        /// </summary>
+        [Range(0f, 0.6f)] private const float PreviewVerticalPadding = 0.05f;
 
         private readonly List<string> _raceOptions = new();
         [Min(0f)] private const float RowSpacing = 8f;

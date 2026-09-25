@@ -131,6 +131,7 @@ namespace Zombera.Editor
                 SkyscraperShrinkStartFloor = source.SkyscraperShrinkStartFloor,
                 SkyscraperShrinkStep = source.SkyscraperShrinkStep,
                 SkipRoofAndCeiling = source.SkipRoofAndCeiling,
+                CreateRoomFloorVisuals = source.CreateRoomFloorVisuals,
                 BuildingCategoryOverride = source.BuildingCategoryOverride,
                 RoomSettings = source.RoomSettings,
                 ArchetypeLibrary = source.ArchetypeLibrary,

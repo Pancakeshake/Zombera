@@ -13,7 +13,8 @@ MonoBehaviour:
   m_Name: WorldNatureProfile
   m_EditorClassIdentifier: Zombera.World.City::Zombera.World.CityPipeline.WorldBuilder.WorldNatureProfile
   entries:
-  - StableId: Tree_A
+  - RequireGrassSurface: 1
+    StableId: Tree_A
     Prefab: {fileID: 5231468288268269209, guid: 7ce099bbea9ec9e43a0854aba5fa2ae5, type: 3}
     PlacementMode: 0
     AllowedBiomeIds:
@@ -21,17 +22,17 @@ MonoBehaviour:
     - Hills
     - Plains
     - Scrubland
-    DensityPerKm2: 500
+    DensityPerKm2: 90
     Weight: 1
     ScaleRange: {x: 0.85, y: 1.2}
     MaxSlopeDegrees: 35
     ElevationRangeMeters: {x: 8, y: 320}
     MinDistanceToWaterMeters: 4
     ExclusionRadiusMeters: 2.5
-    MaxInstancesPerTile: 80
-    RequireGrassSurface: 1
-    MinGrassWeight: 0.35
-  - StableId: Tree_B
+    MaxInstancesPerTile: 135
+    MinGrassWeight: 0.08
+  - RequireGrassSurface: 1
+    StableId: Tree_B
     Prefab: {fileID: 1951530171983534479, guid: 688f1a969d736fe489b7377784b78d22, type: 3}
     PlacementMode: 0
     AllowedBiomeIds:
@@ -39,29 +40,132 @@ MonoBehaviour:
     - Hills
     - Plains
     - Wetland
-    DensityPerKm2: 500
+    DensityPerKm2: 90
     Weight: 1
     ScaleRange: {x: 0.8, y: 1.15}
     MaxSlopeDegrees: 30
     ElevationRangeMeters: {x: 5, y: 300}
     MinDistanceToWaterMeters: 2
     ExclusionRadiusMeters: 2.5
-    MaxInstancesPerTile: 64
-    RequireGrassSurface: 1
-    MinGrassWeight: 0.35
-  - StableId: Tree_C
+    MaxInstancesPerTile: 135
+    MinGrassWeight: 0.08
+  - RequireGrassSurface: 1
+    StableId: Tree_C
     Prefab: {fileID: 6511592647634188540, guid: 3d162de7e595f564197fefdfe15dbc69, type: 3}
     PlacementMode: 0
     AllowedBiomeIds:
     - Hills
     - Forest
-    DensityPerKm2: 500
+    DensityPerKm2: 90
     Weight: 1
     ScaleRange: {x: 0.75, y: 1.05}
     MaxSlopeDegrees: 38
     ElevationRangeMeters: {x: 40, y: 340}
     MinDistanceToWaterMeters: 0
     ExclusionRadiusMeters: 4
-    MaxInstancesPerTile: 40
-    RequireGrassSurface: 1
-    MinGrassWeight: 0.35
+    MaxInstancesPerTile: 135
+    MinGrassWeight: 0.08
+  - RequireGrassSurface: 1
+    StableId: Tree_A_Size16
+    Prefab: {fileID: 6624371281621205454, guid: a111558b1a0f4d04e93a46d2b844361a, type: 3}
+    PlacementMode: 0
+    AllowedBiomeIds:
+    - Forest
+    - Hills
+    - Plains
+    - Scrubland
+    DensityPerKm2: 30
+    Weight: 1
+    ScaleRange: {x: 0.9, y: 1.1}
+    MaxSlopeDegrees: 35
+    ElevationRangeMeters: {x: 8, y: 320}
+    MinDistanceToWaterMeters: 4
+    ExclusionRadiusMeters: 2.5
+    MaxInstancesPerTile: 135
+    MinGrassWeight: 0.08
+  - RequireGrassSurface: 1
+    StableId: Tree_A_Size23
+    Prefab: {fileID: 117128941569878864, guid: 0f93eb3762e5b34488349d434e421937, type: 3}
+    PlacementMode: 0
+    AllowedBiomeIds:
+    - Forest
+    - Hills
+    - Plains
+    - Scrubland
+    DensityPerKm2: 15
+    Weight: 1
+    ScaleRange: {x: 0.9, y: 1.1}
+    MaxSlopeDegrees: 35
+    ElevationRangeMeters: {x: 8, y: 320}
+    MinDistanceToWaterMeters: 4
+    ExclusionRadiusMeters: 2.5
+    MaxInstancesPerTile: 135
+    MinGrassWeight: 0.08
+  - RequireGrassSurface: 1
+    StableId: Tree_B_Size16
+    Prefab: {fileID: 4763061434919055088, guid: 9d46b135c30393445b9a6e49f0bf550a, type: 3}
+    PlacementMode: 0
+    AllowedBiomeIds:
+    - Forest
+    - Hills
+    - Plains
+    - Wetland
+    DensityPerKm2: 30
+    Weight: 1
+    ScaleRange: {x: 0.9, y: 1.1}
+    MaxSlopeDegrees: 30
+    ElevationRangeMeters: {x: 5, y: 300}
+    MinDistanceToWaterMeters: 2
+    ExclusionRadiusMeters: 2.5
+    MaxInstancesPerTile: 135
+    MinGrassWeight: 0.08
+  - RequireGrassSurface: 1
+    StableId: Tree_B_Size23
+    Prefab: {fileID: 1737339890459699481, guid: 9bd21181b5d435b4b9cd73b9c6195178, type: 3}
+    PlacementMode: 0
+    AllowedBiomeIds:
+    - Forest
+    - Hills
+    - Plains
+    - Wetland
+    DensityPerKm2: 15
+    Weight: 1
+    ScaleRange: {x: 0.9, y: 1.1}
+    MaxSlopeDegrees: 30
+    ElevationRangeMeters: {x: 5, y: 300}
+    MinDistanceToWaterMeters: 2
+    ExclusionRadiusMeters: 2.5
+    MaxInstancesPerTile: 135
+    MinGrassWeight: 0.08
+  - RequireGrassSurface: 1
+    StableId: Tree_C_Size16
+    Prefab: {fileID: 8921928050764581406, guid: 42b6a3d994f22e04a8d99c619c108f17, type: 3}
+    PlacementMode: 0
+    AllowedBiomeIds:
+    - Hills
+    - Forest
+    DensityPerKm2: 30
+    Weight: 1
+    ScaleRange: {x: 0.9, y: 1.1}
+    MaxSlopeDegrees: 38
+    ElevationRangeMeters: {x: 40, y: 340}
+    MinDistanceToWaterMeters: 0
+    ExclusionRadiusMeters: 4
+    MaxInstancesPerTile: 135
+    MinGrassWeight: 0.08
+  - RequireGrassSurface: 1
+    StableId: Tree_C_Size23
+    Prefab: {fileID: 2691019688892151248, guid: 4a4c3043d4d64af4ca7f3858b2aac512, type: 3}
+    PlacementMode: 0
+    AllowedBiomeIds:
+    - Hills
+    - Forest
+    DensityPerKm2: 15
+    Weight: 1
+    ScaleRange: {x: 0.9, y: 1.1}
+    MaxSlopeDegrees: 38
+    ElevationRangeMeters: {x: 40, y: 340}
+    MinDistanceToWaterMeters: 0
+    ExclusionRadiusMeters: 4
+    MaxInstancesPerTile: 135
+    MinGrassWeight: 0.08

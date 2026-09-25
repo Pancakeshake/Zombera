@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 1030990682, guid: abc00000000007092146023254967394, type: 3}
       propertyPath: m_Name
-      value: SM_Dustbin_V2
+      value: SM_Dustbin_V2 Variant
       objectReference: {fileID: 0}
     - target: {fileID: 1030990683, guid: abc00000000007092146023254967394, type: 3}
       propertyPath: m_LocalPosition.x
@@ -51,6 +51,22 @@ PrefabInstance:
     - target: {fileID: 1030990683, guid: abc00000000007092146023254967394, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1030990684, guid: abc00000000007092146023254967394, type: 3}
+      propertyPath: m_Size
+      value: 0.7388042
+      objectReference: {fileID: 0}
+    - target: {fileID: 1030990684, guid: abc00000000007092146023254967394, type: 3}
+      propertyPath: m_LocalReferencePoint.x
+      value: -0.00000032782555
+      objectReference: {fileID: 0}
+    - target: {fileID: 1030990684, guid: abc00000000007092146023254967394, type: 3}
+      propertyPath: m_LocalReferencePoint.y
+      value: 0.32836992
+      objectReference: {fileID: 0}
+    - target: {fileID: 1030990684, guid: abc00000000007092146023254967394, type: 3}
+      propertyPath: m_LODs.Array.data[2].screenRelativeHeight
+      value: 0.008530976
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

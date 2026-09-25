@@ -74,8 +74,19 @@ namespace Zombera.World
             var focus = ResolveNavMeshSpawnFocusPosition();
             if (navMeshTileService.IsNavMeshReadyNear(focus)) return true;
 
-            return navMeshTileService.HasAnyBakedTiles
-                   && navMeshTileService.PendingTileBakeCount == 0
+            if (navMeshTileService.HasAnyBakedTiles
+                && navMeshTileService.PendingTileBakeCount == 0
+                && UnitNavUtils.IsNavMeshReadyAt(focus))
+                return true;
+
+            // A NAVMESH THAT IS ALREADY THERE IS READY. HasAnyBakedTiles counts only tiles THIS session baked, so
+            // it is zero for the shipped world, whose NavMesh is baked by the editor pipeline and merely loaded.
+            // The gate then demanded a bake that would never happen and waited out its full timeout - measured at
+            // exactly 45.1 s between the "Nav Mesh" and "Players" stages, against a scene holding 208 187
+            // triangles. Requiring nothing pending and NavMesh actually covering the focus point keeps this from
+            // masking a genuinely missing bake: if there is no NavMesh at the focus, this still returns false.
+            return navMeshTileService.PendingTileBakeCount == 0
+                   && navMeshTileService.HasBakedNavMeshInScene
                    && UnitNavUtils.IsNavMeshReadyAt(focus);
         }
 
@@ -182,7 +193,8 @@ namespace Zombera.World
                 return true;
             }
 
-            if (enablePolylineRoadGraph && roadGameplayService != null && roadGameplayService.RoadGraph != null
+            if (enablePolylineRoadGraph && roadGameplayService != null
+                && roadGameplayService.RoadGraph != null
                 && roadGameplayService.RoadGraph.Segments.Count > 0)
             {
                 return true;

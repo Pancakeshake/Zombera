@@ -13,16 +13,16 @@ using Zombera.UI.Menus.CharacterCreation;
 namespace Zombera.Editor
 {
     /// <summary>
-    ///     Rebuilds Assets/Prefabs/UI/Menus/MainMenu.prefab into a deterministic,
+    ///     Rebuilds Assets/02_Shared/Prefabs/Systems/UI/Menus/MainMenu.prefab into a deterministic,
     ///     self-contained main menu with a full-screen background image, four top-level buttons,
     ///     a lightweight settings panel, and a nested CharacterCreatorPanel prefab.
     /// </summary>
     public static class MainMenuQuickDevBuildTool
     {
-        private const string OutputPrefabPath = "Assets/Prefabs/UI/Menus/MainMenu.prefab";
-        private const string CharacterCreatorPrefabPath = "Assets/Prefabs/UI/Menus/CharacterCreatorPanel.prefab";
-        private const string TitleTexturePath = "Assets/Art/Title_LoadingImages/ZomberaTitle.png";
-        private const string RoundedButtonSpritePath = "Assets/Art/UI/Generated/MainMenuButtonRounded.png";
+        private const string OutputPrefabPath = "Assets/02_Shared/Prefabs/Systems/UI/Menus/MainMenu.prefab";
+        private const string CharacterCreatorPrefabPath = "Assets/02_Shared/Prefabs/Systems/UI/Menus/CharacterCreatorPanel.prefab";
+        private const string TitleTexturePath = "Assets/02_Shared/Art/Title_LoadingImages/ZomberaTitle.png";
+        private const string RoundedButtonSpritePath = "Assets/02_Shared/Art/UI/Generated/MainMenuButtonRounded.png";
         private const int RoundedButtonSpriteSize = 128;
         private const int RoundedButtonCornerRadius = 24;
 

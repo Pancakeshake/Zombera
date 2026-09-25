@@ -125,52 +125,35 @@ namespace Zombera.World.City
             };
         }
 
-        private void OnDrawGizmos()
-        {
-            if (ShouldSuppressEditorGizmo(transform))
-                return;
+        /// <summary>Whether the area FILL is drawn. The OUTLINE is always drawn.</summary>
+        /// <remarks>
+        ///     This replaces the per-area DistrictFill MESH. Each of those cost a renderer, a unique mesh and a
+        ///     unique Material created with <c>new Material(...)</c> per area — 473 materials, which was 68% of
+        ///     the scene's 696 distinct materials, for 0.2% of its renderers. The marker already carries the
+        ///     outline data (<see cref="outlineXZ" /> / <see cref="boundsXZ" />) and already knew how to draw
+        ///     it; that is precisely why the mesh had to SUPPRESS the gizmo. With the mesh gone the gizmo can
+        ///     simply draw. The old show/hide setting keeps its user-facing meaning by driving this flag.
+        /// </remarks>
+        public static bool ShowAreaFillGizmo = true;
 
-            DrawAreaGizmo(0.22f);
-        }
+        private void OnDrawGizmos() => DrawAreaGizmo(0.22f);
 
-        private void OnDrawGizmosSelected()
-        {
-            if (ShouldSuppressEditorGizmo(transform))
-                return;
-
-            DrawAreaGizmo(0.38f);
-        }
-
-        private static bool ShouldSuppressEditorGizmo(Transform areaTransform)
-        {
-            if (areaTransform == null)
-                return false;
-
-#if UNITY_EDITOR
-            // DistrictFill meshes are the authoritative editor view — but only when
-            // their renderer is actually enabled. When disabled (residential lots), gizmos
-            // must fall through so lot fills are the sole visual.
-            var fill = areaTransform.Find("DistrictFill");
-            if (fill != null)
-            {
-                var mr = fill.GetComponent<MeshRenderer>();
-                if (mr != null && mr.enabled)
-                    return true;
-            }
-#endif
-            return false;
-        }
+        private void OnDrawGizmosSelected() => DrawAreaGizmo(0.38f);
 
         private void DrawAreaGizmo(float alpha)
         {
             if (boundsXZ.width <= 0f || boundsXZ.height <= 0f) return;
 
             var color = DistrictColor(districtType);
-            color.a = alpha;
             var y = transform.position.y + 0.05f;
             var hubShift = GetHubShiftXZ();
 
-            DrawAreaFill(color, hubShift, y);
+            if (ShowAreaFillGizmo)
+            {
+                var fillColor = color;
+                fillColor.a = alpha;
+                DrawAreaFill(fillColor, hubShift, y);
+            }
 
             Gizmos.color = new Color(color.r, color.g, color.b, Mathf.Min(1f, alpha + 0.35f));
             DrawOutline(y, hubShift);

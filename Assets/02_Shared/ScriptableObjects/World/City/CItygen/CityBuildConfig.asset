@@ -41,7 +41,7 @@ MonoBehaviour:
     max: 32
   gasStationChance: 0.15
   createEditorFloorVisuals: 1
-  showDistrictFillColors: 1
+  showDistrictFillColors: 0
   floorVisualHeight: 0.06
   generateResidentialLots: 1
   lotFrontYardFraction: 0.2

@@ -10,7 +10,11 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 792510560022064625, guid: 95bd223273f246647a7b78985665aa26, type: 3}
       propertyPath: m_Name
-      value: SM_Tree_C
+      value: SM_Tree_C Variant
+      objectReference: {fileID: 0}
+    - target: {fileID: 2067284013206479373, guid: 95bd223273f246647a7b78985665aa26, type: 3}
+      propertyPath: m_LODs.Array.data[2].screenRelativeHeight
+      value: 0.02369889
       objectReference: {fileID: 0}
     - target: {fileID: 2764212852211954633, guid: 95bd223273f246647a7b78985665aa26, type: 3}
       propertyPath: m_LocalPosition.x

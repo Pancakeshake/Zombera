@@ -59,11 +59,20 @@ namespace Zombera.Core
         private static readonly WaitForSecondsRealtime CharacterVisualsPollWait =
             new(CharacterVisualsPollIntervalSeconds);
 
+        /// <summary>
+        ///     Ordered world-session loading gates.
+        /// </summary>
+        /// <remarks>
+        ///     There is deliberately NO <c>Roads</c> gate. Road meshes are produced by the editor world-build pipeline
+        ///     and are already in the scene, so the gate had nothing to wait for: measured on the shipped world it
+        ///     passed in 0.00 s and only ever displayed "Generating roads..." while no work happened. Spawn ORDERING
+        ///     still includes roads, because the player must not be finalised before the road surface exists - that is
+        ///     <c>CharacterSpawnDependencyStage.Roads</c>, which is a separate concern and is still honoured.
+        /// </remarks>
         private enum WorldLoadingStage
         {
             TerrainGeneration,
             NavMesh,
-            Roads,
             Buildings,
             Players,
             Zombies
@@ -115,7 +124,6 @@ namespace Zombera.Core
         [SerializeField] [Min(0.05f)] private float loadingStagePollSeconds = 0.1f;
         [SerializeField] [Min(1f)] private float terrainGenerationStageTimeoutSeconds = 45f;
         [SerializeField] [Min(1f)] private float navMeshStageTimeoutSeconds = 45f;
-        [SerializeField] [Min(1f)] private float roadsStageTimeoutSeconds = 45f;
         [SerializeField] [Min(1f)] private float zombieStageTimeoutSeconds = 12f;
 
         [SerializeField] [Min(0.1f)] private float loadingStageBottleneckWarningSeconds = 8f;
@@ -186,6 +194,7 @@ namespace Zombera.Core
         private EasyRoadsRoadGameplayBridge _loadingRoadBridge;
         private WorldRoadNetworkSystem _loadingRoadNetworkSystem;
         private WorldStreamedCityBuilder _loadingCityBuilder;
+        private RoadGameplayService _loadingRoadPlaybackService;
         private static GameManager _instance;
         private static bool _warnedAboutMissingInstance;
 

@@ -395,9 +395,12 @@ namespace Zombera.Editor
                 CreateRoomLabels(floorPlan.Rooms, floorPlan.RoomAt,
                     floorPlan.FloorPlanWidth, floorPlan.FloorPlanDepth, in labelCtx);
 
-                var visCtx = new RoomVisualCtx(roomsVisualParent.transform, floorPlan.FloorY + 0.11f, floorPlan.Level, levelOffset);
-                CreateRoomFloorVisuals(floorPlan.Rooms, floorPlan.RoomAt,
-                    new Vector2Int(floorPlan.FloorPlanWidth, floorPlan.FloorPlanDepth), in visCtx);
+                if (context.Settings.CreateRoomFloorVisuals)
+                {
+                    var visCtx = new RoomVisualCtx(roomsVisualParent.transform, floorPlan.FloorY + 0.11f, floorPlan.Level, levelOffset);
+                    CreateRoomFloorVisuals(floorPlan.Rooms, floorPlan.RoomAt,
+                        new Vector2Int(floorPlan.FloorPlanWidth, floorPlan.FloorPlanDepth), in visCtx);
+                }
             }
         }
 

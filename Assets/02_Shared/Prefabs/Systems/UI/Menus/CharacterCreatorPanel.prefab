@@ -1978,6 +1978,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e1e9e793eef291c45b7cf4db8691a597, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Zombera.UI.Menus.CharacterCreatorController
+  menuClickSfxAssetPath: Assets/03_ThirdParty/Universal Sound FX/BUTTONS/BUTTON_Click_Electric_Sander_Crop_02_mono.wav
+  portraitCatalogAssetPath: Assets/Resources/Zombera/CharacterPortraitCatalog.asset
+  portraitSourceFolderPath: Assets/Art/Character_Portraits
   creatorRefs: {fileID: 8915673856913282599}
   defaultCharacterName: Survivor
   minimumNameLength: 3
@@ -2072,7 +2075,11 @@ MonoBehaviour:
   randomHairToneRange: {x: 0.25, y: 0.75}
   randomEyeToneRange: {x: 0.35, y: 0.75}
   previewCamera: {fileID: 0}
-  autoFramePreviewCamera: 0
+  fitPreviewCameraToAvatar: 1
+  previewFitBottomPadding: 0.2
+  previewFitTopPadding: 0.2
+  previewFitHorizontalPadding: 0.06
+  previewPanelFallbackAspect: 1
 --- !u!114 &8915673856913282599
 MonoBehaviour:
   m_ObjectHideFlags: 0

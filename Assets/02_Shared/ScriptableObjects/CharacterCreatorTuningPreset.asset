@@ -23,7 +23,7 @@ MonoBehaviour:
   panelInnerPadding: 18
   panelSpacing: 12
   rowSpacing: 10
-  autoFramePreviewCamera: 0
+  fitPreviewCameraToAvatar: 1
   titlePreferredHeight: 52
   titleFontSize: 23
   raceRowPreferredHeight: 56

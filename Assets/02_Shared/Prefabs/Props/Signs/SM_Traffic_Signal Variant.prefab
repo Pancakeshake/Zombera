@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 1030990700, guid: abc00000000003748937347013388542, type: 3}
       propertyPath: m_Name
-      value: SM_Traffic_Signal
+      value: SM_Traffic_Signal Variant
       objectReference: {fileID: 0}
     - target: {fileID: 1030990701, guid: abc00000000003748937347013388542, type: 3}
       propertyPath: m_LocalPosition.x
@@ -51,6 +51,26 @@ PrefabInstance:
     - target: {fileID: 1030990701, guid: abc00000000003748937347013388542, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1030990702, guid: abc00000000003748937347013388542, type: 3}
+      propertyPath: m_Size
+      value: 4.6508656
+      objectReference: {fileID: 0}
+    - target: {fileID: 1030990702, guid: abc00000000003748937347013388542, type: 3}
+      propertyPath: m_LocalReferencePoint.x
+      value: 1.1667699
+      objectReference: {fileID: 0}
+    - target: {fileID: 1030990702, guid: abc00000000003748937347013388542, type: 3}
+      propertyPath: m_LocalReferencePoint.y
+      value: 2.3254328
+      objectReference: {fileID: 0}
+    - target: {fileID: 1030990702, guid: abc00000000003748937347013388542, type: 3}
+      propertyPath: m_LocalReferencePoint.z
+      value: 0.01486221
+      objectReference: {fileID: 0}
+    - target: {fileID: 1030990702, guid: abc00000000003748937347013388542, type: 3}
+      propertyPath: m_LODs.Array.data[2].screenRelativeHeight
+      value: 0.04027768
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

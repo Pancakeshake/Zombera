@@ -24,6 +24,77 @@ namespace Zombera.Editor
             new(disableShadowsOnProxyRenderers: true);
 
         /// <summary>
+        ///     Distance beyond which a proxy's INTERIOR mesh is culled, leaving the building a hollow shell.
+        ///     Interiors are only legible through doors and windows at fairly close range, and the proxy swaps
+        ///     to the full building at <c>proxySwapDistanceMeters</c> anyway, so this is the range in which
+        ///     they still earn their draw calls.
+        /// </summary>
+        private const float InteriorCullMeters = 60f;
+
+        /// <summary>
+        ///     Picks how to tell interior from shell for this prefab. The generator's hierarchy is the
+        ///     authority when it is present (Floors/Floor_*, Ceilings, Walls/Internal); only a prefab with
+        ///     none of those groups falls back to material keywords, which cannot separate an interior door
+        ///     from an exterior one but is better than no split at all on a hand-authored building.
+        /// </summary>
+        private static System.Func<Transform, bool> ResolveInteriorClassifier(Transform root)
+        {
+            if (BuildingInteriorClassifier.UsesGeneratorGroups(root))
+                return BuildingInteriorClassifier.IsInterior;
+
+            return node =>
+            {
+                var renderer = node.GetComponent<Renderer>();
+                if (renderer == null)
+                    return false;
+
+                var materials = renderer.sharedMaterials;
+                for (var i = 0; i < materials.Length; i++)
+                    if (BuildingInteriorClassifier.IsInteriorMaterial(materials[i]))
+                        return true;
+
+                return false;
+            };
+        }
+
+        /// <summary>
+        ///     Puts the interior renderer under a cull LODGroup so the building becomes a hollow shell past
+        ///     <see cref="InteriorCullMeters"/>.
+        /// </summary>
+        /// <remarks>
+        ///     The LODGroup sits on a wrapper rather than on the renderer's own GameObject, and the threshold
+        ///     comes from the shared metre-based resolver, so this cull distance is expressed in metres like
+        ///     every other one in the project. A building whose materials are all shell produces no interior
+        ///     child at all, and this is then a no-op.
+        /// </remarks>
+        private static void AddInteriorCullLod(GameObject proxyRoot, float cullMeters)
+        {
+            var interior = proxyRoot.transform.Find("ProxyMesh_Interior");
+            if (interior == null)
+                return;
+
+            var renderers = interior.GetComponents<Renderer>();
+            if (renderers.Length == 0)
+                return;
+
+            var wrapper = new GameObject("InteriorCull");
+            wrapper.transform.SetParent(proxyRoot.transform, false);
+            interior.SetParent(wrapper.transform, false);
+
+            var group = wrapper.AddComponent<LODGroup>();
+            group.animateCrossFading = false;
+            group.fadeMode = LODFadeMode.None;
+
+            // SetLODs once at 1 so RecalculateBounds has a level to size, then write the real threshold.
+            group.SetLODs(new[] { new LOD(1f, renderers) });
+            group.RecalculateBounds();
+
+            var threshold = CitySmallPropCullTool.ResolveCullThreshold(group.size, cullMeters);
+            group.SetLODs(new[] { new LOD(threshold, renderers) });
+            group.RecalculateBounds();
+        }
+
+        /// <summary>
         ///     Bakes a proxy for <paramref name="sourcePrefabPath" /> into
         ///     <c>&lt;proxyOutputFolder&gt;/&lt;relativeSubFolder&gt;/</c>.
         /// </summary>
@@ -86,11 +157,14 @@ namespace Zombera.Editor
 
                 StripToVisualHierarchy(proxyRoot.transform);
 
-                if (!GeometryHelper.TryCollapseMeshRenderers(proxyRoot, meshAssetPath, out var combineFailure))
+                if (!GeometryHelper.TryCollapseMeshRenderersSplit(proxyRoot, meshAssetPath,
+                        ResolveInteriorClassifier(proxyRoot.transform), out var combineFailure))
                 {
                     failureReason = combineFailure;
                     return false;
                 }
+
+                AddInteriorCullLod(proxyRoot, InteriorCullMeters);
 
                 RecreateStairSockets(proxyRoot.transform, stairSockets);
                 RemoveAllColliders(proxyRoot);

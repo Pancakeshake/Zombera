@@ -16,7 +16,7 @@ namespace Zombera.Characters
     /// <summary>
     ///     Spawn candidate selection over streamed world terrains (no MapMagic types).
     /// </summary>
-    public static class SpawnPointSelector
+    public static partial class SpawnPointSelector
     {
         private static readonly List<WorldTileInfo> TileScratch = new(64);
 

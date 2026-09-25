@@ -1,6 +1,7 @@
 #region
 
 using UnityEngine;
+using UnityEngine.Serialization;
 
 #endregion
 
@@ -26,7 +27,10 @@ namespace Zombera.UI.Menus.CharacterCreation
         public float panelInnerPadding = 18f;
         public float panelSpacing = 12f;
         public float rowSpacing = 10f;
-        public bool autoFramePreviewCamera;
+
+        [Tooltip("Maps to CharacterCreatorCustomizationController.fitPreviewCameraToAvatar.")]
+        [FormerlySerializedAs("autoFramePreviewCamera")]
+        public bool fitPreviewCameraToAvatar = true;
 
         [Header("Title")] public float titlePreferredHeight = 52f;
 

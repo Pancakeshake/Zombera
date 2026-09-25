@@ -8,9 +8,13 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 6163753061148247958, guid: 0bfd7b39565eda54c99a50bb7431b4f5, type: 3}
+      propertyPath: m_LODs.Array.data[2].screenRelativeHeight
+      value: 0.033195775
+      objectReference: {fileID: 0}
     - target: {fileID: 6827843309094822365, guid: 0bfd7b39565eda54c99a50bb7431b4f5, type: 3}
       propertyPath: m_Name
-      value: SM_Tree_A
+      value: SM_Tree_A Variant
       objectReference: {fileID: 0}
     - target: {fileID: 7524241759957346335, guid: 0bfd7b39565eda54c99a50bb7431b4f5, type: 3}
       propertyPath: m_LocalPosition.x

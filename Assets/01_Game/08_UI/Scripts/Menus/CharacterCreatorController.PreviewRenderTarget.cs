@@ -21,6 +21,10 @@ namespace Zombera.UI.Menus
 {
     public sealed partial class CharacterCreatorController
     {
+        /// <summary>
+        ///     Upper bound for either edge of the runtime preview texture.
+        /// </summary>
+        private const int MaxPreviewTextureEdge = 4096;
 
         private void ApplyHighResolutionPreviewTextureForSelector()
         {
@@ -37,6 +41,9 @@ namespace Zombera.UI.Menus
 
             var targetWidth = Mathf.Max(256, highResolutionPreviewWidth);
             var targetHeight = Mathf.Max(256, highResolutionPreviewHeight);
+
+            if (TryResolvePreviewPanelAspect(out var panelAspect))
+                ResolvePreviewPixelSize(targetWidth, targetHeight, panelAspect, out targetWidth, out targetHeight);
 
             var needsRecreate = _highResolutionPreviewTexture == null ||
                                 _highResolutionPreviewTexture.width != targetWidth ||
@@ -56,6 +63,11 @@ namespace Zombera.UI.Menus
 
             if (creatorRefs.previewDisplay != null)
                 creatorRefs.previewDisplay.texture = _highResolutionPreviewTexture;
+
+            // The texture's aspect defines the camera's horizontal field of view, so the fit solved before the
+            // swap no longer holds. Ask for framing passes once the panel has been laid out.
+            if (creatorRefs.customizationController != null)
+                creatorRefs.customizationController.RequestPreviewRefit();
         }
 
 
@@ -84,6 +96,41 @@ namespace Zombera.UI.Menus
                 DestroyImmediate(_highResolutionPreviewTexture);
 
             _highResolutionPreviewTexture = null;
+        }
+
+
+        /// <summary>
+        ///     True when the preview display reports the aspect ratio its render texture should use.
+        /// </summary>
+        private bool TryResolvePreviewPanelAspect(out float aspect)
+        {
+            aspect = 1f;
+
+            var customization = creatorRefs != null ? creatorRefs.customizationController : null;
+            if (customization == null || !customization.HasMeasurablePreviewDisplaySize) return false;
+
+            aspect = customization.PreviewPanelAspect;
+            return aspect > 0.05f;
+        }
+
+
+        /// <summary>
+        ///     Picks render texture dimensions that match the preview panel's aspect while staying close to the
+        ///     authored pixel count. A square texture shown in a wider panel is stretched, which squashes the
+        ///     avatar horizontally.
+        /// </summary>
+        private static void ResolvePreviewPixelSize(
+            int baseWidth,
+            int baseHeight,
+            float panelAspect,
+            out int width,
+            out int height)
+        {
+            var pixelBudget = (float)baseWidth * baseHeight;
+            var targetHeight = Mathf.Sqrt(pixelBudget / panelAspect);
+
+            width = Mathf.Clamp(Mathf.RoundToInt(targetHeight * panelAspect), 256, MaxPreviewTextureEdge);
+            height = Mathf.Clamp(Mathf.RoundToInt(targetHeight), 256, MaxPreviewTextureEdge);
         }
 
 

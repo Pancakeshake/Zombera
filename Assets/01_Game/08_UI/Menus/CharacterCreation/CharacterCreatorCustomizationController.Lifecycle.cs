@@ -9,10 +9,10 @@ namespace Zombera.UI.Menus.CharacterCreation
     {
         private void LateUpdate()
         {
-            if (!Application.isPlaying || !autoFramePreviewCamera || _remainingAutoFramePasses <= 0) return;
+            if (!Application.isPlaying || !fitPreviewCameraToAvatar || _remainingAutoFramePasses <= 0) return;
 
             _remainingAutoFramePasses--;
-            TryAutoFramePreviewCamera();
+            FitPreviewCameraNow();
         }
 
         public void Initialize(GameObject avatar)
@@ -54,7 +54,7 @@ namespace Zombera.UI.Menus.CharacterCreation
         {
             if (!Application.isPlaying) return;
 
-            if (autoFramePreviewCamera)
+            if (fitPreviewCameraToAvatar)
             {
                 RequestAutoFramePasses();
             }

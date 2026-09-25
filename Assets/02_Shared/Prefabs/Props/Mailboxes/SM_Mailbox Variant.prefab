@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 1030987238, guid: abc00000000013221975839017402472, type: 3}
       propertyPath: m_Name
-      value: SM_Mailbox
+      value: SM_Mailbox Variant
       objectReference: {fileID: 0}
     - target: {fileID: 1030987239, guid: abc00000000013221975839017402472, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,37 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 1030987238, guid: abc00000000013221975839017402472, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5542898591017743753}
   m_SourcePrefab: {fileID: 100100000, guid: abc00000000013221975839017402472, type: 3}
+--- !u!23 &2028905178310904754 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 1030987243, guid: abc00000000013221975839017402472, type: 3}
+  m_PrefabInstance: {fileID: 2028905178666604121}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &2028905178310904767 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1030987238, guid: abc00000000013221975839017402472, type: 3}
+  m_PrefabInstance: {fileID: 2028905178666604121}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &5542898591017743753
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2028905178310904767}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.011860967, y: 0.5942785, z: -0.0009964705}
+  m_Size: 1.1719269
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.0135322455
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 2028905178310904754}
+  m_Enabled: 1

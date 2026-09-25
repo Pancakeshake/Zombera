@@ -16,9 +16,47 @@ namespace Zombera.Editor
             this.disableShadowsOnProxyRenderers = disableShadowsOnProxyRenderers;
         }
 
+        /// <summary>
+        ///     Collapses every mesh renderer into one combined mesh PER MATERIAL, emitting one child renderer
+        ///     each. This is the original behaviour and stays byte-for-byte in effect for its callers.
+        /// </summary>
         internal bool TryCollapseMeshRenderers(
             GameObject proxyRoot,
             string outputMeshAssetPath,
+            out string failureReason)
+        {
+            return Collapse(proxyRoot, outputMeshAssetPath, null, out failureReason);
+        }
+
+        /// <summary>
+        ///     Collapses into at most TWO multi-submesh meshes: everything <paramref name="isInteriorNode"/>
+        ///     accepts becomes one interior renderer the caller can cull at distance, and everything else
+        ///     becomes one shell renderer. At distance the building is a hollow shell; up close the interior
+        ///     draws again.
+        /// </summary>
+        /// <remarks>
+        ///     A separate entry point rather than a flag on the method above, so the unsplit behaviour is
+        ///     untouched for the other callers. Passing null falls back to it.
+        ///     NOTE: two renderers do NOT mean two draw calls - each keeps one submesh per material, and every
+        ///     submesh is its own draw. What this buys is renderer count (10-14 down to 2 per building), the
+        ///     per-frame culling/traversal work that scales with it, and far more effective GPU instancing.
+        ///     The classifier takes a TRANSFORM and not a material on purpose: a material can legitimately be
+        ///     used by both an interior and an exterior part (Door_3_Milk is), so grouping by material alone
+        ///     could not separate them.
+        /// </remarks>
+        internal bool TryCollapseMeshRenderersSplit(
+            GameObject proxyRoot,
+            string outputMeshAssetPath,
+            System.Func<Transform, bool> isInteriorNode,
+            out string failureReason)
+        {
+            return Collapse(proxyRoot, outputMeshAssetPath, isInteriorNode, out failureReason);
+        }
+
+        private bool Collapse(
+            GameObject proxyRoot,
+            string outputMeshAssetPath,
+            System.Func<Transform, bool> isInteriorNode,
             out string failureReason)
         {
             failureReason = string.Empty;
@@ -29,76 +67,201 @@ namespace Zombera.Editor
                 return false;
             }
 
-            var grouped = BuildMeshCombineGroups(proxyRoot.transform);
-            if (grouped.Count == 0)
+            List<ProxyOutput> outputs;
+            if (isInteriorNode == null)
             {
-                failureReason = "No combineable MeshRenderer/MeshFilter pairs were found for proxy generation.";
-                return false;
-            }
-
-            var combined = new List<(Material material, Mesh mesh)>(grouped.Count);
-            var meshIndex = 0;
-
-            foreach (var kvp in grouped)
-            {
-                var instances = kvp.Value;
-                if (instances == null || instances.Count == 0)
-                    continue;
-
-                var estimatedVertexCount = 0;
-                for (var i = 0; i < instances.Count; i++)
-                    if (instances[i].mesh != null)
-                        estimatedVertexCount += instances[i].mesh.vertexCount;
-
-                var combinedMesh = new Mesh
+                var grouped = BuildMeshCombineGroups(proxyRoot.transform);
+                if (grouped.Count == 0)
                 {
-                    name = "ProxyMesh_" + meshIndex
-                };
-
-                if (estimatedVertexCount > 65535)
-                    combinedMesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-
-                combinedMesh.CombineMeshes(instances.ToArray(), true, true, false);
-                combinedMesh.RecalculateBounds();
-
-                if (combinedMesh.vertexCount == 0)
-                {
-                    Object.DestroyImmediate(combinedMesh);
-                    continue;
+                    failureReason = "No combineable MeshRenderer/MeshFilter pairs were found for proxy generation.";
+                    return false;
                 }
 
-                combined.Add((kvp.Key, combinedMesh));
-                meshIndex++;
+                outputs = BuildPerMaterialOutputs(MergePerMaterial(grouped, "ProxyMesh_"));
+            }
+            else
+            {
+                BuildClassifiedCombineGroups(proxyRoot.transform, isInteriorNode, out var shellGroups, out var interiorGroups);
+                if (shellGroups.Count == 0 && interiorGroups.Count == 0)
+                {
+                    failureReason = "No combineable MeshRenderer/MeshFilter pairs were found for proxy generation.";
+                    return false;
+                }
+
+                outputs = new List<ProxyOutput>(2);
+                var shellParts = MergePerMaterial(shellGroups, "ProxyMesh_Shell_");
+                if (shellParts.Count > 0)
+                {
+                    var shell = BuildBucket("ProxyMesh_Shell", shellParts);
+                    if (shell.HasValue)
+                        outputs.Add(shell.Value);
+                }
+
+                var interiorParts = MergePerMaterial(interiorGroups, "ProxyMesh_Interior_");
+                if (interiorParts.Count > 0)
+                {
+                    var interior = BuildBucket("ProxyMesh_Interior", interiorParts);
+                    if (interior.HasValue)
+                        outputs.Add(interior.Value);
+                }
             }
 
-            if (combined.Count == 0)
+            if (outputs.Count == 0)
             {
                 failureReason = "Mesh combine produced no valid output meshes.";
                 return false;
             }
 
+            WriteMeshAsset(outputMeshAssetPath, outputs);
+            DestroyAllChildren(proxyRoot.transform);
+            SpawnOutputs(proxyRoot, outputs);
+            return true;
+        }
+
+        /// <summary>One mesh to write into the proxy: a name, the mesh, and its per-submesh materials.</summary>
+        private readonly struct ProxyOutput
+        {
+            internal readonly string Name;
+            internal readonly Mesh Mesh;
+            internal readonly Material[] Materials;
+
+            internal ProxyOutput(string name, Mesh mesh, Material[] materials)
+            {
+                Name = name;
+                Mesh = mesh;
+                Materials = materials;
+            }
+        }
+
+        /// <summary>Merges each material's instances into one single-submesh mesh.</summary>
+        private static List<(Material material, Mesh mesh)> MergePerMaterial(
+            Dictionary<Material, List<CombineInstance>> groups, string meshNamePrefix)
+        {
+            var merged = new List<(Material material, Mesh mesh)>(groups.Count);
+            var index = 0;
+            foreach (var kvp in groups)
+            {
+                var mesh = CombineMaterialGroup(kvp.Value, meshNamePrefix + index);
+                if (mesh != null)
+                {
+                    merged.Add((kvp.Key, mesh));
+                    index++;
+                }
+            }
+
+            return merged;
+        }
+
+        /// <summary>Merges every instance of ONE material into a single-submesh mesh, or null if empty.</summary>
+        private static Mesh CombineMaterialGroup(List<CombineInstance> instances, string meshName)
+        {
+            if (instances == null || instances.Count == 0)
+                return null;
+
+            var estimatedVertexCount = 0;
+            for (var i = 0; i < instances.Count; i++)
+                if (instances[i].mesh != null)
+                    estimatedVertexCount += instances[i].mesh.vertexCount;
+
+            var combinedMesh = new Mesh { name = meshName };
+            if (estimatedVertexCount > 65535)
+                combinedMesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+
+            combinedMesh.CombineMeshes(instances.ToArray(), true, true, false);
+            combinedMesh.RecalculateBounds();
+
+            if (combinedMesh.vertexCount == 0)
+            {
+                Object.DestroyImmediate(combinedMesh);
+                return null;
+            }
+
+            return combinedMesh;
+        }
+
+        /// <summary>The original layout: one renderer per material.</summary>
+        private static List<ProxyOutput> BuildPerMaterialOutputs(List<(Material material, Mesh mesh)> perMaterial)
+        {
+            var outputs = new List<ProxyOutput>(perMaterial.Count);
+            for (var i = 0; i < perMaterial.Count; i++)
+                outputs.Add(new ProxyOutput(perMaterial[i].mesh.name, perMaterial[i].mesh,
+                    new[] { perMaterial[i].material }));
+
+            return outputs;
+        }
+
+        /// <summary>
+        ///     One bucket (shell or interior) as a single mesh holding one submesh per material, so the
+        ///     renderer's material array still lines up with submesh indices. Returns null for an empty
+        ///     combine rather than emitting a renderer with no geometry.
+        /// </summary>
+        private static ProxyOutput? BuildBucket(string name, List<(Material material, Mesh mesh)> parts)
+        {
+            var combine = new CombineInstance[parts.Count];
+            var materials = new Material[parts.Count];
+            var estimatedVertexCount = 0;
+
+            for (var i = 0; i < parts.Count; i++)
+            {
+                combine[i] = new CombineInstance
+                {
+                    mesh = parts[i].mesh,
+                    subMeshIndex = 0,
+                    transform = Matrix4x4.identity
+                };
+
+                materials[i] = parts[i].material;
+                estimatedVertexCount += parts[i].mesh.vertexCount;
+            }
+
+            var mesh = new Mesh { name = name };
+            if (estimatedVertexCount > 65535)
+                mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+
+            // mergeSubMeshes:false is the point - it keeps ONE SUBMESH PER MATERIAL so materials[i] stays
+            // aligned with submesh i on the renderer.
+            mesh.CombineMeshes(combine, false, true, false);
+            mesh.RecalculateBounds();
+
+            // The intermediates are ONLY needed for the combine above. Destroying them before this point
+            // leaves the CombineInstances pointing at destroyed meshes and silently yields an empty mesh.
+            for (var i = 0; i < parts.Count; i++)
+                Object.DestroyImmediate(parts[i].mesh);
+
+            if (mesh.vertexCount == 0)
+            {
+                Object.DestroyImmediate(mesh);
+                return null;
+            }
+
+            return new ProxyOutput(name, mesh, materials);
+        }
+
+        private static void WriteMeshAsset(string outputMeshAssetPath, List<ProxyOutput> outputs)
+        {
             var existingMeshAsset = AssetDatabase.LoadAssetAtPath<Object>(outputMeshAssetPath);
             if (existingMeshAsset != null)
                 AssetDatabase.DeleteAsset(outputMeshAssetPath);
 
-            AssetDatabase.CreateAsset(combined[0].mesh, outputMeshAssetPath);
-            for (var i = 1; i < combined.Count; i++)
-                AssetDatabase.AddObjectToAsset(combined[i].mesh, outputMeshAssetPath);
+            AssetDatabase.CreateAsset(outputs[0].Mesh, outputMeshAssetPath);
+            for (var i = 1; i < outputs.Count; i++)
+                AssetDatabase.AddObjectToAsset(outputs[i].Mesh, outputMeshAssetPath);
 
             AssetDatabase.ImportAsset(outputMeshAssetPath, ImportAssetOptions.ForceUpdate);
+        }
 
-            DestroyAllChildren(proxyRoot.transform);
-
-            for (var i = 0; i < combined.Count; i++)
+        private void SpawnOutputs(GameObject proxyRoot, List<ProxyOutput> outputs)
+        {
+            for (var i = 0; i < outputs.Count; i++)
             {
-                var child = new GameObject(combined[i].mesh.name);
+                var child = new GameObject(outputs[i].Name);
                 child.transform.SetParent(proxyRoot.transform, false);
 
                 var filter = child.AddComponent<MeshFilter>();
-                filter.sharedMesh = combined[i].mesh;
+                filter.sharedMesh = outputs[i].Mesh;
 
                 var renderer = child.AddComponent<MeshRenderer>();
-                renderer.sharedMaterial = combined[i].material;
+                renderer.sharedMaterials = outputs[i].Materials;
 
                 if (disableShadowsOnProxyRenderers)
                 {
@@ -109,8 +272,6 @@ namespace Zombera.Editor
                 renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
                 renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
             }
-
-            return true;
         }
 
         internal void EnsureProxyRootCollider(GameObject proxyRoot, StreamedCityBuildingEntry entry)
@@ -145,6 +306,7 @@ namespace Zombera.Editor
             boxCollider.enabled = true;
         }
 
+        /// <summary>The original material-only grouping. Used by the unsplit entry point.</summary>
         private static Dictionary<Material, List<CombineInstance>> BuildMeshCombineGroups(Transform root)
         {
             var groups = new Dictionary<Material, List<CombineInstance>>();
@@ -180,22 +342,79 @@ namespace Zombera.Editor
                     if (material == null)
                         continue;
 
-                    if (!groups.TryGetValue(material, out var combineList))
-                    {
-                        combineList = new List<CombineInstance>();
-                        groups[material] = combineList;
-                    }
-
-                    combineList.Add(new CombineInstance
-                    {
-                        mesh = mesh,
-                        subMeshIndex = subMeshIndex,
-                        transform = localToRoot
-                    });
+                    AddInstance(groups, material, mesh, subMeshIndex, localToRoot);
                 }
             }
 
             return groups;
+        }
+
+        /// <summary>
+        ///     Groups by CLASS and material, so a material used both inside and out produces one submesh in
+        ///     each bucket instead of being forced into one of them.
+        /// </summary>
+        private static void BuildClassifiedCombineGroups(
+            Transform root,
+            System.Func<Transform, bool> isInteriorNode,
+            out Dictionary<Material, List<CombineInstance>> shellGroups,
+            out Dictionary<Material, List<CombineInstance>> interiorGroups)
+        {
+            shellGroups = new Dictionary<Material, List<CombineInstance>>();
+            interiorGroups = new Dictionary<Material, List<CombineInstance>>();
+            if (root == null)
+                return;
+
+            var rootWorldToLocal = root.worldToLocalMatrix;
+            var renderers = root.GetComponentsInChildren<MeshRenderer>(true);
+
+            for (var i = 0; i < renderers.Length; i++)
+            {
+                var renderer = renderers[i];
+                if (renderer == null)
+                    continue;
+
+                var filter = renderer.GetComponent<MeshFilter>();
+                var mesh = filter != null ? filter.sharedMesh : null;
+                if (mesh == null)
+                    continue;
+
+                var materials = renderer.sharedMaterials;
+                if (materials == null || materials.Length == 0)
+                    continue;
+
+                var subMeshCount = Mathf.Min(mesh.subMeshCount, materials.Length);
+                if (subMeshCount <= 0)
+                    continue;
+
+                var target = isInteriorNode(renderer.transform) ? interiorGroups : shellGroups;
+                var localToRoot = rootWorldToLocal * renderer.transform.localToWorldMatrix;
+                for (var subMeshIndex = 0; subMeshIndex < subMeshCount; subMeshIndex++)
+                {
+                    var material = materials[subMeshIndex];
+                    if (material == null)
+                        continue;
+
+                    AddInstance(target, material, mesh, subMeshIndex, localToRoot);
+                }
+            }
+        }
+
+        private static void AddInstance(
+            Dictionary<Material, List<CombineInstance>> groups,
+            Material material, Mesh mesh, int subMeshIndex, Matrix4x4 localToRoot)
+        {
+            if (!groups.TryGetValue(material, out var combineList))
+            {
+                combineList = new List<CombineInstance>();
+                groups[material] = combineList;
+            }
+
+            combineList.Add(new CombineInstance
+            {
+                mesh = mesh,
+                subMeshIndex = subMeshIndex,
+                transform = localToRoot
+            });
         }
 
         private static void DestroyAllChildren(Transform root)

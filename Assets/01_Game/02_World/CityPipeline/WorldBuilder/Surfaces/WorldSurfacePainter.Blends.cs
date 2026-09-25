@@ -304,25 +304,57 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         // only thing that ever passed anything else. It is kept rather than removed so a future attempt that
         // needs a strength does not have to re-thread it through both call sites; delete it if that is not
         // wanted.
-        private Dictionary<string, WorldBiomeRecord> _biomeRecordByStableId;
+        private System.Collections.Concurrent.ConcurrentDictionary<string, WorldBiomeRecord> _biomeRecordByStableId;
         private List<WorldBiomeRecord> _cachedBiomeRecordList;
+        private readonly object _biomeRecordLock = new();
+
+        /// <summary>
+        ///     Resolves a biome record by stable id, rebuilding the lookup when the record list changes.
+        /// </summary>
+        /// <remarks>
+        ///     THIS IS CALLED FROM A PARALLEL TILE LOOP (PaintNaturalSurfacesStage -> Parallel.For ->
+        ///     PaintNaturalSurfaceCpu -> PaintTexel), and the rebuild used to be unguarded, so two threads
+        ///     reaching a stale cache at the same time filled the SAME Dictionary concurrently. Measured
+        ///     failure: "InvalidOperationException: Operations that change non-concurrent collections must
+        ///     have exclusive access ... The collection's state is no longer correct", which failed the whole
+        ///     run at the surfaces stage.
+        ///
+        ///     The lock makes the rebuild happen once, and the new map is published ONLY after it is fully
+        ///     built, so readers never observe a half-filled dictionary. A ConcurrentDictionary on top of that
+        ///     keeps the map itself safe if a future change ever writes to it outside the lock.
+        /// </remarks>
         private WorldBiomeRecord FindBiomeRecord(List<WorldBiomeRecord> records, string stableId)
         {
             if (records == null || string.IsNullOrEmpty(stableId))
                 return null;
-            if (records != _cachedBiomeRecordList || _biomeRecordByStableId == null)
+
+            var map = _biomeRecordByStableId;
+            if (records != _cachedBiomeRecordList || map == null)
             {
-                _cachedBiomeRecordList = records;
-                _biomeRecordByStableId = new Dictionary<string, WorldBiomeRecord>(records.Count, StringComparer.Ordinal);
-                for (var i = 0; i < records.Count; i++)
+                lock (_biomeRecordLock)
                 {
-                    var record = records[i];
-                    if (record == null || string.IsNullOrEmpty(record.StableId))
-                        continue;
-                    _biomeRecordByStableId[record.StableId] = record;
+                    if (records != _cachedBiomeRecordList || _biomeRecordByStableId == null)
+                    {
+                        var built = new System.Collections.Concurrent.ConcurrentDictionary<string, WorldBiomeRecord>(
+                            System.StringComparer.Ordinal);
+                        for (var i = 0; i < records.Count; i++)
+                        {
+                            var record = records[i];
+                            if (record == null || string.IsNullOrEmpty(record.StableId))
+                                continue;
+
+                            built[record.StableId] = record;
+                        }
+
+                        _cachedBiomeRecordList = records;
+                        _biomeRecordByStableId = built;
+                    }
+
+                    map = _biomeRecordByStableId;
                 }
             }
-            return _biomeRecordByStableId.TryGetValue(stableId, out var found) ? found : null;
+
+            return map.TryGetValue(stableId, out var found) ? found : null;
         }
         private static bool ShouldUseMainGrassBase(
             WorldWaterClass waterClass,

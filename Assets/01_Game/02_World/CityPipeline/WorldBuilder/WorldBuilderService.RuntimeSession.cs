@@ -1,5 +1,7 @@
 using System.Collections;
 using UnityEngine;
+using Zombera.World.CityPipeline.WorldBuilder.LiveEdit;
+using Zombera.World.CityPipeline.WorldBuilder.Tiles;
 using Zombera.World.Roads;
 
 namespace Zombera.World.CityPipeline.WorldBuilder
@@ -38,6 +40,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             else
             {
                 _ = initialScope;
+
+                // THE WORLD IS ALREADY BUILT - TELL THE CATALOG SO. Skipping the pipeline leaves every tile at
+                // WorldTileState.None, because every writer of a tile transition is a pipeline stage. The scene's
+                // terrains then exist while the catalog denies them, and that single disagreement is what the
+                // world-session loading gates read: Terrain never reports ready, and the NavMesh service has no
+                // tiles to enqueue, so no NavMesh is built at all and the stages burn their full timeouts.
+                //
+                // Adopting the standing terrains and marking them ContentReady states the truth - this content was
+                // produced by the editor pipeline and is present - which lets the bake queue fill and the gates
+                // resolve. It only registers what is already there; it never builds, moves or destroys anything.
+                if (_tileCatalog != null)
+                    AdoptStandingTerrains(session);
+
                 _progress01 = 1f;
             }
 
@@ -47,6 +62,32 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             Zombera.World.StreamedWorldMetrics.RecordInitialPlayAreaComplete();
             _isGenerating = false;
             _progress01 = 1f;
+        }
+
+        /// <summary>
+        ///     Registers the terrains already standing in the scene into the tile catalog and marks them
+        ///     content-ready, for a world that is loaded rather than generated.
+        /// </summary>
+        /// <remarks>
+        ///     Logged once per session rather than silently, because "the catalog was empty and is now populated
+        ///     from the scene" is exactly the fact needed to explain why the loading gates behave differently from
+        ///     one boot to the next.
+        /// </remarks>
+        private void AdoptStandingTerrains(WorldMapSession session)
+        {
+            var adopted = TerrainAdoption.Adopt(
+                _tileCatalog,
+                session,
+                WorldTileState.ContentReady,
+                out var adoptionError);
+
+            _tileCatalog.RefreshTileMetrics();
+
+            Debug.Log(
+                "[WorldBuilderService] Runtime pipeline skipped (runInitialPlayAreaPipeline=false); adopted " +
+                adopted + " standing terrain tile(s) from the scene as ContentReady." +
+                (string.IsNullOrWhiteSpace(adoptionError) ? string.Empty : " Note: " + adoptionError),
+                this);
         }
 
         private bool ApplyQueuedLoadOrLegacyModeReturningLoaded(WorldMapSession session)

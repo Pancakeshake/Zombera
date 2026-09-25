@@ -24,7 +24,7 @@ MonoBehaviour:
   streetSignPrefab: {fileID: 6216140165507533935, guid: 761ff9ad78a1d184981bdc4123af2c08, type: 3}
   spawnStreetSigns: 1
   streetSignCornerOffsetMeters: 3.5
-  streetLampPrefab: {fileID: 100000, guid: 4ea7c531d5670a042a89583e175e72d1, type: 3}
+  streetLampPrefab: {fileID: 3648204476016819669, guid: 8e9824574eeb9574b9ac4362aae2015a, type: 3}
   utilityPolePrefab: {fileID: 120526, guid: 98e2ee8c4ad5eaf4584c4d3a16b3ee51, type: 3}
   powerLineWireMaterial: {fileID: 2100000, guid: 92c6a3a4ec722c34d9176c4359b4b988, type: 2}
   spawnPowerLines: 1

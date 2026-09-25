@@ -82,6 +82,146 @@ namespace Zombera.Editor
         /// </summary>
         private static string _subsystemsAtArm;
 
+        /// <summary>
+        ///     Per-bucket samples, so ONE run can compare phases (still vs camera orbit) instead of relying on
+        ///     two separate samples being comparable. Cross-sample variance in this session ran 33.8 ms to
+        ///     222.9 ms for the same content, which makes any two-sample comparison worthless.
+        /// </summary>
+        private const double BucketSeconds = 2d;
+        private static double _startAt;
+        private static List<double>[] _buckets;
+
+        /// <summary>
+        ///     When set, the Scene View camera pose is re-applied before every repaint, so every sample renders
+        ///     the SAME view.
+        /// </summary>
+        /// <remarks>
+        ///     THIS IS THE CONTROL THAT WAS MISSING. <c>SceneView.RepaintAll()</c> renders from wherever the
+        ///     camera happens to point, so with ~200k renderers the frame cost depends mostly on framing - which
+        ///     is why the same content measured 33.8 ms, 133 ms and 222.9 ms in one session and made every
+        ///     earlier A/B attribution worthless. Pinning removes that variable.
+        /// </remarks>
+        private static bool _pinCamera;
+        private static Vector3 _pinPivot;
+        private static Quaternion _pinRotation;
+        private static float _pinSize;
+        private static bool _pinOrthographic;
+
+        /// <summary>
+        ///     Sweep mode: advances the pinned camera by a fixed yaw each tick, so the motion is IDENTICAL
+        ///     between samples.
+        /// </summary>
+        /// <remarks>
+        ///     This exists because both alternatives are broken. A static pinned camera reuses cached culling
+        ///     and reports a fake-cheap frame (35 ms was measured that way); a hand-driven orbit cannot be
+        ///     reproduced, and measured 145,572 visible renderers on one pass and 40,947 on the next for the
+        ///     same content. A scripted sweep is the only motion that is both real and repeatable.
+        /// </remarks>
+        private static bool _sweep;
+        private static float _sweepDegreesPerSecond;
+
+        /// <summary>Starts/stops the deterministic yaw sweep. Requires a pinned camera as the sweep origin.</summary>
+        /// <remarks>
+        ///     The rate is per SECOND, not per tick, and that matters: a per-tick sweep advances further in the
+        ///     faster sample, so the two samples would cover different arcs and the slower one would look
+        ///     better for a reason that has nothing to do with what is being tested. Per-second makes both
+        ///     traverse the identical arc in the identical wall time.
+        /// </remarks>
+        public static string SetSweep(bool on, float degreesPerSecond)
+        {
+            _sweep = on;
+            _sweepDegreesPerSecond = degreesPerSecond;
+            return "sweep=" + (on
+                ? "ON " + degreesPerSecond.ToString("F1", CultureInfo.InvariantCulture) + " deg/s"
+                : "off") + " cameraPinned=" + _pinCamera;
+        }
+
+        /// <summary>
+        ///     Enables/disables every LODGroup in the open scenes, which is the in-scene A/B for the small-prop
+        ///     cull: with them enabled distant props stop being drawn, with them disabled the same props draw
+        ///     at any range. Reversible, and touches no asset.
+        /// </summary>
+        public static string SetLodGroupsEnabled(bool on)
+        {
+            var groups = UnityEngine.Object.FindObjectsByType<LODGroup>(
+                FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            var changed = 0;
+            for (var i = 0; i < groups.Length; i++)
+            {
+                if (groups[i] == null || groups[i].enabled == on)
+                    continue;
+
+                groups[i].enabled = on;
+                changed++;
+            }
+
+            return "lodGroups total=" + groups.Length + " changed=" + changed + " nowEnabled=" + on;
+        }
+
+        /// <summary>Snapshots the current Scene View pose and holds it for all later samples.</summary>
+        public static string PinCamera()
+        {
+            var view = SceneView.lastActiveSceneView;
+            if (view == null)
+                return "no Scene View open - open one and frame the view you want measured";
+
+            _pinPivot = view.pivot;
+            _pinRotation = view.rotation;
+            _pinSize = view.size;
+            _pinOrthographic = view.orthographic;
+            _pinCamera = true;
+            return "camera PINNED pivot=" + _pinPivot + " rot=" + _pinRotation.eulerAngles +
+                   " size=" + _pinSize.ToString("F1", CultureInfo.InvariantCulture) +
+                   " ortho=" + _pinOrthographic;
+        }
+
+        /// <summary>Releases the pin, so the camera can be moved again.</summary>
+        public static string UnpinCamera()
+        {
+            _pinCamera = false;
+            return "camera unpinned";
+        }
+
+        private static void ApplyPinnedPose()
+        {
+            if (!_pinCamera)
+                return;
+
+            var view = SceneView.lastActiveSceneView;
+            if (view == null)
+                return;
+
+            var sweptRotation = _pinRotation;
+            if (_sweep)
+            {
+                var elapsed = (float)(EditorApplication.timeSinceStartup - _startAt);
+                sweptRotation = _pinRotation * Quaternion.Euler(0f, _sweepDegreesPerSecond * elapsed, 0f);
+            }
+
+            view.pivot = _pinPivot;
+            view.rotation = sweptRotation;
+            view.size = _pinSize;
+            view.orthographic = _pinOrthographic;
+        }
+
+        /// <summary>
+        ///     How many renderers the pinned view actually draws. This is the number that predicts frame cost,
+        ///     and recording it is what lets two samples be compared at all.
+        /// </summary>
+        private static string DescribeView()
+        {
+            var renderers = UnityEngine.Object.FindObjectsByType<Renderer>(
+                FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            var visible = 0;
+            for (var i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null && renderers[i].isVisible)
+                    visible++;
+            }
+
+            return "renderersActive=" + renderers.Length + " visibleInView=" + visible;
+        }
+
         /// <summary>Absolute path of the sampler's report.</summary>
         public static string ReportPath => Path.Combine(ProjectRoot, ArtifactRelativeDir, ArtifactFileName);
 
@@ -133,6 +273,11 @@ namespace Zombera.Editor
 
             _armed = true;
             _subsystemsAtArm = SubsystemStates();
+            _startAt = _lastTick;
+            var bucketCount = Mathf.Max(1, Mathf.CeilToInt(clamped / (float)BucketSeconds));
+            _buckets = new List<double>[bucketCount];
+            for (var i = 0; i < bucketCount; i++)
+                _buckets[i] = new List<double>(256);
             EditorApplication.update += Tick;
             return "SAMPLING '" + _label + "' for " + clamped + "s (Scene View repaint forced; profiler ON for the " +
                    "sample, was " + (_profilerWasEnabled ? "ON" : "off") + "). Read " + ReportPath;
@@ -242,10 +387,21 @@ namespace Zombera.Editor
             // sub-millisecond ticks that say nothing about the Scene View. Turning this OFF is what measures
             // the editor's idle frame instead.
             if (_forceRepaint)
+            {
+                ApplyPinnedPose();
                 SceneView.RepaintAll();
+            }
 
             if (_ticks > WarmupFrames && delta > 0d)
+            {
                 _deltas.Add(delta * 1000d);
+                if (_buckets != null && _buckets.Length > 0)
+                {
+                    var index = Mathf.Clamp(
+                        (int)((now - _startAt) / BucketSeconds), 0, _buckets.Length - 1);
+                    _buckets[index].Add(delta * 1000d);
+                }
+            }
 
             // Sample the render counters every tick. The recorder must be alive while frames happen and be
             // read after them; keeping the worst frame as well as the last one avoids reporting a single
@@ -339,6 +495,31 @@ namespace Zombera.Editor
             }
 
             builder.AppendLine("counters " + counters);
+            builder.AppendLine("-- per-" + BucketSeconds.ToString("F0", CultureInfo.InvariantCulture) +
+                               "s buckets (t from arm; use these to compare phases) --");
+            if (_buckets != null)
+            {
+                for (var i = 0; i < _buckets.Length; i++)
+                {
+                    var bucket = _buckets[i];
+                    if (bucket.Count == 0)
+                    {
+                        builder.AppendLine("   t=" + (i * BucketSeconds).ToString("F0", CultureInfo.InvariantCulture) +
+                                           "-" + ((i + 1) * BucketSeconds).ToString("F0", CultureInfo.InvariantCulture) +
+                                           "s frames=0");
+                        continue;
+                    }
+
+                    bucket.Sort();
+                    builder.AppendLine("   t=" + (i * BucketSeconds).ToString("F0", CultureInfo.InvariantCulture) +
+                                       "-" + ((i + 1) * BucketSeconds).ToString("F0", CultureInfo.InvariantCulture) +
+                                       "s frames=" + bucket.Count +
+                                       " medianMs=" + Percentile(bucket, 0.50).ToString("F1", CultureInfo.InvariantCulture) +
+                                       " p95Ms=" + Percentile(bucket, 0.95).ToString("F1", CultureInfo.InvariantCulture));
+                }
+            }
+
+            builder.AppendLine("view " + DescribeView() + " cameraPinned=" + _pinCamera);
             builder.AppendLine("subsystemsAtArm " + (_subsystemsAtArm ?? SubsystemStates()));
             builder.AppendLine("windows " + WindowState());
             builder.AppendLine();
