@@ -67,6 +67,26 @@ namespace Zombera.Characters
                 navMeshVerticalExtent);
         }
 
+        /// <summary>
+        ///     Squad members to instantiate per frame, at the budget that suits the current session state.
+        /// </summary>
+        /// <remarks>
+        ///     THE LOADING BUDGET IS THE ONE THAT MATTERS FOR THIS COST. The deferred spawn runs inside the Players
+        ///     loading stage, so the gameplay budget is paid for on the loading screen: measured, 19 members at
+        ///     <c>startupSquadSpawnPerFrame = 1</c> took ~7 s of a 34 s stage. The gameplay value is left alone
+        ///     because a later deferred spawn should still avoid a CPU spike during play - the same reasoning as
+        ///     <c>StreamingNavMeshTileService</c>'s state-based bake budget.
+        /// </remarks>
+        private int ResolveStartupSquadSpawnPerFrame()
+        {
+            var state = GameManager.Instance != null ? GameManager.Instance.CurrentState : GameState.Playing;
+
+            if (state == GameState.LoadingWorld)
+                return Mathf.Max(1, Mathf.Max(startupSquadSpawnPerFrame, startupSquadLoadingSpawnPerFrame));
+
+            return Mathf.Max(1, startupSquadSpawnPerFrame);
+        }
+
         private PlayerSpawnSnapConfig BuildSpawnSnapConfig()
         {
             return new PlayerSpawnSnapConfig(
@@ -108,7 +128,23 @@ namespace Zombera.Characters
                     return;
                 }
 
-                spawnPosition = spawnPoint != null ? spawnPoint.position : transform.position;
+                // NO DEFERRAL IS WARRANTED, so the pose must come from the shared resolver - the same one the
+                // provisional spawn uses - or the player must not be placed at all. The spawner's own authored
+                // position is only legitimate when there is no streamed world to be wrong about; on a streamed
+                // world a guessed position is what made the NavMesh stage load the wrong tiles for 45 s.
+                if (!TryResolveProvisionalSpawnPose(out spawnPosition, out _))
+                {
+                    if (SpawnPointSelector.HasTileStreamInScene(gameObject.scene))
+                    {
+                        Debug.LogWarning(
+                            "[PlayerSpawner] SpawnPlayer could not resolve a spawn position on a streamed world; " +
+                            "leaving the player unspawned rather than placing it at a guessed position.",
+                            this);
+                        return;
+                    }
+
+                    spawnPosition = transform.position;
+                }
             }
 
             var spawnRotation = spawnPoint != null ? spawnPoint.rotation : Quaternion.identity;
@@ -164,6 +200,7 @@ namespace Zombera.Characters
 
             EnsureStartupTestSquad(SpawnedPlayer);
             InitializeSquadControlSwap(SpawnedPlayer);
+            ReassertPlayerRoleAfterSquadWiring(SpawnedPlayer);
             RuntimeUiEventSystemUtility.EnsureInteractiveEventSystem();
 
             // Fallback: ensure the active player's input controller is enabled after spawn wiring.
@@ -190,6 +227,31 @@ namespace Zombera.Characters
 
             HasFinalizedWorldPlayerSpawn = true;
             LogFocusedSpawnDiagnostics("SpawnPlayer completed", SpawnedPlayer != null ? SpawnedPlayer.transform.position : spawnPosition);
+        }
+
+        /// <summary>
+        ///     Guarantees the freshly spawned player still reads as <see cref="UnitRole.Player" /> after the squad
+        ///     control-swap wiring has run.
+        /// </summary>
+        /// <remarks>
+        ///     The wiring legitimately adds a <c>SquadMember</c> to the player so the roster and control-swap have
+        ///     something to bind to. <c>SquadMember.Awake</c> used to demote whatever it was attached to; it no longer
+        ///     touches a unit that is already the player, but this re-assert makes the invariant local and checkable
+        ///     rather than dependent on that component's behaviour and on Awake ordering. StartupReadinessValidator
+        ///     counts units by role, so a demotion here used to abort the whole session and bounce the player back to
+        ///     the main menu - too expensive a failure mode to leave resting on ordering alone.
+        /// </remarks>
+        private void ReassertPlayerRoleAfterSquadWiring(Unit playerUnit)
+        {
+            if (playerUnit == null) return;
+            if (playerUnit.Role == UnitRole.Player) return;
+
+            Debug.LogWarning(
+                "[PlayerSpawner] Player unit '" + playerUnit.name + "' had role " + playerUnit.Role +
+                " after squad wiring; restoring UnitRole.Player.",
+                playerUnit);
+
+            playerUnit.SetRole(UnitRole.Player);
         }
 
         private void EnsureStartupTestSquad(Unit playerUnit)
@@ -222,7 +284,7 @@ namespace Zombera.Characters
 
             var config = BuildStartupSquadConfig();
             if (deferStartupSquadSpawning)
-                _startupSquadSpawner.StartEnsureStartupSquadDeferred(playerUnit, config, startupSquadSpawnPerFrame);
+                _startupSquadSpawner.StartEnsureStartupSquadDeferred(playerUnit, config, ResolveStartupSquadSpawnPerFrame());
             else
                 _ = _startupSquadSpawner.EnsureStartupSquad(playerUnit, config);
 

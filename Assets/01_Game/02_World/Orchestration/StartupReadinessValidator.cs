@@ -39,7 +39,7 @@ namespace Zombera.Core
     ///     Emits clear errors/warnings to speed up scene wiring and playtest readiness checks.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class StartupReadinessValidator : MonoBehaviour
+    public sealed partial class StartupReadinessValidator : MonoBehaviour
     {
         public enum ValidationMode
         {
@@ -313,10 +313,7 @@ namespace Zombera.Core
             RequireComponent<LootSpawner>("LootSpawner");
             RequireComponent<WorldEventSystem>("WorldEventSystem");
 
-            var units = FindObjectsByType<Unit>(FindObjectsSortMode.None);
-            var playerCount = units.Count(static unit => unit != null && unit.Role == UnitRole.Player);
-
-            if (playerCount <= 0) AddError("World scene has no active Player unit.");
+            ValidateWorldPlayerUnitPresent();
 
             if (warnWhenNoSurvivorAi && FindFirstObjectByType<SurvivorController>() == null)
                 AddWarning("World scene has no active SurvivorController (recruitment loop may be blocked).");

@@ -15,6 +15,27 @@ namespace Zombera.Characters
 {
     public static class PlayerSpawnWiringService
     {
+        /// <summary>
+        ///     The display state a camera had before the world session took it over.
+        /// </summary>
+        /// <remarks>
+        ///     Captured because the world session normalizes whichever camera it adopts - culling mask to
+        ///     <c>~0</c>, clear flags to Skybox, and a follow component bolted on - and on the shipped project that
+        ///     camera is <c>PersistentDisplayCamera</c>, an authored child of the <c>DontDestroyOnLoad</c>
+        ///     GameManager root. It therefore outlives the world scene and goes straight back to rendering the main
+        ///     menu, so anything the world session changed has to be put back or the menu inherits a world camera.
+        /// </remarks>
+        private struct CameraDisplayState
+        {
+            public Camera Camera;
+            public CameraClearFlags ClearFlags;
+            public Color BackgroundColor;
+            public int CullingMask;
+        }
+
+        private static CameraDisplayState _preWorldDisplayState;
+        private static bool _hasPreWorldDisplayState;
+
         public static Camera EnsureWorldCamera(Camera preferredCamera, Vector3 focusPoint)
         {
             LogDiag($"EnsureWorldCamera: preferred={(preferredCamera != null ? preferredCamera.name : "(null)")}, focus={focusPoint}.", preferredCamera);
@@ -136,6 +157,8 @@ namespace Zombera.Characters
         {
             if (camera == null) return;
 
+            CapturePreWorldDisplayState(camera);
+
             camera.enabled = true;
             camera.cameraType = CameraType.Game;
             camera.targetDisplay = 0;
@@ -148,6 +171,66 @@ namespace Zombera.Characters
 
             if (camera.cullingMask == 0)
                 camera.cullingMask = ~0;
+        }
+
+        /// <summary>
+        ///     Remembers what the adopted camera looked like before the world session changed it, once per camera.
+        /// </summary>
+        /// <remarks>
+        ///     Once per camera on purpose: <c>EnsureWorldCamera</c> runs on every control-swap, and re-capturing after
+        ///     the first normalization would record the WORLD values as the "original" ones and make the restore a
+        ///     no-op.
+        /// </remarks>
+        private static void CapturePreWorldDisplayState(Camera camera)
+        {
+            if (_hasPreWorldDisplayState && _preWorldDisplayState.Camera == camera) return;
+
+            _preWorldDisplayState = new CameraDisplayState
+            {
+                Camera = camera,
+                ClearFlags = camera.clearFlags,
+                BackgroundColor = camera.backgroundColor,
+                CullingMask = camera.cullingMask
+            };
+            _hasPreWorldDisplayState = true;
+        }
+
+        /// <summary>
+        ///     Hands the adopted camera back: stops it following a unit that is about to be destroyed and restores
+        ///     the display state the world session changed.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THIS MUST EXIST. When a world session ends - normally, by quitting to the menu, or by failing
+        ///     validation - the player is destroyed. <c>PlayerFollowCamera.LateUpdate</c> then early-returns with no
+        ///     target and leaves the transform wherever the follow had put it, which for the shipped project is the
+        ///     world spawn kilometres away, while <c>MainMenuController</c> happily REUSES that same persistent
+        ///     camera for the menu. The visible result is the menu (and the scene view) rendering from a world
+        ///     position, which reads as "the camera went back to the main menu".
+        /// </remarks>
+        public static void UnbindWorldCamera(Camera worldCamera)
+        {
+            var camera = worldCamera;
+            if (camera == null && _hasPreWorldDisplayState) camera = _preWorldDisplayState.Camera;
+            if (camera == null) return;
+
+            var follow = camera.GetComponent<PlayerFollowCamera>();
+            if (follow != null)
+            {
+                follow.SetTarget(null);
+                follow.enabled = false;
+
+                if (Application.isPlaying) Object.Destroy(follow);
+                else Object.DestroyImmediate(follow);
+            }
+
+            if (!_hasPreWorldDisplayState || _preWorldDisplayState.Camera != camera) return;
+
+            camera.clearFlags = _preWorldDisplayState.ClearFlags;
+            camera.backgroundColor = _preWorldDisplayState.BackgroundColor;
+            camera.cullingMask = _preWorldDisplayState.CullingMask;
+
+            _hasPreWorldDisplayState = false;
+            _preWorldDisplayState = default;
         }
 
         [System.Diagnostics.Conditional("UNITY_EDITOR")]

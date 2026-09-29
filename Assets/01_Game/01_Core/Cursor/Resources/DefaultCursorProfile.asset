@@ -15,8 +15,8 @@ MonoBehaviour:
   enableRuntimeHotspotCalibration: 1
   runtimeCalibrationStepPixels: 1
   runtimeCalibrationFastStepPixels: 5
-  defaultHotspotOffsetX: -73
-  defaultHotspotOffsetY: -73
+  defaultHotspotOffsetX: 0
+  defaultHotspotOffsetY: 0
   attackHotspotOffsetX: -677
   attackHotspotOffsetY: 0
   autoDetectAlphaThreshold: 0.2

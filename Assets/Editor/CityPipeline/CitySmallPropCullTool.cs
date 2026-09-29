@@ -59,7 +59,7 @@ namespace Zombera.Editor
         ///     as a forest to the horizon rather than to pop out at a kilometre. The terrain-side range that
         ///     has to agree with this is set in WorldTerrainGridAllocator (2 km draw, 250 m billboards).
         /// </summary>
-        private const float TerrainTreeCullMeters = 2000f;
+        public const float TerrainTreeCullMeters = 2000f;
 
         /// <summary>Field of view the metre targets are expressed against (Scene View and game camera default).</summary>
         private const float ReferenceFovDegrees = 60f;

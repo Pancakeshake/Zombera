@@ -121,6 +121,14 @@ namespace Zombera.Editor
         private static void MenuSurfaceSweep() =>
             Queue(WorldProbeCatalog.SurfaceSweepProbe);
 
+        [MenuItem(MenuRoot + "World Session Load (did it start, what is left)", priority = 76)]
+        private static void MenuWorldSessionLoad() =>
+            Queue(WorldProbeCatalog.WorldSessionLoadProbe);
+
+        [MenuItem(MenuRoot + "Terrain Collider Audit (MeshCollider-on-terrain spam)", priority = 77)]
+        private static void MenuTerrainColliderAudit() =>
+            Queue(WorldProbeCatalog.TerrainColliderAuditProbe);
+
         private static void Queue(string probeName)
         {
             if (Start(probeName, out var error))

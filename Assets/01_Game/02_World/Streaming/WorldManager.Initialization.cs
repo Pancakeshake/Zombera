@@ -116,6 +116,14 @@ namespace Zombera.World
                     easyRoadsRoadBridge.enabled = enableEasyRoadsRoadBridge;
                 }
 
+                // RESOLVE BEFORE WIRING. ConfigureWorldTileStream is a when-non-null call, so a navmesh service
+                // that is still unassigned here does not fail loudly - it is silently never given the tile stream,
+                // and every later read of it (the bake queue, the readiness gate) sees an empty world. Resolving
+                // against the bridge that was just picked also keeps this on the same catalog the rest of the
+                // session uses when the scene carries more than one candidate service.
+                if (HasMissingNavMeshTileService())
+                    navMeshTileService = ResolveNavMeshTileServiceForBridge();
+
                 if (navMeshTileService != null)
                     navMeshTileService.ConfigureWorldTileStream(tileStreamBridge, backend);
 

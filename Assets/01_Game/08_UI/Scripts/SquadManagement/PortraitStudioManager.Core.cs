@@ -98,6 +98,38 @@ namespace Zombera.UI.SquadManagement
             ClearPortraitCache();
         }
 
+        /// <summary>
+        ///     Destroys a studio instance that made itself survive scene loads, if there is one.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THIS IS NEEDED. <see cref="Awake" /> moves an unparented instance to
+        ///     <c>studioOffset</c> - <c>(10000, -10000, 10000)</c>, deliberately far from the world - and then makes
+        ///     it <c>DontDestroyOnLoad</c>. The squad UI creates one at runtime named
+        ///     <c>PortraitStudio_RuntimeInstance</c>, and nothing ever removed it, so it outlived the world session
+        ///     and stayed in the main menu: a preview avatar and a layer-3 backdrop quad parked 10 km below and to
+        ///     the side of everything, which a display camera whose culling mask covers layer 3 will draw. That is
+        ///     the reported "player preview very far away" that appears after a world session ends.
+        ///     <para>
+        ///         Scoped to instances that are IN the <c>DontDestroyOnLoad</c> scene, so an authored studio that
+        ///         belongs to a scene is never touched - only the one that would otherwise outlive its session.
+        ///     </para>
+        /// </remarks>
+        public static void DestroyRuntimeInstance()
+        {
+            var instance = _instance;
+            if (instance == null) instance = FindFirstObjectByType<PortraitStudioManager>();
+            if (instance == null) return;
+
+            var scene = instance.gameObject.scene;
+            if (!scene.IsValid() || !string.Equals(scene.name, "DontDestroyOnLoad", StringComparison.Ordinal))
+                return;
+
+            if (Application.isPlaying) Destroy(instance.gameObject);
+            else DestroyImmediate(instance.gameObject);
+
+            _instance = null;
+        }
+
         public void ValidateStudio()
         {
             if (studioAvatar == null) Debug.LogWarning("[PortraitStudioManager] studioAvatar is not assigned.", this);

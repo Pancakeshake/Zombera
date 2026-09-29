@@ -29,6 +29,12 @@ namespace Zombera.World
             var agentTypeIds = CollectAgentTypeIds();
             agentTypeCount = agentTypeIds.Count;
 
+            // THE CACHE IS TRIED BEFORE THE ASYNC BUILD. A tile baked by the world-build pipeline is registered here
+            // in one call and skips Recast entirely - including the multi-second wall-clock completion behind the
+            // "Slow async tile completion" warnings. A miss falls through to exactly the previous behaviour.
+            if (TryRegisterAllCachedAgentTypes(tile.Coord, agentTypeIds, planarBounds))
+                return TileBakeOutcome.Success;
+
             var sourceSnapshot = new List<NavMeshBuildSource>(sources.Count);
             sourceSnapshot.AddRange(sources);
 

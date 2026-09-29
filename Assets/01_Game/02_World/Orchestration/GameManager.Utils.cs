@@ -188,6 +188,12 @@ namespace Zombera.Core
         {
             if (!scene.IsValid() || !scene.isLoaded || !IsLoadingScene(scene)) return;
 
+            // A persistent display camera already renders the screen during loading, so there is nothing to
+            // replace. Without this the loading scene built a camera that it then took DOWN with it when the world
+            // scene loaded - the object is moved into the loading scene on purpose, so it cannot outlive it - and
+            // the display flickered through "no cameras rendering" between the two.
+            if (DisplayCameraUtility.FindDisplayCamera() != null) return;
+
             var cameras = FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None);
 
             Camera reusableGameCamera = null;

@@ -43,6 +43,7 @@ namespace Zombera.UI.Menus.CharacterCreation
 
             if (Application.isPlaying || !EnableRuntimeCustomizationUi) return;
 
+            EnsureSliderArtBound();
             BuildOrResolveRuntimeUi();
         }
 

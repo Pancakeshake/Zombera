@@ -200,6 +200,12 @@ namespace Zombera.Editor
 
                 root.name = variantName;
 
+                // MUST happen here, not only in FixTerrainTreeSoftOcclusionWarning. This method re-saves prefab
+                // CONTENTS, which collapses the intermediate TerrainLod variant, so a size class ends up
+                // inheriting straight from the third-party model prefab - and would pick the model's MeshCollider
+                // back up even though the base prototypes had it stripped. See TerrainTreeColliderSanitizer.
+                var strippedColliders = TerrainTreeColliderSanitizer.StripUnsupportedColliders(root);
+
                 var renderers = root.GetComponentsInChildren<MeshFilter>(true);
                 var scaledCount = 0;
                 var uvScaled = 0;
@@ -244,7 +250,8 @@ namespace Zombera.Editor
 
                 PrefabUtility.SaveAsPrefabAsset(root, variantPath);
                 report.AppendLine("  " + variantName + ": meshes=" + scaledCount + " uvScaled=" + uvScaled +
-                                  " uvKept=" + uvSkipped + " (atlas/clamp textures keep their UVs)");
+                                  " uvKept=" + uvSkipped + " strippedColliders=" + strippedColliders +
+                                  " (atlas/clamp textures keep their UVs)");
                 return true;
             }
             catch (System.Exception exception)

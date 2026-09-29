@@ -40,6 +40,18 @@ namespace Zombera.UI.Menus.CharacterCreation
         // ──────────────── Panel / Input Colors ────────────────
 
         public static readonly Color InputTint = new(0.06f, 0.05f, 0.04f, 0.92f);
+
+        /// <summary>
+        ///     Surface of the character-name field: dark, but lifted enough to read as a control.
+        /// </summary>
+        /// <remarks>
+        ///     THE FIELD CANNOT SIMPLY USE <see cref="InputTint" />. It is drawn over a dimmed 3D room rather than
+        ///     over the reference art's bright sunset, and measured against that background a near-black field came
+        ///     out within about 4% luminance of the plate behind it - a control that is present but invisible. This is
+        ///     the value that reads, and both the editor layout and the runtime presentation use it so neither can
+        ///     brighten the other's work.
+        /// </remarks>
+        public static readonly Color NameFieldTint = new(0.145f, 0.153f, 0.169f, 0.94f);
         public static readonly Color ConfirmTint = new(0.40f, 0.12f, 0.07f, 0.98f);
         public static readonly Color CloseTint = new(0.11f, 0.11f, 0.11f, 0.96f);
         public static readonly Color AccentTint = new(0.82f, 0.64f, 0.36f, 0.98f);
@@ -47,6 +59,17 @@ namespace Zombera.UI.Menus.CharacterCreation
         public static readonly Color ButtonBorderTint = new(0.67f, 0.52f, 0.31f, 0.94f);
         public static readonly Color ValidationErrorTint = new(0.92f, 0.46f, 0.40f, 1f);
         public static readonly Color RandomButtonTint = new(0.24f, 0.24f, 0.24f, 0.95f);
+
+        /// <summary>
+        ///     The scrollbar's thumb, tinted onto the art's own cream trough.
+        /// </summary>
+        /// <remarks>
+        ///     THE ART'S TROUGH IS PALE, so the thumb is cut from the trough and has to be tinted to be seen on it.
+        ///     <see cref="AccentTint" /> is the palette's warm accent and is too close to the cream to read at this
+        ///     size - this is the saturated gold the scrollbar's own arrow plates are drawn in, so the thumb belongs to
+        ///     the same object rather than being a colour from elsewhere in the UI.
+        /// </remarks>
+        public static readonly Color ScrollHandleTint = new(0.99f, 0.78f, 0.16f, 1f);
 
         // ──────────────── Customization Panel Colors ────────────────
 

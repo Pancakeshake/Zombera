@@ -88,9 +88,42 @@ namespace Zombera.Systems
         private void Awake()
         {
             RefreshReferences();
-            // SquadMember only exists on NPC squadmates; player prefab clones must not keep UnitRole.Player.
-            if (unit != null)
-                unit.SetRole(UnitRole.SquadMember);
+            ApplySquadMemberRoleTo(unit);
+        }
+
+        /// <summary>
+        ///     Demotes a unit that carries a SquadMember to <see cref="UnitRole.SquadMember" />, unless it is the
+        ///     player.
+        /// </summary>
+        /// <remarks>
+        ///     THE PLAYER'S ROLE IS NOT THIS COMPONENT'S TO CHANGE.
+        ///     <para>
+        ///         The demotion used to be unconditional, with the comment "player prefab clones must not keep
+        ///         UnitRole.Player". That is true for a CLONE, but this component is also added to the player root
+        ///         itself: <c>PlayerSpawner.InitializeSquadControlSwap</c> ->
+        ///         <c>EnsureSquadMemberForControllableUnit</c> does <c>AddComponent&lt;SquadMember&gt;()</c> on the
+        ///         player so the roster and control-swap have something to bind to. Awake then silently undid the
+        ///         <c>SetRole(Player)</c> that spawned it.
+        ///     </para>
+        ///     <para>
+        ///         Measured cost: <c>StartupReadinessValidator</c> counts units by role, found ZERO players, raised
+        ///         "World scene has no active Player unit", and <c>GameManager</c> tore the loaded session down and
+        ///         reloaded MainMenu - which reads in game as "the world loaded and then the camera went back to the
+        ///         main menu".
+        ///     </para>
+        ///     <para>
+        ///         Extracted from <c>Awake</c> rather than inlined because a rule that decides whether a session
+        ///         survives has to be assertable. <c>Awake</c> is driven by Unity and does not run in Edit Mode, so a
+        ///         test that adds the component and reads the role would observe nothing at all - it would pass
+        ///         whatever the rule said.
+        ///     </para>
+        /// </remarks>
+        public static void ApplySquadMemberRoleTo(Unit target)
+        {
+            if (target == null) return;
+            if (target.Role == UnitRole.Player) return;
+
+            target.SetRole(UnitRole.SquadMember);
         }
 
         private void OnEnable()

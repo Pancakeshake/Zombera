@@ -69,6 +69,22 @@ namespace Zombera.Characters
         private float _zoomVelocity;
         private bool _loggedMissingTarget;
         private float _nextAutoResolvePlayerAt;
+
+        /// <summary>How long a LOST target must stay lost before this component idles itself.</summary>
+        private const float TargetLostIdleSeconds = 2f;
+
+        private bool _hadTarget;
+        private float _targetLostAt = -1f;
+
+        /// <summary>
+        ///     The Transform this camera is following, or null.
+        /// </summary>
+        /// <remarks>
+        ///     Read-only diagnostic surface. A world session ends by destroying the player, and "did this camera
+        ///     keep a stale follow after the session ended" is the question that decides whether the main menu
+        ///     inherits a camera parked at the world spawn - so it has to be readable from outside.
+        /// </remarks>
+        public Transform Target => target;
         private static readonly List<Unit> SPlayerBuffer = new(4);
 
         private void Awake()
@@ -85,9 +101,11 @@ namespace Zombera.Characters
             if (target == null)
             {
                 LogMissingTargetWarningOnce();
+                TickTargetLostShutdown();
                 return;
             }
 
+            _targetLostAt = -1f;
             _loggedMissingTarget = false;
 
             if (!_orbitInitialized) SyncOrbitFromOffset();
@@ -156,12 +174,59 @@ namespace Zombera.Characters
             }
 
             target = newTarget;
+            _hadTarget = target != null;
+            _targetLostAt = -1f;
+
+            // A target arriving revives a component that idled itself after losing one.
+            if (target != null) enabled = true;
 
             if (Application.isEditor || Debug.isDebugBuild)
                 Debug.Log($"[PlayerFollowCamera] Target set to '{(target != null ? target.name : "null")}' on camera '{name}'.", this);
 
             if (target == null) return;
             SnapToTarget();
+        }
+
+        /// <summary>
+        ///     Idles this component once a target it once had has been gone for a sustained period.
+        /// </summary>
+        /// <remarks>
+        ///     THIS IS WHAT KEEPS THE PERSISTENT CAMERA FROM BEING STRANDED. On the shipped project the follow runs
+        ///     through <c>PersistentDisplayCamera</c> - an authored <c>DontDestroyOnLoad</c> child of the GameManager
+        ///     that the main menu then REUSES for its own display. When the player is destroyed (session failure,
+        ///     quit to menu) the follow target goes null and this component used to return early forever, leaving
+        ///     that camera parked wherever the world session had moved it: measured, the menu then rendered from the
+        ///     world spawn roughly 12 km away, which reads in game as "the camera went back to the main menu".
+        ///     <para>
+        ///         A target that never existed is left alone - that is the legitimate pre-bind state, and
+        ///         <c>TryResolvePlayerTargetIfNeeded</c> keeps looking for one. Only a target that was SET and then
+        ///         LOST, and stayed lost, idles the component.
+        ///     </para>
+        /// </remarks>
+        private void TickTargetLostShutdown()
+        {
+            if (!_hadTarget)
+            {
+                _targetLostAt = -1f;
+                return;
+            }
+
+            if (_targetLostAt < 0f)
+            {
+                _targetLostAt = Time.unscaledTime;
+                return;
+            }
+
+            if (Time.unscaledTime - _targetLostAt < TargetLostIdleSeconds) return;
+
+            _targetLostAt = -1f;
+            _hadTarget = false;
+            enabled = false;
+
+            if (Application.isEditor || Debug.isDebugBuild)
+                Debug.Log(
+                    "[PlayerFollowCamera] Follow target has been gone for " + TargetLostIdleSeconds +
+                    "s; idling '" + name + "' instead of leaving it at its last position.", this);
         }
 
         private void SnapToTarget()

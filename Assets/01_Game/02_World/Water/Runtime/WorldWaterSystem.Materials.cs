@@ -70,6 +70,16 @@ namespace Zombera.World.Ocean
             return _materials != null && _materials.UsesOwnedShader;
         }
 
+        /// <summary>
+        ///     Re-binds lost water materials for an editor session, where no runtime lifecycle hook can run.
+        /// </summary>
+        /// <remarks>
+        ///     Exists so <c>WorldWaterSystemEditorRepair</c> can drive the same narrow repair the play session uses,
+        ///     without duplicating the folder walk. Deliberately not public API for gameplay: it only forwards to
+        ///     <see cref="EnsureHostMaterials" />, which is already idempotent and leaves live materials untouched.
+        /// </remarks>
+        internal int RepairHostMaterialsInEditor() => EnsureHostMaterials();
+
         private int RepairMaterialsOnTrackedBodies()
         {
             var repaired = 0;

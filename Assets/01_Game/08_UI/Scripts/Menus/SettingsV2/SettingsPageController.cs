@@ -8,7 +8,7 @@ using System.Linq;
 
 namespace Zombera.UI.SettingsV2
 {
-    public class SettingsPageController : MonoBehaviour
+    public partial class SettingsPageController : MonoBehaviour
     {
         public event Action OnHide;
 
@@ -27,20 +27,29 @@ namespace Zombera.UI.SettingsV2
         [SerializeField] private Button _backButton;
         [SerializeField] private Button _closeButton;
 
+        [Tooltip("Restores every setting to its shipped default. Optional; the page works without it.")]
+        [SerializeField] private Button _resetButton;
+
         [Header("Factory")]
         [SerializeField] private SettingsRowFactory _rowFactory;
 
         private List<SettingItemData> _settingsData = new List<SettingItemData>();
+
+        /// <summary>Rows currently built, so their values can be read back on Apply.</summary>
+        private readonly List<SettingsRowUI> _activeRows = new List<SettingsRowUI>();
+
+        /// <summary>
+        ///     The player's real settings. Held here so the page edits one object and commits it on Apply, rather
+        ///     than writing each change straight through - which is what makes Back-without-Apply meaningful.
+        /// </summary>
+        private GameSettings _settings;
+
+        /// <summary>Resolution choices for this machine, parallel to the Resolution row's option list.</summary>
+        private readonly List<Vector2Int> _resolutionChoices = new List<Vector2Int>();
+
         private bool _hasPendingChanges = false;
         private SettingCategory _currentCategory = SettingCategory.General;
         private bool _awaitingConfirmation = false;
-
-        [Header("Animation")]
-        [SerializeField] private CanvasGroup _canvasGroup;
-        [SerializeField] private RectTransform _mainFrame;
-
-        private Coroutine _animationRoutine;
-        private Vector2 _mainFrameDefaultPos;
 
         public bool IsVisible => gameObject.activeSelf;
         public void Show() 
@@ -52,10 +61,12 @@ namespace Zombera.UI.SettingsV2
 
         private void Awake()
         {
-            if (_mainFrame != null) _mainFrameDefaultPos = _mainFrame.anchoredPosition;
-            
-            InitializeSampleData();
-            
+            CacheAnimationRestState();
+
+            _settings = GameSettings.Load();
+            _resolutionChoices.AddRange(GameSettings.BuildResolutionOptions());
+            _settingsData = BuildSettingsCatalog();
+
             if (_applyButton != null)
             {
                 _applyButton.onClick.AddListener(ApplySettings);
@@ -65,118 +76,14 @@ namespace Zombera.UI.SettingsV2
             if (_backButton != null) _backButton.onClick.AddListener(() => TryCloseOrBack("Back"));
             if (_closeButton != null) _closeButton.onClick.AddListener(() => TryCloseOrBack("Close"));
 
+            if (_resetButton != null)
+            {
+                _resetButton.onClick.AddListener(ResetToDefaults);
+                _resetButton.interactable = true;
+            }
+
             WireNavigationButtons();
             }
-
-            public void OpenSettings()
-            {
-                if (!gameObject.activeInHierarchy)
-                {
-                    gameObject.SetActive(true);
-                }
-                if (_animationRoutine != null) StopCoroutine(_animationRoutine);
-                _animationRoutine = StartCoroutine(OpenRoutine());
-            }
-
-            private IEnumerator OpenRoutine()
-            {
-            if (_canvasGroup != null) _canvasGroup.alpha = 0;
-            if (_mainFrame != null) _mainFrame.anchoredPosition = _mainFrameDefaultPos - new Vector2(0, 12);
-
-            // Start staggered nav fade
-            StartCoroutine(StaggeredNavFade());
-
-            float elapsed = 0;
-            while (elapsed < 0.22f)
-            {
-                elapsed += Time.unscaledDeltaTime;
-                
-                if (_canvasGroup != null)
-                {
-                    float alphaT = Mathf.Clamp01(elapsed / 0.2f);
-                    _canvasGroup.alpha = alphaT;
-                }
-
-                if (_mainFrame != null)
-                {
-                    float slideT = Mathf.Clamp01(elapsed / 0.22f);
-                    // Use a simple ease out quad for smoother slide
-                    float easedT = 1 - (1 - slideT) * (1 - slideT);
-                    _mainFrame.anchoredPosition = Vector2.Lerp(_mainFrameDefaultPos - new Vector2(0, 12), _mainFrameDefaultPos, easedT);
-                }
-
-                yield return null;
-            }
-
-            if (_canvasGroup != null) _canvasGroup.alpha = 1;
-            if (_mainFrame != null) _mainFrame.anchoredPosition = _mainFrameDefaultPos;
-            _animationRoutine = null;
-        }
-
-        private IEnumerator StaggeredNavFade()
-        {
-            if (_leftPanel == null) yield break;
-            
-            var navButtons = _leftPanel.GetComponentsInChildren<SettingsNavigationButton>(true);
-            foreach (var btn in navButtons)
-            {
-                var cg = btn.GetComponent<CanvasGroup>();
-                if (cg == null) cg = btn.gameObject.AddComponent<CanvasGroup>();
-                cg.alpha = 0;
-            }
-
-            foreach (var btn in navButtons)
-            {
-                StartCoroutine(FadeInCG(btn.GetComponent<CanvasGroup>(), 0.15f));
-                yield return new WaitForSecondsRealtime(0.02f);
-            }
-        }
-
-        private IEnumerator FadeInCG(CanvasGroup cg, float duration)
-        {
-            if (cg == null) yield break;
-            float elapsed = 0;
-            while (elapsed < duration)
-            {
-                elapsed += Time.unscaledDeltaTime;
-                cg.alpha = Mathf.Clamp01(elapsed / duration);
-                yield return null;
-            }
-            cg.alpha = 1;
-        }
-
-        private IEnumerator CloseRoutine()
-        {
-            float startAlpha = _canvasGroup != null ? _canvasGroup.alpha : 1;
-            float elapsed = 0;
-            float duration = 0.15f;
-
-            while (elapsed < duration)
-            {
-                elapsed += Time.unscaledDeltaTime;
-                if (_canvasGroup != null)
-                {
-                    _canvasGroup.alpha = Mathf.Lerp(startAlpha, 0, elapsed / duration);
-                }
-                yield return null;
-            }
-
-            if (_canvasGroup != null) _canvasGroup.alpha = 0;
-            gameObject.SetActive(false);
-            _animationRoutine = null;
-            OnHide?.Invoke();
-            }
-
-        public void CloseSettings()
-        {
-            if (!gameObject.activeInHierarchy)
-            {
-                gameObject.SetActive(false);
-                return;
-            }
-            if (_animationRoutine != null) StopCoroutine(_animationRoutine);
-            _animationRoutine = StartCoroutine(CloseRoutine());
-        }
 
         private void Start()
         {
@@ -200,24 +107,6 @@ namespace Zombera.UI.SettingsV2
                     _rightPanel.gameObject.SetActive(isWide);
                 }
             }
-        }
-
-        private void InitializeSampleData()
-        {
-            _settingsData = new List<SettingItemData>
-            {
-                new SettingItemData { Title = "Language", Description = "Select your preferred language for text and dialogue.", Category = SettingCategory.General, Type = SettingType.Dropdown, Options = new List<string>{"English", "French", "Spanish", "German", "Japanese"}, DefaultValue = 0 },
-                new SettingItemData { Title = "Subtitles", Description = "Enable or disable in-game subtitles for dialogue.", Category = SettingCategory.General, Type = SettingType.Toggle, DefaultValue = 1 },
-                new SettingItemData { Title = "Text Size", Description = "Adjust the scale of UI text for better readability.", Category = SettingCategory.Accessibility, Type = SettingType.Slider, MinValue = 0.5f, MaxValue = 2.0f, DefaultValue = 1.0f },
-                
-                new SettingItemData { Title = "Resolution", Description = "Change the display resolution. Higher values require more GPU power.", Category = SettingCategory.Graphics, Type = SettingType.Dropdown, Options = new List<string>{"1920x1080", "2560x1440", "3840x2160"}, DefaultValue = 0 },
-                new SettingItemData { Title = "Texture Quality", Description = "Adjust the detail level of in-game textures.", Category = SettingCategory.Graphics, Type = SettingType.Segmented, Options = new List<string>{"Low", "Med", "High", "Ultra"}, DefaultValue = 2 },
-                new SettingItemData { Title = "VSync", Description = "Synchronize frame rate with monitor refresh rate to prevent tearing.", Category = SettingCategory.Graphics, Type = SettingType.Toggle, DefaultValue = 0 },
-                
-                new SettingItemData { Title = "Master Volume", Description = "Overall game volume level.", Category = SettingCategory.Audio, Type = SettingType.Slider, MinValue = 0, MaxValue = 1, DefaultValue = 0.8f },
-                new SettingItemData { Title = "Music Volume", Description = "Volume of background music.", Category = SettingCategory.Audio, Type = SettingType.Slider, MinValue = 0, MaxValue = 1, DefaultValue = 0.5f },
-                new SettingItemData { Title = "SFX Volume", Description = "Volume of sound effects like gunfire and footsteps.", Category = SettingCategory.Audio, Type = SettingType.Slider, MinValue = 0, MaxValue = 1, DefaultValue = 0.7f }
-            };
         }
 
         private void WireNavigationButtons()
@@ -265,9 +154,15 @@ namespace Zombera.UI.SettingsV2
             {
                 foreach (Transform child in _contentRoot)
                 {
+                    // Hide before destroying: Destroy is deferred to the end of the frame, so an active stale row
+                    // would still be laid out alongside the new ones and the list would briefly show every entry
+                    // twice, at double height, before snapping back.
+                    child.gameObject.SetActive(false);
                     Destroy(child.gameObject);
                 }
             }
+
+            _activeRows.Clear();
 
             // Update Info Panel
             if (_infoTitle != null) _infoTitle.text = category.ToString().ToUpper();
@@ -278,25 +173,36 @@ namespace Zombera.UI.SettingsV2
 
             // Create new rows
             var items = _settingsData.Where(x => x.Category == category).ToList();
-            if (_rowFactory != null)
+            if (_rowFactory == null) return;
+
+            // No section header in the list: the page already draws the category name and its description above
+            // the rows, so a header here printed the same word twice and pushed the first row down onto it.
+            foreach (var item in items)
             {
-                _rowFactory.CreateSectionHeader(category.ToString().ToUpper(), _contentRoot);
-                foreach (var item in items)
-                {
-                    var rowUI = _rowFactory.CreateRow(item, _contentRoot);
-                    if (rowUI != null && rowUI.Control != null)
-                    {
-                        SubscribeToChanges(rowUI.Control);
-                    }
-                }
+                var rowUI = _rowFactory.CreateRow(item, _contentRoot);
+                if (rowUI == null || rowUI.Control == null) continue;
+
+                // Show the value that is actually in effect, not the template's authored default.
+                rowUI.SetValueWithoutNotify(ReadStoredValue(item));
+                SubscribeToChanges(rowUI.Control);
+                _activeRows.Add(rowUI);
             }
+        }
+
+        /// <summary>
+        ///     Option index of the resolution currently being displayed.
+        /// </summary>
+        private int ResolveCurrentResolutionIndex()
+        {
+            var index = _resolutionChoices.IndexOf(new Vector2Int(Screen.width, Screen.height));
+            return index >= 0 ? index : 0;
         }
 
         private string GetCategoryDescription(SettingCategory category)
         {
             return category switch
             {
-                SettingCategory.General => "Basic game settings including language and subtitles.",
+                SettingCategory.General => "Basic game settings and preferences.",
                 SettingCategory.Graphics => "Visual quality and performance settings.",
                 SettingCategory.Audio => "Volume levels for music, effects, and master output.",
                 SettingCategory.Controls => "Input bindings and sensitivity settings.",
@@ -316,6 +222,9 @@ namespace Zombera.UI.SettingsV2
 
             var dropdown = control.GetComponent<TMP_Dropdown>();
             if (dropdown != null) dropdown.onValueChanged.AddListener(_ => SetDirty());
+
+            var segmented = control.GetComponentInChildren<SettingsSegmentedControl>(true);
+            if (segmented != null) segmented.ValueChanged += _ => SetDirty();
         }
 
         private void SetDirty()
@@ -330,10 +239,46 @@ namespace Zombera.UI.SettingsV2
 
         public void ApplySettings()
         {
-            Debug.Log("Settings Applied and Saved");
+            // Read every built row back into the store. Only the visible category has rows, so this commits the
+            // edits the player can actually see; the rest keep whatever they already held.
+            for (var i = 0; i < _activeRows.Count; i++)
+            {
+                var row = _activeRows[i];
+                if (row?.Data == null) continue;
+                if (!row.TryReadValue(out var value)) continue;
+
+                WriteStoredValue(row.Data, value);
+            }
+
+            _settings.Clamp();
+            _settings.Apply();
+            _settings.Save();
+
             _hasPendingChanges = false;
             _awaitingConfirmation = false;
             if (_applyButton != null) _applyButton.interactable = false;
+
+            Debug.Log("[SettingsPageController] Applied and saved settings to '" + GameSettings.FilePath + "'.");
+        }
+
+        /// <summary>
+        ///     Returns every setting to its shipped default, then re-shows the current category.
+        /// </summary>
+        /// <remarks>
+        ///     Reset writes the defaults into the store and refreshes the rows, but deliberately does NOT save or
+        ///     apply - that stays the Apply button's job. Applying immediately would make Reset a hidden commit, so a
+        ///     player who reset by accident and pressed Back would find their old values already gone.
+        /// </remarks>
+        public void ResetToDefaults()
+        {
+            _settings.ResetToDefaults();
+
+            // Rows are rebuilt rather than patched so every control reflects the default, including the ones whose
+            // widget type has no single value to set.
+            SwitchCategory(_currentCategory);
+
+            SetDirty();
+            Debug.Log("[SettingsPageController] Reset to defaults (not yet applied).");
         }
 
         private void TryCloseOrBack(string action)

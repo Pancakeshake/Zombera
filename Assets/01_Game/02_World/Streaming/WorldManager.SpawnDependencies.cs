@@ -107,6 +107,41 @@ namespace Zombera.World
             return Vector3.zero;
         }
 
+        /// <summary>
+        ///     True when no usable StreamingNavMeshTileService is bound to this world.
+        /// </summary>
+        /// <remarks>
+        ///     THIS IS THE GUARD THAT MAKES THE LAZY RESOLUTION HAPPEN IN TIME. <c>InitializeWorld</c> only
+        ///     configures the navmesh service when the field is already assigned, so a null field silently skips
+        ///     <c>ConfigureWorldTileStream</c> and the service keeps the null stream it starts every session with.
+        ///     The world still booted, which is why this went unnoticed: the Nav Mesh stage then waited out its
+        ///     whole 45 s timeout against a service that could never enqueue a single tile
+        ///     (<c>pendingTileBakes=0</c>, <c>navMeshTriangles=0</c>), the player spawned onto no NavMesh, and the
+        ///     session aborted at validation with "World scene has no active Player unit".
+        /// </remarks>
+        private bool HasMissingNavMeshTileService() =>
+            navMeshTileService == null || !navMeshTileService.isActiveAndEnabled;
+
+        /// <summary>
+        ///     Finds the navmesh service that belongs to the world's active tile stream.
+        /// </summary>
+        /// <remarks>
+        ///     The shipped scene carries TWO StreamingNavMeshTileService components - one on the WorldManager, one
+        ///     under [SYSTEMS]/WorldBuilder beside the catalog - and this project has already been bitten by an
+        ///     arbitrary pick between the two. When the bridge is known, a service on that same GameObject is the
+        ///     one wired to it, so prefer it and fall back to a plain scene search only when there is no bridge.
+        /// </remarks>
+        private StreamingNavMeshTileService ResolveNavMeshTileServiceForBridge()
+        {
+            if (tileStreamBridge != null)
+            {
+                var collocated = tileStreamBridge.GetComponent<StreamingNavMeshTileService>();
+                if (collocated != null) return collocated;
+            }
+
+            return FindFirstObjectByType<StreamingNavMeshTileService>();
+        }
+
         private void ResolveSpawnDependencyReferences()
         {
             if (roadNetworkSystem == null)
@@ -115,8 +150,8 @@ namespace Zombera.World
             if (proceduralRoadSystem == null)
                 proceduralRoadSystem = FindFirstObjectByType<ProceduralRoadSystem>();
 
-            if (navMeshTileService == null)
-                navMeshTileService = FindFirstObjectByType<StreamingNavMeshTileService>();
+            if (HasMissingNavMeshTileService())
+                navMeshTileService = ResolveNavMeshTileServiceForBridge();
 
             if (easyRoadsRoadBridge == null && enableEasyRoadsRoadBridge)
             {
@@ -212,7 +247,23 @@ namespace Zombera.World
                 if (ProceduralWorldSession.IsSingleTileStressSession() && IsTerrainStageReady())
                     return true;
 
-                return false;
+                // ROADS ALREADY IN THE SCENE ARE READY, AND THE SPAWN GATE MUST AGREE.
+                //
+                // ProcessedTileCount counts only what THIS session built, so it is zero on the shipped world, whose
+                // road meshes come from the editor world-build pipeline and are simply loaded. The gate therefore
+                // demanded a per-tile rebuild that would never happen: measured, the ordered spawn burned 20.11 s
+                // on the road stage and then skipped roads, buildings, navmesh and objects together - a twenty
+                // second wait whose outcome was already decided at zero.
+                //
+                // This is the same correction the NavMesh stage above already carries (see IsNavMeshStageReady), and
+                // it deliberately cannot mask a genuinely missing road surface: HasBakedRoadGeometryInScene looks for
+                // a network root that actually has children, so a world with no road geometry still returns false,
+                // and the terrain requirement is kept so nothing spawns before the ground itself is there.
+                // A road surface can only be meaningful once the ground under it exists, so terrain is still required.
+                if (!IsTerrainStageReady())
+                    return false;
+
+                return proceduralRoadSystem.HasBakedRoadGeometryInSceneCached();
             }
 
             if (enableEasyRoadsRoadBridge && easyRoadsRoadBridge != null && easyRoadsRoadBridge.isActiveAndEnabled)
@@ -233,7 +284,27 @@ namespace Zombera.World
         private bool IsBuildingStageReady()
         {
             if (worldGenerationManager != null && worldGenerationManager.isActiveAndEnabled)
-                return worldGenerationManager.IsBuildingsReady;
+            {
+                // A MANAGER THAT IS NOT GENERATING IS NOT GOING TO BECOME READY.
+                //
+                // IsBuildingsReady is only ever set at the END of WorldGenerationManager.GenerateWorldSequence,
+                // and that coroutine starts only when generateOnStart is set or StartGeneration() is called. On the
+                // shipped world it never runs - the scene's buildings come from the editor world-build pipeline - so
+                // the flag stays false for the whole session and this gate can never open.
+                //
+                // Measured: "Ordered spawn stage skipped: 'buildings' after 20.02s (reason=global ordered-spawn
+                // timeout reached)" - twenty seconds spent waiting for a coroutine that was never started, in the
+                // middle of the Players loading stage. Same defect the road stage above already carries a fix for.
+                //
+                // While the manager IS generating, its flag is the right thing to wait on and is still honoured.
+                if (worldGenerationManager.IsGenerating)
+                    return worldGenerationManager.IsBuildingsReady;
+
+                if (worldGenerationManager.IsBuildingsReady) return true;
+
+                // Idle and not ready: fall through to the streaming checks below rather than answering false, which
+                // no amount of waiting could ever change.
+            }
 
             if (enableRuntimeCityAreaBuilder
                 && runtimeCityAreaBuilder != null

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -7,6 +8,113 @@ namespace Zombera.UI.Menus.CharacterCreation
 {
     public sealed partial class CharacterCreatorCustomizationController
     {
+        /// <summary>The category names, in the order the rail draws them.</summary>
+        private static readonly string[] CategoryNames = { "Body", "Hair", "Skin", "Presets" };
+
+        /// <summary>
+        ///     How far an unselected category card is dropped back.
+        /// </summary>
+        /// <remarks>
+        ///     DARKENED, NOT FADED. Dropping the alpha lets the scene behind the panel show through the card's own
+        ///     black plate, so an unselected card stops reading as a card at all - it looks like the art failed to
+        ///     load. Multiplying the colour keeps the plate opaque and just takes the light out of it.
+        /// </remarks>
+        private static readonly Color InactiveCardTint = new(0.55f, 0.55f, 0.58f, 1f);
+
+        private readonly List<string> _categoryCardNames = new List<string>();
+
+        private readonly List<Image> _categoryCardArt = new List<Image>();
+
+        /// <summary>
+        ///     Makes the four category cards select their tab, and shows which one is current.
+        /// </summary>
+        /// <remarks>
+        ///     THE CARDS REPLACED THE TAB STRIP. That strip is hidden - a second row of the same four controls was
+        ///     redundant once the cards could do the job - so without this the category could not be changed at all.
+        ///     <para>
+        ///         THE CARDS CARRY NO BUTTON OF THEIR OWN. They are built by the editor's layout pass as decoration,
+        ///         and that pass deliberately leaves them unwired because nothing in the runtime used to look for them.
+        ///         One is added here and reused across rebuilds rather than stacked: this runs on every enable.
+        ///     </para>
+        ///     <para>
+        ///         BOUND LAZILY, ON FIRST USE. <c>SetActiveTab</c> runs during initialisation, before any build is
+        ///         guaranteed to have happened, so binding from the state change rather than from a build method makes
+        ///         the order irrelevant.
+        ///     </para>
+        /// </remarks>
+        private void BindCategoryCards()
+        {
+            var rail = transform.Find("CategoryRail");
+            if (rail == null) return;
+
+            _categoryCardNames.Clear();
+            _categoryCardArt.Clear();
+
+            foreach (var category in CategoryNames)
+            {
+                var card = rail.Find("Card_" + category);
+                if (card == null) continue;
+
+                var button = card.GetComponent<Button>();
+                if (button == null) button = card.gameObject.AddComponent<Button>();
+
+                var image = card.GetComponent<Image>();
+                button.targetGraphic = image;
+
+                // Cleared first: each listener captures its own category, and a rebuild that re-added without
+                // clearing would leave the previous build's closure on the same event.
+                button.onClick.RemoveAllListeners();
+                var selected = category;
+                button.onClick.AddListener(() => SetActiveTab(selected));
+
+                _categoryCardNames.Add(category);
+                _categoryCardArt.Add(image);
+            }
+        }
+
+        /// <summary>
+        ///     Marks the current category's card, and drops the others back.
+        /// </summary>
+        /// <remarks>
+        ///     THE ART CARRIES BOTH STATES. Every category is drawn twice on the second sheet - dark for unselected,
+        ///     gold for selected - so the card is SWAPPED rather than dimmed, and the gold tile is what says which
+        ///     category is current. Dimming is kept as the fallback for a project with no card tiles bound.
+        /// </remarks>
+        private void RefreshCategoryCards(string active)
+        {
+            if (_categoryCardArt.Count == 0) BindCategoryCards();
+
+            for (var i = 0; i < _categoryCardArt.Count; i++)
+            {
+                var image = _categoryCardArt[i];
+                if (image == null) continue;
+
+                var isActive = _categoryCardNames[i] == active;
+                var tile = CardTileFor(_categoryCardNames[i], isActive);
+
+                if (tile != null)
+                {
+                    image.sprite = tile;
+                    image.color = Color.white;
+                    continue;
+                }
+
+                image.color = isActive ? Color.white : InactiveCardTint;
+            }
+        }
+
+        /// <summary>The card tile for a category in the state it is being drawn in, or null when none is bound.</summary>
+        private Sprite CardTileFor(string category, bool isActive)
+        {
+            if (cardIcons == null || string.IsNullOrEmpty(category)) return null;
+
+            foreach (var binding in cardIcons)
+                if (binding.tabName == category)
+                    return isActive ? binding.selected : binding.idle;
+
+            return null;
+        }
+
         private void EnsureBodyTabUi()
         {
             CharacterCreatorBodyTabHelper.EnsureBodyTabUi(
@@ -18,6 +126,9 @@ namespace Zombera.UI.Menus.CharacterCreation
                 SliderTrackVisualHeight,
                 SliderHandleVisualSize,
                 RowSpacing,
+                rowIcons,
+                scrollbarTrack,
+                scrollbarHandle,
                 RefreshAllBodyControlUi,
                 RebindBodySliderEvents);
         }
@@ -35,72 +146,6 @@ namespace Zombera.UI.Menus.CharacterCreation
                 SliderHitAreaHeight,
                 SliderTrackVisualHeight,
                 SliderHandleVisualSize);
-        }
-
-        public static void EnsureBodySliderVerticalScrollbar(RectTransform sliderScrollArea, RectTransform viewport,
-            ScrollRect bodyScrollRect)
-        {
-            if (sliderScrollArea == null || viewport == null || bodyScrollRect == null) return;
-
-            const float scrollbarWidth = 14f;
-            const float scrollbarInsetFromEdge = 2f;
-            const float viewportEdge = 2f;
-            const float viewportRightInset = scrollbarWidth + scrollbarInsetFromEdge + viewportEdge;
-
-            viewport.offsetMin = new Vector2(viewportEdge, viewportEdge);
-            viewport.offsetMax = new Vector2(-viewportRightInset, -viewportEdge);
-
-            var scrollbarRect = sliderScrollArea.Find("ScrollbarVertical") as RectTransform;
-            if (scrollbarRect == null)
-            {
-                GameObject scrollbarGo = new("ScrollbarVertical", typeof(RectTransform));
-                scrollbarRect = scrollbarGo.GetComponent<RectTransform>();
-                scrollbarRect.SetParent(sliderScrollArea, false);
-            }
-
-            scrollbarRect.SetAsLastSibling();
-            scrollbarRect.anchorMin = new Vector2(1f, 0f);
-            scrollbarRect.anchorMax = new Vector2(1f, 1f);
-            scrollbarRect.pivot = new Vector2(1f, 0.5f);
-            scrollbarRect.sizeDelta = new Vector2(scrollbarWidth, 0f);
-            scrollbarRect.anchoredPosition = Vector2.zero;
-            scrollbarRect.offsetMin = new Vector2(-scrollbarWidth - scrollbarInsetFromEdge, scrollbarInsetFromEdge);
-            scrollbarRect.offsetMax = new Vector2(-scrollbarInsetFromEdge, -scrollbarInsetFromEdge);
-
-            var trackImage = scrollbarRect.GetComponent<Image>() ?? scrollbarRect.gameObject.AddComponent<Image>();
-            trackImage.sprite = GetSolidSprite();
-            trackImage.type = Image.Type.Sliced;
-            trackImage.color = new Color(0.22f, 0.20f, 0.18f, 0.98f);
-            trackImage.raycastTarget = true;
-
-            var scrollbar = scrollbarRect.GetComponent<Scrollbar>() ??
-                            scrollbarRect.gameObject.AddComponent<Scrollbar>();
-            scrollbar.direction = Scrollbar.Direction.BottomToTop;
-            scrollbar.size = 0.25f;
-
-            var slidingArea = EnsureDirectChildRectTransform(scrollbarRect, "Sliding Area");
-            slidingArea.anchorMin = Vector2.zero;
-            slidingArea.anchorMax = Vector2.one;
-            slidingArea.offsetMin = new Vector2(1f, 2f);
-            slidingArea.offsetMax = new Vector2(-1f, -2f);
-
-            var handleRect = EnsureDirectChildRectTransform(slidingArea, "Handle");
-            handleRect.anchorMin = Vector2.zero;
-            handleRect.anchorMax = Vector2.one;
-            handleRect.offsetMin = Vector2.zero;
-            handleRect.offsetMax = Vector2.zero;
-
-            var handleImage = handleRect.GetComponent<Image>() ?? handleRect.gameObject.AddComponent<Image>();
-            handleImage.sprite = GetSolidSprite();
-            handleImage.type = Image.Type.Sliced;
-            handleImage.color = new Color(0.74f, 0.68f, 0.58f, 1f);
-
-            scrollbar.handleRect = handleRect;
-            scrollbar.targetGraphic = handleImage;
-
-            bodyScrollRect.verticalScrollbar = scrollbar;
-            bodyScrollRect.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
-            bodyScrollRect.verticalScrollbarSpacing = 2f;
         }
 
         private void RemoveLegacyBodyRowsOutsideScrollContent(RectTransform bodySliderContent)
@@ -158,6 +203,9 @@ namespace Zombera.UI.Menus.CharacterCreation
                 var layout = helpText.gameObject.AddComponent<LayoutElement>();
                 layout.preferredHeight = 40f;
             }
+
+            // LAST, SO IT SITS UNDER THE ROWS THE TAB ALREADY HAS rather than being pushed around by them.
+            EnsureHairOptionGrid();
         }
 
         private void EnsureSkinTabUi()
@@ -168,6 +216,7 @@ namespace Zombera.UI.Menus.CharacterCreation
                 _skinTabRoot,
                 "SkinToneRow",
                 "Skin Tone",
+                skinToneIcon,
                 out _skinToneSlider,
                 out _skinToneValueLabel,
                 HandleSkinToneChanged);
@@ -176,30 +225,47 @@ namespace Zombera.UI.Menus.CharacterCreation
                 _skinTabRoot,
                 "HairToneRow",
                 "Hair Tone",
+                hairToneIcon,
                 out _hairToneSlider,
                 out _hairToneValueLabel,
                 HandleHairToneChanged);
 
+            // NO GLYPH, SO THE WORDS STAY. The sheet's third tile in this band is the beard, which belongs to the Hair
+            // tab's own control rather than to Eye Tone - and reusing it here would label the row wrongly to save a
+            // binding.
             CreateToneRow(
                 _skinTabRoot,
                 "EyeToneRow",
                 "Eye Tone",
+                null,
                 out _eyeToneSlider,
                 out _eyeToneValueLabel,
                 HandleEyeToneChanged);
+
+            // THE ROWS ARE BUILT AND STYLED IN ONE PASS, SO THEIR COLUMNS CANNOT BE PLACED IN THAT PASS. A row has a
+            // width only after a layout, and until then every column fraction has nothing to be a fraction OF - which
+            // left this tab's sliders zero-width with a caption squeezed to a single letter. The pass re-runs the
+            // placement as soon as the tab can be measured.
+            //
+            // COLUMNS ONLY: the body tab's pitch divides a scrolling viewport into five rows and would stretch these
+            // three to a fifth of the tab each, which is a body-list rule rather than a row rule.
+            CharacterCreatorBodyRowLayoutPass.Schedule(
+                _skinTabRoot,
+                SliderHitAreaHeight,
+                SliderTrackVisualHeight,
+                SliderHandleVisualSize,
+                false);
         }
 
         private void EnsurePresetsTabUi()
         {
             if (_presetsTabRoot == null) return;
 
-            _randomAppearanceButton = FindChildComponent<Button>(_presetsTabRoot, "RandomAppearanceButton");
-            if (_randomAppearanceButton == null)
-            {
-                _randomAppearanceButton = CreateActionButton(_presetsTabRoot, "RandomAppearanceButton", "RANDOMIZE",
-                    RandomizeAppearance);
-                _randomAppearanceButton.gameObject.AddComponent<LayoutElement>().preferredHeight = 36f;
-            }
+            // THE RANDOMIZE BUTTON IS GONE FROM THIS TAB, including one an older build left behind. Randomising lives in
+            // the top bar, where it acts on the character as a whole; a preset is something the player saved, and this
+            // tab is now only about keeping and loading those.
+            var legacyRandomize = FindChildComponent<Button>(_presetsTabRoot, "RandomAppearanceButton");
+            if (legacyRandomize != null) DestroyObject(legacyRandomize.gameObject);
 
             _resetAppearanceButton = FindChildComponent<Button>(_presetsTabRoot, "ResetAppearanceButton");
             if (_resetAppearanceButton == null)
@@ -215,7 +281,7 @@ namespace Zombera.UI.Menus.CharacterCreation
                 _statusLabel = CreateLabel(
                     _presetsTabRoot,
                     "StatusLabel",
-                    "Use Randomize for variety, then fine tune in other tabs.",
+                    "Save the character here, or load one you saved earlier.",
                     12f,
                     FontStyles.Italic);
                 _statusLabel.textWrappingMode = TextWrappingModes.Normal;
@@ -225,12 +291,15 @@ namespace Zombera.UI.Menus.CharacterCreation
                 var layout = _statusLabel.gameObject.AddComponent<LayoutElement>();
                 layout.preferredHeight = statusLabelPreferredHeight;
             }
+
+            EnsurePresetProfileUi();
         }
 
         private static void CreateToneRow(
             RectTransform parent,
             string rowName,
             string displayName,
+            Sprite icon,
             out Slider slider,
             out TMP_Text valueLabel,
             Action<float> callback)
@@ -239,6 +308,7 @@ namespace Zombera.UI.Menus.CharacterCreation
                 parent,
                 rowName,
                 displayName,
+                icon,
                 SliderHitAreaHeight,
                 SliderTrackVisualHeight,
                 SliderHandleVisualSize,

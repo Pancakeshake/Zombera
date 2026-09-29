@@ -39,7 +39,20 @@ namespace Zombera.Core
     {
         private const string RuntimeAudioListenerObjectName = "RuntimeAudioListener";
         private const float ProvisionalPlayerSpawnTimeoutSeconds = 8f;
-        private const float FinalWorldPlayerSpawnTimeoutSeconds = 45f;
+        private const float FinalWorldPlayerSpawnTimeoutSeconds = 15f;
+
+        /// <summary>
+        ///     Ceiling on the Nav Mesh stage budget, whatever the serialized value says.
+        /// </summary>
+        /// <remarks>
+        ///     A SERIALIZED VALUE IN A SAVED SCENE OVERRIDES THE FIELD INITIALIZER, so lowering the default above
+        ///     would not by itself have bounded anything: the shipped World scene was authored while the budget was
+        ///     45 s and still carries that number. The stage's gate is satisfiable now and it normally exits in well
+        ///     under a second, so this ceiling only decides how long the PATHOLOGICAL case is allowed to cost -
+        ///     and without it that case still costs 45 s of loading screen. The gate reports its own reason, so a
+        ///     truncated budget is diagnosable rather than mysterious.
+        /// </remarks>
+        private const float MaxNavMeshStageTimeoutSeconds = 12f;
         private const float CharacterVisualsReadyTimeoutSeconds = 30f;
         private const float SpawnPollIntervalSeconds = 0.05f;
         private const float CharacterVisualsPollIntervalSeconds = 0.1f;
@@ -123,8 +136,25 @@ namespace Zombera.Core
 
         [SerializeField] [Min(0.05f)] private float loadingStagePollSeconds = 0.1f;
         [SerializeField] [Min(1f)] private float terrainGenerationStageTimeoutSeconds = 45f;
-        [SerializeField] [Min(1f)] private float navMeshStageTimeoutSeconds = 45f;
+
+        [Tooltip(
+            "Budget for the Nav Mesh stage. 45 was inherited from when the stage rebuilt tiles from scratch; the " +
+            "bake is now served from the on-disk NavMesh tile cache, so a healthy world settles in well under a " +
+            "second and the old budget only ever bought a long stall when the gate could not open. Clamped to " +
+            "MaxNavMeshStageTimeoutSeconds at use time, because a serialized value in a saved scene overrides this " +
+            "default and this property is about the worst case, not about the happy path.")]
+        [SerializeField]
+        [Min(1f)]
+        private float navMeshStageTimeoutSeconds = 10f;
+
         [SerializeField] [Min(1f)] private float zombieStageTimeoutSeconds = 12f;
+
+        [Tooltip(
+            "How long the Players stage waits for the FINAL world spawn before continuing on the provisional player. " +
+            "Must stay below FinalWorldPlayerSpawnTimeoutSeconds so the warning fires before the hard timeout.")]
+        [SerializeField]
+        [Min(1f)]
+        private float provisionalPlayerContinuationGraceSeconds = 8f;
 
         [SerializeField] [Min(0.1f)] private float loadingStageBottleneckWarningSeconds = 8f;
         [SerializeField] private bool logLoadingStageDiagnostics = true;

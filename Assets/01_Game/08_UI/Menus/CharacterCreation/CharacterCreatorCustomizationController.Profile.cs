@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -36,6 +35,11 @@ namespace Zombera.UI.Menus.CharacterCreation
                 _beardOptions,
                 out _hairOptionIndex,
                 out _beardOptionIndex);
+
+            // THE TILES ARE THE SAME LIST, so they are rebuilt wherever it changes - which is a race change, because
+            // the library offers different styles per gender. Rebuilding anywhere else would leave the picker offering
+            // styles the avatar cannot wear.
+            EnsureHairOptionGrid();
         }
 
         private void SyncUiFromCurrentProfile()
@@ -61,6 +65,10 @@ namespace Zombera.UI.Menus.CharacterCreation
                 UpdateRaceSummaryLabels,
                 RefreshAllBodyControlUi,
                 SetToneValueLabel);
+
+            // The row above the picker is what says which style is on, so the tile highlight follows it rather than
+            // being written in the four places that can change the style.
+            RefreshHairOptionTiles();
         }
 
         private void RefreshAllBodyControlUi()
@@ -107,16 +115,14 @@ namespace Zombera.UI.Menus.CharacterCreation
                 var range = definition?.outputRange ?? bodyDnaOutputRange;
                 if (definition is { isLocked: true }) range = definition.lockedOutputRange;
 
+                range = CharacterCreatorDnaHelper.ScaleOutputRange(range);
                 var denom = Mathf.Max(0.0001f, range.y - range.x);
                 return Mathf.Clamp01((v - range.x) / denom);
             }
 
-            var maxOutput = Mathf.Clamp(BodySliderOutputMax, 0.1f, 1f);
-            var heightN = CharacterCreatorUtility.NormalizeRange(heightDnaOutputRangeNormalized, 0.46f, 0.54f);
-            var min = Mathf.Clamp01(heightN.x) * maxOutput;
-            var max = Mathf.Clamp01(heightN.y) * maxOutput;
-            var heightDenom = Mathf.Max(0.0001f, max - min);
-            return Mathf.Clamp01((v - min) / heightDenom);
+            var heightDenom = Mathf.Max(0.0001f,
+                CharacterCreatorDnaHelper.HeightDnaOutputRange.y - CharacterCreatorDnaHelper.HeightDnaOutputRange.x);
+            return Mathf.Clamp01((v - CharacterCreatorDnaHelper.HeightDnaOutputRange.x) / heightDenom);
         }
 
         private CharacterDnaControlDefinition FindDnaControlDefinition(string dnaName)
@@ -154,23 +160,41 @@ namespace Zombera.UI.Menus.CharacterCreation
         {
             if (button == null) return;
 
+            var tile = isMaleButton
+                ? isActive ? genderMaleSelected : genderMaleIdle
+                : isActive ? genderFemaleSelected : genderFemaleIdle;
+
             var image = button.targetGraphic as Image;
             if (image != null)
             {
-                var activeTint = isMaleButton
-                    ? new Color(0.20f, 0.41f, 0.66f, 0.98f)
-                    : new Color(0.74f, 0.32f, 0.54f, 0.98f);
+                if (tile != null)
+                {
+                    // THE TILE SAYS WHICH SIDE IS CHOSEN, so it is shown as authored - and the button's own tint is
+                    // cleared with it, because a colour block left over from the flat-fill version of this method
+                    // multiplies the tile and turns gold into olive. See CharacterCreatorSurface.ClearTint.
+                    image.sprite = tile;
+                    image.color = Color.white;
+                    CharacterCreatorSurface.ClearTint(button);
+                }
+                else
+                {
+                    var activeTint = isMaleButton
+                        ? new Color(0.20f, 0.41f, 0.66f, 0.98f)
+                        : new Color(0.74f, 0.32f, 0.54f, 0.98f);
 
-                image.color = isActive
-                    ? activeTint
-                    : tabNormalTint;
+                    image.color = isActive ? activeTint : tabNormalTint;
+                }
             }
 
             var glyph = FindChildComponent<TMP_Text>(button.transform, "GenderGlyph");
-            if (glyph != null)
-                glyph.color = isActive
-                    ? new Color(0.98f, 0.95f, 0.90f, 1f)
-                    : new Color(0.90f, 0.84f, 0.74f, 0.94f);
+            if (glyph == null) return;
+
+            // The selected tile carries its own glyph in the highlight colour, so the text symbol is only needed
+            // when the fallback tint is what is being drawn.
+            glyph.text = tile != null ? string.Empty : isMaleButton ? "\u2642" : "\u2640";
+            glyph.color = isActive
+                ? new Color(0.98f, 0.95f, 0.90f, 1f)
+                : new Color(0.90f, 0.84f, 0.74f, 0.94f);
         }
 
         private void HideRaceSummaryChrome(Transform raceRow)
@@ -395,18 +419,90 @@ namespace Zombera.UI.Menus.CharacterCreation
 
             _presetsTabRoot?.gameObject.SetActive(string.Equals(tabName, "Presets", StringComparison.Ordinal));
 
-            SetTabButtonState(_bodyTabButton, string.Equals(tabName, "Body", StringComparison.Ordinal));
-            SetTabButtonState(_hairTabButton, string.Equals(tabName, "Hair", StringComparison.Ordinal));
-            SetTabButtonState(_skinTabButton, string.Equals(tabName, "Skin", StringComparison.Ordinal));
-            SetTabButtonState(_presetsTabButton, string.Equals(tabName, "Presets", StringComparison.Ordinal));
+            SetTabButtonState(_bodyTabButton, "Body", string.Equals(tabName, "Body", StringComparison.Ordinal));
+            SetTabButtonState(_hairTabButton, "Hair", string.Equals(tabName, "Hair", StringComparison.Ordinal));
+            SetTabButtonState(_skinTabButton, "Skin", string.Equals(tabName, "Skin", StringComparison.Ordinal));
+            SetTabButtonState(_presetsTabButton, "Presets", string.Equals(tabName, "Presets", StringComparison.Ordinal));
+
+            RefreshCategoryCards(tabName);
+            ScheduleRowLayoutForActiveTab(tabName);
         }
 
-        private void SetTabButtonState(Button button, bool isActive)
+        /// <summary>
+        ///     Re-runs the row layout for a tab that has just become visible.
+        /// </summary>
+        /// <remarks>
+        ///     A TAB CANNOT BE LAID OUT BEFORE IT IS SHOWN, and it does not say so. A row inside a hidden root has never
+        ///     been measured, and Unity reports the RectTransform's default 100x100 rather than a zero - so a build that
+        ///     places the columns anyway does not fail, it succeeds at the wrong scale. The Skin tab came out with a
+        ///     77.5-unit slider and a 17.5-unit caption column, which is the squat control with a one-letter caption
+        ///     that was reported as "the tabs are actively wrong"; the body tab escaped it only because the panel is
+        ///     switched on for its build.
+        ///     <para>
+        ///         SO THE PASS IS SCHEDULED FROM THE VISIBILITY CHANGE, not from the build. It is the same pass the
+        ///         body rows use, asked for COLUMNS ONLY here: the body tab's pitch divides a scrolling viewport into
+        ///         five rows, and pointing that at three fixed-height tone rows would stretch each to a fifth of the
+        ///         tab.
+        ///     </para>
+        ///     <para>
+        ///         THE OTHER TABS NEED NOTHING. Body places its rows while visible, and the hair and presets tabs lay
+        ///         theirs out with groups rather than with fractions.
+        ///     </para>
+        /// </remarks>
+        private void ScheduleRowLayoutForActiveTab(string tabName)
+        {
+            // THE HAIR PICKER IS BUILT WHEN ITS TAB IS SHOWN, not at scaffold time. The scaffold runs before any tab is
+            // activated and before the panel is on screen, where a grid's cells have no size to be laid out into; and
+            // the styles are per race, so the visit is also the moment the list is certain to be current.
+            if (string.Equals(tabName, "Hair", StringComparison.Ordinal))
+            {
+                EnsureHairOptionGrid();
+                return;
+            }
+
+            if (!string.Equals(tabName, "Skin", StringComparison.Ordinal)) return;
+            if (_skinTabRoot == null) return;
+
+            CharacterCreatorBodyRowLayoutPass.Schedule(
+                _skinTabRoot,
+                SliderHitAreaHeight,
+                SliderTrackVisualHeight,
+                SliderHandleVisualSize,
+                false);
+        }
+
+        private void SetTabButtonState(Button button, string tabName, bool isActive)
         {
             if (button == null) return;
 
+            var tile = TabIconFor(tabName, isActive);
+
             var image = button.targetGraphic as Image;
-            if (image != null) image.color = isActive ? tabActiveTint : tabNormalTint;
+            if (image == null) return;
+
+            if (tile != null)
+            {
+                // The tile says which tab is chosen, so it is shown as authored and left untinted - see
+                // CharacterCreatorSurface.ClearTint for why the button's colour block has to be cleared as well.
+                image.sprite = tile;
+                image.color = Color.white;
+                CharacterCreatorSurface.ClearTint(button);
+                return;
+            }
+
+            image.color = isActive ? tabActiveTint : tabNormalTint;
+        }
+
+        /// <summary>The tile for a tab in the state it is being drawn in, or null when none is bound.</summary>
+        private Sprite TabIconFor(string tabName, bool isActive)
+        {
+            if (tabIcons == null || string.IsNullOrEmpty(tabName)) return null;
+
+            foreach (var binding in tabIcons)
+                if (binding.tabName == tabName)
+                    return isActive ? binding.selected : binding.idle;
+
+            return null;
         }
 
         private float GetDnaValue(string dnaName, float fallback)
@@ -415,27 +511,6 @@ namespace Zombera.UI.Menus.CharacterCreation
             if (entry == null) return fallback;
 
             return Mathf.Clamp01(entry.dnaValue);
-        }
-
-        private void SetDnaValue(string dnaName, float value)
-        {
-            var entry = FindDnaEntry(dnaName);
-            if (entry == null)
-            {
-                entry = new CharacterDnaEntry(dnaName, value);
-                _currentProfile.bodyValues.Add(entry);
-                return;
-            }
-
-            entry.dnaValue = Mathf.Clamp01(value);
-        }
-
-        private CharacterDnaEntry FindDnaEntry(string dnaName)
-        {
-            _currentProfile.bodyValues ??= new List<CharacterDnaEntry>();
-
-            return _currentProfile.bodyValues.FirstOrDefault(entry =>
-                entry != null && string.Equals(entry.dnaName, dnaName, StringComparison.OrdinalIgnoreCase));
         }
 
         private static void SetToneValueLabel(TMP_Text label, float value)

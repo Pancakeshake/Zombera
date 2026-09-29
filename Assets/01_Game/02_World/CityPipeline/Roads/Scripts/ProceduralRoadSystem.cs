@@ -67,6 +67,12 @@ namespace Zombera.World.Roads
         private int _processedTileCount;
         private bool _savedAutoGenerateOnTileApply = true;
 
+        /// <summary>Minimum seconds between scene-wide probes for already-baked road geometry.</summary>
+        private const float BakedRoadProbeMinIntervalSeconds = 1f;
+
+        private bool _hasBakedRoadGeometry;
+        private float _nextBakedRoadProbeAt = -1000f;
+
         public const string AuthoringPreviewRootPrefix = "Authoring Preview";
         public const int CityPrefabMaxSplitSegmentsWithJunctions = 100;
 
@@ -104,6 +110,21 @@ namespace Zombera.World.Roads
             if (IsDedicatedCityRoadStack()) return;
             if (!Application.isPlaying || !isActiveAndEnabled || !autoGenerateOnTileApply) return;
             if (!IsWorldSessionActiveForRoadGeneration()) return;
+
+            // ALREADY-BUILT ROADS IN THE SCENE ARE NOT THIS SESSION'S WORK. _proceduralTileRoots is a plain
+            // dictionary, so every domain reload - and every editor-opened scene - wipes it while the generated
+            // road meshes SURVIVE as scene objects. The guard below then sees "no tiles tracked" and rebuilds
+            // roads that are already standing, which on the shipped world means the editor-pipeline road network
+            // is torn into and rebuilt at runtime: measured as `[ProceduralCityRoadBuilder] Built 0 strips from
+            // 75 polylines` repeated once per deployed tile, ending in "World scene has no active Player unit"
+            // and an aborted session.
+            //
+            // So the count of tracked roots is not evidence of absence. When the scene already carries generated
+            // road geometry and this session has tracked none of it, the roads are BAKED - there is nothing to
+            // build, and rebuilding can only damage them.
+            if (_proceduralTileRoots.Count == 0 && HasBakedRoadGeometryInScene())
+                return;
+
             if (_proceduralTileRoots.Count > 0) return;
 
             var bridge = tileStreamBridge != null ? tileStreamBridge : WorldTileStreamSourceUtility.FindBridge();
@@ -120,6 +141,52 @@ namespace Zombera.World.Roads
                 return;
 
             GenerateRoadsForFinishedTerrainInternal();
+        }
+
+        /// <summary>
+        ///     True when the open scenes already contain generated road geometry, cached for a short interval.
+        /// </summary>
+        /// <remarks>
+        ///     The spawn-ordering gate asks this once per poll, and the underlying probe is a scene-wide search, so
+        ///     the answer is cached for <see cref="BakedRoadProbeMinIntervalSeconds" />. The answer only changes when
+        ///     roads are built or torn down, which is not a per-frame event, and the interval is short enough that a
+        ///     real change is picked up inside one poll of the spawn gate.
+        /// </remarks>
+        public bool HasBakedRoadGeometryInSceneCached()
+        {
+            if (Time.unscaledTime < _nextBakedRoadProbeAt) return _hasBakedRoadGeometry;
+
+            _nextBakedRoadProbeAt = Time.unscaledTime + BakedRoadProbeMinIntervalSeconds;
+            _hasBakedRoadGeometry = HasBakedRoadGeometryInScene();
+            return _hasBakedRoadGeometry;
+        }
+
+        /// <summary>
+        ///     True when the open scenes already contain generated road geometry.
+        /// </summary>
+        /// <remarks>
+        ///     Answers "were roads built by an earlier run or by the editor pipeline, rather than by this session?"
+        ///     - the question <c>_proceduralTileRoots.Count</c> cannot answer, because that dictionary does not
+        ///     survive a domain reload while the meshes it describes do. Read-only: it never creates the network
+        ///     root it looks for.
+        /// </remarks>
+        private static bool HasBakedRoadGeometryInScene()
+        {
+            var builders = FindObjectsByType<CityPrefabRoadNetworkBuilder>(
+                FindObjectsInactive.Include,
+                FindObjectsSortMode.None);
+
+            for (var i = 0; i < builders.Length; i++)
+            {
+                var builder = builders[i];
+                if (builder == null) continue;
+
+                var networkRoot = ProceduralCityRoadBuilder.FindNetworkRoot(builder.transform);
+                if (networkRoot != null && networkRoot.childCount > 0)
+                    return true;
+            }
+
+            return false;
         }
 
         private void ResolveReferences()

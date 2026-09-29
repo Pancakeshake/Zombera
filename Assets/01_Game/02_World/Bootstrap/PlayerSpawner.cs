@@ -153,10 +153,28 @@ namespace Zombera.Characters
         [SerializeField]
         private bool deferStartupSquadSpawning = true;
 
-        [Tooltip("How many squad members to spawn per frame when deferred spawn is enabled.")]
+        [Tooltip("How many squad members to spawn per frame when deferred spawn is enabled (gameplay default).")]
         [SerializeField]
-        [Range(1, 10)]
+        [Range(1, 32)]
         private int startupSquadSpawnPerFrame = 1;
+
+        [Tooltip(
+            "Members per frame while the world is still LOADING the session. Distinct from the gameplay value above " +
+            "because this one is paid for on the loading screen: measured, 19 members at the gameplay budget took " +
+            "~7 s of the Players stage, and the roster has to exist before the 'Generating characters' wait can " +
+            "finish anyway. Same idiom as StreamingNavMeshTileService's state-based bake budget.")]
+        [SerializeField]
+        [Range(1, 32)]
+        private int startupSquadLoadingSpawnPerFrame = 8;
+
+        [Tooltip(
+            "Seconds the startup squad will wait for NavMesh near the player before spawning anyway. Kept short " +
+            "because squad members do not need NavMesh to be instantiated - ForceEnableAgentWhenNavMeshReady " +
+            "already handles the agent half once a NavMesh arrives, and the loading stage must not spend this " +
+            "budget on a wait that ends in spawning them regardless.")]
+        [SerializeField]
+        [Min(0f)]
+        private float startupSquadNavMeshGraceSeconds = 1.5f;
 
         [Header("Runtime NavMesh")]
         [Tooltip("Half-size in meters of the runtime navmesh bake area centered on spawn.")]
@@ -372,6 +390,7 @@ namespace Zombera.Characters
         private float _portraitStripBindRefreshTicker;
         private bool _loadingWarmupPlayerPrefabDone;
         private bool _loadingWarmupSquadPrefabDone;
+        private bool _loggedProvisionalPoseUnresolved;
 
         public Unit SpawnedPlayer { get; private set; }
 

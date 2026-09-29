@@ -22,9 +22,41 @@ namespace Zombera.UI.Menus
     public sealed partial class CharacterCreatorController
     {
 
-        private void ApplyGameLikePresentation()
+        /// <summary>
+        ///     Points the scene's lights off the preview layer and styles the preview rig.
+        /// </summary>
+        /// <remarks>
+        ///     NOT INSIDE <c>ApplyGameLikePresentation</c>, WHICH RETURNS EARLY. That method is gated on a serialized
+        ///     flag that is off on this panel, so anything put inside it silently does nothing - which is exactly the
+        ///     failure this lighting fix was meant to cure. See <see cref="CharacterCreatorPreviewLighting" />.
+        /// </remarks>
+        public void ApplyPreviewLighting()
         {
-            if (!applyGameLikePresentation || creatorRefs.panelRoot == null) return;
+            CharacterCreatorPreviewLighting.Apply();
+        }
+
+#if UNITY_EDITOR
+        /// <summary>
+        ///     Runs the game-like presentation on demand, so the editor pipeline can exercise it.
+        /// </summary>
+        /// <remarks>
+        ///     THIS PASS OTHERWISE NEVER RUNS IN EDIT MODE. It is driven from <c>Show()</c>, so a pipeline run used to
+        ///     capture a panel that had not been through the presentation the game actually applies - and the artwork
+        ///     drift check could not see the passes that live here, because a run that skips a pass cannot report on
+        ///     it. Everything this method touches is already written to survive edit mode: the decorative-layer
+        ///     removal chooses <c>DestroyImmediate</c> when not playing.
+        /// </remarks>
+        public void ApplyGameLikePresentationForEditor()
+        {
+            EnsureRefs();
+            ApplyPreviewLighting();
+            ApplyGameLikePresentation();
+        }
+#endif
+
+
+        private void ApplyGameLikePresentation()
+        {            if (!applyGameLikePresentation || creatorRefs.panelRoot == null) return;
 
             var panelRect = creatorRefs.panelRoot.transform as RectTransform;
 
@@ -175,7 +207,7 @@ namespace Zombera.UI.Menus
             var inputImage = ResolveNameInputImage();
             if (inputImage == null) return;
 
-            var hasCustomBackgroundSprite = inputImage.sprite != null && inputImage.sprite != _runtimeSolidSprite;
+            var hasCustomBackgroundSprite = CharacterCreatorSurface.IsAuthored(inputImage);
             if (!hasCustomBackgroundSprite)
             {
                 if (!applyGameLikePresentation) return;
@@ -189,8 +221,21 @@ namespace Zombera.UI.Menus
             inputImage.type = Image.Type.Simple;
             inputImage.material = null;
 
-            if (inputImage.color.maxColorComponent < 0.25f) inputImage.color = Color.white;
+            // LIFTED TO A READABLE DARK, NEVER TO WHITE. This used to force Color.white on any field whose colour
+            // was below 0.25 - which is every field, because the style's own InputTint is 0.06. The name field came
+            // out as a solid white slab across the top of the panel. The alpha is kept: it is the field's own
+            // transparency, and replacing it would make the plate behind it disappear too.
+            if (inputImage.color.maxColorComponent < LuminanceFloor)
+            {
+                var lifted = CharacterCreatorStyle.NameFieldTint;
+                inputImage.color = new Color(lifted.r, lifted.g, lifted.b, inputImage.color.a);
+            }
         }
+
+        /// <summary>
+        ///     Below this, a surface stops reading as a control against the dimmed room behind the panel.
+        /// </summary>
+        private const float LuminanceFloor = 0.12f;
 
 
         private void StyleNameInput(bool applyLayout)
@@ -294,27 +339,56 @@ namespace Zombera.UI.Menus
             var buttonImage = button.targetGraphic as Image;
             if (buttonImage == null) buttonImage = button.GetComponent<Image>();
 
-            if (buttonImage != null) ApplyButtonImageChrome(buttonImage, baseColor, emphasizePrimary);
+            // ATLAS ART WINS. Btn_Confirm_Default and Btn_Back_Default are whole buttons - plate, bevel, border and
+            // the word itself - so filling one with a solid throws the art away, and writing the label over it
+            // prints "CONFIRM" twice at two different offsets. The tint, outline and shadow path below is for
+            // buttons that have no art of their own; those are what the old pair drew as.
+            var hasArt = CharacterCreatorSurface.IsAuthored(buttonImage);
 
-            ApplySelectableColors(button, baseColor);
+            if (buttonImage != null) ApplyButtonImageChrome(buttonImage, baseColor, emphasizePrimary, hasArt);
+
+            if (hasArt) ApplyArtSelectableColors(button);
+            else ApplySelectableColors(button, baseColor);
+
             ApplyButtonLayoutSizeHint(button.transform as RectTransform, emphasizePrimary);
+
+            var effectiveLabel = hasArt ? string.Empty : labelText;
 
             var tmpLabel = button.GetComponentInChildren<TMP_Text>(true);
             if (tmpLabel != null)
             {
-                ApplyTmpLabelStyling(tmpLabel, labelText, emphasizePrimary);
+                ApplyTmpLabelStyling(tmpLabel, effectiveLabel, emphasizePrimary);
                 return;
             }
 
             var legacyLabel = button.GetComponentInChildren<Text>(true);
             if (legacyLabel == null) return;
 
-            ApplyLegacyTextFallbackStyling(legacyLabel, labelText, emphasizePrimary);
+            ApplyLegacyTextFallbackStyling(legacyLabel, effectiveLabel, emphasizePrimary);
         }
 
 
-        private static void ApplyButtonImageChrome(Image buttonImage, Color baseColor, bool emphasizePrimary)
+        /// <summary>Leaves artwork untinted, so the variants drawn into it are the ones that show.</summary>
+        private static void ApplyArtSelectableColors(Button button)
         {
+            CharacterCreatorSurface.ClearTint(button);
+        }
+
+
+        private static void ApplyButtonImageChrome(Image buttonImage, Color baseColor, bool emphasizePrimary,
+            bool hasArt)
+        {
+            if (hasArt)
+            {
+                buttonImage.color = Color.white;
+
+                // A previous pass may have left a border and a drop shadow on this object; over art they read as a
+                // halo around a button that already has its own bevel.
+                RemoveEffect<Outline>(buttonImage.gameObject);
+                RemoveEffect<Shadow>(buttonImage.gameObject);
+                return;
+            }
+
             buttonImage.sprite = GetSolidSprite();
             buttonImage.type = Image.Type.Sliced;
             buttonImage.color = baseColor;
@@ -332,6 +406,16 @@ namespace Zombera.UI.Menus
             shadow.effectColor = new Color(0f, 0f, 0f, emphasizePrimary ? 0.68f : 0.54f);
             shadow.effectDistance = emphasizePrimary ? new Vector2(0f, -6f) : new Vector2(0f, -4f);
             shadow.useGraphicAlpha = true;
+        }
+
+
+        private static void RemoveEffect<T>(GameObject go) where T : Component
+        {
+            var effect = go.GetComponent<T>();
+            if (effect == null) return;
+
+            if (Application.isPlaying) Destroy(effect);
+            else DestroyImmediate(effect);
         }
 
 
@@ -425,18 +509,13 @@ namespace Zombera.UI.Menus
         }
 
 
+        /// <summary>
+        ///     The shared flat fill. Delegates so every comparison against it stays valid - see
+        ///     <see cref="CharacterCreatorSurface" />.
+        /// </summary>
         private static Sprite GetSolidSprite()
         {
-            if (_runtimeSolidSprite != null) return _runtimeSolidSprite;
-
-            var texture = new Texture2D(1, 1, TextureFormat.RGBA32, false);
-            texture.SetPixel(0, 0, Color.white);
-            texture.Apply(false, true);
-            texture.hideFlags = HideFlags.HideAndDontSave;
-
-            _runtimeSolidSprite = Sprite.Create(texture, new Rect(0f, 0f, 1f, 1f), new Vector2(0.5f, 0.5f), 1f);
-            _runtimeSolidSprite.hideFlags = HideFlags.HideAndDontSave;
-            return _runtimeSolidSprite;
+            return CharacterCreatorSurface.Solid;
         }
     }
 }

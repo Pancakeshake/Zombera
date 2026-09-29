@@ -123,6 +123,7 @@ namespace Zombera.World
                    || (useProceduralStreamingWorld && enableStreamedCityBuilder && streamedCityBuilder == null)
                    || (useProceduralStreamingWorld && enableEasyRoadsRoadBridge && easyRoadsRoadBridge == null)
                    || (useProceduralStreamingWorld && useSingleRoadGameplayStackObject && roadGameplayService == null)
+                   || (useProceduralStreamingWorld && HasMissingNavMeshTileService())
                    || zombieManager == null;
         }
 

@@ -287,17 +287,27 @@ namespace Zombera.Characters
 
             if (tTerrain is not { terrainData: not null }) return false;
 
+            // A CANDIDATE THAT NO TERRAIN COVERS IS REJECTED, NOT MOVED.
+            //
+            // This used to clamp the candidate into the resolved terrain's footprint, which is only meaningful when
+            // the terrain actually contains it. When it does not, the clamp does not nudge the point - it drags it
+            // to the terrain's edge, and the "nearest" terrain for an off-grid region is whichever tile happens to
+            // be closest to the origin. Measured: the city rect sat at x -911..153 / z -1980..-1056 while the world
+            // grid starts at (0,0), so every one of the 49 candidates was clamped onto Terrain_0_0's corner and the
+            // selector reported a confident city spawn at (0, 0) - open water, off the NavMesh, with no city in
+            // sight. Rejecting instead makes an off-grid region report "no valid sample" (CityTerrainNotReady),
+            // which is the truth and is already a handled path, rather than a plausible-looking wrong answer.
+            if (!TerrainResolver.TerrainContainsXZ(tTerrain, candidate)) return false;
+
             var origin = tTerrain.transform.position;
             var size = tTerrain.terrainData.size;
-            var clampedX = Mathf.Clamp(candidate.x, origin.x, origin.x + size.x);
-            var clampedZ = Mathf.Clamp(candidate.z, origin.z, origin.z + size.z);
 
             slopeDegrees = tTerrain.terrainData.GetSteepness(
-                Mathf.InverseLerp(origin.x, origin.x + size.x, clampedX),
-                Mathf.InverseLerp(origin.z, origin.z + size.z, clampedZ));
+                Mathf.InverseLerp(origin.x, origin.x + size.x, candidate.x),
+                Mathf.InverseLerp(origin.z, origin.z + size.z, candidate.z));
 
-            var sampledY = tTerrain.SampleHeight(new Vector3(clampedX, origin.y, clampedZ)) + origin.y;
-            spawnWithHeight = new Vector3(clampedX, sampledY + Mathf.Max(0f, terrainHeightOffset), clampedZ);
+            var sampledY = tTerrain.SampleHeight(new Vector3(candidate.x, origin.y, candidate.z)) + origin.y;
+            spawnWithHeight = new Vector3(candidate.x, sampledY + Mathf.Max(0f, terrainHeightOffset), candidate.z);
             return true;
         }
 

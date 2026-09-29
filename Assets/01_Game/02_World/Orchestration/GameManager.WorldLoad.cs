@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using Zombera.Characters;
 using Zombera.UI;
 using Zombera.UI.Menus;
 
@@ -121,6 +122,7 @@ namespace Zombera.Core
             yield return LoadingScreenOverlay.WaitForVisualProgress(1f, 1.5f);
             LoadingScreenOverlay.Hide();
 
+            ReleaseWorldSessionObjects();
             SetGameState(GameState.MainMenu);
             ReturnToMainMenuSceneAfterFailure("world load failure");
         }
@@ -136,8 +138,29 @@ namespace Zombera.Core
             _worldLoadInProgress = false;
             LoadingScreenOverlay.Hide();
 
+            ReleaseWorldSessionObjects();
             SetGameState(GameState.MainMenu);
             ReturnToMainMenuSceneAfterFailure("world session startup");
+        }
+
+        /// <summary>
+        ///     Hands back everything the world session borrowed that outlives the world scene.
+        /// </summary>
+        /// <remarks>
+        ///     Called from every path that leaves a world session, because the camera the world session adopts is a
+        ///     <c>DontDestroyOnLoad</c> child of the GameManager that the main menu then REUSES, and the portrait
+        ///     studio makes itself persistent too. Left alone, the camera keeps a follow component pointing at a
+        ///     destroyed player and stays at the world spawn - so the menu renders from kilometres away - and the
+        ///     studio stays parked at its own far offset. See
+        ///     <c>PlayerSpawnWiringService.UnbindWorldCamera</c> and
+        ///     <c>PortraitStudioManager.DestroyRuntimeInstance</c>.
+        /// </remarks>
+        private void ReleaseWorldSessionObjects()
+        {
+            // null lets the wiring service use the camera it captured when it normalized one, which is the only
+            // camera the world session is allowed to have changed.
+            PlayerSpawnWiringService.UnbindWorldCamera(null);
+            Zombera.UI.SquadManagement.PortraitStudioManager.DestroyRuntimeInstance();
         }
 
         private void ReturnToMainMenuSceneAfterFailure(string failureContext)

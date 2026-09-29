@@ -66,26 +66,38 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         /// <summary>
         ///     Registers the terrains already standing in the scene into the tile catalog and marks them
-        ///     content-ready, for a world that is loaded rather than generated.
+        ///     terrain-ready, for a world that is loaded rather than generated.
         /// </summary>
         /// <remarks>
-        ///     Logged once per session rather than silently, because "the catalog was empty and is now populated
-        ///     from the scene" is exactly the fact needed to explain why the loading gates behave differently from
-        ///     one boot to the next.
+        ///     <para>
+        ///     WHY TerrainReady AND NOT ContentReady. Advancing to ContentReady raises
+        ///     <c>TileAppliedForGameplay</c>, which every tile-consuming runtime subscribes to - so adopting 144
+        ///     tiles announced 144 content arrivals that never happened. The procedural road system took that as a
+        ///     cue to build roads for each tile at runtime and failed on every one:
+        ///     <c>[ProceduralCityRoadBuilder] Built 0 strips from 80 polylines</c> x144, which in turn aborted the
+        ///     world session with "World scene has no active Player unit".
+        ///     </para>
+        ///     <para>
+        ///     TerrainReady is also the truthful state. This content was produced by the EDITOR world-build
+        ///     pipeline and merely loaded; nothing was applied in this session, which is exactly what
+        ///     ContentReady claims. TerrainReady is the state the NavMesh bake queue needs
+        ///     (<c>CopyTilesAtOrAbove(ContentReady)</c> falls back to TerrainReady), so the bake still happens
+        ///     while roads and buildings are left alone as the already-baked artefacts they are.
+        ///     </para>
         /// </remarks>
         private void AdoptStandingTerrains(WorldMapSession session)
         {
             var adopted = TerrainAdoption.Adopt(
                 _tileCatalog,
                 session,
-                WorldTileState.ContentReady,
+                WorldTileState.TerrainReady,
                 out var adoptionError);
 
             _tileCatalog.RefreshTileMetrics();
 
             Debug.Log(
                 "[WorldBuilderService] Runtime pipeline skipped (runInitialPlayAreaPipeline=false); adopted " +
-                adopted + " standing terrain tile(s) from the scene as ContentReady." +
+                adopted + " standing terrain tile(s) from the scene as TerrainReady." +
                 (string.IsNullOrWhiteSpace(adoptionError) ? string.Empty : " Note: " + adoptionError),
                 this);
         }

@@ -24,6 +24,16 @@ namespace Zombera.World
 
         private bool CanLogSlowTileBake(bool isAsyncCompletion, float elapsedMs)
         {
+            // A CACHE-SERVED TILE IS NOT A SLOW BAKE. The cache exists to remove this work, so reporting a load as a
+            // bake spike would hide a silent regression to "always misses" behind a warning that looks like the old,
+            // expected cost. Suppressed per hit rather than by a time window, so a burst of cached tiles cannot be
+            // mistaken for a burst of slow bakes.
+            if (cachedTileHits > _lastSlowBakeCacheHits)
+            {
+                _lastSlowBakeCacheHits = cachedTileHits;
+                return false;
+            }
+
             var thresholdMs = isAsyncCompletion
                 ? asyncTileBakeWallClockWarningMilliseconds
                 : tileBakeSpikeWarningMilliseconds;
@@ -38,6 +48,9 @@ namespace Zombera.World
             _nextSlowTileBakeWarningAt = now + Mathf.Max(0.1f, tileBakeWarningCooldownSeconds);
             return true;
         }
+
+        /// <summary>Cache hits already accounted for by <see cref="CanLogSlowTileBake" />'s suppression.</summary>
+        private int _lastSlowBakeCacheHits;
 
         private string BuildSlowTileBakeMessage(
             WorldTileCoord coord,

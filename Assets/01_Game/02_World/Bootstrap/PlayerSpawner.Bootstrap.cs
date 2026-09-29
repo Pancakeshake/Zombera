@@ -220,6 +220,7 @@ namespace Zombera.Characters
             _worldSpawnCoordinator?.ResetTracking();
             _mapMagicAllCompleteSinceBootstrap = false;
             _deferInitialNavMeshThisBootstrap = false;
+            _loggedProvisionalPoseUnresolved = false;
 
             PrepareScenePlayerCandidatesForSpawn();
 

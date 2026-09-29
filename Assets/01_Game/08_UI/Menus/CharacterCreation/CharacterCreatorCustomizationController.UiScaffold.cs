@@ -123,7 +123,7 @@ namespace Zombera.UI.Menus.CharacterCreation
             var existingBackgroundSprite = backgroundImage.sprite;
             var effectiveSprite = existingBackgroundSprite;
 
-            if (effectiveSprite == null && fallbackSprite != null && fallbackSprite != GetSolidSprite())
+            if (effectiveSprite == null && CharacterCreatorSurface.IsAuthored(fallbackSprite))
                 effectiveSprite = fallbackSprite;
 
             backgroundImage.sprite = effectiveSprite;
@@ -214,8 +214,12 @@ namespace Zombera.UI.Menus.CharacterCreation
                              CreateRectTransform("TabContentRoot", customizationPanelRoot);
             tabContent.anchorMin = Vector2.zero;
             tabContent.anchorMax = Vector2.one;
-            tabContent.offsetMin = Vector2.zero;
-            tabContent.offsetMax = Vector2.zero;
+
+            // The padding is applied as offsets rather than by anchoring the area anywhere else, because the tab
+            // roots are stretched against THIS rect: shrinking it is what keeps the strip's height out of their rows.
+            // Zero by default, so an un-laid-out panel stretches exactly as it always did.
+            tabContent.offsetMin = new Vector2(tabContentPadding.x, tabContentPadding.y);
+            tabContent.offsetMax = new Vector2(-tabContentPadding.z, -tabContentPadding.w);
 
             var tabContentLayoutElement = tabContent.GetComponent<LayoutElement>() ??
                                           tabContent.gameObject.AddComponent<LayoutElement>();

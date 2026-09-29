@@ -170,7 +170,22 @@ namespace Zombera.Editor
                     "instancing flag and shader - so 'enable instancing', 'add an LODGroup', 'static batch' and " +
                     "'cut the car count' can be told apart instead of guessed at. URP's SRP Batcher already " +
                     "merges same-material draws WITHOUT instancing, which is why the sharing has to be counted.",
-                    RunRenderBudget)
+                    RunRenderBudget),
+                (WorldSessionLoadProbe, 256,
+                    "Did a world session actually START, and what did it leave behind? Reports the game state, the " +
+                    "spawner's finalize flag, every Unit with its role and active state, the NavMesh cache " +
+                    "hit/miss/reject counters, the loading stage's own tile-settled gate AT its focus with the " +
+                    "reason, every camera with its culling mask and follow target, and whether a portrait studio " +
+                    "survived. Units and cameras only - no terrain sampling, so the budget is nearly unused.",
+                    RunWorldSessionLoad),
+                (TerrainColliderAuditProbe, 256,
+                    "Who puts a MeshCollider on a terrain? Unity warns 'TerrainCollider: MeshCollider is not " +
+                    "supported on terrain at the moment' 1107 times per world load with no managed stack, so the " +
+                    "answer has to come from the loaded scene - which is binary, and cannot be grepped. Splits " +
+                    "every MeshCollider into same-object-with-a-TerrainCollider (the case Unity warns about), " +
+                    "parented-under-a-terrain, and neither, and names up to ten of them by full hierarchy path. " +
+                    "Run it once during a world session.",
+                    RunTerrainColliderAudit)
             };
 
         /// <summary>Runs one probe. Never throws; a failure comes back as <see cref="EditorJobResult"/>.</summary>

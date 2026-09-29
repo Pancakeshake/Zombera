@@ -223,6 +223,13 @@ namespace Zombera.World
         {
             public readonly List<NavMeshData> Datas = new(4);
             public readonly List<NavMeshDataInstance> Instances = new(4);
+
+            /// <summary>
+            ///     Parallel to <see cref="Datas" />: true when that entry is a CACHE asset rather than a bake this
+            ///     session produced. Tracked per entry because a tile can hold several agent types, and only the
+            ///     asset-backed ones must survive teardown - destroying an asset is refused by the engine.
+            /// </summary>
+            public readonly List<bool> LoadedFromCache = new(4);
         }
 
         private sealed class PendingAsyncTileBake

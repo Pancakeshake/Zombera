@@ -31,8 +31,26 @@ namespace Zombera.Characters
 
             PrepareScenePlayerCandidatesForSpawn();
 
-            var provisionalPosition = spawnPoint != null ? spawnPoint.position : transform.position;
-            var provisionalRotation = spawnPoint != null ? spawnPoint.rotation : Quaternion.identity;
+            // THE PROVISIONAL PLAYER STANDS WHERE THE REAL ONE WILL.
+            //
+            // This used to take spawnPoint ?? transform.position, which on the shipped world is the world origin,
+            // while the final spawn is the city spawn 12.6 km away. See TryResolveProvisionalSpawnPose for what that
+            // cost. If no position can be resolved yet, leave the scene unit exactly where it is: a provisional
+            // player parked at a guessed position is worse than a provisional player that arrives a few frames
+            // later, and GameManager already tolerates the late arrival.
+            if (!TryResolveProvisionalSpawnPose(out var provisionalPosition, out var provisionalRotation))
+            {
+                if (!_loggedProvisionalPoseUnresolved)
+                {
+                    _loggedProvisionalPoseUnresolved = true;
+                    Debug.LogWarning(
+                        "[PlayerSpawner] Provisional player deferred: no city/terrain spawn position is resolvable " +
+                        "yet, so the existing scene unit is left in place rather than parked at a guessed position.",
+                        this);
+                }
+
+                return;
+            }
 
             var instance = AcquireOrCreatePlayerRootInstance(provisionalPosition, provisionalRotation);
             if (instance == null) return;
@@ -179,8 +197,19 @@ namespace Zombera.Characters
                 }
             }
 
-            if (float.IsNaN(worldPosition.x))
-                worldPosition = spawnPoint != null ? spawnPoint.position : transform.position;
+            if (!IsResolvableSpawnPosition(worldPosition))
+            {
+                // Last resort only. Every caller resolves its pose through TryResolveProvisionalSpawnPose or
+                // ResolveMainSpawnPosition first, so reaching here means a caller passed an unresolved position.
+                if (!TryResolveProvisionalSpawnPose(out worldPosition, out _))
+                {
+                    Debug.LogWarning(
+                        "[PlayerSpawner] Refusing to place the player root at an unresolved position. " +
+                        "The caller passed a position that is not finite and no fallback is known yet.",
+                        this);
+                    return null;
+                }
+            }
 
             if (reuseUnit != null)
             {

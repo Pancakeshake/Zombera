@@ -20,7 +20,6 @@ namespace Zombera.UI.Menus.CharacterCreation
             RebindButton(_beardPrevButton, () => CycleBeard(-1));
             RebindButton(_beardNextButton, () => CycleBeard(1));
 
-            RebindButton(_randomAppearanceButton, RandomizeAppearance);
             RebindButton(_resetAppearanceButton, ResetAppearance);
 
             RebindBodySliderEvents();

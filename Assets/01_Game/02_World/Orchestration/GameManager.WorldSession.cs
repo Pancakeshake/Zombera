@@ -19,6 +19,15 @@ namespace Zombera.Core
             _worldSessionStarting = true;
             var zombieSuppressionHeld = false;
 
+            // THE FAILURE HANDLER MUST ONLY RUN WHEN THERE WAS A FAILURE.
+            //
+            // This routine ends with SetGameState(Playing) + Hide() and then leaves the try block normally, so the
+            // finally below used to run HandleWorldSessionStartupFailure on the SUCCESS path too. That handler logs
+            // "World session startup aborted before completion", sets GameState.MainMenu and reloads the MainMenu
+            // scene - which in game reads as "the world loaded and then the camera went back to the main menu".
+            // The flag makes the success path and the failure path distinguishable at the one place that decides.
+            var completedSuccessfully = false;
+
             try
             {
                 LoadingScreenOverlay.Show("Initializing world systems...");
@@ -164,14 +173,16 @@ namespace Zombera.Core
                 }
 
                 LoadingScreenOverlay.Hide();
+                completedSuccessfully = true;
                 }
                 finally
                 {
                 if (zombieSuppressionHeld)
                     ApplyZombieLoadingSuppression(false, "world session bootstrap finalize");
 
-                    HandleWorldSessionStartupFailure(
-                        "World session startup aborted before completion. Returning to main menu.");
+                    if (!completedSuccessfully)
+                        HandleWorldSessionStartupFailure(
+                            "World session startup aborted before completion. Returning to main menu.");
 
                 _worldSessionStarting = false;
                 _isRestoringFromSave = false;

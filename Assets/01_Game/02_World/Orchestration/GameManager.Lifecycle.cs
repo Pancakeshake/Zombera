@@ -196,6 +196,7 @@ namespace Zombera.Core
 
             SceneManager.sceneLoaded -= OnSceneLoaded;
             SceneManager.sceneUnloaded -= OnSceneUnloaded;
+            ReleaseWorldSessionObjects();
             ShutdownDiscoveredGameSystems();
             LoadingScreenOverlay.Hide();
             if (ReferenceEquals(GameManagerGateway.Instance, this)) GameManagerGateway.Instance = null;
@@ -360,6 +361,7 @@ namespace Zombera.Core
             worldManager?.SetSimulationActive(false);
             ResetTransientGameplayState();
             LoadingScreenOverlay.Hide();
+            ReleaseWorldSessionObjects();
             SetGameState(GameState.MainMenu);
 
             var worldScene = FindLoadedWorldScene();

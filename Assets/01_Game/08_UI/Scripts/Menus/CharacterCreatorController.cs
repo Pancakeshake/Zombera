@@ -34,7 +34,8 @@ namespace Zombera.UI.Menus
         [SerializeField] private string portraitCatalogAssetPath = "Assets/Resources/Zombera/CharacterPortraitCatalog.asset";
         [SerializeField] private string portraitSourceFolderPath = "Assets/Art/Character_Portraits";
 
-        private static Sprite _runtimeSolidSprite;
+        // The flat fill used to be cached here as well as in the factory. Two instances made every "does this already
+        // have art?" test unreliable, so it now lives in one place - see CharacterCreatorSurface.
 
 
         [Header("Refs")] [SerializeField] [FormerlySerializedAs("_refs")]
@@ -110,12 +111,19 @@ namespace Zombera.UI.Menus
             AutoResolveReferences();
             EnsureNameInputClickability();
             EnsureDefaults();
+            ApplyPreviewLighting();
             ApplyGameLikePresentation();
             EnsureUiClickAudioSource();
 
             BindButton(creatorRefs.confirmButton, ConfirmSelection);
             BindButton(creatorRefs.backButton, Hide);
             BindButton(creatorRefs.randomNameButton, ApplyRandomName);
+
+            // THE SAME ACTION AS THE RANDOM BUTTON, AND THAT IS THE STATE OF THE PANEL RATHER THAN THE INTENT. The art
+            // draws two randomise controls - the dice on the name field and the RANDOM across the top of the page -
+            // and rolling a name is the only randomise that exists, so both are pointed at it. When RANDOM grows a
+            // whole-character roll it should take that instead and leave this one for the name.
+            BindButton(creatorRefs.nameDiceButton, ApplyRandomName);
             BindButton(creatorRefs.previousPortraitButton, SelectPreviousPortrait);
             BindButton(creatorRefs.nextPortraitButton, SelectNextPortrait);
             BindButton(creatorRefs.randomPortraitButton, SelectRandomPortrait);

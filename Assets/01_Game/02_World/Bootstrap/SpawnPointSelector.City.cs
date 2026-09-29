@@ -138,10 +138,17 @@ namespace Zombera.Characters
 
             spawn = bestSpawn;
             if (logDiagnostics)
+            {
+                // The site centre is logged ALONGSIDE the chosen spawn because the two disagreeing is the whole
+                // failure mode here: an off-grid city rect produced no valid sample yet still reported a confident
+                // spawn, and with only the spawn in the log there was no way to see it. Two coordinates answer it.
                 Debug.Log(
                     $"[PlayerSpawner] SpawnPointSelector: city spawn {spawn} in site '{target.DisplayName}' " +
-                    $"(bestSlope={bestSlope:0.0}°, samples={evaluated}/{side * side}, rect={rect}).",
+                    $"(bestSlope={bestSlope:0.0}°, samples={evaluated}/{side * side}, rect={rect}, " +
+                    $"rectCenter={rect.center}, siteCenterXZ={target.CenterXZ}, " +
+                    $"halfExtents={target.HalfWidthMeters}x{target.HalfDepthMeters}).",
                     logContext);
+            }
 
             return CitySpawnStatus.Selected;
         }

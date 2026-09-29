@@ -57,7 +57,18 @@ namespace Zombera.World
             }
 
             var enqueued = 0;
-            for (var i = 0; i < _streamTileScratch.Count; i++)
+
+            // A REBUILD BURST IS BOUNDED TO WHAT THE CALLER IS WAITING FOR.
+            //
+            // A loaded world marks every standing terrain "deployed", so this pass used to queue all 144 tiles and
+            // then drain them at the bake budget. Measured: "Nav Mesh timed out in 45.10s, pendingTileBakes=27" -
+            // the stage only needs the focus tile, but the queue behind it was still kilometres of work, so the
+            // stage burned its whole timeout against a world that was ready at the focus. The list is already
+            // sorted by distance from the focus, so taking the nearest N keeps exactly the tiles the caller is
+            // waiting on and lets the remaining tiles arrive through normal streaming as the player moves, which
+            // is the path that already works during gameplay.
+            var budget = Mathf.Max(1, maxTilesPerRebuildBurst);
+            for (var i = 0; i < _streamTileScratch.Count && enqueued < budget; i++)
             {
                 var tile = _streamTileScratch[i];
                 if (tile.Terrain == null || tile.Terrain.terrainData == null) continue;
@@ -288,9 +299,18 @@ namespace Zombera.World
                 if (inst.valid) inst.Remove();
             }
 
+            // CACHED DATA IS NOT OURS TO DESTROY. A tile served from the baked-NavMesh cache holds a NavMeshData
+            // owned by an asset on disk, and Destroy() on it is refused by the engine ("Destroying assets is not
+            // permitted to avoid data loss") - which used to spray an error per cached tile on every teardown.
+            // Removing the instance above is what actually unregisters the geometry; the in-memory data built by a
+            // bake still has to be released, so only that half is destroyed.
             for (var i = 0; i < entry.Datas.Count; i++)
-                if (entry.Datas[i] != null)
-                    Destroy(entry.Datas[i]);
+            {
+                if (entry.Datas[i] == null) continue;
+                if (i < entry.LoadedFromCache.Count && entry.LoadedFromCache[i]) continue;
+
+                Destroy(entry.Datas[i]);
+            }
         }
 
         private int ResolveRebuildTilesPerFrame()

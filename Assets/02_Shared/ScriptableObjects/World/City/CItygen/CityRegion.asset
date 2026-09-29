@@ -19,7 +19,7 @@ MonoBehaviour:
   sites:
   - displayName: Deadspring
     siteType: 3
-    centerXZ: {x: -378.9826, y: -1518.3501}
+    centerXZ: {x: 10266.1, y: 8435}
     districtMix:
     - district: 0
       weight: 45
@@ -45,7 +45,7 @@ MonoBehaviour:
     connectToRegionHighways: 1
   - displayName: Blackspring
     siteType: 1
-    centerXZ: {x: -543.5407, y: 417.72592}
+    centerXZ: {x: 7585.9, y: 8257.4}
     districtMix:
     - district: 0
       weight: 62
@@ -75,6 +75,6 @@ MonoBehaviour:
   scatterSiteCount: 5
   randomizeCityNames: 1
   scatterHalfExtentMeters: 2000
-  scatterCenterXZ: {x: 0, y: 0}
+  scatterCenterXZ: {x: 6000, y: 6000}
   minSiteClearanceMeters: 200
   scatterSeed: 0

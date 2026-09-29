@@ -42,6 +42,17 @@ namespace Zombera.UI.Menus.CharacterCreation
         [FormerlySerializedAs("RandomNameButton")]
         public Button randomNameButton;
 
+        /// <summary>
+        ///     The dice beside the name field, which rolls a name and nothing else.
+        /// </summary>
+        /// <remarks>
+        ///     A SEPARATE REFERENCE FROM <see cref="randomNameButton" />, not an alias for it. The reference art draws
+        ///     both: a dice on the field's right edge and a large RANDOM across the top of the page. They are wired to
+        ///     the same action for now because rolling a name is the only randomise the panel has - see the note on
+        ///     the binding.
+        /// </remarks>
+        public Button nameDiceButton;
+
         [FormerlySerializedAs("PreviousPortraitButton")]
         public Button previousPortraitButton;
 

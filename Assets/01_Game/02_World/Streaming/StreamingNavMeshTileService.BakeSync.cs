@@ -167,26 +167,70 @@ namespace Zombera.World
                 var settings = NavMesh.GetSettingsByID(agentTypeId);
                 ApplyActiveNavMeshBuildSettings(ref settings);
 
-                var buildStartedAt = Time.realtimeSinceStartup;
-                var data = NavMeshBuilder.BuildNavMeshData(
-                    settings, sources, planarBounds, Vector3.zero, Quaternion.identity);
-                var buildElapsedMs = (Time.realtimeSinceStartup - buildStartedAt) * 1000f;
-                MaybeLogSlowAgentBake(coord, agentTypeId, sources.Count, buildElapsedMs);
+                // THE CACHE IS TRIED BEFORE THE BUILDER, NOT INSTEAD OF IT. A hit means this tile was baked from
+                // these same sources and settings by the world-build pipeline, so the result is identical and
+                // Recast - the 2.0-2.7 s that made the loading stage burn its whole timeout - is skipped
+                // entirely. A miss falls through to the build below and behaves exactly as before.
+                var hitsBefore = cachedTileHits;
+                var cached = TryLoadCachedTileNavMesh(coord, agentTypeId, planarBounds);
 
+                var data = cached ?? BuildTileNavMeshData(coord, agentTypeId, settings, planarBounds, sources);
                 if (data == null) continue;
 
-                var instance = NavMesh.AddNavMeshData(data);
-                if (instance.valid)
+                if (cached != null && cachedTileHits == hitsBefore)
                 {
-                    entry.Datas.Add(data);
-                    entry.Instances.Add(instance);
-                    anyInstance = true;
+                    // Guarded rather than assumed: if the counters did not move, this NavMeshData did NOT come from
+                    // the cache, and writing it would file a runtime build under the cache's name.
+                    data = BuildTileNavMeshData(coord, agentTypeId, settings, planarBounds, sources);
+                    if (data == null) continue;
+                    cached = null;
                 }
+
+                var instance = NavMesh.AddNavMeshData(data);
+                if (!instance.valid) continue;
+
+                entry.Datas.Add(data);
+                entry.Instances.Add(instance);
+                entry.LoadedFromCache.Add(cached != null);
+                anyInstance = true;
+
+                if (cached == null)
+                    WriteCacheEntryForTile(coord, agentTypeId, data);
             }
 
             if (anyInstance) _tiles[coord] = entry;
 
             return anyInstance;
+        }
+
+        /// <summary>One Recast build for one agent type, with the slow-bake warning attached to it.</summary>
+        private NavMeshData BuildTileNavMeshData(
+            WorldTileCoord coord,
+            int agentTypeId,
+            NavMeshBuildSettings settings,
+            Bounds planarBounds,
+            List<NavMeshBuildSource> sources)
+        {
+            var buildStartedAt = Time.realtimeSinceStartup;
+            var data = NavMeshBuilder.BuildNavMeshData(
+                settings, sources, planarBounds, Vector3.zero, Quaternion.identity);
+            var buildElapsedMs = (Time.realtimeSinceStartup - buildStartedAt) * 1000f;
+            MaybeLogSlowAgentBake(coord, agentTypeId, sources.Count, buildElapsedMs);
+            return data;
+        }
+
+        /// <summary>
+        ///     Files a freshly built tile with the world-build cache, in the editor only.
+        /// </summary>
+        /// <remarks>
+        ///     A no-op in a player, where <c>AssetDatabase</c> does not exist - the cache is written by the world
+        ///     build, and a session that had to bake a miss simply keeps the result in memory as it always did.
+        /// </remarks>
+        private void WriteCacheEntryForTile(WorldTileCoord coord, int agentTypeId, NavMeshData data)
+        {
+#if UNITY_EDITOR
+            TryWriteCachedTileNavMesh(coord, agentTypeId, data);
+#endif
         }
 
         private static void TryAddTerrainIntersectingBounds(

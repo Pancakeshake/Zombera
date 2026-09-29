@@ -71,6 +71,40 @@ namespace Zombera.Characters
         /// <summary>
         /// Strict local NavMesh readiness: sample must succeed within a tight radius and lie near ground height.
         /// </summary>
+        /// <remarks>
+        ///     THE TOLERANCE HAS TO COVER THE LIFT IT IS MEASURED FROM.
+        ///     <para>
+        ///         The query origin is deliberately raised by <c>NavSampleUpOffset</c> so the sample finds the ground
+        ///         UNDER a unit rather than the inside of a hill, and <c>NavMeshHit.distance</c> is measured from
+        ///         that RAISED point. For a unit standing on flat ground the reported distance is therefore at least
+        ///         the lift, never less.
+        ///     </para>
+        ///     <para>
+        ///         With the shipped profile (<c>navSampleUpMeters = 2</c>) and this method's default tolerance
+        ///         (1.5 m) the comparison was unsatisfiable by construction - 2.0 &gt; 1.5 for every grounded unit on
+        ///         any terrain, at any position, in any world. Both callers read that permanent false as "the NavMesh
+        ///         is not ready yet":
+        ///     </para>
+        ///     <list type="bullet">
+        ///         <item>
+        ///             <c>WorldManager.IsNavMeshStageReady</c> - the spawn-dependency navmesh stage waited out its
+        ///             whole target (measured: "Ordered spawn stage skipped: 'navmesh' after 20.03s") while the
+        ///             world was demonstrably ready; the relaxed <c>TryHasNearbyNavMesh</c> returned TRUE at the
+        ///             same position in the same frame, which is exactly the 2.0-between-1.5-and-2.5 boundary this
+        ///             predicts.
+        ///         </item>
+        ///         <item>
+        ///             <c>UnitController.IsLocalNavMeshReadyForAgentBinding</c> - agents were never bound, so units
+        ///             fell back to transform movement ("MoveTo: agent not on NavMesh ... using transform fallback
+        ///             movement") even though the spawn had been snapped onto the NavMesh.
+        ///         </item>
+        ///     </list>
+        ///     <para>
+        ///         Adding the lift to the requested slack is what the number always meant: it is now the allowance
+        ///         measured FROM THE UNIT'S FEET. It cannot mask a missing bake - a world with no NavMesh under the
+        ///         unit still fails <c>NavMesh.SamplePosition</c> outright and returns false.
+        ///     </para>
+        /// </remarks>
         public static bool IsNavMeshReadyAt(
             Vector3 worldPosition,
             float sampleRadius = 4f,
@@ -81,6 +115,7 @@ namespace Zombera.Characters
             if (!IsFiniteVector3(worldPosition)) return false;
 
             var profile = MovementGroundingSettings.Active;
+            var allowedDistance = Mathf.Max(0f, maxSampleDistance) + Mathf.Max(0f, profile.NavSampleUpOffset);
             var sampleOrigin = new Vector3(worldPosition.x, worldPosition.y + profile.NavSampleUpOffset, worldPosition.z);
 
             if (!profile.PreferTerrainHeightOverNavMeshAt(worldPosition))
@@ -89,7 +124,7 @@ namespace Zombera.Characters
                     && !NavMesh.SamplePosition(sampleOrigin, out directHit, sampleRadius, NavMesh.AllAreas))
                     return false;
 
-                return directHit.distance <= maxSampleDistance;
+                return directHit.distance <= allowedDistance;
             }
 
             TryResolveGroundReferenceY(worldPosition, out var referenceY);
@@ -99,7 +134,7 @@ namespace Zombera.Characters
                 && !NavMesh.SamplePosition(sampleOrigin, out hit, sampleRadius, NavMesh.AllAreas))
                 return false;
 
-            if (hit.distance > maxSampleDistance) return false;
+            if (hit.distance > allowedDistance) return false;
 
             return IsVerticalDeltaAcceptable(hit.position.y, referenceY, maxVerticalDelta);
         }

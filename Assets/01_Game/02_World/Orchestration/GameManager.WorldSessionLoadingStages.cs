@@ -92,10 +92,36 @@ namespace Zombera.Core
             LogLoadingStageCompletion(stage, totalElapsed, timedOut, bottleneckSummaryProvider?.Invoke());
         }
 
+        /// <summary>
+        ///     Focus and rebuild-burst bookkeeping for the Nav Mesh loading stage.
+        /// </summary>
+        /// <remarks>
+        ///     A reference type on purpose: the stage is an iterator, and iterators cannot hold <c>ref</c> locals, so
+        ///     the gate and the burst request share their state through this object instead.
+        /// </remarks>
+        private sealed class NavMeshStageFocus
+        {
+            public Vector3 Position;
+            public bool HasPosition;
+            public int BurstCount;
+            public float NextRequestAt;
+            public string SettleReason = "unknown";
+        }
+
+        /// <summary>
+        ///     Rebuild bursts one stage may issue before it stops asking.
+        /// </summary>
+        /// <remarks>
+        ///     Bounded because an unbounded retry loop is exactly what the old gate did: it re-queued the same nine
+        ///     tiles every 0.8 s for its whole 45 s timeout - 471 cache hits, zero misses - without ever opening,
+        ///     because the condition it waited on could not be satisfied at the focus it was given.
+        /// </remarks>
+        private const int MaxNavMeshStageRebuildBursts = 4;
+
         private IEnumerator WaitForNavMeshLoadingStage(PlayerSpawner spawner)
         {
             var stage = WorldLoadingStage.NavMesh;
-            var timeout = Mathf.Max(0f, navMeshStageTimeoutSeconds);
+            var timeout = Mathf.Clamp(navMeshStageTimeoutSeconds, 1f, MaxNavMeshStageTimeoutSeconds);
             var pollSeconds = Mathf.Max(0.05f, loadingStagePollSeconds);
             var pollWait = new WaitForSecondsRealtime(pollSeconds);
             var stageStartedAt = Time.unscaledTime;
@@ -105,20 +131,17 @@ namespace Zombera.Core
             var lastProgress = stageStartProgress;
             var lastStatus = string.Empty;
             var timedOut = false;
-            var nextRebuildRequestAt = 0f;
+            var focus = new NavMeshStageFocus();
 
+            // Resolved ONCE. This used to be re-found inside HasNearbyNavMesh on every poll - a scene-wide search
+            // ten times a second for the whole stage.
             var navMeshService = FindFirstObjectByType<StreamingNavMeshTileService>();
 
             LogLoadingStageStart(stage, BuildNavMeshStageBottleneckSummary(navMeshService));
             LoadingScreenOverlay.SetProgress(stageStartProgress, defaultStatus);
 
-            while (true)
+            while (!IsNavMeshLoadingStageReady(navMeshService, spawner, focus))
             {
-                var focusPosition = ResolveNavMeshFocusPosition(spawner);
-                var navMeshReady = !worldManager || !worldManager.UseProceduralStreamingWorld ||
-                                   HasNearbyNavMesh(focusPosition);
-                if (navMeshReady) break;
-
                 var now = Time.unscaledTime;
                 var elapsed = now - stageStartedAt;
                 if (timeout > 0f && elapsed >= timeout)
@@ -127,20 +150,14 @@ namespace Zombera.Core
                     break;
                 }
 
-                if (navMeshService != null
-                    && now >= nextRebuildRequestAt
-                    && navMeshService.PendingTileBakeCount == 0
-                    && !navMeshService.IsBootstrapRebuildInProgress)
-                {
-                    navMeshService.RebuildAllDeployedTilesInPlayerScene(focusPosition);
-                    nextRebuildRequestAt = now + Mathf.Max(0.5f, pollSeconds * 8f);
-                }
+                RequestNavMeshStageRebuild(navMeshService, focus, now, pollSeconds);
+                LogNavMeshBurstLoopIfSuspected(navMeshService, focus);
 
                 var normalized = timeout > 0f ? Mathf.Clamp01(elapsed / timeout) : 0f;
                 var provisionalStageEnd = Mathf.Max(stageStartProgress, stageEndProgress - 0.0005f);
                 var progress = Mathf.Lerp(stageStartProgress, provisionalStageEnd, normalized * 0.92f);
                 progress = Mathf.Max(lastProgress, progress);
-                var status = BuildNavMeshStageStatus(elapsed, navMeshService);
+                var status = BuildNavMeshStageStatus(elapsed, navMeshService, focus);
 
                 if (progress > lastProgress + 0.0005f || !string.Equals(status, lastStatus, StringComparison.Ordinal))
                 {
@@ -159,6 +176,97 @@ namespace Zombera.Core
                 : stageEndProgress;
             LoadingScreenOverlay.SetProgress(finalProgress, finalStatus);
             LogLoadingStageCompletion(stage, totalElapsed, timedOut, BuildNavMeshStageBottleneckSummary(navMeshService));
+        }
+
+        /// <summary>
+        ///     Resolves the stage focus and answers whether the NavMesh the player needs is in place.
+        /// </summary>
+        /// <remarks>
+        ///     THE GATE HAS TO BE SOMETHING THE STAGE CAN COMPLETE. It used to ask "is there walkable NavMesh under
+        ///     the player right now" - an agent-placement question - while the work it drove was "bake the tiles
+        ///     around the player". Those two can disagree permanently, and measured they did: the provisional player
+        ///     stood at the world origin 200 m above the terrain, so the sample could never succeed no matter how
+        ///     many tiles were baked. The service's tile-scoped question is the one that converges.
+        /// </remarks>
+        private bool IsNavMeshLoadingStageReady(
+            StreamingNavMeshTileService navMeshService,
+            PlayerSpawner spawner,
+            NavMeshStageFocus focus)
+        {
+            var focusPosition = ResolveNavMeshFocusPosition(spawner);
+            if (!focus.HasPosition || (focusPosition - focus.Position).sqrMagnitude > 1f)
+            {
+                // A moved focus is a new question, so the burst budget starts over.
+                focus.HasPosition = true;
+                focus.BurstCount = 0;
+                focus.NextRequestAt = 0f;
+            }
+
+            focus.Position = focusPosition;
+
+            if (worldManager == null || !worldManager.UseProceduralStreamingWorld)
+            {
+                focus.SettleReason = "not-streamed";
+                return true;
+            }
+
+            if (navMeshService == null)
+            {
+                // Streamed world with no service: the legacy broad sample is all that is left, and it must not be
+                // able to hold loading forever either.
+                focus.SettleReason = "service-missing";
+                return HasNearbyNavMesh(focusPosition);
+            }
+
+            var settled = navMeshService.IsNavMeshTileSettledAt(focusPosition, out var reason);
+            focus.SettleReason = reason;
+            return settled;
+        }
+
+        /// <summary>
+        ///     Asks for a rebuild burst at most <see cref="MaxNavMeshStageRebuildBursts" /> times, and only when the
+        ///     previous burst has finished.
+        /// </summary>
+        /// <remarks>
+        ///     Re-queueing while a burst is still draining would stack work on the same tiles; re-queueing after the
+        ///     budget is spent cannot help, because if four bursts around this focus did not register the tile, a
+        ///     fifth will not either. Both refusals are deliberate.
+        /// </remarks>
+        private static void RequestNavMeshStageRebuild(
+            StreamingNavMeshTileService navMeshService,
+            NavMeshStageFocus focus,
+            float now,
+            float pollSeconds)
+        {
+            if (navMeshService == null) return;
+            if (focus.BurstCount >= MaxNavMeshStageRebuildBursts) return;
+            if (now < focus.NextRequestAt) return;
+            if (navMeshService.PendingTileBakeCount > 0 || navMeshService.IsBootstrapRebuildInProgress) return;
+
+            focus.BurstCount++;
+            focus.NextRequestAt = now + Mathf.Max(1f, pollSeconds * 10f);
+            navMeshService.RebuildAllDeployedTilesInPlayerScene(focus.Position);
+        }
+
+        /// <summary>
+        ///     Warns when the cache has served far more tiles than the bursts asked for, which is the signature of the
+        ///     retry loop this stage used to be.
+        /// </summary>
+        private static void LogNavMeshBurstLoopIfSuspected(
+            StreamingNavMeshTileService navMeshService,
+            NavMeshStageFocus focus)
+        {
+            if (navMeshService == null) return;
+            if (focus.BurstCount < MaxNavMeshStageRebuildBursts) return;
+
+            var expectedAtMost = MaxNavMeshStageRebuildBursts * navMeshService.MaxTilesPerRebuildBurst * 2;
+            if (navMeshService.CachedTileHits <= expectedAtMost) return;
+
+            Debug.LogWarning(
+                "[GameManager] Nav Mesh stage appears to be looping: " + navMeshService.CachedTileHits +
+                " cached tiles served against a budget of at most " + expectedAtMost + " for " + focus.BurstCount +
+                " burst(s) at focus " + focus.Position.ToString("F2") +
+                ". The focus is probably not where the player will stand.", navMeshService);
         }
 
         private IEnumerator WaitForPlayerLoadingStage(PlayerSpawner spawner)
@@ -253,7 +361,7 @@ namespace Zombera.Core
             LogLoadingStageCompletion(stage, totalElapsed, timedOut, BuildZombieStageBottleneckSummary(manager));
         }
 
-        private static IEnumerator WaitForFinalWorldPlayerSpawnIfPresent(
+        private IEnumerator WaitForFinalWorldPlayerSpawnIfPresent(
             PlayerSpawner spawner,
             float progressStart,
             float progressEnd,
@@ -301,13 +409,21 @@ namespace Zombera.Core
                     lastStatus = status;
                 }
 
-                // If we at least have a provisional player for a while, don't stall loading indefinitely.
-                if (spawner.SpawnedPlayer != null && Time.unscaledTime - start >= 15f)
+                // If we at least have a provisional player for a while, don't stall loading indefinitely. The grace
+                // is serialized rather than a literal so this safety net and FinalWorldPlayerSpawnTimeoutSeconds
+                // cannot silently cross over - a grace ABOVE the timeout makes the timeout unreachable.
+                var continuationGrace = Mathf.Clamp(
+                    provisionalPlayerContinuationGraceSeconds,
+                    1f,
+                    Mathf.Max(1f, FinalWorldPlayerSpawnTimeoutSeconds - 1f));
+
+                if (spawner.SpawnedPlayer != null && Time.unscaledTime - start >= continuationGrace)
                 {
                     LoadingScreenOverlay.SetProgress(Mathf.Max(lastProgress, boundedEnd),
                         "Player registration took too long, continuing...");
                     Debug.LogWarning(
-                        "[GameManager] Finalized world spawn did not complete within 15s, but provisional player exists. Continuing startup.",
+                        "[GameManager] Finalized world spawn did not complete within " +
+                        continuationGrace.ToString("0.#") + "s, but provisional player exists. Continuing startup.",
                         spawner);
                     yield break;
                 }

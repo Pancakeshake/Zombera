@@ -244,6 +244,7 @@ namespace Zombera.UI.Menus
             return creatorRefs.confirmButton != null
                    && creatorRefs.backButton != null
                    && creatorRefs.randomNameButton != null
+                   && creatorRefs.nameDiceButton != null
                    && creatorRefs.previousPortraitButton != null
                    && creatorRefs.nextPortraitButton != null
                    && creatorRefs.randomPortraitButton != null;
@@ -285,6 +286,14 @@ namespace Zombera.UI.Menus
             if (creatorRefs.backButton == null && (lowerName.Contains("close") || lowerName.Contains("back")))
             {
                 creatorRefs.backButton = button;
+                return;
+            }
+
+            // BEFORE THE "random" TEST, WHICH WOULD OTHERWISE CLAIM IT. The dice is a randomise control and its object
+            // is the only one whose name says which randomise it is, so matching on "dice" first keeps the two apart.
+            if (creatorRefs.nameDiceButton == null && lowerName.Contains("dice"))
+            {
+                creatorRefs.nameDiceButton = button;
                 return;
             }
 

@@ -85,7 +85,11 @@ namespace Zombera.Characters
 
         private IEnumerator EnsureStartupSquadWhenNavMeshReady(Unit playerUnit)
         {
-            var timeoutSeconds = Mathf.Max(6f, navMeshRetryAttempts * Mathf.Max(0.1f, navMeshRetryDelaySeconds) + 4f);
+            // Short and serialized. This used to be Max(6, retries * delay + 4) which measured ~7 s, and its only
+            // possible outcomes are "spawn them now" and "spawn them 7 s later anyway" - squad members do not need
+            // NavMesh to exist. Waiting longer cannot change the result, and it happens inside the Players loading
+            // stage, so it is paid for on the loading screen.
+            var timeoutSeconds = Mathf.Max(0f, startupSquadNavMeshGraceSeconds);
             var start = Time.unscaledTime;
 
             while (Time.unscaledTime - start < timeoutSeconds)
@@ -108,14 +112,15 @@ namespace Zombera.Characters
 
             _startupSquadSpawnQueuedForNavMesh = false;
             Debug.LogWarning(
-                "[PlayerSpawner] NavMesh is still unavailable near the player after waiting. Spawning startup squad without NavMesh fallback.",
+                "[PlayerSpawner] NavMesh is still unavailable near the player after " +
+                timeoutSeconds.ToString("0.##") + "s. Spawning startup squad without NavMesh fallback.",
                 this);
 
             if (playerUnit != null && _startupSquadSpawner != null)
             {
                 var config = BuildStartupSquadConfig();
                 if (deferStartupSquadSpawning)
-                    _startupSquadSpawner.StartEnsureStartupSquadDeferred(playerUnit, config, startupSquadSpawnPerFrame);
+                    _startupSquadSpawner.StartEnsureStartupSquadDeferred(playerUnit, config, ResolveStartupSquadSpawnPerFrame());
                 else
                     _ = _startupSquadSpawner.EnsureStartupSquad(playerUnit, config);
             }
@@ -190,6 +195,65 @@ namespace Zombera.Characters
                 terrainOrigin.x + terrainSize.x * 0.5f,
                 transform.position.y,
                 terrainOrigin.z + terrainSize.z * 0.5f);
+        }
+
+        /// <summary>
+        ///     The single authoritative pose for the PROVISIONAL player, so the provisional and the final spawn cannot
+        ///     disagree about where the player is.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THIS EXISTS. These two paths used different sources: the provisional spawn took
+        ///     <c>spawnPoint ?? transform.position</c> while the final spawn took <see cref="ResolveMainSpawnPosition" />
+        ///     (city-first). Measured on the shipped world, the spawner transform sits at the world origin and no
+        ///     spawn point is assigned, so the provisional player landed at <c>(0.00, 1.00, 0.00)</c> while the real
+        ///     spawn was the city spawn <c>(9734.10, 31.58, 7973.00)</c> - 12.6 km apart, with terrain base Y at -200.
+        ///     <para>
+        ///         That one vector was expensive, because the provisional player's position is what the NavMesh
+        ///         loading stage uses as its rebuild focus: the stage spent its entire 45 s timeout loading the nine
+        ///         tiles nearest the world origin, over and over, from a cache that never missed, while the tile the
+        ///         player was actually going to stand on was never baked. The spawn then reported "Could not find
+        ///         walkable NavMesh within 36.0m" and the squad waited for a NavMesh that was 12 km away.
+        ///     </para>
+        ///     <para>
+        ///         Returns false when nothing resolvable is known yet (the city spawn is deliberately NaN until a
+        ///         site plan and its terrain exist). A caller that gets false must NOT move the unit: parking the
+        ///         player at a made-up position is what created the fault, and
+        ///         <c>GameManager.EnsureProvisionalPlayerRegisteredForWorldInit</c> already tolerates a provisional
+        ///         player that arrives a few frames late.
+        ///     </para>
+        /// </remarks>
+        private bool TryResolveProvisionalSpawnPose(out Vector3 position, out Quaternion rotation)
+        {
+            rotation = spawnPoint != null ? spawnPoint.rotation : Quaternion.identity;
+
+            var resolved = ResolveMainSpawnPosition();
+            if (IsResolvableSpawnPosition(resolved))
+            {
+                position = resolved;
+                return true;
+            }
+
+            // The city spawn is not selectable yet. Prefer an authored spawn point, then the deployed-terrain
+            // fallback, so a provisional player that CAN be placed is placed somewhere real rather than at the
+            // origin - but never invent a position when nothing is known.
+            if (spawnPoint != null)
+            {
+                position = spawnPoint.position;
+                return IsResolvableSpawnPosition(position);
+            }
+
+            position = ResolveDefaultSpawnPosition();
+            return IsResolvableSpawnPosition(position);
+        }
+
+        private static bool IsResolvableSpawnPosition(Vector3 candidate)
+        {
+            return !float.IsNaN(candidate.x)
+                   && !float.IsNaN(candidate.y)
+                   && !float.IsNaN(candidate.z)
+                   && !float.IsInfinity(candidate.x)
+                   && !float.IsInfinity(candidate.y)
+                   && !float.IsInfinity(candidate.z);
         }
 
         private Vector3 ResolveMainSpawnPosition()

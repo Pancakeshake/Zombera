@@ -12,6 +12,52 @@ namespace Zombera.UI.Menus.CharacterCreation
     {
         public const string HeightDnaName = "height";
 
+        /// <summary>
+        ///     How much wider every control's DNA output range is than the value authored in the catalog.
+        /// </summary>
+        /// <remarks>
+        ///     2 means a slider pushed all the way to either end produces roughly twice the shape change it used to -
+        ///     a noticeably larger head, a longer arm, and so on. The widening is applied about each range's OWN CENTRE,
+        ///     so a control's neutral (mid-slider) position is unchanged and existing saved characters still read back
+        ///     at the same slider position.
+        ///
+        ///     EVERY range goes through <see cref="ScaleOutputRange" /> - both the slider-to-DNA and DNA-to-slider
+        ///     directions, and both the catalog default and a per-control override. Scaling only one side would make
+        ///     the slider and the value it represents disagree, and the control would jump on the next refresh.
+        /// </remarks>
+        public const float OutputRangeScale = 2f;
+
+        /// <summary>
+        ///     Widens a DNA output range about its centre, so a control travels further without its midpoint moving.
+        /// </summary>
+        public static Vector2 ScaleOutputRange(Vector2 range)
+        {
+            var centre = (range.x + range.y) * 0.5f;
+            var halfSpan = (range.y - range.x) * 0.5f * OutputRangeScale;
+            return new Vector2(Mathf.Clamp01(centre - halfSpan), Mathf.Clamp01(centre + halfSpan));
+        }
+
+        /// <summary>
+        ///     The DNA range the height slider spans, in DNA units.
+        /// </summary>
+        /// <remarks>
+        ///     HEIGHT IS MAPPED THROUGH THIS DIRECTLY, not through <c>heightDnaOutputRangeNormalized</c> and
+        ///     <c>bodySliderOutputMax</c>. Those two multiply together and then had the body scale applied on top, which
+        ///     left the value the character actually receives three indirections away from anything tunable in one
+        ///     place - and pinned the whole slider to a +-7% band of the character's height.
+        ///
+        ///     Measured on the preview avatar, height DNA maps to the renderer bounds almost linearly at roughly 2.2
+        ///     units of height per unit of DNA:
+        ///         0.20 -> 1.3675 (-20%)   0.35 -> 1.7095 (NEUTRAL - where the slider's centre sits)
+        ///         0.50 -> 2.0563 (+20%)   0.76 -> 2.5176 (+47%)   0.95 -> 3.0140 (+76%)
+        ///     The range below is deliberately centred on 0.35, so the slider's midpoint stays at the character's
+        ///     neutral height and its two ends reach about +-20%.
+        ///
+        ///     0 .. 0.78 was tried first and read as far too extreme at +51%; do not widen it back without checking
+        ///     against the table above.
+        /// </remarks>
+        public static readonly Vector2 HeightDnaOutputRange = new(0.20f, 0.50f);
+
         public static float ConvertBodySliderToDnaValue(
             string dnaName, 
             float sliderValue, 
@@ -27,20 +73,11 @@ namespace Zombera.UI.Menus.CharacterCreation
                 var range = definition?.outputRange ?? bodyDnaOutputRange;
                 if (definition is { isLocked: true }) range = definition.lockedOutputRange;
 
+                range = ScaleOutputRange(range);
                 return Mathf.Clamp01(Mathf.Lerp(range.x, range.y, t));
             }
 
-            var maxOutput = Mathf.Clamp(bodySliderOutputMax, 0.1f, 1f);
-            var heightN = CharacterCreatorUtility.NormalizeRange(heightDnaOutputRangeNormalized, 0.46f, 0.54f);
-            var min = Mathf.Clamp01(heightN.x) * maxOutput;
-            var max = Mathf.Clamp01(heightN.y) * maxOutput;
-            if (max <= min)
-            {
-                min = 0.46f * maxOutput;
-                max = 0.54f * maxOutput;
-            }
-
-            return Mathf.Clamp01(Mathf.Lerp(min, max, t));
+            return Mathf.Clamp01(Mathf.Lerp(HeightDnaOutputRange.x, HeightDnaOutputRange.y, t));
         }
 
         public static float ConvertBodyDnaToSliderValue(
@@ -58,16 +95,13 @@ namespace Zombera.UI.Menus.CharacterCreation
                 var range = definition?.outputRange ?? bodyDnaOutputRange;
                 if (definition is { isLocked: true }) range = definition.lockedOutputRange;
 
+                range = ScaleOutputRange(range);
                 var denom = Mathf.Max(0.0001f, range.y - range.x);
                 return Mathf.Clamp01((v - range.x) / denom);
             }
 
-            var maxOutput = Mathf.Clamp(bodySliderOutputMax, 0.1f, 1f);
-            var heightN = CharacterCreatorUtility.NormalizeRange(heightDnaOutputRangeNormalized, 0.46f, 0.54f);
-            var min = Mathf.Clamp01(heightN.x) * maxOutput;
-            var max = Mathf.Clamp01(heightN.y) * maxOutput;
-            var heightDenom = Mathf.Max(0.0001f, max - min);
-            return Mathf.Clamp01((v - min) / heightDenom);
+            var heightDenom = Mathf.Max(0.0001f, HeightDnaOutputRange.y - HeightDnaOutputRange.x);
+            return Mathf.Clamp01((v - HeightDnaOutputRange.x) / heightDenom);
         }
 
         public static CharacterDnaControlDefinition FindDnaControlDefinition(

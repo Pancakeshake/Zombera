@@ -212,10 +212,41 @@ namespace Zombera.Environment
 
         public event Action<TimeOfDayPhase> OnPhaseChanged;
 
+        /// <summary>
+        ///     The scene's sun: the first directional light that actually lights the world.
+        /// </summary>
+        /// <remarks>
+        ///     LAYER 0 IS THE TEST, NOT MERELY "IS DIRECTIONAL". A preview rig keeps directional lights of its own on a
+        ///     layer of their own so they light one subject and nothing else - and those are Directional too, so "the
+        ///     first directional light in the project" can return one of them and this clock then drives it as if it
+        ///     were the sun.
+        ///     <para>
+        ///         THAT IS NOT HYPOTHETICAL. The character creator's KeyLight kept coming back at intensity 0.56,
+        ///         colour (0.999, 0.910, 0.693) and euler (30, 330) - the sun's own angle and its sunset colour - no
+        ///         matter how the preview rig was configured, because this method had picked it and was overwriting it
+        ///         every tick. A light that does not include the default layer is not lighting the world, whatever it
+        ///         is called, so it cannot be the sun.
+        ///     </para>
+        /// </remarks>
         private static Light FindDirectionalLightInScene()
         {
-            return FindObjectsByType<Light>(FindObjectsInactive.Include, FindObjectsSortMode.None)
-                .FirstOrDefault(static light => light.type == LightType.Directional);
+            Light unlit = null;
+
+            foreach (var light in FindObjectsByType<Light>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (light.type != LightType.Directional) continue;
+                if ((light.cullingMask & 1) == 0) continue;
+
+                // A SUN CASTS, so a shadow-casting directional is preferred over one that merely points the right way.
+                // Without this the first match wins and the clock drove the scene's FILL light - which is also
+                // directional and also lights the world - repainting the fill with the sun's colour and elevation
+                // every tick. The unlit match is kept as a fallback so a scene with one shadowless directional still
+                // finds its sun.
+                if (light.shadows != LightShadows.None) return light;
+                if (unlit == null) unlit = light;
+            }
+
+            return unlit;
         }
 
         public void SetHour(float hour)

@@ -21,6 +21,11 @@ namespace Zombera.UI.Menus.CharacterCreation
 
             if (EnableRuntimeCustomizationUi)
             {
+                // BEFORE BuildOrResolveRuntimeUi. Sliders are styled as they are built and the builders fall back to
+                // flat placeholder tints when the factory's art is unset, so this is what decides whether the panel
+                // shows the authored slider art or the fallback. This is the Awake path in play mode.
+                EnsureSliderArtBound();
+
                 BuildOrResolveRuntimeUi();
                 BindUiEvents();
             }

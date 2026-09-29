@@ -105,12 +105,56 @@ namespace Zombera.UI.Menus
 
             // Defensive cleanup in case a previous load flow left the persistent overlay alive.
             LoadingScreenOverlay.Hide();
+            DismissBootSplash();
+        }
+
+        private const string BootSplashCanvasName = "BootSplashCanvas";
+
+        /// <summary>
+        ///     Removes the boot splash screen if it is still standing.
+        /// </summary>
+        /// <remarks>
+        ///     IT IS AN ORPHAN, AND THAT IS THE WHOLE BUG. The canvas is a two-object hierarchy - a Canvas and one
+        ///     opaque <c>Background</c> image at rgb 0.02 - marked <c>DontDestroyOnLoad</c>, and NOTHING IN THE PROJECT
+        ///     REFERS TO IT: searching every script for "Splash" returns no matches at all, so no load flow ever takes
+        ///     it down. It therefore survives into the main menu and, at sorting order -100, covers the world behind
+        ///     the UI.
+        ///     <para>
+        ///         THAT IS WHY IT DOES NOT READ AS AN OVERLAY. It draws in front of the scene and behind the menu, so
+        ///         there is no edge to see against the interface - the menu simply looks dark, and the character
+        ///         preview beside it, which is its own render texture drawn on top, looks correctly lit. The one visible
+        ///         clue is the margin: its rect is 1904x1071 rather than the screen's 1920x1080.
+        ///     </para>
+        /// </remarks>
+        private static void DismissBootSplash()
+        {
+            foreach (var canvas in FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (canvas == null || canvas.name != BootSplashCanvasName) continue;
+
+                Destroy(canvas.gameObject);
+            }
         }
 
         private void EnsureDisplayCameraPresent()
         {
             var activeScene = gameObject.scene;
             var cameras = FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+
+            // A DISPLAY CAMERA THAT ALREADY EXISTS IS USED, NOT COMPETED WITH. The search below is scoped to this
+            // scene, which is correct for finding a preview camera to copy framing from - but it also meant the
+            // persistent display camera on the GameManager was invisible here, so the menu built a second one on
+            // every entry and the two swapped ownership of the screen. Checking for a usable display camera first
+            // makes this fallback what its name says: a fallback.
+            var existingDisplayCamera = DisplayCameraUtility.FindDisplayCamera();
+            if (existingDisplayCamera != null)
+            {
+                if (Application.isEditor || Debug.isDebugBuild)
+                    Debug.Log("[MainMenuController] Reusing existing display camera '" + existingDisplayCamera.name +
+                              "' (no fallback created).", this);
+
+                return;
+            }
 
             Camera previewReference = null;
 

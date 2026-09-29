@@ -170,13 +170,21 @@ namespace Zombera.Core
                    + ", active=" + cityBuilder.isActiveAndEnabled;
         }
 
-        private static string BuildNavMeshStageStatus(float elapsedSeconds, StreamingNavMeshTileService navMeshService)
+        private static string BuildNavMeshStageStatus(
+            float elapsedSeconds,
+            StreamingNavMeshTileService navMeshService,
+            NavMeshStageFocus focus)
         {
             if (navMeshService == null)
                 return "Building nav mesh... (service missing, " + elapsedSeconds.ToString("0.0") + "s)";
 
-            return "Building nav mesh... (pending=" + navMeshService.PendingTileBakeCount
-                   + ", rebuilding=" + navMeshService.IsBootstrapRebuildInProgress
+            // The reason and the focus are the two facts that make a stalled stage diagnosable from the log alone.
+            // The old line reported only pending/rebuilding, which read identically for "working" and "waiting for
+            // something that will never arrive" - which is exactly how a 45 s stall looked like normal progress.
+            return "Building nav mesh... (" + focus.SettleReason
+                   + ", focus=" + focus.Position.ToString("F0")
+                   + ", bursts=" + focus.BurstCount + "/" + MaxNavMeshStageRebuildBursts
+                   + ", pending=" + navMeshService.PendingTileBakeCount
                    + ", " + elapsedSeconds.ToString("0.0") + "s)";
         }
 
@@ -188,7 +196,10 @@ namespace Zombera.Core
                    + ", rebuildInProgress=" + navMeshService.IsBootstrapRebuildInProgress
                    + ", hasAnyBakedTiles=" + navMeshService.HasAnyBakedTiles
                    + ", bakedNavMeshInScene=" + navMeshService.HasBakedNavMeshInScene
-                   + ", bootstrapHadTriangles=" + navMeshService.LastBootstrapHadTriangles;
+                   + ", bootstrapHadTriangles=" + navMeshService.LastBootstrapHadTriangles
+                   + ", cachedTileHits=" + navMeshService.CachedTileHits
+                   + ", cachedTileMisses=" + navMeshService.CachedTileMisses
+                   + ", cachedTileRejections=" + navMeshService.CachedTileRejections;
         }
 
         private static Vector3 ResolveNavMeshFocusPosition(PlayerSpawner spawner)
@@ -208,9 +219,25 @@ namespace Zombera.Core
 
         private static bool HasNearbyNavMesh(Vector3 worldPosition)
         {
+            return HasNearbyNavMesh(worldPosition, null);
+        }
+
+        /// <summary>
+        ///     Legacy broad NavMesh sample, optionally against an already-resolved service.
+        /// </summary>
+        /// <remarks>
+        ///     The parameter exists so a caller that polls - the Nav Mesh loading stage polls ten times a second -
+        ///     does not pay a scene-wide <c>FindFirstObjectByType</c> per poll. Passing null keeps the previous
+        ///     behaviour for the one-shot callers.
+        /// </remarks>
+        private static bool HasNearbyNavMesh(Vector3 worldPosition, StreamingNavMeshTileService resolvedService)
+        {
             if (!IsFiniteVector3(worldPosition)) return false;
 
-            var navMeshService = UnityEngine.Object.FindFirstObjectByType<StreamingNavMeshTileService>();
+            var navMeshService = resolvedService;
+            if (navMeshService == null)
+                navMeshService = UnityEngine.Object.FindFirstObjectByType<StreamingNavMeshTileService>();
+
             if (navMeshService != null && navMeshService.isActiveAndEnabled)
                 return navMeshService.IsNavMeshReadyNear(worldPosition);
 

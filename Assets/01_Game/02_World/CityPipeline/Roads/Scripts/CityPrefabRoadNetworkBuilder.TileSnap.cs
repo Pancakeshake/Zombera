@@ -191,6 +191,51 @@ namespace Zombera.World.Roads
                 ? regionSeed
                 : 0;
             PrepareActiveRegionSites(region, scatterSeedOverride, regionSeed);
+            PersistRegionSites(region);
+        }
+
+        /// <summary>
+        ///     Writes the prepared region back to its asset, so the resolved city positions survive the build.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THIS IS NOT OPTIONAL. <see cref="PrepareActiveRegionSites" /> repositions the sites and rewrites
+        ///     scatter for the session's terrain grid - and every one of those writes lands in MEMORY, on a
+        ///     ScriptableObject asset nobody ever saved. The effect was that a build computed the cities correctly
+        ///     (the editor drew their footprints in the right place, because that memory was still live) and then
+        ///     threw the result away the moment the scene was reloaded. Measured: the shipped CityRegion.asset had
+        ///     not been written since 11 September, still carrying a scatter centre at (0,0) and two sites at
+        ///     x=-379/z=-1518 and x=-544/z=+418 - all outside a terrain grid that spans 0..12000. Every consumer that
+        ///     had to read the file rather than the build session therefore placed its cities off the map, which is
+        ///     where the spawn selector's confident "(0, 0)" water spawn and the vanishing world-region gizmos both
+        ///     came from.
+        ///     <para>
+        ///         Saving the resolved result is also the honest direction: the sites are already snapped to the
+        ///         terrain grid here, and the carved pads and road meshes were built from exactly these centres, so
+        ///         the file has to agree with the world that was just built or the next session reads a different
+        ///         world than the one on disk.
+        ///     </para>
+        /// </remarks>
+        private void PersistRegionSites(CityRegionAsset region)
+        {
+#if UNITY_EDITOR
+            if (region == null) return;
+
+            var path = UnityEditor.AssetDatabase.GetAssetPath(region);
+            if (string.IsNullOrEmpty(path))
+            {
+                // A session-only override rather than a real asset: nothing to persist, and saving would be wrong.
+                return;
+            }
+
+            region.ResolveScatterArea(out var scatterCenter, out var scatterHalfExtent);
+            UnityEditor.EditorUtility.SetDirty(region);
+            UnityEditor.AssetDatabase.SaveAssetIfDirty(region);
+
+            Debug.Log(
+                "[CityPrefabRoadNetworkBuilder] Persisted region sites to '" + path + "': " + region.SiteCount +
+                " site(s), scatter center=" + scatterCenter + ", halfExtent=" + scatterHalfExtent.ToString("F0") + "m.",
+                this);
+#endif
         }
 
         /// <summary>

@@ -58,7 +58,16 @@ namespace Zombera.UI.Menus
 
             if (_highResolutionPreviewTexture == null) return;
 
+            // THE PREVIEW IS DRAWN OVER THE PANEL, SO THE CAMERA MUST CLEAR TO NOTHING.
+            //
+            // The RawImage is a full-screen graphic and the avatar is composited onto the panel's own artwork, which
+            // only works while the render texture has an alpha channel with holes in it. The camera this selector
+            // resolves is not always the one that was authored for the preview: in play mode the local-scene search
+            // finds Preview_Camera, whose clear colour is rgb(0.05, 0.05, 0.05) at ALPHA 1 - so the high-resolution
+            // texture came out opaque, every transparent pixel became that near-black, and the panel behind it
+            // disappeared. Measured: the corner of RT_Preview_HighResRuntime read (13,13,13,255), and 13/255 is 0.05.
             _previewRenderCamera = previewCamera;
+            EnsureTransparentClear(_previewRenderCamera);
             _previewRenderCamera.targetTexture = _highResolutionPreviewTexture;
 
             if (creatorRefs.previewDisplay != null)
@@ -134,8 +143,33 @@ namespace Zombera.UI.Menus
         }
 
 
-        private RenderTexture CreateHighResolutionPreviewTexture(int width, int height, RenderTexture sourceTexture)
+        /// <summary>
+        ///     Makes a preview camera clear to nothing rather than to a colour.
+        /// </summary>
+        /// <remarks>
+        ///     THE ALPHA IS THE WHOLE POINT, so the colour is kept and only its alpha is zeroed - a preview camera that
+        ///     was deliberately given a tint keeps it, and <c>UMAPreviewCamera</c> (already authored as
+        ///     <c>rgb(0.192, 0.302, 0.475)</c> at alpha 0) is left exactly as it was found.
+        ///     <para>
+        ///         <c>Nothing</c> is treated as acceptable because it also leaves the texture transparent, but anything
+        ///         that clears to a colour - <c>Skybox</c>, <c>Depth</c> - is switched to a solid clear first, since
+        ///         neither of those gives the alpha channel holes to begin with.
+        ///     </para>
+        /// </remarks>
+        private static void EnsureTransparentClear(Camera camera)
         {
+            if (camera == null) return;
+
+            if (camera.clearFlags != CameraClearFlags.SolidColor && camera.clearFlags != CameraClearFlags.Nothing)
+                camera.clearFlags = CameraClearFlags.SolidColor;
+
+            var background = camera.backgroundColor;
+            if (background.a > 0f)
+                camera.backgroundColor = new Color(background.r, background.g, background.b, 0f);
+        }
+
+
+        private RenderTexture CreateHighResolutionPreviewTexture(int width, int height, RenderTexture sourceTexture)        {
             var descriptor = sourceTexture != null
                 ? sourceTexture.descriptor
                 : new RenderTextureDescriptor(width, height, RenderTextureFormat.ARGB32, 24);

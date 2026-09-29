@@ -33,6 +33,63 @@ namespace Zombera.World
                    || _pendingTileByCoord.ContainsKey(coord);
         }
 
+        /// <summary>
+        ///     True when the TILE under a world position has nothing left to do, and explains the answer.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THIS IS NOT <see cref="IsNavMeshReadyNear" />. That method asks "can an agent stand exactly here",
+        ///     which requires the NavMesh to be within 1.5 m of the query point - correct as an agent-placement test,
+        ///     but unusable as a loading gate. The loading stage drives its rebuild burst from the same position it
+        ///     asks about, so a gate that fails for a reason the burst cannot fix never opens: measured, the stage
+        ///     burned its whole 45 s timeout while re-queueing the same nine tiles 52 times, with 471 cache hits and
+        ///     zero misses.
+        ///     <para>
+        ///         This asks the question the stage can actually act on and complete: is the tile containing that
+        ///         position baked, or is a bake for it still in flight? A tile that is not on the stream at all is
+        ///         reported settled rather than pending, because there is no work to wait for - gating forever on a
+        ///         tile that will never exist is the failure this replaces.
+        ///     </para>
+        ///     <para>
+        ///         <paramref name="reason" /> is for the loading screen and the stage log; it is the difference
+        ///         between "still working" and "waiting for something that will never arrive".
+        ///     </para>
+        /// </remarks>
+        public bool IsNavMeshTileSettledAt(Vector3 worldPosition, out string reason)
+        {
+            if (!IsDrivingRuntimeNavMesh)
+            {
+                reason = "service-inactive";
+                return true;
+            }
+
+            if (!float.IsFinite(worldPosition.x) || !float.IsFinite(worldPosition.z))
+            {
+                reason = "focus-not-finite";
+                return false;
+            }
+
+            if (!TryFindTileAtWorldPosition(worldPosition, out _, out var coord))
+            {
+                reason = "no-tile";
+                return true;
+            }
+
+            if (IsTileNavMeshWorkPending(coord))
+            {
+                reason = "pending";
+                return false;
+            }
+
+            if (_tiles.ContainsKey(coord))
+            {
+                reason = "settled";
+                return true;
+            }
+
+            reason = "not-registered";
+            return false;
+        }
+
         private bool TryFindTileAtWorldPosition(
             Vector3 worldPosition,
             out WorldTileInfo tile,
