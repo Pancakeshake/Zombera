@@ -1,0 +1,153 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e204ad1239d146040b68f7b1aab9df85, type: 3}
+  m_Name: CharacterAppearanceCatalog
+  m_EditorClassIdentifier: Zombera.Runtime::Zombera.UI.Menus.CharacterCreation.CharacterAppearanceCatalog
+  races:
+  - name: HumanFemale
+    displayName: Human Female
+    isMale: 0
+  - name: HumanMale
+    displayName: Human Male
+    isMale: 1
+  wardrobeOptions:
+  - recipeName: MaleBeard2
+    displayName: Bums Beard
+    slotName: Beard
+    raceTag: HumanMale
+  - recipeName: MaleBeard1
+    displayName: Devilish Goatee
+    slotName: Beard
+    raceTag: HumanMale
+  - recipeName: MaleBeard3
+    displayName: Manly Beard
+    slotName: Beard
+    raceTag: HumanMale
+  - recipeName: BoneyTail_Recipe
+    displayName: BoneyTail
+    slotName: Hair
+    raceTag: HumanFemale
+  - recipeName: FemaleLongHair_Recipe
+    displayName: FemaleLongHair
+    slotName: Hair
+    raceTag: HumanFemale
+  - recipeName: FemalePonyTail_Recipe
+    displayName: FemalePonyTail
+    slotName: Hair
+    raceTag: HumanFemale
+  - recipeName: FemaleHair1
+    displayName: Hair 1
+    slotName: Hair
+    raceTag: HumanFemale
+  - recipeName: FemaleHair2
+    displayName: Hair 2
+    slotName: Hair
+    raceTag: HumanFemale
+  - recipeName: FemaleHair3
+    displayName: Hair 3
+    slotName: Hair
+    raceTag: HumanFemale
+  - recipeName: woman-haircard 4_Recipe
+    displayName: woman-haircard 4_slot
+    slotName: Hair
+    raceTag: HumanFemale
+  - recipeName: woman-haircard 7_Recipe
+    displayName: woman-haircard 7_slot
+    slotName: Hair
+    raceTag: HumanFemale
+  - recipeName: ShavedHead
+    displayName: Buzzcut
+    slotName: Hair
+    raceTag: HumanMale
+  - recipeName: MaleShortHair_Recipe
+    displayName: MaleShortHair
+    slotName: Hair
+    raceTag: HumanMale
+  - recipeName: MilCut
+    displayName: Military Cut
+    slotName: Hair
+    raceTag: HumanMale
+  - recipeName: MaleHairSlick01FatHead_Recipe
+    displayName: Slick Hair
+    slotName: Hair
+    raceTag: HumanMale
+  - recipeName: MaleHairSlick01_Recipe
+    displayName: Slick Hair
+    slotName: Hair
+    raceTag: HumanMale
+  - recipeName: MaleHair3
+    displayName: The Middle-Ager
+    slotName: Hair
+    raceTag: HumanMale
+  - recipeName: MaleHair2
+    displayName: The Pompadour
+    slotName: Hair
+    raceTag: HumanMale
+  - recipeName: MaleHair1
+    displayName: The Rebel
+    slotName: Hair
+    raceTag: HumanMale
+  dnaControls:
+  - dnaName: height
+    displayName: Height
+    defaultValue: 0.5
+    outputRange: {x: 0.4, y: 0.6}
+    isLocked: 0
+    lockedOutputRange: {x: 0.45, y: 0.55}
+  - dnaName: upperMuscle
+    displayName: Upper Muscle
+    defaultValue: 0.5
+    outputRange: {x: 0.4, y: 0.6}
+    isLocked: 0
+    lockedOutputRange: {x: 0.45, y: 0.55}
+  - dnaName: lowerMuscle
+    displayName: Lower Muscle
+    defaultValue: 0.5
+    outputRange: {x: 0.4, y: 0.6}
+    isLocked: 0
+    lockedOutputRange: {x: 0.45, y: 0.55}
+  - dnaName: belly
+    displayName: Belly
+    defaultValue: 0.5
+    outputRange: {x: 0.4, y: 0.6}
+    isLocked: 0
+    lockedOutputRange: {x: 0.45, y: 0.55}
+  - dnaName: headSize
+    displayName: Head Size
+    defaultValue: 0.5
+    outputRange: {x: 0.4, y: 0.6}
+    isLocked: 1
+    lockedOutputRange: {x: 0.45, y: 0.55}
+  - dnaName: armLength
+    displayName: Arm Length
+    defaultValue: 0.5
+    outputRange: {x: 0.4, y: 0.6}
+    isLocked: 1
+    lockedOutputRange: {x: 0.45, y: 0.55}
+  - dnaName: forearmLength
+    displayName: Forearm Length
+    defaultValue: 0.5
+    outputRange: {x: 0.4, y: 0.6}
+    isLocked: 1
+    lockedOutputRange: {x: 0.45, y: 0.55}
+  - dnaName: legSeparation
+    displayName: Leg Separation
+    defaultValue: 0.5
+    outputRange: {x: 0.4, y: 0.6}
+    isLocked: 0
+    lockedOutputRange: {x: 0.45, y: 0.55}
+  - dnaName: feetSize
+    displayName: Feet Size
+    defaultValue: 0.5
+    outputRange: {x: 0.4, y: 0.6}
+    isLocked: 1
+    lockedOutputRange: {x: 0.45, y: 0.55}

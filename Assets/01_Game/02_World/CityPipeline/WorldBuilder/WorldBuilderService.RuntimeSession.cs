@@ -1,5 +1,6 @@
 using System.Collections;
 using UnityEngine;
+using Zombera.World.City;
 using Zombera.World.CityPipeline.WorldBuilder.LiveEdit;
 using Zombera.World.CityPipeline.WorldBuilder.Tiles;
 using Zombera.World.Roads;
@@ -94,6 +95,21 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 out var adoptionError);
 
             _tileCatalog.RefreshTileMetrics();
+
+            // A world that is LOADED rather than generated still carries the generation-time district-lot fill quads
+            // baked into its scene, which render as a cyan wash over the ground. Retire them here, where the session
+            // first takes ownership of standing content, and only their renderer - their mesh is the lot's rectangle
+            // record. See CityDistrictFillVisibility.
+            if (hideBakedDistrictLotFills)
+            {
+                var hiddenFills = CityDistrictFillVisibility.HideBakedLotFillRenderers();
+                if (hiddenFills > 0)
+                {
+                    Debug.Log("[WorldBuilderService] Hid " + hiddenFills +
+                              " baked district-lot fill renderer(s); their meshes remain as the lot rectangle records.",
+                        this);
+                }
+            }
 
             Debug.Log(
                 "[WorldBuilderService] Runtime pipeline skipped (runInitialPlayAreaPipeline=false); adopted " +

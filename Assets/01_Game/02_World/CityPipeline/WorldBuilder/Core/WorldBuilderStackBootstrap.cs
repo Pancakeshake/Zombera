@@ -77,12 +77,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 PoiSink = poiSink
             });
 
+            // BUILDING VIEWS NEED A RESOLVER IN A PLAYER TOO, and until this existed they had none - the materializer
+            // warned "Missing IBuildingArchetypeResolver; building views will not materialize" and a built player
+            // rendered terrain, HUD and squadmates over an empty field. The editor branch below only ever supplied the
+            // EDITOR resolver, and EditorAssembledBuildingArchetypeResolver is compiled out of a player by its own
+            // #if UNITY_EDITOR, so nothing in a build implemented IBuildingArchetypeResolver at all.
+            //
+            // StreamedCityCatalogArchetypeResolver is the runtime-safe one: it reads a StreamedCityCatalog
+            // ScriptableObject, whose entries carry real prefab references, so the prefabs ship in the build.
+            var runtimeResolver = EnsureComponent<StreamedCityCatalogArchetypeResolver>(go, ref changed);
+
 #if UNITY_EDITOR
             var editorResolver = EnsureComponent<EditorAssembledBuildingArchetypeResolver>(go, ref changed);
             editorResolver?.Configure(cityBuilder);
-            materializer?.Configure(stateManager, catalog, viewRegistry, editorResolver);
+            materializer?.Configure(stateManager, catalog, viewRegistry,
+                ResolveArchetypeResolver(editorResolver, runtimeResolver));
 #else
-            materializer?.Configure(stateManager, catalog, viewRegistry, null);
+            materializer?.Configure(stateManager, catalog, viewRegistry, runtimeResolver);
 #endif
 
             if (changed && !_loggedEnsure)
@@ -92,6 +103,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             }
 
             return changed;
+        }
+
+        /// <summary>
+        ///     Prefers the editor resolver, which can read the world state's own assembled catalog, and falls back to the
+        ///     runtime one, which reads a <c>StreamedCityCatalog</c> asset and works in a build.
+        /// </summary>
+        private static IBuildingArchetypeResolver ResolveArchetypeResolver(
+            IBuildingArchetypeResolver editorResolver,
+            IBuildingArchetypeResolver runtimeResolver)
+        {
+            return editorResolver ?? runtimeResolver;
         }
 
         public static bool IsComplete(WorldBuilderService service)

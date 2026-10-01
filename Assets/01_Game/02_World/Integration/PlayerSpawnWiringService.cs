@@ -57,6 +57,8 @@ namespace Zombera.Characters
             NormalizeGameplayCameraForWorld(worldCamera);
             LogDiag($"EnsureWorldCamera: normalized '{worldCamera.name}' (enabled={worldCamera.enabled}, clearFlags={worldCamera.clearFlags}, targetTexture={(worldCamera.targetTexture != null ? worldCamera.targetTexture.name : "none")}).", worldCamera);
 
+            RetireDuplicateWorldCameras(worldCamera);
+
             return worldCamera;
         }
 
@@ -231,6 +233,50 @@ namespace Zombera.Characters
 
             _hasPreWorldDisplayState = false;
             _preWorldDisplayState = default;
+        }
+
+        /// <summary>
+        ///     Stops any OTHER enabled camera that would render the whole world, so the frame is not submitted twice.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THIS EXISTS. Measured on a development build at 1920x1080 with the frame cap lifted: the shipped
+        ///     world renders from TWO enabled cameras at the same pose - <c>PersistentDisplayCamera</c>
+        ///     (DontDestroyOnLoad, the one adopted here) and <c>Main Camera</c> (authored in the World scene under an
+        ///     <c>[ENVIRONMENT]</c> root). Both carry <c>cullingMask = ~0</c>, so the whole scene is submitted twice
+        ///     every frame, and because both sit at the same position with the same fov the second pass draws the
+        ///     same picture over the first - which is why this survived unnoticed for so long.
+        ///     Zeroing either camera's culling mask moved the frame from 27.9 ms to 18.8 ms, gpuMs 22.7 -> 12.6,
+        ///     main-thread present-wait 9.8 -> 5.0, and 716 -> 1067 frames in the same 20 s, while
+        ///     <c>renderVisibility</c> stayed at ~611 visible renderers. The saving is therefore a duplicate
+        ///     submission, not a world that stopped being drawn - and a player screenshot with one camera confirms
+        ///     the world still renders complete.
+        ///
+        ///     WHY cullingMask ~0 AND NOT THE TAG. Both cameras are tagged <c>MainCamera</c>, which also makes
+        ///     <c>Camera.main</c> ambiguous between them, so retiring the extra one fixes that as a side effect.
+        ///     The tag is not the criterion though: the COST is "renders every layer to the screen", and a camera
+        ///     that draws only UI or only a minimap is a different thing that must be left alone. Requiring
+        ///     <c>~0</c> excludes those; requiring no <c>targetTexture</c> excludes the UMA and portrait preview
+        ///     cameras; and an already-disabled camera is skipped, which is what makes this idempotent and safe to
+        ///     call on every control swap.
+        /// </remarks>
+        private static void RetireDuplicateWorldCameras(Camera adopted)
+        {
+            var cameras = Object.FindObjectsByType<Camera>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (var i = 0; i < cameras.Length; i++)
+            {
+                var candidate = cameras[i];
+                if (candidate == null || candidate == adopted) continue;
+                if (!candidate.enabled) continue;
+                if (!candidate.gameObject.activeInHierarchy) continue;
+                if (candidate.targetTexture != null) continue;
+                if (candidate.cullingMask != ~0) continue;
+
+                candidate.enabled = false;
+                LogDiag(
+                    $"Retired duplicate world camera '{candidate.name}' (scene='{candidate.gameObject.scene.name}', " +
+                    $"root='{candidate.transform.root.name}') - it was rendering the whole world a second time.",
+                    candidate);
+            }
         }
 
         [System.Diagnostics.Conditional("UNITY_EDITOR")]

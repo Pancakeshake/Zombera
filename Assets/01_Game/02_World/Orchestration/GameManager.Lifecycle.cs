@@ -179,6 +179,9 @@ namespace Zombera.Core
             EnsureSingleAudioListener();
             ApplyStartupFramePacing("Awake");
             PruneGameplayUiOwnershipForScene(SceneManager.GetActiveScene());
+
+            // Must run before Start, which is what consumes autoStartSessionForTesting. Inert without the switches.
+            ApplyCommandLineOverrides();
         }
 
         private void Start()

@@ -207,6 +207,14 @@ namespace Zombera.Characters
             return FindBestMatchingClip(controllerClips, bowVisualClipName, false);
         }
 
+        // THE DEFINITION NEEDS THE GUARD TOO, NOT JUST THE CALL SITES. All three callers of this method are already
+        // wrapped in #if UNITY_EDITOR, but the body was not - and AssetDatabase is a UnityEditor type, so the
+        // reference still had to compile in a player. It does not, and the whole build stopped on it:
+        //   error CS0103: The name 'AssetDatabase' does not exist in the current context
+        //   Error building Player because scripts had compiler errors
+        // In the EDITOR this is invisible, because runtime assemblies can still see UnityEditor there - so the
+        // project compiled, ran and profiled fine while being unable to produce a player at all.
+#if UNITY_EDITOR
         private AnimationClip ResolveBowVisualClipFromAssetPath()
         {
             if (string.IsNullOrWhiteSpace(bowVisualClipAssetPath)) return null;
@@ -224,6 +232,7 @@ namespace Zombera.Characters
 
             return FindBestMatchingClip(clips.ToArray(), bowVisualClipName, true);
         }
+#endif
 
 
         private void ResetBowVisualPlayback(bool clearRigState)

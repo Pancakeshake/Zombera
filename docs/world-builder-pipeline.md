@@ -30,6 +30,8 @@ Unlisted task → registry (+ SigMap) → STOP.
 | `Stages/*` | Thin orchestration only |
 | `Terrain/` `Hydrology/` `Roads/` (WB) | Landforms, pads, hydro, highways, tunnels |
 | `CityPrefabRoadNetworkBuilder` | City graph, lots/buildings/street dress, road meshes |
+| `CityPrefabResidentialLotBuilder.Fences.cs` | **How a fence piece is represented** — prefab choice, collider, layer |
+| `StreamingNavMeshTileService` | What the NavMesh bake consumes — terrain, tunnel floors, static blockers |
 | `Surfaces/` | Alphamap / MicroSplat (`WorldSurfacePainter*`) |
 | `Sites/` `Content/` `Profiles/` | Sites, nature/POI/water, profiles |
 | Editor | Provisioner, hub, `CityPipelineRunnerWindow` |
@@ -50,6 +52,7 @@ Paths under `…/CityPipeline/WorldBuilder/` unless noted.
 | Road meshes | `Stages/BuildEasyRoadsMeshesStage.cs` | `../Roads/Scripts/CityPrefabRoadNetworkBuilder.cs` |
 | Wilderness | `Stages/PlaceWildernessNatureStage.cs` | SigMap → `WorldNaturePlacer` |
 | Layout / lots | `Stages/GenerateDistrictLotsStage.cs` | `Stages/GenerateNamedAreasStage.cs` |
+| **Fences / props that must block units** | `City/Scripts/CityPrefabResidentialLotBuilder.Fences.cs` | `docs/navmesh-blockers.md` |
 | Runtime / hub run | `WorldBuilderService.RuntimeSession.cs` | `Assets/Editor/CityPipeline/CityPipelineRunnerWindow.Steps.cs` |
 | Stack / profile | `Core/WorldBuilderStackBootstrap.cs` | `Profiles/WorldGenerationProfile.cs` |
 

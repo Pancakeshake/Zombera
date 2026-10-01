@@ -22,6 +22,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private MonoBehaviour _oceanWaterRendererSource;
         [SerializeField] private MonoBehaviour _waterRendererSource;
 
+        [Tooltip("Disables the generation-time district-lot fill quads that a LOADED world carries in its scene. " +
+                 "Only their renderer is switched off - their mesh is the lot's rectangle record and must survive.")]
+        [SerializeField]
+        private bool hideBakedDistrictLotFills = true;
+
         /// <summary>
         ///     Scene-visible authored inland water. Referenced EXPLICITLY, never searched for at runtime, so a
         ///     missing source is a wiring mistake the inspector can show instead of a silent fall back to the

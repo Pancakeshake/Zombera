@@ -22,6 +22,7 @@ namespace Zombera.World.Roads
         [ContextMenu("Generate District Lot Terrain")]
         public void GenerateDistrictLotTerrain()
         {
+#if UNITY_EDITOR
             if (!ResolvedGenerateResidentialLots)
             {
                 Debug.Log("[CityPrefabRoadNetworkBuilder] District lot terrain disabled — skipped.", this);
@@ -33,10 +34,8 @@ namespace Zombera.World.Roads
 
             var terrainWatch = System.Diagnostics.Stopwatch.StartNew();
 
-#if UNITY_EDITOR
             // Strip leftover hardscape overlay quads from earlier Lot Terrain runs.
             StripHardscapeOverlayMeshes(container);
-#endif
 
             // All terrain paint is clipped to the union of named areas (district
             // footprints). That keeps full concrete fills inside the city and
@@ -77,8 +76,15 @@ namespace Zombera.World.Roads
                 Debug.Log(
                     "[CityPrefabRoadNetworkBuilder] District lot terrain — " + paintedLots +
                     " lot surface(s) in " + terrainWatch.ElapsedMilliseconds + "ms.", this);
+#endif
         }
 
+        // ── Editor-only generation region ──
+        // Everything below creates or modifies scene content: it paints terrain
+        // alphamaps, strips hardscape quads and calls the editor-only lot section
+        // splitter. Only the entry point above stays visible in a player build, as
+        // an empty shell for the WorldBuilder stage that calls it.
+#if UNITY_EDITOR
         private bool TryGetDistrictTerrainInputs(
             out Transform container, out List<TextureArrayConfig.TextureEntry> entries,
             out TextureArrayConfig tac)
@@ -112,7 +118,6 @@ namespace Zombera.World.Roads
             return true;
         }
 
-#if UNITY_EDITOR
         /// <summary>
         ///     Destroys Lot_*_Driveway / BuildingPad / Footpath overlay quads left
         ///     from earlier Lot Terrain runs that spawned hardscape meshes.
@@ -137,7 +142,6 @@ namespace Zombera.World.Roads
                 UnityEngine.Object.DestroyImmediate(t.gameObject);
             }
         }
-#endif
 
         private struct DistrictTerrainPaintContext
         {
@@ -388,6 +392,6 @@ namespace Zombera.World.Roads
                 blendMeters: 0f, clipRect: ctx.CityBounds, sharp: true);
             paintedLots++;
         }
-
+#endif
     }
 }

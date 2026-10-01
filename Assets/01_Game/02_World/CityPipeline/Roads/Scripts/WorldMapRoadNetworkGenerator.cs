@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Zombera.Debugging;
 
 namespace Zombera.World.Roads
 {
@@ -73,8 +74,15 @@ namespace Zombera.World.Roads
                 network.AddRoad(spoke);
             }
 
+            // The ring and spoke loops above are pure arithmetic over a few hundred points and cost nothing.
+            // City placement and inter-city highways are the expensive part - ConnectCitiesWithHighways runs
+            // A* over terrain with settings.pathfindingMaxExpandedNodes (12000) per highway - so it is scoped
+            // separately to keep the two apart in perf-scopes.txt.
             if (settings.generateCityGrids)
-                PlaceCitiesAndHighways(network, settings, rng, center);
+            {
+                using (PerfTrace.Measure("Roads: PlaceCitiesAndHighways", null))
+                    PlaceCitiesAndHighways(network, settings, rng, center);
+            }
 
             Debug.Log(
                 "[WorldMapRoadNetworkGenerator] Built world-map network seed=" + seed +

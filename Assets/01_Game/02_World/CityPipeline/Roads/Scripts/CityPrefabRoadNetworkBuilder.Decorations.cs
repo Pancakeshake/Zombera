@@ -80,11 +80,13 @@ namespace Zombera.World.Roads
 
         public void ClearLotDecorations()
         {
+#if UNITY_EDITOR
             var areasRoot = transform.Find(CityNamedAreasContainerName);
             var cleared = CityDistrictLotDecorationScatter.ClearUnderAreasRoot(areasRoot);
             Debug.Log("[CityPrefabRoadNetworkBuilder] " + (cleared > 0
                 ? "Cleared lot decoration roots=" + cleared + "."
                 : "Cleared lot decorations."), this);
+#endif
         }
     }
 }

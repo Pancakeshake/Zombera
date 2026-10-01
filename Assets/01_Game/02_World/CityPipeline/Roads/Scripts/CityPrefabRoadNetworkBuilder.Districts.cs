@@ -119,6 +119,7 @@ namespace Zombera.World.Roads
 
         public void GenerateDistrictLots()
         {
+#if UNITY_EDITOR
             if (!ResolvedGenerateResidentialLots)
             {
                 Debug.Log("[CityPrefabRoadNetworkBuilder] District lots disabled — skipped.", this);
@@ -155,6 +156,7 @@ namespace Zombera.World.Roads
             Debug.Log(
                 "[CityPrefabRoadNetworkBuilder] District lots=" + lotsCreated +
                 " in " + lotWatch.ElapsedMilliseconds + "ms.", this);
+#endif
         }
 
         private readonly struct SiteLotsJob
@@ -235,6 +237,10 @@ namespace Zombera.World.Roads
             return bestIndex;
         }
 
+#if UNITY_EDITOR
+        // Editor-only: this exists solely to build the Config for
+        // CityPrefabResidentialLotBuilder.GenerateResidentialLots, which lives in an
+        // editor-only region. Its only caller is the guarded body of GenerateDistrictLots.
         private int BuildLots(
             Transform container,
             Transform roadObjectsRoot,
@@ -261,9 +267,11 @@ namespace Zombera.World.Roads
                     RoadSettings = settings
                 });
         }
+#endif
 
         public void GenerateDistrictFences()
         {
+#if UNITY_EDITOR
             if (!ResolvedGenerateResidentialLots)
             {
                 Debug.Log("[CityPrefabRoadNetworkBuilder] Fences disabled — skipped.", this);
@@ -298,6 +306,7 @@ namespace Zombera.World.Roads
                 });
 
             Debug.Log("[CityPrefabRoadNetworkBuilder] Fences placed on " + fencesPlaced + " lots.", this);
+#endif
         }
 
     }

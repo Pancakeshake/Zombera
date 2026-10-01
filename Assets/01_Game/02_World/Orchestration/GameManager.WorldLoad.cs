@@ -18,8 +18,15 @@ namespace Zombera.Core
             var displayedProgress = LoadingProgressPrepareWorldLoad;
             LoadingScreenOverlay.SetProgress(displayedProgress, "Loading world scene...");
 
+            // Untested lever, measured by A/B - see useAggressiveBackgroundLoadingPriority. Captured before the try
+            // so the finally can always put it back, even on the failure paths.
+            var previousBackgroundLoadingPriority = Application.backgroundLoadingPriority;
+
             try
             {
+                if (useAggressiveBackgroundLoadingPriority)
+                    Application.backgroundLoadingPriority = ThreadPriority.High;
+
                 var loadOperation = SceneManager.LoadSceneAsync(targetWorldSceneName, LoadSceneMode.Single);
 
                 if (loadOperation == null)
@@ -103,6 +110,10 @@ namespace Zombera.Core
             finally
             {
                 _worldLoadInProgress = false;
+
+                // Always restore: a High background loading priority left on after the load would contend with the
+                // gameplay frame it was only ever meant to shorten.
+                Application.backgroundLoadingPriority = previousBackgroundLoadingPriority;
 
                 if (!loadCompleted)
                     LoadingScreenOverlay.Hide();

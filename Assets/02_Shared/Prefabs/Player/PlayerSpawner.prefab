@@ -59,7 +59,7 @@ MonoBehaviour:
   validationZombieSpawnLateralJitter: 1.5
   validationZombieType: {fileID: 0}
   logValidationZombieSpawn: 1
-  spawnStartupSquadOnWorldStart: 1
+  spawnStartupSquadOnWorldStart: 0
   startupSquadTotalCount: 20
   startupInitialCharacterCount: 20
   startupSquadMemberPrefab: {fileID: 6370914421824413071, guid: faec89fd95f2f2847be29d37dd64f882, type: 3}

@@ -185,7 +185,56 @@ namespace Zombera.Editor
                     "every MeshCollider into same-object-with-a-TerrainCollider (the case Unity warns about), " +
                     "parented-under-a-terrain, and neither, and names up to ten of them by full hierarchy path. " +
                     "Run it once during a world session.",
-                    RunTerrainColliderAudit)
+                    RunTerrainColliderAudit),
+                (MergeForecastProbe, 1200000,
+                    "What would a per-cell static mesh merge do to the OPEN scene, and would it BLOAT the build? " +
+                    "Reports merge candidates, why each renderer was rejected (readability is the usual reason, " +
+                    "named by exact mesh asset), the batch forecast, and the number object counts CANNOT show: " +
+                    "duplicationRatio = mergedVertices / distinctSourceVertices. Merging stores a private copy of " +
+                    "every member's vertices, so 51,510 renderers of one 0.03 MB fence mesh become 51,510 copies - " +
+                    "which grew the build 5.0 GB -> 9.5 GB and made the load ~7.8 s SLOWER. A ratio near 1 is " +
+                    "size-neutral; a ratio in the tens means GPU instancing, not merging. Runs the same " +
+                    "StaticMeshMerger.Analyze the build shaper runs, so the forecast cannot drift from what " +
+                    "merge-meshes would actually do - and needs no build to answer.",
+                    RunMergeForecast),
+                (FenceAuditProbe, DefaultFenceAuditBudget,
+                    "Why fences do not block, measured rather than argued. At sampled fence centres it reports the " +
+                    "distance to the nearest NavMesh boundary (a blocking fence puts an edge AT the fence line; a " +
+                    "fence the NavMesh ignores stands in open walkable ground), because BuildNavMeshSources feeds " +
+                    "Recast TERRAIN ONLY while every unit moves by NavMeshAgent path. Also reports the collider " +
+                    "type/enabled/place on each piece (the fence already carries a non-convex MeshCollider from " +
+                    "its third-party base prefab), the signed gap between the lowest fence bound and the terrain " +
+                    "under it (a buried fence looks identical to a missing collider), the live service's bake " +
+                    "flags, and the duplicate-placement share that is the only load lever left once merging and " +
+                    "instancing were refuted.",
+                    RunFenceAudit),
+                (StructureAuditProbe, DefaultStructureAuditBudget,
+                    "Why you can walk into a house - the same measurement the fence audit made, for PLACED BUILDINGS. " +
+                    "Reports what one building carries (renderers, multi-material renderers, collider types and " +
+                    "layers, footprint), whether any building collider is already on the NavMesh blocker layer, " +
+                    "whether a convex collider covers most of the shell (that shape would SEAL a doorway rather " +
+                    "than wall it), and the distance from the building centre and from its wall to the nearest " +
+                    "NavMesh boundary. Far at both means the NavMesh runs through the house; that is the reading " +
+                    "that separates 'gets in through the wall' from 'gets in through the door, by design'.",
+                    RunStructureAudit),
+                (BuildingShellProbe, DefaultShellAuditBudget,
+                    "IS THERE A DOORWAY in the thing a bake would take? Placed buildings are PROXY clones whose " +
+                    "only collider is one box covering the whole footprint, so 'bake the box' would seal every " +
+                    "house with nowhere to walk in. Reports each proxy's renderer composition (shell vs interior " +
+                    "parts by name, shadow mode, mesh submeshes) and compares the collider's volume against the " +
+                    "shell's - which is the number that says whether the bake would wall the building up solid or " +
+                    "leave a doorway standing.",
+                    RunBuildingShellAudit),
+                (BuildingShellGeometryProbe, DefaultShellGeometryBudget,
+                    "Can the shell be a collider at all, and is its opening actually the door? The proxy shell is a " +
+                    "BAKED mesh asset, so a MeshCollider needs it to be READABLE - a fact about the write, not a " +
+                    "design choice. Reports isReadable per proxy, then the wall ring at 1.2 m (door height) AND at " +
+                    "2.6 m (above the door head), because a longest gap is only a doorway if it CLOSES above the " +
+                    "door: a gap that survives up there is a full-height hole, and a shell blocker would leave a " +
+                    "walkable route through it. Finally the distance from the gap's middle to the StairSocket door " +
+                    "anchor, which is the only thing that separates 'this opening is the front door' from 'this is " +
+                    "the longest run of wall between two windows'.",
+                    RunBuildingShellGeometry)
             };
 
         /// <summary>Runs one probe. Never throws; a failure comes back as <see cref="EditorJobResult"/>.</summary>

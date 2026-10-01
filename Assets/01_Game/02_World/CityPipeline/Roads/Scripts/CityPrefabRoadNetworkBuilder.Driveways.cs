@@ -10,6 +10,7 @@ namespace Zombera.World.Roads
         [ContextMenu("Generate Driveway Meshes")]
         public void GenerateDrivewayMeshes()
         {
+#if UNITY_EDITOR
             var networkRoot = ResolveRoadContentRoot();
             if (networkRoot == null)
             {
@@ -36,8 +37,13 @@ namespace Zombera.World.Roads
                 surfaceLiftMeters: 0.05f);
 
             Debug.Log("[CityPrefabRoadNetworkBuilder] Placed driveway meshes=" + placed + ".", this);
+#endif
         }
 
+#if UNITY_EDITOR
+        // Editor-only: driveway meshes are generated world content, and this reads
+        // the placed-building door anchors (LotBuildingAnchor) and lot rects through
+        // editor-only APIs. Nothing in a baked world calls it.
         private List<LotDrivewayRequest> CollectDrivewayRequests()
         {
             var requests = new List<LotDrivewayRequest>(64);
@@ -116,5 +122,6 @@ namespace Zombera.World.Roads
 
             return true;
         }
+#endif
     }
 }

@@ -101,7 +101,11 @@ namespace Zombera.Editor
                 }
 
                 RemoveAllColliders(proxyRoot);
-                ProxyGeometryHelper.EnsureProxyRootCollider(proxyRoot, entry);
+                if (!ProxyGeometryHelper.EnsureProxyShellBlocker(proxyRoot, out var blockerFailure))
+                {
+                    failureReason = blockerFailure;
+                    return false;
+                }
 
                 var saved = PrefabUtility.SaveAsPrefabAsset(proxyRoot, outputPath, out var saveOk);
                 if (!saveOk || saved == null)

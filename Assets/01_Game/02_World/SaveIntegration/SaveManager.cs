@@ -152,6 +152,16 @@ namespace Zombera.Systems
             Debug.Log("[SaveManager] Auto-added missing provider " + typeof(TProvider).Name + " on '" + name + "'.", this);
         }
 
+        /// <summary>
+        ///     Collects the providers this manager will drive, and reports what it found.
+        /// </summary>
+        /// <remarks>
+        ///     Providers are expected to live on THIS GameObject (or its children). The scene-wide scan below is a
+        ///     legacy safety net for scenes that never had them authored, kept because removing it could strand
+        ///     such a scene - but it is deliberately LOUD, because absorbing providers from elsewhere makes a
+        ///     misconfigured SaveManager look healthy and the registered list then names components that are not
+        ///     on this object. AGENTS.md section 3 prefers scene-visible refs over runtime discovery.
+        /// </remarks>
         private void RefreshProviders()
         {
             _providers.Clear();
@@ -160,12 +170,23 @@ namespace Zombera.Systems
             CollectProvidersFromBehaviours(GetComponents<MonoBehaviour>());
             CollectProvidersFromBehaviours(GetComponentsInChildren<MonoBehaviour>(true));
 
-            if (_providers.Count <= 1)
+            var ownedCount = _providers.Count;
+            if (ownedCount <= 1)
             {
                 var sceneBehaviours = UnityEngine.Object.FindObjectsByType<MonoBehaviour>(
                     FindObjectsInactive.Include,
                     FindObjectsSortMode.None);
                 CollectProvidersFromBehaviours(sceneBehaviours);
+
+                if (_providers.Count > ownedCount)
+                {
+                    Debug.LogWarning(
+                        "[SaveManager] Only " + ownedCount + " provider(s) on '" + name + "'; absorbed " +
+                        (_providers.Count - ownedCount) + " more from elsewhere in the scene. That is hidden " +
+                        "wiring - author them on this GameObject instead (Zombera > Fixes > Wire Save Providers " +
+                        "Onto SaveManager).",
+                        this);
+                }
             }
 
             if (_providers.Count == 0)

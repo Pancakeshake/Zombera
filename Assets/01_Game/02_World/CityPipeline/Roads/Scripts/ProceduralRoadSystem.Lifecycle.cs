@@ -1,5 +1,6 @@
 using UnityEngine;
 using Zombera.Core;
+using Zombera.Debugging;
 using Zombera.World;
 using Zombera.World.CityPipeline.WorldBuilder.Tiles;
 
@@ -54,7 +55,13 @@ namespace Zombera.World.Roads
                 generationSettings = temporarySettings;
             }
 
-            _globalNetwork = ProceduralRoadGenerator.Generate(seed, generationSettings);
+            // Scoped because this chain runs at RUNTIME on a world that was already fully baked in the editor,
+            // and it is the prime suspect for the ~5 s block measured between the World scene activating and
+            // the 'Built world-map network' line. PerfTrace only logs when GameManager.enablePerfTraceLogs is
+            // on, so a normal session pays nothing for this.
+            using (PerfTrace.Measure("Roads: Global network generate", this))
+                _globalNetwork = ProceduralRoadGenerator.Generate(seed, generationSettings);
+
             _cachedGlobalNetworkSeed = seed;
 
             if (temporarySettings != null)
@@ -118,10 +125,16 @@ namespace Zombera.World.Roads
 
             if (usingWorldMapLayout)
             {
-                EnsureGlobalRoadNetwork(forceRegenerate: true);
+                // forceRegenerate:true here means the global network is built a SECOND time on a pre-baked
+                // world - once in Awake and again now - so this scope is what says whether that double build is
+                // actually costing anything. See the measured note on EnsureGlobalRoadNetwork.
+                using (PerfTrace.Measure("Roads: Finished-terrain regenerate + refine", this))
+                {
+                    EnsureGlobalRoadNetwork(forceRegenerate: true);
 
-                Debug.Log("[ProceduralRoadSystem] Refining world-map road plan based on finished terrain...");
-                ProceduralRoadGenerator.RefinePlanForTerrain(_globalNetwork, settings);
+                    Debug.Log("[ProceduralRoadSystem] Refining world-map road plan based on finished terrain...");
+                    ProceduralRoadGenerator.RefinePlanForTerrain(_globalNetwork, settings);
+                }
             }
 
             var bridge = _activeBridge != null ? _activeBridge : WorldTileStreamSourceUtility.FindBridge();
@@ -130,8 +143,11 @@ namespace Zombera.World.Roads
             var tiles = new System.Collections.Generic.List<WorldTileInfo>(64);
             bridge.CopyTilesAtOrAbove(WorldTileState.TerrainReady, tiles);
             Debug.Log("[ProceduralRoadSystem] Building roads for " + tiles.Count + " tiles...");
-            for (var i = 0; i < tiles.Count; i++)
-                GenerateRoadsForTile(tiles[i]);
+            using (PerfTrace.Measure("Roads: Build roads for " + tiles.Count + " tiles", this))
+            {
+                for (var i = 0; i < tiles.Count; i++)
+                    GenerateRoadsForTile(tiles[i]);
+            }
         }
     }
 }

@@ -129,6 +129,14 @@ namespace Zombera.UI.Menus
             CharacterSelectionState.SetPortraitSprite(portraitSprite, portraitId);
         }
 
+    #if UNITY_EDITOR
+        /// <summary>
+        ///     Editor-only discovery fallback: scans the raw portrait art folder via the AssetDatabase so the panel still
+        ///     shows portraits before the catalog asset has been synced.
+        ///     A build cannot do this — AssetDatabase does not exist there and the art folder is not part of the player —
+        ///     so the runtime resolves portraits from the serialized <c>portraitCatalog</c> field (assigned on the
+        ///     CharacterCreatorPanel prefab) or <see cref="CharacterPortraitCatalog.LoadDefault" /> instead.
+        /// </summary>
         private CharacterPortraitCatalog BuildEditorFallbackPortraitCatalog()
         {
             if (string.IsNullOrWhiteSpace(portraitSourceFolderPath)) return null;
@@ -179,6 +187,7 @@ namespace Zombera.UI.Menus
             _editorFallbackPortraitCatalog.SetPortraitEntries(entries);
             return _editorFallbackPortraitCatalog;
         }
+    #endif
 
 
         private void BindPortraitPreviewCycleFallback()

@@ -27,7 +27,7 @@ using Zombera.World.Roads;
 namespace Zombera.Editor
 {
     /// <summary>Async editor frame-time sampler with per-subsystem A/B toggles.</summary>
-    public static class EditorFrameProbe
+    public static partial class EditorFrameProbe
     {
         private const string ArtifactRelativeDir = "artifacts/probes";
         private const string ArtifactFileName = "scene-view-frames.txt";
@@ -278,6 +278,7 @@ namespace Zombera.Editor
             _buckets = new List<double>[bucketCount];
             for (var i = 0; i < bucketCount; i++)
                 _buckets[i] = new List<double>(256);
+            BeginVisibilityTrack(bucketCount);
             EditorApplication.update += Tick;
             return "SAMPLING '" + _label + "' for " + clamped + "s (Scene View repaint forced; profiler ON for the " +
                    "sample, was " + (_profilerWasEnabled ? "ON" : "off") + "). Read " + ReportPath;
@@ -392,15 +393,21 @@ namespace Zombera.Editor
                 SceneView.RepaintAll();
             }
 
-            if (_ticks > WarmupFrames && delta > 0d)
+            // A visibility census scans ~199k renderers, so the frame AFTER one carries its cost. The flag is
+            // read BEFORE AdvanceVisibility can set it, which is what keeps the discarded delta the right one.
+            var skipThisDelta = _skipNextDelta;
+            _skipNextDelta = false;
+            var hasBuckets = _buckets != null && _buckets.Length > 0;
+            var index = hasBuckets
+                ? Mathf.Clamp((int)((now - _startAt) / BucketSeconds), 0, _buckets.Length - 1)
+                : -1;
+            AdvanceVisibility(index);
+
+            if (_ticks > WarmupFrames && delta > 0d && !skipThisDelta)
             {
                 _deltas.Add(delta * 1000d);
-                if (_buckets != null && _buckets.Length > 0)
-                {
-                    var index = Mathf.Clamp(
-                        (int)((now - _startAt) / BucketSeconds), 0, _buckets.Length - 1);
+                if (hasBuckets)
                     _buckets[index].Add(delta * 1000d);
-                }
             }
 
             // Sample the render counters every tick. The recorder must be alive while frames happen and be
@@ -475,6 +482,9 @@ namespace Zombera.Editor
 
         private static void WriteReport(string outcome, string counters)
         {
+            // The phase still in progress has no later tick to close it, so it is closed here.
+            SampleFinalVisibility();
+
             var deltas = _deltas ?? new List<double>();
             deltas.Sort();
             var builder = new StringBuilder();
@@ -519,7 +529,9 @@ namespace Zombera.Editor
                 }
             }
 
-            builder.AppendLine("view " + DescribeView() + " cameraPinned=" + _pinCamera);
+            builder.AppendLine("view (END-of-sample snapshot at ONE pose - not a characterisation of the sweep) " +
+                               DescribeView() + " cameraPinned=" + _pinCamera);
+            AppendVisibilityLines(builder);
             builder.AppendLine("subsystemsAtArm " + (_subsystemsAtArm ?? SubsystemStates()));
             builder.AppendLine("windows " + WindowState());
             builder.AppendLine();

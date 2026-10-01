@@ -17,6 +17,12 @@ namespace Zombera.World.Roads
         ///     walkway along the street edge, parking in front of the stores,
         ///     and stall stripes over the parking.
         /// </summary>
+        // PAINTING IS GENERATION, AND THE CONTEXT TYPE IS EDITOR-ONLY. DistrictTerrainPaintContext is a private
+        // struct declared inside an editor-only region of CityPrefabRoadNetworkBuilder.Districts.LotTerrain.cs, so
+        // it does not exist in a player - and simply naming it in a parameter list is enough to fail the build with
+        // CS0246 even though the body could never run. The only caller (Districts.LotTerrain.cs:236) is inside that
+        // same editor-only region, so nothing is lost by compiling this out of a player.
+#if UNITY_EDITOR
         private static void PaintCommercialBlockLayout(
             CityCommercialBlockLayout layout, DistrictTerrainPaintContext ctx,
             ref int paintedLots, ref int subZoneCount)
@@ -73,6 +79,7 @@ namespace Zombera.World.Roads
             subZoneCount += zones.Count;
             paintedLots++;
         }
+#endif
 
         /// <summary>
         ///     Rehydrates walkway/parking lists when they were lost (previously

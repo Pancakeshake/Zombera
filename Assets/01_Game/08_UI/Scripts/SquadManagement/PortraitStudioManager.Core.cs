@@ -60,6 +60,24 @@ namespace Zombera.UI.SquadManagement
         private readonly Queue<PortraitRequest> _pendingRequests = new(16);
         private readonly HashSet<string> _queuedUnitKeys = new(StringComparer.Ordinal);
 
+        /// <summary>
+        ///     Guards the "studioAvatar is null" report so it is emitted once instead of once per call.
+        /// </summary>
+        /// <remarks>
+        ///     MEASURED, and this was the single largest source of console waste in the game: a missing
+        ///     studioAvatar is a wiring fact about the scene, but RefreshPortraitFromUnitRoot is reached from
+        ///     PlayerSpawner.Update via SquadControlUiCoordinator, so the old unconditional LogError fired 250
+        ///     times in 36 seconds on one play session - 74% of every line the console produced. A message that
+        ///     cannot change between two calls must not be logged once per call (AGENTS.md section 3, "log
+        ///     once"). It is also a warning rather than an error: nothing has failed, portraits are simply
+        ///     unavailable in this scene.
+        ///     <para>
+        ///     Cleared again as soon as a real studioAvatar is seen, so a scene that is wired up later still
+        ///     reports if it breaks.
+        ///     </para>
+        /// </remarks>
+        private bool _missingStudioAvatarReported;
+
         private bool _isGenerating;
         private Coroutine _renderRoutine;
 
@@ -184,10 +202,18 @@ namespace Zombera.UI.SquadManagement
 
             if (studioAvatar == null)
             {
-                Debug.LogError("[PortraitStudioManager] studioAvatar is null. Cannot refresh portrait.", this);
+                if (!_missingStudioAvatarReported)
+                {
+                    _missingStudioAvatarReported = true;
+                    Debug.LogWarning(
+                        "[PortraitStudioManager] studioAvatar is not assigned, so squad portraits are " +
+                        "unavailable in this scene. Reported once; assign the field to enable them.", this);
+                }
+
                 return;
             }
 
+            _missingStudioAvatarReported = false;
             var resolvedKey = string.IsNullOrWhiteSpace(unitKey) ? ResolveUnitKey(unitRoot) : unitKey;
             if (string.IsNullOrWhiteSpace(resolvedKey)) return;
 

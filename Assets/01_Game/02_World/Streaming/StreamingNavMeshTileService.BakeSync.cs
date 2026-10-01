@@ -58,10 +58,14 @@ namespace Zombera.World
         }
 
         /// <summary>
-        /// Collects terrain (and optional tunnel floors) as walkable NavMesh sources.
+        /// Collects terrain (and optional tunnel floors) as walkable NavMesh sources, then every static blocker
+        /// on the blocker layer as NOT-walkable geometry.
         /// Water exclusion (hydrology DepthMeters / Crest volumes) is not applied here yet —
         /// relative lake/river beds keep DepthMeters gameplay-scale; do not deepen beds further
         /// without adding non-walkable water modifiers.
+        ///
+        /// The blocker pass is what makes a fence something a unit paths AROUND. It is additive and terrain stays
+        /// primary: blockers only remove walkable area, they never add a surface to walk on.
         /// </summary>
         private List<NavMeshBuildSource> BuildNavMeshSources(Terrain primaryTerrain, Bounds planarBounds)
         {
@@ -79,6 +83,7 @@ namespace Zombera.World
                     ref skipOutside);
                 if (includeAllowlistedTunnelFloorSources)
                     TryAddAllowlistedTunnelFloors(planarBounds, sources);
+                AppendNavMeshBlockerSources(sources, planarBounds);
                 return sources;
             }
 
@@ -94,6 +99,8 @@ namespace Zombera.World
 
             if (includeAllowlistedTunnelFloorSources)
                 TryAddAllowlistedTunnelFloors(planarBounds, sources);
+
+            AppendNavMeshBlockerSources(sources, planarBounds);
 
             return sources;
         }

@@ -231,6 +231,7 @@ namespace Zombera.World.Roads
 
         public void ClearPlacedBuildings()
         {
+#if UNITY_EDITOR
             var areasRoot = transform.Find(CityNamedAreasContainerName);
             if (areasRoot == null) return;
 
@@ -241,10 +242,15 @@ namespace Zombera.World.Roads
             Debug.Log("[CityPrefabRoadNetworkBuilder] " + (cleared > 0
                 ? "Cleared placed buildings=" + cleared + "."
                 : "Cleared placed buildings."), this);
+#endif
         }
 
         // ── Private helpers ──
 
+#if UNITY_EDITOR
+        // Editor-only: measures instance bounds through
+        // CityBuildingPrefabFootprintUtility.TryMeasureWorldBoundsXZ, which lives in an
+        // editor-only region. Its only caller is the guarded building pass above.
         private int PlaceGridBuildings(
             Transform areaTransform, CityNamedAreaMarker marker, float groundY,
             List<CityAssembledBuildingCatalogEntry> buildingCatalog,
@@ -261,9 +267,7 @@ namespace Zombera.World.Roads
             var placed = 0;
             var container = new GameObject(PlacedBuildingsContainerName);
             container.transform.SetParent(areaTransform, false);
-#if UNITY_EDITOR
             Undo.RegisterCreatedObjectUndo(container, "Place District Buildings");
-#endif
 
             for (var p = 0; p < placements.Count; p++)
             {
@@ -309,6 +313,7 @@ namespace Zombera.World.Roads
 
             return placed;
         }
+#endif
 
         private bool TryPublishGridBuildingState(
             GameObject instance,

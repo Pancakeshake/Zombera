@@ -45,6 +45,13 @@ namespace Zombera.World.Roads
             return result;
         }
 
+#if UNITY_EDITOR
+        /// <summary>
+        ///     Editor-only: <c>LotBuildingAnchor</c> is declared inside
+        ///     <c>CityPrefabResidentialLotBuilder</c>'s editor-only terrain partial.
+        ///     Both of this method's callers are generation paths (lot terrain sub-zones
+        ///     and driveway meshes), so nothing needs it in a player build.
+        /// </summary>
         private static CityPrefabResidentialLotBuilder.LotBuildingAnchor? FindBuildingAnchorForLot(
             Rect lotRect, List<PlacedBuildingAnchor> anchors)
         {
@@ -77,6 +84,7 @@ namespace Zombera.World.Roads
             return new CityPrefabResidentialLotBuilder.LotBuildingAnchor(
                 anchor.Footprint, anchor.Door, anchor.HasDoor);
         }
+#endif
 
         private static float OverlapAreaXZ(Rect a, Rect b)
         {

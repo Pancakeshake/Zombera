@@ -47,7 +47,23 @@ namespace Zombera.World
         ///     version is part of every file name, so a bump orphans the old files and forces a fresh bake rather
         ///     than serving geometry that no longer matches how the game builds it.
         /// </summary>
-        private const int NavMeshCacheVersion = 1;
+        /// <remarks>
+        ///     2 (2026-09-30): static blockers on the blocker layer (fences) became NavMesh build sources. Version 1
+        ///     caches were baked from TERRAIN ALONE, so serving one would hand a session a fence-free NavMesh and
+        ///     the symptom - units walking through fences - would be indistinguishable from the fix not working.
+        ///     <para>
+        ///         3 (2026-10-01): BUILDINGS joined them. The 26 proxy prefabs gained a layer-7 shell `MeshCollider`
+        ///         and lost their layer-0 footprint box, so a v2 tile is a building-free NavMesh - units still walk
+        ///         through walls - and, worse, it is a building-free NavMesh the service SERVES instead of baking,
+        ///         because <c>useBakedNavMeshCache</c> is on and the v2 file is right there under the name the
+        ///         runtime computes. Measured: 286 cached tiles carrying two hashes, and the kept-slice tiles
+        ///         (`tile_0_0`, `tile_1_1`, `tile_2_2`) present under BOTH - so the collider fix had no observable
+        ///         effect in play at all. **A geometry change that the bake reads is not live until this number
+        ///         moves.** The old files are orphaned, never overwritten; re-run the world-build NavMesh stage to
+        ///         produce v3.
+        ///     </para>
+        /// </remarks>
+        private const int NavMeshCacheVersion = 3;
 
         /// <summary>
         ///     Registers cached bakes for EVERY requested agent type, or registers nothing at all.
@@ -197,6 +213,9 @@ namespace Zombera.World
                 hash = FoldHash(hash, useTileLocalTerrainSourcesOnly ? 1 : 0);
                 hash = FoldHash(hash, includeAllowlistedTunnelFloorSources ? 1 : 0);
                 hash = FoldHash(hash, usePrimaryAgentTypeOnly ? 1 : 0);
+                hash = FoldHash(hash, includeNavMeshBlockerSources ? 1 : 0);
+                hash = FoldHash(hash, navMeshBlockerLayerMask.value);
+                hash = FoldHash(hash, navMeshBlockerArea);
 
                 return (int)hash;
             }

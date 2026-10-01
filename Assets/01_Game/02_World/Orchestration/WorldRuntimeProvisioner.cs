@@ -1,6 +1,7 @@
 using System.Linq;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using Zombera.AI;
 using Zombera.Characters;
 using Zombera.Systems;
 using Zombera.World;
@@ -31,6 +32,18 @@ namespace Zombera.Core
             _ = FindOrCreateWorldComponent<LootSpawner>(ref runtimeRoot);
             _ = FindOrCreateWorldComponent<WorldEventSystem>(ref runtimeRoot);
             _ = FindOrCreateWorldComponent<WorldSimulationManager>(ref runtimeRoot);
+
+            // AITickManager is what ZombieController hunts for on a one-second timer and, before this line
+            // existed, could never find: it was in no scene and nothing created it. Every zombie therefore
+            // paid a failed scene-wide FindFirstObjectByType over the 1.78 GB World scene ONCE PER SECOND for
+            // the whole session, and separately re-paid it on every spawn - measured at 8.2 ms per
+            // ZombieController.OnEnable. Creating it both removes that search and turns on the frame-spreading
+            // AI tick budget (ticksPerFrame) that ZombieController was already written to defer to.
+            //
+            // Unlike RegionManager, this component is safe to create blind: 'ticksPerFrame' is its only field
+            // and it has no serialized references that an AddComponent would leave null.
+            _ = FindOrCreateWorldComponent<AITickManager>(ref runtimeRoot);
+
             _ = FindOrCreateWorldComponent<ZombieManager>(ref runtimeRoot);
 
             EnsureSceneLevelPlayerSpawner(activeScene, ref runtimeRoot);

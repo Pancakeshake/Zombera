@@ -125,6 +125,9 @@ namespace Zombera.UI.Menus
 
         private static Material _blurBackdropMaterial;
 
+        /// <summary>Once-guard so a build missing the blur shader reports it a single time, not per Show().</summary>
+        private static bool _missingBackdropBlurMaterialReported;
+
         private const string BlurBackdropShaderName = "Zombera/UI/BackdropBlur";
         private Texture[] _loadingTextures;
         private int _loadingTextureIndex;
@@ -228,6 +231,39 @@ namespace Zombera.UI.Menus
             Destroy(_instance.gameObject);
             _instance = null;
         }
+
+        /// <summary>
+        ///     Destroys the orphan boot splash canvas if it is still standing.
+        /// </summary>
+        /// <remarks>
+        ///     IT IS AN ORPHAN, AND THAT IS THE WHOLE BUG. The canvas is a two-object hierarchy - a Canvas and one
+        ///     opaque <c>Background</c> image at rgb 0.02 - marked <c>DontDestroyOnLoad</c>, and no load flow ever
+        ///     takes it down. It survives into play and, at sorting order -100, covers the world behind the UI.
+        ///     <para>
+        ///         THAT IS WHY IT DOES NOT READ AS AN OVERLAY. It draws in front of the scene and behind the menu, so
+        ///         there is no edge to see against the interface - the game simply looks black in a built player while
+        ///         the HUD stays perfectly legible on top of it. Measured in a development build: the camera drew 814
+        ///         renderers with every shader supported, and the viewport was still black.
+        ///     </para>
+        ///     <para>
+        ///         IT HAS TO BE DISMISSED WHERE THE WORLD BECOMES VISIBLE, NOT ONLY IN THE MAIN MENU. It used to be
+        ///         cleared from <c>MainMenuController.Start()</c> alone, so every path that skips the main menu - the
+        ///         <c>-zomberaAutoStart</c> build-report run, a direct scene load, a save restore - left it up.
+        ///     </para>
+        /// </remarks>
+        public static void DismissBootSplash()
+        {
+            var canvases = FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (var i = 0; i < canvases.Length; i++)
+            {
+                var canvas = canvases[i];
+                if (canvas == null || canvas.name != BootSplashCanvasName) continue;
+
+                Destroy(canvas.gameObject);
+            }
+        }
+
+        private const string BootSplashCanvasName = "BootSplashCanvas";
 
         public static IEnumerator WaitForVisualProgress(float progress01, float timeoutSeconds = 2f)
         {
@@ -600,9 +636,42 @@ namespace Zombera.UI.Menus
             _loadingBlurTexture = RenderTexture.GetTemporary(descriptor);
             _loadingBlurTexture.filterMode = FilterMode.Bilinear;
 
-            Graphics.Blit(source, _loadingBlurTexture, BlurBackdropMaterial);
+            // A NULL MATERIAL MUST NOT THROW HERE, AND THAT IS NOT DEFENSIVE PADDING - IT WAS A SHIPPING BLOCKER.
+            // This path runs inside GameManager.StartNewGame -> LoadingScreenOverlay.Show -> BuildUi, so an
+            // exception here does not merely spoil a cosmetic backdrop: it unwinds StartNewGame() partway and the
+            // session NEVER reaches GameState.Playing. Measured in a development build, the first one this project
+            // ever produced - Shader.Find cannot resolve a shader that is not included in the build, so
+            // BlurBackdropMaterial was null, Graphics.Blit threw ArgumentNullException "Parameter name: mat", and
+            // the player hung on the loading screen forever. In the editor the shader always resolves, which is why
+            // this was invisible for the entire life of the project.
+            var blurMaterial = BlurBackdropMaterial;
+            if (blurMaterial == null)
+            {
+                ReportMissingBackdropBlurMaterialOnce();
+                ReleaseLoadingBackdropTexture();
+                _loadingBlurBackdrop.texture = source;
+                return;
+            }
+
+            Graphics.Blit(source, _loadingBlurTexture, blurMaterial);
 
             _loadingBlurBackdrop.texture = _loadingBlurTexture;
+        }
+
+        /// <summary>
+        ///     Reports the missing blur material once, naming the shader, so a build that silently loses the
+        ///     backdrop blur is diagnosable instead of merely looking slightly wrong.
+        /// </summary>
+        private static void ReportMissingBackdropBlurMaterialOnce()
+        {
+            if (_missingBackdropBlurMaterialReported) return;
+
+            _missingBackdropBlurMaterialReported = true;
+            Debug.LogWarning(
+                "[LoadingScreenOverlay] Shader '" + BlurBackdropShaderName + "' was not found in this build, so " +
+                "the loading backdrop is shown unblurred. Shader.Find only resolves shaders INCLUDED in the build: " +
+                "add this shader to Project Settings > Graphics > Always Included Shaders, or move it under a " +
+                "Resources folder. The editor resolves it regardless, which is why this only shows up in a player.");
         }
 
         private void ReleaseLoadingBackdropTexture()

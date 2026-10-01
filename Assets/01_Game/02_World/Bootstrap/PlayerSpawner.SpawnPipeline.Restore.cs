@@ -162,6 +162,16 @@ namespace Zombera.Characters
         /// </summary>
         [SerializeField] private bool alwaysSpawnInCity = true;
 
+        /// <summary>
+        ///     Why the last city-spawn attempt did not produce a position, for diagnostics.
+        /// </summary>
+        /// <remarks>
+        ///     Carried out of <see cref="ResolveMainSpawnPosition" /> because that method answers with a bare NaN and
+        ///     the caller cannot tell "no city plan yet" from "the city's tiles are not streamed in" - and those two
+        ///     want different waits. Read only in diagnostic logs; nothing branches on it.
+        /// </remarks>
+        private CitySpawnStatus LastCitySpawnStatus { get; set; } = CitySpawnStatus.NoCityYet;
+
         private Vector3 ResolveDefaultSpawnPosition()        {
             var terrain = ResolveSpawnTerrain(transform.position);
             if (terrain == null || terrain.terrainData == null)
@@ -233,9 +243,30 @@ namespace Zombera.Characters
                 return true;
             }
 
-            // The city spawn is not selectable yet. Prefer an authored spawn point, then the deployed-terrain
-            // fallback, so a provisional player that CAN be placed is placed somewhere real rather than at the
-            // origin - but never invent a position when nothing is known.
+            // A CITY-ONLY SPAWN HAS NO PROVISIONAL FALLBACK, and without this guard it silently got one.
+            // ResolveMainSpawnPosition returns the NaN "waiting" position above, and the deployed-terrain fallback
+            // below then answered it - producing a provisional player at (500.00, 64.69, 500.00) on a world whose
+            // city spawn is (9734.10, 31.58, 7973.00). Nothing logged a fault: the player existed, the world
+            // loaded, and the only visible symptom was that the player was in wilderness. Off by 9.2 km is exactly
+            // the failure this method was unified to prevent, so the constraint has to be enforced HERE too and not
+            // only in the resolver that reports it.
+            if (alwaysSpawnInCity)
+            {
+                if (logSpawnTerrainDiagnostics)
+                {
+                    Debug.Log(
+                        "[PlayerSpawner] no city spawn is resolvable yet (cityStatus=" + LastCitySpawnStatus +
+                        ") - refusing the deployed-terrain fallback so the provisional player is not placed in " +
+                        "wilderness. GameManager tolerates a provisional player that arrives late.", this);
+                }
+
+                position = default;
+                return false;
+            }
+
+            // Not city-only: prefer an authored spawn point, then the deployed-terrain fallback, so a provisional
+            // player that CAN be placed is placed somewhere real rather than at the origin - but never invent a
+            // position when nothing is known.
             if (spawnPoint != null)
             {
                 position = spawnPoint.position;
@@ -279,7 +310,12 @@ namespace Zombera.Characters
                     out var citySpawn);
 
                 if (cityStatus == CitySpawnStatus.Selected)
+                {
+                    LastCitySpawnStatus = cityStatus;
                     return citySpawn;
+                }
+
+                LastCitySpawnStatus = cityStatus;
 
                 if (logSpawnTerrainDiagnostics)
                     Debug.Log(

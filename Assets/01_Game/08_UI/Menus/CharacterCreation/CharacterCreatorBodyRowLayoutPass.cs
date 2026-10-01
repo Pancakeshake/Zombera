@@ -221,9 +221,15 @@ namespace Zombera.UI.Menus.CharacterCreation
         /// </remarks>
         public static string TakeTrace()
         {
+#if UNITY_EDITOR
             var trace = _trace;
             _trace = null;
             return trace;
+#else
+            // NOTHING IS RECORDED IN A PLAYER, so there is nothing to hand back - the same empty answer a build
+            // already gets from AppendTrace, whose body is compiled out for the same reason.
+            return null;
+#endif
         }
 
         /// <summary>

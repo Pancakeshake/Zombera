@@ -12,6 +12,14 @@ PrefabInstance:
       propertyPath: m_Name
       value: SM_Fence_modular_D Variant
       objectReference: {fileID: 0}
+    - target: {fileID: 4576766705265576497, guid: 4ff20224cc2b09b479139f84eca3e578, type: 3}
+      propertyPath: m_Layer
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 5752382904756161577, guid: 4ff20224cc2b09b479139f84eca3e578, type: 3}
+      propertyPath: m_Layer
+      value: 7
+      objectReference: {fileID: 0}
     - target: {fileID: 8420359401363782272, guid: 4ff20224cc2b09b479139f84eca3e578, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
@@ -52,14 +60,44 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
-    m_RemovedComponents: []
+    m_RemovedComponents:
+    - {fileID: 9105346750890077962, guid: 4ff20224cc2b09b479139f84eca3e578, type: 3}
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 4576766705265576497, guid: 4ff20224cc2b09b479139f84eca3e578, type: 3}
       insertIndex: -1
       addedObject: {fileID: 3483525580466890273}
+    - targetCorrespondingSourceObject: {fileID: 5752382904756161577, guid: 4ff20224cc2b09b479139f84eca3e578, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 739486601418250852}
   m_SourcePrefab: {fileID: 100100000, guid: 4ff20224cc2b09b479139f84eca3e578, type: 3}
+--- !u!1 &831640811007432426 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5752382904756161577, guid: 4ff20224cc2b09b479139f84eca3e578, type: 3}
+  m_PrefabInstance: {fileID: 4926380742127491779}
+  m_PrefabAsset: {fileID: 0}
+--- !u!65 &739486601418250852
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 831640811007432426}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 3.9996343, y: 3.0087106, z: 0.2896031}
+  m_Center: {x: 0.121934116, y: 1.4882187, z: 0.02064531}
 --- !u!23 &1191880059451832127 stripped
 MeshRenderer:
   m_CorrespondingSourceObject: {fileID: 6112631224657440252, guid: 4ff20224cc2b09b479139f84eca3e578, type: 3}

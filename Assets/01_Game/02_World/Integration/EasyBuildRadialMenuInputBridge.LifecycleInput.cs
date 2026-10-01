@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using Zombera.Systems;
 #if UNITY_EDITOR
 using UnityEditor;
@@ -342,19 +343,72 @@ namespace Zombera.BuildingSystem
             return EasyBuildBridgeInputFrameHelper.IsPointerOverUi();
         }
 
+        /// <summary>
+        ///     Removes Easy Build's sample "Building Group …" content once, shortly after play starts.
+        /// </summary>
+        /// <remarks>
+        ///     WALKS THE HIERARCHY INSTEAD OF ENUMERATING EVERY TRANSFORM. This used to call
+        ///     <c>FindObjectsByType&lt;Transform&gt;(FindObjectsInactive.Include, …)</c> and then test each result
+        ///     against a predicate that only ever matches an object named "Building Group…" with exactly one
+        ///     child. Measured on a 130k-renderer world, that one call allocated 28,640,112 bytes and cost
+        ///     336 ms - the single largest allocation in a 25-second gameplay window, 68% of everything the
+        ///     game allocated in it, for a cleanup that usually destroys nothing.
+        ///     <para>
+        ///         The walk visits the same objects and applies the identical predicate, including inactive
+        ///         ones, but never materialises a multi-million-entry array. When a match is found its subtree is
+        ///         skipped, because the match is destroyed with its child and no descendant can match the
+        ///         "Building Group" name test anyway.
+        ///     </para>
+        /// </remarks>
         private IEnumerator RemoveSampleBuildingGroupArtifactsDeferred()
         {
             yield return WaitForSampleArtifactCleanupDelay();
 
-            var allTransforms = FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            var batchSize = Mathf.Clamp(sampleArtifactCleanupScanBatchSize, 32, 2048);
-            for (var i = 0; i < allTransforms.Length; i++)
-            {
-                if (!TryResolveSampleArtifactRoot(allTransforms[i], out var rootObject)) continue;
-                Destroy(rootObject);
+            // Bound the scan by NODES VISITED, which is what this field's name has always claimed to do. It used
+            // to gate on 'matched % batchSize' - i.e. on how many artifacts were destroyed - so the
+            // overwhelmingly common case, a scan that matches nothing at all, ran the entire world inside one
+            // frame. Measured at 261 ms, that was the last frame in the gameplay window over 100 ms. Scan
+            // progress is the thing that needs bounding; a single Destroy is not slow enough to need its own
+            // yield. At the 2048 cap this yields ~every 1.8 ms and still finishes in a few seconds.
+            var nodesPerYield = Mathf.Clamp(sampleArtifactCleanupScanBatchSize, 32, 2048);
+            var visited = 0;
+            var stack = new Stack<Transform>(64);
 
-                if ((i + 1) % batchSize == 0)
-                    yield return null;
+            for (var sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
+            {
+                var scene = SceneManager.GetSceneAt(sceneIndex);
+                if (!scene.isLoaded) continue;
+
+                var roots = scene.GetRootGameObjects();
+                for (var rootIndex = 0; rootIndex < roots.Length; rootIndex++)
+                {
+                    if (roots[rootIndex] == null) continue;
+
+                    stack.Clear();
+                    stack.Push(roots[rootIndex].transform);
+
+                    while (stack.Count > 0)
+                    {
+                        var current = stack.Pop();
+                        if (current == null) continue;
+
+                        if (++visited >= nodesPerYield)
+                        {
+                            visited = 0;
+                            yield return null;
+                        }
+
+                        if (TryResolveSampleArtifactRoot(current, out var rootObject))
+                        {
+                            Destroy(rootObject);
+                            continue;
+                        }
+
+                        var childCount = current.childCount;
+                        for (var childIndex = 0; childIndex < childCount; childIndex++)
+                            stack.Push(current.GetChild(childIndex));
+                    }
+                }
             }
         }
 

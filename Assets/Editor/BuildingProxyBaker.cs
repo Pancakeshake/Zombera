@@ -168,7 +168,15 @@ namespace Zombera.Editor
 
                 RecreateStairSockets(proxyRoot.transform, stairSockets);
                 RemoveAllColliders(proxyRoot);
-                GeometryHelper.EnsureProxyRootCollider(proxyRoot, null);
+
+                // The shell IS the building's collision and its bake shape - see
+                // StreamedCityProxyGeometryHelper.ShellBlocker.cs. Without it a unit walks through every wall,
+                // because the bake collects blockers by layer and this proxy had nothing on that layer.
+                if (!GeometryHelper.EnsureProxyShellBlocker(proxyRoot, out var blockerFailure))
+                {
+                    failureReason = blockerFailure;
+                    return false;
+                }
 
                 PrefabUtility.SaveAsPrefabAsset(proxyRoot, proxyPrefabPath, out var saveOk);
                 if (!saveOk)

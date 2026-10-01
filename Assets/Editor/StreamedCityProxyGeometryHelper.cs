@@ -7,7 +7,7 @@ using Object = UnityEngine.Object;
 
 namespace Zombera.Editor
 {
-    internal sealed class StreamedCityProxyGeometryHelper
+    internal sealed partial class StreamedCityProxyGeometryHelper
     {
         private readonly bool disableShadowsOnProxyRenderers;
 
@@ -272,38 +272,6 @@ namespace Zombera.Editor
                 renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
                 renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
             }
-        }
-
-        internal void EnsureProxyRootCollider(GameObject proxyRoot, StreamedCityBuildingEntry entry)
-        {
-            if (proxyRoot == null)
-                return;
-
-            var boxCollider = proxyRoot.GetComponent<BoxCollider>();
-            if (boxCollider == null)
-                boxCollider = proxyRoot.AddComponent<BoxCollider>();
-
-            var widthFromEntry = entry != null ? Mathf.Max(1f, entry.footprintWidthMeters) : 8f;
-            var depthFromEntry = entry != null ? Mathf.Max(1f, entry.footprintDepthMeters) : 8f;
-
-            if (TryComputeLocalRendererBounds(proxyRoot.transform, out var localBounds))
-            {
-                var size = localBounds.size;
-                size.x = Mathf.Max(size.x, widthFromEntry * 0.8f);
-                size.y = Mathf.Max(size.y, 2.2f);
-                size.z = Mathf.Max(size.z, depthFromEntry * 0.8f);
-
-                boxCollider.center = localBounds.center;
-                boxCollider.size = size;
-            }
-            else
-            {
-                boxCollider.center = new Vector3(0f, 1.5f, 0f);
-                boxCollider.size = new Vector3(widthFromEntry, 3f, depthFromEntry);
-            }
-
-            boxCollider.isTrigger = false;
-            boxCollider.enabled = true;
         }
 
         /// <summary>The original material-only grouping. Used by the unsplit entry point.</summary>

@@ -157,6 +157,23 @@ namespace Zombera.World.Roads
             return null;
         }
 
+        /// <summary>
+        ///     Lot rect used by parked-car generation, or a zero rect when the
+        ///     lot-rect reader is not compiled in.
+        /// </summary>
+        /// <remarks>
+        ///     A zero rect fails the caller's size guard, so a player build simply
+        ///     parks no cars — no cars are part of the baked scene's data.
+        /// </remarks>
+        private static Rect ResolveLotRectForGeneration(Transform lot)
+        {
+#if UNITY_EDITOR
+            return CityDistrictLotPlacement.ExtractLotRect(lot);
+#else
+            return default;
+#endif
+        }
+
         private static bool TryPlaceCarOnLot(
             Transform lot,
             Rect blockBounds,
@@ -169,7 +186,7 @@ namespace Zombera.World.Roads
             int areaIndex,
             int lotIndex)
         {
-            var lotRect = CityDistrictLotPlacement.ExtractLotRect(lot);
+            var lotRect = ResolveLotRectForGeneration(lot);
             if (lotRect.width < 4f || lotRect.height < 4f)
                 return false;
 

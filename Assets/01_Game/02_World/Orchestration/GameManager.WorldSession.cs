@@ -173,6 +173,9 @@ namespace Zombera.Core
                 }
 
                 LoadingScreenOverlay.Hide();
+                // Nothing may still be covering the world once the session is up. The boot splash is an orphan at
+                // sorting order -100, so it hides behind the HUD and reads as "the 3D view is black".
+                LoadingScreenOverlay.DismissBootSplash();
                 completedSuccessfully = true;
                 }
                 finally

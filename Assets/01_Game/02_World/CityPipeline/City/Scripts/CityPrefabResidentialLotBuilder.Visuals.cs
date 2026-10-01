@@ -20,9 +20,11 @@ namespace Zombera.World.City
             for (var li = 0; li < p.Lots.Count; li++)
             {
                 var lot = p.Lots[li];
-                CreateLotFillVisual(lot, li, p.LotsRoot, p.Config);
+                // The record object is returned rather than re-found by child index: GetChild(childCount - 1) pointed at
+                // the PREVIOUS lot whenever the fill visual was switched off, which attached the facing marker - and so
+                // the street face and commercial kind - to the wrong lot.
+                var lotVisual = CreateLotFillRecord(lot, li, p.LotsRoot, p.Config);
 
-                var lotVisual = p.LotsRoot.GetChild(p.LotsRoot.childCount - 1);
                 var facing = lotVisual.gameObject.AddComponent<CityLotFacingMarker>();
                 facing.isCornerLot = lot.IsCornerLot;
                 facing.isCurvedLot = lot.IsCurvedLot;
@@ -131,19 +133,39 @@ namespace Zombera.World.City
             return material;
         }
 
-        private static Mesh BuildSimpleLotQuad(Vector3[] verts, int[] tris)
+        /// <summary>
+        ///     Builds the simple 4-vertex lot quad. Normals are only computed when the quad will be DRAWN - they exist
+        ///     purely for shading, and a world holds thousands of these.
+        /// </summary>
+        private static Mesh BuildSimpleLotQuad(Vector3[] verts, int[] tris, bool wantNormals)
         {
             var mesh = new Mesh { name = "LotQuad" };
             mesh.vertices = verts;
             mesh.triangles = tris;
-            mesh.RecalculateNormals();
+            if (wantNormals) mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             return mesh;
         }
 
-        private static void CreateLotFillVisual(LotPlacement lot, int lotIndex, Transform parent, Config config)
+        /// <summary>
+        ///     Creates the lot's RECORD object, and its fill renderer only when the district fill is wanted.
+        /// </summary>
+        /// <remarks>
+        ///     THE MESH IS NOT A VISUAL - IT IS THE LOT'S RECTANGLE RECORD. <c>CityDistrictLotPlacement.ExtractLotRect</c>
+        ///     rebuilds the lot rect from <c>MeshFilter.sharedMesh.bounds</c>, and building placement, driveways, lot
+        ///     terrain painting, parked cars and power lines all read it back. So the object and its mesh must exist
+        ///     whether or not anything is drawn; switching the whole thing off with
+        ///     <c>CreateEditorFloorVisuals</c> used to return before creating it and would silently degrade every
+        ///     downstream step to an empty rect. Only the RENDERER is optional.
+        ///     <para>
+        ///         It also returns the object now, because the caller used to reach for
+        ///         <c>LotsRoot.GetChild(childCount - 1)</c> immediately afterwards to attach the facing marker - which
+        ///         attaches it to the PREVIOUS lot (or to nothing at all) the moment the visual is skipped.
+        ///     </para>
+        /// </remarks>
+        private static Transform CreateLotFillRecord(LotPlacement lot, int lotIndex, Transform parent, Config config)
         {
-            if (!config.CreateEditorFloorVisuals) return;
+            var wantFill = config.CreateEditorFloorVisuals;
 
             var visual = new GameObject("Lot_" + lotIndex.ToString("D2"));
             visual.transform.SetParent(parent, false);
@@ -196,23 +218,29 @@ namespace Zombera.World.City
                     clipTris[t * 3 + 2] = t + 2;
                 }
                 mesh.triangles = clipTris;
-                mesh.RecalculateNormals();
+                if (wantFill) mesh.RecalculateNormals();
                 mesh.RecalculateBounds();
             }
             else
             {
-                mesh = BuildSimpleLotQuad(verts, tris);
+                mesh = BuildSimpleLotQuad(verts, tris, wantFill);
                 mesh.uv = uvs;
             }
-
-            var material = ResolveLotFillMaterial(config.DistrictColor, lotIndex % 2 == 0);
 
             visual.transform.position = new Vector3(lotCenter.x, parent.position.y + config.FloorVisualHeight + 0.06f, lotCenter.y);
 
             var mf = visual.AddComponent<MeshFilter>();
             mf.sharedMesh = mesh;
-            var mr = visual.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = material;
+
+            if (wantFill)
+            {
+                // The renderer is the ONLY part the district-fill switch owns. mesh.RecalculateBounds above is what
+                // keeps ExtractLotRect working with no renderer present.
+                var mr = visual.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = ResolveLotFillMaterial(config.DistrictColor, lotIndex % 2 == 0);
+            }
+
+            return visual.transform;
         }
     }
 }

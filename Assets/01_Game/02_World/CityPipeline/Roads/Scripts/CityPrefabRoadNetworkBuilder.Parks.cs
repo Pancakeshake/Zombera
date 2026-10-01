@@ -82,6 +82,10 @@ namespace Zombera.World.Roads
                 Object.DestroyImmediate(existing.gameObject);
         }
 
+#if UNITY_EDITOR
+        // Editor-only: CityLotDecorationCatalog is declared inside
+        // CityLotDecorationCatalogLoader's #if UNITY_EDITOR region, and BuildParks()
+        // — this method's only caller — is itself an editor-only body.
         private int ScatterTrees(
             Transform parent, CityNamedAreaMarker marker,
             CityLotDecorationCatalog catalog, CityParkScatterSettings settings,
@@ -110,6 +114,7 @@ namespace Zombera.World.Roads
 
             return placed > 0 ? 1 : 0;
         }
+#endif
 
         private int ScatterBenches(
             Transform parent, CityNamedAreaMarker marker,

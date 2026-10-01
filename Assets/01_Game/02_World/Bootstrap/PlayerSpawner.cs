@@ -112,7 +112,12 @@ namespace Zombera.Characters
         [Header("Startup Squad (Test)")]
         [Tooltip("Spawns controllable squad NPCs at world start alongside the player.")]
         [SerializeField]
-        private bool spawnStartupSquadOnWorldStart = true;
+        private bool spawnStartupSquadOnWorldStart;
+
+        // OFF by default, and the C# initialiser is what matters: WorldRuntimeProvisioner brings the spawner into
+        // existence with AddComponent, so these values are never read from a prefab or a scene. Only the player role
+        // is created while this is false - EnsureStartupSquadDeferred returns immediately on !config.Enabled, and the
+        // roster expectation in PlayerSpawner.Bootstrap already asks for exactly 1.
 
         [Tooltip("Total startup roster size, including the player.")] [SerializeField] [Min(1)]
         private int startupSquadTotalCount = 8;

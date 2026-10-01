@@ -102,6 +102,23 @@ namespace Zombera.World.Roads
             return null;
         }
 
+        /// <summary>
+        ///     Lot rect used by pole-candidate generation, or a zero rect when the
+        ///     lot-rect reader is not compiled in.
+        /// </summary>
+        /// <remarks>
+        ///     A zero rect fails the caller's size guard, so a player build collects
+        ///     no pole candidates and places no power lines.
+        /// </remarks>
+        private static Rect ResolveLotRectForGeneration(Transform lot)
+        {
+#if UNITY_EDITOR
+            return CityDistrictLotPlacement.ExtractLotRect(lot);
+#else
+            return default;
+#endif
+        }
+
         private static void CollectLotCandidates(
             Transform lot,
             Rect blockBounds,
@@ -112,7 +129,7 @@ namespace Zombera.World.Roads
             float spacing,
             List<PoleCandidate> results)
         {
-            var lotRect = CityDistrictLotPlacement.ExtractLotRect(lot);
+            var lotRect = ResolveLotRectForGeneration(lot);
             if (lotRect.width < 4f || lotRect.height < 4f)
                 return;
 

@@ -6,6 +6,7 @@ using UnityEngine.AI;
 using Zombera.Characters;
 using Zombera.Combat;
 using Zombera.Core;
+using Zombera.Debugging;
 using Zombera.Systems;
 
 #endregion
@@ -208,9 +209,16 @@ namespace Zombera.AI
             var now = Time.unscaledTime;
             if (now < _nextAiTickManagerResolveAt) return;
 
-            _aiTickManager = AITickManager.Instance;
-            if (_aiTickManager == null)
-                _aiTickManager = FindFirstObjectByType<AITickManager>();
+            // Scoped so the cost of NOT finding a tick manager is visible in a profile. This ran once per
+            // second per zombie for a whole session while AITickManager was absent from every scene, and the
+            // only trace it left was that ZombieController.OnEnable looked inexplicably expensive - the search
+            // has no marker of its own, so its cost hides in the caller's self time.
+            using (PerfTrace.Measure("AI: resolve tick manager", this, log: false))
+            {
+                _aiTickManager = AITickManager.Instance;
+                if (_aiTickManager == null)
+                    _aiTickManager = FindFirstObjectByType<AITickManager>();
+            }
 
             if (_aiTickManager == null)
             {

@@ -128,6 +128,30 @@ namespace Zombera.Core
 
         [SerializeField] private string loadingSceneName = "Loading";
         [SerializeField] [Min(0f)] private float minimumLoadingScreenSeconds = 1f;
+
+        /// <summary>
+        ///     Raise <c>Application.backgroundLoadingPriority</c> for the duration of the world scene load.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///         <b>TESTED AND REFUTED - defaulted off.</b> Nothing in this project sets that value, so it sits at
+        ///         Unity's default <c>BelowNormal</c>, and the profiler showed
+        ///         <c>Application.WaitForAsyncOperationToComplete</c> holding <b>6,188 ms of SELF time</b> inside the
+        ///         load frame - the main thread idling on background loading rather than computing. The obvious
+        ///         reading was that background loading was starved. It is not: raising the priority to
+        ///         <c>ThreadPriority.High</c> for the whole load measured <b>joinedMs = 41,264</b> against a
+        ///         four-run baseline band of <b>40,435-40,979</b> - at or slightly above it, so no improvement.
+        ///         That wait is not gated on this priority.
+        ///     </para>
+        ///     <para>
+        ///         The field is kept, defaulted off, because it is the A/B hook for the next attempt rather than
+        ///         because it works: try <c>Normal</c>, or treat the wait as I/O-bound instead. Flip it with no code
+        ///         edit and no scene save via
+        ///         <c>PlayTestHarness.ArmWithGameManagerFlag("label", "useAggressiveBackgroundLoadingPriority", true)</c>.
+        ///     </para>
+        /// </remarks>
+        [SerializeField] private bool useAggressiveBackgroundLoadingPriority;
+
         [SerializeField] [Min(5f)] private float worldSceneLoadTimeoutSeconds = 90f;
         [SerializeField] [Min(2f)] private float worldSceneActivationTimeoutSeconds = 30f;
 

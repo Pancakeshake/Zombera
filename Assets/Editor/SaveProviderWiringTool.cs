@@ -55,6 +55,14 @@ namespace Zombera.Editor
 
         private const string SaveManagerObjectName = "SaveManager";
 
+        /// <summary>
+        ///     The POPULATED registry. Two BuildingSaveRegistry assets exist and the other one
+        ///     (Assets/ScriptableObjects/Buildings/BuildingSaveRegistry.asset, 513 bytes) has both lists empty, so
+        ///     wiring it would look like a fix while restoring nothing.
+        /// </summary>
+        private const string BuildingSaveRegistryPath =
+            "Assets/02_Shared/ScriptableObjects/Buildings/Save/BuildingSaveRegistry.asset";
+
         /// <summary>Read-only source of reference values. NEVER saved - see the missing-script check in Run.</summary>
         private const string ReferencePrefabPath =
             "Assets/02_Shared/Prefabs/Systems/GameManager/[GameManager].prefab";
@@ -144,6 +152,8 @@ namespace Zombera.Editor
                     copiedValues++;
                 }
 
+                WireBuildingSaveRegistry(saveManager, report);
+
                 EditorSceneManager.MarkSceneDirty(scene);
                 EditorSceneManager.SaveScene(scene);
             }
@@ -160,6 +170,64 @@ namespace Zombera.Editor
             AppendPrefabDiagnostics(report);
 
             return EditorJobResult.Success(report.ToString());
+        }
+
+        /// <summary>
+        ///     Assigns BuildingSaveProvider's registry, which cannot resolve itself at runtime.
+        /// </summary>
+        /// <remarks>
+        ///     The provider's EnsureReferences() looks the registry up with
+        ///     <c>Resources.FindObjectsOfTypeAll&lt;BuildingSaveRegistry&gt;()</c>, and that only returns objects
+        ///     already loaded or living under a Resources/ folder. The registry is at neither, and nothing
+        ///     serialises a reference to it, so the lookup finds nothing and the field stays null.
+        ///     <para>
+        ///     The consequence is not a cosmetic error. OnLoad calls ClearExistingPieces() - which DESTROYS every
+        ///     BuildPiece in the scene - and only then calls SpawnPiece per saved piece, where a null registry
+        ///     logs "[BuildingSaveProvider] BuildingSaveRegistry is not assigned!" and returns. So loading a save
+        ///     that has bases deletes the player's base and rebuilds none of it.
+        ///     </para>
+        /// </remarks>
+        private static void WireBuildingSaveRegistry(GameObject saveManager, StringBuilder report)
+        {
+            var providerType = ResolveType("Zombera.Systems.BuildingSaveProvider");
+            if (providerType == null)
+            {
+                report.AppendLine("buildingSaveRegistry: provider type not resolved - skipped");
+                return;
+            }
+
+            var provider = saveManager.GetComponent(providerType) as MonoBehaviour;
+            if (provider == null)
+            {
+                report.AppendLine("buildingSaveRegistry: provider not present - skipped");
+                return;
+            }
+
+            var registry = AssetDatabase.LoadAssetAtPath<ScriptableObject>(BuildingSaveRegistryPath);
+            if (registry == null)
+            {
+                report.AppendLine("buildingSaveRegistry: asset not found at " + BuildingSaveRegistryPath + " - skipped");
+                return;
+            }
+
+            var serialized = new SerializedObject(provider);
+            var field = serialized.FindProperty("buildingSaveRegistry");
+            if (field == null)
+            {
+                report.AppendLine("buildingSaveRegistry: serialized field not found - skipped");
+                return;
+            }
+
+            if (field.objectReferenceValue != null)
+            {
+                report.AppendLine("buildingSaveRegistry: already assigned (" +
+                                  AssetDatabase.GetAssetPath(field.objectReferenceValue) + ") - left alone");
+                return;
+            }
+
+            field.objectReferenceValue = registry;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            report.AppendLine("buildingSaveRegistry: ASSIGNED " + BuildingSaveRegistryPath);
         }
 
         private static void AppendVerification(StringBuilder report, Scene scene)
