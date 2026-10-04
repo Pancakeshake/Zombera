@@ -30,6 +30,40 @@ namespace Zombera.UI
     public static class DisplayCameraUtility
     {
         /// <summary>
+        ///     How far the display camera renders the world, in metres. The single owner of its far clip plane.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///         WHY THIS IS A CONSTANT AND NOT A SCENE VALUE. The far clip used to be whatever
+        ///         <c>PersistentDisplayCamera</c> happened to be authored with in <c>Boot.unity</c> - measured in a
+        ///         built player at <b>5000 m</b> - while four separate code paths assigned <c>3000f</c> to cameras
+        ///         that are only ever created as FALLBACKS. None of those four was in effect on the shipped path and
+        ///         nothing in the codebase stated the value the game actually ran with. A scene value can drift
+        ///         again silently; a constant cannot, and one constant means the paths cannot disagree.
+        ///     </para>
+        ///     <para>
+        ///         IT IS A GAMEPLAY NUMBER, NOT A RENDERING ONE. The player orbits 5-20 m from their character
+        ///         (<c>PlayerFollowCamera.minZoom</c> / <c>maxZoom</c>) and the authored Enviro fog
+        ///         (<c>WorldEnvironmentProfile.fogDensity</c> 0.034, volumetric, <c>fogMaxOpacity</c> 1) closes well
+        ///         inside this distance - so 300 m already sits past the point where anything is legible. It bounds
+        ///         what the player may see rather than what the GPU is asked to draw, which is why it is stated here
+        ///         and applied by <c>PlayerSpawnWiringService.NormalizeGameplayCameraForWorld</c> rather than tuned
+        ///         per scene.
+        ///     </para>
+        ///     <para>
+        ///         IT STAYS ABOVE THE SHADOW DISTANCE. URP's <c>m_ShadowDistance</c> is 150 m, so every shadow the
+        ///         renderer casts lies inside the far plane and no cascade is clipped by lowering this.
+        ///     </para>
+        ///     <para>
+        ///         MEASURED, NOT ASSUMED: a built player run with the far clip forced to 300 m rendered normally
+        ///         (600 of 126,048 renderers visible, every shader supported, screenshot written) and reported
+        ///         <c>mainThreadMs</c> unchanged at 10.57 ms against a 10.55 ms baseline - so the cut costs the main
+        ///         thread nothing. See <c>artifacts/visibility-series/series-1/FINDINGS.md</c>.
+        ///     </para>
+        /// </remarks>
+        public const float WorldRenderDistanceMeters = 300f;
+
+        /// <summary>
         ///     True when the camera renders to the screen rather than to a RenderTexture.
         /// </summary>
         /// <remarks>

@@ -265,6 +265,15 @@ namespace Zombera.World
         {
             if (active && !IsWorldSessionStateActive()) active = false;
 
+            // A new session must re-resolve its references AND re-arm the character-simulation latch, because
+            // both describe THIS world. SetSimulationActive(false) -> (true) brackets every session transition,
+            // so this is the one place that reliably clears them.
+            if (!active)
+            {
+                _cachedPlayerSpawner = null;
+                _characterSimulationReady = false;
+            }
+
             IsSimulationActive = active;
             worldSimulationManager?.SetSimulationActive(active);
 

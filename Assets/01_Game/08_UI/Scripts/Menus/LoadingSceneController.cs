@@ -176,7 +176,7 @@ namespace Zombera.UI.Menus
             displayCamera.clearFlags = CameraClearFlags.SolidColor;
             displayCamera.backgroundColor = Color.black;
             displayCamera.nearClipPlane = 0.1f;
-            displayCamera.farClipPlane = 3000f;
+            displayCamera.farClipPlane = DisplayCameraUtility.WorldRenderDistanceMeters;
 
             if (previewReference != null)
             {

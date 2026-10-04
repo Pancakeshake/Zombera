@@ -1,0 +1,240 @@
+#if UNITY_EDITOR
+// UmaFinalStages.cs
+// IconCapture -> Register. The last two stages before Verify.
+//
+// IconCapture REUSES InventoryIconRenderPipelineTool rather than reimplementing a render rig: that tool
+// already has the camera, the preview root and the sprite import settings (TextureImporterType.Sprite,
+// SpriteImportMode.Single, npotScale.None). The only thing this stage changes is WHERE the PNG lands -
+// in the item's own folder rather than the flat Generated/ dump - and that it always overwrites.
+//
+// Register is the step everyone forgets. UMAAssetIndexer is an EXPLICIT index: it loads from
+// Resources/AssetIndexer.asset and its automatic project scan is commented out entirely. EvilAddAsset
+// updates the in-memory dictionaries, so assets resolve for the rest of THIS session and then vanish on
+// the next domain reload unless ForceSave persists them. ItemSaveRegistry matters for the same class of
+// reason - the save system resolves items by itemId, and an unregistered item loads as null.
+
+using System.Collections.Generic;
+using System.Text;
+using UMA;
+using UMA.CharacterSystem;
+using UnityEditor;
+using UnityEngine;
+using Zombera.Inventory;
+
+namespace Zombera.Editor
+{
+    // ------------------------------------------------------------------ IconCapture
+
+    /// <summary>Renders the item's inventory icon into the item folder and assigns it.</summary>
+    public sealed class UmaIconCaptureStage : IUmaContentStage
+    {
+        public UmaContentStageId Id => UmaContentStageId.IconCapture;
+
+        public void Execute(UmaContentContext context)
+        {
+            context.Section("IconCapture");
+
+            var item = context.Item;
+            if (item == null)
+            {
+                context.Fail("no ItemDefinition to attach an icon to.");
+                return;
+            }
+
+            WarnIfWrongScene(context);
+
+            var iconPath = context.ItemFolder + "/Icons/" + context.ItemName + ".png";
+            UmaFolderUtility.EnsureFolder(context.ItemFolder + "/Icons");
+
+            // RENDER THE GARMENT AS WORN, not the imported model.
+            //
+            // The model at Model/*.fbx carries the FBX's OWN material. A garment's real appearance lives in
+            // its UMA slot and overlay, which exist only once an avatar has been dressed and generated.
+            // Measured: the icon rendered from Model/T-shirt.fbx is a WHITE shirt while the worn garment is
+            // red with the overlay applied -- so the icon showed neither the overlay textures NOR, once
+            // colour variants exist, which colour the item is. Every variant would have produced the same
+            // white icon.
+            var captureSource = "dressed avatar";
+
+            if (!CaptureDressedIcon(context, iconPath, out var dressedError))
+            {
+                // DEGRADE, do not fail. A weapon is a static mesh with no recipe and no UMA slot, and a scene
+                // with no UMAGeneratorBuiltin cannot build an avatar at all; in those cases the prefab path is
+                // still the right answer.
+                var prefab = ResolveVisualPrefab(context);
+                if (prefab == null)
+                {
+                    context.Fail("no icon source: dressed avatar failed (" + dressedError +
+                                 ") and no prefab to fall back to.");
+                    return;
+                }
+
+                if (!InventoryIconRenderPipelineTool.CapturePrefabIconToPath(
+                        prefab, iconPath, 1f, out var prefabError))
+                {
+                    context.Fail("icon capture failed: dressed (" + dressedError +
+                                 "), prefab (" + prefabError + ").");
+                    return;
+                }
+
+                captureSource = "prefab " + AssetDatabase.GetAssetPath(prefab) +
+                                "  [dressed path unavailable: " + dressedError + "]";
+            }
+
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(iconPath);
+            if (sprite == null)
+            {
+                context.Fail("icon was written but did not import as a Sprite: " + iconPath);
+                return;
+            }
+
+            item.inventoryIcon = sprite;
+            EditorUtility.SetDirty(item);
+            AssetDatabase.SaveAssets();
+
+            context.Icon = sprite.texture;
+            context.Line("icon=" + iconPath + " (" + sprite.texture.width + "x" + sprite.texture.height + ")");
+            context.Line("source=" + captureSource);
+        }
+
+        /// <summary>
+        ///     Renders the item WORN and returns what it rendered, or falls back to the imported prefab.
+        ///     <para>
+        ///     The fallback matters: a weapon is a static mesh with no recipe and no UMA slot, and a scene with
+        ///     no <c>UMAGeneratorBuiltin</c> cannot build an avatar at all. In those cases the old prefab path
+        ///     is still the right answer, so this degrades rather than fails.
+        ///     </para>
+        /// </summary>
+        private static bool CaptureDressedIcon(UmaContentContext context, string iconPath, out string error)
+        {
+            return UmaDressedAvatar.CaptureIcon(
+                context.Recipe, context.SourceRace, context.Slot, context.Category, iconPath, out error);
+        }
+
+        private static GameObject ResolveVisualPrefab(UmaContentContext context)
+        {
+            var rootPrefab = context.ItemFolder + "/" + context.ItemName + ".prefab";
+            var loaded = AssetDatabase.LoadAssetAtPath<GameObject>(rootPrefab);
+            if (loaded != null)
+                return loaded;
+
+            return AssetDatabase.LoadAssetAtPath<GameObject>(context.ModelAssetPath);
+        }
+
+        /// <summary>
+        ///     The icon rig renders against whatever scene is ACTIVE. In a world scene that means the terrain
+        ///     ends up behind the item, which is not what the project's other icons look like - they are clean
+        ///     renders from the dedicated icon scene.
+        ///     <para>
+        ///     This only WARNS. Fixing it automatically would mean opening
+        ///     <c>InventoryIconRender.unity</c>, and the tool's own open-or-create path calls
+        ///     <c>SaveCurrentModifiedScenesIfUserWantsTo</c>, which PROMPTS - unacceptable from a job, and it
+        ///     would also unload the user's scene. Better to produce the icon and say plainly that it was
+        ///     rendered against the wrong backdrop.
+        ///     </para>
+        /// </summary>
+        private static void WarnIfWrongScene(UmaContentContext context)
+        {
+            var active = UnityEngine.SceneManagement.SceneManager.GetActiveScene().path;
+            if (string.Equals(active, InventoryIconRenderPipelineTool.IconRenderSceneAssetPath,
+                    System.StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            context.Line("WARNING icon rendered against the ACTIVE scene ('" + active + "'), not the dedicated " +
+                         "icon render scene. Expect the scene backdrop behind the item. Open " +
+                         "Tools > Items > Inventory Icons > Open Or Create Icon Render Scene for a clean icon.");
+        }
+    }
+
+    // ------------------------------------------------------------------ Register
+
+    /// <summary>Registers the created assets so they resolve now, after a reload, and in a build.</summary>
+    public sealed class UmaRegisterStage : IUmaContentStage
+    {
+        public UmaContentStageId Id => UmaContentStageId.Register;
+
+        public void Execute(UmaContentContext context)
+        {
+            context.Section("Register");
+
+            var indexer = UMAAssetIndexer.Instance;
+            if (indexer == null)
+            {
+                context.Fail("UMAAssetIndexer.Instance is null.");
+                return;
+            }
+
+            if (context.Slot != null)
+            {
+                indexer.EvilAddAsset(typeof(SlotDataAsset), context.Slot);
+                context.Line("indexed slot '" + context.Slot.slotName + "'");
+            }
+
+            if (context.Overlay != null)
+            {
+                indexer.EvilAddAsset(typeof(OverlayDataAsset), context.Overlay);
+                context.Line("indexed overlay '" + context.Overlay.overlayName + "'");
+            }
+
+            if (context.Recipe != null)
+            {
+                // Also populates raceRecipes for this session, which is what makes SetSlot-by-name resolve.
+                indexer.EvilAddAsset(typeof(UMAWardrobeRecipe), context.Recipe);
+                context.Line("indexed recipe '" + context.Recipe.name + "'");
+            }
+
+            // Persist. Without this the assets resolve for one editor session and are absent from a build -
+            // the editor-only self-heal in GetAsset<T> does not exist in a player.
+            indexer.ForceSave();
+
+            if (context.Item != null)
+                RegisterItem(context);
+
+            AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>
+        ///     Adds the item to <c>ItemSaveRegistry</c>, which the save system resolves <c>itemId</c> through.
+        ///     A missing entry does not error - the item simply loads back as null.
+        /// </summary>
+        private static void RegisterItem(UmaContentContext context)
+        {
+            var registryGuids = AssetDatabase.FindAssets("t:ItemSaveRegistry");
+            if (registryGuids == null || registryGuids.Length == 0)
+            {
+                context.Line("NOTE no ItemSaveRegistry asset in the project; item is not registered for saves.");
+                return;
+            }
+
+            for (var g = 0; g < registryGuids.Length; g++)
+            {
+                var path = AssetDatabase.GUIDToAssetPath(registryGuids[g]);
+                var registry = AssetDatabase.LoadAssetAtPath<ItemSaveRegistry>(path);
+                if (registry == null) continue;
+
+                registry.items ??= new List<ItemDefinition>();
+
+                var existing = registry.items.Find(i => i != null && i.itemId == context.Item.itemId);
+                if (existing != null && existing != context.Item)
+                {
+                    // Two assets claiming one id is a content bug: Initialize() keeps the first and only
+                    // warns. Surface it rather than letting the pipeline quietly add a third.
+                    context.Line("WARNING itemId '" + context.Item.itemId + "' is already held by '" +
+                                 existing.name + "' (" + AssetDatabase.GetAssetPath(existing) + ").");
+                }
+
+                if (existing == null)
+                {
+                    registry.items.Add(context.Item);
+                    EditorUtility.SetDirty(registry);
+                    context.Line("registered in ItemSaveRegistry (" + path + "), entries=" + registry.items.Count);
+                }
+
+                return;
+            }
+        }
+    }
+}
+#endif

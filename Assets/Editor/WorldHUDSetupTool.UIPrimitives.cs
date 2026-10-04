@@ -38,12 +38,17 @@ namespace Zombera.Editor
 
     // ── Button factories ──────────────────────────────────────────────────
 
-    static Button MakeTab(Transform parent, string name, string label, float width)
+    /// <summary>
+    ///     Builds one F1-F8 tab. <paramref name="minWidth" /> is both the minimum and the preferred width, so
+    ///     the row never grows a tab beyond its siblings' budget; the prefab patch layers flexible width on
+    ///     top of that to spend any leftover space at runtime.
+    /// </summary>
+    static Button MakeTab(Transform parent, string name, string label, float minWidth)
     {
         var go = MakeImage(name, parent, C_Tab);
         var le = go.AddComponent<LayoutElement>();
-        le.minWidth = width;
-        le.preferredWidth = width;
+        le.minWidth = minWidth;
+        le.preferredWidth = minWidth;
         le.minHeight = 100f;
         le.preferredHeight = 100f;
         le.flexibleWidth = 0f;
@@ -55,10 +60,16 @@ namespace Zombera.Editor
         var tmp = txtGO.AddComponent<TextMeshProUGUI>();
         tmp.text = label;
         tmp.fontSize = 20f;
+        tmp.fontSizeMin = 12f;
+        tmp.fontSizeMax = 20f;
         tmp.fontStyle = FontStyles.Bold;
         tmp.color = C_Text;
         tmp.alignment = TextAlignmentOptions.Center;
         tmp.raycastTarget = false;
+        // Wrap would flow a long label onto a second line inside a short button; shrink instead, and
+        // clip rather than letting the glyphs escape the button and land on the speed controls.
+        tmp.textWrappingMode = TextWrappingModes.NoWrap;
+        tmp.overflowMode = TextOverflowModes.Truncate;
         return btn;
     }
 

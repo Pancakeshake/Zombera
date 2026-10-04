@@ -18,11 +18,11 @@ namespace Zombera.Editor
         private const string BuildWrappersMenuPath = MenuRoot + "Create/Rename Equip Wrappers (1.EquipWrappers)";
         private const string BatchCaptureIconsMenuPath = MenuRoot + "Batch Capture Icons (Weapon Prefabs)";
 
-        private const string ModelRoot = "Assets/Systems/Weapons";
-        private const string PrefabRoot = "Assets/Systems/Weapons";
+        private const string ModelRoot = "Assets/01_Game/05_Combat/Weapons";
+        private const string PrefabRoot = "Assets/01_Game/05_Combat/Weapons";
         private const string LegacySystemsWrapperRoot = "Assets/Systems/Weapons/_Wrappers";
         private const string LegacyWrapperRoot = "Assets/Prefabs/Weapons/1.EquipWrappers";
-        private const string ItemRoot = "Assets/Systems/Weapons";
+        private const string ItemRoot = "Assets/02_Shared/ScriptableObjects/Items";
 
         [MenuItem(BuildAllMenuPath, priority = -500)]
         private static void BuildAll()

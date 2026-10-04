@@ -119,6 +119,10 @@ namespace Zombera.Editor.PlayTest
             if (unCapFrameRate) Application.targetFrameRate = -1;
 
             CreateRecorders();
+
+            // Opens the per-marker sampling window. Deliberately AFTER Profiler.enabled = true above: a
+            // ProfilerRecorder created while the profiler is off comes back invalid, so ordering matters.
+            PlayTestMarkerSampler.Begin();
         }
 
         /// <summary>Records one editor frame. Safe to call when no phase is running.</summary>
@@ -147,6 +151,7 @@ namespace Zombera.Editor.PlayTest
 
                 Add(_settleDeltas, _settleBuckets, _settleStart, deltaMs, ref _settleTruncated);
                 RecordCounters();
+                PlayTestMarkerSampler.Sample();
                 return;
             }
 
@@ -163,6 +168,10 @@ namespace Zombera.Editor.PlayTest
             _settleActive = false;
 
             DisposeRecorders();
+
+            // Writes markers.txt and disposes the marker recorders. Must run BEFORE the profiler is switched
+            // back off below, and before ExitPlaymode - exiting reloads the domain and these statics go with it.
+            PlayTestMarkerSampler.Finish();
 
             if (_uncapped)
             {

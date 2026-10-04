@@ -9,6 +9,7 @@ using UnityEngine.AI;
 using Zombera.Characters;
 using Zombera.Combat;
 using Zombera.Core;
+using Zombera.Debugging;
 using Zombera.Systems;
 using Random = UnityEngine.Random;
 
@@ -31,11 +32,33 @@ namespace Zombera.AI
 
             if (!needsRefresh) return;
 
-            BuildFolderVariantCategories();
-            ResolveAttackClipsFromAnimator();
-            CacheAnimatorParameters();
-            EnsureRuntimeOverrideController();
-            ApplyIdleAndLocomotionVariants();
+            // Scoped individually because this branch does several unrelated kinds of work - variant categorising,
+            // clip lookup, parameter hashing, override-controller creation - and only one of them is likely to
+            // matter. A single number for the branch cannot say which.
+            using (PerfTrace.Measure("ZAC: BuildFolderVariantCategories", this, log: false))
+            {
+                BuildFolderVariantCategories();
+            }
+
+            using (PerfTrace.Measure("ZAC: ResolveAttackClips", this, log: false))
+            {
+                ResolveAttackClipsFromAnimator();
+            }
+
+            using (PerfTrace.Measure("ZAC: CacheAnimatorParameters", this, log: false))
+            {
+                CacheAnimatorParameters();
+            }
+
+            using (PerfTrace.Measure("ZAC: EnsureRuntimeOverrideController", this, log: false))
+            {
+                EnsureRuntimeOverrideController();
+            }
+
+            using (PerfTrace.Measure("ZAC: ApplyIdleAndLocomotionVariants", this, log: false))
+            {
+                ApplyIdleAndLocomotionVariants();
+            }
 
             _initializedAnimator = animator;
             _initializedAnimatorController = animator.runtimeAnimatorController;

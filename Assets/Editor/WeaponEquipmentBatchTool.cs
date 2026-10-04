@@ -14,21 +14,21 @@ namespace Zombera.Editor
 {
     /// <summary>
     ///     Batch builds/updates item equipment wiring from weapon visuals + weapon stats.
-    ///     - Scans Assets/Prefabs/Weapons for visual assets (prefabs and model GameObjects)
-    ///     - Resolves matching WeaponData under Assets/ScriptableObjects/Weapons
-    ///     - Creates/updates ItemDefinition under Assets/ScriptableObjects/Items
+    ///     - Scans Assets/01_Game/05_Combat/Weapons for visual assets (prefabs and model GameObjects)
+    ///     - Resolves matching WeaponData under Assets/02_Shared/ScriptableObjects/Weapons
+    ///     - Creates/updates ItemDefinition under Assets/02_Shared/ScriptableObjects/Items
     /// </summary>
     public static class WeaponEquipmentBatchTool
     {
         private const string MenuPath =
             "Tools/Items/Weapons/Batch Wire Weapon Equipment (Prefabs + Stats)";
 
-        private const string VisualRoot = "Assets/Systems/Weapons";
+        private const string VisualRoot = "Assets/01_Game/05_Combat/Weapons";
         private const string WrapperRoot = "Assets/Systems/Weapons/_Wrappers";
         private const string LegacyWrapperRoot = "Assets/Prefabs/Weapons/1.EquipWrappers";
-        private const string WeaponDataRoot = "Assets/Systems/Weapons";
-        private const string ItemRoot = "Assets/Systems/Weapons";
-        private const string GeneratedIconsRoot = "Assets/Art/InventoryIcons/Generated";
+        private const string WeaponDataRoot = "Assets/02_Shared/ScriptableObjects/Weapons";
+        private const string ItemRoot = "Assets/02_Shared/ScriptableObjects/Items";
+        private const string GeneratedIconsRoot = "Assets/02_Shared/Art/InventoryIcons/Generated";
 
         [MenuItem(MenuPath, priority = -500)]
         private static void BatchWireWeaponEquipment()

@@ -243,6 +243,24 @@ namespace Zombera.World
             }
         }
 
+        /// <summary>
+        ///     Whether a MonoBehaviour belongs to the EasyBuild runtime namespace.
+        /// </summary>
+        /// <remarks>
+        ///     KNOWN PER-OBJECT ALLOCATION, DELIBERATELY LEFT UNCHANGED.
+        ///     <c>behaviour.GetType().FullName</c> ALLOCATES a fresh string per call, and this predicate runs once
+        ///     per MonoBehaviour in the scene on a timer (easyBuildRuntimeRescanSeconds, floored at 0.25 s) - the
+        ///     same bug class as UnityEngine.Object.name, which AGENTS.md records at 24,613,606 bytes in one
+        ///     frame. A per-Type memo was written and MEASURED, and it did NOT reduce the 60 ms
+        ///     WorldManager.Update spike it was aimed at (60.6 ms before, 60.5 ms after - it was that spike's
+        ///     attribution that was wrong, not this code), while the run's gcAllocInFrameBytes mean rose from
+        ///     31.8 KB to 61.5 KB. Whether that rise is caused by the memo or by run-to-run variance is NOT
+        ///     established. Since neither a win nor a regression is proven, the unvalidated change was reverted:
+        ///     a memo that cannot be shown to help is not worth carrying.
+        ///
+        ///     If this scan ever shows up in a profile, the right fix is a per-Type cache validated by
+        ///     gcAllocInFrameBytes, not by the spike it was originally blamed for.
+        /// </remarks>
         private static bool IsEasyBuildRuntimeBehaviour(MonoBehaviour behaviour)
         {
             var fullName = behaviour.GetType().FullName;

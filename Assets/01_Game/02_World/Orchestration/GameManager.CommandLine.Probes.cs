@@ -35,30 +35,78 @@ namespace Zombera.Core
         ///     Applies the comma-separated probe list and returns a note per probe describing what it actually changed,
         ///     so the report itself records whether each one took effect.
         /// </summary>
+        /// <remarks>
+        ///     THE LIST SEPARATOR IS A COMMA, AND SO IS A PROBE VALUE'S - so a comma inside a value must NOT split.
+        ///     Measured: <c>campose:9734,80,7973,-135,10</c> was parsed as SIX probes, the pose got one number, and
+        ///     every fragment after it reported UNKNOWN. The run still produced a plausible-looking frame report,
+        ///     which is the dangerous part: the probe had not applied anything, and only the self-verifying note
+        ///     revealed it. A value runs from the FIRST colon to the end of the list, so probes sharing a value are
+        ///     written as comma-separated NAMES before that colon: <c>noheightmap,campose:9734,120,7973,-135,15</c>.
+        /// </remarks>
         private string ApplyProbe()
         {
             if (string.IsNullOrEmpty(_commandLineProbe) || _commandLineProbe == "none") return string.Empty;
 
-            var parts = _commandLineProbe.Split(',');
             var notes = string.Empty;
-            for (var i = 0; i < parts.Length; i++)
+            foreach (var part in SplitProbeList(_commandLineProbe))
             {
-                var part = parts[i].Trim();
-                if (part.Length == 0) continue;
+                var name = part.Name;
+                if (name.Length == 0) continue;
 
-                var value = string.Empty;
-                var colon = part.IndexOf(':');
-                if (colon >= 0)
-                {
-                    value = part.Substring(colon + 1).Trim();
-                    part = part.Substring(0, colon).Trim();
-                }
-
-                notes += " [" + part + (value.Length > 0 ? ":" + value : string.Empty) + " -> " +
-                         ApplySingleProbe(part, value) + "]";
+                notes += " [" + name + (part.Value.Length > 0 ? ":" + part.Value : string.Empty) + " -> " +
+                         ApplySingleProbe(name, part.Value) + "]";
             }
 
             return notes;
+        }
+
+        /// <summary>One probe: its name and its raw value, with any commas inside the value preserved.</summary>
+        private readonly struct ProbePart
+        {
+            public ProbePart(string name, string value)
+            {
+                Name = name;
+                Value = value;
+            }
+
+            public string Name { get; }
+
+            public string Value { get; }
+        }
+
+        /// <summary>
+        ///     Splits a probe list into name/value pairs, keeping the commas that belong to a value.
+        /// </summary>
+        /// <remarks>
+        ///     THE COLON IS THE ONLY VALUE BOUNDARY, and that single fact makes composition correct. A VALUE NEVER
+        ///     CONTAINS A COLON, so everything after the FIRST colon in the list is one value, and everything before
+        ///     it is a comma-separated list of probe NAMES sharing that value. So
+        ///     <c>noheightmap,campose:9734,120,7973,-135,15</c> reads as names {noheightmap, campose} and value
+        ///     {9734,120,7973,-135,15} - <c>noheightmap</c> ignores the value it is handed, and <c>campose</c> gets
+        ///     all five numbers.
+        ///     <para>
+        ///         THE EARLIER VERSION SPLIT ON COMMAS FIRST and was wrong in a way the report could still show as
+        ///         plausible: <c>renderscale:0.5,campose:9734,...</c> gave <c>renderscale</c> the value
+        ///         <c>0.5,campose:9734,...</c>, which parsed to 0.5 and silently DROPPED the camera pose - so the run
+        ///         measured the default view while appearing to be a composed stress test. Probe names are therefore
+        ///         comma-separated and the "put the parameterised probe last" rule this replaces is no longer needed.
+        ///     </para>
+        /// </remarks>
+        private static System.Collections.Generic.List<ProbePart> SplitProbeList(string probeList)
+        {
+            var results = new System.Collections.Generic.List<ProbePart>(4);
+
+            var colon = probeList.IndexOf(':');
+            var names = colon < 0 ? probeList : probeList.Substring(0, colon);
+            var value = colon < 0 ? string.Empty : probeList.Substring(colon + 1).Trim();
+
+            foreach (var raw in names.Split(','))
+            {
+                var name = raw.Trim();
+                if (name.Length > 0) results.Add(new ProbePart(name, value));
+            }
+
+            return results;
         }
 
         /// <summary>One named override. Returns what it read back, never an empty string on a name it did not apply.</summary>
@@ -117,14 +165,64 @@ namespace Zombera.Core
                 case "nopost":
                     return DisableCameraPostProcessing();
 
+                case "pincamera":
+                    return PinMeasurementCamera();
+
+                case "campose":
+                    return ApplyCameraPose(value);
+
                 case "renderscale":
                     return ApplyRenderScale(value);
 
+                case "farclip":
+                    return ApplyFarClip(value);
+
                 default:
                     return "UNKNOWN probe - nothing was applied; expected noscene, solidclear, nosunshadow, " +
-                           "nodetails, noterrain, noheightmap, notrees, cheapterrain, noui, nopost, renderscale:N " +
-                           "or the numeric terrain probes pixelerror:N, basemap:N, treedistance:N";
+                           "nodetails, noterrain, noheightmap, notrees, cheapterrain, noui, nopost, pincamera, " +
+                           "campose:X,Y,Z,Yaw,Pitch[,Fov], renderscale:N, farclip:N or the numeric terrain probes " +
+                           "pixelerror:N, basemap:N, treedistance:N";
             }
+        }
+
+        /// <summary>
+        ///     Snaps the gameplay camera to its settled pose and reports where it landed, so two measurement runs can
+        ///     frame the same world.
+        /// </summary>
+        /// <remarks>
+        ///     WHY. <c>PlayerFollowCamera.LateUpdate</c> moves the camera with
+        ///     <c>Vector3.Lerp(position, desired, smoothSpeed * Time.deltaTime)</c> and slerps the rotation, so the
+        ///     pose at measurement time depends on the load's FRAME-DELTA HISTORY - a handful of 2-4 s stalls
+        ///     alternating with bursts of short frames. Measured 2026-10-01: six runs of ONE build landed in two
+        ///     poses, which the census reports as <c>visible</c> ~672 or ~630, and those two poses measured 21.0 ms
+        ///     and 17.6 ms with gpuMs 10.6 and 8.5. That 3.4 ms artifact is larger than every effect measured after
+        ///     the duplicate-world-camera fix, and it is why a shadow-quality change appeared to be a 3 ms win until
+        ///     the runs were stratified by <c>visible</c>.
+        ///     <para>
+        ///         Re-setting the same target re-snaps: <c>SetTarget</c> calls <c>SnapToTarget</c> when the target is
+        ///         unchanged, which makes the pose a pure function of the player's spawn position. The spawn is
+        ///         deterministic - every run logs (9734.10, 31.58, 7973.00) - so the pose is too, and the note below
+        ///         prints it so any run can prove it rather than assume it.
+        ///     </para>
+        ///     <para>
+        ///         The editor play-test path does the same thing from <c>PlayTestRecorder.Join</c>. This exists
+        ///         separately because <c>Run-BuiltPlayer.ps1</c> runs the SHIPPED player, which never executes
+        ///         editor-only tooling - and the player is where the trustworthy frame numbers come from.
+        ///     </para>
+        /// </remarks>
+        private static string PinMeasurementCamera()
+        {
+            var camera = Zombera.UI.DisplayCameraUtility.FindDisplayCamera();
+            if (camera == null) return "NO display camera - nothing was applied";
+
+            var follow = camera.GetComponent<Zombera.Characters.PlayerFollowCamera>();
+            if (follow == null) return "no PlayerFollowCamera on '" + camera.name + "' - nothing was applied";
+            if (follow.Target == null) return "follow target is null on '" + camera.name + "' - nothing was applied";
+
+            follow.SetTarget(follow.Target);
+
+            return "pinned '" + camera.name + "' pos=" + camera.transform.position +
+                   " rot=" + camera.transform.eulerAngles;
         }
 
         /// <summary>

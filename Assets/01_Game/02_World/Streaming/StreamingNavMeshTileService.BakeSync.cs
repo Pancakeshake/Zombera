@@ -8,12 +8,32 @@ namespace Zombera.World
 {
     public sealed partial class StreamingNavMeshTileService
     {
+        /// <summary>
+        ///     The SYNCHRONOUS bake: full Recast on the main thread.
+        /// </summary>
+        /// <remarks>
+        ///     SCOPED TO SETTLE ONE QUESTION. A profiler capture showed an 83.8 ms frame dominated by 680 ms of
+        ///     CPU Recast (NavMesh.Recast.BuildPolyMeshDetail / RasterizeTriangles / BuildCompactHeightfield /
+        ///     FilterBorder) with gpuMs at 2.3 ms. That can only come from a synchronous BuildNavMeshData, and
+        ///     this and the async path are the only two live call sites. The project's own logs show the async
+        ///     path running and show NO "Slow BuildNavMeshData" warning, but that warning has a duration
+        ///     threshold AND a rate-limit cooldown, so its absence does not prove this path never runs - which is
+        ///     exactly why this is instrumented rather than inferred. This scope and "NavMesh: bake ASYNC start"
+        ///     together name which path a given frame took.
+        /// </remarks>
         private TileBakeOutcome BakeTileDetailed(WorldTileInfo tile)
         {
             var bakeStartedAt = Time.realtimeSinceStartup;
             var sourceCount = 0;
             var agentTypeCount = 0;
             var coord = tile.Coord;
+
+            // ENTRY IS LOGGED UNCONDITIONALLY, BEFORE ANY EARLY RETURN. The exit path logs through
+            // MaybeLogSlowTileBake, which has BOTH a duration threshold and a rate-limit cooldown - so a sync
+            // bake can complete without leaving any trace, which is precisely how a 700 ms main-thread Recast
+            // frame could appear in a manual capture while every automated run reported "no sync bakes". A
+            // record of a rare event must not be conditional.
+            Debug.Log("[NavMeshBake] SYNC BAKE START coord=" + coord);
 
             var terrain = tile.Terrain;
             if (terrain == null || terrain.terrainData == null) return Complete(TileBakeOutcome.MissingTerrain);
@@ -29,7 +49,12 @@ namespace Zombera.World
 
             var agentTypeIds = CollectAgentTypeIds();
             agentTypeCount = agentTypeIds.Count;
+
+            // From here to the end of the method is the part that actually rasterises and builds the tile.
+            StreamedTileRecastBakeTimer.Begin();
             var anyInstance = BuildAndRegisterInstances(coord, planarBounds, sources, agentTypeIds);
+            StreamedTileRecastBakeTimer.End(coord, sourceCount, sync: true);
+
             if (anyInstance) RebindNearbyUnitsAfterWorldTileBaked(tile);
             return Complete(anyInstance ? TileBakeOutcome.Success : TileBakeOutcome.NoInstances);
 
@@ -38,6 +63,67 @@ namespace Zombera.World
                 var elapsedMs = (Time.realtimeSinceStartup - bakeStartedAt) * 1000f;
                 MaybeLogSlowTileBake(coord, outcome, sourceCount, agentTypeCount, elapsedMs);
                 return outcome;
+            }
+        }
+
+        /// <summary>
+        ///     Times the Recast section of a bake and logs it, so the path and the cost are both on the record.
+        /// </summary>
+        /// <remarks>
+        ///     A plain PerfTrace scope was the obvious instrument, but this section can RETURN EARLY, and a
+        ///     `using` block cannot span the early returns without restructuring code that is mid-investigation.
+        ///     An explicit timer keeps the diff small and still answers the only question being asked: did a
+        ///     SYNCHRONOUS Recast build run, and how long did it take.
+        /// </remarks>
+        internal static class StreamedTileRecastBakeTimer
+        {
+            private static float _startedAt;
+            private static float _asyncGatherStartedAt;
+            private static bool _asyncGatherLoggedThisBatch;
+
+            public static void Begin()
+            {
+                _startedAt = Time.realtimeSinceStartup;
+
+                // A sync bake means a new batch; re-arm the once-per-batch async logging.
+                _asyncGatherLoggedThisBatch = false;
+            }
+
+            public static void End(WorldTileCoord coord, int sourceCount, bool sync)
+            {
+                var ms = (Time.realtimeSinceStartup - _startedAt) * 1000f;
+
+                // Always logged, deliberately: the whole point is that the existing diagnostics are conditional
+                // (threshold + cooldown), and a conditional record of a rare event is how a 680 ms main-thread
+                // bake stayed invisible. Unconditional means either path shows up on the timeline.
+                Debug.Log("[NavMeshBake] path=" + (sync ? "SYNC" : "ASYNC") +
+                          " coord=" + coord +
+                          " sources=" + sourceCount +
+                          " recastMs=" + ms.ToString("F1"));
+            }
+
+            /// <summary>Marks where async source gathering begins. Paired with LogAsyncSourceGatherOnce.</summary>
+            public static void MarkAsyncSourceGatherStart()
+            {
+                _asyncGatherStartedAt = Time.realtimeSinceStartup;
+            }
+
+            /// <summary>
+            ///     Logs ONE async source-gather per batch. BuildNavMeshSources runs on the main thread on the
+            ///     async path too - only the Recast build is offloaded - so this is the part of an "async" bake
+            ///     that is synchronous regardless, and a candidate for a slow main-thread frame on its own.
+            ///     Once per batch rather than per call, because the bake query loop re-asks for the same tile.
+            /// </summary>
+            public static void LogAsyncSourceGatherOnce(Component context, WorldTileCoord coord, int sourceCount)
+            {
+                if (_asyncGatherLoggedThisBatch) return;
+                _asyncGatherLoggedThisBatch = true;
+
+                var ms = (Time.realtimeSinceStartup - _asyncGatherStartedAt) * 1000f;
+                Debug.Log("[NavMeshBake] path=ASYNC-START coord=" + coord +
+                          " sources=" + sourceCount +
+                          " sourceGatherMs=" + ms.ToString("F1") +
+                          " (main-thread; Recast itself is offloaded)", context);
             }
         }
 

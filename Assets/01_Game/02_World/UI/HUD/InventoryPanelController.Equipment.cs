@@ -13,6 +13,9 @@ namespace Zombera.UI
 
             foreach (var pair in _equipmentSlotViews)
                 UpdateEquipmentSlotView(pair.Value, equipmentSystem);
+
+            // After ResolveEquipmentSystem, so the preview can fingerprint the loadout it is showing.
+            RefreshEquipmentPreview();
         }
 
         private static void UpdateEquipmentSlotView(EquipmentSlotView view, EquipmentSystem equipmentSystem)
@@ -23,20 +26,71 @@ namespace Zombera.UI
                 ? equipmentSystem.GetEquippedItem(view.Slot)
                 : null;
 
+            var iconSprite = equippedItem != null ? equippedItem.inventoryIcon : null;
+
             if (view.Icon != null)
             {
-                var iconSprite = equippedItem != null ? equippedItem.inventoryIcon : null;
                 view.Icon.sprite = iconSprite;
                 view.Icon.color = Color.white;
                 view.Icon.enabled = iconSprite != null;
             }
 
-            if (view.ItemHint != null)
-                view.ItemHint.text = equippedItem != null
-                    ? ResolveItemName(equippedItem)
-                    : view.DefaultHint;
+            ApplySlotHint(view, equippedItem, iconSprite);
 
             view.DropTarget?.ResetVisual();
+        }
+
+        /// <summary>
+        ///     Drives the card's label as a PLACEHOLDER rather than as a caption.
+        /// </summary>
+        /// <remarks>
+        ///     An empty card used to be a bare dark rectangle, so a panel of nine of them said nothing about
+        ///     which slot was which. The label now names the slot while the slot is empty and gets out of the
+        ///     way the moment there is an icon to draw - the cards are icon-only when filled, and a caption
+        ///     over the garment would defeat that. The one case that keeps text is an equipped item with no
+        ///     inventory icon, where naming the item is strictly better than leaving a blank card.
+        /// </remarks>
+        private static void ApplySlotHint(EquipmentSlotView view, ItemDefinition equippedItem, Sprite iconSprite)
+        {
+            if (view.ItemHint == null) return;
+
+            if (iconSprite != null)
+            {
+                view.ItemHint.text = string.Empty;
+                view.ItemHint.gameObject.SetActive(false);
+                return;
+            }
+
+            view.ItemHint.text = equippedItem != null ? ResolveItemName(equippedItem) : view.DefaultHint;
+            view.ItemHint.gameObject.SetActive(true);
+        }
+
+        /// <summary>
+        ///     Player-facing name of a slot, for the empty-card placeholder.
+        /// </summary>
+        /// <remarks>
+        ///     NOT <c>Enum.GetName</c>, and not the enum name at all. <see cref="EquipmentSlot" /> declares the
+        ///     canonical silhouette names as aliases over legacy values - <c>LeftHand = PrimaryWeapon</c>,
+        ///     <c>Chest = Body</c>, <c>Belt = Utility</c> - and <c>Enum.GetName</c> answers with the FIRST
+        ///     declared name for a value, so slot 0 would print "PrimaryWeapon" and slot 4 "Utility". The
+        ///     prefab's GameObjects are named for the canonical aliases (Slot_LeftHand, Slot_Chest, Slot_Belt),
+        ///     so this switch is also what keeps the placeholder agreeing with the object it belongs to.
+        /// </remarks>
+        private static string ResolveSlotDisplayName(EquipmentSlot slot)
+        {
+            return slot switch
+            {
+                EquipmentSlot.LeftHand => "Left Hand",
+                EquipmentSlot.RightHand => "Right Hand",
+                EquipmentSlot.Head => "Head",
+                EquipmentSlot.Chest => "Chest",
+                EquipmentSlot.Belt => "Belt",
+                EquipmentSlot.Face => "Face",
+                EquipmentSlot.Back => "Back",
+                EquipmentSlot.Legs => "Legs",
+                EquipmentSlot.Feet => "Feet",
+                _ => slot.ToString()
+            };
         }
 
         public EquipmentSystem GetCurrentEquipmentSystem()

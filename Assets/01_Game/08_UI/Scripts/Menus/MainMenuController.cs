@@ -152,7 +152,7 @@ namespace Zombera.UI.Menus
             displayCamera.targetTexture = null;
             displayCamera.clearFlags = CameraClearFlags.Skybox;
             displayCamera.nearClipPlane = 0.1f;
-            displayCamera.farClipPlane = 3000f;
+            displayCamera.farClipPlane = DisplayCameraUtility.WorldRenderDistanceMeters;
 
             if (previewReference != null)
             {

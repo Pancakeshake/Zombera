@@ -44,19 +44,39 @@ namespace Zombera.UI
             RefreshFactionsTab(tab);
 
             var panelOpen = tab != TabId.None;
-if (dimOverlay != null)
-            {
-                dimOverlay.gameObject.SetActive(panelOpen);
-                var c = dimOverlay.color;
-                c.a = panelOpen ? dimAlpha : 0f;
-                dimOverlay.color = c;
-            }
+            ApplyOverlayState(panelOpen);
 
             UpdateLayoutForTabState(panelOpen);
             ApplyMenuPauseState(panelOpen);
 
             topBar?.SetActiveTabHighlight(tab);
             OnTabChanged?.Invoke(tab);
+        }
+
+
+        /// <summary>
+        ///     Toggles the two full-screen layers that only exist while a menu tab is open: the opaque
+        ///     <see cref="backdropOverlay" /> base surface, and the older <see cref="dimOverlay" /> world dim.
+        ///     Both are driven from the SAME boolean so they can never disagree.
+        /// </summary>
+        private void ApplyOverlayState(bool panelOpen)
+        {
+            if (backdropOverlay != null)
+            {
+                backdropOverlay.gameObject.SetActive(panelOpen);
+
+                var backdrop = backdropOverlay.color;
+                backdrop.a = panelOpen ? backdropColor.a : 0f;
+                backdropOverlay.color = backdrop;
+            }
+
+            if (dimOverlay == null) return;
+
+            dimOverlay.gameObject.SetActive(panelOpen);
+
+            var dim = dimOverlay.color;
+            dim.a = panelOpen ? dimAlpha : 0f;
+            dimOverlay.color = dim;
         }
 
 

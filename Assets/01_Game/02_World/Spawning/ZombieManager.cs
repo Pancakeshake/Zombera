@@ -9,6 +9,7 @@ using Zombera.AI;
 using Zombera.Characters;
 using Zombera.Core;
 using Zombera.Data;
+using Zombera.Debugging;
 using Zombera.Debugging.DebugLogging;
 using Zombera.World;
 using Random = UnityEngine.Random;
@@ -129,6 +130,23 @@ namespace Zombera.Systems
         [SerializeField] private bool requireReachablePathToPlayer = true;
         [SerializeField] private bool logSpawnPlacementDiagnostics;
 
+        // Diagnostic-only, one line per ambient wave carrying the requested count, the achieved count, and how
+        // many placement attempts were rejected - the numbers that decide whether the 6-attempt validation loop
+        // is doing useful work.
+        //
+        // STATIC, NOT [SerializeField], and that is deliberate. A serialized bool is owned by the SCENE: the
+        // ZombieManager in World.unity carries its own copy, so changing the C# default cannot switch it on and
+        // it silently stays false. Measured the hard way - a run armed with a [SerializeField] version logged
+        // nothing, and the MCP reflection dump showed the field absent from the compiled type entirely.
+        public static bool LogZombieSpawnWaves = true;
+
+        private int _spawnPlaceAttempts;
+        private int _spawnPlaceRejections;
+        private int _spawnPlaceRejectCapsule;
+        private int _spawnPlaceRejectBuilding;
+        private int _spawnPlaceRejectPath;
+        private int _spawnPlaceProjectFailures;
+
         [Header("Startup Validation Spawn")] [SerializeField]
         private bool spawnValidationZombieNearPlayerOnWorldStart = true;
 
@@ -141,6 +159,15 @@ namespace Zombera.Systems
         private readonly List<ZombieController> _pendingDeadZombieReturnBuffer = new();
         private readonly Collider[] _spawnValidationOverlapBuffer = new Collider[32];
         private NavMeshPath _spawnValidationPath;
+
+        // Same-frame memo for the reachability search, which issues a full NavMesh.CalculatePath A* to the
+        // player up to zombieSpawnPlacementValidationAttempts times per zombie with an IDENTICAL start and
+        // target. See HasReachableNavPathMemoized for the reasoning.
+        private int _navPathCacheFrame = -1;
+        private bool _navPathCacheValid;
+        private Vector3 _navPathCacheStart;
+        private Vector3 _navPathCacheTarget;
+        private bool _navPathCacheResult;
         private readonly Dictionary<ZombieController, float> _pendingDeadZombieReturns = new();
         private readonly List<Unit> _playerUnitBuffer = new();
         private readonly List<ZombieController> _spawnedZombieBatchBuffer = new();
@@ -288,23 +315,39 @@ namespace Zombera.Systems
 
             for (var i = 0; i < spawnCount; i++)
             {
-                var offset = Random.insideUnitCircle * Mathf.Max(0f, radius);
-                var spawnPosition = centerPosition + new Vector3(offset.x, 0f, offset.y);
-                var finalizedSpawnPosition = FinalizeSpawnCenter(spawnPosition, ResolveAmbientTerrain(spawnPosition));
-                if (!TryResolveValidatedSpawnPosition(
-                        finalizedSpawnPosition,
-                        out finalizedSpawnPosition,
-                        hasPlayerPosition ? playerPosition : (Vector3?)null))
-                    continue;
-
-                var spawned = runtimeSpawner.SpawnZombie(zombieType, finalizedSpawnPosition);
-
-                if (spawned == null) continue;
-
-                AddZombieToRegistry(spawned);
-                _pendingDeadZombieReturns.Remove(spawned);
-                spawnedOut?.Add(spawned);
+                // Scoped as a whole because the two halves were measured separately and left ~20 ms unaccounted:
+                // in a spike frame "Zombie: spawn batch" read 19.0 ms with only 2.0 ms in "Zombie: resolve
+                // position" and 0.24 ms in "Zombie: spawn one" beneath it. This scope covers the per-zombie
+                // FinalizeSpawnCenter + terrain resolve + SpawnZombie together, which is where that gap is.
+                using (PerfTrace.Measure("Zombie: spawn iteration", this, log: false))
+                {
+                    SpawnSingleZombie(runtimeSpawner, zombieType, centerPosition, radius, playerPosition,
+                        hasPlayerPosition, spawnedOut);
+                }
             }
+        }
+
+
+        private void SpawnSingleZombie(ZombieSpawner runtimeSpawner, ZombieType zombieType, Vector3 centerPosition,
+            float radius, Vector3 playerPosition, bool hasPlayerPosition, List<ZombieController> spawnedOut)
+        {
+            var offset = Random.insideUnitCircle * Mathf.Max(0f, radius);
+            var spawnPosition = centerPosition + new Vector3(offset.x, 0f, offset.y);
+            var finalizedSpawnPosition = FinalizeSpawnCenter(spawnPosition, ResolveAmbientTerrain(spawnPosition));
+
+            if (!TryResolveValidatedSpawnPosition(
+                    finalizedSpawnPosition,
+                    out finalizedSpawnPosition,
+                    hasPlayerPosition ? playerPosition : (Vector3?)null))
+                return;
+
+            var spawned = runtimeSpawner.SpawnZombie(zombieType, finalizedSpawnPosition);
+
+            if (spawned == null) return;
+
+            AddZombieToRegistry(spawned);
+            _pendingDeadZombieReturns.Remove(spawned);
+            spawnedOut?.Add(spawned);
         }
 
         /// <summary>

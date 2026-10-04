@@ -62,7 +62,51 @@ namespace Zombera.Systems
 
 
 
+        /// <summary>
+
+        ///     Steps the cursor texture size DOWN through the loaded size series. Cursor size cannot
+
+        ///     be settled by DPI maths alone: Windows rescales a cursor texture to the size the
+
+        ///     accessibility slider asks for, so the only reliable way to pick a texture size is to
+
+        ///     look at it. Size / = cycle through Resources/CursorSizes.
+
+        /// </summary>
+
+        public KeyCode SizeDownKey { get; set; } = KeyCode.Minus;
+
+
+
+        public KeyCode SizeUpKey { get; set; } = KeyCode.Equals;
+
+
+
         public CursorIconIntent CalibrationTarget => _calibrationTarget;
+
+
+
+        /// <summary>
+
+        ///     -1 to step the cursor texture smaller, +1 to step larger, 0 for no change this frame.
+
+        /// </summary>
+
+        public int ConsumeSizeStep()
+
+        {
+
+            if (!Application.isPlaying || !Enabled) return 0;
+
+
+
+            if (WasKeyPressedThisFrame(SizeDownKey)) return -1;
+
+            if (WasKeyPressedThisFrame(SizeUpKey)) return 1;
+
+            return 0;
+
+        }
 
 
 
@@ -287,6 +331,22 @@ namespace Zombera.Systems
                 case KeyCode.KeypadEnter:
 
                     mappedKey = Key.Enter;
+
+                    return true;
+
+                case KeyCode.Minus:
+
+                case KeyCode.KeypadMinus:
+
+                    mappedKey = Key.Minus;
+
+                    return true;
+
+                case KeyCode.Equals:
+
+                case KeyCode.KeypadPlus:
+
+                    mappedKey = Key.Equals;
 
                     return true;
 

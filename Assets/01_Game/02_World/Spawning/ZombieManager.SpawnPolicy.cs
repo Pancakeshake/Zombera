@@ -9,6 +9,7 @@ using Zombera.AI;
 using Zombera.Characters;
 using Zombera.Core;
 using Zombera.Data;
+using Zombera.Debugging;
 using Zombera.Debugging.DebugLogging;
 using Zombera.World;
 using Random = UnityEngine.Random;
@@ -58,16 +59,33 @@ namespace Zombera.Systems
         private bool TryExecuteAmbientSpawnPolicy(ref AmbientSpawnPolicyContext context)
         {
             var spawnedAny = false;
-            spawnedAny |= TrySpawnNearbyThreatCatchup(
-                context.SpawnType,
-                context.PlayerPosition,
-                context.ZombieBudget,
-                ref context.AvailableSlots);
-            spawnedAny |= TrySpawnScheduledHordePulse(
-                context.SpawnType,
-                context.PlayerPosition,
-                context.ZombieBudget,
-                ref context.AvailableSlots);
+
+            // The wave log measures ~22-24 ms for a batch whether it spawns 1 zombie or 8, and 34-43 ms when
+            // every placement is rejected - so the cost is NOT proportional to zombie count and something runs
+            // ONCE per wave. These four scopes name which of the policy's steps owns that fixed floor.
+            bool catchup;
+            using (PerfTrace.Measure("Zombie: catchup step", this, log: false))
+            {
+                catchup = TrySpawnNearbyThreatCatchup(
+                    context.SpawnType,
+                    context.PlayerPosition,
+                    context.ZombieBudget,
+                    ref context.AvailableSlots);
+            }
+
+            spawnedAny |= catchup;
+
+            bool horde;
+            using (PerfTrace.Measure("Zombie: horde pulse step", this, log: false))
+            {
+                horde = TrySpawnScheduledHordePulse(
+                    context.SpawnType,
+                    context.PlayerPosition,
+                    context.ZombieBudget,
+                    ref context.AvailableSlots);
+            }
+
+            spawnedAny |= horde;
 
             if (context.AvailableSlots <= 0)
                 return true;
@@ -75,11 +93,17 @@ namespace Zombera.Systems
             if (!ShouldRunAmbientWaveRoll(context.ZombieBudget))
                 return false;
 
-            spawnedAny |= TrySpawnAmbientWave(
-                context.SpawnType,
-                context.PlayerPosition,
-                context.AvailableSlots,
-                context.ZombieBudget);
+            bool wave;
+            using (PerfTrace.Measure("Zombie: wave roll step", this, log: false))
+            {
+                wave = TrySpawnAmbientWave(
+                    context.SpawnType,
+                    context.PlayerPosition,
+                    context.AvailableSlots,
+                    context.ZombieBudget);
+            }
+
+            spawnedAny |= wave;
 
             return spawnedAny;
         }
@@ -403,7 +427,41 @@ namespace Zombera.Systems
             if (spawnType == null || count <= 0) return false;
 
             _spawnedZombieBatchBuffer.Clear();
-            SpawnZombieWave(spawnType, centerPosition, count, radius, _spawnedZombieBatchBuffer);
+
+            // A wave is the ONLY thing that makes ZombieManager.Update expensive: the marker reads a 6.5 us
+            // median and a 32-95 ms max, and every cheap sub-operation already instrumented sums to ~5.7 ms.
+            // Scoped here so the spike decomposes into placement-vs-instantiate instead of staying a mystery
+            // inside one [Invoke] marker.
+            using (PerfTrace.Measure("Zombie: SpawnZombieWave", this, log: false))
+            {
+                var waveStart = Time.realtimeSinceStartup;
+                _spawnPlaceAttempts = 0;
+                _spawnPlaceRejections = 0;
+                _spawnPlaceRejectCapsule = 0;
+                _spawnPlaceRejectBuilding = 0;
+                _spawnPlaceRejectPath = 0;
+                _spawnPlaceProjectFailures = 0;
+
+                SpawnZombieWave(spawnType, centerPosition, count, radius, _spawnedZombieBatchBuffer);
+
+                // One line per wave, and only when spawn diagnostics are on. Attempts-per-spawn is the number
+                // that decides whether the 6-attempt validation loop is doing useful work or is wasted effort
+                // repeated on every zombie.
+                if (LogZombieSpawnWaves)
+                {
+                    var waveMs = (Time.realtimeSinceStartup - waveStart) * 1000f;
+                    DebugLogger.Log(LogCategory.World,
+                        "[ZombieManager] wave requested=" + count
+                        + " spawned=" + _spawnedZombieBatchBuffer.Count
+                        + " attempts=" + _spawnPlaceAttempts
+                        + " rejected=" + _spawnPlaceRejections
+                        + " (capsule=" + _spawnPlaceRejectCapsule
+                        + " building=" + _spawnPlaceRejectBuilding
+                        + " path=" + _spawnPlaceRejectPath
+                        + " projectFail=" + _spawnPlaceProjectFailures + ")"
+                        + " waveMs=" + waveMs.ToString("F2"), this);
+                }
+            }
 
             if (_spawnedZombieBatchBuffer.Count <= 0) return false;
 

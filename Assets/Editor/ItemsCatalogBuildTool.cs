@@ -29,16 +29,15 @@ namespace Zombera.Editor
 
         private static readonly string[] PrefabRoots = 
         {
-            "Assets/02_Shared/Prefabs/Weapons",
             "Assets/01_Game/05_Combat/Weapons"
         };
 
         private const string WrapperFolderName = "1.EquipWrappers";
         private const string LegacyWrapperFolderName = "EquipWrappers";
-        private const string ItemsAssetRoot = "Assets/ScriptableObjects/Items";
-        private const string WeaponsAssetRoot = "Assets/ScriptableObjects/Weapons";
-        private const string GeneratedIconsRoot = "Assets/Art/InventoryIcons/Generated";
-        private const string ItemSaveRegistryPath = "Assets/ScriptableObjects/Items/ItemSaveRegistry.asset";
+        private const string ItemsAssetRoot = "Assets/02_Shared/ScriptableObjects/Items";
+        private const string WeaponsAssetRoot = "Assets/02_Shared/ScriptableObjects/Weapons";
+        private const string GeneratedIconsRoot = "Assets/02_Shared/Art/InventoryIcons/Generated";
+        private const string ItemSaveRegistryPath = "Assets/02_Shared/ScriptableObjects/Items/ItemSaveRegistry.asset";
 
         [MenuItem(BuildMenuPath, priority = -500)]
         public static void BuildItemsAndWireSpawnInventory()

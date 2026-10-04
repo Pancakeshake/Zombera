@@ -42,11 +42,13 @@ namespace Zombera.UI
 
         private void EnsureFormationsPanelController()
         {
-            formationsPanel = EnsurePanelShell(formationsPanel, "FormationsPanel", "FORMATIONS");
+            formationsPanel = RequirePanel(formationsPanel, "FormationsPanel");
             if (formationsPanel == null) return;
 
+            var host = RequireTabContentHost(formationsPanel.transform);
+            if (host == null) return;
+
             _formationsTab = formationsPanel.GetComponent<FormationsTabController>();
-            var host = ResolveOrCreateTabContentHost(formationsPanel.transform);
             if (_formationsTab == null)
                 _formationsTab = formationsPanel.AddComponent<FormationsTabController>();
 
@@ -56,11 +58,13 @@ namespace Zombera.UI
 
         private void EnsureJobsPanelController()
         {
-            jobsPanel = EnsurePanelShell(jobsPanel, "JobsPanel", "JOBS");
+            jobsPanel = RequirePanel(jobsPanel, "JobsPanel");
             if (jobsPanel == null) return;
 
+            var host = RequireTabContentHost(jobsPanel.transform);
+            if (host == null) return;
+
             _jobsTab = jobsPanel.GetComponent<JobsTabController>();
-            var host = ResolveOrCreateTabContentHost(jobsPanel.transform);
             if (_jobsTab == null)
                 _jobsTab = jobsPanel.AddComponent<JobsTabController>();
 
@@ -68,69 +72,54 @@ namespace Zombera.UI
                 _jobsTab.Build(host, TMP_Settings.defaultFontAsset, null, null);
         }
 
-        private GameObject EnsurePanelShell(GameObject existing, string panelName, string headerTitle)
+        /// <summary>
+        ///     Resolves a panel that has to ALREADY EXIST, and says so loudly when it does not.
+        ///     <para>
+        ///     This used to BUILD the panel here, and that was wrong twice over. It put one layout in two
+        ///     assemblies - this file and WorldHUDSetupTool.PrefabFactionsPatch.EnsurePanelShell build a
+        ///     byte-for-byte identical shell - and it healed away the evidence that the prefab was incomplete.
+        ///     A HUD that repairs itself can never report its own rot, which is exactly how the canonical
+        ///     prefab sat stale without anyone noticing.
+        ///     </para>
+        ///     <para>
+        ///     Panels are STRUCTURE, not data: there are always exactly three of them. Runtime creation is for
+        ///     things whose COUNT is data-driven. See AGENTS.md section 3, "Hidden Runtime Wiring".
+        ///     </para>
+        /// </summary>
+        private GameObject RequirePanel(GameObject resolved, string panelName)
         {
-            if (existing != null) return existing;
-            if (panelsRoot == null) return null;
+            if (resolved != null) return resolved;
 
-            var panelRect = MakeRect(panelName, panelsRoot);
-            StretchPanelRect(panelRect);
+            if (panelsRoot == null)
+                panelsRoot = transform.Find("Panels") as RectTransform;
 
-            var image = panelRect.gameObject.AddComponent<Image>();
-            image.color = new Color(0.08f, 0.08f, 0.10f, 0.93f);
-            image.raycastTarget = true;
+            if (panelsRoot == null)
+            {
+                Debug.LogError("[WorldHUDController] The HUD has no 'Panels' root, so no panel can be resolved.");
+                return null;
+            }
 
-            var header = MakeRect("PanelHeader", panelRect);
-            var headerRect = header;
-            headerRect.anchorMin = new Vector2(0f, 1f);
-            headerRect.anchorMax = Vector2.one;
-            headerRect.pivot = new Vector2(0.5f, 1f);
-            headerRect.offsetMin = Vector2.zero;
-            headerRect.offsetMax = Vector2.zero;
-            headerRect.sizeDelta = new Vector2(0f, 44f);
+            var found = panelsRoot.Find(panelName);
+            if (found != null) return found.gameObject;
 
-            var headerImage = header.gameObject.AddComponent<Image>();
-            headerImage.color = new Color(0.05f, 0.05f, 0.07f, 1f);
-
-            var title = MakeText("Title", header, headerTitle, 20f);
-            title.fontStyle = FontStyles.Bold;
-            title.color = new Color(0.85f, 0.82f, 0.74f, 1f);
-            title.alignment = TextAlignmentOptions.MidlineLeft;
-            var titleRect = title.rectTransform;
-            titleRect.offsetMin = new Vector2(12f, 0f);
-            titleRect.offsetMax = new Vector2(-12f, 0f);
-
-            var content = MakeRect(TabContentChildName, panelRect);
-            StretchTabContentRect(content);
-
-            panelRect.gameObject.SetActive(false);
-            return panelRect.gameObject;
+            Debug.LogError("[WorldHUDController] HUD panel '" + panelName + "' is missing. It must be authored " +
+                           "in the WorldHUDCanvas prefab; this code deliberately no longer creates panels at " +
+                           "runtime, because doing so hid the drift it was papering over.");
+            return null;
         }
 
-        private static RectTransform ResolveOrCreateTabContentHost(Transform panelTransform)
+        /// <summary>
+        ///     Resolves the panel's content host. Like <see cref="RequirePanel" /> this REPORTS a missing host
+        ///     rather than creating one, so an incomplete prefab is visible instead of silently repaired.
+        /// </summary>
+        private static RectTransform RequireTabContentHost(Transform panelTransform)
         {
             var existing = panelTransform.Find(TabContentChildName) as RectTransform;
             if (existing != null) return existing;
 
-            var content = MakeRect(TabContentChildName, panelTransform);
-            StretchTabContentRect(content);
-            return content;
-        }
-
-        private static void StretchPanelRect(RectTransform rect)
-        {
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
-        }
-
-        private static void StretchTabContentRect(RectTransform rect)
-        {
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = new Vector2(8f, 8f);
-            rect.offsetMax = new Vector2(-8f, -52f);
+            Debug.LogError("[WorldHUDController] Panel '" + panelTransform.name + "' has no '" +
+                           TabContentChildName + "' child; it must be authored in the WorldHUDCanvas prefab.");
+            return null;
         }
 
         private void RefreshFormationsJobsTab(TabId tab)

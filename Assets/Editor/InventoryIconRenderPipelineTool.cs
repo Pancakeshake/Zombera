@@ -25,10 +25,31 @@ namespace Zombera.Editor
     /// </summary>
     public static class InventoryIconRenderPipelineTool
     {
-        private const string IconRenderScenePath = "Assets/Scenes/Tools/InventoryIconRender.unity";
-        private const string RenderTextureAssetPath = "Assets/Art/InventoryIcons/IconCaptureRT.renderTexture";
-        private const string IconOutputFolderPath = "Assets/Art/InventoryIcons/Generated";
-        private const string WeaponsPrefabRootFolderPath = "Assets/Prefabs/Weapons";
+        /// <summary>
+        ///     The dedicated icon render scene, in the project's tooling-scene folder alongside
+        ///     <c>Icons.unity</c> and <c>Meshyimportscene.unity</c>.
+        ///     <para>
+        ///     This was <c>Assets/Scenes/Tools/InventoryIconRender.unity</c>, and neither
+        ///     <c>Assets/Scenes</c> nor that path exists on disk. Every consumer that COMPARES against it -
+        ///     notably <c>UmaIconCaptureStage</c> - therefore never matched, so icons rendered against
+        ///     whatever scene happened to be open, terrain backdrop and all. And
+        ///     <see cref="OpenOrCreateIconRenderScene" /> would have manufactured an empty scene at the dead
+        ///     path and saved it there. One stale constant, two defects.
+        ///     </para>
+        /// </summary>
+        private const string IconRenderScenePath = "Assets/00_Scenes/03_Tooling Scenes/InventoryIconRender.unity";
+
+        /// <summary>
+        ///     Path of the dedicated icon render scene, which carries the transparent background and the
+        ///     key/fill lights the rig expects. Exposed so callers can CHECK they are in it - capturing from
+        ///     a world scene renders the terrain behind the item, which is not what the project's icons look
+        ///     like. Note that <see cref="OpenOrCreateIconRenderScene" /> cannot be used to fix that from an
+        ///     automated caller, because it calls <c>SaveCurrentModifiedScenesIfUserWantsTo</c> and prompts.
+        /// </summary>
+        public const string IconRenderSceneAssetPath = IconRenderScenePath;
+        private const string RenderTextureAssetPath = "Assets/02_Shared/Art/InventoryIcons/IconCaptureRT.renderTexture";
+        private const string IconOutputFolderPath = "Assets/02_Shared/Art/InventoryIcons/Generated";
+        private const string WeaponsPrefabRootFolderPath = "Assets/01_Game/05_Combat/Weapons";
 
         private const string RigRootName = "InventoryIconRenderRig";
         private const string PreviewRootName = "PreviewRoot";
@@ -36,13 +57,116 @@ namespace Zombera.Editor
         private const string KeyLightNodeName = "KeyLight";
         private const string FillLightNodeName = "FillLight";
 
-        private const int RenderResolution = 1024;
+        /// <summary>
+        ///     Icons are captured at 512, not 1024, and the number is DERIVED rather than picked.
+        ///     <para>
+        ///     The largest place an inventory icon is drawn is the inventory grid cell -
+        ///     <c>InventoryTabController.grid.cellSize = (100, 100)</c> - with 78x78 in
+        ///     <c>InventoryPanelVisualFactory</c>, 72x72 for the squad drag ghost and 40x40 for jobs. Those are
+        ///     REFERENCE pixels, and the canvases use <c>ScaleWithScreenSize</c> at 1920x1080, so the real
+        ///     pixel size is the reference size times the scale factor.
+        ///     </para>
+        ///     <para>
+        ///     The accessibility text-size setting (<c>GameSettings.ApplyTextScale</c>, 0.85 to 1.4) lowers the
+        ///     reference resolution, which RAISES that factor. Worst case, 4K with the largest text:
+        ///     <c>3840 / (1920 / 1.4) = 2.80x</c>, so a 100 px cell is drawn at <b>280 real pixels</b>. 256
+        ///     would therefore be upscaled; 512 covers it with 1.8x headroom.
+        ///     </para>
+        ///     <para>
+        ///     The saving is the point: an icon is DXT5 in memory, so 1024x1024 costs 1.00 MB of VRAM and
+        ///     512x512 costs 256 KB - a 4x cut on EVERY item in the game, and it is the dominant per-item cost
+        ///     (measured: 87% of a garment, against ~0.15 MB for its mesh).
+        ///     </para>
+        ///     <para>
+        ///     Changing this only affects NEW captures. Existing icons keep their size until they are
+        ///     re-captured, so reclaiming the saving on shipped content is a re-capture pass.
+        ///     </para>
+        /// </summary>
+        private const int RenderResolution = 512;
+
+        /// <summary>
+        ///     The layer the icon camera renders and nothing else. Isolating by LAYER rather than by clearing to
+        ///     a solid colour is what actually removes the scene: a clear colour only fills pixels no geometry
+        ///     drew, and the terrain is geometry sitting between the camera and the subject.
+        /// </summary>
+        private const string PreviewLayerName = "CharacterPreview";
         private const float CameraPitch = 30f;
         private const float CameraYaw = 35f;
         private const float FramingPadding = 1.12f;
         private const float WeaponsBatchZoomInMultiplier = 2f;
 
         private static readonly Color TransparentBackground = new(0f, 0f, 0f, 0f);
+
+        // An inventory icon has to read at a glance in a grid, so the backdrop carries the CATEGORY. These are
+        // deliberately muted and LOW-SATURATION: the item is the subject, and a saturated backdrop competes
+        // with it as well as tinting every edge by bounce.
+        //
+        // THEY ALSO HAVE TO CONTRAST WITH THE ITEM, and a garment can be WHITE. Measured: the clothing
+        // backdrop was #E5E2DD, which against a white shirt is about a 7% luminance difference - the icon read
+        // as a blank white square in the inventory, which looks like a broken icon and is not. A white garment
+        // needs a backdrop far enough down the range to be visible behind it, so the light end of these is
+        // bounded by that rather than by taste.
+        private static readonly Color ClothingBackground = new(0.62f, 0.61f, 0.59f, 1f); // warm grey
+        private static readonly Color ConsumableBackground = new(0.60f, 0.68f, 0.58f, 1f); // sage
+        private static readonly Color MedicalBackground = new(0.60f, 0.68f, 0.66f, 1f); // muted teal
+        private static readonly Color WeaponBackground = new(0.58f, 0.60f, 0.64f, 1f); // steel grey
+        private static readonly Color BuildingBackground = new(0.64f, 0.61f, 0.56f, 1f); // sand grey
+        private static readonly Color NeutralBackground = new(0.60f, 0.60f, 0.60f, 1f); // mid grey
+
+        /// <summary>
+        ///     The backdrop for a category. Unknown categories get a neutral grey rather than a guess, so a new
+        ///     item type is visibly unstyled instead of silently borrowing the wrong colour.
+        ///     <para>
+        ///     Matched on the category NAME because that is what every caller already has - a UMA wardrobe slot
+        ///     ("Chest"), a weapon category ("Rifle"), or a future inventory category. Adding a type is one
+        ///     case label here, not a new asset.
+        ///     </para>
+        /// </summary>
+        public static Color IconBackgroundFor(string category)
+        {
+            switch ((category ?? string.Empty).Trim().ToLowerInvariant())
+            {
+                case "chest":
+                case "legs":
+                case "feet":
+                case "hands":
+                case "helmet":
+                case "shoulders":
+                case "waist":
+                case "cape":
+                case "underwear":
+                case "back":
+                case "fulloutfit":
+                    return ClothingBackground;
+
+                case "food":
+                case "drink":
+                case "consumable":
+                    return ConsumableBackground;
+
+                case "healing":
+                case "medical":
+                case "medicine":
+                    return MedicalBackground;
+
+                case "pistol":
+                case "rifle":
+                case "shotgun":
+                case "melee":
+                case "bow":
+                case "throwable":
+                case "ammo":
+                    return WeaponBackground;
+
+                case "building":
+                case "structure":
+                case "prop":
+                    return BuildingBackground;
+
+                default:
+                    return NeutralBackground;
+            }
+        }
 
         [MenuItem("Tools/Items/Inventory Icons/Open Or Create Icon Render Scene", priority = -500)]
         public static void OpenOrCreateIconRenderScene()
@@ -111,6 +235,49 @@ namespace Zombera.Editor
             }
 
             Debug.Log($"[InventoryIconRenderPipelineTool] Captured icon for '{prefab.name}' -> {outputPath}");
+        }
+
+        /// <summary>
+        ///     Renders an inventory icon for <paramref name="prefab" /> to an EXPLICIT path.
+        ///     <para>
+        ///     The existing entry points all write to the single flat <c>IconOutputFolderPath</c>, which is
+        ///     what the UMA content pipeline is moving away from: an item's icon belongs in that item's own
+        ///     folder. This exposes the rig and the sprite-import configuration that already work rather than
+        ///     reimplementing them - the only thing that differs is where the PNG lands and that it is always
+        ///     overwritten (the batch path deliberately skips existing files, which would leave a stale icon
+        ///     after a mesh change).
+        ///     </para>
+        ///     <para>
+        ///     Requires an open scene, because the rig instantiates the preview into one. Call it from an
+        ///     editor job, never inline in an MCP request.
+        ///     </para>
+        /// </summary>
+        public static bool CapturePrefabIconToPath(
+            GameObject prefab,
+            string outputPath,
+            float zoomInMultiplier,
+            out string error)
+        {
+            error = null;
+
+            if (prefab == null)
+            {
+                error = "prefab is null.";
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(outputPath))
+            {
+                error = "outputPath is empty.";
+                return false;
+            }
+
+            var folder = Path.GetDirectoryName(outputPath)?.Replace('\\', '/');
+            if (!string.IsNullOrEmpty(folder))
+                EnsureFolderRecursive(folder);
+
+            var rig = EnsureRenderRigInActiveScene();
+            return CapturePrefabIcon(prefab, outputPath, rig, zoomInMultiplier, out error);
         }
 
         [MenuItem("Tools/Items/Inventory Icons/Batch Capture Icons (Selected Folder)", priority = -500)]
@@ -262,7 +429,11 @@ namespace Zombera.Editor
             var captureTexture = EnsureCaptureRenderTexture();
             camera.targetTexture = captureTexture;
 
-            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            // MarkSceneDirty THROWS in play mode ("This cannot be used during play mode"), which took out the
+            // whole capture rather than just the dirty flag. The flag is a convenience - it tells the editor the
+            // rig was added so the scene is not silently modified - and it is not worth failing a render over.
+            if (!EditorApplication.isPlayingOrWillChangePlaymode)
+                EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
 
             return new RenderRig(rigRoot, previewRoot, camera, captureTexture);
         }
@@ -296,41 +467,171 @@ namespace Zombera.Editor
             try
             {
                 instance.name = prefab.name + "_Preview";
-                instance.transform.SetParent(rig.PreviewRoot, false);
-                instance.transform.localPosition = Vector3.zero;
-                instance.transform.localRotation = Quaternion.identity;
-                instance.transform.localScale = Vector3.one;
-
-                if (!TryGetRenderableBounds(instance, out var bounds))
-                {
-                    error = "No Renderer found on prefab instance.";
-                    return false;
-                }
-
-                // Center object bounds at world origin for consistent framing.
-                instance.transform.position -= bounds.center;
-
-                if (!TryGetRenderableBounds(instance, out bounds))
-                {
-                    error = "Failed to recalculate renderer bounds.";
-                    return false;
-                }
-
-                FrameCameraToBounds(rig.Camera, bounds, zoomInMultiplier);
-
-                if (!RenderCameraToPng(rig.Camera, rig.RenderTexture, outputPath, out var renderError))
-                {
-                    error = renderError;
-                    return false;
-                }
-
-                return true;
+                return CaptureInstance(instance, outputPath, rig, zoomInMultiplier, null, null, out error);
             }
             finally
             {
+                // A prefab preview is OURS to destroy; a caller-supplied live object is not.
                 if (instance != null) Object.DestroyImmediate(instance);
             }
         }
+
+        /// <summary>
+        ///     Captures an icon from a GameObject the CALLER already built, rather than from a prefab asset.
+        ///     <para>
+        ///     This exists because a UMA garment cannot be shown by rendering its imported model. That model
+        ///     carries the FBX's own material; the garment's actual appearance comes from the UMA slot and
+        ///     overlay, which only exist once an avatar has been dressed and generated. Measured: the icon
+        ///     rendered from <c>Model/T-shirt.fbx</c> is a WHITE shirt while the worn garment is red, so a
+        ///     colour variant would produce an icon identical to every other variant.
+        ///     </para>
+        ///     <para>
+        ///     The caller keeps ownership: this does NOT destroy <paramref name="instance" />, and it DOES
+        ///     reparent it under the rig's preview root and recentre it, so pass a temporary.
+        ///     </para>
+        /// </summary>
+        public static bool CaptureLiveObjectIconToPath(
+            GameObject instance,
+            string outputPath,
+            float zoomInMultiplier,
+            out string error)
+        {
+            return CaptureLiveObjectIconToPath(instance, outputPath, null, zoomInMultiplier, out error);
+        }
+
+        /// <summary>
+        ///     As above, but frames an explicit WORLD-SPACE box instead of the whole object.
+        ///     <para>
+        ///     A dressed avatar's renderable bounds are the entire body, so framing on them produces a
+        ///     full-body photograph with the garment small in the middle - measured, a 512px icon of a t-shirt
+        ///     on a naked avatar. <paramref name="framingBounds" /> lets the caller frame just the part the
+        ///     icon is OF, which for a garment is the region its weighted bones occupy.
+        ///     </para>
+        /// </summary>
+        public static bool CaptureLiveObjectIconToPath(
+            GameObject instance,
+            string outputPath,
+            Bounds? framingBounds,
+            float zoomInMultiplier,
+            out string error)
+        {
+            return CaptureLiveObjectIconToPath(instance, outputPath, framingBounds, zoomInMultiplier, null, out error);
+        }
+
+        /// <summary>
+        ///     As above, with an explicit backdrop for the icon. <paramref name="background" /> null means the
+        ///     neutral default; see <see cref="IconBackgroundFor" /> for the per-category colours.
+        /// </summary>
+        public static bool CaptureLiveObjectIconToPath(
+            GameObject instance,
+            string outputPath,
+            Bounds? framingBounds,
+            float zoomInMultiplier,
+            Color? background,
+            out string error)
+        {
+            error = null;
+            if (instance == null)
+            {
+                error = "Live object is null.";
+                return false;
+            }
+
+            var rig = EnsureRenderRigInActiveScene();
+            ClearPreviewRoot(rig.PreviewRoot);
+            return CaptureInstance(instance, outputPath, rig, zoomInMultiplier, framingBounds, background,
+                out error);
+        }
+
+        /// <summary>The framing and render both entry points share, once the object is in the preview root.</summary>
+        private static bool CaptureInstance(
+            GameObject instance,
+            string outputPath,
+            RenderRig rig,
+            float zoomInMultiplier,
+            Bounds? framingBounds,
+            Color? background,
+            out string error)
+        {
+            error = null;
+
+            if (instance.transform.parent != rig.PreviewRoot)
+                instance.transform.SetParent(rig.PreviewRoot, false);
+
+            instance.transform.localPosition = Vector3.zero;
+            instance.transform.localRotation = Quaternion.identity;
+            instance.transform.localScale = Vector3.one;
+
+            // ISOLATE THE SUBJECT, or the scene renders behind it. The camera was ALREADY clearing to a solid
+            // colour, and the terrain still filled the frame - because the terrain is GEOMETRY inside the
+            // frustum, closer to the camera than the subject, and a clear colour cannot remove geometry.
+            // Putting the subject on the preview layer and pointing the camera's culling mask at only that
+            // layer is what actually makes the backdrop mean anything, whatever scene happens to be open.
+            ApplyPreviewLayer(instance);
+
+            if (!TryGetRenderableBounds(instance, out var bounds))
+            {
+                error = "No Renderer found on the object.";
+                return false;
+            }
+
+            // Center object bounds at world origin for consistent framing.
+            instance.transform.position -= bounds.center;
+
+            // An explicit box was measured BEFORE the recentre, so it has to move with the object.
+            if (framingBounds.HasValue)
+                bounds = Shift(framingBounds.Value, -bounds.center);
+            else if (!TryGetRenderableBounds(instance, out bounds))
+            {
+                error = "Failed to recalculate renderer bounds.";
+                return false;
+            }
+
+            FrameCameraToBounds(rig.Camera, bounds, zoomInMultiplier);
+
+            rig.Camera.clearFlags = CameraClearFlags.SolidColor;
+            rig.Camera.backgroundColor = background ?? NeutralBackground;
+
+            return RenderCameraToPng(rig.Camera, rig.RenderTexture, outputPath, out error);
+        }
+
+        /// <summary>
+        ///     Moves an object and its children onto the preview layer, creating the layer if the project has
+        ///     not defined it. Without this the camera's culling mask has nothing to point at and the scene
+        ///     shows through.
+        /// </summary>
+        private static void ApplyPreviewLayer(GameObject instance)
+        {
+            var layer = EnsurePreviewLayer();
+            if (layer < 0) return;
+
+            var transforms = instance.GetComponentsInChildren<Transform>(true);
+            for (var i = 0; i < transforms.Length; i++)
+                transforms[i].gameObject.layer = layer;
+        }
+
+        private static int _previewLayer = int.MinValue;
+
+        private static int EnsurePreviewLayer()
+        {
+            if (_previewLayer != int.MinValue)
+                return _previewLayer;
+
+            _previewLayer = LayerMask.NameToLayer(PreviewLayerName);
+            if (_previewLayer >= 0)
+                return _previewLayer;
+
+            // Not defined in this project: say so once rather than silently rendering the scene behind every
+            // icon, which is the failure this exists to prevent.
+            Debug.LogWarning("[InventoryIcon] Layer '" + PreviewLayerName + "' is not defined, so icon " +
+                             "captures will render whatever scene is open behind the subject. Add it under " +
+                             "Project Settings > Tags and Layers.");
+            _previewLayer = -1;
+            return _previewLayer;
+        }
+
+        private static Bounds Shift(Bounds bounds, Vector3 offset) =>
+            new Bounds(bounds.center + offset, bounds.size);
 
         private static void FrameCameraToBounds(Camera camera, Bounds bounds, float zoomInMultiplier)
         {
@@ -498,6 +799,12 @@ namespace Zombera.Editor
             camera.nearClipPlane = 0.01f;
             camera.farClipPlane = 100f;
             camera.orthographicSize = 1f;
+
+            // SEE ONLY THE SUBJECT. The camera used to render the whole scene with a transparent clear, which
+            // is why icons came back with terrain behind them; see PreviewLayerName.
+            var previewLayer = EnsurePreviewLayer();
+            if (previewLayer >= 0)
+                camera.cullingMask = 1 << previewLayer;
 
             var t = camera.transform;
             t.localPosition = new Vector3(0f, 0f, -4f);

@@ -5,6 +5,7 @@
     "Zombera.Gameplay",
     "Zombera.World",
     "Zombera.Core",
+    "Unity.TextMeshPro",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],

@@ -63,9 +63,11 @@ namespace Zombera.Editor.PlayTest
             StringBuilder builder,
             int firstFrame,
             int lastFrame,
-            int maxFrames)
+            int maxFrames,
+            IEnumerable<string> seriesMarkers = null)
         {
             var stats = new Dictionary<string, MarkerStat>(4096, StringComparer.Ordinal);
+            var series = BuildSeriesRequests(seriesMarkers);
             var framesUsed = 0;
             var framesRead = 0;
             var totalCpuMs = 0d;
@@ -139,6 +141,114 @@ namespace Zombera.Editor.PlayTest
             // sampled frames", which is directly comparable between two runs of equal length.
             AppendAggregate(builder, stats, "selfMsTotal", "self time", s => s.SelfMs);
             AppendAggregate(builder, stats, "gcBytesTotal", "GC allocated", s => s.GcBytes);
+
+            AppendSeries(builder, series, firstFrame, lastFrame);
+        }
+
+        /// <summary>
+        ///     Builds one series accumulator per requested marker name substring.
+        /// </summary>
+        /// <remarks>
+        ///     Matched by SUBSTRING rather than equality on purpose. The engine spells a managed marker as
+        ///     "&lt;assembly&gt;.dll!&lt;Namespace&gt;::&lt;Method&gt;() [Invoke]", so requiring an exact string would make the
+        ///     caller reproduce that spelling including the assembly name - which is exactly the trap
+        ///     PlayTestMarkerCatalog exists to absorb. A substring keeps the caller writing "ZombieManager.Update".
+        /// </remarks>
+        private static List<string> BuildSeriesRequests(IEnumerable<string> markers)
+        {
+            if (markers == null) return null;
+
+            var requests = new List<string>();
+            foreach (var marker in markers)
+            {
+                if (string.IsNullOrWhiteSpace(marker)) continue;
+                var key = marker.Trim();
+                if (!requests.Contains(key)) requests.Add(key);
+            }
+
+            return requests.Count == 0 ? null : requests;
+        }
+
+        private static void AppendSeries(
+            StringBuilder builder,
+            List<string> series,
+            int firstFrame,
+            int lastFrame)
+        {
+            if (series == null) return;
+
+            builder.AppendLine();
+            builder.AppendLine("### PER-FRAME SERIES (reconciles this report against a Profiler screenshot) ###");
+            builder.AppendLine("Each requested marker is re-read at STRIDE 1 over the whole range, so these are true per-frame");
+            builder.AppendLine("readings - not the sampled subset the ranking above used. Cumulative totals below are what a");
+            builder.AppendLine("Profiler window selection over the same frames reads.");
+
+            var source = "ProfilerDriver frames " + firstFrame + ".." + lastFrame + " stride 1, " +
+                         "columnSelfTime/columnTotalTime/columnCalls";
+
+            var accumulators = new PlayTestMarkerSeries[series.Count];
+            for (var i = 0; i < series.Count; i++) accumulators[i] = new PlayTestMarkerSeries(series[i]);
+
+            var frameStats = new Dictionary<string, MarkerStat>(2048, StringComparer.Ordinal);
+            var framesScanned = 0;
+
+            // ONE pass over the frames, not one pass per marker: the tree walk is the expensive part and it does
+            // not change between markers. The walk also stops early once every requested marker has been seen,
+            // because a frame the marker never ran in contributes nothing to the series.
+            for (var index = firstFrame; index <= lastFrame; index++)
+            {
+                using var view = TryOpen(index);
+                if (view == null) continue;
+
+                framesScanned++;
+
+                try
+                {
+                    frameStats.Clear();
+                    Sweep(view, frameStats, out _, out _);
+
+                    var pending = 0;
+                    for (var i = 0; i < accumulators.Length; i++)
+                    {
+                        double selfMs = 0d, totalMs = 0d, calls = 0d;
+                        var matched = false;
+
+                        foreach (var pair in frameStats)
+                        {
+                            if (pair.Key.IndexOf(series[i], StringComparison.OrdinalIgnoreCase) < 0) continue;
+                            matched = true;
+                            selfMs += pair.Value.SelfMs;
+                            totalMs += pair.Value.TotalMs;
+                            calls += pair.Value.Calls;
+                        }
+
+                        // A marker absent from a frame is skipped, not recorded as 0 ms. Those are different
+                        // facts, and the series reports frames-present so the distinction stays visible.
+                        if (matched) accumulators[i].Record(index, selfMs, totalMs, calls);
+                        else pending++;
+                    }
+
+                    if (pending == 0 && accumulators[0].Count > 0) break;
+                }
+                catch (Exception)
+                {
+                    // One unreadable frame costs itself, never the series.
+                }
+            }
+
+            // COVERAGE MUST BE STATED, because ProfilerDriver keeps a bounded history and evicts older frames.
+            // Measured: a 383-frame span yielded only 70 readable frames. Without this line the cumulative
+            // totals below read as a whole-window figure when they are a partial one.
+            var span = lastFrame - firstFrame + 1;
+            builder.AppendLine();
+            builder.AppendLine("coverage: " + framesScanned + " of " + span +
+                               " frames in the span were readable by ProfilerDriver" +
+                               (framesScanned < span
+                                   ? " (the rest were EVICTED from its bounded history - cumulative totals below are"
+                                     + " therefore PARTIAL, not a whole-window figure)"
+                                   : string.Empty));
+
+            foreach (var accumulator in accumulators) accumulator.Append(builder, source);
         }
 
         private static HierarchyFrameDataView TryOpen(int frameIndex)

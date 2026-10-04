@@ -72,7 +72,15 @@ namespace Zombera.UI
             public Image Frame;
             public Image Icon;
             public TMP_Text Initial;
+            public TMP_Text Name;
             public TMP_Text Quantity;
+
+            /// <summary>
+            ///     The equipped marker, drawn OVER the icon. It replaced a green tint on the tile's own
+            ///     background, which stopped being visible the moment the icon covered the whole tile.
+            /// </summary>
+            public TMP_Text Equipped;
+
             public RectTransform Root;
         }
 

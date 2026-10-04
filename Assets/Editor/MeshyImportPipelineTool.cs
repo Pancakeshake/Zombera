@@ -243,8 +243,8 @@ namespace Zombera.Editor
     internal static partial class MeshyImportPipelineRunner
     {
         internal const string ImportRoot = "Assets/MeshyImports";
-        internal const string WeaponsModelRoot = "Assets/Systems/Weapons";
-        internal const string ClothingModelRoot = "Assets/Systems/Clothing";
+        internal const string WeaponsModelRoot = "Assets/01_Game/05_Combat/Weapons";
+        internal const string ClothingModelRoot = "Assets/01_Game/03_Characters/Clothing";
 
         internal static MeshyImportSummary RunImport(string destinationRoot, string destinationSubfolder)
         {

@@ -1,13 +1,13 @@
 #if UNITY_EDITOR
 // ZomberaMainDevelopmentToolsMenu.cs
-// A short front door on the top-level "Zombera" menu for the two windows a world-building session actually
-// opens: the World Builder hub and the Terrain Live profiler.
+// A short front door on the top-level "Zombera" menu for the windows a content session actually opens: the
+// World Builder hub, the Terrain Live profiler, and the Item Pipeline.
 //
-// WHY THIS EXISTS: both windows are already reachable under Tools/World, but that menu has grown to ~60 entries
-// across Style Match, City, Zombies, Water, Weather and the pipeline run shortcuts. The two windows an author
-// opens first were buried in the middle of it. This menu is the entry point; Tools/World stays exactly as it
-// was, so nothing that already works is moved or removed, and this file is the only menu code to touch when the
-// "open these first" pair changes.
+// WHY THIS EXISTS: those windows are already reachable under Tools/World and Zombera/Content, but those menus
+// have grown to ~60 and ~10 entries across Style Match, City, Zombies, Water, Weather, weapons and UMA slots.
+// The windows an author opens first were buried in the middle of them. This menu is the entry point; the other
+// menus stay exactly as they were, so nothing that already works is moved or removed, and this file is the only
+// menu code to touch when the "open these first" set changes.
 //
 // WHY IT ONLY FORWARDS: the menu items deliberately contain no window logic. Each target window owns its own
 // open path (GetWindow + minSize + Show), and duplicating that here would let the two drift - a size or
@@ -30,6 +30,13 @@ namespace Zombera.Editor
         /// <summary>The terrain profile knobs plus the affected-stage re-run, for tuning and watching the result.</summary>
         [MenuItem(Root + "Terrain Live", priority = 2)]
         public static void OpenTerrainLive() => WorldTerrainLiveEditorWindow.Open();
+
+        /// <summary>
+        ///     The Item Pipeline: sorts a folder of Blender exports by category and runs the UMA content
+        ///     pipeline over all of them in one job.
+        /// </summary>
+        [MenuItem(Root + "Item Pipeline", priority = 3)]
+        public static void OpenItemPipeline() => ItemPipelineWindow.ShowWindow();
     }
 }
 #endif

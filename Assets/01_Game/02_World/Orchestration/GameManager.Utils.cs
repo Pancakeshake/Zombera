@@ -241,7 +241,7 @@ namespace Zombera.Core
             displayCamera.clearFlags = CameraClearFlags.SolidColor;
             displayCamera.backgroundColor = Color.black;
             displayCamera.nearClipPlane = 0.1f;
-            displayCamera.farClipPlane = 3000f;
+            displayCamera.farClipPlane = Zombera.UI.DisplayCameraUtility.WorldRenderDistanceMeters;
             cameraObject.transform.position = new Vector3(0f, 2f, -8f);
             cameraObject.transform.rotation = Quaternion.Euler(10f, 0f, 0f);
 

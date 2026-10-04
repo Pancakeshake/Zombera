@@ -445,5 +445,21 @@ namespace Zombera.Characters
                 logDevModeSpawnInventory);
         }
 
+        /// <summary>
+        ///     Applies this spawner's configured dev-mode loadout to a unit that something else spawned.
+        /// </summary>
+        /// <remarks>
+        ///     EXISTS FOR TEST SCENES. <c>_devModeInventoryHelper</c> is constructed in <c>Awake</c>, so a
+        ///     PlayerSpawner whose GameObject is INACTIVE - which is how a test scene keeps
+        ///     <c>TestScenePlayerBootstrap</c> from standing down - has a null helper and its dev inventory
+        ///     silently never lands. Building the helper lazily here makes the loadout reachable without
+        ///     activating the spawner and handing it the whole spawn pipeline.
+        /// </remarks>
+        public void ApplyDevModeSpawnInventoryTo(Unit playerUnit)
+        {
+            _devModeInventoryHelper ??= new DevModeInventoryHelper(this);
+            ApplyDevModeSpawnInventory(playerUnit);
+        }
+
 }
 }

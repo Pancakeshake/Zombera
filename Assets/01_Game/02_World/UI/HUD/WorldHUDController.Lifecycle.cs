@@ -37,7 +37,15 @@ namespace Zombera.UI
                                || sceneName.IndexOf("Single_Tile_Stress", StringComparison.OrdinalIgnoreCase) >= 0
                                || sceneName.IndexOf("Test_AnimationBlendTrees",
                                    StringComparison.OrdinalIgnoreCase) >= 0
-                               || sceneName.IndexOf("Animation_Testing", StringComparison.OrdinalIgnoreCase) >= 0;
+                               || sceneName.IndexOf("Animation_Testing", StringComparison.OrdinalIgnoreCase) >= 0
+                               // The animation tooling scene spawns a real player, squad and zombies. It is also a
+                               // STANDALONE gameplay scene - see IsStandaloneGameplayScene - which is why it survives
+                               // here and shows its HUD without a GameManager. Matched by BOTH names on purpose: the
+                               // file is Assets/00_Scenes/03_Tooling Scenes/Quick Play.unity, renamed from
+                               // "Animation", and because this is a NAME test a rename silently re-breaks the HUD
+                               // (the canvas is destroyed in Awake, so the scene just renders no HUD at all).
+                               || sceneName.IndexOf("Quick Play", StringComparison.OrdinalIgnoreCase) >= 0
+                               || sceneName.IndexOf("Animation", StringComparison.OrdinalIgnoreCase) >= 0;
             if (!inWorldScene)
             {
                 Debug.LogWarning(
@@ -50,8 +58,9 @@ namespace Zombera.UI
             _canvas = GetComponent<Canvas>();
             
             // Stay hidden until GameState.Playing — prevents rendering over main menu.
-            // Skip this in UI testing/dev scenes to ensure immediate visibility.
-            if (_canvas != null && !IsHudDevScene(sceneName)) _canvas.enabled = false;
+            // Skip this in UI testing/dev scenes, and in standalone gameplay scenes, which have no GameState.
+            if (_canvas != null && !IsHudDevScene(sceneName) && !IsStandaloneGameplayScene(sceneName))
+                _canvas.enabled = false;
 
             ResolveEasyBuildReferences();
         }
@@ -76,7 +85,8 @@ namespace Zombera.UI
             EnsureMapDebugOverlay();
             _timeSystem = FindFirstObjectByType<TimeSystem>();
             SetAllPanels(false);
-if (dimOverlay != null) dimOverlay.gameObject.SetActive(false);
+            if (dimOverlay != null) dimOverlay.gameObject.SetActive(false);
+            if (backdropOverlay != null) backdropOverlay.gameObject.SetActive(false);
             InitializeLayoutState();
             InitializeBottomSquadsDropTab();
             EnsureBuildSearchFieldVisual();
@@ -110,10 +120,34 @@ if (dimOverlay != null) dimOverlay.gameObject.SetActive(false);
             return IsHudDevScene(gameObject.scene.name);
         }
 
+        /// <summary>
+        ///     Scenes that run real gameplay WITHOUT a GameManager, so the HUD has no GameState to follow.
+        /// </summary>
+        /// <remarks>
+        ///     THE VISIBILITY GATE BELOW CAN NEVER OPEN IN ONE OF THESE SCENES, and the failure is silent: the
+        ///     canvas is switched off in Awake, <see cref="EnsureHudCanvasVisibleForCurrentContext" /> returns
+        ///     early on a null GameManager, and the scene simply renders no HUD at all. The animation tooling
+        ///     scene is exactly that case - it spawns a player and squad directly, with no world session to
+        ///     drive the state. Kept separate from <see cref="IsHudDevScene" /> on purpose: that predicate also
+        ///     injects placeholder rows into the roster tabs, which a scene testing REAL gameplay must not have.
+        /// </remarks>
+        private static bool IsStandaloneGameplayScene(string sceneName)
+        {
+            if (string.IsNullOrWhiteSpace(sceneName)) return false;
+
+            return sceneName.IndexOf("Quick Play", StringComparison.OrdinalIgnoreCase) >= 0
+                   || sceneName.IndexOf("Animation", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private bool IsStandaloneGameplayScene()
+        {
+            return IsStandaloneGameplayScene(gameObject.scene.name);
+        }
+
         private void EnsureHudCanvasVisibleForCurrentContext()
         {
             if (_canvas == null) return;
-            if (IsHudDevScene())
+            if (IsHudDevScene() || IsStandaloneGameplayScene())
             {
                 _canvas.enabled = true;
                 return;

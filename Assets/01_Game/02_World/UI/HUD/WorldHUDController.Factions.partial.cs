@@ -32,11 +32,13 @@ namespace Zombera.UI
         private void EnsureFactionsPanelController()
         {
             ResolveFactionsReferences();
-            factionsPanel = EnsurePanelShell(factionsPanel, "FactionsPanel", "FACTIONS");
+            factionsPanel = RequirePanel(factionsPanel, "FactionsPanel");
             if (factionsPanel == null) return;
 
+            var host = RequireTabContentHost(factionsPanel.transform);
+            if (host == null) return;
+
             _factionsTab = factionsPanel.GetComponent<FactionsTabController>();
-            var host = ResolveOrCreateTabContentHost(factionsPanel.transform);
             if (_factionsTab == null)
                 _factionsTab = factionsPanel.AddComponent<FactionsTabController>();
 

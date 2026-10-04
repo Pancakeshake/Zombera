@@ -62,6 +62,8 @@ namespace Zombera.Editor.PlayTest
         private static int _settleSeconds;
         private static bool _perfTrace;
         private static bool _deepProfile;
+        private static bool _hierarchyOnlyCapture;
+        private static int _captureClearDelaySeconds;
         private static bool _unCapFrameRate;
         private static bool _leaveInPlayMode;
         private static string _overrideField;
@@ -115,6 +117,23 @@ namespace Zombera.Editor.PlayTest
 
         /// <summary>How many of the retained frames the gameplay ranking samples.</summary>
         private const int ProfilerRankFrames = 400;
+
+        /// <summary>
+        ///     Markers given a full per-frame series in profile-gameplay.txt, matched by substring.
+        /// </summary>
+        /// <remarks>
+        ///     A SUBSET ON PURPOSE. Each entry costs a stride-1 re-read of the window, so this list is the
+        ///     handful of markers whose per-frame distribution someone is actually trying to reconcile - not
+        ///     every marker in the ranking. Names are substrings because the engine spells a managed marker as
+        ///     "&lt;assembly&gt;.dll!&lt;Namespace&gt;::&lt;Method&gt;() [Invoke]"; "ZombieManager.Update" is enough and stays
+        ///     readable. Add to this list when a screenshot needs explaining, not pre-emptively.
+        /// </remarks>
+        private static readonly string[] SeriesMarkers =
+        {
+            "ZombieManager.Update",
+            "ZombieAnimationController.OnEnable",
+            "ZombieController.OnEnable"
+        };
 
         /// <summary>When the armed flag was first seen, for the give-up timer. -1 when nothing is armed.</summary>
         private static double _armedObservedAt = -1d;
@@ -234,6 +253,86 @@ namespace Zombera.Editor.PlayTest
 
         // ---------------------------------------------------------------- capture lifecycle
 
+        /// <summary>Puts maximumDeltaTime back. Idempotent, and never lets a probe change outlive its run.</summary>
+        private static void RestoreMaxDeltaTimeProbe()
+        {
+            if (!_maxDeltaTimeTouched)
+                return;
+
+            _maxDeltaTimeTouched = false;
+
+            try
+            {
+                Time.maximumDeltaTime = _maxDeltaTimeBefore;
+            }
+            catch (Exception)
+            {
+                // Play-mode teardown can refuse; the value is session-scoped anyway.
+            }
+        }
+
+        /// <summary>
+        ///     Caps the physics catch-up a single frame may owe, so the join hitch stops being multiplied.
+        /// </summary>
+        /// <remarks>
+        ///     THE MEASUREMENT THIS SERVES. The join hitch is Physics.Simulate -&gt; PxScene.simulate at 1137 ms on
+        ///     ONE frame (p50 0.40 ms), and the profiler shows PxScene.simulate called 3-5 times inside it. The
+        ///     physics scene is static throughout - the collider census reads 73182 on every sampled frame, and
+        ///     Instantiate / GameObject.AddComponent never fire - so nothing is being built; the scene is simply
+        ///     being simulated several times.
+        ///
+        ///     ProjectSettings has Maximum Allowed Timestep at Unity's default 0.33333334 with a ~0.02 s fixed
+        ///     timestep, so after the ~21 s load a frame may owe up to ~16 steps. Setting maximumDeltaTime to
+        ///     AT OR BELOW the fixed timestep permits exactly ONE step per frame, which separates the two
+        ///     hypotheses: if the spike falls to roughly one step's cost, catch-up multiplication is the
+        ///     mechanism; if it stays ~1137 ms, a single first step really is that expensive.
+        ///
+        ///     SESSION-SCOPED AND REVERTED. Time.maximumDeltaTime is a play-mode-only property; the shipped
+        ///     project setting is untouched, and the previous value is restored on every exit path.
+        /// </remarks>
+        private static void ApplyMaxDeltaTimeProbe()
+        {
+            if (!ExperimentClampMaxDeltaTime)
+                return;
+
+            try
+            {
+                _maxDeltaTimeBefore = Time.maximumDeltaTime;
+                _maxDeltaTimeTouched = true;
+                Time.maximumDeltaTime = Time.fixedDeltaTime;
+                Debug.Log("[PlayTestRecorder] clamp probe: maximumDeltaTime " +
+                          _maxDeltaTimeBefore.ToString("F4", CultureInfo.InvariantCulture) + " -> " +
+                          Time.maximumDeltaTime.ToString("F4", CultureInfo.InvariantCulture) +
+                          " (one physics step per frame max)");
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("[PlayTestRecorder] could not clamp maximumDeltaTime: " + exception.Message);
+            }
+        }
+
+        /// <summary>
+        ///     OFF. The clamp experiment is finished and its hypothesis was REFUTED, so it no longer runs.
+        /// </summary>
+        /// <remarks>
+        ///     RESULT (measured 2026-10-01). Setting maximumDeltaTime to the fixed timestep - permitting exactly
+        ///     ONE physics step per frame instead of up to ~16 - changed the join spike by nothing:
+        ///     Physics.Simulate max 1137.18 ms before, 1153.61 ms after, on a run whose control markers read
+        ///     15-30% HIGHER (so the null result is not an artefact of a faster run masking a win).
+        ///
+        ///     CONCLUSION: the spike is NOT physics catch-up multiplication. A SINGLE physics step immediately
+        ///     after the world load genuinely costs ~1.15 s. The profiler's "calls=3-5" was incidental. Any fix
+        ///     targeting step COUNT is therefore pointless; the target is the cost of that first step, over a
+        ///     scene holding 73,182 static colliders and exactly one rigidbody.
+        ///
+        ///     Left in the file rather than deleted because the mechanism is one line to re-arm, and because the
+        ///     negative result is worth more than the code.
+        /// </remarks>
+        private const bool ExperimentClampMaxDeltaTime = false;
+
+        private static float _maxDeltaTimeBefore;
+        private static bool _maxDeltaTimeTouched;
+
         /// <summary>
         ///     Starts or resumes capture for an armed run. Idempotent: it is called from the static constructor,
         ///     from EnteredPlayMode, and after a mid-session reload.
@@ -258,6 +357,8 @@ namespace Zombera.Editor.PlayTest
             _settleSeconds = SessionState.GetInt(PlayTestHarness.SettleKey, 5);
             _perfTrace = SessionState.GetBool(PlayTestHarness.PerfTraceKey, false);
             _deepProfile = SessionState.GetBool(PlayTestHarness.DeepProfileKey, false);
+            _hierarchyOnlyCapture = SessionState.GetBool(PlayTestHarness.HierarchyOnlyKey, false);
+            _captureClearDelaySeconds = SessionState.GetInt(PlayTestHarness.CaptureClearDelayKey, 0);
             _unCapFrameRate = SessionState.GetBool(PlayTestHarness.UnCapKey, false);
             _leaveInPlayMode = SessionState.GetBool(PlayTestHarness.LeaveInPlayKey, false);
             _overrideField = SessionState.GetString(PlayTestHarness.OverrideFieldKey, string.Empty);
@@ -288,7 +389,15 @@ namespace Zombera.Editor.PlayTest
             // join alongside the counter recorders, which meant a deep run captured only the steady state -
             // the exact opposite of what a deep run is for. The profiler's own overhead during the load is
             // real, which is why this is opt-in and why a deep run's timings are never compared to a baseline.
-            StartBinaryProfilerLog();
+            //
+            // EXCEPT for a hierarchy-only run, which is deliberately started at JOIN instead. Measured
+            // 2026-10-01: capturing from play-mode entry reached 553,302,932 bytes against the 512 MB ceiling
+            // even with allocation callstacks disabled, was truncated, and ProfilerDriver.LoadProfile then
+            // REFUSED it - so the capture was useless for the question it was taken for. The 21-second world
+            // load dominates that budget, and the stall being investigated sits AFTER join, so recording the
+            // load buys nothing and costs the whole capture.
+            if (!_hierarchyOnlyCapture)
+                StartBinaryProfilerLog();
 
             SubscribeUpdate();
 
@@ -317,6 +426,66 @@ namespace Zombera.Editor.PlayTest
             _updateSubscribed = false;
         }
 
+        /// <summary>
+        ///     Clears the profiler and restarts the binary capture a few seconds after join, so the capture
+        ///     contains steady-state gameplay instead of the join transient.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THROW AWAY THE FIRST SECONDS. The join transient holds a single ~1100 ms frame. A profiler
+        ///     capture's size is driven by frame DURATION as much as by frame count, so that one frame consumes
+        ///     buffer out of all proportion to its share of the timeline: measured, a 20 s capture started at
+        ///     join reached 550,731,988 bytes against the recorder's 512 MB ceiling and was TRUNCATED, and a
+        ///     truncated capture is one ProfilerDriver.LoadProfile may refuse outright.
+        ///
+        ///     The transient is also already understood and separately measured, so recording it again buys
+        ///     nothing. Clearing a few seconds in spends the entire buffer on the part a hand-played session is
+        ///     actually asking about. Runs once: the flag latches.
+        /// </remarks>
+        private static void MaybeResetCaptureForGameplayWindow()
+        {
+            if (_captureClearedForGameplayWindow) return;
+            if (_captureClearDelaySeconds <= 0) return;
+            if (!_binaryLogActive) return;
+            if (_phase != Phase.Settling) return;
+            if (_settleEnteredAt <= 0d) return;
+
+            if (EditorApplication.timeSinceStartup - _settleEnteredAt < _captureClearDelaySeconds)
+                return;
+
+            _captureClearedForGameplayWindow = true;
+
+            try
+            {
+                // Stop, discard every frame, then restart - so the capture begins at a clean buffer rather than
+                // inheriting the transient's cost.
+                UnityEditorInternal.ProfilerDriver.enabled = false;
+                UnityEditorInternal.ProfilerDriver.ClearAllFrames();
+
+                StopBinaryProfilerLog();
+
+                if (File.Exists(_binaryLogPath))
+                    File.Delete(_binaryLogPath);
+
+                StartBinaryProfilerLog();
+
+                UnityEditorInternal.ProfilerDriver.enabled = true;
+
+                Debug.Log("[PlayTestRecorder] cleared the join transient and restarted the capture at +" +
+                          _captureClearDelaySeconds.ToString(CultureInfo.InvariantCulture) +
+                          "s; the recorded window is steady-state gameplay only.");
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("[PlayTestRecorder] could not reset the capture for the gameplay window: " +
+                                 exception.Message);
+            }
+        }
+
+        private static bool _captureClearedForGameplayWindow;
+
+        /// <summary>When the settle window opened, so the gameplay-capture delay can be measured from join.</summary>
+        private static double _settleEnteredAt;
+
         // ---------------------------------------------------------------- the per-frame tick
 
         private static void Tick()
@@ -334,6 +503,7 @@ namespace Zombera.Editor.PlayTest
             PlayTestCapture.SampleTimeline();
             TrackOverlayHidden();
             CheckBinaryLogSize();
+            MaybeResetCaptureForGameplayWindow();
 
             var state = CurrentGameState();
             if (state == GameState.LoadingWorld)
@@ -431,11 +601,45 @@ namespace Zombera.Editor.PlayTest
 
         // ---------------------------------------------------------------- join
 
+        /// <summary>
+        ///     Snaps the gameplay camera to its SETTLED pose before the census is taken, so every run frames the
+        ///     same world and two runs can be compared at all.
+        /// </summary>
+        /// <remarks>
+        ///     WHY. <c>PlayerFollowCamera.LateUpdate</c> moves the camera with
+        ///     <c>Vector3.Lerp(position, desired, smoothSpeed * Time.deltaTime)</c> and slerps the rotation, so where
+        ///     it sits when the world is joined depends on the HISTORY OF FRAME DELTAS - and a load is a handful of
+        ///     2-4 s stalls alternating with bursts of short frames. Measured 2026-10-01 on ONE build: six runs
+        ///     landed in two poses, which the census reports as <c>visible</c> ~672 or ~630. Those two poses measured
+        ///     21.0 ms and 17.6 ms, with gpuMs 10.6 and 8.5 - a 3.4 ms spread, LARGER than every effect measured
+        ///     after the duplicate-world-camera fix. It is why a shadow-quality change appeared to be a 3 ms win
+        ///     until the runs were stratified by <c>visible</c>.
+        ///     <para>
+        ///         Re-setting the same target re-snaps: <c>SetTarget</c> calls <c>SnapToTarget</c> when the target is
+        ///         unchanged. That makes the pose a pure function of the player's spawn position, and the spawn IS
+        ///         deterministic - every run logs (9734.10, 31.58, 7973.00).
+        ///     </para>
+        /// </remarks>
+        private static void PinMeasurementCamera()
+        {
+            var camera = Zombera.UI.DisplayCameraUtility.FindDisplayCamera();
+            if (camera == null) return;
+
+            var follow = camera.GetComponent<Zombera.Characters.PlayerFollowCamera>();
+            if (follow == null || follow.Target == null) return;
+
+            follow.SetTarget(follow.Target);
+        }
+
         private static void Join(string from)
         {
             _joinedMs = ElapsedMs();
             _joinedFrom = from;
             _joinedUtc = UtcNow();
+
+            // The camera is snapped to its settled pose FIRST, so the census below and the settle window after it
+            // both describe a framing that does not depend on how the load's frame deltas happened to fall.
+            PinMeasurementCamera();
 
             // Census and confounds run BEFORE the settle window opens. They are whole-scene finds, and their
             // cost must not land inside the window they would then be reported as part of the game's frame time.
@@ -443,6 +647,8 @@ namespace Zombera.Editor.PlayTest
             _confounds = PlayTestFrameSampler.CaptureConfounds(_unCapFrameRate);
 
             PlayTestFrameSampler.StartSettle(_settleSeconds, _unCapFrameRate);
+
+            ApplyMaxDeltaTimeProbe();
 
             // Re-read after StartSettle so the recorded pacing is the pacing the window actually ran under.
             _confounds.targetFrameRate = Application.targetFrameRate;
@@ -454,7 +660,21 @@ namespace Zombera.Editor.PlayTest
             // is far more expensive than recording the load's hierarchy, and the load's hierarchy is the part
             // that answers "where did these 23 seconds go". Steady state is where allocation callstacks earn
             // their cost, because that is where per-frame churn is the question.
-            EnableAllocationCallstacks();
+            // Allocation callstacks are what make a capture too large to load in this project: measured
+            // 2026-10-01, a deep capture reached 560,676,270 bytes against the 512 MB ceiling, was truncated, and
+            // ProfilerDriver.LoadProfile then REFUSED it. A hierarchy-only run skips them so the capture stays
+            // loadable, which is the whole point when the question is "what dominated this frame".
+            if (_hierarchyOnlyCapture)
+            {
+                // Started HERE, not at play-mode entry, so the 21-second load cannot consume the whole capture
+                // budget. The stall this capture exists to attribute happens AFTER join.
+                Debug.Log("[PlayTestRecorder] hierarchy-only capture: starting capture at join, no allocation callstacks.");
+                StartBinaryProfilerLog();
+            }
+            else
+            {
+                EnableAllocationCallstacks();
+            }
 
             // The gameplay window starts here. Everything from join to the end of the run is what the aggregate
             // ranking describes, which is the "walk around a bit" part rather than the load.
@@ -462,6 +682,7 @@ namespace Zombera.Editor.PlayTest
             _gameplayWindowLastFrame = -1;
 
             _phase = Phase.Settling;
+            _settleEnteredAt = EditorApplication.timeSinceStartup;
             Debug.Log("[PlayTestRecorder] joined via " + from + " at " + _joinedMs + "ms; sampling " +
                       _settleSeconds + "s");
         }
@@ -589,7 +810,8 @@ namespace Zombera.Editor.PlayTest
 
                 builder.AppendLine();
                 PlayTestProfilerRanking.AppendRange(
-                    builder, _gameplayWindowFirstFrame, _gameplayWindowLastFrame, ProfilerRankFrames);
+                    builder, _gameplayWindowFirstFrame, _gameplayWindowLastFrame, ProfilerRankFrames,
+                    SeriesMarkers);
 
                 PlayTestReportWriter.WriteRunFile(_runId, "profile-gameplay.txt", builder.ToString());
             }
@@ -702,6 +924,7 @@ namespace Zombera.Editor.PlayTest
             UnsubscribeUpdate();
 
             PlayTestFrameSampler.Finish();
+            RestoreMaxDeltaTimeProbe();
             StopBinaryProfilerLog();
 
             // Read the gameplay window BEFORE exiting play mode: exiting reloads the domain and the frames go

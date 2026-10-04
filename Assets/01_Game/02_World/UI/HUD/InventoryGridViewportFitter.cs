@@ -63,12 +63,20 @@ namespace Zombera.UI
             var usableHeight = viewport.rect.height - grid.padding.top - grid.padding.bottom -
                                grid.spacing.y * (visibleRows - 1);
 
-            var cellWidth = Mathf.Max(minCellSize, usableWidth / columns);
-            var cellHeight = Mathf.Max(minCellSize, usableHeight / visibleRows);
-            grid.cellSize = new Vector2(cellWidth, cellHeight);
+            // ONE size for both axes. Icons are rendered square (512x512) and a tile has to match the icon:
+            // a cell wider or taller than it is tall letterboxes the sprite, and the gap shows the SLOT'S OWN
+            // background - which is the strip that turns green when the item is equipped. Sizing the width and
+            // the height independently guaranteed that gap on every layout.
+            //
+            // Size from the WIDTH so the columns still fill the viewport exactly, but never grow a tile so tall
+            // that fewer than `visibleRows` rows fit; taller content is what the ScrollRect is for.
+            var widthCell = usableWidth / columns;
+            var heightCap = (usableHeight + grid.spacing.y) / Mathf.Max(1, visibleRows);
+            var cell = Mathf.Max(minCellSize, Mathf.Min(widthCell, heightCap));
+            grid.cellSize = new Vector2(cell, cell);
 
             var totalRows = Mathf.CeilToInt(content.childCount / (float)columns);
-            var totalHeight = grid.padding.top + grid.padding.bottom + totalRows * cellHeight +
+            var totalHeight = grid.padding.top + grid.padding.bottom + totalRows * cell +
                               Mathf.Max(0, totalRows - 1) * grid.spacing.y;
             content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, totalHeight);
 

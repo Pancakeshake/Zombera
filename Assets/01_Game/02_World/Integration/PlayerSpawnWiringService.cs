@@ -145,7 +145,7 @@ namespace Zombera.Characters
             runtimeCamera.clearFlags = CameraClearFlags.Skybox;
             runtimeCamera.cullingMask = ~0;
             runtimeCamera.nearClipPlane = 0.05f;
-            runtimeCamera.farClipPlane = 3000f;
+            runtimeCamera.farClipPlane = Zombera.UI.DisplayCameraUtility.WorldRenderDistanceMeters;
 
             cameraObject.transform.position = focusPoint + new Vector3(0f, 12f, -8f);
             cameraObject.transform.rotation = Quaternion.Euler(55f, 0f, 0f);
@@ -173,6 +173,14 @@ namespace Zombera.Characters
 
             if (camera.cullingMask == 0)
                 camera.cullingMask = ~0;
+
+            // THE FAR CLIP IS SET HERE, NOT INHERITED, and this line is the whole reason the value has an owner.
+            // An adopted camera carries whatever far plane its scene was last saved with - on the shipped project
+            // PersistentDisplayCamera is authored at 5000 m in Boot.unity - and until this assignment existed
+            // nothing on the world path overwrote it, so the game rendered 5000 m of world that no code described
+            // and the fog hid. The four 3000 m assignments elsewhere are all FALLBACK camera creators that never
+            // run while an authored camera exists, which is why they never disagreed with it out loud.
+            camera.farClipPlane = Zombera.UI.DisplayCameraUtility.WorldRenderDistanceMeters;
         }
 
         /// <summary>

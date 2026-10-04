@@ -24,6 +24,7 @@ namespace Zombera.UI
             ResolveEquipmentSlotViews();
             HookUi();
             HookEditTarget();
+            PrepareEquipmentPreview();
 
             if (editTargetController != null)
             {
@@ -44,6 +45,7 @@ namespace Zombera.UI
             UnhookEditTarget();
             UnhookInventory();
             UnhookEquipment();
+            TeardownEquipmentPreview();
             EndItemDrag();
             HideContextMenu();
             ResetEquipmentDropTargetVisuals();
@@ -195,6 +197,7 @@ namespace Zombera.UI
 
         private void HandleEquipmentChanged()
         {
+            RefreshEquipmentPreview();
             RefreshSlots();
             RefreshEquipmentViews();
         }

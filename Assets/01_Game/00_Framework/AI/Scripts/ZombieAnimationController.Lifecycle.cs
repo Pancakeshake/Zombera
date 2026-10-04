@@ -9,6 +9,7 @@ using UnityEngine.AI;
 using Zombera.Characters;
 using Zombera.Combat;
 using Zombera.Core;
+using Zombera.Debugging;
 using Zombera.Systems;
 using Random = UnityEngine.Random;
 
@@ -64,14 +65,20 @@ namespace Zombera.AI
 
         private void OnEnable()
         {
-            AutoResolveReferences();
-            CacheDeathPresentationReferences();
-            RestoreAlivePresentationState();
-            EnsureInitializedForCurrentAnimator();
-            SubscribeHealthEvents();
-            TrySubscribeCombatTickEvents();
-            SyncDeadState();
-            SyncCombatState();
+            // This is the marker that showed 10.55 ms in a capture, and it is on the spawn path: ZombieSpawner
+            // calls SetActive(true) on every pooled reuse, so this whole chain re-runs per activation, not just
+            // on first instantiation. The child scopes say which link actually costs.
+            using (PerfTrace.Measure("ZAC: OnEnable", this, log: false))
+            {
+                AutoResolveReferences();
+                CacheDeathPresentationReferences();
+                RestoreAlivePresentationState();
+                EnsureInitializedForCurrentAnimator();
+                SubscribeHealthEvents();
+                TrySubscribeCombatTickEvents();
+                SyncDeadState();
+                SyncCombatState();
+            }
         }
 
 

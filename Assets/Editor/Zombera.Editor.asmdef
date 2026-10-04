@@ -15,6 +15,8 @@
     "JBooth.MicroSplat.Core.Editor",
     "Den.Tools",
     "UMA_Core",
+    "UMA_Core_Editor",
+    "Unity.Formats.Fbx.Editor",
     "Unity.TextMeshPro",
     "Unity.RenderPipelines.Core.Runtime",
     "Unity.RenderPipelines.Universal.Runtime",

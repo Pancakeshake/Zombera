@@ -22,6 +22,7 @@ namespace Zombera.Editor
     ///     Menu: Tools/World/Build World HUD
     ///     Layout produced:
     ///     WorldHUDCanvas
+    ///     Backdrop        — full-screen base surface, FIRST child so every other element draws on top of it
     ///     TopBar          — full-width 52 px strip at top
     ///     DimOverlay      — full-screen transparent black (shown when a panel is open)
     ///     Panels          — clip region between bars; contains all 5 overlay panels
@@ -30,7 +31,11 @@ namespace Zombera.Editor
     /// </summary>
     public static partial class WorldHudSetupTool
     {
-        private const string WorldHudCanvasPrefabPath = "Assets/02_Shared/Prefabs/UI/HUD/WorldHUDCanvas.prefab";
+        // THE SINGLE OWNER of this path. It used to be duplicated as a string literal in
+        // PrefabFactionsPatch.cs as well, and BOTH copies were left pointing at the pre-2026-07-30 location
+        // after the prefab was moved into Systems/ - git renames an asset but cannot rewrite a string, so
+        // every tool that hardcoded the path quietly started failing on a file that still existed.
+        public const string WorldHudCanvasPrefabPath = "Assets/02_Shared/Prefabs/Systems/UI/HUD/WorldHUDCanvas.prefab";
 
         // ── Dimensions ────────────────────────────────────────────────────────
 
@@ -120,11 +125,14 @@ namespace Zombera.Editor
             // ── Sections (order = draw order) ────────────────────────────────
             // Dim overlay must be below the top/bottom bars so tab buttons remain
             // clickable while a panel is open.
+            // Backdrop is built LAST in code but placed FIRST in the hierarchy by
+            // BuildBackdropOverlay - it is the base surface everything else draws on.
             var dimGO = BuildDimOverlay(canvasGO.transform);
             var topBarGO = BuildTopBar(canvasGO.transform, hud);
             var panelsGO = BuildPanelsRoot(canvasGO.transform);
             var alertGO = BuildAlertBanner(canvasGO.transform);
             var bottomGO = BuildBottomBar(canvasGO.transform, hud, topBarGO.GetComponent<TopBarController>());
+            var backdropGO = BuildBackdropOverlay(canvasGO.transform);
 
             // ── Panels ────────────────────────────────────────────────────────
             var sqPanel = BuildSquadPanel(panelsGO.transform);
@@ -157,6 +165,7 @@ namespace Zombera.Editor
             so.FindProperty("panelsRoot").objectReferenceValue = panelsGO.GetComponent<RectTransform>();
             so.FindProperty("bottomBarRoot").objectReferenceValue = bottomGO.GetComponent<RectTransform>();
             so.FindProperty("dimOverlay").objectReferenceValue = dimGO.GetComponent<Image>();
+            so.FindProperty("backdropOverlay").objectReferenceValue = backdropGO.GetComponent<Image>();
             so.FindProperty("alertBanner").objectReferenceValue = alertGO.GetComponent<RectTransform>();
             so.FindProperty("alertText").objectReferenceValue = alertGO.GetComponentInChildren<TextMeshProUGUI>();
             so.ApplyModifiedPropertiesWithoutUndo();

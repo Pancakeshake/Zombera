@@ -51,8 +51,17 @@ namespace Zombera.Core
         ///     under a second, so this ceiling only decides how long the PATHOLOGICAL case is allowed to cost -
         ///     and without it that case still costs 45 s of loading screen. The gate reports its own reason, so a
         ///     truncated budget is diagnosable rather than mysterious.
+        ///     <para>
+        ///         12 s -> 300 s (2026-10-01). 12 s was chosen when this ceiling only had to bound a PATHOLOGICAL
+        ///         wait, and at that job it is right. It is simply too small for a CACHE-POPULATING bake, which is a
+        ///         different job: the NavMesh cache records 2.0-2.7 s per tile against an 80-tile queue, so a full
+        ///         bake is 160-216 s and a 12 s ceiling guarantees the stage times out partway and leaves the cache
+        ///         half written. This is NOT a claim that a healthy session should ever take 300 s - it should not,
+        ///         and the gate normally exits in under a second. It is the bound for the deliberate
+        ///         world-build-time bake, which the same constant has to cover.
+        ///     </para>
         /// </remarks>
-        private const float MaxNavMeshStageTimeoutSeconds = 12f;
+        private const float MaxNavMeshStageTimeoutSeconds = 300f;
         private const float CharacterVisualsReadyTimeoutSeconds = 30f;
         private const float SpawnPollIntervalSeconds = 0.05f;
         private const float CharacterVisualsPollIntervalSeconds = 0.1f;

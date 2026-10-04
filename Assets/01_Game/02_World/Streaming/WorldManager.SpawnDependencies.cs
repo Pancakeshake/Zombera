@@ -90,9 +90,31 @@ namespace Zombera.World
                    && UnitNavUtils.IsNavMeshReadyAt(focus);
         }
 
+        /// <summary>
+        ///     Where NavMesh readiness should be tested.
+        /// </summary>
+        /// <remarks>
+        ///     THE SCENE SEARCH WAS THE RECURRING HITCH. This used to call
+        ///     <c>FindFirstObjectByType&lt;PlayerSpawner&gt;()</c> on EVERY call, and it is called from
+        ///     IsNavMeshStageReady, which runs inside the dependency-order loop, which runs inside
+        ///     IsCharacterSimulationReady on the world-simulation tick. Measured at join and in gameplay:
+        ///     IsCharacterSimulationReady cost 191.3 ms over 4 calls - 86% of a 221.2 ms RunWorldSimulationTick,
+        ///     with a 53.5 ms max - and that is what produced the ~60 ms hitch every time the simulation branch
+        ///     fired, seen as WorldManager.Update at 60.23 ms of an 83.8 ms frame in a hand-played profile.
+        ///
+        ///     A scene holding 125,820 renderers makes a whole-scene find expensive, and the answer was already
+        ///     in the class: <c>_cachedPlayerSpawner</c>. IsCharacterSimulationReady caches into it for its own
+        ///     check but this method did not use it. The position is not re-resolved per call because a spawned
+        ///     player's Transform is the value that matters and the spawner does not move; when nothing is
+        ///     cached yet this still does the find, so first use is unchanged.
+        /// </remarks>
         private Vector3 ResolveNavMeshSpawnFocusPosition()
         {
-            var spawner = FindFirstObjectByType<PlayerSpawner>();
+            if (_cachedPlayerSpawner == null)
+                _cachedPlayerSpawner = FindFirstObjectByType<PlayerSpawner>(FindObjectsInactive.Include);
+
+            var spawner = _cachedPlayerSpawner;
+
             if (spawner != null)
             {
                 if (spawner.SpawnedPlayer != null)

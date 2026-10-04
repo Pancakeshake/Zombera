@@ -1,0 +1,166 @@
+#if UNITY_EDITOR
+// UmaBuildWeaponItemStage.cs
+// Builds the ItemDefinition + WeaponData for a weapon, and the equip prefab they point at.
+//
+// WEAPONS GET NO UMA ASSETS. That is not an omission. EquipmentSystem.Sockets resolves a weapon's socket
+// through the humanoid Avatar (Animator.GetBoneTransform) or a named transform, and RebuildEquippedVisuals
+// deliberately SKIPS the hand slots because WeaponSystem owns holster/hand placement. So the wardrobe
+// path - slot, overlay, recipe - is the wrong mechanism for a weapon; a socket prefab plus WeaponData is
+// the right one.
+//
+// The equip prefab is a NESTED PREFAB INSTANCE of the imported model, which is the "Wrapper" shape the
+// project already uses (Wrapper_T-Shirt1.prefab, Katana_Wrapper.prefab). Nesting rather than copying keeps
+// the model the single source of geometry: re-importing the FBX updates every equip prefab.
+
+using System.Collections.Generic;
+using UnityEditor;
+using UnityEngine;
+using Zombera.Combat;
+using Zombera.Data;
+using Zombera.Inventory;
+
+namespace Zombera.Editor
+{
+    /// <summary>Builds the item-side assets for a weapon. Creates no UMA content.</summary>
+    public sealed class UmaBuildWeaponItemStage : IUmaContentStage
+    {
+        public UmaContentStageId Id => UmaContentStageId.BuildWeaponItem;
+
+        public void Execute(UmaContentContext context)
+        {
+            context.Section("BuildWeaponItem");
+
+            if (!UmaContentPipelineRegistry.IsWeaponCategory(context.Category, out var reason))
+            {
+                context.Fail("weapon category '" + context.Category + "' " + reason);
+                return;
+            }
+
+            var category = (WeaponCategory)System.Enum.Parse(typeof(WeaponCategory), context.Category);
+
+            var dataFolder = context.ItemFolder + "/Data";
+            UmaFolderUtility.EnsureFolder(dataFolder);
+
+            var equipPrefab = EnsureEquipPrefab(context);
+            var weapon = EnsureWeaponData(dataFolder, context, category);
+            var item = EnsureItemDefinition(dataFolder, context, weapon, equipPrefab);
+
+            AssetDatabase.SaveAssets();
+
+            context.Item = item;
+            context.Weapon = weapon;
+
+            context.Line("item=" + AssetDatabase.GetAssetPath(item) + " itemId=" + item.itemId);
+            context.Line("weaponData=" + AssetDatabase.GetAssetPath(weapon) +
+                         " category=" + weapon.weaponCategory);
+            context.Line("equipPrefab=" + (equipPrefab != null ? AssetDatabase.GetAssetPath(equipPrefab) : "(none)"));
+        }
+
+        /// <summary>
+        ///     Saves a prefab at the item root that nests the imported model. This is what
+        ///     <c>ItemDefinition.equippedVisualPrefab</c> points at, and what EquipmentSystem instantiates at
+        ///     the resolved socket.
+        /// </summary>
+        private static GameObject EnsureEquipPrefab(UmaContentContext context)
+        {
+            var prefabPath = context.ItemFolder + "/" + context.ItemName + ".prefab";
+            var existing = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+            if (existing != null)
+                return existing;
+
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(context.ModelAssetPath);
+            if (model == null)
+            {
+                context.Line("WARNING model prefab missing; equip prefab not created.");
+                return null;
+            }
+
+            var instance = (GameObject)PrefabUtility.InstantiatePrefab(model);
+            instance.name = context.ItemName;
+            instance.transform.localPosition = Vector3.zero;
+            instance.transform.localRotation = Quaternion.identity;
+            instance.transform.localScale = Vector3.one;
+
+            try
+            {
+                var saved = PrefabUtility.SaveAsPrefabAsset(instance, prefabPath);
+                context.Line("created equip prefab (nested model instance)");
+                return saved;
+            }
+            finally
+            {
+                Object.DestroyImmediate(instance);
+            }
+        }
+
+        private static WeaponData EnsureWeaponData(
+            string dataFolder,
+            UmaContentContext context,
+            WeaponCategory category)
+        {
+            var path = dataFolder + "/" + context.ItemName + "_WeaponData.asset";
+            var weapon = AssetDatabase.LoadAssetAtPath<WeaponData>(path);
+            if (weapon == null)
+            {
+                weapon = ScriptableObject.CreateInstance<WeaponData>();
+                AssetDatabase.CreateAsset(weapon, path);
+            }
+
+            weapon.weaponId = UmaContentPipelineRegistry.BuildWeaponDataId(context.ItemName);
+            weapon.displayName = context.ItemName;
+            weapon.weaponCategory = category;
+
+            // Matches the shipped Katana (animationProfileId: melee) - the lowercase category name is what
+            // selects the matching animation set.
+            weapon.animationProfileId = UmaContentPipelineRegistry.BuildAnimationProfileId(context.Category);
+
+            // Damage, range, rate, magazine and reload keep their serialized defaults. The pipeline wires
+            // assets; it does not invent balance numbers.
+            EditorUtility.SetDirty(weapon);
+            return weapon;
+        }
+
+        private static ItemDefinition EnsureItemDefinition(
+            string dataFolder,
+            UmaContentContext context,
+            WeaponData weapon,
+            GameObject equipPrefab)
+        {
+            var path = dataFolder + "/" + context.ItemName + ".asset";
+            var item = AssetDatabase.LoadAssetAtPath<ItemDefinition>(path);
+            if (item == null)
+            {
+                item = ScriptableObject.CreateInstance<ItemDefinition>();
+                AssetDatabase.CreateAsset(item, path);
+            }
+
+            item.itemId = UmaContentPipelineRegistry.BuildWeaponItemId(context.ItemName);
+            item.displayName = context.ItemName;
+            item.itemType = ItemType.Weapon;
+            item.weight = 1f;
+            item.stackable = false;
+            item.maxStack = 1;
+            item.economyValue = 10;
+
+            item.equippedWeaponData = weapon;
+            item.equippedVisualPrefab = equipPrefab;
+
+            // Matches the shipped Katana: a weapon declares the hand it belongs in, and WeaponSystem takes
+            // it from there.
+            item.enforceSpecificEquipSlot = true;
+            item.forcedEquipSlot = EquipmentSlot.PrimaryWeapon;
+
+            // No wardrobe link: a weapon is not a wardrobe recipe. Clearing these keeps a re-purposed
+            // clothing asset from carrying a stale recipe reference.
+            item.appearanceWardrobeRecipe = null;
+            item.appearanceWardrobeRecipeName = string.Empty;
+            item.appearanceWardrobeSlotOverride = string.Empty;
+
+            // slotOffsets is deliberately left alone. The shipped weapon ItemDefinitions all carry an EMPTY
+            // array, so seeding identity entries here would invent a convention the project does not use.
+            EditorUtility.SetDirty(item);
+            return item;
+        }
+    }
+}
+#endif

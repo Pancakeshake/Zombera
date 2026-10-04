@@ -240,8 +240,11 @@ Unity work often has **no immediate feedback**. Always verify:
 
 ### Unity MCP (IvanMurzak) Tools
 
-- Unity tools are exposed as MCP tools (in DSH they register as `mcp__unity__*`, e.g. `assets-find`, `gameobject-find`, `console-get-logs`; the prefix is host-specific). Prefer these over spawning `unity-mcp-cli` in a terminal when verifying work.
-- The bridge is `Library/mcp-server/win-x64/gamedev-mcp-server.exe`, speaking **streamable HTTP** at `http://localhost:24566/p/<projectPin>` — not stdio. `.vscode/mcp.json` points clients at it. If Unity logs show connection-refused errors against `localhost:24566`, start the MCP server in the IDE rather than changing code.
+- Unity tools are exposed as MCP tools (in DSH they register as `mcp__unity__*`, e.g. `assets-find`,
+  `gameobject-find`, `console-get-logs`). Prefer these over spawning `unity-mcp-cli` in a terminal.
+- The bridge is `Library/mcp-server/win-x64/gamedev-mcp-server.exe`, speaking **streamable HTTP** at
+  `http://localhost:24566/p/<projectPin>` — not stdio. `.vscode/mcp.json` points clients at it. If Unity
+  logs connection-refused errors against `localhost:24566`, start the MCP server in the IDE.
 
 #### Bridge session drops (`Session not found`)
 
@@ -267,22 +270,21 @@ powershell -File scripts\Watch-UnityMcpBridge.ps1 -Once     # repair now, then e
 ```
 
 `Watch-UnityMcpBridge.ps1` polls `gamedev-mcp-server` and runs the repair itself when the bridge needs it, logging to
-`artifacts/mcp-bridge/watch.log`. **It must be started from outside the sandbox** — through Explorer, or from a
-Scheduled Task — because it repairs by rewriting `~/.dsh/…/cordis.patch.yml` and the DSH sandbox **cannot** widen its
-writable roots: the sandbox policy README states *"One primary workspace root per session … extra writable roots are not
-part of `SandboxExecutionPolicy`."* A sandboxed watcher could detect a broken bridge but never fix one, so it would need
-an escalation on every repair — which is the thing being automated away.
+`artifacts/mcp-bridge/watch.log`. **It must be started from outside the sandbox** — through Explorer or a Scheduled
+Task — because it repairs by rewriting `~/.dsh/…/cordis.patch.yml`, and the DSH sandbox **cannot** widen its writable
+roots: *"One primary workspace root per session … extra writable roots are not part of `SandboxExecutionPolicy`."* A
+sandboxed watcher could detect a broken bridge but never fix one, so it would need an escalation on every repair.
 
 **Two traps are recorded in that script because both bit here:**
 
-- **Never name a variable `$pid`.** PowerShell's `$PID` is a read-only automatic holding the *current* process's id, so
-  `$pid = Get-ServerPid` fails silently and leaves your own id in place. The first version compared the watcher against
-  the server, always saw a difference, and "repaired" on a trigger that had not happened. A watcher that fires on a bogus
-  signal is worse than none, because it looks like it is working. Use `$serverPidNow`.
-- **An editor restart does NOT break the bridge.** Measured: across a full stop-and-relaunch the server held the same
-  PID (39768, running since the previous session) and `mcp__unity__*` kept working with the repair deliberately skipped.
-  A PID change means a *plugin* restart, not an editor restart, and idle expiry — which leaves no local trace — is the
-  likelier cause of a real outage. That is why the watcher also repairs periodically.
+- **Never name a variable `$pid`.** PowerShell's `$PID` is a read-only automatic holding the *current*
+  process's id, so `$pid = Get-ServerPid` fails silently and leaves your own id in place. The first
+  version compared the watcher against the server, always saw a difference, and "repaired" on a trigger
+  that had not happened — a watcher that fires on a bogus signal is worse than none. Use `$serverPidNow`.
+- **An editor restart does NOT break the bridge.** Measured: across a full stop-and-relaunch the server
+  held the same PID and `mcp__unity__*` kept working with the repair deliberately skipped. A PID change
+  means a *plugin* restart; idle expiry — which leaves no local trace — is the likelier real outage,
+  which is why the watcher also repairs periodically.
 
 #### Log retrieval when the console cache is stuck
 
@@ -663,3 +665,17 @@ Already wired into `RiverWaterVerificationJob` (the queued suite — see the Mac
 `EditorJobQueue` writes a status file with `running=`, `ok=`, `error=`, a job-supplied `details` block, and every `Error`/`Warning`/`Exception` logged during the job — that reproduces the console without an MCP round trip. Check `running=false` before trusting `ok`; a stale `running=true` means a domain reload killed the job.
 
 For the world pipeline specifically, a failed run does **not** rewrite the perf report, so a timing block can be from the last *successful* run. `CoastIterationLoop` marks it `STALE` in that case; the live per-stage lines are inside the `error=` text.
+
+## 10. Cursor Art
+
+Read **`docs/cursor-art.md`** before touching the pointer sprites. Essentials:
+
+- A cursor texture is **screen-space** (one texture pixel = one screen pixel). This display runs at 150%
+  scaling, so the correct texture is **43 px** — not 64, not 1024. Oversized textures silently fall back
+  to a software cursor that **ignores the hotspot**.
+- The click point and the green flash are both the **raw mouse position**; a hotspot only moves the
+  sprite. A misaligned pointer means the *sprite* is wrong, never the flash.
+- `CursorHotspotResolver` reads `GetPixels32()` bottom-up but the array is **top-down**, so every
+  auto-detected hotspot is Y-mirrored; the profile works around it with explicit `Hotspot` values.
+- Rebuild: `python scripts\build_cursors.py --size 43 --write-profile`. Use an alpha-weighted box
+  filter — GDI+ `DrawImage` silently drops all alpha on RGBA with transparent margins.

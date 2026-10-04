@@ -39,7 +39,7 @@ namespace Zombera.Inventory
 
             foreach (EquipmentSlot slot in Enum.GetValues(typeof(EquipmentSlot)))
             {
-                var umaSlot = MapEquipmentSlotToUmaSlot(slot);
+                var umaSlot = UmaWardrobeSlotMap.MapForEquipmentSync(slot);
                 if (string.IsNullOrEmpty(umaSlot)) continue;
 
                 // Keep existing behavior: always clear mapped slots before re-apply.
@@ -90,7 +90,7 @@ namespace Zombera.Inventory
             if (string.IsNullOrEmpty(recipeName)) return false;
 
             var slotName = string.IsNullOrEmpty(binding.item.appearanceWardrobeSlotOverride)
-                ? MapEquipmentSlotToUmaSlot(binding.slot)
+                ? UmaWardrobeSlotMap.MapForEquipmentSync(binding.slot)
                 : binding.item.appearanceWardrobeSlotOverride;
 
             if (string.IsNullOrEmpty(slotName)) return false;
@@ -173,19 +173,9 @@ namespace Zombera.Inventory
         }
 #endif
 
-        private static string MapEquipmentSlotToUmaSlot(EquipmentSlot slot)
-        {
-            return slot switch
-            {
-                EquipmentSlot.Head => "Helmet",
-                EquipmentSlot.Face => "Face",
-                EquipmentSlot.Chest => "Chest",
-                EquipmentSlot.Back => "Shoulders",
-                EquipmentSlot.Belt => "Belt",
-                EquipmentSlot.Legs => "Legs",
-                EquipmentSlot.Feet => "Feet",
-                _ => string.Empty
-            };
-        }
+        // The EquipmentSlot -> UMA wardrobe slot mapping now lives in UmaWardrobeSlotMap so the runtime and
+        // the editor authoring tools cannot drift apart again. The previous private copy here mapped
+        // EquipmentSlot.Belt to "Belt", which is not a wardrobe slot on either playable race ("Waist" is),
+        // so every belt item equipped into a slot that does not exist.
     }
 }

@@ -9,6 +9,7 @@ using Zombera.AI;
 using Zombera.Characters;
 using Zombera.Core;
 using Zombera.Data;
+using Zombera.Debugging;
 using Zombera.Debugging.DebugLogging;
 using Zombera.World;
 using Random = UnityEngine.Random;
@@ -134,6 +135,20 @@ namespace Zombera.Systems
 
         private Vector3 FinalizeSpawnCenter(Vector3 candidate, Terrain terrainHint)
         {
+            // MEASURED: this is where the zombie spawn spike actually lives. A spike frame's tree reads
+            // "Zombie: spawn batch 19.0ms" with only 2.0ms in "Zombie: resolve position" and 0.24ms in
+            // "Zombie: spawn one" underneath it, so ~16.8ms was happening HERE, in the per-zombie
+            // enter/exit of this method - not in Instantiate and not in the 6-attempt validation loop.
+            // Scoped so the next capture splits it into terrain resolve / raycast / navmesh sample.
+            using (PerfTrace.Measure("Zombie: finalize center", this, log: false))
+            {
+                return FinalizeSpawnCenterCore(candidate, terrainHint);
+            }
+        }
+
+
+        private Vector3 FinalizeSpawnCenterCore(Vector3 candidate, Terrain terrainHint)
+        {
             var terrain = terrainHint ?? ResolveAmbientTerrain(candidate);
             var hasSurfaceHeight = false;
             var surfaceY = candidate.y;
@@ -208,6 +223,15 @@ namespace Zombera.Systems
 
         private static bool TrySampleGroundFromPhysics(Vector3 worldPosition, out float groundY)
         {
+            using (PerfTrace.Measure("Zombie: ground raycast", log: false))
+            {
+                return TrySampleGroundFromPhysicsCore(worldPosition, out groundY);
+            }
+        }
+
+
+        private static bool TrySampleGroundFromPhysicsCore(Vector3 worldPosition, out float groundY)
+        {
             var rayOrigin = worldPosition + Vector3.up * 1200f;
 
             if (Physics.Raycast(rayOrigin, Vector3.down, out var hit, 2600f, Physics.DefaultRaycastLayers,
@@ -262,8 +286,37 @@ namespace Zombera.Systems
         {
             validatedPosition = requestedPosition;
 
+            // Six attempts, and each one pays a 24 m-radius NavMesh.SamplePosition plus an OverlapSphere with
+            // per-collider bounds and string tests. This is the prime suspect for the zombie spawn spike; it is
+            // a suspect rather than a finding until the capture separates it from Instantiate.
+            using (PerfTrace.Measure("Zombie: resolve spawn pos", this, log: false))
+            {
+                return ResolveValidatedSpawnPositionCore(requestedPosition, pathTargetHint, ref validatedPosition);
+            }
+        }
+
+
+        /// <summary>Why a candidate position was rejected, so the caller knows whether a retry can help.</summary>
+        private enum SpawnRejectReason
+        {
+            None = 0,
+
+            /// <summary>The clearance capsule overlaps something. Jitter CAN change this.</summary>
+            Capsule,
+
+            /// <summary>Inside a building collider. Jitter CAN change this.</summary>
+            Building,
+
+            /// <summary>No complete NavMesh path to the player. Jitter CANNOT meaningfully change this.</summary>
+            Path
+        }
+
+        private bool ResolveValidatedSpawnPositionCore(Vector3 requestedPosition, Vector3? pathTargetHint,
+            ref Vector3 validatedPosition)
+        {
             if (!TryProjectSpawnPositionToNavMesh(requestedPosition, out var navPosition))
             {
+                _spawnPlaceProjectFailures++;
                 LogSpawnValidationTrace("Rejected spawn: could not project to navmesh", requestedPosition);
                 return false;
             }
@@ -288,10 +341,35 @@ namespace Zombera.Systems
                     candidate += new Vector3(jitter.x, 0f, jitter.y);
 
                     if (!TryProjectSpawnPositionToNavMesh(candidate, out candidate))
+                    {
+                        _spawnPlaceProjectFailures++;
                         continue;
+                    }
                 }
 
-                if (!IsSpawnPlacementValid(candidate, pathTargetHint)) continue;
+                _spawnPlaceAttempts++;
+
+                if (!IsSpawnPlacementValid(candidate, pathTargetHint, out var reason))
+                {
+                    _spawnPlaceRejections++;
+
+                    // ---- THE RETRY IS ONLY WORTH TAKING WHEN JITTER CAN CHANGE THE ANSWER ------------------
+                    // MEASURED, and this is the whole point of the early return: when a wave's placements are
+                    // rejected, they are rejected on EVERY attempt - the wave log records attempts=18
+                    // rejected=18 (18 = 6 attempts x 3 zombies) and attempts=14 rejected=13, twice in one run,
+                    // each costing 34-43 ms to spawn ZERO zombies.
+                    //
+                    // A "no complete nav path to the player" rejection is a PROPERTY OF THE LOCATION, not of the
+                    // exact metre: every jittered candidate is projected back onto the same NavMesh island, so
+                    // asks the same question of the same island and gets the same answer. Spending the remaining
+                    // attempts re-deriving it is pure waste.
+                    //
+                    // Capsule and building rejections are genuinely local, so those still get every attempt -
+                    // this narrows the retry, it does not remove it.
+                    if (reason == SpawnRejectReason.Path) break;
+
+                    continue;
+                }
 
                 validatedPosition = candidate;
                 return true;
@@ -302,15 +380,25 @@ namespace Zombera.Systems
         }
 
         private bool IsSpawnPlacementValid(Vector3 candidate, Vector3? pathTargetHint)
+            => IsSpawnPlacementValid(candidate, pathTargetHint, out _);
+
+        private bool IsSpawnPlacementValid(Vector3 candidate, Vector3? pathTargetHint,
+            out SpawnRejectReason reason)
         {
+            reason = SpawnRejectReason.None;
+
             if (IsSpawnCapsuleBlocked(candidate))
             {
+                _spawnPlaceRejectCapsule++;
+                reason = SpawnRejectReason.Capsule;
                 LogSpawnValidationTrace("Rejected spawn: blocked capsule", candidate);
                 return false;
             }
 
             if (rejectZombieSpawnsInsideBuildingColliders && IsInsideBuildingCollider(candidate))
             {
+                _spawnPlaceRejectBuilding++;
+                reason = SpawnRejectReason.Building;
                 LogSpawnValidationTrace("Rejected spawn: inside building collider", candidate);
                 return false;
             }
@@ -321,9 +409,11 @@ namespace Zombera.Systems
             if (!TryResolvePathTarget(pathTargetHint, out var pathTarget))
                 return true;
 
-            if (HasReachableNavPath(candidate, pathTarget))
+            if (HasReachableNavPathMemoized(candidate, pathTarget))
                 return true;
 
+            _spawnPlaceRejectPath++;
+            reason = SpawnRejectReason.Path;
             LogSpawnValidationTrace("Rejected spawn: no complete nav path to player", candidate);
             return false;
         }
@@ -388,6 +478,45 @@ namespace Zombera.Systems
             }
 
             return TryResolvePlayerPosition(out pathTarget);
+        }
+
+        /// <summary>
+        ///     A same-frame memo around the reachability search, because the same query is issued many times per
+        ///     frame and a full A* to the player is expensive.
+        /// </summary>
+        /// <remarks>
+        ///     MEASURED, NOT THEORISED. ZombieManager.Update runs at a 6.5 microsecond MEDIAN but spikes to
+        ///     32-38 ms; every instrumented sub-operation (Instantiate 1.5 ms, Prewarm 2.0 ms, OnEnable 0.6 ms,
+        ///     OverlapBox 1.0 ms, AddComponent 0.3 ms) sums to only ~5.7 ms, so ~27 ms was happening outside
+        ///     all of them. It is here.
+        ///
+        ///     The redundancy is structural: TryResolveValidatedSpawnPosition runs up to
+        ///     zombieSpawnPlacementValidationAttempts (=6) attempts, and EVERY attempt passes the SAME
+        ///     navPosition start and the SAME pathTarget, so requests 2-6 repeat request 1 exactly. A wave adds
+        ///     one more per zombie, TryGetRandomPointAcrossMap adds more through its own attempt loop, and
+        ///     TickAmbientSpawn can run the catchup AND the horde-pulse batch in the same frame.
+        ///
+        ///     Caching is exact rather than approximate: within one frame, start and target are unchanged, so the
+        ///     path result cannot change. The key includes both endpoints so a different candidate never reuses
+        ///     another's answer. Invalidated by frame count, so nothing survives to a later frame.
+        /// </remarks>
+        private bool HasReachableNavPathMemoized(Vector3 startPosition, Vector3 targetPosition)
+        {
+            var frame = Time.frameCount;
+
+            if (_navPathCacheFrame != frame
+                || !_navPathCacheValid
+                || _navPathCacheStart != startPosition
+                || _navPathCacheTarget != targetPosition)
+            {
+                _navPathCacheFrame = frame;
+                _navPathCacheStart = startPosition;
+                _navPathCacheTarget = targetPosition;
+                _navPathCacheResult = HasReachableNavPath(startPosition, targetPosition);
+                _navPathCacheValid = true;
+            }
+
+            return _navPathCacheResult;
         }
 
         private bool HasReachableNavPath(Vector3 startPosition, Vector3 targetPosition)

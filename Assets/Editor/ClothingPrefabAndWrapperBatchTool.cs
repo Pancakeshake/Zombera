@@ -30,13 +30,13 @@ namespace Zombera.Editor
         private const string BatchCaptureIconsMenuPath = MenuRoot + "Batch Capture Icons (Clothing Prefabs)";
         private const string BuildItemsMenuPath = MenuRoot + "Create Item + Armor ScriptableObjects From Clothing Prefabs";
 
-        private const string ModelRoot = "Assets/Systems/Clothing";
-        private const string PrefabRoot = "Assets/Systems/Clothing";
+        private const string ModelRoot = "Assets/01_Game/03_Characters/Clothing";
+        private const string PrefabRoot = "Assets/01_Game/03_Characters/Clothing";
         private const string LegacyWrapperRoot = "Assets/Prefabs/Clothing/1.EquipWrappers";
         private const string LegacySystemsWrapperRoot = "Assets/Systems/Clothing/_Wrappers";
-        private const string ItemRoot = "Assets/Systems/Clothing";
-        private const string ClothesAssetRoot = "Assets/Systems/Clothing";
-        private const string GeneratedIconsRoot = "Assets/Art/InventoryIcons/Generated";
+        private const string ItemRoot = "Assets/02_Shared/ScriptableObjects/Items";
+        private const string ClothesAssetRoot = "Assets/02_Shared/ScriptableObjects/Items";
+        private const string GeneratedIconsRoot = "Assets/02_Shared/Art/InventoryIcons/Generated";
         private const string DefaultUmaMaterialPath = "Assets/UMA/Content/Core/HumanShared/Materials/Standard/UMA_Diffuse_Normal_Metallic.asset";
         private const string DataFolderName = "Data";
         private const string MaterialFolderName = "Material";

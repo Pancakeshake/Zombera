@@ -3,6 +3,7 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Zombera.Core;
+using Zombera.Debugging;
 using Zombera.UI;
 using Zombera.World.Simulation;
 
@@ -66,13 +67,26 @@ namespace Zombera.World
             if (_chunkStreamingTickTimer >= chunkStreamingTickInterval)
             {
                 _chunkStreamingTickTimer = 0f;
-                RunChunkStreamingTick();
+
+                using (PerfTrace.Measure("World: RunChunkStreamingTick", this))
+                {
+                    RunChunkStreamingTick();
+                }
             }
 
             if (_worldSimulationTimer >= worldSimulationInterval)
             {
                 _worldSimulationTimer = 0f;
-                RunWorldSimulationTick();
+
+                // These two branches are the ONLY work Update does, and a gameplay profile showed
+                // WorldManager.Update at 60.23 ms of SELF time in 76% of a frame while every tick it calls
+                // measured <=1.1 ms - so a scope around each branch is what identifies which timer owns the
+                // recurring hitch. (The tick's inner calls were already scoped and came back small; without
+                // these two, the branch itself hides the cost.)
+                using (PerfTrace.Measure("World: RunWorldSimulationTick", this))
+                {
+                    RunWorldSimulationTick();
+                }
             }
         }
 

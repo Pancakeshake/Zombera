@@ -14,6 +14,8 @@ namespace Zombera.World
             var sourceCount = 0;
             var agentTypeCount = 0;
 
+            StreamedTileRecastBakeTimer.MarkAsyncSourceGatherStart();
+
             var terrain = tile.Terrain;
             if (terrain == null || terrain.terrainData == null) return TileBakeOutcome.MissingTerrain;
 
@@ -25,6 +27,12 @@ namespace Zombera.World
             var sources = BuildNavMeshSources(terrain, planarBounds);
             sourceCount = sources.Count;
             if (sourceCount == 0) return TileBakeOutcome.NoSources;
+
+            // Logged ONCE per bake batch, not per call. BuildNavMeshSources runs on the MAIN THREAD on the async
+            // path too - only the Recast build is offloaded - so this is the part of an "async" bake that is
+            // synchronous regardless, and it is a candidate for the 680 ms main-thread frame on its own.
+            // Per-call would be the query loop wanting the same tile repeatedly, which is noise.
+            StreamedTileRecastBakeTimer.LogAsyncSourceGatherOnce(this, tile.Coord, sourceCount);
 
             var agentTypeIds = CollectAgentTypeIds();
             agentTypeCount = agentTypeIds.Count;

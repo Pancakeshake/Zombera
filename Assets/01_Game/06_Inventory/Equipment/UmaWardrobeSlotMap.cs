@@ -1,0 +1,122 @@
+#region
+
+using System;
+using System.Collections.Generic;
+
+#endregion
+
+namespace Zombera.Inventory
+{
+    /// <summary>
+    ///     The single canonical mapping from gameplay <see cref="EquipmentSlot" /> to UMA wardrobe slot
+    ///     names, plus the wardrobe slot vocabulary itself.
+    ///     <para>
+    ///     THIS REPLACES TWO DIVERGENT COPIES. The mapping previously existed twice - once in
+    ///     <c>EquipmentSystem.AppearanceUma</c> (runtime) and once in
+    ///     <c>ClothingPrefabAndWrapperBatchTool.ItemRules</c> (editor) - and they had drifted apart. The
+    ///     editor copy additionally mapped the hand slots to <c>"Hands"</c> and fell back to <c>"None"</c>;
+    ///     the runtime copy left hands empty and fell back to <c>string.Empty</c>. Those differences are
+    ///     deliberate (see below) but were indistinguishable from bugs, which is why they are now named.
+    ///     </para>
+    ///     <para>
+    ///     BOTH copies mapped <see cref="EquipmentSlot.Belt" /> to <c>"Belt"</c>, which is <b>not a wardrobe
+    ///     slot on either playable race</b>. The real name is <c>"Waist"</c>. Because
+    ///     <c>DynamicCharacterAvatar.SetSlot</c> silently does nothing when the slot is unknown, every belt
+    ///     item ever equipped simply never appeared. Fixed here rather than in the call sites so it cannot
+    ///     come back.
+    ///     </para>
+    /// </summary>
+    public static class UmaWardrobeSlotMap
+    {
+        /// <summary>
+        ///     The wardrobe slot vocabulary, in the order the playable races serialize it.
+        ///     <para>
+        ///     This is a DECLARATION, not the authority - <c>RaceData.wardrobeSlots</c> is. The editor-side
+        ///     <c>UmaContentPipelineRegistry</c> asserts that the two agree, so a race edit that adds or
+        ///     renames a slot surfaces as a validation failure instead of an item that never equips.
+        ///     </para>
+        /// </summary>
+        public static readonly IReadOnlyList<string> KnownWardrobeSlots = new[]
+        {
+            "None", "Physique", "FullOutfit", "Face", "Eyes", "Hair", "Body", "Complexion",
+            "Tattoo", "Underwear", "Eyebrows", "Beard", "Ears", "Helmet", "Shoulders", "Chest",
+            "Arms", "Hands", "Waist", "Cape", "Legs", "Feet", "AlternateHead", "AlternateHands"
+        };
+
+        /// <summary>
+        ///     UMA's "no wardrobe slot" value. <c>DynamicCharacterAvatar.SetSlot(UMATextRecipe)</c> returns
+        ///     false for a recipe in this slot, so it must never be used as an fallback for an unmapped
+        ///     equipment slot - that is what <see cref="string.Empty" /> is for.
+        /// </summary>
+        public const string NoneSlot = "None";
+
+        /// <summary>
+        ///     The wardrobe slot an equipped item in <paramref name="slot" /> should drive, for
+        ///     <c>EquipmentSystem</c>'s equipment-to-appearance sync.
+        ///     <para>
+        ///     HAND SLOTS DELIBERATELY RETURN EMPTY. <c>ClearMappedUmaSlots</c> walks every
+        ///     <see cref="EquipmentSlot" /> and clears the mapped wardrobe slot before re-applying, so mapping
+        ///     the hands to <c>"Hands"</c> here would wipe any glove-layer recipe on every sync. Hand items are
+        ///     weapons and are owned by <c>WeaponSystem</c> through socket prefabs, not by wardrobe recipes.
+        ///     Use <see cref="MapForClothingAuthoring" /> when the question is "which wardrobe slot does
+        ///     clothing in this category belong to".
+        ///     </para>
+        /// </summary>
+        public static string MapForEquipmentSync(EquipmentSlot slot)
+        {
+            return slot switch
+            {
+                EquipmentSlot.Head => "Helmet",
+                EquipmentSlot.Face => "Face",
+                EquipmentSlot.Chest => "Chest",   // Chest == Body (aliased enum value)
+                EquipmentSlot.Back => "Shoulders",
+                EquipmentSlot.Belt => "Waist",    // Was "Belt": not a slot on either race - see type remarks.
+                EquipmentSlot.Legs => "Legs",
+                EquipmentSlot.Feet => "Feet",
+                _ => string.Empty
+            };
+        }
+
+        /// <summary>
+        ///     The wardrobe slot clothing authored under this equipment category belongs to. Unlike
+        ///     <see cref="MapForEquipmentSync" /> this DOES map the hands, because gloves and gauntlets are
+        ///     legitimate clothing and the authoring tools need a category for them.
+        /// </summary>
+        public static string MapForClothingAuthoring(EquipmentSlot slot)
+        {
+            switch (slot)
+            {
+                case EquipmentSlot.LeftHand:
+                case EquipmentSlot.RightHand:
+                    return "Hands";
+                default:
+                    return MapForEquipmentSync(slot);
+            }
+        }
+
+        /// <summary>True when <paramref name="slotName" /> is part of the wardrobe vocabulary.</summary>
+        public static bool IsKnownWardrobeSlot(string slotName)
+        {
+            if (string.IsNullOrWhiteSpace(slotName)) return false;
+
+            for (var i = 0; i < KnownWardrobeSlots.Count; i++)
+            {
+                if (string.Equals(KnownWardrobeSlots[i], slotName, StringComparison.Ordinal))
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        ///     True when <paramref name="slotName" /> is a slot a recipe can actually occupy - known, and not
+        ///     <see cref="NoneSlot" />.
+        /// </summary>
+        public static bool IsUsableWardrobeSlot(string slotName)
+        {
+            return !string.IsNullOrWhiteSpace(slotName)
+                   && !string.Equals(slotName, NoneSlot, StringComparison.Ordinal)
+                   && IsKnownWardrobeSlot(slotName);
+        }
+    }
+}

@@ -29,11 +29,11 @@ MonoBehaviour:
   transitionDurationSeconds: 45
   changeIntervalMinHours: 3.5
   changeIntervalMaxHours: 8.5
-  timeOfDayHours: 10
   simulateTime: 1
+  timeOfDayHours: 10
   cycleLengthInMinutes: 40
-  season: 2
   autoChangeSeason: 0
+  season: 2
   enviroConfig: {fileID: 11400000, guid: 7a73ce8546b211f40bdf7de5a0f06be5, type: 2}
   enviroWeatherPresetLibrary: {fileID: 0}
   enviroZone: {fileID: 0}

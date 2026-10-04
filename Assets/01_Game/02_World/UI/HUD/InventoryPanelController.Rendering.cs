@@ -9,44 +9,6 @@ namespace Zombera.UI
 {
     public sealed partial class InventoryPanelController
     {
-        private void RebuildSlotViews()
-        {
-            _slotViews.Clear();
-
-            if (slotGrid == null) return;
-
-            var owner = this;
-
-            for (var i = 0; i < slotGrid.childCount; i++)
-            {
-                var slotTransform = slotGrid.GetChild(i);
-                if (slotTransform == null) continue;
-
-                var frame = slotTransform.GetComponent<Image>();
-                if (frame == null) continue;
-
-                var view = new SlotView
-                {
-                    Root = slotTransform as RectTransform,
-                    Frame = frame,
-                    Icon = EnsureSlotIcon(slotTransform),
-                    Initial = EnsureSlotInitial(slotTransform),
-                    Quantity = EnsureSlotQuantity(slotTransform)
-                };
-
-                EnsureSlotInteraction(slotTransform, owner, _slotViews.Count);
-                _slotViews.Add(view);
-            }
-        }
-
-        private static void EnsureSlotInteraction(Transform slotTransform, InventoryPanelController owner, int slotIndex)
-        {
-            var interaction = slotTransform.GetComponent<InventorySlotInteraction>();
-            if (interaction == null) interaction = slotTransform.gameObject.AddComponent<InventorySlotInteraction>();
-
-            interaction.Configure(owner, slotIndex);
-        }
-
         private void ResolveEquipmentSlotViews()
         {
             if (_equipmentSlotViews.Count > 0 && _equipmentPanel != null && !_equipmentPanel.hasChanged)
@@ -54,7 +16,15 @@ namespace Zombera.UI
 
             _equipmentSlotViews.Clear();
 
-            _equipmentPanel ??= transform.Find("EquipmentPanel");
+            // NOT `??=`. Null-coalescing assignment tests for REAL null, but a destroyed UnityEngine.Object is
+            // only null through Unity's overloaded ==. Once this field held a dead reference, `??=` could never
+            // replace it - and the guard below, which DOES use Unity's ==, then returned early on every call.
+            // The effect was total and silent: _equipmentSlotViews stayed empty forever, so no equipped item
+            // ever drew an icon in the equipment panel. Diagnosed in a live play session by reflecting on the
+            // field: it passed a real-null check and failed a Unity one, while transform.Find found a live panel.
+            if (_equipmentPanel == null)
+                _equipmentPanel = transform.Find("EquipmentPanel");
+
             if (_equipmentPanel == null) return;
 
             var candidateButtons = _equipmentPanel.GetComponentsInChildren<Button>(true);
@@ -96,7 +66,12 @@ namespace Zombera.UI
                 Slot = slot,
                 Icon = icon,
                 ItemHint = hint,
-                DefaultHint = hint != null ? hint.text : string.Empty,
+                // Authored text wins, so the placeholder can be reworded in the prefab without a code change;
+                // the enum name is the net for a cleared or missing label, which would otherwise leave the
+                // card blank - the exact thing the placeholder exists to prevent.
+                DefaultHint = hint != null && !string.IsNullOrWhiteSpace(hint.text)
+                    ? hint.text.Trim()
+                    : ResolveSlotDisplayName(slot),
                 DropTarget = dropTarget
             };
         }
@@ -118,101 +93,6 @@ namespace Zombera.UI
                 interaction = button.gameObject.AddComponent<EquipmentSlotInteraction>();
 
             interaction.Configure(this, slot);
-        }
-
-        private static Image EnsureSlotIcon(Transform slotTransform)
-        {
-            var iconTransform = slotTransform.Find("Icon");
-            RectTransform iconRect;
-
-            if (iconTransform == null)
-            {
-                var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
-                iconGo.transform.SetParent(slotTransform, false);
-                iconRect = iconGo.GetComponent<RectTransform>();
-                iconRect.anchorMin = Vector2.zero;
-                iconRect.anchorMax = Vector2.one;
-                iconRect.offsetMin = new Vector2(3f, 3f);
-                iconRect.offsetMax = new Vector2(-3f, -3f);
-            }
-            else
-            {
-                iconRect = iconTransform.GetComponent<RectTransform>();
-                if (iconRect == null) iconRect = iconTransform.gameObject.AddComponent<RectTransform>();
-            }
-
-            var icon = iconRect.GetComponent<Image>();
-            if (icon == null) icon = iconRect.gameObject.AddComponent<Image>();
-
-            icon.raycastTarget = false;
-            icon.preserveAspect = true;
-            return icon;
-        }
-
-        private static TMP_Text EnsureSlotInitial(Transform slotTransform)
-        {
-            var initialTransform = slotTransform.Find("Initial");
-            RectTransform initialRect;
-
-            if (initialTransform == null)
-            {
-                var initialGo = new GameObject("Initial", typeof(RectTransform), typeof(TextMeshProUGUI));
-                initialGo.transform.SetParent(slotTransform, false);
-                initialRect = initialGo.GetComponent<RectTransform>();
-                initialRect.anchorMin = Vector2.zero;
-                initialRect.anchorMax = Vector2.one;
-                initialRect.offsetMin = Vector2.zero;
-                initialRect.offsetMax = Vector2.zero;
-            }
-            else
-            {
-                initialRect = initialTransform.GetComponent<RectTransform>();
-                if (initialRect == null) initialRect = initialTransform.gameObject.AddComponent<RectTransform>();
-            }
-
-            var initial = initialRect.GetComponent<TMP_Text>();
-            if (initial == null) initial = initialRect.gameObject.AddComponent<TextMeshProUGUI>();
-
-            initial.font = TMP_Settings.defaultFontAsset;
-            initial.fontSize = 18f;
-            initial.fontStyle = FontStyles.Bold;
-            initial.alignment = TextAlignmentOptions.Center;
-            initial.color = new Color(0.84f, 0.80f, 0.70f, 0.9f);
-            initial.raycastTarget = false;
-            return initial;
-        }
-
-        private static TMP_Text EnsureSlotQuantity(Transform slotTransform)
-        {
-            var quantityTransform = slotTransform.Find("Quantity");
-            RectTransform quantityRect;
-
-            if (quantityTransform == null)
-            {
-                var quantityGo = new GameObject("Quantity", typeof(RectTransform), typeof(TextMeshProUGUI));
-                quantityGo.transform.SetParent(slotTransform, false);
-                quantityRect = quantityGo.GetComponent<RectTransform>();
-                quantityRect.anchorMin = new Vector2(0.56f, 0f);
-                quantityRect.anchorMax = new Vector2(1f, 0.35f);
-                quantityRect.offsetMin = Vector2.zero;
-                quantityRect.offsetMax = new Vector2(-2f, 2f);
-            }
-            else
-            {
-                quantityRect = quantityTransform.GetComponent<RectTransform>();
-                if (quantityRect == null) quantityRect = quantityTransform.gameObject.AddComponent<RectTransform>();
-            }
-
-            var quantity = quantityRect.GetComponent<TMP_Text>();
-            if (quantity == null) quantity = quantityRect.gameObject.AddComponent<TextMeshProUGUI>();
-
-            quantity.font = TMP_Settings.defaultFontAsset;
-            quantity.fontSize = 10f;
-            quantity.fontStyle = FontStyles.Bold;
-            quantity.alignment = TextAlignmentOptions.BottomRight;
-            quantity.color = new Color(0.93f, 0.88f, 0.75f, 1f);
-            quantity.raycastTarget = false;
-            return quantity;
         }
 
         private void RefreshSlots()
@@ -381,19 +261,23 @@ namespace Zombera.UI
                 view.Initial.text = showInitial ? BuildInitial(itemName) : string.Empty;
             }
 
+            if (view.Name != null)
+                view.Name.text = itemName ?? string.Empty;
+
+            // Set before the Quantity early-return below, or an equipped item with no Quantity component
+            // would silently lose its marker.
+            if (view.Equipped != null)
+                view.Equipped.gameObject.SetActive(isEquipped);
+
             if (view.Quantity == null) return;
 
             view.Quantity.color = isEquipped
                 ? new Color(0.73f, 0.96f, 0.79f, 1f)
                 : new Color(0.93f, 0.88f, 0.75f, 1f);
 
-            var quantityText = string.Empty;
-            if (isEquipped)
-                quantityText = stack.quantity > 1 ? $"E x{stack.quantity}" : "E";
-            else if (stack.quantity > 1)
-                quantityText = $"x{stack.quantity}";
-
-            view.Quantity.text = quantityText;
+            // The badge carries the STACK COUNT only. "Equipped" is the large E over the icon now, and
+            // repeating it here just put two E's on the same tile.
+            view.Quantity.text = stack.quantity > 1 ? $"x{stack.quantity}" : string.Empty;
         }
 
         private static void ApplyEmptySlot(SlotView view)
@@ -413,6 +297,10 @@ namespace Zombera.UI
                 view.Initial.text = string.Empty;
                 view.Initial.gameObject.SetActive(false);
             }
+
+            if (view.Name != null) view.Name.text = string.Empty;
+
+            if (view.Equipped != null) view.Equipped.gameObject.SetActive(false);
 
             if (view.Quantity != null) view.Quantity.text = string.Empty;
         }

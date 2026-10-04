@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Globalization;
 using Unity.Profiling;
 using UnityEngine;
@@ -144,12 +145,20 @@ namespace Zombera.Core
             var gpuWaitTotalMs = 0d;
             var gpuWaitSamples = 0;
 
+            // Per-second buckets, so a STALL is visible as a stall rather than averaged into a mean. The window
+            // previously kept only frames/total/worst, which cannot distinguish "one 330 ms hitch at join" from
+            // "a 330 ms hitch every 3 seconds" - and those need opposite fixes. Measured: every probe run reports
+            // worstFrameMs 323-337 ms even at half render scale, so the hitch is real and not GPU work.
+            var buckets = new List<FrameBucket>(64);
+
             while (totalSeconds < _commandLineQuitAfterSeconds)
             {
                 var delta = Time.unscaledDeltaTime;
                 frames++;
                 totalSeconds += delta;
                 if (delta > worstSeconds) worstSeconds = delta;
+
+                AccumulateBucket(buckets, totalSeconds, delta);
 
                 if (gpuWait.Valid && gpuWait.Count > 0)
                 {
@@ -162,6 +171,7 @@ namespace Zombera.Core
             }
 
             LogFrameWindowSummary(frames, totalSeconds, worstSeconds);
+            LogFrameDistribution(buckets);
             LogFrameTimingSummary();
             LogPresentWaitSummary(gpuWait, presentMarkerName, gpuWaitTotalMs, gpuWaitSamples);
             renderCounters.Log();
@@ -277,13 +287,42 @@ namespace Zombera.Core
             }
 
             var samples = (double)count;
+            var cpuMs = cpu / samples;
+            var gpuMs = gpu / samples;
+            var mainThreadMs = mainThread / samples;
+
             Debug.Log("[BuildReport] frameTiming frames=" + count +
-                      " cpuMs=" + (cpu / samples).ToString("F2", CultureInfo.InvariantCulture) +
-                      " gpuMs=" + (gpu / samples).ToString("F2", CultureInfo.InvariantCulture) +
-                      " mainThreadMs=" + (mainThread / samples).ToString("F2", CultureInfo.InvariantCulture) +
+                      " cpuMs=" + cpuMs.ToString("F2", CultureInfo.InvariantCulture) +
+                      " gpuMs=" + gpuMs.ToString("F2", CultureInfo.InvariantCulture) +
+                      " mainThreadMs=" + mainThreadMs.ToString("F2", CultureInfo.InvariantCulture) +
                       " renderThreadMs=" + (renderThread / samples).ToString("F2", CultureInfo.InvariantCulture) +
                       " mainThreadPresentWaitMs=" + (presentWait / samples).ToString("F2", CultureInfo.InvariantCulture) +
-                      " - gpuMs at or above cpuMs means the frame is GPU-bound and main-thread work is not the limiter.");
+                      " - " + DescribeFrameBound(cpuMs, gpuMs, mainThreadMs));
+        }
+
+        /// <summary>
+        ///     States which processor the frame is waiting on, from the timings rather than from a fixed string.
+        /// </summary>
+        /// <remarks>
+        ///     THE VERDICT WAS PREVIOUSLY HARD-CODED AND THEREFORE WRONG. The line used to end with a fixed
+        ///     "gpuMs at or above cpuMs means the frame is GPU-bound", which printed verbatim on a run measuring
+        ///     cpuMs=10.16 against gpuMs=5.45 - the GPU was idle half the frame while the report told the reader
+        ///     the GPU was the limiter. A report that asserts a conclusion its own numbers contradict is worse
+        ///     than one that states no conclusion, because it is acted on.
+        /// </remarks>
+        private static string DescribeFrameBound(double cpuMs, double gpuMs, double mainThreadMs)
+        {
+            // The GPU is only the limiter when it is at least level with the CPU AND the main thread is not
+            // already saturated; otherwise main-thread work is what the next millisecond has to come out of.
+            if (gpuMs >= cpuMs && mainThreadMs < gpuMs)
+                return "GPU-BOUND: gpuMs (" + gpuMs.ToString("F2", CultureInfo.InvariantCulture) +
+                       ") is at or above cpuMs and the main thread is not saturated - reduce pixel/GPU work.";
+
+            return "CPU-BOUND: gpuMs (" + gpuMs.ToString("F2", CultureInfo.InvariantCulture) +
+                   ") is below cpuMs (" + cpuMs.ToString("F2", CultureInfo.InvariantCulture) +
+                   "), so the GPU idles part of each frame and main-thread work (" +
+                   mainThreadMs.ToString("F2", CultureInfo.InvariantCulture) +
+                   ") is the limiter - a GPU-side change cannot raise this frame rate.";
         }
 
         private static void LogPresentWaitSummary(

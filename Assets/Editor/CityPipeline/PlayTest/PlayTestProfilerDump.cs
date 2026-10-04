@@ -116,21 +116,42 @@ namespace Zombera.Editor.PlayTest
         ///     numbers do not drift; the harness exists for the LOAD, which a human cannot record in time.
         ///     Nothing is loaded from disk here: ProfilerDriver already holds what the window collected.
         /// </remarks>
-        public static string DumpResident()
+        public static string DumpResident() => DumpResidentCore(null);
+
+        /// <summary>
+        ///     Resident dump focused on one marker, which is what reconciles a Profiler SCREENSHOT.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THE FOCUS MATTERS HERE SPECIFICALLY. A tree reports inclusive time and the range ranking
+        ///     reports a SUM; neither is the statistic a Profiler window selection shows. With a focus set, the
+        ///     report also carries a per-frame series and the cumulative total/call count for that one marker,
+        ///     which is what a screenshot actually reads - so the two can be lined up instead of argued about.
+        ///     Measured: ZombieManager.Update has a 0.0023 ms median, an 87-101 ms max and a 0.50 ms window mean,
+        ///     so a 24-frame screenshot reading 41 ms and an 826-frame window reading 0.50 ms are the same data.
+        /// </remarks>
+        public static string DumpResidentFocus(string focus) => DumpResidentCore(focus);
+
+        private static string DumpResidentCore(string focus)
         {
             if (EditorJobQueue.IsRunning)
                 return "REFUSED: editor job '" + EditorJobQueue.RunningJobName + "' is already running.";
+
+            if (string.IsNullOrWhiteSpace(focus))
+                return "REFUSED: no focus marker supplied.";
 
             var runId = PlayTestReportWriter.BuildRunId("resident");
             if (!PlayTestReportWriter.EnsureRunDirectory(runId))
                 return "REFUSED: could not create the run directory for " + runId + ".";
 
             if (!EditorJobQueue.TryBegin(
-                    "playtest: profile dump resident", () => Run(runId, null, null, true), out var error))
+                    "playtest: profile dump resident" + (string.IsNullOrWhiteSpace(focus) ? string.Empty : " focus " + focus.Trim()),
+                    () => Run(runId, null, focus, true),
+                    out var error))
                 return "REFUSED: " + error;
 
-            return "QUEUED resident profile dump (whatever the Profiler window holds) -> " + OutputPath(runId) +
-                   " (progress in artifacts/jobs/last-job.txt)";
+            return "QUEUED resident profile dump" +
+                   (string.IsNullOrWhiteSpace(focus) ? string.Empty : " focused on '" + focus.Trim() + "'") +
+                   " -> " + OutputPath(runId) + " (progress in artifacts/jobs/last-job.txt)";
         }
 
         /// <summary>Queues a dump of a finished run's capture and returns immediately.</summary>
@@ -230,6 +251,7 @@ namespace Zombera.Editor.PlayTest
             var buckets = new Dictionary<string, double>(StringComparer.Ordinal);
             AppendSlowFrames(builder, measured, buckets, watch, ref truncated);
             AppendBuckets(builder, buckets);
+            AppendSeries(builder, measured, watch);
 
             try
             {
@@ -402,6 +424,118 @@ namespace Zombera.Editor.PlayTest
             builder.AppendLine();
         }
 
+        /// <summary>
+        ///     Emits a per-frame series for the focus marker, so a Profiler screenshot can be reconciled.
+        /// </summary>
+        /// <remarks>
+        ///     THE REASON THIS IS HERE RATHER THAN ONLY IN PlayTestRecorder. A tree reports INCLUSIVE time and a
+        ///     ranking reports a SUM, and neither is the statistic a Profiler window selection shows, so a
+        ///     screenshot and a report can disagree while both are correct. Measured: ZombieManager.Update has a
+        ///     0.0023 ms median, an 87-101 ms max and a 0.50 ms whole-window mean, so a 24-frame screenshot
+        ///     reading 41 ms and an 826-frame window reading 0.50 ms are the same data described two ways. The
+        ///     cumulative total and call count below are what the screenshot actually shows.
+        ///
+        ///     Driven by the FOCUS name, because that is already how a caller says "tell me about this marker".
+        /// </remarks>
+        private static void AppendSeries(StringBuilder builder, List<FrameCost> measured, Stopwatch watch)
+        {
+            if (_focus == null || measured.Count == 0) return;
+
+            builder.AppendLine();
+            builder.AppendLine("### PER-FRAME SERIES for focus='" + _focus + "' ###");
+            builder.AppendLine("True per-frame readings at stride 1. The cumulative block is what a Profiler window");
+            builder.AppendLine("selection over these frames reads - compare a screenshot against THAT, not against a mean.");
+
+            var series = new PlayTestMarkerSeries(_focus);
+            var accumulated = new Dictionary<string, double>(256, StringComparer.Ordinal);
+
+            foreach (var frame in measured)
+            {
+                if (watch.Elapsed.TotalSeconds > TimeBudgetSeconds)
+                {
+                    builder.AppendLine("(series truncated: job budget exhausted after " + series.Count + " frames)");
+                    break;
+                }
+
+                HierarchyFrameDataView view = null;
+                try
+                {
+                    view = OpenView(frame.FrameIndex);
+                    if (view == null) continue;
+
+                    accumulated.Clear();
+                    AccumulateFocus(view, view.GetRootItemID(), accumulated);
+
+                    double selfMs = 0d;
+                    var matched = false;
+                    foreach (var pair in accumulated)
+                    {
+                        if (pair.Key.IndexOf(_focus, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        matched = true;
+                        selfMs += pair.Value;
+                    }
+
+                    if (matched) series.Record(frame.FrameIndex, selfMs, selfMs, accumulated.Count);
+                }
+                catch (Exception)
+                {
+                    // One unreadable frame costs itself, never the series.
+                }
+                finally
+                {
+                    view?.Dispose();
+                }
+            }
+
+            series.Append(builder,
+                "ProfilerDriver frames, stride 1, columnSelfTime summed per marker name");
+        }
+
+        /// <summary>
+        ///     Sums self time per marker name into <paramref name="accumulated"/> for one frame.
+        /// </summary>
+        /// <remarks>
+        ///     BFS with one reused queue, matching the ranking walk, so a frame costs one sweep rather than a
+        ///     recursion. Bounded by MaxNodesPerFrame so an unusually large frame cannot stall the job.
+        /// </remarks>
+        private static void AccumulateFocus(
+            HierarchyFrameDataView view,
+            int root,
+            Dictionary<string, double> accumulated)
+        {
+            var pending = new Queue<int>();
+            var childBuffer = new List<int>(64);
+            pending.Enqueue(root);
+            var visited = 0;
+
+            while (pending.Count > 0 && visited < MaxNodesPerFrame)
+            {
+                var item = pending.Dequeue();
+                visited++;
+
+                try
+                {
+                    var name = view.GetItemName(item);
+                    if (!string.IsNullOrEmpty(name))
+                    {
+                        var self = view.GetItemColumnDataAsDouble(item, HierarchyFrameDataView.columnSelfTime);
+                        if (self > 0d)
+                            accumulated[name] = accumulated.TryGetValue(name, out var prior) ? prior + self : self;
+                    }
+
+                    if (!view.HasItemChildren(item)) continue;
+
+                    childBuffer.Clear();
+                    view.GetItemChildren(item, childBuffer);
+                    for (var i = 0; i < childBuffer.Count; i++) pending.Enqueue(childBuffer[i]);
+                }
+                catch (Exception)
+                {
+                    // An unreadable node costs its own subtree, never the series.
+                }
+            }
+        }
+
         private static void AppendSlowFrames(
             StringBuilder builder,
             List<FrameCost> measured,
@@ -450,6 +584,13 @@ namespace Zombera.Editor.PlayTest
                             PlayTestProfilerRanking.Append(
                                 builder, view, frame.TotalMs, nodes, nodes >= MaxNodesPerFrame);
                         }
+
+                        // Answers the question the tree alone cannot: is this spike the GAME's, or is it
+                        // editor-only work a player build never pays? ~12 s of one measured 32 s load frame was
+                        // editor-side, so this is not an academic distinction. Runs for every expanded frame,
+                        // not just the ranked few, because "which spikes are worth debugging" is a question
+                        // about all of them.
+                        PlayTestProfilerClassify.Append(builder, view, frame.TotalMs);
                     }
                 }
                 catch (Exception exception)

@@ -9,6 +9,7 @@ using UnityEngine.AI;
 using Zombera.Characters;
 using Zombera.Combat;
 using Zombera.Core;
+using Zombera.Debugging;
 using Zombera.Systems;
 using Random = UnityEngine.Random;
 
@@ -21,36 +22,46 @@ namespace Zombera.AI
 
         private void AutoResolveReferences()
         {
-            if (animator == null) animator = GetComponentInChildren<Animator>();
+            // Each lookup below is a MISS on a UMA zombie for at least one of these types, and a missed
+            // GetComponent<T>() builds a ~600-byte error string before returning null. That is the
+            // GetComponentNullErrorMessage allocation, and this runs on every activation, including every
+            // pooled reuse. Scoped so the size of that claim is measured rather than assumed.
+            using (PerfTrace.Measure("ZAC: AutoResolveReferences", this, log: false))
+            {
+                if (animator == null) animator = GetComponentInChildren<Animator>();
 
-            if (unit == null || unit.gameObject.scene != gameObject.scene) unit = GetComponent<Unit>();
+                if (unit == null || unit.gameObject.scene != gameObject.scene) unit = GetComponent<Unit>();
 
-            if (unitHealth == null || unitHealth.gameObject.scene != gameObject.scene)
-                unitHealth = GetComponent<UnitHealth>();
+                if (unitHealth == null || unitHealth.gameObject.scene != gameObject.scene)
+                    unitHealth = GetComponent<UnitHealth>();
+            }
         }
 
 
         private void CacheDeathPresentationReferences()
         {
-            if (_zombieAi == null || _zombieAi.gameObject.scene != gameObject.scene)
-                _zombieAi = GetComponent<ZombieController>();
+            using (PerfTrace.Measure("ZAC: CacheDeathPresentationReferences", this, log: false))
+            {
+                if (_zombieAi == null || _zombieAi.gameObject.scene != gameObject.scene)
+                    _zombieAi = GetComponent<ZombieController>();
 
-            if (_zombieStateMachine == null || _zombieStateMachine.gameObject.scene != gameObject.scene)
-                _zombieStateMachine = GetComponent<ZombieStateMachine>();
+                if (_zombieStateMachine == null || _zombieStateMachine.gameObject.scene != gameObject.scene)
+                    _zombieStateMachine = GetComponent<ZombieStateMachine>();
 
-            if (_unitController == null || _unitController.gameObject.scene != gameObject.scene)
-                _unitController = GetComponent<UnitController>();
+                if (_unitController == null || _unitController.gameObject.scene != gameObject.scene)
+                    _unitController = GetComponent<UnitController>();
 
-            if (_navMeshAgent == null || _navMeshAgent.gameObject.scene != gameObject.scene)
-                _navMeshAgent = GetComponent<NavMeshAgent>();
+                if (_navMeshAgent == null || _navMeshAgent.gameObject.scene != gameObject.scene)
+                    _navMeshAgent = GetComponent<NavMeshAgent>();
 
-            if (_mainCollider == null || _mainCollider.gameObject.scene != gameObject.scene)
-                _mainCollider = GetComponent<Collider>();
+                if (_mainCollider == null || _mainCollider.gameObject.scene != gameObject.scene)
+                    _mainCollider = GetComponent<Collider>();
 
-            if (_rootRigidbody == null || _rootRigidbody.gameObject.scene != gameObject.scene)
-                _rootRigidbody = GetComponent<Rigidbody>();
+                if (_rootRigidbody == null || _rootRigidbody.gameObject.scene != gameObject.scene)
+                    _rootRigidbody = GetComponent<Rigidbody>();
 
-            CacheRagdollRig();
+                CacheRagdollRig();
+            }
         }
 
 
@@ -60,37 +71,42 @@ namespace Zombera.AI
 
             _ragdollRigCached = true;
 
-            var allRigidbodies = GetComponentsInChildren<Rigidbody>(true);
-            var ragdollBodies = new List<Rigidbody>();
-
-            for (var i = 0; i < allRigidbodies.Length; i++)
+            // GetComponentsInChildren walks the whole UMA skeleton and allocates an array; the List and the
+            // ToArray below add two more allocations each. Four arrays per zombie, on the spawn path.
+            using (PerfTrace.Measure("ZAC: CacheRagdollRig", this, log: false))
             {
-                var body = allRigidbodies[i];
+                var allRigidbodies = GetComponentsInChildren<Rigidbody>(true);
+                var ragdollBodies = new List<Rigidbody>();
 
-                if (body == null || body == _rootRigidbody) continue;
+                for (var i = 0; i < allRigidbodies.Length; i++)
+                {
+                    var body = allRigidbodies[i];
 
-                ragdollBodies.Add(body);
+                    if (body == null || body == _rootRigidbody) continue;
+
+                    ragdollBodies.Add(body);
+                }
+
+                _ragdollRigidbodies = ragdollBodies.ToArray();
+
+                var allColliders = GetComponentsInChildren<Collider>(true);
+                var ragdollBodyColliders = new List<Collider>();
+
+                for (var i = 0; i < allColliders.Length; i++)
+                {
+                    var childCollider = allColliders[i];
+
+                    if (childCollider == null || childCollider == _mainCollider) continue;
+
+                    var attachedBody = childCollider.attachedRigidbody;
+                    if (attachedBody == null || attachedBody == _rootRigidbody) continue;
+
+                    ragdollBodyColliders.Add(childCollider);
+                }
+
+                _ragdollColliders = ragdollBodyColliders.ToArray();
+                _hasRagdollRig = _ragdollRigidbodies.Length > 0;
             }
-
-            _ragdollRigidbodies = ragdollBodies.ToArray();
-
-            var allColliders = GetComponentsInChildren<Collider>(true);
-            var ragdollBodyColliders = new List<Collider>();
-
-            for (var i = 0; i < allColliders.Length; i++)
-            {
-                var childCollider = allColliders[i];
-
-                if (childCollider == null || childCollider == _mainCollider) continue;
-
-                var attachedBody = childCollider.attachedRigidbody;
-                if (attachedBody == null || attachedBody == _rootRigidbody) continue;
-
-                ragdollBodyColliders.Add(childCollider);
-            }
-
-            _ragdollColliders = ragdollBodyColliders.ToArray();
-            _hasRagdollRig = _ragdollRigidbodies.Length > 0;
 
             SetRagdollEnabled(false);
         }

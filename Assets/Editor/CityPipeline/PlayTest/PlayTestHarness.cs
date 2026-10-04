@@ -44,6 +44,34 @@ namespace Zombera.Editor.PlayTest
         public const string SettleKey = "Zombera.PlayTest.SettleSeconds";
         public const string PerfTraceKey = "Zombera.PlayTest.PerfTrace";
         public const string DeepProfileKey = "Zombera.PlayTest.DeepProfile";
+
+        /// <summary>
+        ///     When set, a deep run records the hierarchy WITHOUT allocation callstacks.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THIS EXISTS. A normal deep capture of this project is TRUNCATED and then unusable:
+        ///     measured 2026-10-01, capture.raw reached 560,676,270 bytes against the recorder's 512 MB ceiling,
+        ///     the run reported binaryProfilerLogTruncated=true, and the dump job failed with
+        ///     ProfilerDriver.LoadProfile refused. Allocation callstacks are the expensive part - the recorder's
+        ///     own comment says so - and there is no ProfilerDriver.maxUsedMemory API in this build to raise the
+        ///     ceiling, so the answer is to record less rather than store more.
+        ///     A hierarchy-only capture still answers "which call dominated this frame", which is the question a
+        ///     join stall poses; it forgoes per-sample allocation callstacks, which a join stall does not need.
+        /// </remarks>
+        public const string HierarchyOnlyKey = "Zombera.PlayTest.HierarchyOnlyCapture";
+
+        /// <summary>
+        ///     Seconds after join at which a hierarchy-only capture CLEARS the profiler and starts recording.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THIS IS NEEDED FOR A HAND-PLAYED SESSION. The capture used to start at join, so the join
+        ///     transient was included - and that transient contains a single ~1100 ms frame whose DURATION eats
+        ///     profiler buffer out of all proportion to its frame count. Measured: a 20 s capture from join
+        ///     reached 550,731,988 bytes against the 512 MB ceiling and was truncated. Clearing a few seconds in
+        ///     discards the transient (which is already understood and separately measured) and spends the WHOLE
+        ///     buffer on the part that is actually being asked about - steady-state gameplay under real input.
+        /// </remarks>
+        public const string CaptureClearDelayKey = "Zombera.PlayTest.CaptureClearDelaySeconds";
         public const string UnCapKey = "Zombera.PlayTest.UnCapFrameRate";
         public const string LeaveInPlayKey = "Zombera.PlayTest.LeaveInPlayMode";
         public const string OriginalAutoStartKey = "Zombera.PlayTest.OriginalAutoStart";
@@ -122,6 +150,49 @@ namespace Zombera.Editor.PlayTest
             bool leaveInPlayMode) =>
             ArmCore(label, settleSeconds, perfTrace, deepProfile, unCapFrameRate, leaveInPlayMode, null, false);
 
+        /// <summary>
+        ///     Arms a deep run that captures the HIERARCHY ONLY, with no allocation callstacks, so the capture
+        ///     stays under the size ceiling and can actually be loaded by the dump job. Use this instead of
+        ///     ArmDeepCapture when the question is "what dominated this frame" rather than "what allocated".
+        /// </summary>
+        /// <remarks>
+        ///     THE SETTLE WINDOW IS A PARAMETER because the two questions want different lengths. The join
+        ///     transient needs only a few seconds; hunting for RECURRING hitches wants a long steady-state
+        ///     sample, and a short window is mostly transient (measured: a 5 s window's p95 was 93-135 ms while a
+        ///     20 s window's was 22 ms, because the join spike is a large fraction of the shorter one).
+        /// </remarks>
+        public static string ArmHierarchyCapture(string label = null, int settleSeconds = DefaultSettleSeconds) =>
+            ArmCore(label, settleSeconds, false, true, false, true, null, false, hierarchyOnly: true);
+
+        /// <summary>
+        ///     Arms a hierarchy-only capture that CLEARS the profiler a few seconds after join and then records,
+        ///     so the whole buffer is spent on steady-state gameplay rather than the join transient.
+        /// </summary>
+        /// <remarks>
+        ///     FOR A HAND-PLAYED SESSION. Arm this, play, then call PlayTestHarness.Abort() and dump the run to get
+        ///     profile-tree.txt. The first <paramref name="clearDelaySeconds" /> seconds after join are discarded
+        ///     - see CaptureClearDelayKey for why.
+        ///
+        ///     THE WINDOW IS CAPPED BY THE CAPTURE CEILING, NOT BY CHOICE. Measured cost is 16-27 MB of capture
+        ///     per second of gameplay, against the recorder's hard 512 MB ceiling, so only ~18 s can be held -
+        ///     and a TRUNCATED capture is one ProfilerDriver.LoadProfile may refuse outright, which makes the
+        ///     whole run worthless. 18 s with a 3 s skip leaves ~15 s of recorded gameplay. Measured example: a
+        ///     6 s skip with a 40 s window still truncated at 559 MB, so the skip alone is not enough - the
+        ///     window length is what has to fit.
+        /// </remarks>
+        public static string ArmGameplayCapture(string label = null, int settleSeconds = 18, int clearDelaySeconds = 3) =>
+            ArmCore(
+                label ?? "gameplay",
+                settleSeconds,
+                false,
+                true,
+                false,
+                true,
+                null,
+                false,
+                hierarchyOnly: true,
+                captureClearDelaySeconds: clearDelaySeconds);
+
         private static string ArmCore(
             string label,
             int settleSeconds,
@@ -130,7 +201,9 @@ namespace Zombera.Editor.PlayTest
             bool unCapFrameRate,
             bool leaveInPlayMode,
             string overrideField,
-            bool overrideValue)
+            bool overrideValue,
+            bool hierarchyOnly = false,
+            int captureClearDelaySeconds = 0)
         {
             var refusal = ArmRefusalReason(out var manager);
             if (refusal != null)
@@ -144,7 +217,7 @@ namespace Zombera.Editor.PlayTest
                     "playtest: arm " + runLabel,
                     () => RunArmJob(
                         capturedManager, runLabel, clampedSettle, perfTrace, deepProfile, unCapFrameRate,
-                        leaveInPlayMode, overrideField, overrideValue),
+                        leaveInPlayMode, overrideField, overrideValue, hierarchyOnly, captureClearDelaySeconds),
                     out var queueError))
                 return "REFUSED: could not queue the arm job (" + queueError + ")";
 
@@ -208,7 +281,9 @@ namespace Zombera.Editor.PlayTest
             bool unCapFrameRate,
             bool leaveInPlayMode,
             string overrideField,
-            bool overrideValue)
+            bool overrideValue,
+            bool hierarchyOnly,
+            int captureClearDelaySeconds)
         {
             if (manager == null)
                 return EditorJobResult.Failure("the GameManager resolved at arm time is gone.");
@@ -291,6 +366,8 @@ namespace Zombera.Editor.PlayTest
             SessionState.SetInt(SettleKey, settleSeconds);
             SessionState.SetBool(PerfTraceKey, perfTrace);
             SessionState.SetBool(DeepProfileKey, deepProfile);
+            SessionState.SetBool(HierarchyOnlyKey, hierarchyOnly);
+            SessionState.SetInt(CaptureClearDelayKey, Mathf.Max(0, captureClearDelaySeconds));
             SessionState.SetBool(UnCapKey, unCapFrameRate);
             SessionState.SetBool(LeaveInPlayKey, leaveInPlayMode);
             SessionState.SetBool(CaptureStartedKey, false);

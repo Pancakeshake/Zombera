@@ -90,22 +90,18 @@ namespace Zombera.Editor
             }
         }
 
-        private static string MapEquipmentSlotToUmaSlot(EquipmentSlot slot)
-        {
-            return slot switch
-            {
-                EquipmentSlot.Head => "Helmet",
-                EquipmentSlot.Face => "Face",
-                EquipmentSlot.Chest => "Chest",
-                EquipmentSlot.Back => "Shoulders",
-                EquipmentSlot.Belt => "Belt",
-                EquipmentSlot.Legs => "Legs",
-                EquipmentSlot.Feet => "Feet",
-                EquipmentSlot.LeftHand => "Hands",
-                EquipmentSlot.RightHand => "Hands",
-                _ => "None"
-            };
-        }
+        /// <summary>
+        ///     Delegates to <see cref="UmaWardrobeSlotMap" /> so this tool and the runtime cannot drift apart.
+        ///     <para>
+        ///     This copy previously mapped <c>EquipmentSlot.Belt</c> to <c>"Belt"</c> (not a wardrobe slot on
+        ///     either playable race - the real name is <c>"Waist"</c>) and fell back to <c>"None"</c>, which
+        ///     <c>DynamicCharacterAvatar.SetSlot</c> rejects outright. It also mapped the hand slots to
+        ///     <c>"Hands"</c>, which is correct for CLOTHING authoring (gloves are clothing) but wrong for the
+        ///     runtime equipment sync, hence the two explicitly named methods on the shared map.
+        ///     </para>
+        /// </summary>
+        private static string MapEquipmentSlotToUmaSlot(EquipmentSlot slot) =>
+            UmaWardrobeSlotMap.MapForClothingAuthoring(slot);
 
 
         private static List<ItemDefinition> LoadClothingItemDefinitions()

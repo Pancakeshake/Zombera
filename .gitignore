@@ -115,8 +115,26 @@ Assets/02_Shared/Proxies/
 Assets/02_Shared/Proxies.meta
 Assets/02_Shared/CG_Downtown/
 Assets/02_Shared/CG_Downtown.meta
-Assets/02_Shared/Art/
-Assets/02_Shared/Art.meta
+# Assets/02_Shared/Art/ is ~205 MB of bulk art and stays out of git, but it MUST be excluded
+# per-directory rather than as a whole tree: git prunes an excluded directory and never
+# descends into it, so a "!" negation for a file inside it can never match. Excluding the bulk
+# children individually leaves Cursors/ reachable and trackable.
+#
+# Cursors is a runtime dependency, not bulk art: DefaultCursorProfile.asset binds to it by GUID,
+# and a GUID lives only in the .meta. With the whole tree ignored, a fresh clone gets cursor
+# icons that resolve to nothing. Rebuilt by scripts/Rebuild-CursorArt.ps1.
+Assets/02_Shared/Art/BuildingIcons/
+Assets/02_Shared/Art/BuildingIcons.meta
+Assets/02_Shared/Art/Character_Portraits/
+Assets/02_Shared/Art/Character_Portraits.meta
+Assets/02_Shared/Art/UI/
+Assets/02_Shared/Art/UI.meta
+Assets/02_Shared/Art/HDR/
+Assets/02_Shared/Art/HDR.meta
+Assets/02_Shared/Art/InventoryIcons/
+Assets/02_Shared/Art/InventoryIcons.meta
+Assets/02_Shared/Art/Title_LoadingImages/
+Assets/02_Shared/Art/Title_LoadingImages.meta
 
 # AI / import scratch
 Assets/AI Toolkit/_Recovery/

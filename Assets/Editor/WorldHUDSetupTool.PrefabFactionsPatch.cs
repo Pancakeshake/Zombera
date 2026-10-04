@@ -1,3 +1,4 @@
+using System.Text;
 using TMPro;
 using UnityEditor;
 using UnityEngine;
@@ -11,7 +12,7 @@ namespace Zombera.Editor
         [MenuItem("Tools/World/Patch World HUD Factions", priority = -500)]
         public static void PatchWorldHudPrefabFactions()
         {
-            const string prefabPath = "Assets/02_Shared/Prefabs/UI/HUD/WorldHUDCanvas.prefab";
+            var prefabPath = WorldHudCanvasPrefabPath;
             var prefabRoot = PrefabUtility.LoadPrefabContents(prefabPath);
             if (prefabRoot == null)
             {
@@ -63,6 +64,52 @@ namespace Zombera.Editor
             {
                 PrefabUtility.UnloadPrefabContents(prefabRoot);
             }
+        }
+
+        /// <summary>
+        ///     MCP entry point. QUEUED, not inline: it loads and re-saves a multi-megabyte prefab, which
+        ///     AGENTS.md section 9 keeps off the MCP request thread.
+        ///     <para>
+        ///     SAFE TO RE-RUN. <see cref="EnsurePanelShell" /> returns the panel that is already there, so this
+        ///     cannot duplicate or destroy the seven panels that predate it. It verifies afterwards and reports
+        ///     FAILURE if a panel is still missing, rather than trusting that the write worked.
+        ///     </para>
+        /// </summary>
+        public static string QueuePatchFactions()
+        {
+            return EditorJobQueue.TryBegin(
+                "hud-prefab-patch-factions",
+                () =>
+                {
+                    PatchWorldHudPrefabFactions();
+
+                    var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(WorldHudCanvasPrefabPath);
+                    if (prefab == null)
+                        return EditorJobResult.Failure("prefab not found after patch", WorldHudCanvasPrefabPath);
+
+                    var panels = prefab.transform.Find("Panels");
+                    if (panels == null)
+                        return EditorJobResult.Failure("prefab has no Panels root", WorldHudCanvasPrefabPath);
+
+                    var report = new StringBuilder();
+                    var missing = 0;
+
+                    foreach (var name in new[] { "FormationsPanel", "JobsPanel", "FactionsPanel" })
+                    {
+                        var present = panels.Find(name) != null;
+                        if (!present) missing++;
+                        report.AppendLine(name + ": " + (present ? "present" : "MISSING"));
+                    }
+
+                    report.AppendLine("children of Panels: " + panels.childCount);
+
+                    return missing == 0
+                        ? EditorJobResult.Success(report.ToString())
+                        : EditorJobResult.Failure(missing + " panel(s) still missing", report.ToString());
+                },
+                out var error)
+                ? "queued"
+                : "refused: " + error;
         }
 
         private static Button FindTabButton(Transform root, params string[] names)

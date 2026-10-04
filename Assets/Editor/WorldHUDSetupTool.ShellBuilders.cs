@@ -6,8 +6,69 @@ using Zombera.UI;
 
 namespace Zombera.Editor
 {
+    /// <summary>
+    ///     One F1-F8 tab: its GameObject name, its label, and the width the label needs.
+    ///     <para>
+    ///     The label and the width live in the SAME record on purpose. They were separate before - the label
+    ///     was a literal at the MakeTab call site and the width was another literal, in two files, and they
+    ///     drifted: the code builder said 165 px for formations while the prefab said 210 px. Nothing in the
+    ///     project checked that the eight tabs plus the speed controls fit the reference resolution, and they
+    ///     did not - 1600 px of tabs in a 1382 px region, so the pause button painted over "F8 FACTIONS".
+    ///     </para>
+    ///     <para>
+    ///     <see cref="MinWidth" /> is ~11.2 px per character of <see cref="Label" /> at fontSize 20 with a
+    ///     12 px gutter, which is the ratio the live prefab already satisfies. <c>HudTopBarLayoutTests</c>
+    ///     asserts that contract, so shortening a label without shrinking its width is a test failure.
+    ///     </para>
+    /// </summary>
+    internal readonly struct HudTopTabSpec
+    {
+        public readonly string Name;
+        public readonly string Label;
+        public readonly float MinWidth;
+
+        public HudTopTabSpec(string name, string label, float minWidth)
+        {
+            Name = name;
+            Label = label;
+            MinWidth = minWidth;
+        }
+    }
+
     public static partial class WorldHudSetupTool
     {
+        // ── Top bar tab row ───────────────────────────────────────────────────
+
+        /// <summary>
+        ///     THE SINGLE OWNER of the tab row's geometry. <see cref="BuildTopBar" /> and the prefab patch
+        ///     both read this, so a rebuild and a patch cannot disagree about the bar again.
+        ///     <para>
+        ///     The row is budgeted, not guessed: sum(min) 1260 + 7x2 spacing + 6 padding = 1280 for the tabs,
+        ///     + 440 for the speed group = 1720 against the CanvasScaler's 1920 reference. The previous fixed
+        ///     widths summed to 1600 and overran the 0.72-anchored tab region by ~238 px.
+        ///     </para>
+        /// </summary>
+        private static readonly HudTopTabSpec[] TopTabs =
+        {
+            new("Tab_Squad", "F1  SQUAD", 180f),
+            new("Tab_Inventory", "F2  INVENTORY", 160f),
+            new("Tab_Crafting", "F3  CRAFTING", 150f),
+            new("Tab_Map", "F4  MAP", 145f),
+            new("Tab_Missions", "F5  MISSIONS", 140f),
+            new("Tab_Formations", "F6  FORMATIONS", 155f),
+            new("Tab_Jobs", "F7  JOBS", 165f),
+            new("Tab_Factions", "F8  FACTIONS", 165f)
+        };
+
+        /// <summary>Tab region of the top bar, as a fraction of canvas width. Rest of the row is the speed group.</summary>
+        internal const float TopTabsGroupAnchorMax = 0.77f;
+
+        /// <summary>Fallback width of the speed group when it cannot be measured from the prefab.</summary>
+        internal const float TopTimeGroupWidth = 440f;
+
+        /// <summary>Slack a tab is allowed to claim, as a fraction of its own minimum, when the row has room.</summary>
+        internal const float TopTabFlexRatio = 0.15f;
+
         // ── Top Bar ───────────────────────────────────────────────────────────
 
         private static GameObject BuildTopBar(Transform parent, WorldHUDController hud)
@@ -17,11 +78,12 @@ namespace Zombera.Editor
 
             var tbc = go.AddComponent<TopBarController>();
 
-            // Left: tabs group
+            // Left: tabs group. The split point is shared with the prefab patch (TopTabsGroupAnchorMax) so a
+            // rebuild and a patch cannot leave the row sized two different ways.
             var tabsGO = MakeRect("TabsGroup", go.transform);
             var tabsRT = RT(tabsGO);
             tabsRT.anchorMin = Vector2.zero;
-            tabsRT.anchorMax = new Vector2(0.72f, 1f);
+            tabsRT.anchorMax = new Vector2(TopTabsGroupAnchorMax, 1f);
             tabsRT.offsetMin = Vector2.zero;
             tabsRT.offsetMax = Vector2.zero;
             var tabHLG = tabsGO.AddComponent<HorizontalLayoutGroup>();
@@ -33,19 +95,17 @@ namespace Zombera.Editor
             tabHLG.childControlHeight = true;
             tabHLG.padding = new RectOffset(6, 0, 4, 4);
 
-            var tabSquad = MakeTab(tabsGO.transform, "Tab_Squad", "F1  SQUAD", 180f);
-            var tabInv = MakeTab(tabsGO.transform, "Tab_Inventory", "F2  INVENTORY", 215f);
-            var tabCrt = MakeTab(tabsGO.transform, "Tab_Crafting", "F3  CRAFTING", 205f);
-            var tabMap = MakeTab(tabsGO.transform, "Tab_Map", "F4  MAP", 160f);
-            var tabMis = MakeTab(tabsGO.transform, "Tab_Missions", "F5  MISSIONS", 190f);
-            var tabForm = MakeTab(tabsGO.transform, "Tab_Formations", "F6  FORM", 165f);
-            var tabJobs = MakeTab(tabsGO.transform, "Tab_Jobs", "F7  JOBS", 145f);
-            var tabFactions = MakeTab(tabsGO.transform, "Tab_Factions", "F8  FACTIONS", 175f);
+            var tabButtons = new Button[TopTabs.Length];
+            for (var i = 0; i < TopTabs.Length; i++)
+            {
+                var spec = TopTabs[i];
+                tabButtons[i] = MakeTab(tabsGO.transform, spec.Name, spec.Label, spec.MinWidth);
+            }
 
             // Right: speed controls group (no extra background panel)
             var timeGO = MakeRect("TimeGroup", go.transform);
             var timeRT = RT(timeGO);
-            timeRT.anchorMin = new Vector2(0.72f, 0f);
+            timeRT.anchorMin = new Vector2(TopTabsGroupAnchorMax, 0f);
             timeRT.anchorMax = Vector2.one;
             timeRT.offsetMin = Vector2.zero;
             timeRT.offsetMax = Vector2.zero;
@@ -70,14 +130,14 @@ namespace Zombera.Editor
             so.FindProperty("speed1xButton").objectReferenceValue = btn1x;
             so.FindProperty("speed2xButton").objectReferenceValue = btn2x;
             so.FindProperty("speed4xButton").objectReferenceValue = btn4x;
-            so.FindProperty("squadTabButton").objectReferenceValue = tabSquad;
-            so.FindProperty("inventoryTabButton").objectReferenceValue = tabInv;
-            so.FindProperty("craftingTabButton").objectReferenceValue = tabCrt;
-            so.FindProperty("mapTabButton").objectReferenceValue = tabMap;
-            so.FindProperty("missionsTabButton").objectReferenceValue = tabMis;
-            so.FindProperty("formationsTabButton").objectReferenceValue = tabForm;
-            so.FindProperty("jobsTabButton").objectReferenceValue = tabJobs;
-            so.FindProperty("factionsTabButton").objectReferenceValue = tabFactions;
+            so.FindProperty("squadTabButton").objectReferenceValue = tabButtons[0];
+            so.FindProperty("inventoryTabButton").objectReferenceValue = tabButtons[1];
+            so.FindProperty("craftingTabButton").objectReferenceValue = tabButtons[2];
+            so.FindProperty("mapTabButton").objectReferenceValue = tabButtons[3];
+            so.FindProperty("missionsTabButton").objectReferenceValue = tabButtons[4];
+            so.FindProperty("formationsTabButton").objectReferenceValue = tabButtons[5];
+            so.FindProperty("jobsTabButton").objectReferenceValue = tabButtons[6];
+            so.FindProperty("factionsTabButton").objectReferenceValue = tabButtons[7];
             so.ApplyModifiedPropertiesWithoutUndo();
 
             // Also wire topBar into hud now (will be overwritten next in BuildWorldHUD, harmless)
@@ -94,6 +154,34 @@ namespace Zombera.Editor
         {
             var go = MakeImage("DimOverlay", parent, new Color(0f, 0f, 0f, 0f));
             FillParent(RT(go));
+            go.SetActive(false);
+            return go;
+        }
+
+        // ── Backdrop overlay ──────────────────────────────────────────────────
+
+        /// <summary>Prefab name of the base surface. One owner, so a patch cannot build a second one.</summary>
+        internal const string BackdropOverlayName = "Backdrop";
+
+        internal static readonly Color BackdropOverlayColor = new(0.05f, 0.06f, 0.08f, 0.97f);
+
+        /// <summary>
+        ///     The full-screen base surface shown behind ALL HUD content while a tab is open.
+        ///     <para>
+        ///     Built as the FIRST child of the canvas root on purpose: uGUI draws siblings in hierarchy order,
+        ///     so the first child sits BEHIND the panels and both bars while still drawing in front of the game
+        ///     camera. Note this is the opposite end of the list from the panels - a backdrop placed LAST
+        ///     covers the entire interface instead of backing it.
+        ///     <see cref="Image.raycastTarget" /> is off so it never eats a click, and
+        ///     <see cref="WorldHUDController" /> shows it in the same branch that opens a panel.
+        ///     </para>
+        /// </summary>
+        private static GameObject BuildBackdropOverlay(Transform parent)
+        {
+            var go = MakeImage(BackdropOverlayName, parent, BackdropOverlayColor);
+            FillParent(RT(go));
+            go.GetComponent<Image>().raycastTarget = false;
+            go.transform.SetSiblingIndex(0);
             go.SetActive(false);
             return go;
         }

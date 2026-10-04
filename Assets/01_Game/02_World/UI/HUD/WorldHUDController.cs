@@ -81,6 +81,13 @@ namespace Zombera.UI
 
         [SerializeField] [Range(0f, 1f)] private float dimAlpha = 0.40f;
 
+        [Tooltip(
+            "Full-screen base surface drawn behind ALL HUD content while a tab is open. Lives as the last child of the canvas root so the top/bottom bars sit on it.")]
+        [SerializeField]
+        private Image backdropOverlay;
+
+        [SerializeField] private Color backdropColor = new(0.05f, 0.06f, 0.08f, 0.97f);
+
         [Header("Time Control")] [SerializeField]
         private bool pauseGameWhenMenuOpen = true;
 
