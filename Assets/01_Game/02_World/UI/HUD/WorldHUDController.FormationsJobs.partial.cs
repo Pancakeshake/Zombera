@@ -76,10 +76,11 @@ namespace Zombera.UI
         ///     Resolves a panel that has to ALREADY EXIST, and says so loudly when it does not.
         ///     <para>
         ///     This used to BUILD the panel here, and that was wrong twice over. It put one layout in two
-        ///     assemblies - this file and WorldHUDSetupTool.PrefabFactionsPatch.EnsurePanelShell build a
-        ///     byte-for-byte identical shell - and it healed away the evidence that the prefab was incomplete.
-        ///     A HUD that repairs itself can never report its own rot, which is exactly how the canonical
-        ///     prefab sat stale without anyone noticing.
+        ///     places - this file and the editor tool's panel shell builder - and it healed away the evidence
+        ///     that the prefab was incomplete. A HUD that repairs itself can never report its own rot, which
+        ///     is exactly how the canonical prefab sat stale without anyone noticing. The editor-side half of
+        ///     that duplication is gone now too: WorldHUDCanvas.prefab is the single source of truth and no
+        ///     tool regenerates it.
         ///     </para>
         ///     <para>
         ///     Panels are STRUCTURE, not data: there are always exactly three of them. Runtime creation is for

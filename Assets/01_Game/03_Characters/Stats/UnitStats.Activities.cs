@@ -2,12 +2,24 @@ using UnityEngine;
 
 namespace Zombera.Characters
 {
+    /// <summary>
+    ///     The public XP entry points. Systems award experience by calling a <c>Record*</c> method
+    ///     here rather than by touching levels directly, so every trigger is discoverable in one file.
+    /// </summary>
+    /// <remarks>
+    ///     Attributes are trained by LIVING (carrying, sprinting, taking damage, eating); skills are
+    ///     trained by DOING THE JOB. That distinction is the whole basis of the tier split, and it is
+    ///     visible directly below: the first block's triggers are things that happen to a body, the
+    ///     second block's are things a worker was assigned to do.
+    /// </remarks>
     public sealed partial class UnitStats
     {
+        // ── Tier 1 — attributes, trained by living ───────────────────────────────────────────
+
         public void RecordWeightTrainingRep(float intensity = 1f)
         {
             var clampedIntensity = Mathf.Max(0.1f, intensity);
-            AddStrengthExperience(GetStrengthWeightTrainingXpRate() * clampedIntensity);
+            AddExperienceInternal(UnitStatKey.Strength, GetStrengthWeightTrainingXpRate() * clampedIntensity);
         }
 
         public void RecordHeavyCarryWalkDistance(float distanceMeters, float carryRatio01)
@@ -17,89 +29,165 @@ namespace Zombera.Characters
             if (normalizedCarryRatio < heavyCarryThreshold01) return;
             var overload = Mathf.InverseLerp(heavyCarryThreshold01, 1f, normalizedCarryRatio);
             var xpMultiplier = Mathf.Lerp(0.5f, 1.5f, overload);
-            AddStrengthExperience(distanceMeters * GetStrengthHeavyCarryXpRate() * xpMultiplier);
+            AddExperienceInternal(UnitStatKey.Strength,
+                distanceMeters * GetStrengthHeavyCarryXpRate() * xpMultiplier);
         }
 
         public void RecordWeightedCombatHit(bool armed)
         {
             var xp = GetStrengthCombatHitXpRate();
             if (!armed) xp *= weightedUnarmedXpMultiplier;
-            LogXpDebug(UnitSkillType.Strength, $"RecordWeightedCombatHit armed={armed} xp={xp:0.###}");
-            AddStrengthExperience(xp);
+            LogXpDebug(UnitStatKey.Strength, $"RecordWeightedCombatHit armed={armed} xp={xp:0.###}");
+            AddExperienceInternal(UnitStatKey.Strength, xp);
         }
 
+        /// <summary>
+        ///     Awards Constitution for damage survived.
+        /// </summary>
+        /// <remarks>
+        ///     Previously awarded BOTH Toughness and Constitution, from separate rates, off the same
+        ///     damage number — which is the clearest evidence that the two stats were one concept.
+        ///     Toughness no longer accrues experience; it is derived from Constitution.
+        /// </remarks>
         public void RecordDamageTaken(float damageAmount)
         {
             if (damageAmount <= 0f) return;
-            var toughnessRate = GetToughnessXpRate();
-            var constitutionRate = GetConstitutionDamageXpRate();
-            LogXpDebug(UnitSkillType.Toughness,
-                $"RecordDamageTaken damage={damageAmount:0.###} toughnessRate={toughnessRate:0.###} constitutionRate={constitutionRate:0.###}");
-            AddToughnessExperience(damageAmount * toughnessRate);
-            AddConstitutionExperience(damageAmount * constitutionRate);
+            var rate = GetConstitutionDamageXpRate();
+            LogXpDebug(UnitStatKey.Constitution,
+                $"RecordDamageTaken damage={damageAmount:0.###} constitutionRate={rate:0.###}");
+            AddExperienceInternal(UnitStatKey.Constitution, damageAmount * rate);
         }
 
         public void RecordMealConsumed(float quality = 1f)
         {
-            AddConstitutionExperience(GetConstitutionMealXpRate() * Mathf.Max(0.1f, quality));
+            AddExperienceInternal(UnitStatKey.Constitution, GetConstitutionMealXpRate() * Mathf.Max(0.1f, quality));
         }
 
         public void RecordVitaminConsumed()
         {
-            AddConstitutionExperience(GetConstitutionVitaminXpRate());
+            AddExperienceInternal(UnitStatKey.Constitution, GetConstitutionVitaminXpRate());
         }
 
         public void RecordSprintDistance(float distanceMeters)
         {
             if (distanceMeters <= 0f) return;
-            AddAgilityExperience(distanceMeters * GetAgilitySprintXpRate());
+            AddExperienceInternal(UnitStatKey.Agility, distanceMeters * GetAgilitySprintXpRate());
         }
 
         public void RecordExertionTime(float seconds)
         {
             if (seconds <= 0f) return;
-            AddEnduranceExperience(seconds * GetEnduranceExertionXpRate());
+            AddExperienceInternal(UnitStatKey.Endurance, seconds * GetEnduranceExertionXpRate());
         }
+
+        /// <summary>
+        ///     Awards Perception for time spent actively looking.
+        /// </summary>
+        /// <remarks>
+        ///     No call site yet — this is the trigger the watch/scouting system will drive. Note it is
+        ///     deliberately NOT posture-based: Stealth's existing trigger awards XP for crouching
+        ///     without ever testing whether the unit was actually undetected.
+        /// </remarks>
+        public void RecordSpottingTime(float seconds)
+        {
+            if (seconds <= 0f) return;
+            AddExperienceInternal(UnitStatKey.Perception, seconds * GetPerceptionSpottingXpRate());
+        }
+
+        // ── Tier 2 — skills, trained by doing the job ────────────────────────────────────────
 
         public void RecordContainerSearched()
         {
-            AddScavengingExperience(GetScavengingContainerXpRate());
+            AddExperienceInternal(UnitStatKey.Scavenging, GetScavengingContainerXpRate());
         }
 
+        /// <summary>
+        ///     Awards Stealth for time spent in a low posture.
+        /// </summary>
+        /// <remarks>
+        ///     CONTENT BUG, PRESERVED FOR NOW: the trigger is crouching/crawling only and never tests
+        ///     whether anything was actually looking. Stealth's XP therefore accrues while creeping
+        ///     around in plain sight. The fix belongs with the missing detection system — see
+        ///     <c>Effects.GetStealthDetectionRadiusMultiplier</c>.
+        /// </remarks>
         public void RecordUndetectedTime(float seconds)
         {
             if (seconds <= 0f) return;
-            AddStealthExperience(seconds * GetStealthUndetectedXpRate() * GetPostureStealthXpMultiplier());
+            AddExperienceInternal(UnitStatKey.Stealth,
+                seconds * GetStealthUndetectedXpRate() * GetPostureStealthXpMultiplier());
         }
 
         public void RecordRangedHit()
         {
             var xpPerHit = GetShootingHitXpRate();
-            LogXpDebug(UnitSkillType.Shooting, $"RecordRangedHit xp={xpPerHit:0.###}");
-            AddShootingExperience(xpPerHit);
+            LogXpDebug(UnitStatKey.Shooting, $"RecordRangedHit xp={xpPerHit:0.###}");
+            AddExperienceInternal(UnitStatKey.Shooting, xpPerHit);
         }
 
         public void RecordMeleeHit()
         {
             var xpPerHit = GetMeleeHitXpRate();
-            LogXpDebug(UnitSkillType.Melee, $"RecordMeleeHit xp={xpPerHit:0.###}");
-            AddMeleeExperience(xpPerHit);
+            LogXpDebug(UnitStatKey.Melee, $"RecordMeleeHit xp={xpPerHit:0.###}");
+            AddExperienceInternal(UnitStatKey.Melee, xpPerHit);
         }
 
         public void RecordHealApplied(float healAmount)
         {
             if (healAmount <= 0f) return;
-            AddMedicalExperience(healAmount * GetMedicalHealXpRate());
+            AddExperienceInternal(UnitStatKey.Medical, healAmount * GetMedicalHealXpRate());
         }
 
+        /// <summary>Structures raised. Engineering covers construction, not station crafting.</summary>
         public void RecordBuildPiecePlaced()
         {
-            AddEngineeringExperience(GetEngineeringPieceXpRate());
+            AddExperienceInternal(UnitStatKey.Engineering, GetEngineeringPieceXpRate());
         }
 
-        public void RecordCraftingExperience(UnitSkillType skillType, float amount)
+        /// <summary>
+        ///     Items finished at a station. Split from Engineering, which previously trained from both
+        ///     placing structures and completing recipes.
+        /// </summary>
+        public void RecordCraftItemCompleted()
         {
-            AddExperienceInternal(skillType, amount);
+            AddExperienceInternal(UnitStatKey.Crafting, GetCraftingItemXpRate());
+        }
+
+        /// <summary>Unconsumed: no food or hunger system exists yet.</summary>
+        public void RecordMealPrepared(float quality = 1f)
+        {
+            AddExperienceInternal(UnitStatKey.Cooking, GetCookingMealXpRate() * Mathf.Max(0.1f, quality));
+        }
+
+        /// <summary>Unconsumed: <c>WorkJobType.Guarding</c> has no provider, so watch duty cannot be assigned.</summary>
+        public void RecordWatchTime(float seconds)
+        {
+            if (seconds <= 0f) return;
+            AddExperienceInternal(UnitStatKey.Vigilance, seconds * GetVigilanceWatchXpRate());
+        }
+
+        /// <summary>
+        ///     Unconsumed: there is no trade system. The natural sink when one exists is
+        ///     <c>FactionManager.AdjustStanding</c>.
+        /// </summary>
+        public void RecordFactionDealClosed()
+        {
+            AddExperienceInternal(UnitStatKey.Negotiation, GetNegotiationDealXpRate());
+        }
+
+        /// <summary>Unconsumed: no runtime vehicles, power grid or turrets exist.</summary>
+        public void RecordRepairWork(float repairPoints)
+        {
+            if (repairPoints <= 0f) return;
+            AddExperienceInternal(UnitStatKey.Mechanics, repairPoints * GetMechanicsRepairXpRate());
+        }
+
+        /// <summary>
+        ///     Squad orders given. Unconsumed, and it needs a squad-size cap before the matching
+        ///     effect can mean anything.
+        /// </summary>
+        public void RecordOrderIssued()
+        {
+            AddExperienceInternal(UnitStatKey.Leadership, GetLeadershipOrderXpRate());
         }
     }
 }

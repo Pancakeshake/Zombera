@@ -170,6 +170,8 @@ namespace Zombera.UI
             _bottomDayTimeRoot ??= bottomBarRoot.Find("DayTimeBottomRight") as RectTransform;
             if (_bottomDayTimeRoot == null) return;
 
+            _bottomDayTimePlate ??= bottomBarRoot.Find(DayTimePlateName) as RectTransform;
+
             var tabsRoot = bottomBarRoot.Find("SquadPageTabs") as RectTransform;
             var rowInsetFromTop = tabsRoot != null
                 ? Mathf.Abs(tabsRoot.anchoredPosition.y)
@@ -178,15 +180,38 @@ namespace Zombera.UI
                 ? tabsRoot.sizeDelta.y
                 : Mathf.Max(bottomSquadsTabHeight, 24f);
 
-            _bottomDayTimeRoot.anchorMin = new Vector2(1f, 1f);
-            _bottomDayTimeRoot.anchorMax = new Vector2(1f, 1f);
-            _bottomDayTimeRoot.pivot = new Vector2(1f, 1f);
-            _bottomDayTimeRoot.anchoredPosition = new Vector2(-12f, -rowInsetFromTop);
-            _bottomDayTimeRoot.sizeDelta = new Vector2(240f, rowHeight);
+            // WIDTH FROM THE PLATE. Normally that means the sprite's own aspect, so the art is never stretched - the
+            // same rule the two bars' buttons follow. dayTimePlateAspect overrides it, because the clock's plate has
+            // to be wider than its art to give the text room. With no plate bound the readout keeps its old width.
+            var plateImage = _bottomDayTimePlate != null ? _bottomDayTimePlate.GetComponent<Image>() : null;
+            var readoutWidth = 240f;
+            if (plateImage != null && plateImage.sprite != null)
+            {
+                var aspect = dayTimePlateAspect > 0f
+                    ? dayTimePlateAspect
+                    : plateImage.sprite.rect.width / plateImage.sprite.rect.height;
+                readoutWidth = rowHeight * aspect;
+            }
+
+            // BOTH NODES TAKE THE SAME RECT, so the plate stays exactly behind the text it frames.
+            ApplyDayTimeRect(_bottomDayTimeRoot, rowInsetFromTop, readoutWidth, rowHeight);
+            if (_bottomDayTimePlate != null)
+                ApplyDayTimeRect(_bottomDayTimePlate, rowInsetFromTop, readoutWidth, rowHeight);
 
             var label = _bottomDayTimeRoot.GetComponent<TextMeshProUGUI>();
             if (label != null)
                 label.alignment = TextAlignmentOptions.MidlineRight;
+        }
+
+
+        /// <summary>Pins one of the clock's two nodes to the bar's top-right corner.</summary>
+        private static void ApplyDayTimeRect(RectTransform node, float inset, float width, float height)
+        {
+            node.anchorMin = new Vector2(1f, 1f);
+            node.anchorMax = new Vector2(1f, 1f);
+            node.pivot = new Vector2(1f, 1f);
+            node.anchoredPosition = new Vector2(-12f, -inset);
+            node.sizeDelta = new Vector2(width, height);
         }
 
 

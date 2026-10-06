@@ -63,6 +63,7 @@ namespace Zombera.UI.SquadManagement
         [Header("Tabs")] [SerializeField] private Button inventoryTabButton;
         [SerializeField] private Button craftingTabButton;
         [SerializeField] private Button skillsTabButton;
+        [SerializeField] private Button overviewTabButton;
         [SerializeField] private Button squadCustomiserTabButton;
         [SerializeField] private Button formationsTabButton;
         [SerializeField] private Button jobsTabButton;
@@ -72,6 +73,7 @@ namespace Zombera.UI.SquadManagement
         [SerializeField] private RectTransform inventoryTabRoot;
         [SerializeField] private RectTransform craftingTabRoot;
         [SerializeField] private RectTransform skillsTabRoot;
+        [SerializeField] private RectTransform overviewTabRoot;
         [SerializeField] private RectTransform squadCustomiserTabRoot;
         [SerializeField] private RectTransform formationsTabRoot;
         [SerializeField] private RectTransform jobsTabRoot;
@@ -85,6 +87,7 @@ namespace Zombera.UI.SquadManagement
         [SerializeField] private GameObject craftingTabPrefab;
         [SerializeField] private CraftingTabController craftingTab;
         [SerializeField] private SkillsTabController skillsTab;
+        [SerializeField] private SquadOverviewTabController overviewTab;
         [SerializeField] private FormationsTabController formationsTab;
         [SerializeField] private JobsTabController jobsTab;
         [SerializeField] private FactionsTabController factionsTab;
@@ -192,6 +195,7 @@ namespace Zombera.UI.SquadManagement
             Inventory,
             Crafting,
             Skills,
+            Overview,
             Formations,
             Jobs,
             Factions,

@@ -65,9 +65,17 @@ namespace Zombera.UI
 
         private void HandlePortraitClicked(Unit unit)
         {
-            SetEditingUnit(unit);
+            // A CLICK THAT NAMES NO UNIT MUST NOT TAKE THE PANEL AWAY FROM A VALID ONE. The strip raises this with
+            // null whenever it clears its highlight - a slot it can no longer resolve, or a programmatic selection
+            // that found nothing - and treating that as "the user chose nothing" walked the whole inventory panel on
+            // to "Editing: None". The panel then showed no equipment while the user believed they had selected a
+            // character, which reads exactly like one character's gear appearing on another. Only a real unit switch
+            // moves the panel now.
+            var isRealUnitSwitch = unit != null && unit != EditingUnit;
+            if (unit != null) SetEditingUnit(unit);
+            if (!isRealUnitSwitch) return;
 
-            if (_syncingSelection || unit == null) return;
+            if (_syncingSelection) return;
 
             _syncingSelection = true;
             try

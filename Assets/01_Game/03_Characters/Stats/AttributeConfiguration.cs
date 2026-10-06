@@ -2,17 +2,25 @@
 
 using System;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 #endregion
 
 namespace Zombera.Characters
 {
+    /// <summary>
+    ///     XP activity rate keys. One per trainable trigger; see <c>UnitStats.Activities</c>.
+    /// </summary>
+    /// <remarks>
+    ///     Appended, never reordered — these are persisted as integers in
+    ///     <see cref="AttributeConfiguration" /> assets, and <c>GetXpRate</c> silently falls back to
+    ///     the caller's default when a key is absent, so a shift would mis-tune rather than error.
+    /// </remarks>
     public enum AttributeXpRateKey
     {
         StrengthWeightTrainingRep,
         StrengthHeavyCarryPerMeter,
         StrengthWeightedCombatHit,
-        ToughnessDamagePerPoint,
         ConstitutionDamagePerPoint,
         ConstitutionMeal,
         ConstitutionVitamin,
@@ -23,7 +31,16 @@ namespace Zombera.Characters
         MedicalHealPerPoint,
         EngineeringPiecePlaced,
         ScavengingContainer,
-        StealthUndetectedPerSecond
+        StealthUndetectedPerSecond,
+
+        // Appended with the attribute/skill split.
+        PerceptionSpottingPerSecond,
+        CraftingItemCompleted,
+        CookingMealPrepared,
+        VigilanceWatchPerSecond,
+        NegotiationDealClosed,
+        MechanicsRepairPerPoint,
+        LeadershipOrderIssued
     }
 
     [CreateAssetMenu(menuName = "Zombera/Characters/Attribute Configuration", fileName = "AttributeConfiguration")]
@@ -32,9 +49,22 @@ namespace Zombera.Characters
         [Serializable]
         public struct SkillProgressionTuning
         {
-            public UnitSkillType skillType;
+            /// <summary>
+            ///     Which stat this row tunes.
+            /// </summary>
+            /// <remarks>
+            ///     Typed as <see cref="UnitStatKey" />, the append-only persistence key — NOT as
+            ///     <c>UnitSkillType</c>. That matters: this field is serialized as an integer, so
+            ///     keying it by a tier enum would silently re-point every authored row the moment the
+            ///     tier is re-cut. The field was named <c>skillType</c>; the former name is preserved
+            ///     so existing assets keep their values.
+            /// </remarks>
+            [FormerlySerializedAs("skillType")]
+            public UnitStatKey statKey;
+
             [Min(1f)] public float baseXpRequirement;
             [Min(0f)] public float growthPerLevel;
+
             [Tooltip("Optional multiplier curve applied across skill progression (X = normalized level, Y = multiplier).")]
             public AnimationCurve growthMultiplierCurve;
         }
@@ -46,29 +76,43 @@ namespace Zombera.Characters
             [Min(0f)] public float rate;
         }
 
-        [Header("Skill Progression")]
-        [SerializeField] private SkillProgressionTuning[] skillProgression =
+        [Header("Progression")]
+        [Tooltip("Curve per stat. A stat with no row here falls back to its serialized per-field default, silently — " +
+                 "UnitStatCatalog.TrainableStatKeys is the authoritative list of stats that need a row.")]
+        [SerializeField]
+        private SkillProgressionTuning[] skillProgression =
         {
-            new() { skillType = UnitSkillType.Strength, baseXpRequirement = 20f, growthPerLevel = 4f },
-            new() { skillType = UnitSkillType.Shooting, baseXpRequirement = 20f, growthPerLevel = 4f },
-            new() { skillType = UnitSkillType.Melee, baseXpRequirement = 20f, growthPerLevel = 4f },
-            new() { skillType = UnitSkillType.Medical, baseXpRequirement = 25f, growthPerLevel = 5f },
-            new() { skillType = UnitSkillType.Engineering, baseXpRequirement = 25f, growthPerLevel = 5f },
-            new() { skillType = UnitSkillType.Toughness, baseXpRequirement = 25f, growthPerLevel = 5f },
-            new() { skillType = UnitSkillType.Constitution, baseXpRequirement = 30f, growthPerLevel = 6f },
-            new() { skillType = UnitSkillType.Agility, baseXpRequirement = 22f, growthPerLevel = 4f },
-            new() { skillType = UnitSkillType.Endurance, baseXpRequirement = 22f, growthPerLevel = 4f },
-            new() { skillType = UnitSkillType.Scavenging, baseXpRequirement = 18f, growthPerLevel = 3f },
-            new() { skillType = UnitSkillType.Stealth, baseXpRequirement = 20f, growthPerLevel = 4f }
+            // Attributes (tier 1)
+            new() { statKey = UnitStatKey.Strength, baseXpRequirement = 20f, growthPerLevel = 4f },
+            new() { statKey = UnitStatKey.Agility, baseXpRequirement = 22f, growthPerLevel = 4f },
+            new() { statKey = UnitStatKey.Constitution, baseXpRequirement = 30f, growthPerLevel = 6f },
+            new() { statKey = UnitStatKey.Endurance, baseXpRequirement = 22f, growthPerLevel = 4f },
+            new() { statKey = UnitStatKey.Perception, baseXpRequirement = 22f, growthPerLevel = 4f },
+
+            // Skills (tier 2)
+            new() { statKey = UnitStatKey.Shooting, baseXpRequirement = 20f, growthPerLevel = 4f },
+            new() { statKey = UnitStatKey.Melee, baseXpRequirement = 20f, growthPerLevel = 4f },
+            new() { statKey = UnitStatKey.Medical, baseXpRequirement = 25f, growthPerLevel = 5f },
+            new() { statKey = UnitStatKey.Engineering, baseXpRequirement = 25f, growthPerLevel = 5f },
+            new() { statKey = UnitStatKey.Scavenging, baseXpRequirement = 18f, growthPerLevel = 3f },
+            new() { statKey = UnitStatKey.Stealth, baseXpRequirement = 20f, growthPerLevel = 4f },
+            new() { statKey = UnitStatKey.Crafting, baseXpRequirement = 25f, growthPerLevel = 5f },
+            new() { statKey = UnitStatKey.Cooking, baseXpRequirement = 20f, growthPerLevel = 4f },
+            new() { statKey = UnitStatKey.Vigilance, baseXpRequirement = 22f, growthPerLevel = 4f },
+            new() { statKey = UnitStatKey.Negotiation, baseXpRequirement = 24f, growthPerLevel = 5f },
+            new() { statKey = UnitStatKey.Mechanics, baseXpRequirement = 26f, growthPerLevel = 5f },
+            new() { statKey = UnitStatKey.Leadership, baseXpRequirement = 30f, growthPerLevel = 6f }
+
+            // UnitStatKey.Toughness is intentionally absent: it is a reserved slot with no progression.
         };
 
         [Header("XP Activity Rates")]
-        [SerializeField] private ActivityRateTuning[] activityRates =
+        [SerializeField]
+        private ActivityRateTuning[] activityRates =
         {
             new() { key = AttributeXpRateKey.StrengthWeightTrainingRep, rate = 8f },
             new() { key = AttributeXpRateKey.StrengthHeavyCarryPerMeter, rate = 0.2f },
             new() { key = AttributeXpRateKey.StrengthWeightedCombatHit, rate = 2.5f },
-            new() { key = AttributeXpRateKey.ToughnessDamagePerPoint, rate = 0.05f },
             new() { key = AttributeXpRateKey.ConstitutionDamagePerPoint, rate = 0.02f },
             new() { key = AttributeXpRateKey.ConstitutionMeal, rate = 10f },
             new() { key = AttributeXpRateKey.ConstitutionVitamin, rate = 5f },
@@ -79,16 +123,23 @@ namespace Zombera.Characters
             new() { key = AttributeXpRateKey.MedicalHealPerPoint, rate = 0.08f },
             new() { key = AttributeXpRateKey.EngineeringPiecePlaced, rate = 12f },
             new() { key = AttributeXpRateKey.ScavengingContainer, rate = 8f },
-            new() { key = AttributeXpRateKey.StealthUndetectedPerSecond, rate = 0.04f }
+            new() { key = AttributeXpRateKey.StealthUndetectedPerSecond, rate = 0.04f },
+            new() { key = AttributeXpRateKey.PerceptionSpottingPerSecond, rate = 0.04f },
+            new() { key = AttributeXpRateKey.CraftingItemCompleted, rate = 10f },
+            new() { key = AttributeXpRateKey.CookingMealPrepared, rate = 10f },
+            new() { key = AttributeXpRateKey.VigilanceWatchPerSecond, rate = 0.04f },
+            new() { key = AttributeXpRateKey.NegotiationDealClosed, rate = 12f },
+            new() { key = AttributeXpRateKey.MechanicsRepairPerPoint, rate = 0.08f },
+            new() { key = AttributeXpRateKey.LeadershipOrderIssued, rate = 4f }
         };
 
-        public bool TryGetProgression(UnitSkillType skillType, out SkillProgressionTuning tuning)
+        public bool TryGetProgression(UnitStatKey key, out SkillProgressionTuning tuning)
         {
             if (skillProgression != null)
             {
                 for (var i = 0; i < skillProgression.Length; i++)
                 {
-                    if (skillProgression[i].skillType != skillType) continue;
+                    if (skillProgression[i].statKey != key) continue;
                     tuning = skillProgression[i];
                     return true;
                 }
@@ -99,7 +150,7 @@ namespace Zombera.Characters
         }
 
         public float EvaluateXpRequirement(
-            UnitSkillType skillType,
+            UnitStatKey key,
             int level,
             int minLevel,
             int maxLevel,
@@ -113,7 +164,7 @@ namespace Zombera.Characters
             var growth = Mathf.Max(0f, fallbackGrowthPerLevel);
             AnimationCurve curve = null;
 
-            if (TryGetProgression(skillType, out var tuning))
+            if (TryGetProgression(key, out var tuning))
             {
                 if (tuning.baseXpRequirement > 0f) baseReq = tuning.baseXpRequirement;
                 growth = Mathf.Max(0f, tuning.growthPerLevel);

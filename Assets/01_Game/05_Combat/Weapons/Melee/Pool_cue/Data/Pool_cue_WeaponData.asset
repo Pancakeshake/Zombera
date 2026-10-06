@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6a28e0dc24681074abff58604dd23369, type: 3}
   m_Name: Pool_cue_WeaponData
   m_EditorClassIdentifier: Zombera.Runtime::Zombera.Data.WeaponData
-  weaponId: weapon_pool_cue_pool_cue_default
-  displayName: Pool cue
+  weaponId: weapon_pool_cue_default
+  displayName: Pool_cue
   weaponCategory: 3
   baseDamage: 18
   effectiveRange: 2
@@ -23,3 +23,4 @@ MonoBehaviour:
   spreadAngle: 0
   reloadTimeSeconds: 0
   animationProfileId: melee
+  bowWeaponData: {fileID: 0}

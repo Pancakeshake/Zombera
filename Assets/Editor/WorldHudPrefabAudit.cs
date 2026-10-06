@@ -1,17 +1,17 @@
 #if UNITY_EDITOR
 // WorldHudPrefabAudit.cs
-// Dumps a World HUD prefab's hierarchy as TEXT so it can be compared, by eye or by diff, against what
-// WorldHudSetupTool's code builder produces.
+// Dumps a World HUD prefab's hierarchy as TEXT so it can be compared, by eye or by diff, against what a
+// change was meant to produce.
 //
-// WHY IT EXISTS. The HUD has TWO possible sources of truth - the canonical WorldHUDCanvas prefab and the
-// code builder that WorldHudSetupTool falls back to - and nothing in the project records which one the live
-// HUD came from or how far apart they have drifted. Answering "which is current?" by rebuilding the HUD is
-// destructive (BuildWorldHUD DELETES every WorldHUDController root, behind a modal dialog that would wedge a
-// queued job), so this reads the prefab and writes a report instead. It changes nothing.
+// WHY IT EXISTS. WorldHUDCanvas.prefab is now the ONLY source of truth for the world HUD - the code builder
+// that used to be able to regenerate it has been retired - so "what is actually in the prefab right now" is
+// the question every other HUD tool depends on. Answering it by rebuilding the HUD is no longer even
+// possible (the builder is gone) and would be destructive anyway, so this reads the prefab and writes a
+// report instead. It changes nothing.
 //
 // The dump deliberately records LAYOUT (anchors, offsets, size, sibling order) and the components that
-// decide APPEARANCE (Image colour and sprite, TMP text and size), because those are the things a rebuild
-// would silently change.
+// decide APPEARANCE (Image colour and sprite, TMP text and size), because those are the things a patch can
+// silently change.
 
 using System.Collections.Generic;
 using System.IO;
@@ -26,7 +26,7 @@ namespace Zombera.Editor
     /// <summary>Reads a HUD prefab and writes its hierarchy to a text file. Reports only; changes nothing.</summary>
     public static class WorldHudPrefabAudit
     {
-        public const string PrefabPath = WorldHudSetupTool.WorldHudCanvasPrefabPath;
+        public const string PrefabPath = WorldHudPrefabAsset.Path;
 
         private const string OutputPath = "artifacts/hud/prefab-tree.txt";
 

@@ -33,6 +33,21 @@ namespace Zombera.Characters
         public float MaxHealth => maxHealth;
         public float CurrentHealth { get; private set; }
 
+        /// <summary>
+        ///     When true, <see cref="TakeDamage"/> returns immediately and the unit cannot be killed.
+        /// </summary>
+        /// <remarks>
+        ///     The backing field is consulted by <see cref="TakeDamage"/> but previously had no way to be
+        ///     set, so invulnerability was unreachable. Quick Play needs it: the squad is spawned into a
+        ///     live world with zombies already hunting, so without this every test run ends with the player
+        ///     dead before anything can be inspected.
+        /// </remarks>
+        public bool IsInvulnerable
+        {
+            get => _isInvulnerable;
+            set => _isInvulnerable = value;
+        }
+
         private UnitStats _cachedStats;
         private Unit _cachedUnit;
         private IDamageNotifiable _cachedDamageNotifiable;

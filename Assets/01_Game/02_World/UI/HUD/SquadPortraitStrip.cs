@@ -74,11 +74,36 @@ namespace Zombera.UI
 
         [SerializeField] private bool autoEnableTabsForBottomStrip = true;
         [SerializeField] [Min(1)] private int squadTabCount = 4;
-        [SerializeField] [Min(1)] private int slotsPerSquadTab = 10;
+
+        /// <summary>The most portrait cards the bottom strip will ever build.</summary>
+        /// <remarks>
+        ///     A CEILING, NOT A TARGET. <c>slotsPerSquadTab</c> chooses how many cards there are and this stops it -
+        ///     the strip used to force a FLOOR of ten instead, which is why a prefab asking for five still came up
+        ///     with ten. A floor and a ceiling read almost the same in a diff and mean opposite things, so the bound
+        ///     is named and the number lives in the prefab.
+        /// </remarks>
+        private const int MaxBottomStripPortraitCards = 9;
+
+        [SerializeField] [Min(1)] private int slotsPerSquadTab = 9;
         [SerializeField] [Min(80f)] private float portraitSlotWidth = 200f;
         [SerializeField] [Min(60f)] private float portraitSlotHeight = 140f;
         [SerializeField] [Min(60f)] private float squadTabWidth = 100f;
         [SerializeField] [Min(24f)] private float squadTabHeight = 38f;
+
+        /// <summary>The squad tab's two plates: resting, and the green selected one.</summary>
+        /// <remarks>
+        ///     BOTH STATES OF ONE PLATE, so switching a tab is a sprite swap rather than a tint - the same change the
+        ///     top bar's tabs and speed buttons took. They are cut out of <c>Squadbar.png</c> by
+        ///     <c>Tools &gt; World &gt; HUD - Extract Squad Tab Plates</c> and live in Assets/02_Shared/Art/UI/HUD.
+        ///     <para>
+        ///         THE TAB'S LABEL IS STILL LIVE TEXT and sits on top of whichever plate is showing, so the names
+        ///         stay editable and translatable - the plates carry no lettering at all.
+        ///     </para>
+        /// </remarks>
+        [SerializeField] private Sprite squadTabPlate;
+
+        [SerializeField] private Sprite squadTabPlateSelected;
+
         [SerializeField] private Button[] squadTabButtons = Array.Empty<Button>();
         [SerializeField] private Color squadTabActiveColor = new(0.20f, 0.55f, 0.38f, 1f);
         [SerializeField] private Color squadTabInactiveColor = new(0.11f, 0.13f, 0.17f, 1f);
@@ -102,6 +127,7 @@ namespace Zombera.UI
         private int _nextPortraitRetryStartIndex;
         private float _portraitRetryTicker;
         private int _selected = -1;
+        private bool _portraitClickInProgress;
         private int _portraitSelectionAnchorRosterIndex = -1;
         private bool _preserveManualSquadLayout;
 
@@ -139,17 +165,25 @@ namespace Zombera.UI
         }
 
         /// <summary>Select the first active slot that has a bound unit.</summary>
+        /// <remarks>
+        ///     A PROGRAMMATIC selection, so it does not raise <see cref="OnPortraitClicked" /> - see
+        ///     <c>SelectFirstBoundUnitCore</c> for the stack overflow that made that a rule. Read
+        ///     <see cref="SelectedUnit" /> to follow the selection from outside.
+        /// </remarks>
         public bool SelectFirstBoundUnit()
         {
             TouchSplitMembersForAnalysis();
-            return SelectFirstBoundUnitCore();
+            return SelectFirstBoundUnitCore(invokeEvent: false);
         }
 
         /// <summary>Select player unit if present; otherwise select the first bound unit.</summary>
+        /// <remarks>
+        ///     Programmatic, therefore silent - same contract as <see cref="SelectFirstBoundUnit" />.
+        /// </remarks>
         public bool SelectPlayerOrFirstBoundUnit()
         {
             TouchSplitMembersForAnalysis();
-            return SelectPlayerOrFirstBoundUnitCore();
+            return SelectPlayerOrFirstBoundUnitCore(invokeEvent: false);
         }
 
         /// <summary>Select a specific bound unit if present in this strip.</summary>

@@ -279,6 +279,7 @@ namespace Zombera.UI.SquadManagement
             inventoryTabButton = CreateTabButton(tabBar, "Inventory");
             craftingTabButton = CreateTabButton(tabBar, "Crafting");
             skillsTabButton = CreateTabButton(tabBar, "Skills");
+            overviewTabButton = CreateTabButton(tabBar, "Overview");
             formationsTabButton = CreateTabButton(tabBar, "Formations");
             jobsTabButton = CreateTabButton(tabBar, "Jobs");
             factionsTabButton = CreateTabButton(tabBar, "Factions");
@@ -295,6 +296,7 @@ namespace Zombera.UI.SquadManagement
             inventoryTabRoot = CreateRect("InventoryTab", tabContent);
             craftingTabRoot = CreateRect("CraftingTab", tabContent);
             skillsTabRoot = CreateRect("SkillsTab", tabContent);
+            overviewTabRoot = CreateRect("OverviewTab", tabContent);
             formationsTabRoot = CreateRect("FormationsTab", tabContent);
             jobsTabRoot = CreateRect("JobsTab", tabContent);
             factionsTabRoot = CreateRect("FactionsTab", tabContent);
@@ -306,6 +308,7 @@ namespace Zombera.UI.SquadManagement
             StretchToParent(inventoryTabRoot, Vector2.zero, Vector2.one, new Vector2(8f, 8f), new Vector2(-8f, -8f));
             StretchToParent(craftingTabRoot, Vector2.zero, Vector2.one, new Vector2(8f, 8f), new Vector2(-8f, -8f));
             StretchToParent(skillsTabRoot, Vector2.zero, Vector2.one, new Vector2(8f, 8f), new Vector2(-8f, -8f));
+            StretchToParent(overviewTabRoot, Vector2.zero, Vector2.one, new Vector2(8f, 8f), new Vector2(-8f, -8f));
             StretchToParent(formationsTabRoot, Vector2.zero, Vector2.one, new Vector2(8f, 8f), new Vector2(-8f, -8f));
             StretchToParent(jobsTabRoot, Vector2.zero, Vector2.one, new Vector2(8f, 8f), new Vector2(-8f, -8f));
             StretchToParent(factionsTabRoot, Vector2.zero, Vector2.one, new Vector2(8f, 8f), new Vector2(-8f, -8f));
@@ -332,6 +335,9 @@ namespace Zombera.UI.SquadManagement
 
             skillsTab = skillsTabRoot.gameObject.AddComponent<SkillsTabController>();
             skillsTab.Build(skillsTabRoot, _defaultFont, _panelSprite, _slotSprite);
+
+            overviewTab = overviewTabRoot.gameObject.AddComponent<SquadOverviewTabController>();
+            overviewTab.Build(overviewTabRoot, _defaultFont, _panelSprite, _slotSprite);
 
             formationsTab = formationsTabRoot.gameObject.AddComponent<FormationsTabController>();
             formationsTab.Build(formationsTabRoot, _defaultFont, _panelSprite, _slotSprite);

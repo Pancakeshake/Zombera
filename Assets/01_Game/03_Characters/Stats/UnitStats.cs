@@ -22,6 +22,14 @@ namespace Zombera.Characters
     {
         public const int MinSkillLevel = 1;
         public const int MaxSkillLevel = 100;
+        /// <summary>
+        ///     Shared progression fallback for stats whose curve is authored in
+        ///     <see cref="AttributeConfiguration" /> rather than in a serialized pair on this component.
+        /// </summary>
+        private const float DefaultXpBaseRequirement = 20f;
+
+        private const float DefaultXpRequirementGrowthPerLevel = 4f;
+
         private const float DefaultStrengthXpPerMeterHeavyCarry = 0.2f;
         private const float DefaultStrengthXpPerWeightedCombatHit = 2.5f;
         private const float DefaultStrengthXpPerWeightTrainingRep = 8f;
@@ -33,24 +41,49 @@ namespace Zombera.Characters
         private const float DefaultEngineeringXpPerPiecePlaced = 12f;
         private const float DefaultScavengingXpPerContainer = 8f;
         private const float DefaultStealthXpPerSecondUndetected = 0.04f;
-        private const float DefaultToughnessXpPerDamagePoint = 0.05f;
         private const float DefaultConstitutionXpPerDamagePoint = 0.02f;
         private const float DefaultConstitutionXpPerMeal = 10f;
         private const float DefaultConstitutionXpPerVitamin = 5f;
 
-        [Header("Core Attributes")] [SerializeField]
+        // Appended stats. These have no serialized override field on purpose — see
+        // UnitStats.Utility.ResolveFallbackProgressionConstants for why.
+
+        private const float DefaultPerceptionXpPerSecondSpotting = 0.04f;
+        private const float DefaultCraftingXpPerItemCompleted = 10f;
+        private const float DefaultCookingXpPerMealPrepared = 10f;
+        private const float DefaultVigilanceXpPerSecondWatch = 0.04f;
+        private const float DefaultNegotiationXpPerDeal = 12f;
+        private const float DefaultMechanicsXpPerRepairPoint = 0.08f;
+        private const float DefaultLeadershipXpPerOrder = 4f;
+
+        // ── Tier 1 — attributes. Trained by living, never assigned to a job. ────────────────
+        // Field names are persisted in prefabs, scenes and PlayerSaveData; do not rename
+        // without a matching [FormerlySerializedAs] on the save DTO.
+
+        [Header("Attributes (Tier 1 — trained by living)")] [SerializeField]
         private int strength = MinSkillLevel;
 
-        [SerializeField] private int shooting = MinSkillLevel;
+        [SerializeField] private int agility = MinSkillLevel;
+        [SerializeField] private int constitution = MinSkillLevel;
+        [SerializeField] private int endurance = MinSkillLevel;
+        [SerializeField] private int perception = MinSkillLevel;
+
+        // ── Tier 2 — skills. Trained by being assigned to the matching job. ─────────────────
+
+        [Header("Skills (Tier 2 — trained by doing the job)")] [SerializeField]
+        private int shooting = MinSkillLevel;
+
         [SerializeField] private int melee = MinSkillLevel;
         [SerializeField] private int medical = MinSkillLevel;
         [SerializeField] private int engineering = MinSkillLevel;
-        [SerializeField] private int toughness = MinSkillLevel;
-        [SerializeField] private int constitution = MinSkillLevel;
-        [SerializeField] private int agility = MinSkillLevel;
-        [SerializeField] private int endurance = MinSkillLevel;
         [SerializeField] private int scavenging = MinSkillLevel;
         [SerializeField] private int stealth = MinSkillLevel;
+        [SerializeField] private int crafting = MinSkillLevel;
+        [SerializeField] private int cooking = MinSkillLevel;
+        [SerializeField] private int vigilance = MinSkillLevel;
+        [SerializeField] private int negotiation = MinSkillLevel;
+        [SerializeField] private int mechanics = MinSkillLevel;
+        [SerializeField] private int leadership = MinSkillLevel;
 
         [Header("Survival")] [SerializeField] private float stamina = 100f;
 
@@ -80,13 +113,12 @@ namespace Zombera.Characters
         [SerializeField] [Min(1f)] private float weightedUnarmedXpMultiplier = 1.15f;
         [SerializeField] [Min(0f)] private float strengthXpPerWeightTrainingRep = 8f;
 
-        [Header("Toughness Progression")] [SerializeField] [Min(1f)]
-        private float toughnessXpBaseRequirement = 25f;
+        // ── Toughness is DERIVED, not leveled ────────────────────────────────────────────────
+        // It has no progression curve and no XP rate, because it is computed from Constitution at
+        // read time. Only its effect ceiling is tunable here.
 
-        [SerializeField] [Min(0f)] private float toughnessXpRequirementGrowthPerLevel = 5f;
-        [SerializeField] [Range(0f, 0.5f)] private float toughnessDamageReductionAtLevel100 = 0.5f;
-        [SerializeField] [Min(0f)] private float toughnessHealthBonusPerLevelPercent = 0.1f;
-        [SerializeField] [Min(0f)] private float toughnessXpPerDamagePoint = 0.05f;
+        [Header("Toughness (derived from Constitution)")] [SerializeField] [Range(0f, 0.5f)]
+        private float toughnessDamageReductionAtLevel100 = 0.5f;
 
         [Header("Constitution Progression")] [SerializeField] [Min(1f)]
         private float constitutionXpBaseRequirement = 30f;
@@ -160,6 +192,45 @@ namespace Zombera.Characters
         [SerializeField] [Range(0f, 0.75f)] private float stealthDetectionRadiusReductionAtLevel100 = 0.6f;
         [SerializeField] [Min(0f)] private float stealthXpPerSecondUndetected = 0.04f;
 
+        // ── Appended stat effects ────────────────────────────────────────────────────────────
+        // Effect ceilings for the stats added in the attribute/skill split. Each is read by a
+        // matching accessor in UnitStats.Effects. Several of those accessors are declared ahead of
+        // the system that will consume them — see docs/attributes.md for which are live.
+
+        [Header("Perception Effects")] [SerializeField] [Range(0f, 1f)]
+        private float perceptionDetectionBonusAtLevel100 = 0.75f;
+
+        [SerializeField] [Range(0f, 0.4f)] private float perceptionAimBonusAtLevel100 = 0.25f;
+
+        [Header("Crafting Effects")] [SerializeField] [Range(0f, 1f)]
+        private float craftingSpeedBonusAtLevel100 = 0.6f;
+
+        [SerializeField] [Range(0f, 0.5f)] private float craftingQualityBonusAtLevel100 = 0.35f;
+
+        [Header("Cooking Effects")] [SerializeField] [Range(0f, 1f)]
+        private float cookingNutritionBonusAtLevel100 = 0.5f;
+
+        [SerializeField] [Range(0f, 1f)] private float cookingPoisonResistAtLevel100 = 0.8f;
+
+        [Header("Vigilance Effects")] [SerializeField] [Range(0f, 1f)]
+        private float vigilanceSpotRangeBonusAtLevel100 = 0.7f;
+
+        [SerializeField] [Range(0f, 1f)] private float vigilanceReactionBonusAtLevel100 = 0.5f;
+
+        [Header("Negotiation Effects")] [SerializeField] [Range(0f, 1f)]
+        private float negotiationStandingGainBonusAtLevel100 = 0.75f;
+
+        [SerializeField] [Range(0f, 0.5f)] private float negotiationPriceBonusAtLevel100 = 0.3f;
+
+        [Header("Mechanics Effects")] [SerializeField] [Range(0f, 1f)]
+        private float mechanicsRepairSpeedBonusAtLevel100 = 0.75f;
+
+        [SerializeField] [Range(0f, 0.5f)] private float mechanicsRepairCostReductionAtLevel100 = 0.4f;
+
+        [Header("Leadership Effects")] [Min(0f)]
+        private float leadershipSquadSizeBonusAtLevel100 = 4f;
+
+        [SerializeField] [Range(0f, 1f)] private float leadershipAuraRadiusBonusAtLevel100 = 0.5f;
         [Header("Posture")] [SerializeField] [Range(0f, 2f)]
         private float crouchSpeedAtLevel1 = 0.275f;
 
@@ -171,44 +242,68 @@ namespace Zombera.Characters
         [SerializeField] [Min(1f)] private float crouchStealthXpMultiplier = 2f;
         [SerializeField] [Min(1f)] private float crawlStealthXpMultiplier = 4f;
 
-        [Header("Runtime")] [SerializeField] [Min(0f)]
+        [Header("Runtime — Attribute XP")] [SerializeField] [Min(0f)]
         private float strengthExperience;
 
-        [SerializeField] [Min(0f)] private float toughnessExperience;
-        [SerializeField] [Min(0f)] private float constitutionExperience;
-        [SerializeField] [Min(0f)] private float shootingExperience;
-        [SerializeField] [Min(0f)] private float meleeExperience;
         [SerializeField] [Min(0f)] private float agilityExperience;
+        [SerializeField] [Min(0f)] private float constitutionExperience;
         [SerializeField] [Min(0f)] private float enduranceExperience;
+        [SerializeField] [Min(0f)] private float perceptionExperience;
+
+        [Header("Runtime — Skill XP")] [SerializeField] [Min(0f)]
+        private float shootingExperience;
+
+        [SerializeField] [Min(0f)] private float meleeExperience;
         [SerializeField] [Min(0f)] private float medicalExperience;
         [SerializeField] [Min(0f)] private float engineeringExperience;
         [SerializeField] [Min(0f)] private float scavengingExperience;
         [SerializeField] [Min(0f)] private float stealthExperience;
+        [SerializeField] [Min(0f)] private float craftingExperience;
+        [SerializeField] [Min(0f)] private float cookingExperience;
+        [SerializeField] [Min(0f)] private float vigilanceExperience;
+        [SerializeField] [Min(0f)] private float negotiationExperience;
+        [SerializeField] [Min(0f)] private float mechanicsExperience;
+        [SerializeField] [Min(0f)] private float leadershipExperience;
 
         [Header("Debug")] [SerializeField] private bool enableLiveXpDebug;
 
         [SerializeField] private bool logOnlyPlayerXp = true;
         [SerializeField] private bool liveXpDebugCombatSkillsOnly = true;
 
-        // Flat bonuses applied by equipped items. Reflected in GetSkillValue() only.
-        private readonly Dictionary<UnitSkillType, int> _equipmentBonuses = new();
+        // Flat bonuses applied by equipped items. Reflected in GetStatValue() only.
+        // Keyed by the append-only UnitStatKey so armour and item assets can name any stat,
+        // including the appended ones, without a tier enum in the persistence path.
+        private readonly Dictionary<UnitStatKey, int> _equipmentBonuses = new();
         private bool _hasStrengthBaseHealth;
 
         // Posture state
 
         private float _strengthBaseMaxHealth = 100f;
 
+        // Raw stat levels, WITHOUT equipment bonuses. Hot paths (combat math) read these directly;
+        // GetStatValue is the bonus-aware read. Prefer these over GetStatLevel when you already know
+        // the concrete stat, since they compile to a field load.
+        //
+        // Toughness is deliberately absent: it is derived from Constitution at read time, not stored.
+        // See UnitStats.Effects.GetToughnessDamageReduction.
         public int Strength => strength;
+        public int Agility => agility;
+        public int Constitution => constitution;
+        public int Endurance => endurance;
+        public int Perception => perception;
+
         public int Shooting => shooting;
         public int Melee => melee;
         public int Medical => medical;
         public int Engineering => engineering;
-        public int Toughness => toughness;
-        public int Constitution => constitution;
-        public int Agility => agility;
-        public int Endurance => endurance;
         public int Scavenging => scavenging;
         public int Stealth => stealth;
+        public int Crafting => crafting;
+        public int Cooking => cooking;
+        public int Vigilance => vigilance;
+        public int Negotiation => negotiation;
+        public int Mechanics => mechanics;
+        public int Leadership => leadership;
         public float Stamina => stamina;
         public float MaxStamina => baseMaxStamina * GetEnduranceStaminaMultiplier();
         public float StaminaRatio => MaxStamina > 0f ? Mathf.Clamp01(stamina / MaxStamina) : 0f;
@@ -240,32 +335,5 @@ namespace Zombera.Characters
             weightedUnarmedXpMultiplier = Mathf.Max(1f, weightedUnarmedXpMultiplier);
         }
     #endif
-    }
-
-    public enum UnitSkillType
-    {
-        Strength,
-        Shooting,
-        Melee,
-        Medical,
-        Engineering,
-
-        /// <summary>Reduces incoming damage by %. Slight max HP bonus. XP from taking damage.</summary>
-        Toughness,
-
-        /// <summary>Primary max HP stat. XP from eating well, vitamins, sustaining damage.</summary>
-        Constitution,
-
-        /// <summary>Move speed and dodge. XP from sprinting.</summary>
-        Agility,
-
-        /// <summary>Stamina pool and regen. XP from sustained physical exertion.</summary>
-        Endurance,
-
-        /// <summary>Loot yield multiplier. XP from searching containers.</summary>
-        Scavenging,
-
-        /// <summary>Detection radius reduction. XP from moving undetected.</summary>
-        Stealth
     }
 }

@@ -126,6 +126,18 @@ namespace Zombera.Characters
                 fallbackStateName = "Attack_LowKick",
                 preferredReactionArea = CombatReactionArea.Head,
                 clipNameKeywords = new[] { "kick" }
+            },
+            new()
+            {
+                // Weighted selection never reaches this - a held melee weapon prefers it outright (see
+                // TrySelectWeightedAttackOption). The weight exists only so the option is not filtered out of
+                // the cache, which drops entries with a zero weight.
+                attackStyle = CombatAttackStyle.SwordSlash,
+                weight = 1f,
+                triggerParameter = "AttackSwordSlashTrigger",
+                fallbackStateName = "Attack_SwordSlash",
+                preferredReactionArea = CombatReactionArea.Chest,
+                clipNameKeywords = new[] { "slash", "sword" }
             }
         };
 

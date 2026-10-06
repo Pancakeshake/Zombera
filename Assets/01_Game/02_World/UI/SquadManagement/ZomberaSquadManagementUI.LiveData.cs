@@ -75,6 +75,9 @@ namespace Zombera.UI.SquadManagement
             squadCustomiserTab?.SetSquadName(squadName);
             if (rosterChanged) squadCustomiserTab?.SetMembers(names);
 
+            RefreshOverviewMembers();
+            overviewTab?.SetSquadName(squadName);
+
             if (_survivors.Count > 0)
             {
                 var indexToSelect = 0;
@@ -220,6 +223,37 @@ namespace Zombera.UI.SquadManagement
             });
         }
 
+        private readonly List<SquadOverviewMemberData> _overviewMemberBuffer = new();
+
+        /// <summary>
+        ///     Feeds the squad overview matrix from the same live contexts the roster panel uses, so the
+        ///     two surfaces cannot disagree about who is in the squad.
+        /// </summary>
+        /// <remarks>
+        ///     Fills a reused buffer rather than building a list per tick. The controller owns its own
+        ///     copy and only rebuilds rows when the roster actually changes, so a 1 s refresh costs
+        ///     cell-text writes rather than GameObjects.
+        /// </remarks>
+        private void RefreshOverviewMembers()
+        {
+            if (overviewTab == null) return;
+
+            _overviewMemberBuffer.Clear();
+            for (var i = 0; i < _liveSurvivorContexts.Count; i++)
+            {
+                var context = _liveSurvivorContexts[i];
+                var unit = context != null ? context.Unit : null;
+                var stats = unit != null ? unit.Stats : null;
+
+                _overviewMemberBuffer.Add(SquadOverviewMemberData.FromStats(
+                    context != null ? context.Id : string.Empty,
+                    ResolveDisplayName(unit),
+                    stats));
+            }
+
+            overviewTab.SetMembers(_overviewMemberBuffer);
+        }
+
         private static SquadListPanelController.SurvivorEntryData BuildSurvivorEntryFromContext(
             LiveSurvivorContext context)
         {
@@ -231,8 +265,10 @@ namespace Zombera.UI.SquadManagement
             if (health != null && health.MaxHealth > 0f)
                 health01 = Mathf.Clamp01(health.CurrentHealth / health.MaxHealth);
 
-            var stamina01 = stats != null
-                ? Mathf.Clamp01(stats.Stamina / 100f)
+            // Divide by MaxStamina, not a literal 100. Endurance scales max stamina, so a hardcoded
+            // divisor made this bar wrong for every unit whose max stamina is not exactly 100.
+            var stamina01 = stats != null && stats.MaxStamina > 0f
+                ? Mathf.Clamp01(stats.Stamina / stats.MaxStamina)
                 : 1f;
 
             return new SquadListPanelController.SurvivorEntryData(

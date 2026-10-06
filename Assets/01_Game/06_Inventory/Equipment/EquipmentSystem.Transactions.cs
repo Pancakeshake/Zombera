@@ -138,8 +138,25 @@ namespace Zombera.Inventory
             if (mutation.RemoveExistingVisual)
                 RemoveVisualAttachment(mutation.Slot);
 
-            if (mutation.AddedItem != null)
+            // THE SAME OWNERSHIP RULE AS RebuildEquippedVisuals, applied to the incremental path.
+            //
+            // This used to call ApplyVisualAttachment unconditionally, while RebuildEquippedVisuals skipped
+            // the hand and holster slots on the grounds that WeaponSystem draws them. Both ran, so equipping a
+            // weapon at runtime produced TWO visuals on one bone at the same position: measured on a katana in
+            // the right hand, 'Katana_Equipped' (this path, socket + equippedVisualLocal* fields) and
+            // 'Katana_WeaponView' (WeaponSystem, socket + per-slot offsets + muzzle). Two copies of the same
+            // mesh z-fighting in the hand is what that looks like on screen.
+            //
+            // Gating on IsWeaponDrawnSlot - the predicate defined just below, over the slot vocabulary this
+            // system owns - is what makes the two paths agree. The comment on that method already states the
+            // consequence of disagreement: "an item would either get two visuals or none".
+            if (mutation.AddedItem != null && !IsWeaponDrawnSlot(mutation.Slot))
                 ApplyVisualAttachment(mutation.Slot, mutation.AddedItem);
+
+            // Hand and holster slots are drawn by WeaponSystem, which owns the sockets and the per-slot
+            // offsets for them. This is the push that makes an equipped weapon appear in the hand on the same
+            // frame it is equipped; without it the item only ever reached the combat stats.
+            if (IsWeaponDrawnSlot(mutation.Slot)) weaponSystem?.RefreshSlotVisual(mutation.Slot);
 
             if (mutation.RefreshWeaponAndAppearance)
             {
@@ -149,6 +166,25 @@ namespace Zombera.Inventory
 
             if (mutation.PublishChangedEvent)
                 OnEquipmentChanged?.Invoke();
+        }
+
+        /// <summary>
+        ///     True for the slots whose visual belongs to <c>WeaponSystem</c> rather than to this system's own
+        ///     attachment path.
+        /// </summary>
+        /// <remarks>
+        ///     ONE LIST, ONE OWNER. <c>RebuildEquippedVisuals</c> skips the hand slots and <c>WeaponSystem</c>
+        ///     draws them; if the two disagreed about which slots those are, an item would either get two visuals
+        ///     or none. Keeping the predicate here - the system that owns the slot vocabulary - is what stops
+        ///     that drift, and it is why this is a named method rather than an inline condition at the call site.
+        /// </remarks>
+        private static bool IsWeaponDrawnSlot(EquipmentSlot slot)
+        {
+            return slot is EquipmentSlot.RightHand
+                or EquipmentSlot.LeftHand
+                or EquipmentSlot.Back
+                or EquipmentSlot.Chest
+                or EquipmentSlot.Belt;
         }
 
         private static EquipmentSlot ResolveRequestedSlot(EquipmentSlot requestedSlot, ItemDefinition item)

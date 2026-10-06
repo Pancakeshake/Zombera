@@ -75,6 +75,11 @@ namespace Zombera.Combat
 
             if (target == null || target.IsDead) return false;
 
+            // CHOOSING TO ATTACK DRAWS THE WEAPON. This is the signal that the unit is fighting, and it arrives
+            // before - and independently of - any encounter being registered, so the blade is already in hand by
+            // the time the attack lands rather than appearing a tick later.
+            Draw();
+
             var context = new AttackExecutionContext(target, equippedWeapon);
             var handler = !context.HasWeapon
                 ? UnarmedAttackHandlerInstance

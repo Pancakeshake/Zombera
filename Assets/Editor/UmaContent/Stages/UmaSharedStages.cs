@@ -62,32 +62,49 @@ namespace Zombera.Editor
             importer.isReadable = true;
             importer.materialImportMode = ModelImporterMaterialImportMode.None;
 
-            // USE FILE SCALE MUST BE OFF, and this is not a preference — it decides the space the garment's
-            // vertices land in, which is the space UMA binds against.
+            // FILE SCALE IS DECIDED BY WHAT CONSUMES THE MESH, and the two branches need OPPOSITE answers.
+            // This is not a preference - it decides the space the vertices land in.
             //
-            // Measured on the exported TestShirt.fbx: with the default (useFileScale=true, fileScale=0.01)
-            // Unity divides the mesh-local vertices by 100 and compensates with a x100 node scale, so
-            // sharedMesh.vertices arrived at size (0.0061, 0.0038, 0.0075). With it off, the exact same file
-            // reads back as size (0.6097, 0.3798, 0.7489) — metres, matching the Blender source.
+            // GARMENTS: must be OFF. Measured on the exported TestShirt.fbx: with the default
+            // (useFileScale=true, fileScale=0.01) Unity divides the mesh-local vertices by 100 and compensates
+            // with a x100 node scale, so sharedMesh.vertices arrived at size (0.0061, 0.0038, 0.0075). With it
+            // off, the exact same file reads back as (0.6097, 0.3798, 0.7489) - metres, matching Blender. That
+            // matters because UmaAlignBindPosesStage REPLACES every bindpose with the RACE's, and UMA's race
+            // bindposes are authored in metres (its shipped FemaleTshirt01 sits at z 1.099..1.693). Pair
+            // metre-scale bindposes with 1/100-scale vertices and the garment smears, reported as
+            // "worstBindPoseDelta before=2.198087". The x100 on the armature and mesh NODES is harmless for a
+            // garment because UMA consumes only vertices, boneWeights and bindposes and never the node
+            // transforms.
             //
-            // That matters because UmaAlignBindPosesStage REPLACES every bindpose with the RACE's, and UMA's
-            // race bindposes are authored for UMA's own content, whose mesh-local is metres (its shipped
-            // FemaleTshirt01 sits at z 1.099..1.693). Pair metre-scale bindposes with 1/100-scale vertices and
-            // the garment smears — which is exactly what it did, reported as
-            // "worstBindPoseDelta before=2.198087".
-            //
-            // The x100 that Blender writes onto the armature and mesh NODES is harmless here: UMA builds its
-            // bone hierarchy from the race skeleton and consumes only vertices, boneWeights and bindposes, so
-            // the imported node transforms are never used at runtime.
-            importer.useFileScale = false;
+            // WEAPONS: must be ON, for exactly the reason the garment case is off. A weapon is a plain
+            // GameObject on an equip prefab, so its SIZE COMES FROM THE NODE SCALE, which is the thing a
+            // garment discards. Turning it off divides the mesh by 100 and leaves nothing to restore it:
+            // MEASURED, all 14 weapons landed 100x too large - a Glock 19 m and a 50_Cal 145 m long, a rifle
+            // the size of a city block on screen. With it on, fileScale=0.01 and the FBX's metre geometry
+            // agree, and the mesh reads its true size (Glock 0.190, 50_Cal 1.450).
+            var keepFileScale = context.Kind == UmaContentKind.Weapon;
+            importer.useFileScale = keepFileScale ? true : false;
+
+            // GLOBAL SCALE IS PINNED TO 1 EITHER WAY: it is a multiplier Unity keeps ON THE IMPORTER, so it
+            // survives our copy-and-reimport and is not a property of the file. The weapon models were
+            // imported by MeshyImportPipelineRunner, which sets globalScale = 100 to compensate for a
+            // file-scale problem; measured, that left 50_Cal 190.98 m long in Unity while the same FBX
+            // measures 1.90984 m in Blender. Garments never showed this because they arrived as fresh files
+            // at the default 1 - an item whose model is replaced in place would otherwise be scaled 100x by an
+            // importer setting nobody re-reads.
+            var previousGlobalScale = importer.globalScale;
+            importer.globalScale = 1f;
+            if (!Mathf.Approximately(previousGlobalScale, 1f))
+                context.Line("globalScale was " + previousGlobalScale.ToString("F4") + ", pinned to 1 so the model imports in metres");
 
             importer.SaveAndReimport();
 
             context.ModelAssetPath = relativeTarget;
             context.Line("imported " + relativeTarget);
             context.Line("importer: animationType=Generic importAnimation=false isReadable=true " +
-                         "useFileScale=false (mesh-local stays in metres) fileScale=" +
-                         importer.fileScale.ToString("F4"));
+                         "useFileScale=" + importer.useFileScale +
+                         (keepFileScale ? " (weapon: node scale carries the size)" : " (garment: mesh-local stays in metres)") +
+                         " fileScale=" + importer.fileScale.ToString("F4"));
         }
     }
 

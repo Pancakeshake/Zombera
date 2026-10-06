@@ -12,14 +12,69 @@ namespace Zombera.UI
 
         private void InitializeBottomSquadsDropTab()
         {
-            if (!enableBottomSquadsDropTab || bottomBarRoot == null) return;
+            if (bottomBarRoot == null) return;
 
+            // THE BAR'S OWN STATE IS INITIALISED WHETHER OR NOT THE DROP-TAB EXISTS. This used to return early when
+            // the drop-tab was switched off - which also skipped startWithBottomBarExpanded, so turning the tab off
+            // silently ignored a serialized setting and left the bar on a field initialiser. The two concerns are
+            // separated here: the state always settles, and only the node is optional.
             _bottomBarExpandedHeight = Mathf.Max(1f,
                 bottomBarRoot.sizeDelta.y > 0f ? bottomBarRoot.sizeDelta.y : bottomBarRoot.rect.height);
             _bottomBarExpanded = startWithBottomBarExpanded;
 
-            EnsureBottomSquadsDropTabVisual();
+            EnsureBottomBarToggle();
+
+            // THE SQUADS DROP-TAB IS FOLDED AWAY. It was a second control for one action, and the arrow beside it
+            // already had the art for that action. Behind its flag rather than deleted, so it can come back.
+            if (enableBottomSquadsDropTab) EnsureBottomSquadsDropTabVisual();
+            else RemoveBottomSquadsDropTabVisual();
+
             ApplyBottomSquadsExpandedVisualState();
+        }
+
+        /// <summary>Destroys a drop-tab that an earlier session already built.</summary>
+        /// <remarks>
+        ///     THE NODE IS MADE AT RUNTIME, SO CLEARING THE FLAG DOES NOT REMOVE ONE THAT ALREADY EXISTS - and this
+        ///     project plays with the scene reload disabled, which leaves runtime-added children in the scene after
+        ///     play mode ends. A scene played before this change therefore carries a 'SquadsToggle' that no code
+        ///     would ever take away, and the flag reads as broken: the button stays on screen while the switch that
+        ///     supposedly removed it says it is gone. Destroying it is what makes the flag mean what it says.
+        /// </remarks>
+        private void RemoveBottomSquadsDropTabVisual()
+        {
+            if (bottomBarRoot == null) return;
+
+            var tabsRoot = bottomBarRoot.Find("SquadPageTabs");
+            var existing = tabsRoot != null ? tabsRoot.Find("SquadsToggle") : null;
+            if (existing == null) return;
+
+            _bottomSquadsTabRoot = null;
+            _bottomSquadsTabBackground = null;
+            _bottomSquadsTabText = null;
+
+            if (Application.isPlaying) Destroy(existing.gameObject);
+            else DestroyImmediate(existing.gameObject);
+        }
+
+        /// <summary>Wires the arrow at the head of the tab row to expand and collapse the bottom bar.</summary>
+        /// <remarks>
+        ///     THIS IS WHERE THE DROP-TAB'S ONE USEFUL ACTION WENT. The arrow is authored in the prefab and was a
+        ///     DEAD BUTTON until now - it had art, a layout slot at index 0 and no listener anywhere in the project,
+        ///     which is why the collapse control had to be built a second time as the drop-tab. Wiring it here keeps
+        ///     the reference scene-visible rather than looked up by name.
+        /// </remarks>
+        private void EnsureBottomBarToggle()
+        {
+            if (_bottomBarToggleWired) return;
+            if (bottomBarToggleButton == null) return;
+
+            _bottomBarToggleWired = true;
+
+            // RemoveAllListeners first, so a second call cannot stack a second toggle - the debounce lesson this
+            // HUD has already paid for twice.
+            bottomBarToggleButton.onClick.RemoveAllListeners();
+            bottomBarToggleButton.onClick.AddListener(ToggleBottomSquadsExpandedState);
+            EnsureBottomHudButtonHitArea(bottomBarToggleButton.transform as RectTransform);
         }
 
         private void EnsureBottomSquadsDropTabVisual()
@@ -185,11 +240,40 @@ namespace Zombera.UI
                     ? bottomSquadsTabExpandedColor
                     : bottomSquadsTabCollapsedColor;
 
-            if (_bottomSquadsTabText == null) return;
+            if (_bottomSquadsTabText != null)
+            {
+                var tabName = ResolveBottomSquadsDropTabName();
+                _bottomSquadsTabText.text = _bottomBarExpanded ? tabName + " ▼" : tabName + " ▲";
+                _bottomSquadsTabText.color = bottomSquadsTabTextColor;
+            }
 
-            var tabName = ResolveBottomSquadsDropTabName();
-            _bottomSquadsTabText.text = _bottomBarExpanded ? tabName + " ▼" : tabName + " ▲";
-            _bottomSquadsTabText.color = bottomSquadsTabTextColor;
+            // NO EARLY RETURN ABOVE THIS LINE. The drop-tab is normally absent, and bailing out on its null text was
+            // exactly how the arrow would have been left pointing the wrong way.
+            ApplyBottomBarTogglePlate();
+        }
+
+        /// <summary>Points the arrow down while the bar is open and up while it is collapsed.</summary>
+        /// <remarks>
+        ///     A SPRITE SWAP. The two plates are cut from one sheet by the same tool that places the node, and they
+        ///     are the whole reason it has two states - so writing a colour in here instead would multiply the art
+        ///     down while looking like it had done something. With the art unbound the prefab's own sprite is left
+        ///     alone rather than cleared, so a strip that has not been through the binder shows the arrow it was
+        ///     authored with instead of a white rectangle.
+        /// </remarks>
+        private void ApplyBottomBarTogglePlate()
+        {
+            if (bottomBarToggleButton == null) return;
+
+            var image = bottomBarToggleButton.targetGraphic as Image;
+            if (image == null) image = bottomBarToggleButton.GetComponent<Image>();
+            if (image == null) return;
+
+            var plate = _bottomBarExpanded ? bottomBarCollapsePlate : bottomBarExpandPlate;
+            if (plate == null) plate = _bottomBarExpanded ? bottomBarExpandPlate : bottomBarCollapsePlate;
+            if (plate == null) return;
+
+            image.sprite = plate;
+            image.color = Color.white;
         }
 
         private string ResolveBottomSquadsDropTabName()

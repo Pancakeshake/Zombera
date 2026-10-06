@@ -26,5 +26,5 @@ MonoBehaviour:
   - damageType: 4
     resistance: 0.05
   statBonuses:
-  - skill: 5
+  - stat: 6
     flatBonus: 1

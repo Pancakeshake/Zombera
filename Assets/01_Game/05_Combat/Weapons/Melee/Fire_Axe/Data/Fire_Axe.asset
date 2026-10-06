@@ -13,9 +13,10 @@ MonoBehaviour:
   m_Name: Fire_Axe
   m_EditorClassIdentifier: Zombera.Runtime::Zombera.Inventory.ItemDefinition
   itemId: weapon_fire_axe
-  displayName: Fire Axe
+  displayName: Fire_Axe
+  description: 
   inventoryIcon: {fileID: 21300000, guid: 79d10aff02da4b44abf3132262287f2c, type: 3}
-  equippedVisualPrefab: {fileID: 7088998941966126108, guid: ec92453657e8dd745be33a91ca4e1c6e, type: 3}
+  equippedVisualPrefab: {fileID: 3387469714576510615, guid: 143cc05f7d64c5d469536f8ad6b09faa, type: 3}
   equippedVisualLocalPosition: {x: 0, y: 0, z: 0}
   equippedVisualLocalEulerAngles: {x: 0, y: 0, z: 0}
   equippedVisualLocalScale: {x: 1, y: 1, z: 1}
@@ -23,8 +24,8 @@ MonoBehaviour:
   worldPickupPrefab: {fileID: 3387469714576510615, guid: 143cc05f7d64c5d469536f8ad6b09faa, type: 3}
   equippedWeaponData: {fileID: 11400000, guid: 8527eee0f7c84014a8db654a3879b198, type: 2}
   equippedArmorData: {fileID: 0}
-  enforceSpecificEquipSlot: 1
-  forcedEquipSlot: 0
+  enforceSpecificEquipSlot: 0
+  forcedEquipSlot: 1
   appearanceWardrobeRecipe: {fileID: 0}
   appearanceWardrobeRecipeName: 
   appearanceWardrobeSlotOverride: 
@@ -39,3 +40,5 @@ MonoBehaviour:
   tags: []
   statBonuses: []
   slotOffsets: []
+  muzzleLocalPosition: {x: 0, y: 0, z: 0}
+  muzzleLocalEulerAngles: {x: 0, y: 0, z: 0}

@@ -52,6 +52,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Fire_Axe
       objectReference: {fileID: 0}
+    - target: {fileID: 4038349197597032740, guid: 76cc8777b6260ca4fbcc4a6fa140f792, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: c900e3ee007e17d408972e9c674f98b0, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []

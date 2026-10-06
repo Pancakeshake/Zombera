@@ -13,13 +13,11 @@ MonoBehaviour:
   m_Name: ItemSaveRegistry
   m_EditorClassIdentifier: Zombera.Runtime::Zombera.Inventory.ItemSaveRegistry
   items:
-  - {fileID: 11400000, guid: 1049e2eca1490034b84f6377157deb14, type: 2}
   - {fileID: 11400000, guid: 480e702cc6de645429216c616c6bacec, type: 2}
   - {fileID: 11400000, guid: f2dbe3a13bf835949843e30cd31b4350, type: 2}
   - {fileID: 11400000, guid: 2a9d08aec69d8fe4089c78a5e886a89f, type: 2}
   - {fileID: 11400000, guid: 11d916b1e4dad1d4dab2609a2cd8e3e5, type: 2}
   - {fileID: 11400000, guid: 19f8ef8c770820b40b88916a76c3752e, type: 2}
-  - {fileID: 11400000, guid: ceeb4cec03bbf1b4aaaa334083c47342, type: 2}
   - {fileID: 11400000, guid: 31dc505703877f04a969efc04bdb75d9, type: 2}
   - {fileID: 11400000, guid: 4a8a3d459c428c448bbfa2010fb9c74c, type: 2}
   - {fileID: 11400000, guid: 66e73b2c003d72245b8a2cca6b08e14c, type: 2}
@@ -29,8 +27,6 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 0baf57b203bf7054093bc471d48eedac, type: 2}
   - {fileID: 11400000, guid: 2af3e478e6be1eb4cbde8e73885a57a6, type: 2}
   - {fileID: 11400000, guid: ffa3f992a8542ce40b15c864b622f083, type: 2}
-  - {fileID: 11400000, guid: c0e112067641ce04c8d0fe5dc1a33d8b, type: 2}
-  - {fileID: 11400000, guid: eeba5c26d1901ec4685a8bfdc015c870, type: 2}
   - {fileID: 11400000, guid: 0b68ad1b532b13a46a330bc0c57679d1, type: 2}
   - {fileID: 11400000, guid: d9032f827f81b35469c186a3c77747b3, type: 2}
   - {fileID: 11400000, guid: 686e063dfd9aa93499b96b58e858fbb6, type: 2}

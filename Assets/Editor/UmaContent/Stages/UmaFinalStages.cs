@@ -28,6 +28,23 @@ namespace Zombera.Editor
     /// <summary>Renders the item's inventory icon into the item folder and assigns it.</summary>
     public sealed class UmaIconCaptureStage : IUmaContentStage
     {
+        /// <summary>
+        ///     How tightly a weapon icon is framed.
+        /// </summary>
+        /// <remarks>
+        ///     THE FRAME IS AN ORTHOGRAPHIC SQUARE, so a long thin object only fits when its DIAGONAL does:
+        ///     <c>orthographicSize = bounds.extents.magnitude * FramingPadding / zoom</c>, and the default
+        ///     padding is 2. At zoom 2 the two cancel and the object is framed at exactly ZERO margin against
+        ///     its own bounding diagonal, which clips the ends of a katana or a sledgehammer into the cell
+        ///     corners. MEASURED at zoom 2, object fill ran 0.83-0.87 for the longest weapons and the katana
+        ///     was visibly cut off at the top of its cell.
+        ///
+        ///     At 1.3 the effective padding is ~1.54, which leaves each weapon a real margin while still
+        ///     filling the cell: the same measurements come to roughly 0.48-0.69. Do not raise this back
+        ///     toward 2 to "fill the cell" - filling the cell is what clipped it.
+        /// </remarks>
+        private const float WeaponIconZoomInMultiplier = 1.3f;
+
         public UmaContentStageId Id => UmaContentStageId.IconCapture;
 
         public void Execute(UmaContentContext context)
@@ -70,7 +87,9 @@ namespace Zombera.Editor
                 }
 
                 if (!InventoryIconRenderPipelineTool.CapturePrefabIconToPath(
-                        prefab, iconPath, 1f, out var prefabError))
+                        prefab, iconPath, WeaponIconZoomInMultiplier,
+                        InventoryIconRenderPipelineTool.IconBackgroundFor(context.Category),
+                        out var prefabError))
                 {
                     context.Fail("icon capture failed: dressed (" + dressedError +
                                  "), prefab (" + prefabError + ").");

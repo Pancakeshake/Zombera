@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using UMA;
 using UnityEngine;
 using Zombera.Characters;
+using Zombera.Inventory;
 using Zombera.UI.Menus.CharacterCreation;
 
 namespace Zombera.UI.SquadManagement
@@ -24,6 +25,15 @@ namespace Zombera.UI.SquadManagement
             }
 
             AppearanceProfileService.TryApplyProfile(studioAvatar.gameObject, profile, true, false);
+
+            // THE MANNEQUIN IS ONE RIG SHARED BY EVERY SQUAD MEMBER, so it has to be stripped of the PREVIOUS
+            // character's equipment before it is dressed as this one. TryApplyProfile only sets the slots a
+            // profile names - it never clears - which is right for a unit (its EquipmentSystem re-applies
+            // immediately) and wrong here: measured, the mannequin kept 'Chest:T-shirt_Red_Recipe' after the
+            // player's shirt was equipped and the panel was switched to each squad member, so every squad
+            // member's preview body wore the player's shirt while their own CHEST card correctly stayed empty.
+            UmaWardrobeSlotMap.ClearEquipmentWardrobeSlots(studioAvatar);
+
             EnsureStudioAvatarLayers();
 
             var waitStartedAt = Time.unscaledTime;
@@ -51,6 +61,10 @@ namespace Zombera.UI.SquadManagement
             }
 
             yield return WaitForStudioAvatarVisualReady();
+
+            // AFTER the avatar is visually ready and BEFORE the frame is rendered: weapons attach to humanoid
+            // bones, and attaching them to a rig that is about to be rebuilt would leave them orphaned.
+            RefreshEquipmentPreviewVisuals(sourceRoot);
 
             if (!TryRenderPortraitFrame(out var cachedSprite))
             {
@@ -80,6 +94,33 @@ namespace Zombera.UI.SquadManagement
             if (studioAvatar.umaData == null || studioAvatar.umaData.dirty) return false;
 
             return HasVisibleStudioRenderers();
+        }
+
+        /// <summary>
+        ///     Mirrors the source unit's equipped weapons onto the shared mannequin, so the preview shows the
+        ///     weapon that was just equipped or removed.
+        /// </summary>
+        /// <remarks>
+        ///     THE MANNEQUIN IS ONE RIG FOR EVERY SQUAD MEMBER, so this must both ADD the new subject's weapons
+        ///     and REMOVE the previous subject's - <see cref="WeaponPreviewAttachments.ShowFor" /> does both, and
+        ///     is a no-op when the source is not a unit (a menu preview, a raw avatar) because there is no
+        ///     equipment to mirror.
+        ///     <para>
+        ///         Component added on demand rather than authored onto the studio prefab: the field would have to
+        ///         be wired on every scene that has a studio, and a missing wire is invisible - the preview simply
+        ///         never shows a weapon, which is the exact symptom this exists to fix.
+        ///     </para>
+        /// </remarks>
+        private void RefreshEquipmentPreviewVisuals(GameObject sourceRoot)
+        {
+            if (studioAvatar == null || sourceRoot == null) return;
+
+            if (_previewAttachments == null)
+                _previewAttachments = studioAvatar.GetComponent<WeaponPreviewAttachments>()
+                                      ?? studioAvatar.gameObject.AddComponent<WeaponPreviewAttachments>();
+
+            var sourceUnit = sourceRoot.GetComponent<Unit>() ?? sourceRoot.GetComponentInParent<Unit>();
+            _previewAttachments.ShowFor(sourceUnit);
         }
 
         private IEnumerator WaitForStudioAvatarVisualReady()
@@ -148,6 +189,11 @@ namespace Zombera.UI.SquadManagement
             }
 
             AppearanceProfileService.TryApplyProfile(studioAvatar.gameObject, profile, true, true);
+
+            // Same reason as SyncRoutine: a save-slot preview must not inherit the last character's equipment
+            // from the shared mannequin.
+            UmaWardrobeSlotMap.ClearEquipmentWardrobeSlots(studioAvatar);
+
             EnsureStudioAvatarLayers();
             TryRenderPortraitFrame(out _);
             return CapturePortraitToBase64();

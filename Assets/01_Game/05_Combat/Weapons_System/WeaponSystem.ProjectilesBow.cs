@@ -72,6 +72,9 @@ namespace Zombera.Combat
 
         private void ResolveProjectileSpawnPose(out Vector3 spawnPosition, out Quaternion spawnRotation)
         {
+            // The weapon's own muzzle first - that is the barrel of whatever is in the hand right now.
+            if (TryResolveMuzzlePose(out spawnPosition, out spawnRotation)) return;
+
             var resolvedMuzzlePoint = EnsureMuzzlePoint();
             if (resolvedMuzzlePoint != null)
             {

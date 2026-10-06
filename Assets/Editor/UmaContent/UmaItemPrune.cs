@@ -63,6 +63,16 @@ namespace Zombera.Editor
 
             keepData.Add(itemName);
             keepData.Add(itemName + "_Armor");
+
+            // THE WEAPON BRANCH WRITES THIS AND NOTHING KEPT IT, so a weapon item deleted its own tuning
+            // asset on every run: BuildWeaponItem created Data/<Item>_WeaponData.asset, then this sweep ran
+            // 11 lines later, matched it via BelongsToItem, found it absent from keepData and deleted it.
+            // Measured on the first weapon batch ever run: all 14 weapons came back with a null
+            // equippedWeaponData and 14 WeaponData assets gone. Garments never hit it because their Data
+            // outputs are <Item> and <Item>_Armor, which were already listed - a weapon-shaped hole in a
+            // clothing-shaped allow-list.
+            keepData.Add(itemName + "_WeaponData");
+
             keepUma.Add(itemName + "_slot");
             keepUma.Add(itemName + "_Overlay");
             keepUma.Add(itemName + "_Recipe");

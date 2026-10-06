@@ -78,6 +78,13 @@ namespace Zombera.UI.SquadManagement
         /// </remarks>
         private bool _missingStudioAvatarReported;
 
+        /// <summary>
+        ///     Draws the previewed unit's equipped weapons on the shared mannequin. Created on demand the first
+        ///     time a unit is previewed - see <c>RefreshEquipmentPreviewVisuals</c> for why it is not a
+        ///     serialized field.
+        /// </summary>
+        private WeaponPreviewAttachments _previewAttachments;
+
         private bool _isGenerating;
         private Coroutine _renderRoutine;
 

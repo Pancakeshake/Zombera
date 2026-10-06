@@ -34,8 +34,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 27.5, y: -17.5}
-  m_SizeDelta: {x: -65, y: -45}
+  m_AnchoredPosition: {x: 23, y: -14}
+  m_SizeDelta: {x: -74, y: -36}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &3516404912673639184
 CanvasRenderer:
@@ -171,8 +171,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0.5}
   m_AnchorMax: {x: 0, y: 0.5}
-  m_AnchoredPosition: {x: 5, y: 0}
-  m_SizeDelta: {x: 50, y: 50}
+  m_AnchoredPosition: {x: 10, y: 0}
+  m_SizeDelta: {x: 40, y: 40}
   m_Pivot: {x: 0, y: 0.5}
 --- !u!222 &4698004683095984399
 CanvasRenderer:
@@ -246,8 +246,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 27.5, y: 10}
-  m_SizeDelta: {x: -65, y: -20}
+  m_AnchoredPosition: {x: 23, y: 9}
+  m_SizeDelta: {x: -74, y: -30}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &2185201592485672384
 CanvasRenderer:
@@ -391,8 +391,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 415.75385, y: -290}
-  m_SizeDelta: {x: 821.5077, y: 20}
+  m_AnchoredPosition: {x: 415.75385, y: -704}
+  m_SizeDelta: {x: 821.5077, y: 56}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &8395566137484474457
 CanvasRenderer:
@@ -531,10 +531,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.LayoutElement
   m_IgnoreLayout: 0
-  m_MinWidth: 0
-  m_MinHeight: 0
-  m_PreferredWidth: 300
-  m_PreferredHeight: 20
-  m_FlexibleWidth: 0
+  m_MinWidth: -1
+  m_MinHeight: 56
+  m_PreferredWidth: -1
+  m_PreferredHeight: 56
+  m_FlexibleWidth: 1
   m_FlexibleHeight: 0
   m_LayoutPriority: 0

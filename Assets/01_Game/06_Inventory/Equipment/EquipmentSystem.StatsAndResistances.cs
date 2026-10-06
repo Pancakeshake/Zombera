@@ -16,12 +16,12 @@ namespace Zombera.Inventory
             {
                 if (item.statBonuses != null)
                     for (var i = 0; i < item.statBonuses.Length; i++)
-                        unitStats.AddEquipmentBonus(item.statBonuses[i].skill, item.statBonuses[i].flatBonus);
+                        unitStats.AddEquipmentBonus(item.statBonuses[i].stat, item.statBonuses[i].flatBonus);
 
                 var armorStatBonuses = item.equippedArmorData != null ? item.equippedArmorData.statBonuses : null;
                 if (armorStatBonuses != null)
                     for (var i = 0; i < armorStatBonuses.Length; i++)
-                        unitStats.AddEquipmentBonus(armorStatBonuses[i].skill, armorStatBonuses[i].flatBonus);
+                        unitStats.AddEquipmentBonus(armorStatBonuses[i].stat, armorStatBonuses[i].flatBonus);
             }
 
             ApplyArmorResistances(item, true);
@@ -35,12 +35,12 @@ namespace Zombera.Inventory
             {
                 if (item.statBonuses != null)
                     foreach (var statBonus in item.statBonuses)
-                        unitStats.RemoveEquipmentBonus(statBonus.skill, statBonus.flatBonus);
+                        unitStats.RemoveEquipmentBonus(statBonus.stat, statBonus.flatBonus);
 
                 var armorStatBonuses = item.equippedArmorData != null ? item.equippedArmorData.statBonuses : null;
                 if (armorStatBonuses != null)
                     for (var i = 0; i < armorStatBonuses.Length; i++)
-                        unitStats.RemoveEquipmentBonus(armorStatBonuses[i].skill, armorStatBonuses[i].flatBonus);
+                        unitStats.RemoveEquipmentBonus(armorStatBonuses[i].stat, armorStatBonuses[i].flatBonus);
             }
 
             ApplyArmorResistances(item, false);

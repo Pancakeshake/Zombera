@@ -1,0 +1,143 @@
+namespace Zombera.Characters
+{
+    /// <summary>
+    ///     Stable persistence key for every trainable character stat.
+    /// </summary>
+    /// <remarks>
+    ///     WHY THIS TYPE EXISTS, SEPARATE FROM THE TWO TIERS BELOW.
+    ///     <para>
+    ///         <see cref="UnitAttributeType" /> and <see cref="UnitSkillType" /> are the two
+    ///         player-facing tiers: attributes are trained by living, skills are trained by doing a
+    ///         job. Neither of them is a safe thing to persist, because they are the tiers most
+    ///         likely to be re-ordered or re-cut as the design moves, and
+    ///         <c>AttributeConfiguration.skillProgression[].skillType</c> is serialized as an
+    ///         <b>integer</b> in a <c>.asset</c> file.
+    ///     </para>
+    ///     <para>
+    ///         This enum is the append-only contract instead. Members 0-10 are the original flat
+    ///         skill list in its original order, so every entry already authored in an
+    ///         <c>AttributeConfiguration</c> asset still resolves to the stat it was written for.
+    ///         New stats are added at the END, never inserted.
+    ///     </para>
+    ///     <para>
+    ///         <b>Never reorder, never remove, never renumber.</b> Adding a member is safe.
+    ///         Reusing a retired slot for a different meaning is not.
+    ///     </para>
+    /// </remarks>
+    public enum UnitStatKey
+    {
+        // ── Original flat skill list. Values 0-10 are load-bearing: they are what is already
+        //    written into AttributeConfiguration assets and into existing saves. ──────────────
+
+        Strength = 0,
+        Shooting = 1,
+        Melee = 2,
+        Medical = 3,
+        Engineering = 4,
+
+        /// <summary>
+        ///     RETIRED as a trainable stat. Kept in place so values 6-10 do not shift.
+        /// </summary>
+        /// <remarks>
+        ///     Toughness was "damage reduction %, plus a slight max HP bonus, XP from taking
+        ///     damage", which meant being shot made you tougher. That is backwards: nobody
+        ///     practises being tough. Damage reduction is now derived from Constitution plus
+        ///     armour (see <c>UnitStats.Effects.GetToughnessDamageReduction</c>).
+        ///     <para>
+        ///         The slot is reserved rather than deleted. Deleting it would renumber
+        ///         Constitution through Stealth and silently re-point every already-authored
+        ///         progression entry at the wrong stat.
+        ///     </para>
+        /// </remarks>
+        Toughness = 5,
+
+        Constitution = 6,
+        Agility = 7,
+        Endurance = 8,
+        Scavenging = 9,
+        Stealth = 10,
+
+        // ── Appended. Safe to extend; each new stat takes the next free value. ───────────────
+
+        Perception = 11,
+        Crafting = 12,
+        Cooking = 13,
+        Vigilance = 14,
+        Negotiation = 15,
+        Mechanics = 16,
+        Leadership = 17
+    }
+
+    /// <summary>
+    ///     Tier 1 — innate capability. Slow-changing, trained by <i>living</i> (carrying, sprinting,
+    ///     taking damage, eating), and never assigned to a job.
+    /// </summary>
+    /// <remarks>
+    ///     In a squad game the job of an attribute is to answer "who should I assign where", not
+    ///     "how good is this pawn right now". That question belongs to <see cref="UnitSkillType" />.
+    /// </remarks>
+    public enum UnitAttributeType
+    {
+        Strength = 0,
+        Agility = 1,
+        Constitution = 2,
+        Endurance = 3,
+
+        /// <summary>
+        ///     Detection radius, aim and spotting. New tier-1 stat; had no representation at all
+        ///     before the attribute split.
+        /// </summary>
+        Perception = 4
+    }
+
+    /// <summary>
+    ///     Tier 2 — learned competence. Fast-changing, trained by being <i>assigned</i> to the
+    ///     matching job, and every member maps to a <c>WorkJobType</c>.
+    /// </summary>
+    /// <remarks>
+    ///     Every skill here should have a job that trains it. A skill with no job type is flavour
+    ///     with no mechanical hook, and a job type with no skill cannot reward the pawn doing it.
+    /// </remarks>
+    public enum UnitSkillType
+    {
+        // ── Combat ───────────────────────────────────────────────────────────────────────────
+
+        Shooting = 0,
+        Melee = 1,
+
+        // ── Medical ──────────────────────────────────────────────────────────────────────────
+
+        Medical = 2,
+
+        // ── Production ───────────────────────────────────────────────────────────────────────
+
+        /// <summary>Structures: build speed, repair, and unlocking what can be raised.</summary>
+        Engineering = 3,
+
+        /// <summary>Items at a station. Split out of Engineering, which was doing both jobs.</summary>
+        Crafting = 6,
+
+        /// <summary>Food: yield, quality and food-poisoning risk. Trains <c>WorkJobType.Cooking</c>.</summary>
+        Cooking = 7,
+
+        /// <summary>Vehicles, generators, turrets and power. The apocalypse staple.</summary>
+        Mechanics = 10,
+
+        // ── Survival ─────────────────────────────────────────────────────────────────────────
+
+        /// <summary>Loot yield and quality. Trains <c>WorkJobType.Looting</c>.</summary>
+        Scavenging = 4,
+
+        /// <summary>Noise, detection radius and posture. The quiet option to Shooting.</summary>
+        Stealth = 5,
+
+        /// <summary>Watch duty: how early a threat is spotted. Trains <c>WorkJobType.Guarding</c>.</summary>
+        Vigilance = 8,
+
+        /// <summary>Faction dealings: standing gained and trade prices. Fits the faction systems.</summary>
+        Negotiation = 9,
+
+        /// <summary>Squad-level: how many members follow, and how well they hold together.</summary>
+        Leadership = 11
+    }
+}

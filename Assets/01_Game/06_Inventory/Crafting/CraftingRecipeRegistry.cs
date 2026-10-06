@@ -89,17 +89,17 @@ namespace Zombera.Inventory.Crafting
         {
             if (stats == null) return Enumerable.Empty<CraftingRecipe>();
 
-            return allRecipes.Where(r => 
+            return allRecipes.Where(r =>
             {
                 if (string.IsNullOrEmpty(r.requiredSkillType)) return true;
-                
-                if (Enum.TryParse<UnitSkillType>(r.requiredSkillType, true, out var skillType))
-                {
-                    return stats.GetSkillLevel(skillType) >= r.requiredSkillLevel;
-                }
-                
-                // If it's not a valid UnitSkillType, we might want to log a warning or just skip.
-                return false;
+
+                // Same helper, same failure mode as CraftingService.CanCraftNow: an unparseable or
+                // retired stat name is a content error, and the recipe is withheld rather than
+                // silently offered. Previously these two sites disagreed — this one hid the recipe
+                // while CanCraftNow let anyone craft it.
+                if (!UnitStatCatalog.TryParseStatKey(r.requiredSkillType, out var requiredStat)) return false;
+
+                return stats.GetStatLevel(requiredStat) >= r.requiredSkillLevel;
             });
         }
 

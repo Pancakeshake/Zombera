@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: Shotgun
   description: 
   inventoryIcon: {fileID: 21300000, guid: 24ff2effbd1f5bd40a1930765186127b, type: 3}
-  equippedVisualPrefab: {fileID: 5388923832188044208, guid: 73e82fdab933d584da355e3ef24f4d95, type: 3}
+  equippedVisualPrefab: {fileID: 6498648819073597982, guid: 77adc5bcb1cd6b4489901903ea33366f, type: 3}
   equippedVisualLocalPosition: {x: 0, y: 0, z: 0}
   equippedVisualLocalEulerAngles: {x: 0, y: 0, z: 0}
   equippedVisualLocalScale: {x: 1, y: 1, z: 1}
@@ -24,8 +24,8 @@ MonoBehaviour:
   worldPickupPrefab: {fileID: 5388923832188044208, guid: 73e82fdab933d584da355e3ef24f4d95, type: 3}
   equippedWeaponData: {fileID: 11400000, guid: 86ad78a6848ae5f47881f226ee232097, type: 2}
   equippedArmorData: {fileID: 0}
-  enforceSpecificEquipSlot: 1
-  forcedEquipSlot: 0
+  enforceSpecificEquipSlot: 0
+  forcedEquipSlot: 1
   appearanceWardrobeRecipe: {fileID: 0}
   appearanceWardrobeRecipeName: 
   appearanceWardrobeSlotOverride: 
@@ -40,3 +40,5 @@ MonoBehaviour:
   tags: []
   statBonuses: []
   slotOffsets: []
+  muzzleLocalPosition: {x: 0, y: 0, z: 0}
+  muzzleLocalEulerAngles: {x: 0, y: 0, z: 0}

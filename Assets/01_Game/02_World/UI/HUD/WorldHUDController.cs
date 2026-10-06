@@ -62,8 +62,12 @@ namespace Zombera.UI
 
         [SerializeField] private RectTransform bottomBarRoot;
 
-        [Header("Bottom Squads Tab")] [SerializeField]
-        private bool enableBottomSquadsDropTab = true;
+        [Header("Bottom Squads Tab")]
+        [Tooltip(
+            "The 'Squads' drop-tab that used to be built at runtime at the head of the tab row. OFF: the arrow " +
+            "beside it does the same job now. Kept as a flag rather than deleted because a flag is reversible.")]
+        [SerializeField]
+        private bool enableBottomSquadsDropTab = false;
 
         [SerializeField] private bool startWithBottomBarExpanded = true;
         [SerializeField] [Min(24f)] private float bottomSquadsTabHeight = 38f;
@@ -76,6 +80,21 @@ namespace Zombera.UI
         [SerializeField] private Color bottomSquadsTabTextColor = new(0.93f, 0.92f, 0.88f, 0.98f);
         [SerializeField] [Min(140f)] private float buildSearchFieldWidth = 180f;
         [SerializeField] private string buildSearchPlaceholder = "Search builds...";
+
+        [Header("Bottom Bar Toggle")] [Tooltip("The arrow at the head of the tab row. Owns expand/collapse of the bottom bar.")]
+        [SerializeField]
+        private Button bottomBarToggleButton;
+
+        /// <summary>The arrow's two plates: down while the bar is open, up while it is collapsed.</summary>
+        /// <remarks>
+        ///     CUT FROM <c>Dropdownarrow.png</c> BY <c>Tools &gt; World &gt; HUD - Bar Toggle</c>. The same
+        ///     two-states-of-one-plate arrangement the squad tabs use, and the same rule applies: the swap is a
+        ///     SPRITE change, never a tint, because a tint multiplies the art down.
+        /// </remarks>
+        [SerializeField]
+        private Sprite bottomBarCollapsePlate;
+
+        [SerializeField] private Sprite bottomBarExpandPlate;
 
         [Header("Overlay")] [SerializeField] private Image dimOverlay;
 
@@ -159,9 +178,40 @@ namespace Zombera.UI
         private Canvas _canvas;
         private bool _bottomBarExpanded = true;
         private float _bottomBarExpandedHeight;
+        private bool _bottomBarToggleWired;
         private Image _bottomSquadsTabBackground;
         private RectTransform _bottomSquadsTabRoot;
         private RectTransform _bottomDayTimeRoot;
+
+        /// <summary>
+        ///     The plate behind the clock, kept registered with the readout's rect.
+        /// </summary>
+        /// <remarks>
+        ///     A SIBLING RATHER THAN A COMPONENT ON THE READOUT, and that is forced rather than chosen: a GameObject
+        ///     may host only ONE Graphic, and the readout's is its label, so an Image added there is refused
+        ///     outright with "Can't add 'Image' ... a 'TextMeshProUGUI' is already added to the game object".
+        /// </remarks>
+        private RectTransform _bottomDayTimePlate;
+
+        /// <summary>Name of the plate node behind the clock, restated in the editor tool that creates it.</summary>
+        private const string DayTimePlateName = "DayTimePlate";
+
+        /// <summary>
+        ///     How wide the clock's plate is drawn, as width over height. Zero means "use the sprite's own aspect".
+        /// </summary>
+        /// <remarks>
+        ///     A DELIBERATE STRETCH, AND THE ONLY ONE IN THIS HUD. Everywhere else the width follows the art so that
+        ///     nothing distorts - the tab row, the speed group, the squad tabs. The clock is the exception because
+        ///     its plate must be wider than its art to give the text room, so the drawn aspect is STATED rather than
+        ///     derived.
+        ///     <para>
+        ///         THE ICON STRETCHES WITH IT, since the plate is one sprite drawn across the whole rect. That is the
+        ///         trade this value buys: raise it and the clock's text gains room while the sun grows wider. It is a
+        ///         serialized field rather than a constant because it is exactly the sort of value that gets tuned by
+        ///         eye.
+        ///     </para>
+        /// </remarks>
+        [SerializeField] [Min(0f)] private float dayTimePlateAspect;
         private TextMeshProUGUI _bottomSquadsTabText;
         private RectTransform _buildSearchFieldRoot;
         private TMP_InputField _buildSearchInput;

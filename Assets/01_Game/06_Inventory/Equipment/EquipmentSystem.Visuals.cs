@@ -21,6 +21,10 @@ namespace Zombera.Inventory
 
         private void ApplyVisualAttachment(EquipmentSlot slot, ItemDefinition item)
         {
+            // Pieces belong to the item, not to the main visual, so they are torn down and rebuilt alongside it -
+            // including on the path below where there is no main prefab to attach.
+            ApplyPieceAttachments(slot, item);
+
             if (item?.equippedVisualPrefab == null) return;
 
             var isSkinned = item.equippedVisualPrefab.GetComponentInChildren<SkinnedMeshRenderer>() != null;
@@ -166,6 +170,11 @@ namespace Zombera.Inventory
 
         private void RemoveVisualAttachment(EquipmentSlot slot)
         {
+            // Pieces are removed on their OWN, before the early return below: the dictionary can legitimately be
+            // missing a main visual while pieces still exist (an item whose model is pieces only), and bailing
+            // early would strand a scabbard on the body with no sword to go in it.
+            RemovePieceAttachments(slot);
+
             if (!_equippedVisualInstances.TryGetValue(slot, out var existing) || existing == null)
                 // Keep previous behavior: if dictionary is out of sync, bail and rely on full rebuild cleanup.
                 return;

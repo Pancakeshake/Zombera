@@ -7,7 +7,8 @@
     "UMA_Core",
     "Unity.InputSystem",
     "Unity.TextMeshPro",
-    "Unity.AI.Navigation"
+    "Unity.AI.Navigation",
+    "Unity.Animation.Rigging"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

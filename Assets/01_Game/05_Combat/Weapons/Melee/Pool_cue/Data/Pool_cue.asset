@@ -13,9 +13,10 @@ MonoBehaviour:
   m_Name: Pool_cue
   m_EditorClassIdentifier: Zombera.Runtime::Zombera.Inventory.ItemDefinition
   itemId: weapon_pool_cue
-  displayName: Pool cue
+  displayName: Pool_cue
+  description: 
   inventoryIcon: {fileID: 21300000, guid: f98da21cbbc311d46afc5b96bfd9c6e3, type: 3}
-  equippedVisualPrefab: {fileID: 4845630509569065079, guid: dfdbcbd2c3a14334eb9344b14d17561d, type: 3}
+  equippedVisualPrefab: {fileID: 4924786616072620102, guid: afc25eebb89993c45bb0e6989340e28e, type: 3}
   equippedVisualLocalPosition: {x: 0, y: 0, z: 0}
   equippedVisualLocalEulerAngles: {x: 0, y: 0, z: 0}
   equippedVisualLocalScale: {x: 1, y: 1, z: 1}
@@ -23,8 +24,8 @@ MonoBehaviour:
   worldPickupPrefab: {fileID: 4924786616072620102, guid: afc25eebb89993c45bb0e6989340e28e, type: 3}
   equippedWeaponData: {fileID: 11400000, guid: c2f297ad7300f0644a62898279d8626e, type: 2}
   equippedArmorData: {fileID: 0}
-  enforceSpecificEquipSlot: 1
-  forcedEquipSlot: 0
+  enforceSpecificEquipSlot: 0
+  forcedEquipSlot: 1
   appearanceWardrobeRecipe: {fileID: 0}
   appearanceWardrobeRecipeName: 
   appearanceWardrobeSlotOverride: 
@@ -39,3 +40,5 @@ MonoBehaviour:
   tags: []
   statBonuses: []
   slotOffsets: []
+  muzzleLocalPosition: {x: 0, y: 0, z: 0}
+  muzzleLocalEulerAngles: {x: 0, y: 0, z: 0}

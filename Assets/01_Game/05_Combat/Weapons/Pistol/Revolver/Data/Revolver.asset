@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: Revolver
   description: 
   inventoryIcon: {fileID: 21300000, guid: dba4d7b8301c1fa4192250fc120c9de2, type: 3}
-  equippedVisualPrefab: {fileID: 7872527710129774468, guid: d28b84db7a8ddfe4cb8cc57ef66b466d, type: 3}
+  equippedVisualPrefab: {fileID: 4308600957771755632, guid: 8bb91e154cf5199488cd272eaf6f1bfa, type: 3}
   equippedVisualLocalPosition: {x: 0, y: 0, z: 0}
   equippedVisualLocalEulerAngles: {x: 0, y: 0, z: 0}
   equippedVisualLocalScale: {x: 1, y: 1, z: 1}
@@ -24,8 +24,8 @@ MonoBehaviour:
   worldPickupPrefab: {fileID: 7872527710129774468, guid: d28b84db7a8ddfe4cb8cc57ef66b466d, type: 3}
   equippedWeaponData: {fileID: 11400000, guid: f564aef8e052a3842b4aa8240ee8d0f9, type: 2}
   equippedArmorData: {fileID: 0}
-  enforceSpecificEquipSlot: 1
-  forcedEquipSlot: 0
+  enforceSpecificEquipSlot: 0
+  forcedEquipSlot: 1
   appearanceWardrobeRecipe: {fileID: 0}
   appearanceWardrobeRecipeName: 
   appearanceWardrobeSlotOverride: 
@@ -40,3 +40,5 @@ MonoBehaviour:
   tags: []
   statBonuses: []
   slotOffsets: []
+  muzzleLocalPosition: {x: 0, y: 0, z: 0}
+  muzzleLocalEulerAngles: {x: 0, y: 0, z: 0}

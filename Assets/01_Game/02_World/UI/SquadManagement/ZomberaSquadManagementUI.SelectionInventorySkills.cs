@@ -104,11 +104,17 @@ namespace Zombera.UI.SquadManagement
             var stats = unit != null ? unit.Stats : null;
             if (stats != null)
             {
-                AddStatSkill("Shooting", "Combat", stats.Shooting, "Ranged proficiency and recoil control.");
-                AddStatSkill("Melee", "Combat", stats.Melee, "Close-quarters efficiency and timing.");
-                AddStatSkill("Strength", "Combat", stats.Strength, "Carry power and physical output.");
-                AddStatSkill("Medical", "Support", stats.Medical, "Healing and stabilisation capability.");
-                AddStatSkill("Engineering", "Support", stats.Engineering, "Repair and technical handling.");
+                // Driven by UnitStatCatalog rather than a hand-written list. The previous revision
+                // hardcoded five rows, so six stats that already existed — Scavenging, Stealth,
+                // Constitution, Agility, Endurance and Toughness — never appeared on this panel at
+                // all, and every appended stat would have been invisible too.
+                //
+                // Tiering costs nothing here: SkillsTabController already groups by entry category,
+                // and UnitStatCatalog.GetCategory supplies "Attributes" before any "Skills —" group.
+                var keys = UnitStatCatalog.TrainableStatKeys;
+                for (var i = 0; i < keys.Length; i++) AddStatEntry(keys[i], stats);
+
+                AddDerivedEntry(UnitStatKey.Toughness, stats);
             }
 
             var survivorController = context != null ? context.SurvivorController : null;
@@ -140,18 +146,35 @@ namespace Zombera.UI.SquadManagement
                     "No advanced skill profile is available for this unit."));
         }
 
-        private void AddStatSkill(string statName, string category, int value, string description)
+        private void AddStatEntry(UnitStatKey key, UnitStats stats)
         {
-            var clamped = Mathf.Clamp(value, 0, 100);
-            var rank = Mathf.Clamp(Mathf.RoundToInt(clamped / 20f), 0, 5);
+            var value = Mathf.Clamp(stats.GetStatLevel(key), 0, 100);
+            var rank = Mathf.Clamp(Mathf.RoundToInt(value / 20f), 0, 5);
 
             _skillEntries.Add(new SkillsTabController.SkillEntryData(
-                statName,
-                category,
-                SkillStateFromValue(clamped),
-                !string.Equals(category, "Combat", StringComparison.Ordinal),
+                UnitStatCatalog.GetDisplayName(key),
+                UnitStatCatalog.GetCategory(key),
+                SkillStateFromValue(value),
+                false,
                 rank,
-                description + " Value: " + clamped + "."));
+                $"Level {value}. {UnitStatCatalog.GetBlurb(key)}"));
+        }
+
+        /// <summary>
+        ///     Adds a stat that holds no level of its own — currently only Toughness, computed from
+        ///     Constitution. Shown as a percentage so it cannot be misread as a 1-100 stat level.
+        /// </summary>
+        private void AddDerivedEntry(UnitStatKey key, UnitStats stats)
+        {
+            var percent = Mathf.RoundToInt(stats.GetToughnessDamageReduction() * 100f);
+
+            _skillEntries.Add(new SkillsTabController.SkillEntryData(
+                UnitStatCatalog.GetDisplayName(key),
+                UnitStatCatalog.GetCategory(key),
+                SkillsTabController.SkillState.Passive,
+                true,
+                0,
+                $"{percent}% incoming damage reduction. {UnitStatCatalog.GetBlurb(key)}"));
         }
 
         private static SkillsTabController.SkillState SkillStateFromValue(int value)

@@ -12,6 +12,7 @@
     "com.unity.2d.sprite": "1.0.0",
     "com.unity.ai.inference": "2.5.0",
     "com.unity.ai.navigation": "2.0.10",
+    "com.unity.animation.rigging": "1.4.1",
     "com.unity.burst": "1.8.28",
     "com.unity.collab-proxy": "2.11.3",
     "com.unity.collections": "2.6.2",

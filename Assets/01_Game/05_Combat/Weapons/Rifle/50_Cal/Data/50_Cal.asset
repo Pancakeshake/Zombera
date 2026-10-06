@@ -13,10 +13,10 @@ MonoBehaviour:
   m_Name: 50_Cal
   m_EditorClassIdentifier: Zombera.Runtime::Zombera.Inventory.ItemDefinition
   itemId: weapon_50_cal
-  displayName: 50 Cal
+  displayName: 50_Cal
   description: 
   inventoryIcon: {fileID: 21300000, guid: 741308ed3ad5d4e4290ab0fbdc5a8fe2, type: 3}
-  equippedVisualPrefab: {fileID: 4808806909107094811, guid: ab32b0601d5089a49b8a38424a17fad6, type: 3}
+  equippedVisualPrefab: {fileID: 7739966181490042690, guid: 41f22f2bbd2453e44927492e3916262d, type: 3}
   equippedVisualLocalPosition: {x: 0, y: 0, z: 0}
   equippedVisualLocalEulerAngles: {x: 0, y: 0, z: 0}
   equippedVisualLocalScale: {x: 1, y: 1, z: 1}
@@ -24,8 +24,8 @@ MonoBehaviour:
   worldPickupPrefab: {fileID: 6211987499212548064, guid: 6ac9cdbdb004e8f4f8d399fdb49c238b, type: 3}
   equippedWeaponData: {fileID: 11400000, guid: 84ec08ad2604a424aa0413c0ce76801f, type: 2}
   equippedArmorData: {fileID: 0}
-  enforceSpecificEquipSlot: 1
-  forcedEquipSlot: 0
+  enforceSpecificEquipSlot: 0
+  forcedEquipSlot: 1
   appearanceWardrobeRecipe: {fileID: 0}
   appearanceWardrobeRecipeName: 
   appearanceWardrobeSlotOverride: 
@@ -40,3 +40,5 @@ MonoBehaviour:
   tags: []
   statBonuses: []
   slotOffsets: []
+  muzzleLocalPosition: {x: 0, y: 0, z: 0}
+  muzzleLocalEulerAngles: {x: 0, y: 0, z: 0}

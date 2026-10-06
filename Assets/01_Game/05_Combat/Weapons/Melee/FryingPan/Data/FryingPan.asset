@@ -14,8 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Zombera.Runtime::Zombera.Inventory.ItemDefinition
   itemId: weapon_fryingpan
   displayName: FryingPan
+  description: 
   inventoryIcon: {fileID: 21300000, guid: 3d56d65a956607d4394db52cdd932eca, type: 3}
-  equippedVisualPrefab: {fileID: 2326872601857675874, guid: 79b16b9cb73858f48a81a437d69ac745, type: 3}
+  equippedVisualPrefab: {fileID: 2985899356703355793, guid: d115098d325eaf744964bc44157c3bae, type: 3}
   equippedVisualLocalPosition: {x: 0, y: 0, z: 0}
   equippedVisualLocalEulerAngles: {x: 0, y: 0, z: 0}
   equippedVisualLocalScale: {x: 1, y: 1, z: 1}
@@ -23,8 +24,8 @@ MonoBehaviour:
   worldPickupPrefab: {fileID: 2985899356703355793, guid: d115098d325eaf744964bc44157c3bae, type: 3}
   equippedWeaponData: {fileID: 11400000, guid: 295de87a16fcd7945a7a5e5c9c54b0b7, type: 2}
   equippedArmorData: {fileID: 0}
-  enforceSpecificEquipSlot: 1
-  forcedEquipSlot: 0
+  enforceSpecificEquipSlot: 0
+  forcedEquipSlot: 1
   appearanceWardrobeRecipe: {fileID: 0}
   appearanceWardrobeRecipeName: 
   appearanceWardrobeSlotOverride: 
@@ -39,3 +40,5 @@ MonoBehaviour:
   tags: []
   statBonuses: []
   slotOffsets: []
+  muzzleLocalPosition: {x: 0, y: 0, z: 0}
+  muzzleLocalEulerAngles: {x: 0, y: 0, z: 0}

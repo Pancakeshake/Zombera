@@ -23,3 +23,4 @@ MonoBehaviour:
   spreadAngle: 0
   reloadTimeSeconds: 0
   animationProfileId: melee
+  bowWeaponData: {fileID: 0}

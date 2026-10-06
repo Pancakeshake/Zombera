@@ -65,19 +65,24 @@ namespace Zombera.Inventory.Crafting
             // Check skill level requirements
             if (!string.IsNullOrEmpty(recipe.requiredSkillType))
             {
-                if (Enum.TryParse<UnitSkillType>(recipe.requiredSkillType, true, out var skillType))
+                // Fail CLOSED on an unparseable or retired stat name.
+                //
+                // This site used to fail OPEN: if Enum.TryParse failed, the whole skill gate was
+                // skipped and the recipe became craftable by anyone — while CraftingRecipeRegistry
+                // hid the very same recipe from the list. Two call sites, two opposite behaviours,
+                // neither of them an error. One helper now owns the failure mode.
+                if (!UnitStatCatalog.TryParseStatKey(recipe.requiredSkillType, out var requiredStat)) return false;
+
+                if (unit != null && unit.Stats != null)
                 {
-                    if (unit != null && unit.Stats != null)
-                    {
-                        if (unit.Stats.GetSkillLevel(skillType) < recipe.requiredSkillLevel)
-                        {
-                            return false;
-                        }
-                    }
-                    else if (recipe.requiredSkillLevel > 0)
+                    if (unit.Stats.GetStatLevel(requiredStat) < recipe.requiredSkillLevel)
                     {
                         return false;
                     }
+                }
+                else if (recipe.requiredSkillLevel > 0)
+                {
+                    return false;
                 }
             }
 
@@ -109,12 +114,14 @@ namespace Zombera.Inventory.Crafting
 
             float duration = recipe.baseCraftSeconds;
             
-            // Apply skill speed bonuses: 2% faster per level
+            // Apply skill speed bonuses: 2% faster per level.
+            // A stat name that does not resolve simply grants no bonus here — CanCraftNow is the gate
+            // that rejects the recipe outright, so this path is not load-bearing.
             if (unit != null && unit.Stats != null && !string.IsNullOrEmpty(recipe.requiredSkillType))
             {
-                if (Enum.TryParse<UnitSkillType>(recipe.requiredSkillType, true, out var skillType))
+                if (UnitStatCatalog.TryParseStatKey(recipe.requiredSkillType, out var requiredStat))
                 {
-                    int skillLevel = unit.Stats.GetSkillLevel(skillType);
+                    int skillLevel = unit.Stats.GetStatLevel(requiredStat);
                     // Formula: craftSpeedMultiplier = 1 + (skillLevel * 0.02)
                     float speedMultiplier = 1f + (skillLevel * 0.02f);
                     
@@ -248,11 +255,11 @@ namespace Zombera.Inventory.Crafting
                     var unit = UnitManager.Instance.GetAllActiveUnits().FirstOrDefault(u => u.UnitId == entry.crafterUnitId);
                     if (unit != null && unit.Stats != null && !string.IsNullOrEmpty(recipe.requiredSkillType))
                     {
-                        if (Enum.TryParse<UnitSkillType>(recipe.requiredSkillType, true, out var skillType))
+                        if (UnitStatCatalog.TryParseStatKey(recipe.requiredSkillType, out var requiredStat))
                         {
                             // Baseline XP: 10 + recipeLevel * 2
                             float xp = 10f + (recipe.requiredSkillLevel * 2f);
-                            unit.Stats.RecordCraftingExperience(skillType, xp);
+                            unit.Stats.RecordStatExperience(requiredStat, xp);
                         }
                     }
                 }

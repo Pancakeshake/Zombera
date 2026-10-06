@@ -5,78 +5,177 @@ namespace Zombera.Characters
 {
     public sealed partial class UnitStats
     {
-        private ref int GetLevelRef(UnitSkillType skillType)
+        // ── Level & experience storage ───────────────────────────────────────────────────────
+        //
+        // Keyed by UnitStatKey, the append-only persistence key, rather than by either tier.
+        // UnitStatKey is the only enum that is safe to switch on here: the tier enums are expected
+        // to be re-cut as the design moves, and a case missing from these switches must be a loud
+        // failure rather than a silent miss.
+        //
+        // Every switch below ends in a throw. That is deliberate — the previous revision of this
+        // file was correct in this respect, and the one place that undermined it was
+        // TryGetProgressionParameters, which swallowed the throw. See the note there.
+
+        private ref int GetLevelRef(UnitStatKey key)
         {
-            switch (skillType)
+            switch (key)
             {
-                case UnitSkillType.Strength: return ref strength;
-                case UnitSkillType.Shooting: return ref shooting;
-                case UnitSkillType.Melee: return ref melee;
-                case UnitSkillType.Medical: return ref medical;
-                case UnitSkillType.Engineering: return ref engineering;
-                case UnitSkillType.Toughness: return ref toughness;
-                case UnitSkillType.Constitution: return ref constitution;
-                case UnitSkillType.Agility: return ref agility;
-                case UnitSkillType.Endurance: return ref endurance;
-                case UnitSkillType.Scavenging: return ref scavenging;
-                case UnitSkillType.Stealth: return ref stealth;
-                default: throw new ArgumentOutOfRangeException(nameof(skillType));
+                // Attributes (tier 1)
+                case UnitStatKey.Strength: return ref strength;
+                case UnitStatKey.Agility: return ref agility;
+                case UnitStatKey.Constitution: return ref constitution;
+                case UnitStatKey.Endurance: return ref endurance;
+                case UnitStatKey.Perception: return ref perception;
+
+                // Skills (tier 2)
+                case UnitStatKey.Shooting: return ref shooting;
+                case UnitStatKey.Melee: return ref melee;
+                case UnitStatKey.Medical: return ref medical;
+                case UnitStatKey.Engineering: return ref engineering;
+                case UnitStatKey.Scavenging: return ref scavenging;
+                case UnitStatKey.Stealth: return ref stealth;
+                case UnitStatKey.Crafting: return ref crafting;
+                case UnitStatKey.Cooking: return ref cooking;
+                case UnitStatKey.Vigilance: return ref vigilance;
+                case UnitStatKey.Negotiation: return ref negotiation;
+                case UnitStatKey.Mechanics: return ref mechanics;
+                case UnitStatKey.Leadership: return ref leadership;
+
+                // Retired slot, kept only so values 6-10 above did not shift. There is no stored
+                // level to return: Toughness is derived from Constitution at read time.
+                case UnitStatKey.Toughness:
+                    throw new InvalidOperationException(
+                        "UnitStatKey.Toughness is a reserved slot and has no stored level. " +
+                        "Read the derived value from GetToughnessDamageReduction() instead.");
+
+                default: throw new ArgumentOutOfRangeException(nameof(key));
             }
         }
 
-        private ref float GetExperienceRef(UnitSkillType skillType)
+        private ref float GetExperienceRef(UnitStatKey key)
         {
-            switch (skillType)
+            switch (key)
             {
-                case UnitSkillType.Strength: return ref strengthExperience;
-                case UnitSkillType.Shooting: return ref shootingExperience;
-                case UnitSkillType.Melee: return ref meleeExperience;
-                case UnitSkillType.Medical: return ref medicalExperience;
-                case UnitSkillType.Engineering: return ref engineeringExperience;
-                case UnitSkillType.Toughness: return ref toughnessExperience;
-                case UnitSkillType.Constitution: return ref constitutionExperience;
-                case UnitSkillType.Agility: return ref agilityExperience;
-                case UnitSkillType.Endurance: return ref enduranceExperience;
-                case UnitSkillType.Scavenging: return ref scavengingExperience;
-                case UnitSkillType.Stealth: return ref stealthExperience;
-                default: throw new ArgumentOutOfRangeException(nameof(skillType));
+                case UnitStatKey.Strength: return ref strengthExperience;
+                case UnitStatKey.Agility: return ref agilityExperience;
+                case UnitStatKey.Constitution: return ref constitutionExperience;
+                case UnitStatKey.Endurance: return ref enduranceExperience;
+                case UnitStatKey.Perception: return ref perceptionExperience;
+
+                case UnitStatKey.Shooting: return ref shootingExperience;
+                case UnitStatKey.Melee: return ref meleeExperience;
+                case UnitStatKey.Medical: return ref medicalExperience;
+                case UnitStatKey.Engineering: return ref engineeringExperience;
+                case UnitStatKey.Scavenging: return ref scavengingExperience;
+                case UnitStatKey.Stealth: return ref stealthExperience;
+                case UnitStatKey.Crafting: return ref craftingExperience;
+                case UnitStatKey.Cooking: return ref cookingExperience;
+                case UnitStatKey.Vigilance: return ref vigilanceExperience;
+                case UnitStatKey.Negotiation: return ref negotiationExperience;
+                case UnitStatKey.Mechanics: return ref mechanicsExperience;
+                case UnitStatKey.Leadership: return ref leadershipExperience;
+
+                case UnitStatKey.Toughness:
+                    throw new InvalidOperationException(
+                        "UnitStatKey.Toughness is a reserved slot and accrues no experience.");
+
+                default: throw new ArgumentOutOfRangeException(nameof(key));
             }
         }
 
-        private (float baseReq, float growth) GetProgressionConstants(UnitSkillType skillType)
+        // ── Generic accessors ────────────────────────────────────────────────────────────────
+
+        /// <summary>Raw level for any stat, including the tier-agnostic ones the UI iterates.</summary>
+        public int GetStatLevel(UnitStatKey key)
         {
-            var fallback = ResolveFallbackProgressionConstants(skillType);
+            return GetLevelRef(key);
+        }
+
+        public int GetAttributeLevel(UnitAttributeType attribute)
+        {
+            return GetLevelRef(attribute.ToStatKey());
+        }
+
+        public float GetStatExperience(UnitStatKey key)
+        {
+            return GetExperienceRef(key);
+        }
+
+        // ── Progression constants ────────────────────────────────────────────────────────────
+
+        private (float baseReq, float growth) GetProgressionConstants(UnitStatKey key)
+        {
+            var fallback = ResolveFallbackProgressionConstants(key);
             if (attributeConfiguration == null) return fallback;
 
-            if (!attributeConfiguration.TryGetProgression(skillType, out var tuning)) return fallback;
+            if (!attributeConfiguration.TryGetProgression(key, out var tuning)) return fallback;
 
             var baseReq = tuning.baseXpRequirement > 0f ? tuning.baseXpRequirement : fallback.baseReq;
             var growth = Mathf.Max(0f, tuning.growthPerLevel);
             return (baseReq, growth);
         }
 
-        private (float baseReq, float growth) ResolveFallbackProgressionConstants(UnitSkillType skillType)
+        /// <summary>
+        ///     Per-field inspector overrides for the stats that carry them, with a shared default for
+        ///     everything else.
+        /// </summary>
+        /// <remarks>
+        ///     The eleven original stats each had a dedicated serialized pair here. The appended stats
+        ///     deliberately do <b>not</b>: their progression is authored in
+        ///     <see cref="AttributeConfiguration" />, which is the data-driven layer designed for it,
+        ///     and they fall back to one shared default until that asset is filled in. Adding twelve
+        ///     more serialized pairs to this component would put tuning in two places for no gain.
+        /// </remarks>
+        private (float baseReq, float growth) ResolveFallbackProgressionConstants(UnitStatKey key)
         {
-            switch (skillType)
+            switch (key)
             {
-                case UnitSkillType.Strength: return (strengthXpBaseRequirement, strengthXpRequirementGrowthPerLevel);
-                case UnitSkillType.Shooting: return (shootingXpBaseRequirement, shootingXpRequirementGrowthPerLevel);
-                case UnitSkillType.Melee: return (meleeXpBaseRequirement, meleeXpRequirementGrowthPerLevel);
-                case UnitSkillType.Medical: return (medicalXpBaseRequirement, medicalXpRequirementGrowthPerLevel);
-                case UnitSkillType.Engineering: return (engineeringXpBaseRequirement, engineeringXpRequirementGrowthPerLevel);
-                case UnitSkillType.Toughness: return (toughnessXpBaseRequirement, toughnessXpRequirementGrowthPerLevel);
-                case UnitSkillType.Constitution: return (constitutionXpBaseRequirement, constitutionXpRequirementGrowthPerLevel);
-                case UnitSkillType.Agility: return (agilityXpBaseRequirement, agilityXpRequirementGrowthPerLevel);
-                case UnitSkillType.Endurance: return (enduranceXpBaseRequirement, enduranceXpRequirementGrowthPerLevel);
-                case UnitSkillType.Scavenging: return (scavengingXpBaseRequirement, scavengingXpRequirementGrowthPerLevel);
-                case UnitSkillType.Stealth: return (stealthXpBaseRequirement, stealthXpRequirementGrowthPerLevel);
-                default: throw new ArgumentOutOfRangeException(nameof(skillType));
+                case UnitStatKey.Strength: return (strengthXpBaseRequirement, strengthXpRequirementGrowthPerLevel);
+                case UnitStatKey.Shooting: return (shootingXpBaseRequirement, shootingXpRequirementGrowthPerLevel);
+                case UnitStatKey.Melee: return (meleeXpBaseRequirement, meleeXpRequirementGrowthPerLevel);
+                case UnitStatKey.Medical: return (medicalXpBaseRequirement, medicalXpRequirementGrowthPerLevel);
+                case UnitStatKey.Engineering: return (engineeringXpBaseRequirement, engineeringXpRequirementGrowthPerLevel);
+                case UnitStatKey.Constitution: return (constitutionXpBaseRequirement, constitutionXpRequirementGrowthPerLevel);
+                case UnitStatKey.Agility: return (agilityXpBaseRequirement, agilityXpRequirementGrowthPerLevel);
+                case UnitStatKey.Endurance: return (enduranceXpBaseRequirement, enduranceXpRequirementGrowthPerLevel);
+                case UnitStatKey.Scavenging: return (scavengingXpBaseRequirement, scavengingXpRequirementGrowthPerLevel);
+                case UnitStatKey.Stealth: return (stealthXpBaseRequirement, stealthXpRequirementGrowthPerLevel);
+
+                case UnitStatKey.Toughness:
+                    throw new InvalidOperationException(
+                        "UnitStatKey.Toughness is a reserved slot and has no progression curve.");
+
+                // Appended stats — tuned through AttributeConfiguration, defaulted until authored.
+                default: return (DefaultXpBaseRequirement, DefaultXpRequirementGrowthPerLevel);
             }
         }
 
-        private static bool IsHealthScalingSkill(UnitSkillType skillType)
+        /// <summary>
+        ///     True for the stats whose level feeds max health, so a level-up can recompute it.
+        /// </summary>
+        /// <remarks>
+        ///     Both members are now tier-1 attributes. Toughness used to be a third contributor —
+        ///     which is precisely why Constitution, Endurance and Toughness read as three names for
+        ///     hit points. It contributes through Constitution now.
+        /// </remarks>
+        private static bool IsHealthScalingAttribute(UnitAttributeType attribute)
         {
-            return skillType is UnitSkillType.Strength or UnitSkillType.Toughness or UnitSkillType.Constitution;
+            return attribute is UnitAttributeType.Strength or UnitAttributeType.Constitution;
+        }
+
+        /// <summary>
+        ///     True when <paramref name="key" /> affects combat, used only to filter XP debug logging.
+        /// </summary>
+        private static bool IsCombatStat(UnitStatKey key)
+        {
+            return key switch
+            {
+                UnitStatKey.Strength => true,
+                UnitStatKey.Shooting => true,
+                UnitStatKey.Melee => true,
+                UnitStatKey.Constitution => true,
+                _ => false
+            };
         }
 
         private static float SkillT(int skillValue)
@@ -85,23 +184,24 @@ namespace Zombera.Characters
                    (float)(MaxSkillLevel - MinSkillLevel);
         }
 
+        /// <summary>Normalized 0-1 progression for any stat, for curve-driven effects.</summary>
+        private float StatT(UnitStatKey key)
+        {
+            return SkillT(GetLevelRef(key));
+        }
+
         private bool TryGetProgressionParameters(
-            UnitSkillType skillType,
+            UnitStatKey key,
             out int level,
             out float currentXp,
             out float baseReq,
             out float growthPerLevel)
         {
-            try
-            {
-                level = GetLevelRef(skillType);
-                currentXp = GetExperienceRef(skillType);
-                var (b, g) = GetProgressionConstants(skillType);
-                baseReq = b;
-                growthPerLevel = g;
-                return true;
-            }
-            catch
+            // NOTE: this method used to wrap the switches in a bare try/catch that substituted
+            // MinSkillLevel/0 on any exception, which turned the accessors' deliberate throws into a
+            // silent degrade. Only the retired Toughness slot is expected to be absent, and it is
+            // tested for explicitly.
+            if (!UnitStatCatalog.IsTrainable(key))
             {
                 level = MinSkillLevel;
                 currentXp = 0f;
@@ -109,9 +209,16 @@ namespace Zombera.Characters
                 growthPerLevel = 0f;
                 return false;
             }
+
+            level = GetLevelRef(key);
+            currentXp = GetExperienceRef(key);
+            var (b, g) = GetProgressionConstants(key);
+            baseReq = b;
+            growthPerLevel = g;
+            return true;
         }
 
-        // ── Activity Rate Selection (Phase 4) ────────────────────────────────
+        // ── Activity rate selection ──────────────────────────────────────────────────────────
 
         private float ResolveXpActivityRate(AttributeXpRateKey key, float serializedRate, float defaultRate)
         {
@@ -135,11 +242,6 @@ namespace Zombera.Characters
             AttributeXpRateKey.StrengthWeightedCombatHit,
             strengthXpPerWeightedCombatHit,
             DefaultStrengthXpPerWeightedCombatHit);
-
-        private float GetToughnessXpRate() => ResolveXpActivityRate(
-            AttributeXpRateKey.ToughnessDamagePerPoint,
-            toughnessXpPerDamagePoint,
-            DefaultToughnessXpPerDamagePoint);
 
         private float GetConstitutionDamageXpRate() => ResolveXpActivityRate(
             AttributeXpRateKey.ConstitutionDamagePerPoint,
@@ -196,71 +298,77 @@ namespace Zombera.Characters
             stealthXpPerSecondUndetected,
             DefaultStealthXpPerSecondUndetected);
 
-        // ── XP Debug & Validation (Phase 6) ──────────────────────────────────
+        // Appended stats have no serialized per-field rate; the config asset is the tuner and the
+        // const below is the fallback.
+
+        private float GetPerceptionSpottingXpRate() => ResolveXpActivityRate(
+            AttributeXpRateKey.PerceptionSpottingPerSecond, 0f, DefaultPerceptionXpPerSecondSpotting);
+
+        private float GetCraftingItemXpRate() => ResolveXpActivityRate(
+            AttributeXpRateKey.CraftingItemCompleted, 0f, DefaultCraftingXpPerItemCompleted);
+
+        private float GetCookingMealXpRate() => ResolveXpActivityRate(
+            AttributeXpRateKey.CookingMealPrepared, 0f, DefaultCookingXpPerMealPrepared);
+
+        private float GetVigilanceWatchXpRate() => ResolveXpActivityRate(
+            AttributeXpRateKey.VigilanceWatchPerSecond, 0f, DefaultVigilanceXpPerSecondWatch);
+
+        private float GetNegotiationDealXpRate() => ResolveXpActivityRate(
+            AttributeXpRateKey.NegotiationDealClosed, 0f, DefaultNegotiationXpPerDeal);
+
+        private float GetMechanicsRepairXpRate() => ResolveXpActivityRate(
+            AttributeXpRateKey.MechanicsRepairPerPoint, 0f, DefaultMechanicsXpPerRepairPoint);
+
+        private float GetLeadershipOrderXpRate() => ResolveXpActivityRate(
+            AttributeXpRateKey.LeadershipOrderIssued, 0f, DefaultLeadershipXpPerOrder);
+
+        // ── XP debug & validation ────────────────────────────────────────────────────────────
 
         /// <summary>Logs XP changes if debug conditions are met.</summary>
-        private void LogXpDebug(UnitSkillType skillType, string message)
+        private void LogXpDebug(UnitStatKey key, string message)
         {
-            if (!ShouldLogXpDebug(skillType)) return;
+            if (!ShouldLogXpDebug(key)) return;
 
             var unit = GetComponent<Unit>();
             var unitName = unit != null ? unit.gameObject.name : gameObject.name;
             var role = unit != null ? unit.Role.ToString() : "UnknownRole";
-            Debug.Log($"[XP DEBUG][UnitStats][{unitName}][{role}][{skillType}] {message}", this);
+            Debug.Log($"[XP DEBUG][UnitStats][{unitName}][{role}][{key}] {message}", this);
         }
 
         /// <summary>
-        /// Validates if XP logging should occur based on:
-        /// 1. Global debug toggle (enableLiveXpDebug)
-        /// 2. Skill type filter (liveXpDebugCombatSkillsOnly)
-        /// 3. Entity filter (logOnlyPlayerXp)
+        ///     Validates if XP logging should occur based on the global debug toggle, the
+        ///     combat-only filter, and the player-only filter.
         /// </summary>
-        private bool ShouldLogXpDebug(UnitSkillType skillType)
+        private bool ShouldLogXpDebug(UnitStatKey key)
         {
             if (!enableLiveXpDebug) return false;
 
-            // Guard: Filter out non-combat skills if the combat-only toggle is active.
-            if (liveXpDebugCombatSkillsOnly && !IsCombatSkill(skillType)) return false;
+            if (liveXpDebugCombatSkillsOnly && !IsCombatStat(key)) return false;
 
-            // Guard: If not restricting to player, any entity that passed above checks logs.
             if (!logOnlyPlayerXp) return true;
 
-            // Guard: Verify entity role is Player.
             var unit = GetComponent<Unit>();
             return unit != null && unit.Role == UnitRole.Player;
         }
 
-        private static bool IsCombatSkill(UnitSkillType skillType)
-        {
-            return skillType switch
-            {
-                UnitSkillType.Strength => true,
-                UnitSkillType.Shooting => true,
-                UnitSkillType.Melee => true,
-                UnitSkillType.Toughness => true,
-                UnitSkillType.Constitution => true,
-                _ => false
-            };
-        }
-
-        private float GetXpRequiredForLevel(UnitSkillType skillType, int level)
+        private float GetXpRequiredForLevel(UnitStatKey key, int level)
         {
             var clampedLevel = Mathf.Clamp(level, MinSkillLevel, MaxSkillLevel);
 
             if (clampedLevel >= MaxSkillLevel) return 0f;
 
-            var (baseReq, growthPerLevel) = GetProgressionConstants(skillType);
-            return EvaluateXpRequirement(skillType, clampedLevel, baseReq, growthPerLevel);
+            var (baseReq, growthPerLevel) = GetProgressionConstants(key);
+            return EvaluateXpRequirement(key, clampedLevel, baseReq, growthPerLevel);
         }
 
-        private float EvaluateXpRequirement(UnitSkillType skillType, int level, float baseReq, float growthPerLevel)
+        private float EvaluateXpRequirement(UnitStatKey key, int level, float baseReq, float growthPerLevel)
         {
             var clampedLevel = Mathf.Clamp(level, MinSkillLevel, MaxSkillLevel);
             if (clampedLevel >= MaxSkillLevel) return 0f;
 
             if (attributeConfiguration != null)
                 return attributeConfiguration.EvaluateXpRequirement(
-                    skillType,
+                    key,
                     clampedLevel,
                     MinSkillLevel,
                     MaxSkillLevel,
@@ -270,12 +378,21 @@ namespace Zombera.Characters
             return Mathf.Max(0f, baseReq + (clampedLevel - MinSkillLevel) * growthPerLevel);
         }
 
+        /// <summary>
+        ///     Clamps every trainable stat into range.
+        /// </summary>
+        /// <remarks>
+        ///     Iterates <see cref="UnitStatCatalog.TrainableStatKeys" /> rather than
+        ///     <c>for (var i = 0; i &lt;= (int)UnitSkillType.Stealth; i++)</c>. The old bound was the
+        ///     last enum member, so any stat appended after Stealth was silently never clamped — and
+        ///     this runs from both <c>Awake</c> and <c>OnValidate</c>.
+        /// </remarks>
         private void ClampSkillsToBounds()
         {
-            for (var i = 0; i <= (int)UnitSkillType.Stealth; i++)
+            var keys = UnitStatCatalog.TrainableStatKeys;
+            for (var i = 0; i < keys.Length; i++)
             {
-                var skill = (UnitSkillType)i;
-                ref var val = ref GetLevelRef(skill);
+                ref var val = ref GetLevelRef(keys[i]);
                 val = Mathf.Clamp(val, MinSkillLevel, MaxSkillLevel);
             }
         }
@@ -284,5 +401,5 @@ namespace Zombera.Characters
         {
             if (unitHealth == null) unitHealth = GetComponent<UnitHealth>();
         }
-        }
-        }
+    }
+}

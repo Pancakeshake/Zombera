@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: Uzi
   description: 
   inventoryIcon: {fileID: 21300000, guid: 830ce812231ea474e80fe9875e7b1b7a, type: 3}
-  equippedVisualPrefab: {fileID: 30215113022249244, guid: d7b0dbda401d18641ac8dfb393ce70d9, type: 3}
+  equippedVisualPrefab: {fileID: 3672049657948892105, guid: ceba74e94742bca479524de849b04bf3, type: 3}
   equippedVisualLocalPosition: {x: 0, y: 0, z: 0}
   equippedVisualLocalEulerAngles: {x: 0, y: 0, z: 0}
   equippedVisualLocalScale: {x: 1, y: 1, z: 1}
@@ -24,8 +24,8 @@ MonoBehaviour:
   worldPickupPrefab: {fileID: 30215113022249244, guid: d7b0dbda401d18641ac8dfb393ce70d9, type: 3}
   equippedWeaponData: {fileID: 11400000, guid: b4567d638f8ed53458e700f788387865, type: 2}
   equippedArmorData: {fileID: 0}
-  enforceSpecificEquipSlot: 1
-  forcedEquipSlot: 0
+  enforceSpecificEquipSlot: 0
+  forcedEquipSlot: 1
   appearanceWardrobeRecipe: {fileID: 0}
   appearanceWardrobeRecipeName: 
   appearanceWardrobeSlotOverride: 
@@ -40,3 +40,5 @@ MonoBehaviour:
   tags: []
   statBonuses: []
   slotOffsets: []
+  muzzleLocalPosition: {x: 0, y: 0, z: 0}
+  muzzleLocalEulerAngles: {x: 0, y: 0, z: 0}

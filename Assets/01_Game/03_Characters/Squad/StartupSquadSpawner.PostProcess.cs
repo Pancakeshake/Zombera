@@ -98,14 +98,24 @@ namespace Zombera.Characters
             return Mathf.Clamp(rawTier, UnitStats.MinSkillLevel, UnitStats.MaxSkillLevel);
         }
 
+        /// <summary>
+        ///     Applies a uniform starting tier to every trainable stat on a freshly spawned unit.
+        /// </summary>
+        /// <remarks>
+        ///     Iterates <see cref="UnitStatCatalog.TrainableStatKeys" />, which spans BOTH tiers. The
+        ///     previous implementation looped <c>Enum.GetValues(typeof(UnitSkillType))</c>; after the
+        ///     tier split that would have quietly stopped covering the five attributes, so spawn tiers
+        ///     would have applied to skills only and every squad member would have started at level 1
+        ///     in Strength, Agility, Constitution, Endurance and Perception regardless of config.
+        /// </remarks>
         private static void ApplyUniformSkillTier(Unit unit, int tier)
         {
             if (unit == null || unit.Stats == null) return;
 
             var clampedTier = Mathf.Clamp(tier, UnitStats.MinSkillLevel, UnitStats.MaxSkillLevel);
             var stats = unit.Stats;
-            var allSkillTypes = (UnitSkillType[])Enum.GetValues(typeof(UnitSkillType));
-            foreach (var skillType in allSkillTypes) stats.SetSkill(skillType, clampedTier);
+            var keys = UnitStatCatalog.TrainableStatKeys;
+            for (var i = 0; i < keys.Length; i++) stats.SetStat(keys[i], clampedTier);
 
             unit.Health?.ResetHealthToMax();
         }

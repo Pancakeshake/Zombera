@@ -230,10 +230,45 @@ namespace Zombera.Characters
 
         private bool TrySelectWeightedAttackOption(out CachedWeightedAttackOption selectedAttack)
         {
+            // A HELD MELEE WEAPON OVERRIDES THE UNARMED POOL.
+            //
+            // Every option in the weighted table is a punch or a kick, so with a katana drawn the character threw
+            // jabs and knees - the sword never entered any attack. The style is therefore chosen from the weapon
+            // in hand rather than at random: a swing when a melee weapon is equipped, and the existing weighted
+            // pool only when the hands are empty.
+            if (IsMeleeWeaponEquipped() && TryFindAttackOption(CombatAttackStyle.SwordSlash, out selectedAttack))
+                return true;
+
             return WeightedAttackSelectionHelper.TrySelectWeightedAttackOption(
                 _cachedWeightedAttackOptions,
                 Random.value,
                 out selectedAttack);
+        }
+
+
+        /// <summary>Finds the cached attack option for a style, if one is configured.</summary>
+        private bool TryFindAttackOption(CombatAttackStyle style, out CachedWeightedAttackOption selectedAttack)
+        {
+            for (var i = 0; i < _cachedWeightedAttackOptions.Count; i++)
+            {
+                if (_cachedWeightedAttackOptions[i].AttackStyle != style) continue;
+
+                selectedAttack = _cachedWeightedAttackOptions[i];
+                return true;
+            }
+
+            selectedAttack = default;
+            return false;
+        }
+
+
+        /// <summary>True when the equipped weapon is an edged/melee weapon rather than a firearm or nothing.</summary>
+        private bool IsMeleeWeaponEquipped()
+        {
+            if (weaponSystem == null) return false;
+
+            var weapon = weaponSystem.EquippedWeapon;
+            return weapon != null && weapon.weaponCategory == WeaponCategory.Melee;
         }
 
 

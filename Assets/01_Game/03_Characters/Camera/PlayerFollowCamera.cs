@@ -113,7 +113,19 @@ namespace Zombera.Characters
             HandleScrollInput();
             HandleMiddleMouseOrbit();
 
-            var frameDelta = Mathf.Max(0.0001f, Time.deltaTime);
+            // UNSCALED TIME, because this camera is a UI-layer concern rather than a gameplay one.
+            //
+            // Pausing sets Time.timeScale = 0, so Time.deltaTime is 0 — and the Mathf.Max floor below turned
+            // that into a small NON-ZERO step every frame, which is what made the camera creep slowly toward
+            // its target while paused instead of holding still. Two separate faults came from the same line:
+            // the creep, and the fact that scroll-zoom and middle-mouse orbit apply their change over several
+            // frames of smoothing, so with a frozen clock they never finished and the camera felt unresponsive
+            // until the game was resumed.
+            //
+            // Real time is also the correct behaviour, not just the fix: mouse and keyboard input keep working
+            // while paused (that is the point of pausing an RTS), so the camera that responds to them must keep
+            // advancing. Simulation time stays frozen for the world; only the view moves.
+            var frameDelta = Mathf.Max(0.0001f, Time.unscaledDeltaTime);
             SmoothOrbitAndZoom(frameDelta);
             var focusPoint = ResolveSmoothedFocusPoint(frameDelta);
             var orbitDistance = Mathf.Max(0.01f, _baseOffsetDistance) * _currentZoomMultiplier;

@@ -18,7 +18,14 @@ namespace Zombera.Combat
         Uppercut = 4,
         Knee = 5,
         LowKick = 6,
-        Combo = 7
+        Combo = 7,
+
+        /// <summary>A swing with an edged weapon. Chosen whenever a melee weapon is actually held.</summary>
+        /// <remarks>
+        ///     APPENDED, not inserted: the earlier members are persisted as integers in attack-presentation
+        ///     records and reaction timelines, so the existing values must not shift.
+        /// </remarks>
+        SwordSlash = 8
     }
 
     public enum CombatReactionArea

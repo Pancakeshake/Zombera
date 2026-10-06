@@ -130,10 +130,18 @@ namespace Zombera.UI
             _quickFormationButtonByType.Clear();
             _quickFormationLabelByButton.Clear();
 
+            // THE AUTHORED BUTTONS GO IN FIRST, and the find-or-create pass below only fills the gaps. Reading it
+            // the other way round - build everything, then overwrite from the bindings - would have the strip
+            // construct five buttons it is about to throw away, and would leave the duplicates parented in the
+            // prefab instance for the rest of the session.
+            BindAuthoredQuickFormationButtons();
+
             var presets = FormationPresetCatalog.QuickStripPresets;
             for (var i = 0; i < presets.Length; i++)
             {
                 var preset = presets[i];
+                if (_quickFormationButtonByType.ContainsKey(preset.Type)) continue;
+
                 var button = FindOrCreateQuickFormationButton(_quickFormationStripRoot, preset, i);
                 if (button == null) continue;
 
@@ -199,7 +207,12 @@ namespace Zombera.UI
                 buttonRt.SetParent(parent, false);
 
                 var buttonImage = buttonGo.GetComponent<Image>();
-                buttonImage.color = squadTabInactiveColor;
+
+                // NO SPRITE AND NO TINT, deliberately. A button built here is one the prefab does not have, and the
+                // plate is applied a moment later by RefreshQuickFormationVisuals. Leaving it white means a strip
+                // whose bindings never ran is a white rectangle - loudly wrong, and therefore noticed - instead of
+                // a plausible-looking dark fill that hides the fact that nothing is bound.
+                buttonImage.color = Color.white;
 
                 button = buttonGo.GetComponent<Button>();
                 button.targetGraphic = buttonImage;
@@ -338,6 +351,20 @@ namespace Zombera.UI
             return output;
         }
 
+        /// <summary>Puts each quick-formation button into its resting or selected state.</summary>
+        /// <remarks>
+        ///     A SPRITE SWAP, NOT A TINT. This used to write <c>squadTabInactiveColor</c> /
+        ///     <c>squadTabActiveColor</c> straight into <c>Image.color</c>, which was right while the buttons were
+        ///     flat fills and wrong the moment the plates arrived: a tint MULTIPLIES the plate, so the gold art
+        ///     renders as dark olive and the selected green as near-black. The plate already carries the colour that
+        ///     means "selected", so there is nothing left for a tint to say. This is the fourth time this HUD has had
+        ///     that exact bug - the top bar's tabs, the squad tabs and the health fill were the first three.
+        ///     <para>
+        ///         A TYPE WITH NO ART IS LEFT ALONE rather than blanked. Clearing the sprite would turn a button into
+        ///         a white rectangle, and on a strip whose bindings have not been run that reads as a rendering fault
+        ///         instead of as missing art.
+        ///     </para>
+        /// </remarks>
         private void RefreshQuickFormationVisuals()
         {
             if (_quickFormationButtonByType.Count == 0) return;
@@ -352,11 +379,18 @@ namespace Zombera.UI
                 var button = pair.Value;
                 if (button == null) continue;
 
-                var isActive = pair.Key == activeFormation;
                 var buttonImage = button.targetGraphic as Image;
                 if (buttonImage == null) buttonImage = button.GetComponent<Image>();
-                if (buttonImage != null)
-                    buttonImage.color = isActive ? squadTabActiveColor : squadTabInactiveColor;
+                if (buttonImage == null) continue;
+
+                if (!TryGetQuickFormationArt(pair.Key, out var resting, out var selected)) continue;
+
+                var isActive = pair.Key == activeFormation;
+                var plate = isActive ? selected : resting;
+                if (plate == null) plate = isActive ? resting : selected;
+
+                buttonImage.sprite = plate;
+                buttonImage.color = Color.white;
             }
         }
 

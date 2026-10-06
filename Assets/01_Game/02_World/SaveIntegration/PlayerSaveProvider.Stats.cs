@@ -9,6 +9,12 @@ namespace Zombera.Systems
         // ──────────────────────────────────────────────
         //  Stats + inventory serialization
         // ──────────────────────────────────────────────
+        //
+        // The save DTO is name-keyed (JsonUtility + [FormerlySerializedAs]), so these two methods and
+        // UnitStatsSaveData must stay in step with UnitStatCatalog.TrainableStatKeys. A stat missing
+        // from either is silently never persisted — old save files simply load it at MinSkillLevel
+        // because SetStatProgress clamps. UnitStatCatalogTests.EveryTrainableStat_HasLevelAndXpFieldsInTheSaveDto
+        // fails when they drift.
 
         private static UnitStatsSaveData BuildUnitStatsSaveData(UnitStats stats)
         {
@@ -17,28 +23,44 @@ namespace Zombera.Systems
 
             data.hasSkillProgressionData = true;
             data.stamina = stats.Stamina;
+
+            // ── Attributes (tier 1 — trained by living) ──────────────────────────────────────
             data.strength = stats.Strength;
-            data.strengthXp = stats.GetCurrentExperience(UnitSkillType.Strength);
-            data.shooting = stats.Shooting;
-            data.shootingXp = stats.GetCurrentExperience(UnitSkillType.Shooting);
-            data.melee = stats.Melee;
-            data.meleeXp = stats.GetCurrentExperience(UnitSkillType.Melee);
-            data.medical = stats.Medical;
-            data.medicalXp = stats.GetCurrentExperience(UnitSkillType.Medical);
-            data.engineering = stats.Engineering;
-            data.engineeringXp = stats.GetCurrentExperience(UnitSkillType.Engineering);
-            data.toughness = stats.Toughness;
-            data.toughnessXp = stats.GetCurrentExperience(UnitSkillType.Toughness);
-            data.constitution = stats.Constitution;
-            data.constitutionXp = stats.GetCurrentExperience(UnitSkillType.Constitution);
+            data.strengthXp = stats.GetStatExperience(UnitStatKey.Strength);
             data.agility = stats.Agility;
-            data.agilityXp = stats.GetCurrentExperience(UnitSkillType.Agility);
+            data.agilityXp = stats.GetStatExperience(UnitStatKey.Agility);
+            data.constitution = stats.Constitution;
+            data.constitutionXp = stats.GetStatExperience(UnitStatKey.Constitution);
             data.endurance = stats.Endurance;
-            data.enduranceXp = stats.GetCurrentExperience(UnitSkillType.Endurance);
+            data.enduranceXp = stats.GetStatExperience(UnitStatKey.Endurance);
+            data.perception = stats.Perception;
+            data.perceptionXp = stats.GetStatExperience(UnitStatKey.Perception);
+
+            // ── Skills (tier 2 — trained by doing the job) ───────────────────────────────────
+            data.shooting = stats.Shooting;
+            data.shootingXp = stats.GetStatExperience(UnitStatKey.Shooting);
+            data.melee = stats.Melee;
+            data.meleeXp = stats.GetStatExperience(UnitStatKey.Melee);
+            data.medical = stats.Medical;
+            data.medicalXp = stats.GetStatExperience(UnitStatKey.Medical);
+            data.engineering = stats.Engineering;
+            data.engineeringXp = stats.GetStatExperience(UnitStatKey.Engineering);
             data.scavenging = stats.Scavenging;
-            data.scavengingXp = stats.GetCurrentExperience(UnitSkillType.Scavenging);
+            data.scavengingXp = stats.GetStatExperience(UnitStatKey.Scavenging);
             data.stealth = stats.Stealth;
-            data.stealthXp = stats.GetCurrentExperience(UnitSkillType.Stealth);
+            data.stealthXp = stats.GetStatExperience(UnitStatKey.Stealth);
+            data.crafting = stats.Crafting;
+            data.craftingXp = stats.GetStatExperience(UnitStatKey.Crafting);
+            data.cooking = stats.Cooking;
+            data.cookingXp = stats.GetStatExperience(UnitStatKey.Cooking);
+            data.vigilance = stats.Vigilance;
+            data.vigilanceXp = stats.GetStatExperience(UnitStatKey.Vigilance);
+            data.negotiation = stats.Negotiation;
+            data.negotiationXp = stats.GetStatExperience(UnitStatKey.Negotiation);
+            data.mechanics = stats.Mechanics;
+            data.mechanicsXp = stats.GetStatExperience(UnitStatKey.Mechanics);
+            data.leadership = stats.Leadership;
+            data.leadershipXp = stats.GetStatExperience(UnitStatKey.Leadership);
 
             return data;
         }
@@ -47,17 +69,29 @@ namespace Zombera.Systems
         {
             if (stats == null || data is not { hasSkillProgressionData: true }) return;
 
-            stats.SetSkillProgress(UnitSkillType.Strength, data.strength, data.strengthXp);
-            stats.SetSkillProgress(UnitSkillType.Shooting, data.shooting, data.shootingXp);
-            stats.SetSkillProgress(UnitSkillType.Melee, data.melee, data.meleeXp);
-            stats.SetSkillProgress(UnitSkillType.Medical, data.medical, data.medicalXp);
-            stats.SetSkillProgress(UnitSkillType.Engineering, data.engineering, data.engineeringXp);
-            stats.SetSkillProgress(UnitSkillType.Toughness, data.toughness, data.toughnessXp);
-            stats.SetSkillProgress(UnitSkillType.Constitution, data.constitution, data.constitutionXp);
-            stats.SetSkillProgress(UnitSkillType.Agility, data.agility, data.agilityXp);
-            stats.SetSkillProgress(UnitSkillType.Endurance, data.endurance, data.enduranceXp);
-            stats.SetSkillProgress(UnitSkillType.Scavenging, data.scavenging, data.scavengingXp);
-            stats.SetSkillProgress(UnitSkillType.Stealth, data.stealth, data.stealthXp);
+            // Attributes
+            stats.SetStatProgress(UnitStatKey.Strength, data.strength, data.strengthXp);
+            stats.SetStatProgress(UnitStatKey.Agility, data.agility, data.agilityXp);
+            stats.SetStatProgress(UnitStatKey.Constitution, data.constitution, data.constitutionXp);
+            stats.SetStatProgress(UnitStatKey.Endurance, data.endurance, data.enduranceXp);
+            stats.SetStatProgress(UnitStatKey.Perception, data.perception, data.perceptionXp);
+
+            // Skills
+            stats.SetStatProgress(UnitStatKey.Shooting, data.shooting, data.shootingXp);
+            stats.SetStatProgress(UnitStatKey.Melee, data.melee, data.meleeXp);
+            stats.SetStatProgress(UnitStatKey.Medical, data.medical, data.medicalXp);
+            stats.SetStatProgress(UnitStatKey.Engineering, data.engineering, data.engineeringXp);
+            stats.SetStatProgress(UnitStatKey.Scavenging, data.scavenging, data.scavengingXp);
+            stats.SetStatProgress(UnitStatKey.Stealth, data.stealth, data.stealthXp);
+            stats.SetStatProgress(UnitStatKey.Crafting, data.crafting, data.craftingXp);
+            stats.SetStatProgress(UnitStatKey.Cooking, data.cooking, data.cookingXp);
+            stats.SetStatProgress(UnitStatKey.Vigilance, data.vigilance, data.vigilanceXp);
+            stats.SetStatProgress(UnitStatKey.Negotiation, data.negotiation, data.negotiationXp);
+            stats.SetStatProgress(UnitStatKey.Mechanics, data.mechanics, data.mechanicsXp);
+            stats.SetStatProgress(UnitStatKey.Leadership, data.leadership, data.leadershipXp);
+
+            // Toughness is deliberately absent: it is derived from Constitution and holds no level.
+            // Old saves carry toughness/toughnessXp keys, which JsonUtility ignores.
 
             if (data.stamina > 0f) stats.SetStamina(data.stamina);
         }

@@ -11,16 +11,24 @@ namespace Zombera.Characters
             ApplyAllHealthBonuses(refillCurrentHealth);
         }
 
+        /// <summary>
+        ///     Recomputes max health from the stats that scale it.
+        /// </summary>
+        /// <remarks>
+        ///     Toughness used to be a third multiplier here, alongside Strength and Constitution —
+        ///     which is precisely what made Constitution, Endurance and Toughness read as three names
+        ///     for hit points. Toughness is no longer a leveled stat and now reaches survivability
+        ///     only through damage reduction; see <c>Effects.GetToughnessDamageReduction</c>.
+        /// </remarks>
         private void ApplyAllHealthBonuses(bool refillCurrentHealth)
         {
             if (unitHealth == null) return;
-            
+
             var baseMax = GetBaseHealthForScaling();
             var targetMaxHealth = baseMax
-                                  * GetHealthMultiplier(UnitSkillType.Strength, strengthHealthBonusPerLevelPercent)
-                                  * GetHealthMultiplier(UnitSkillType.Toughness, toughnessHealthBonusPerLevelPercent)
-                                  * GetHealthMultiplier(UnitSkillType.Constitution, constitutionHealthBonusPerLevelPercent);
-            
+                                  * GetHealthMultiplier(UnitAttributeType.Strength, strengthHealthBonusPerLevelPercent)
+                                  * GetHealthMultiplier(UnitAttributeType.Constitution, constitutionHealthBonusPerLevelPercent);
+
             unitHealth.SetMaxHealth(targetMaxHealth, refillCurrentHealth);
         }
 
@@ -30,9 +38,9 @@ namespace Zombera.Characters
             return _strengthBaseMaxHealth;
         }
 
-        private float GetHealthMultiplier(UnitSkillType skillType, float bonusPercentPerLevel)
+        private float GetHealthMultiplier(UnitAttributeType attribute, float bonusPercentPerLevel)
         {
-            var t = SkillT(GetLevelRef(skillType));
+            var t = SkillT(GetLevelRef(attribute.ToStatKey()));
             return 1f + t * (MaxSkillLevel - MinSkillLevel) * bonusPercentPerLevel * 0.01f;
         }
 

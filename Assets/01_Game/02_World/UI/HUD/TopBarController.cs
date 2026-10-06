@@ -39,11 +39,15 @@ namespace Zombera.UI
         [SerializeField] private Button jobsTabButton;
         [SerializeField] private Button factionsTabButton;
 
-        [Header("Style")] [SerializeField] private Color tabNormalColor = new(0.12f, 0.13f, 0.16f, 1f);
+        /// <summary>Name of the child on each button that carries its lit art.</summary>
+        /// <remarks>
+        ///     RESTATED HERE RATHER THAN SHARED, because the patch that creates these overlays lives in the editor
+        ///     assembly and a runtime assembly cannot reference it. The prefab is what actually ties the two names
+        ///     together, and that patch's verification reads each overlay back by this name - so a rename that
+        ///     missed one side would fail there rather than silently stop lighting the live control.
+        /// </remarks>
+        private const string SelectedOverlayName = "Selected";
 
-        [SerializeField] private Color tabActiveColor = new(0.20f, 0.52f, 0.36f, 1f);
-        [SerializeField] private Color speedNormalColor = new(0.14f, 0.15f, 0.18f, 1f);
-        [SerializeField] private Color speedActiveColor = new(0.20f, 0.52f, 0.36f, 1f);
         private DayNightController _dayNight;
 
         // ── State ─────────────────────────────────────────────────────────────
@@ -85,6 +89,13 @@ namespace Zombera.UI
             speed4XButton?.onClick.AddListener(() => ApplySpeed(4f));
 
             RefreshSpeedHighlights();
+
+            // Sync the tab art to the HUD's ACTUAL state, not to a change event.
+            // SetActiveTabHighlight is otherwise only called from ApplyTab, which runs when a tab CHANGES — so
+            // on a fresh join, where ActiveTab is still None and nothing has changed yet, the tab overlays kept
+            // whatever the prefab baked in and the bar claimed a panel that was shut. Passing ActiveTab here
+            // means the initial state is derived rather than inherited.
+            SetActiveTabHighlight(_hud != null ? _hud.ActiveTab : WorldHUDController.TabId.None);
         }
 
         private void ResolveTimeButtonsIfMissing()
@@ -161,14 +172,14 @@ namespace Zombera.UI
         /// <summary>Called by WorldHUDController whenever the active tab changes.</summary>
         public void SetActiveTabHighlight(WorldHUDController.TabId active)
         {
-            SetTabColor(squadTabButton, active == WorldHUDController.TabId.Squad);
-            SetTabColor(inventoryTabButton, active == WorldHUDController.TabId.Inventory);
-            SetTabColor(craftingTabButton, active == WorldHUDController.TabId.Crafting);
-            SetTabColor(mapTabButton, active == WorldHUDController.TabId.Map);
-            SetTabColor(missionsTabButton, active == WorldHUDController.TabId.Missions);
-            SetTabColor(formationsTabButton, active == WorldHUDController.TabId.Formations);
-            SetTabColor(jobsTabButton, active == WorldHUDController.TabId.Jobs);
-            SetTabColor(factionsTabButton, active == WorldHUDController.TabId.Factions);
+            SetSelected(squadTabButton, active == WorldHUDController.TabId.Squad);
+            SetSelected(inventoryTabButton, active == WorldHUDController.TabId.Inventory);
+            SetSelected(craftingTabButton, active == WorldHUDController.TabId.Crafting);
+            SetSelected(mapTabButton, active == WorldHUDController.TabId.Map);
+            SetSelected(missionsTabButton, active == WorldHUDController.TabId.Missions);
+            SetSelected(formationsTabButton, active == WorldHUDController.TabId.Formations);
+            SetSelected(jobsTabButton, active == WorldHUDController.TabId.Jobs);
+            SetSelected(factionsTabButton, active == WorldHUDController.TabId.Factions);
         }
 
         // ── Internals ─────────────────────────────────────────────────────────
@@ -211,24 +222,27 @@ namespace Zombera.UI
                 else _speed = actualSpeed;
             }
 
-            SetSpeedColor(pauseButton, paused);
-            SetSpeedColor(speed1XButton, !paused && Mathf.Approximately(_speed, 1f));
-            SetSpeedColor(speed2XButton, !paused && Mathf.Approximately(_speed, 2f));
-            SetSpeedColor(speed4XButton, !paused && Mathf.Approximately(_speed, 4f));
+            SetSelected(pauseButton, paused);
+            SetSelected(speed1XButton, !paused && Mathf.Approximately(_speed, 1f));
+            SetSelected(speed2XButton, !paused && Mathf.Approximately(_speed, 2f));
+            SetSelected(speed4XButton, !paused && Mathf.Approximately(_speed, 4f));
         }
 
-        private void SetTabColor(Button btn, bool on)
+        /// <summary>
+        ///     Shows or hides a button's lit art.
+        /// </summary>
+        /// <remarks>
+        ///     THE LIVE CONTROL IS A SPRITE, NOT A TINT. Both rows used to multiply their Image by a colour - a green
+        ///     - which read fine over a flat fill and would have turned the button art to mud the moment a sprite was
+        ///     bound to it. Every button now carries both of its states and only one of them is enabled, so what
+        ///     changes is the art itself.
+        /// </remarks>
+        private static void SetSelected(Button btn, bool on)
         {
-            if (!btn || btn.targetGraphic is not Image img) return;
+            if (!btn) return;
 
-            img.color = on ? tabActiveColor : tabNormalColor;
-        }
-
-        private void SetSpeedColor(Button btn, bool on)
-        {
-            if (!btn || btn.targetGraphic is not Image img) return;
-
-            img.color = on ? speedActiveColor : speedNormalColor;
+            var overlay = btn.transform.Find(SelectedOverlayName);
+            if (overlay != null) overlay.gameObject.SetActive(on);
         }
     }
 }

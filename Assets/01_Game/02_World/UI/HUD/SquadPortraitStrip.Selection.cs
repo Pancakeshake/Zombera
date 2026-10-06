@@ -17,7 +17,26 @@ namespace Zombera.UI
 {
     public sealed partial class SquadPortraitStrip
     {
-        private bool SelectFirstBoundUnitCore()
+        /// <summary>
+        ///     Selects the first bound slot, or clears the selection when there is none.
+        /// </summary>
+        /// <remarks>
+        ///     PROGRAMMATIC SELECTION IS SILENT, AND THAT IS WHAT STOPS A STACK OVERFLOW.
+        ///     <para>
+        ///         This runs from the strip's own <c>OnEnable</c>/<c>Start</c> refresh, where the roster is often still
+        ///         empty, so the clearing branch fires with <c>null</c>. Raising <see cref="OnPortraitClicked" /> for
+        ///         that told every subscriber "the user just picked nothing", and a subscriber whose answer to an
+        ///         unusable portrait is "then select the player" (<c>SquadTabUnitStatsController</c>) called straight
+        ///         back into this method - which cleared the selection again and raised the event again. Measured
+        ///         four times in <c>Editor.log</c>: the frame after <c>Entering Playmode</c> died with
+        ///         <c>StackOverflowException</c> and the whole UI went with it.
+        ///     </para>
+        ///     <para>
+        ///         A strip that moves its own highlight is not a user click, and nothing needs to be told. Callers that
+        ///         want to follow the selection read <see cref="SelectedUnit" /> instead of listening for a click.
+        ///     </para>
+        /// </remarks>
+        private bool SelectFirstBoundUnitCore(bool invokeEvent)
         {
             if (_slots == null || _slots.Length == 0) return false;
 
@@ -26,17 +45,17 @@ namespace Zombera.UI
                 var slot = _slots[i];
                 if (slot == null || !slot.gameObject.activeSelf || slot.BoundUnit == null) continue;
 
-                SelectSlot(i);
+                SelectSlot(i, invokeEvent);
                 return true;
             }
 
-            SelectSlot(-1);
+            SelectSlot(-1, invokeEvent);
             return false;
         }
 
-        private bool SelectPlayerOrFirstBoundUnitCore()
+        private bool SelectPlayerOrFirstBoundUnitCore(bool invokeEvent)
         {
-            return TrySelectFirstRole(UnitRole.Player) || SelectFirstBoundUnit();
+            return TrySelectFirstRole(UnitRole.Player, invokeEvent) || SelectFirstBoundUnitCore(invokeEvent);
         }
 
         private bool TrySelectUnitCore(Unit unit)
@@ -244,18 +263,42 @@ namespace Zombera.UI
         {
             _selected = idx;
             var selected = idx >= 0 && idx < _slots.Length ? _slots[idx].BoundUnit : null;
-            if (invokeEvent) OnPortraitClicked?.Invoke(selected);
+            if (invokeEvent) InvokePortraitClicked(selected);
 
             RefreshSelectionVisuals();
         }
 
+        /// <summary>
+        ///     Raises <see cref="OnPortraitClicked" /> for a real user click, refusing to re-enter itself.
+        /// </summary>
+        /// <remarks>
+        ///     The silent programmatic path above already removes the loop this guard was written for. It is kept as
+        ///     the belt to that pair of braces, because the cost of a subscriber that calls back into a selection
+        ///     method is a <c>StackOverflowException</c> - the whole frame, every subscriber on it, and any UI state
+        ///     they were midway through writing. A dropped re-entrant click is a far cheaper failure than that.
+        /// </remarks>
+        private void InvokePortraitClicked(Unit selected)
+        {
+            if (_portraitClickInProgress) return;
 
-        private bool TrySelectFirstRole(UnitRole role)
+            _portraitClickInProgress = true;
+            try
+            {
+                OnPortraitClicked?.Invoke(selected);
+            }
+            finally
+            {
+                _portraitClickInProgress = false;
+            }
+        }
+
+
+        private bool TrySelectFirstRole(UnitRole role, bool invokeEvent)
         {
             if (_rosterUnits == null || _rosterUnits.Count == 0) return false;
 
             var firstUnit = _rosterUnits.FirstOrDefault(unit => unit != null && unit.Role == role);
-            return firstUnit != null && TrySelectUnit(firstUnit);
+            return firstUnit != null && TrySelectUnitInVisibleSlots(firstUnit, invokeEvent);
         }
     }
 }

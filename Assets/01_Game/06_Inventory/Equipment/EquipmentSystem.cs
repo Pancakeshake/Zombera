@@ -96,6 +96,14 @@ namespace Zombera.Inventory
         Face = 5,
         Back = 6,
         Legs = 7,
-        Feet = 8
+        Feet = 8,
+
+        /// <summary>Left hip / thigh — where a sheathed sidearm or scabbard hangs.</summary>
+        /// <remarks>
+        ///     APPENDED, NOT INSERTED. The existing values are persisted as integers in equipment saves, so a
+        ///     new member has to take the next free id. <c>Belt</c> could not be reused for this: it is an alias
+        ///     of <c>Utility</c> (4), and <c>WeaponSystem</c> already maps it to the right hip.
+        /// </remarks>
+        LeftHip = 9
     }
 }

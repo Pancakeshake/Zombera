@@ -2,6 +2,7 @@
 
 using System;
 using UnityEngine;
+using UnityEngine.Serialization;
 using Zombera.Characters;
 using Zombera.Combat;
 using Zombera.Inventory;
@@ -41,7 +42,19 @@ namespace Zombera.Data
     [Serializable]
     public struct ArmorStatBonus
     {
-        public UnitSkillType skill;
+        /// <summary>
+        ///     Which stat this armour boosts.
+        /// </summary>
+        /// <remarks>
+        ///     Typed as <see cref="UnitStatKey" />, the append-only persistence key, NOT as
+        ///     <c>UnitSkillType</c>. This is serialized as a bare integer in every armour asset —
+        ///     e.g. <c>Camouflage_Hex_Patter_Armor.asset</c> contains <c>skill: 9</c> — so keying it by
+        ///     a tier enum would silently re-point every authored bonus the moment that tier is
+        ///     re-cut. <c>UnitStatKey</c> pins the original values, so <c>9</c> still means Scavenging.
+        /// </remarks>
+        [FormerlySerializedAs("skill")]
+        public UnitStatKey stat;
+
         public int flatBonus;
     }
 }

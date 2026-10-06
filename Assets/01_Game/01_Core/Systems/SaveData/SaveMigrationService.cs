@@ -8,7 +8,7 @@ namespace Zombera.Systems
     /// </summary>
     public static class SaveMigrationService
     {
-        public const int CurrentVersion = 5;
+        public const int CurrentVersion = 6;
 
         public static string Migrate(string payload, int fromVersion)
         {
@@ -23,6 +23,7 @@ namespace Zombera.Systems
             if (fromVersion < 3) currentPayload = MigrateV2ToV3(currentPayload);
             if (fromVersion < 4) currentPayload = MigrateV3ToV4(currentPayload);
             if (fromVersion < 5) currentPayload = MigrateV4ToV5(currentPayload);
+            if (fromVersion < 6) currentPayload = MigrateV5ToV6(currentPayload);
 
             return currentPayload;
         }
@@ -49,6 +50,24 @@ namespace Zombera.Systems
         private static string MigrateV4ToV5(string payload)
         {
             // V5 introduced the optional authoritative WorldState payload envelope.
+            return Normalize(payload);
+        }
+
+        /// <summary>
+        ///     V6 split the flat stat list into two tiers: four stats became attributes, Toughness became
+        ///     a derived stat, and seven stats were appended (Perception, Crafting, Cooking, Vigilance,
+        ///     Negotiation, Mechanics, Leadership).
+        /// </summary>
+        /// <remarks>
+        ///     No data transformation is required, and that is the part worth recording. Stats are
+        ///     name-keyed JSON, so the retired <c>toughness</c>/<c>toughnessXp</c> keys are ignored on
+        ///     load, and the seven appended stats arrive at their C# field default (0), which
+        ///     <c>SetStatProgress</c> clamps up to <c>MinSkillLevel</c>. The step exists so a save
+        ///     envelope states which side of the split it was written on — a future migration that needs
+        ///     to know that otherwise has no way to find out.
+        /// </remarks>
+        private static string MigrateV5ToV6(string payload)
+        {
             return Normalize(payload);
         }
 

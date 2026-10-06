@@ -145,10 +145,16 @@ namespace Zombera.Editor
             item.equippedWeaponData = weapon;
             item.equippedVisualPrefab = equipPrefab;
 
-            // Matches the shipped Katana: a weapon declares the hand it belongs in, and WeaponSystem takes
-            // it from there.
-            item.enforceSpecificEquipSlot = true;
-            item.forcedEquipSlot = EquipmentSlot.PrimaryWeapon;
+            // THE ACTIVE WEAPON HAND IS RightHand. This said PrimaryWeapon, which is an ALIAS OF LeftHand
+            // (both are enum value 0), so every weapon the pipeline built equipped into the off hand while
+            // every consumer - ResolveDefaultEquipSlot, WeaponSystem's hand socket, the hand the muzzle and
+            // the firearm animations assume - looked in RightHand and found nothing.
+            //
+            // enforceSpecificEquipSlot stays FALSE. True rewrites any requested slot to the forced one, which
+            // makes holstering impossible by construction; the item still DEFAULTS to the right hand without
+            // it, because ResolveDefaultEquipSlot falls through to RightHand for anything weapon-shaped.
+            item.enforceSpecificEquipSlot = false;
+            item.forcedEquipSlot = EquipmentSlot.RightHand;
 
             // No wardrobe link: a weapon is not a wardrobe recipe. Clearing these keeps a re-purposed
             // clothing asset from carrying a stale recipe reference.

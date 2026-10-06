@@ -60,7 +60,7 @@ namespace Zombera.UI
             buttonRt.SetParent(tabsRoot, false);
 
             var buttonImage = buttonGo.GetComponent<Image>();
-            buttonImage.color = squadTabInactiveColor;
+            ApplySquadTabPlate(buttonImage, false);
 
             var button = buttonGo.GetComponent<Button>();
             button.targetGraphic = buttonImage;
@@ -92,6 +92,30 @@ namespace Zombera.UI
             layoutElement.minHeight = squadTabHeight;
             layoutElement.preferredHeight = squadTabHeight;
             layoutElement.flexibleWidth = 0f;
+        }
+
+        /// <summary>Puts a squad tab into one of its two states by choosing its plate.</summary>
+        /// <remarks>
+        ///     A SPRITE SWAP, NOT A TINT - the same change the top bar's buttons took. A tint multiplies the plate,
+        ///     which over art turns it to mud, and here it had nothing left to say anyway: the plate itself carries
+        ///     the colour that means "selected".
+        ///     <para>
+        ///         NO FALLBACK TO THE OLD TINT WHEN THE PLATES ARE UNBOUND. A tab with no sprite is a solid white
+        ///         rectangle over its label - loudly wrong, and therefore noticed. Falling back would let an unwired
+        ///         prefab look entirely plausible, which is a failure this project has already paid for more than
+        ///         once.
+        ///     </para>
+        ///     <para>
+        ///         ONLY THE SQUAD TABS USE THIS. The AddSquadTab button is 44x38 and the quick-formation buttons have
+        ///         a size of their own, so neither is the shape of this plate and both keep their flat fill.
+        ///     </para>
+        /// </remarks>
+        private void ApplySquadTabPlate(Image image, bool selected)
+        {
+            if (image == null) return;
+
+            image.sprite = selected ? squadTabPlateSelected : squadTabPlate;
+            image.color = Color.white;
         }
 
         private void ApplySquadTabLabelStyle(TextMeshProUGUI label)

@@ -64,6 +64,12 @@ namespace Zombera.UI.SquadManagement
                 skillsTabButton.onClick.AddListener(() => ShowTab(TabId.Skills));
             }
 
+            if (overviewTabButton != null)
+            {
+                overviewTabButton.onClick.RemoveAllListeners();
+                overviewTabButton.onClick.AddListener(() => ShowTab(TabId.Overview));
+            }
+
             if (squadCustomiserTabButton != null)
             {
                 squadCustomiserTabButton.onClick.RemoveAllListeners();
@@ -181,6 +187,8 @@ namespace Zombera.UI.SquadManagement
 
             if (skillsTabRoot != null) skillsTabRoot.gameObject.SetActive(tab == TabId.Skills);
 
+            if (overviewTabRoot != null) overviewTabRoot.gameObject.SetActive(tab == TabId.Overview);
+
             if (squadCustomiserTabRoot != null) squadCustomiserTabRoot.gameObject.SetActive(tab == TabId.Squad);
 
             if (formationsTabRoot != null) formationsTabRoot.gameObject.SetActive(tab == TabId.Formations);
@@ -205,6 +213,7 @@ namespace Zombera.UI.SquadManagement
             SetTabButtonVisual(inventoryTabButton, tab == TabId.Inventory);
             SetTabButtonVisual(craftingTabButton, tab == TabId.Crafting);
             SetTabButtonVisual(skillsTabButton, tab == TabId.Skills);
+            SetTabButtonVisual(overviewTabButton, tab == TabId.Overview);
             SetTabButtonVisual(formationsTabButton, tab == TabId.Formations);
             SetTabButtonVisual(jobsTabButton, tab == TabId.Jobs);
             SetTabButtonVisual(factionsTabButton, tab == TabId.Factions);

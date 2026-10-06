@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: Glock
   description: 
   inventoryIcon: {fileID: 21300000, guid: af92f61f7082f9a41937e791ae4d1ece, type: 3}
-  equippedVisualPrefab: {fileID: 2346685323969605530, guid: 0b38e51c13e71134e969a5fc5e279e45, type: 3}
+  equippedVisualPrefab: {fileID: 6905845109322241134, guid: d86cec019deff6d40b4b5d3b9f2d0a1b, type: 3}
   equippedVisualLocalPosition: {x: 0, y: 0, z: 0}
   equippedVisualLocalEulerAngles: {x: 0, y: 0, z: 0}
   equippedVisualLocalScale: {x: 1, y: 1, z: 1}
@@ -24,8 +24,8 @@ MonoBehaviour:
   worldPickupPrefab: {fileID: 2346685323969605530, guid: 0b38e51c13e71134e969a5fc5e279e45, type: 3}
   equippedWeaponData: {fileID: 11400000, guid: 0ded720c2b3040544a2b60879144bf9c, type: 2}
   equippedArmorData: {fileID: 0}
-  enforceSpecificEquipSlot: 1
-  forcedEquipSlot: 0
+  enforceSpecificEquipSlot: 0
+  forcedEquipSlot: 1
   appearanceWardrobeRecipe: {fileID: 0}
   appearanceWardrobeRecipeName: 
   appearanceWardrobeSlotOverride: 
@@ -40,3 +40,5 @@ MonoBehaviour:
   tags: []
   statBonuses: []
   slotOffsets: []
+  muzzleLocalPosition: {x: 0, y: 0, z: 0}
+  muzzleLocalEulerAngles: {x: 0, y: 0, z: 0}

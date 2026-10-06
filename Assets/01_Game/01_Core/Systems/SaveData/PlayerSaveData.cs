@@ -70,8 +70,10 @@ namespace Zombera.Core
         [FormerlySerializedAs("EngineeringXp")]
         public float engineeringXp;
 
-        [FormerlySerializedAs("Toughness")] public int toughness;
-        [FormerlySerializedAs("ToughnessXp")] public float toughnessXp;
+        // NOTE: toughness / toughnessXp were removed with the attribute split. Toughness is derived
+        // from Constitution now and holds no level. JsonUtility ignores the unknown keys still present
+        // in older save files, so old saves load with the value simply dropped.
+
         [FormerlySerializedAs("Constitution")] public int constitution;
 
         [FormerlySerializedAs("ConstitutionXp")]
@@ -85,5 +87,29 @@ namespace Zombera.Core
         [FormerlySerializedAs("ScavengingXp")] public float scavengingXp;
         [FormerlySerializedAs("Stealth")] public int stealth;
         [FormerlySerializedAs("StealthXp")] public float stealthXp;
+
+        // ── Stats appended with the attribute/skill split ────────────────────────────────────
+        // These are new in the schema, so they carry no [FormerlySerializedAs].
+        //
+        // FRAGILITY, DELIBERATELY GUARDED BY A TEST: this DTO mirrors UnitStatCatalog.TrainableStatKeys
+        // by hand, so a stat added to the catalog without a pair here is silently never saved or
+        // loaded — the failure is invisible in play. UnitStatCatalogTests reflects over these fields
+        // (EveryTrainableStat_HasLevelAndXpFieldsInTheSaveDto) and fails when the two drift apart. If
+        // you add a stat, expect that test to tell you.
+
+        public int perception;
+        public float perceptionXp;
+        public int crafting;
+        public float craftingXp;
+        public int cooking;
+        public float cookingXp;
+        public int vigilance;
+        public float vigilanceXp;
+        public int negotiation;
+        public float negotiationXp;
+        public int mechanics;
+        public float mechanicsXp;
+        public int leadership;
+        public float leadershipXp;
     }
 }

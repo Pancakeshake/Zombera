@@ -13,10 +13,10 @@ MonoBehaviour:
   m_Name: Rocket_Propelled_Rifl
   m_EditorClassIdentifier: Zombera.Runtime::Zombera.Inventory.ItemDefinition
   itemId: weapon_rocket_propelled_rifl
-  displayName: Rocket Propelled Rifl
+  displayName: Rocket_Propelled_Rifl
   description: 
   inventoryIcon: {fileID: 21300000, guid: 7a1be498a87ee174bb190b4c8c557b7a, type: 3}
-  equippedVisualPrefab: {fileID: 9068365389798074925, guid: 93cd56e7e2edd644cbbe45caf95b7951, type: 3}
+  equippedVisualPrefab: {fileID: 4095728264041681780, guid: c3646559f8e72374e8fdf6f483659903, type: 3}
   equippedVisualLocalPosition: {x: 0, y: 0, z: 0}
   equippedVisualLocalEulerAngles: {x: 0, y: 0, z: 0}
   equippedVisualLocalScale: {x: 1, y: 1, z: 1}
@@ -24,8 +24,8 @@ MonoBehaviour:
   worldPickupPrefab: {fileID: 9068365389798074925, guid: 93cd56e7e2edd644cbbe45caf95b7951, type: 3}
   equippedWeaponData: {fileID: 11400000, guid: 64b61a170f34e5346b670d15e605506d, type: 2}
   equippedArmorData: {fileID: 0}
-  enforceSpecificEquipSlot: 1
-  forcedEquipSlot: 0
+  enforceSpecificEquipSlot: 0
+  forcedEquipSlot: 1
   appearanceWardrobeRecipe: {fileID: 0}
   appearanceWardrobeRecipeName: 
   appearanceWardrobeSlotOverride: 
@@ -40,3 +40,5 @@ MonoBehaviour:
   tags: []
   statBonuses: []
   slotOffsets: []
+  muzzleLocalPosition: {x: 0, y: 0, z: 0}
+  muzzleLocalEulerAngles: {x: 0, y: 0, z: 0}

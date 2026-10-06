@@ -60,6 +60,9 @@ namespace Zombera.Testing
 
         private readonly List<UnitController> _spawnedControllers = new(8);
 
+        /// <summary>Squad members spawned by <see cref="SpawnSquad"/>, so dev-mode protection can reach them.</summary>
+        private readonly List<Unit> _spawnedSquadMembers = new(8);
+
         private void Start()
         {
             StartCoroutine(PopulateRoutine());
@@ -113,6 +116,10 @@ namespace Zombera.Testing
 
             LogInfo($"Player '{player.name}' found at {player.transform.position}; spawning population.");
 
+            // Unlimited health BEFORE the zombies exist, so the player cannot die during the population
+            // spawn itself. Dev/Quick Play only - see DevModeUnitProtection for the gate.
+            DevModeUnitProtection.GrantInvulnerability(player.gameObject);
+
             SpawnSquad(player);
             WireSquadRoster(player);
             ApplyDevModeInventory(player);
@@ -147,6 +154,8 @@ namespace Zombera.Testing
             var origin = player.transform.position;
             var spawned = 0;
 
+            _spawnedSquadMembers.Clear();
+
             for (var i = 0; i < squadMemberCount; i++)
             {
                 var position = origin + ResolveRingOffset(i, squadMemberCount, squadRingRadius);
@@ -168,12 +177,24 @@ namespace Zombera.Testing
                 }
 
                 if (randomizeSquadAppearance) ApplyRandomAppearance(member);
+
+                // Same unlimited-health treatment as the player, applied per member as it is wired so a
+                // squadmate cannot be killed by a zombie that reaches it before the loop finishes.
+                DevModeUnitProtection.GrantInvulnerability(member.gameObject, log: false);
+                _spawnedSquadMembers.Add(member);
+
                 spawned++;
             }
 
             LogInfo(spawned > 0
                 ? $"Spawned {spawned}/{squadMemberCount} squad member(s) on a {squadRingRadius:0.#}m ring."
                 : "No squad members were spawned - spawned objects failed wiring.");
+
+            // One summary line rather than one per member, so the console stays readable.
+            var (protectedUnits, protectedHealths) =
+                DevModeUnitProtection.GrantToSquad(null, _spawnedSquadMembers);
+            if (protectedUnits > 0)
+                LogInfo($"Unlimited health: {protectedUnits} squad member(s), {protectedHealths} health component(s).");
         }
 
         private Unit WireSquadMember(GameObject squadObject)

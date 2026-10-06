@@ -523,33 +523,49 @@ namespace Zombera.Editor
         }
 
 
+        /// <summary>
+        ///     Default per-slot armour stat bonuses applied by the batch tool.
+        /// </summary>
+        /// <remarks>
+        ///     Keyed by <see cref="UnitStatKey" /> (the append-only persistence key) because
+        ///     <c>ArmorStatBonus</c> is serialized as an integer into every armour asset.
+        ///     <para>
+        ///         NOTE: these bonuses currently reach no gameplay code. The only consumer of the
+        ///         bonus-aware accessor is <c>PlayerInputController.Bow</c>, which reads Shooting, and
+        ///         this table never grants Shooting. The gear is not wrong — the consumers are missing.
+        ///     </para>
+        ///     <para>
+        ///         Chest was Toughness, which is now a derived stat with no stored level; it grants
+        ///         Constitution instead, which is the stat that drives damage reduction and max health.
+        ///     </para>
+        /// </remarks>
         private static ArmorStatBonus[] ResolveDefaultArmorStatBonuses(EquipmentSlot slot)
         {
             return slot switch
             {
                 EquipmentSlot.Head => new[]
                 {
-                    new ArmorStatBonus { skill = UnitSkillType.Scavenging, flatBonus = 1 }
+                    new ArmorStatBonus { stat = UnitStatKey.Scavenging, flatBonus = 1 }
                 },
                 EquipmentSlot.Chest => new[]
                 {
-                    new ArmorStatBonus { skill = UnitSkillType.Toughness, flatBonus = 1 }
+                    new ArmorStatBonus { stat = UnitStatKey.Constitution, flatBonus = 1 }
                 },
                 EquipmentSlot.Back => new[]
                 {
-                    new ArmorStatBonus { skill = UnitSkillType.Endurance, flatBonus = 1 }
+                    new ArmorStatBonus { stat = UnitStatKey.Endurance, flatBonus = 1 }
                 },
                 EquipmentSlot.Legs => new[]
                 {
-                    new ArmorStatBonus { skill = UnitSkillType.Agility, flatBonus = 1 }
+                    new ArmorStatBonus { stat = UnitStatKey.Agility, flatBonus = 1 }
                 },
                 EquipmentSlot.Feet => new[]
                 {
-                    new ArmorStatBonus { skill = UnitSkillType.Agility, flatBonus = 1 }
+                    new ArmorStatBonus { stat = UnitStatKey.Agility, flatBonus = 1 }
                 },
                 EquipmentSlot.Face => new[]
                 {
-                    new ArmorStatBonus { skill = UnitSkillType.Stealth, flatBonus = 1 }
+                    new ArmorStatBonus { stat = UnitStatKey.Stealth, flatBonus = 1 }
                 },
                 _ => Array.Empty<ArmorStatBonus>()
             };

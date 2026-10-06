@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using UMA.CharacterSystem;
 
 #endregion
 
@@ -75,6 +76,44 @@ namespace Zombera.Inventory
                 EquipmentSlot.Feet => "Feet",
                 _ => string.Empty
             };
+        }
+
+        /// <summary>
+        ///     Removes every equipment-owned wardrobe recipe from an avatar, so a character cannot inherit the
+        ///     previous occupant's gear.
+        /// </summary>
+        /// <remarks>
+        ///     A UNIT NEVER NEEDS THIS - <c>EquipmentSystem.ClearMappedUmaSlots</c> runs before every equipment
+        ///     sync and does the same job. A SHARED PREVIEW RIG DOES, and it is the difference between a preview
+        ///     that tells the truth and one that lies.
+        ///     <para>
+        ///         <c>AppearanceProfileService.TryApplyProfile</c> only SETS the slots a profile names; it
+        ///         deliberately never clears on its own. That is correct for a source unit, whose equipment is
+        ///         re-applied immediately afterwards. It is wrong for the portrait studio's mannequin, because the
+        ///         mannequin has no <c>EquipmentSystem</c> and therefore nothing to clear the slots that the
+        ///         PREVIOUS character's equipment had written. Measured: after equipping a shirt on the player and
+        ///         switching the equipment panel to each squad member, the mannequin still reported
+        ///         <c>Chest:T-shirt_Red_Recipe</c> for all three - so the panel showed the player's shirt on every
+        ///         squad member's body while their own CHEST card stayed correctly empty. The data was never
+        ///         shared; the preview was simply wearing it.
+        ///     </para>
+        ///     <para>
+        ///         Call this AFTER applying a profile in any context that reuses one rig for more than one
+        ///         character. Appearance-owned slots (Hair, Beard, Eyes, ...) are untouched, so a hair or skin
+        ///         change is unaffected.
+        ///     </para>
+        /// </remarks>
+        public static void ClearEquipmentWardrobeSlots(DynamicCharacterAvatar avatar)
+        {
+            if (avatar == null) return;
+
+            foreach (EquipmentSlot slot in Enum.GetValues(typeof(EquipmentSlot)))
+            {
+                var wardrobeSlot = MapForEquipmentSync(slot);
+                if (string.IsNullOrEmpty(wardrobeSlot)) continue;
+
+                avatar.ClearSlot(wardrobeSlot);
+            }
         }
 
         /// <summary>

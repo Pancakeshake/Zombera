@@ -33,7 +33,8 @@ namespace Zombera.UI
 
             if (previouslySelected != null && TrySelectUnitInVisibleSlots(previouslySelected, false)) return;
 
-            if (SelectFirstBoundUnitCore()) return;
+            // Silent: a tab switch is not a portrait click, and page state is not a selection the user made.
+            if (SelectFirstBoundUnitCore(invokeEvent: false)) return;
 
             SelectSlot(-1, false);
         }
@@ -94,7 +95,10 @@ namespace Zombera.UI
         {
             if (!IsBottomPortraitStrip()) return;
 
-            slotsPerSquadTab = Mathf.Max(10, slotsPerSquadTab);
+            // A CEILING, WHERE THIS USED TO BE A FLOOR OF TEN. The old line forced the count UP to ten whatever the
+            // prefab asked for, so the serialized field was decorative on the one strip that shows cards. Clamping
+            // keeps the field authoritative and still bounds the row.
+            slotsPerSquadTab = Mathf.Clamp(slotsPerSquadTab, 1, MaxBottomStripPortraitCards);
 
             var discoveredSlots = GetComponentsInChildren<SquadPortraitSlot>(true);
             if (discoveredSlots == null || discoveredSlots.Length == 0) return;
@@ -286,19 +290,24 @@ namespace Zombera.UI
 
                 var hasSelectedMembers = _squadTabIndicesWithSelection.Contains(i);
                 var isViewingTab = i == _activeSquadTabIndex;
-                var useActiveStyle = hasSelectedMembers
-                                     || (_squadTabIndicesWithSelection.Count == 0 && isViewingTab);
 
                 var buttonImage = button.targetGraphic as Image;
                 if (buttonImage == null) buttonImage = button.GetComponent<Image>();
 
-                if (buttonImage != null)
-                    buttonImage.color = useActiveStyle ? squadTabActiveColor : squadTabInactiveColor;
+                // THE TAB YOU ARE LOOKING AT IS THE GREEN ONE, which is how the quick-formation row beside it already
+                // reads. This used to highlight the squad that HOLDS THE SELECTION instead, and only fell back to
+                // the viewed tab when nothing was selected anywhere - so with a unit selected the green stayed
+                // pinned to that squad's tab and clicking another one moved nothing. The row looked broken while
+                // behaving exactly as written.
+                ApplySquadTabPlate(buttonImage, isViewingTab);
 
+                // THE SELECTION IS STILL REPORTED, just not by the plate: the plate carries one bit and it is now
+                // spent on "where you are". The label colour keeps "where your units are" visible, which is the
+                // signal that would otherwise have been dropped.
                 var label = GetOrCacheTabButtonLabel(button);
                 if (label != null)
                 {
-                    label.color = useActiveStyle
+                    label.color = isViewingTab || hasSelectedMembers
                         ? squadTabActiveLabelColor
                         : squadTabInactiveLabelColor;
                 }

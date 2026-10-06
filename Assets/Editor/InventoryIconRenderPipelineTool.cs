@@ -109,7 +109,20 @@ namespace Zombera.Editor
         private static readonly Color ClothingBackground = new(0.62f, 0.61f, 0.59f, 1f); // warm grey
         private static readonly Color ConsumableBackground = new(0.60f, 0.68f, 0.58f, 1f); // sage
         private static readonly Color MedicalBackground = new(0.60f, 0.68f, 0.66f, 1f); // muted teal
-        private static readonly Color WeaponBackground = new(0.58f, 0.60f, 0.64f, 1f); // steel grey
+
+        /// <summary>
+        ///     Weapons get a muted LIGHT RED rather than the steel grey they were originally given.
+        /// </summary>
+        /// <remarks>
+        ///     The grey was chosen to suit a mid-tone metal object, and it fails against exactly the weapons this
+        ///     project has: every gun in it is a dark near-black silhouette, so a grey backdrop sat within a few
+        ///     percent of the object and the icon read as a flat smudge. Red separates a dark weapon from the
+        ///     backdrop while staying inside the same low-saturation family as the other categories - a
+        ///     saturated red would compete with the item and tint every edge by bounce, which is the trap the
+        ///     notes above already record for clothing.
+        /// </remarks>
+        private static readonly Color WeaponBackground = new(0.84f, 0.64f, 0.62f, 1f); // light red
+
         private static readonly Color BuildingBackground = new(0.64f, 0.61f, 0.56f, 1f); // sand grey
         private static readonly Color NeutralBackground = new(0.60f, 0.60f, 0.60f, 1f); // mid grey
 
@@ -216,7 +229,7 @@ namespace Zombera.Editor
 
             var prefab = selectedPrefabs[0];
             var outputPath = BuildOutputPath(prefab.name);
-            var success = CapturePrefabIcon(prefab, outputPath, rig, 1f, out var error);
+            var success = CapturePrefabIcon(prefab, outputPath, rig, 1f, null, out var error);
 
             if (!success)
             {
@@ -258,6 +271,27 @@ namespace Zombera.Editor
             float zoomInMultiplier,
             out string error)
         {
+            return CapturePrefabIconToPath(prefab, outputPath, zoomInMultiplier, null, out error);
+        }
+
+        /// <summary>
+        ///     As above, with an explicit backdrop for the icon. <paramref name="background" /> null means the
+        ///     neutral default; see <see cref="IconBackgroundFor" /> for the per-category colours.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THIS OVERLOAD EXISTS. The dressed-avatar path already passed a per-category backdrop, but the
+        ///     PREFAB path had no way to - so every weapon, which is the path weapons actually take (a weapon is
+        ///     a static mesh with no recipe and no slot), rendered onto <see cref="NeutralBackground"/>. The
+        ///     <see cref="WeaponBackground"/> colour was defined and reachable through
+        ///     <see cref="IconBackgroundFor" /> the whole time and simply never reached a weapon icon.
+        /// </remarks>
+        public static bool CapturePrefabIconToPath(
+            GameObject prefab,
+            string outputPath,
+            float zoomInMultiplier,
+            Color? background,
+            out string error)
+        {
             error = null;
 
             if (prefab == null)
@@ -277,7 +311,7 @@ namespace Zombera.Editor
                 EnsureFolderRecursive(folder);
 
             var rig = EnsureRenderRigInActiveScene();
-            return CapturePrefabIcon(prefab, outputPath, rig, zoomInMultiplier, out error);
+            return CapturePrefabIcon(prefab, outputPath, rig, zoomInMultiplier, background, out error);
         }
 
         [MenuItem("Tools/Items/Inventory Icons/Batch Capture Icons (Selected Folder)", priority = -500)]
@@ -379,7 +413,7 @@ namespace Zombera.Editor
                         continue;
                     }
 
-                    var success = CapturePrefabIcon(prefab, outputPath, rig, zoomInMultiplier, out var error);
+                    var success = CapturePrefabIcon(prefab, outputPath, rig, zoomInMultiplier, null, out var error);
                     if (success)
                     {
                         successCount++;
@@ -443,6 +477,7 @@ namespace Zombera.Editor
             string outputPath,
             RenderRig rig,
             float zoomInMultiplier,
+            Color? background,
             out string error)
         {
             error = null;
@@ -467,7 +502,7 @@ namespace Zombera.Editor
             try
             {
                 instance.name = prefab.name + "_Preview";
-                return CaptureInstance(instance, outputPath, rig, zoomInMultiplier, null, null, out error);
+                return CaptureInstance(instance, outputPath, rig, zoomInMultiplier, null, background, out error);
             }
             finally
             {

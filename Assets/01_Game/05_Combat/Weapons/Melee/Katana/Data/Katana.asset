@@ -14,8 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Zombera.Runtime::Zombera.Inventory.ItemDefinition
   itemId: weapon_katana
   displayName: Katana
+  description: 
   inventoryIcon: {fileID: 21300000, guid: 476b055de537af644bc71a9219c12a35, type: 3}
-  equippedVisualPrefab: {fileID: 5676734768418966040, guid: 3366192b24d56474baf77eedad0992f5, type: 3}
+  equippedVisualPrefab: {fileID: 8250769992134681138, guid: 38152bf1e37d8f0458e23048c6d043c9, type: 3}
   equippedVisualLocalPosition: {x: 0, y: 0, z: 0}
   equippedVisualLocalEulerAngles: {x: 0, y: 0, z: 0}
   equippedVisualLocalScale: {x: 1, y: 1, z: 1}
@@ -23,8 +24,8 @@ MonoBehaviour:
   worldPickupPrefab: {fileID: 6415905042405569931, guid: c884d19f564468e43bc54676b251ea8d, type: 3}
   equippedWeaponData: {fileID: 11400000, guid: f0b6749c233c5f9418b1a00ca7a52a13, type: 2}
   equippedArmorData: {fileID: 0}
-  enforceSpecificEquipSlot: 1
-  forcedEquipSlot: 0
+  enforceSpecificEquipSlot: 0
+  forcedEquipSlot: 1
   appearanceWardrobeRecipe: {fileID: 0}
   appearanceWardrobeRecipeName: 
   appearanceWardrobeSlotOverride: 
@@ -38,4 +39,26 @@ MonoBehaviour:
   rarity: 0
   tags: []
   statBonuses: []
-  slotOffsets: []
+  slotOffsets:
+  - slot: 4
+    position: {x: 0.034999598, y: 0.0779988, z: -0.022015221}
+    rotation: {x: 323.4365, y: 122.84362, z: 66.248116}
+    scale: {x: 1, y: 1, z: 1}
+  - slot: 0
+    position: {x: 0.02, y: 0.367, z: -0.024}
+    rotation: {x: 11.976212, y: 87.05804, z: 178.86601}
+    scale: {x: 1, y: 1, z: 1}
+  muzzleLocalPosition: {x: 0, y: 0, z: 0}
+  muzzleLocalEulerAngles: {x: 0, y: 0, z: 0}
+  additionalVisualPieces:
+  - pieceName: Saya
+    prefab: {fileID: 8360194937649884725, guid: f95de4a9e7f34da4c829f3614f3d26c3, type: 3}
+    slot: 4
+    localPosition: {x: -0.026, y: 0.015877321, z: -0.3238704}
+    localEulerAngles: {x: 356.93015, y: 128.35698, z: 77.860405}
+    localScale: {x: 1, y: 1, z: 1}
+  sheathedSlot: 4
+  sheathedLocalPosition: {x: -0.0541, y: 0.2097, z: 0.0172}
+  sheathedLocalEulerAngles: {x: 358, y: 115.520004, z: 29.799995}
+  canBeSheathed: 1
+  isSheath: 0

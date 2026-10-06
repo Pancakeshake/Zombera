@@ -146,13 +146,80 @@ namespace Zombera.Inventory
         [Header("Weapon Placement")]
         [Tooltip("Per-slot visual offsets. Used by WeaponSystem to position the weapon in holsters or hands.")]
         public WeaponVisualOffset[] slotOffsets;
+
+        [Tooltip("Where the weapon's muzzle sits, as a local offset from the weapon visual's own root. " +
+                 "Rounds leave here, so this is what makes a long rifle shoot from its barrel instead of the hand. " +
+                 "A child transform named 'Muzzle' on the visual prefab wins over this offset when present.")]
+        public Vector3 muzzleLocalPosition = Vector3.zero;
+
+        [Tooltip("Local Euler rotation (degrees) of the muzzle, applied on top of the visual's rotation.")]
+        public Vector3 muzzleLocalEulerAngles = Vector3.zero;
+
+        [Header("Multi-Piece Visuals")]
+        [Tooltip("Extra meshes belonging to THIS item, each placed on its own body socket. A katana uses " +
+                 "this for its saya: one item, the blade in the hand and the scabbard on the hip, exactly " +
+                 "as the two objects sit together in Blender.")]
+        public SheathVisualPiece[] additionalVisualPieces = Array.Empty<SheathVisualPiece>();
+
+        [Header("Sheath / Holster")]
+        [Tooltip("When set, this item is STOWED on this socket instead of held while out of combat. The " +
+                 "blade moves here and hides inside its scabbard; multi-piece visuals stay on their own " +
+                 "sockets either way, so the saya never moves.")]
+        public WeaponSlot sheathedSlot = WeaponSlot.Hand_R;
+
+        [Tooltip("Offset used when stowed on sheathedSlot, instead of this item's offset for that slot.")]
+        public Vector3 sheathedLocalPosition = Vector3.zero;
+
+        [Tooltip("Local Euler rotation (degrees) used when stowed on sheathedSlot.")]
+        public Vector3 sheathedLocalEulerAngles = Vector3.zero;
+
+        [Tooltip("When true this item can be stowed at all. Without it the weapon is always held.")]
+        public bool canBeSheathed;
+
+        [Tooltip("Idiomatic alias kept for readability at call sites that talk about scabbards. Unused " +
+                 "by the visual system, which reads additionalVisualPieces.")]
+        public bool isSheath;
         }
 
-    /// <summary>Flat skill bonus applied while an item is equipped.</summary>
+    /// <summary>
+    ///     An extra mesh belonging to an item, placed on its own body socket.
+    /// </summary>
+    /// <remarks>
+    ///     WHY ON THE ITEM RATHER THAN A SECOND ITEM. A katana and its saya are ONE thing the player owns and
+    ///     equips: the scabbard has no gameplay identity of its own, and modelling it as a separate item made
+    ///     it something to find, equip and lose. Authoring both meshes on the katana keeps them in step by
+    ///     construction — and because each piece names its own socket, the blade can be in the hand while the
+    ///     saya hangs on the hip.
+    /// </remarks>
+    [Serializable]
+    public sealed class SheathVisualPiece
+    {
+        [Tooltip("Display name, used only for the instantiated object's name in the hierarchy.")]
+        public string pieceName = "Piece";
+
+        [Tooltip("Prefab for this piece.")]
+        public GameObject prefab;
+
+        [Tooltip("Body socket this piece attaches to. The saya uses Hip_L; the blade uses Hand_R.")]
+        public WeaponSlot slot = WeaponSlot.Hip_L;
+
+        public Vector3 localPosition = Vector3.zero;
+        public Vector3 localEulerAngles = Vector3.zero;
+        public Vector3 localScale = Vector3.one;
+    }
+
+    /// <summary>Flat stat bonus applied while an item is equipped.</summary>
     [Serializable]
     public struct ItemStatBonus
     {
-        public UnitSkillType skill;
+        /// <summary>
+        ///     Which stat this item boosts. Typed as the append-only <see cref="UnitStatKey" /> for the
+        ///     same reason as <c>ArmorStatBonus.stat</c>: the value is persisted as an integer in item
+        ///     assets and must not shift when a tier enum is re-cut.
+        /// </summary>
+        [FormerlySerializedAs("skill")]
+        public UnitStatKey stat;
+
         public int flatBonus;
     }
 
