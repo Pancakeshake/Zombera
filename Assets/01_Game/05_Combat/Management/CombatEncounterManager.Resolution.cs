@@ -114,7 +114,9 @@ namespace Zombera.Combat
 
             var blockedByPositioning = (requireFacingToLandHit && !IsAttackerFacingDefender(attacker, defender))
                                        || (requireMeleeRangeToLandHit &&
-                                           !IsAttackerWithinMeleeHitRange(attacker, defender));
+                                           !IsAttackerWithinMeleeHitRange(attacker, defender))
+                                       || (requireLineOfSightToLandHit &&
+                                           !IsAttackerLineOfSightClear(attacker, defender));
 
             if (blockedByPositioning) result = CreateBlockedHitResult();
 
@@ -187,11 +189,16 @@ namespace Zombera.Combat
             // a time when unarmed — prevents them from auto-counter-attacking every zombie
             // simultaneously. If they're already swinging in another encounter, the zombie
             // keeps the initiative this round.
+            //
+            // THIS IS THE MIRROR OF THE ENCOUNTER GATE, and it has to move with it. Lifting the gate alone lets
+            // several zombies OPEN encounters on one survivor, but this rule then hands every round to the
+            // zombies, so the survivor stands there being hit by a horde and never swings back at more than one.
+            // Measured: with 4 zombies engaged, the survivor counter-attacked exactly one of them.
             var defenderWeapons = defender.GetComponent<WeaponSystem>();
             var defenderIsUnarmedSurvivor = defender.Faction == UnitFaction.Survivor
                                             && (defenderWeapons == null || defenderWeapons.EquippedWeapon == null);
             if (defenderIsUnarmedSurvivor &&
-                (IsSurvivorAlreadyAttackingElsewhere(defender, state.EncounterId)
+                ((!allowMultipleEngagements && IsSurvivorAlreadyAttackingElsewhere(defender, state.EncounterId))
                  || (ShouldHoldSurvivorAttackOnCurrentDefender(defender)
                      && !IsPreferredFocusOpponent(defender, attacker))))
                 state.CurrentAttacker = attacker;

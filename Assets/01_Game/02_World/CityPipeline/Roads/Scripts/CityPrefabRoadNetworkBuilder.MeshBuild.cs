@@ -71,6 +71,15 @@ namespace Zombera.World.Roads
                 terrainSampler.Sample(xz, ResolveGroundHeightWithoutHeightmap));
 
             var sliceSw = System.Diagnostics.Stopwatch.StartNew();
+
+            // Junctions are solved BEFORE the sweep because the sweep is where the overlap is created:
+            // each strip is emitted at ground + lift, so where two cross they land exactly coplanar.
+            // Detecting them up front lets every arm be cut back to the junction polygon and the hole
+            // filled, instead of laying a third surface over a fight that is still there.
+            // Gated by settings: with the toggle off the plan stays null, which disables both the trim
+            // and the fill and leaves the arms overlapping - the baseline for judging a junction change.
+            var junctionPlan = settings.spawnJunctionFills ? RoadJunctionPlan.Build(roadList, settings) : null;
+
             var proc = ProceduralCityRoadBuilder.Build(
                 transform,
                 roadList,
@@ -81,6 +90,7 @@ namespace Zombera.World.Roads
                     PlaceAsphalt = true,
                     Accumulator = accumulator,
                     GroundHeight = groundHeight,
+                    JunctionPlan = junctionPlan,
                     // Drives the PER-CORNER clamp: the centreline profile cannot see ground that rises under a
                     // corner, so the corner's own XZ has to be sampled at emit time.
                     GroundClearanceMeters = settings.roadGroundClearanceMeters
@@ -117,26 +127,11 @@ namespace Zombera.World.Roads
                 sidewalkMs = sliceSw.ElapsedMilliseconds;
             }
 
-            long footpathMs = 0;
-            if (settings.spawnFootpathMeshes && blocks != null && blocks.Count > 0 &&
-                !settings.spawnProceduralSidewalkMeshes)
-            {
-                sliceSw.Restart();
-                ClearFootpathsInternal(proc.NetworkRoot);
-                var footpathsContainer = GetOrCreateFootpathsContainer(proc.NetworkRoot);
-                if (footpathsContainer != null)
-                {
-                    stripCount += CityPerimeterFootpathBuilder.Build(
-                        footpathsContainer,
-                        blocks,
-                        roadList,
-                        settings,
-                        sampleHeight,
-                        accumulator);
-                }
-
-                footpathMs = sliceSw.ElapsedMilliseconds;
-            }
+            // Footpath meshes were removed from the pipeline entirely: sidewalks already occupy that
+            // band, so the strips were redundant geometry. The corridor they used to sit in is still
+            // reserved for lot bounds by CityMathBlockLayoutGenerator.ResolveFootpathCorridorInsetMeters,
+            // which is deliberately independent of any mesh flag. This metric therefore stays 0.
+            const long footpathMs = 0;
 
             sliceSw.Restart();
             var combinedCount = 0;

@@ -70,6 +70,27 @@ namespace Zombera.Combat
         }
 
         /// <summary>
+        ///     Records combat activity WITHOUT forcing the draw state, for callers that are already fighting.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THIS IS SEPARATE FROM Draw(). The sheath state used to be refreshed by only two things: the
+        ///     CombatEncounterStartedEvent, and IsInCombatEncounter(). Neither covers a player who is still
+        ///     swinging after the encounter has ended - measured live, the intent window had expired 13 seconds
+        ///     earlier while the player kept attacking, so the katana sheathed itself mid-fight. The class
+        ///     comment claimed an attack draws the blade, but Draw() had no caller on the player's attack path at
+        ///     all: the player's attack starts an encounter and returns before WeaponSystem is involved.
+        ///
+        ///     The attack animation is the one place that knows a swing is happening, so it refreshes the window
+        ///     from there. This does not force a draw - MarkCombatIntent already does that and is used by the
+        ///     encounter event - it only keeps an already-engaged weapon engaged.
+        /// </remarks>
+        public void MarkCombatActivity()
+        {
+            _combatIntentUntilTime = Time.time + Mathf.Max(0f, combatIntentHoldSeconds);
+        }
+
+
+        /// <summary>
         ///     Records that the unit is acting like it is in combat, and keeps the weapon drawn from now on.
         /// </summary>
         /// <remarks>

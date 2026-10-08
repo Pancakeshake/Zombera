@@ -37,8 +37,19 @@ namespace Zombera.Editor.Animation
         private const string ZombieControllerPath =
             "Assets/02_Shared/Animations/Zombies/Zombie_Default.controller";
 
+        /// <summary>
+        ///     Clip sources, in PRIORITY ORDER. The yaw-stripped copies come first so they win over the
+        ///     un-stripped originals when both define the same name.
+        /// </summary>
+        /// <remarks>
+        ///     The stripped set exists because the UAL locomotion clips swing the root yaw by 5-22 degrees per
+        ///     cycle, which shows as the character twisting left and right while running. Turning is owned by
+        ///     UnitController.Rotate, so the swing has no job here. Priority matters: if the un-stripped files
+        ///     were searched first, every state would silently keep the twist.
+        /// </remarks>
         private static readonly string[] UalSources =
         {
+            UalToProjectShape.OutputFolder,
             "Assets/02_Shared/Animations/Animation Packs/_ReexportTest/UAL1_fixed.fbx",
             "Assets/02_Shared/Animations/Animation Packs/_ReexportTest/UAL2_fixed.fbx"
         };
@@ -203,9 +214,13 @@ namespace Zombera.Editor.Animation
             StringBuilder report,
             AnimatorController controller,
             Dictionary<string, AnimationClip> clips,
-            Dictionary<string, string> map,
+            Dictionary<string, string> rawMap,
             bool apply)
         {
+            // Both sides of the lookup go through Normalise, so an FBX pipe-name, a file-style underscore name
+            // and a bare .anim name all resolve to the same entry.
+            var map = NormalisedMap(rawMap);
+
             var swapped = 0;
             var alreadyCorrect = 0;
             var noUalClip = new List<string>();
@@ -251,6 +266,10 @@ namespace Zombera.Editor.Animation
             ref int alreadyCorrect,
             List<string> noUalClip)
         {
+            // Counts replacements refused by IsSwappable, so a dangling reference is reported rather than
+            // silently skipped - a silent skip reads as success, which is how the damage went unnoticed.
+            var skipped = 0;
+
             foreach (var child in machine.states)
             {
                 var state = child.state;
@@ -306,13 +325,13 @@ namespace Zombera.Editor.Animation
 
                     var fromPath = AssetDatabase.GetAssetPath(clip);
 
-                    if (!map.TryGetValue(clip.name, out var target))
+                    if (!map.TryGetValue(Normalise(clip.name), out var target))
                     {
                         report.AppendLine("      [" + i + "] '" + clip.name + "'   NO MAPPING - left as is");
                         continue;
                     }
 
-                    if (!clips.TryGetValue(target, out var replacement))
+                    if (!clips.TryGetValue(Normalise(target), out var replacement) && !clips.TryGetValue(target, out replacement))
                     {
                         report.AppendLine("      [" + i + "] '" + clip.name + "'   UAL '" + target
                             + "' NOT FOUND - left as is");
@@ -332,10 +351,14 @@ namespace Zombera.Editor.Animation
                     report.AppendLine("              from " + ShortPath(fromPath));
                     report.AppendLine("              to   " + ShortPath(toPath));
 
+                    if (!IsSwappable(replacement)) { skipped++; continue; }
                     if (apply) ReplaceChildMotion(tree, i, replacement);
                     swapped++;
                 }
             }
+
+            if (skipped > 0)
+                report.AppendLine("      *** " + skipped + " replacement(s) REFUSED - clip no longer exists on disk ***");
 
             foreach (var sub in machine.stateMachines)
                 WalkStateMachine(report, sub.stateMachine, clips, map, apply,
@@ -356,10 +379,11 @@ namespace Zombera.Editor.Animation
                 var motion = tree.children[i].motion;
                 if (motion is AnimationClip clip)
                 {
-                    if (!map.TryGetValue(clip.name, out var target)) continue;
-                    if (!clips.TryGetValue(target, out var replacement)) continue;
+                    if (!map.TryGetValue(Normalise(clip.name), out var target)) continue;
+                    if (!clips.TryGetValue(Normalise(target), out var replacement)) continue;
                     if (clip == replacement) { alreadyCorrect++; continue; }
 
+                    if (!IsSwappable(replacement)) continue;
                     if (apply) ReplaceChildMotion(tree, i, replacement);
                     swapped++;
                 }
@@ -368,6 +392,25 @@ namespace Zombera.Editor.Animation
                     SwapSubTree(report, sub, clips, map, apply, ref swapped, ref alreadyCorrect);
                 }
             }
+        }
+
+        /// <summary>
+        ///     Refuses to write a clip that does not actually exist on disk.
+        /// </summary>
+        /// <remarks>
+        ///     THIS GUARD EXISTS BECAUSE ITS ABSENCE DESTROYED A CONTROLLER. A folder holding 46 referenced clips
+        ///     was deleted, leaving dangling references that resolve to null. The wiring pass then wrote those
+        ///     nulls straight into eighteen states and thirty blend tree children, wiping the motions out of a
+        ///     controller that was not under version control. The state machine survived, so it was repairable -
+        ///     but nothing here should ever be able to null out a motion again.
+        ///
+        ///     A clip whose asset path is empty is a sub-asset that has been orphaned, or a deleted asset still
+        ///     held by a managed reference. Either way it is not something to assign.
+        /// </remarks>
+        private static bool IsSwappable(AnimationClip clip)
+        {
+            if (clip == null) return false;
+            return !string.IsNullOrEmpty(AssetDatabase.GetAssetPath(clip));
         }
 
         private static bool SwapMotion(
@@ -381,9 +424,9 @@ namespace Zombera.Editor.Animation
         {
             replacement = null;
             if (state.motion is not AnimationClip current) return false;
-            if (!map.TryGetValue(current.name, out var target)) return false;
+            if (!map.TryGetValue(Normalise(current.name), out var target)) return false;
 
-            if (!clips.TryGetValue(target, out replacement))
+            if (!clips.TryGetValue(Normalise(target), out replacement))
             {
                 if (!noUalClip.Contains(target)) noUalClip.Add(target);
                 replacement = null;
@@ -392,11 +435,32 @@ namespace Zombera.Editor.Animation
 
             if (replacement == current) { alreadyCorrect++; replacement = null; return false; }
 
+            if (!IsSwappable(replacement)) { replacement = null; return false; }
+
             if (apply) state.motion = replacement;
             return true;
         }
 
-        /// <summary>Shortens an asset path so the report stays readable.</summary>
+        /// <summary>
+        ///     Re-keys a mapping so its keys are in the canonical form the lookups use.
+        /// </summary>
+        /// <remarks>
+        ///     THE MAP AND THE LOOKUP MUST AGREE ON SPELLING. The maps are written with the older
+        ///     'Armature_Idle_Loop' names because that is what the controllers used to hold, while the clips now
+        ///     carry 'Armature|Idle_Loop' from the FBX. Normalising only the LOOKUP side left the map keyed on the
+        ///     old form, so every lookup missed and the tool reported a perfectly correct index alongside zero
+        ///     changes - a no-op that looked like success. Normalising both sides is what makes them meet.
+        /// </remarks>
+        private static Dictionary<string, string> NormalisedMap(Dictionary<string, string> raw)
+        {
+            var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var kv in raw)
+            {
+                var key = Normalise(kv.Key);
+                if (!result.ContainsKey(key)) result[key] = kv.Value;
+            }
+            return result;
+        }
         private static string ShortPath(string path)
         {
             if (string.IsNullOrEmpty(path)) return "(none)";
@@ -430,6 +494,21 @@ namespace Zombera.Editor.Animation
 
             foreach (var path in UalSources)
             {
+                // A source may be a folder of standalone .anim assets or an FBX holding them as sub-assets.
+                if (AssetDatabase.IsValidFolder(path))
+                {
+                    foreach (var guid in AssetDatabase.FindAssets("t:AnimationClip", new[] { path }))
+                    {
+                        var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(
+                            AssetDatabase.GUIDToAssetPath(guid));
+                        if (clip == null) continue;
+
+                        foreach (var key in AliasesFor(clip.name))
+                            if (!index.ContainsKey(key)) index[key] = clip;
+                    }
+                    continue;
+                }
+
                 foreach (var o in AssetDatabase.LoadAllAssetsAtPath(path))
                 {
                     if (o is not AnimationClip clip) continue;
@@ -443,7 +522,33 @@ namespace Zombera.Editor.Animation
             return index;
         }
 
-        /// <summary>Every spelling a clip might be referenced by.</summary>
+        /// <summary>
+        ///     Reduces a clip name to a form that matches regardless of how it was spelled.
+        /// </summary>
+        /// <remarks>
+        ///     THREE SPELLINGS OF THE SAME CLIP APPEAR IN THIS PROJECT, and a map keyed on the wrong one silently
+        ///     matches nothing:
+        ///       'Armature|Idle_Loop'   - an FBX sub-asset's own name
+        ///       'Armature_Idle_Loop'   - the same sub-asset's file name, and the older ExtractedClips naming
+        ///       'Idle_Loop'            - a standalone .anim, including the yaw-stripped copies
+        ///     Normalising both the map keys and the looked-up name to the bare form makes the mapping immune to
+        ///     that. Without it the swap reported zero changes while the index looked perfectly correct.
+        /// </remarks>
+        private static string Normalise(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return string.Empty;
+
+            // Drop everything up to and including the pipe, if there is one.
+            var bar = name.IndexOf('|');
+            if (bar >= 0) name = name.Substring(bar + 1);
+
+            // Drop a single leading Armature_ prefix.
+            const string prefix = "Armature_";
+            if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                name = name.Substring(prefix.Length);
+
+            return name;
+        }
         private static IEnumerable<string> AliasesFor(string rawName)
         {
             // The clip's own name, e.g. 'Armature|Idle_Loop' or 'Armature_Idle_Loop'.
@@ -458,12 +563,19 @@ namespace Zombera.Editor.Animation
                 yield return "Armature_" + afterBar;
             }
 
-            // The sub-asset form, e.g. 'Armature_Idle_Loop'.
-            if (rawName.StartsWith("Armature|", StringComparison.OrdinalIgnoreCase))
+            // THE BARE FORM NEEDS THE PREFIXED ALIAS TOO.
+            //
+            // The yaw-stripped copies are standalone .anim assets named simply 'Idle_Loop', while the controller
+            // holds clips named 'Armature_Idle_Loop'. Without this branch the stripped copy would only register
+            // under its bare name, the lookup for 'Armature_Idle_Loop' would fall through to the un-stripped FBX,
+            // and every state would silently keep the twist this work exists to remove.
+            if (rawName.StartsWith("Armature_", StringComparison.OrdinalIgnoreCase))
             {
-                var bare = rawName.Substring("Armature|".Length);
-                yield return bare;
-                yield return "Armature_" + bare;
+                yield return rawName.Substring("Armature_".Length);
+            }
+            else if (bar < 0)
+            {
+                yield return "Armature_" + rawName;
             }
         }
 

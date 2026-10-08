@@ -117,6 +117,9 @@ namespace Zombera.World.Roads
                 if (span == null || span.Count < 2 || PolylineLength(span) < MinEdgeSpanMeters)
                     continue;
 
+                // NOTE: a geometric road-crossing cut was tried here and REVERTED - see
+                // RoadBandCrossingUtility for the measurements. Highway-exit gaps below are the cut
+                // that actually fires; the geometric pass removed no measurable overlap.
                 if (!BuildExteriorSidewalkBand(
                         parent,
                         $"Sidewalk_Perimeter_{blockId}_{stripIndex}_{s}",

@@ -61,6 +61,20 @@ namespace Zombera.Characters
         [SerializeField] [Min(0f)] private float defensiveReactionSuppressAfterAttackTriggerSeconds = 0.18f;
         [SerializeField] [Min(0f)] private float combatStateHoldSeconds = 1.1f;
 
+        [Header("Melee Combo")]
+        [Tooltip("Seconds after a swing during which another attack continues the chain instead of restarting it.")]
+        [SerializeField] [Min(0f)] private float swordComboWindowSeconds = 0.65f;
+
+        [Tooltip("State names played in order for consecutive melee swings. Wraps back to the first after the last.")]
+        [SerializeField]
+        private string[] swordComboStateNames =
+        {
+            "Attack_SwordSlash",
+            "Attack_Sword_LightB",
+            "Attack_Sword_LightC",
+            "Attack_Sword_LightD"
+        };
+
         [Header("Weighted Attacks")] [SerializeField]
         private WeightedAttackOption[] weightedAttackOptions =
         {
@@ -215,8 +229,23 @@ namespace Zombera.Characters
         [SerializeField] private string attackStateName = "Attack";
         [SerializeField] private string dodgeLeftStateName = "DodgeLeft";
         [SerializeField] private string dodgeRightStateName = "DodgeRight";
-        [SerializeField] [Min(0f)] private float dodgeStepDistance = 0.24f;
-        [SerializeField] [Min(0.05f)] private float dodgeStepDurationSeconds = 0.18f;
+
+        [Tooltip("How far the dodge actually MOVES the character. The animation carries its own lateral " +
+                 "translation which is stripped, so this is the only thing that moves the unit.")]
+        [SerializeField]
+        [Min(0f)]
+        private float dodgeStepDistance = 1.2f;
+
+        [Tooltip("Seconds the dodge displacement takes. Should be close to the clip length (1.30s), or the " +
+                 "character stops moving while the animation is still playing.")]
+        [SerializeField]
+        [Min(0.05f)]
+        private float dodgeStepDurationSeconds = 1.1f;
+
+        [Tooltip("Dodge sideways rather than backwards. The clips are lateral steps, so a backstep makes the " +
+                 "body lean one way while the character travels another.")]
+        [SerializeField]
+        private bool dodgeSideways = true;
         [SerializeField] [Min(0f)] private float dodgeFaceLockTurnSpeedDegreesPerSecond = 1080f;
         [SerializeField] [Min(0f)] private float dodgeFaceLockExtraSeconds = 0.08f;
         [SerializeField] private string hitStateName = "Hit";
@@ -323,6 +352,11 @@ namespace Zombera.Characters
         private readonly List<AnimationClip> _turnLeftVariants = new();
         private readonly List<AnimationClip> _turnRightVariants = new();
         private readonly List<int> _weightedAttackTriggerHashes = new();
+
+        // Melee combo chain. _swordComboIndex is the link currently playing; the window is the grace period
+        // after a swing during which the next attack continues the chain rather than restarting it.
+        private int _swordComboIndex;
+        private float _swordComboExpiresAt;
 
         private Animator _animator;
 

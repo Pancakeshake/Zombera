@@ -715,7 +715,7 @@ MonoBehaviour:
   sampleArtifactCleanupDelaySeconds: 6
   sampleArtifactCleanupScanBatchSize: 256
   restrictCatalogToExtensionFolders: 1
-  buildPrefabSpriteLibrary: {fileID: 11400000, guid: 0df3f8bf63d3ab9458e59c3deddd916a, type: 2}
+  buildPrefabSpriteLibrary: {fileID: 0}
   deferExtensionCatalogBuildUntilBuildUiActive: 1
   extensionCatalogFolders:
   - Assets/02_Shared/Prefabs/Building/Building Parts Modular
@@ -1122,9 +1122,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8a762b5df7e2b5d4d9425ddd8e52496f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Zombera.Characters.PlayerAnimationController
-  unit: {fileID: 0}
-  unitHealth: {fileID: 0}
-  weaponSystem: {fileID: 0}
+  unit: {fileID: 4146148689983719754}
+  unitHealth: {fileID: 7041227255001629863}
+  weaponSystem: {fileID: 4849365783396846069}
   attackTriggerParameter: AttackTrigger
   dodgeLeftTriggerParameter: DodgeLeftTrigger
   dodgeRightTriggerParameter: DodgeRightTrigger
@@ -1136,6 +1136,12 @@ MonoBehaviour:
   suppressDefensiveReactionsWhileAttacking: 1
   defensiveReactionSuppressAfterAttackTriggerSeconds: 0.18
   combatStateHoldSeconds: 1.1
+  swordComboWindowSeconds: 0.65
+  swordComboStateNames:
+  - Attack_SwordSlash
+  - Attack_Sword_LightB
+  - Attack_Sword_LightC
+  - Attack_Sword_LightD
   weightedAttackOptions:
   - attackStyle: 1
     weight: 3
@@ -1186,6 +1192,14 @@ MonoBehaviour:
     preferredReactionArea: 2
     clipNameKeywords:
     - kick
+  - attackStyle: 8
+    weight: 1
+    triggerParameter: AttackSwordSlashTrigger
+    fallbackStateName: Attack_SwordSlash
+    preferredReactionArea: 1
+    clipNameKeywords:
+    - slash
+    - sword
   attackReactionTimelines:
   - attackStyle: 7
     fallbackReactionArea: 1
@@ -1229,8 +1243,9 @@ MonoBehaviour:
   attackStateName: Attack
   dodgeLeftStateName: DodgeLeft
   dodgeRightStateName: DodgeRight
-  dodgeStepDistance: 0.24
-  dodgeStepDurationSeconds: 0.18
+  dodgeStepDistance: 1.2
+  dodgeStepDurationSeconds: 1.1
+  dodgeSideways: 1
   dodgeFaceLockTurnSpeedDegreesPerSecond: 1080
   dodgeFaceLockExtraSeconds: 0.08
   hitStateName: Hit

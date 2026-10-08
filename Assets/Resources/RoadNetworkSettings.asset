@@ -52,6 +52,7 @@ MonoBehaviour:
   useMapMagicSplineOutput: 0
   fallbackToDeterministicWhenMissing: 1
   applyTerrainDeformationAndPaint: 1
+  paintRoadCorridorTerrain: 0
   enableMountainTunnels: 1
   tunnelEnterable: 1
   tunnelMinCoverMeters: 18
@@ -80,7 +81,7 @@ MonoBehaviour:
   easyRoadsRoadTypeName: Footpath
   spawnSidewalkMeshes: 1
   sidewalkWidthMeters: 5
-  spawnFootpathMeshes: 1
+  spawnFootpathMeshes: 0
   spawnRoadDecals: 0
   spawnStreetLamps: 1
   spawnJunctionDecals: 1
@@ -108,21 +109,24 @@ MonoBehaviour:
   mapMagicSplineMaxSamplesPerSegment: 28
   easyRoadsRoadSurfaceMaterial: {fileID: 0}
   easyRoadsCrossingMaterial: {fileID: 0}
-  roadMaterial: {fileID: 2100000, guid: 0262a5c7a165ade479a671c507e01434, type: 2}
-  highwayMaterial: {fileID: 2100000, guid: 0262a5c7a165ade479a671c507e01434, type: 2}
-  arterialMaterial: {fileID: 2100000, guid: 0262a5c7a165ade479a671c507e01434, type: 2}
-  localMaterial: {fileID: 2100000, guid: 0262a5c7a165ade479a671c507e01434, type: 2}
-  curveMaterial: {fileID: 2100000, guid: 0262a5c7a165ade479a671c507e01434, type: 2}
+  roadMaterial: {fileID: 2100000, guid: d87e2bf4d78698f40a182ecfccd405b1, type: 2}
+  highwayMaterial: {fileID: 2100000, guid: df51183c5336d60489e76204af0f5c4c, type: 2}
+  arterialMaterial: {fileID: 2100000, guid: 1027f2e98e242e4489264480e7a485dc, type: 2}
+  localMaterial: {fileID: 2100000, guid: 541cd64345dffa5468e833c76f19bbee, type: 2}
+  curveMaterial: {fileID: 2100000, guid: a2b47bf5d2ca12d4899517392351e749, type: 2}
+  junctionMaterial: {fileID: 2100000, guid: a864a440d6b19f64789f68e09474f8ec, type: 2}
+  spawnJunctionFills: 1
   spawnProceduralSidewalkMeshes: 1
   kerbWidthMeters: 0.4
   proceduralSidewalkWidthMeters: 2
-  proceduralSidewalkLiftMeters: 0.12
+  proceduralSidewalkLiftMeters: 0.2
   proceduralSidewalkBevelWidthMeters: 0.3
   proceduralSidewalkOuterEdgeDropMeters: 0.04
   roadSurfaceLiftMeters: 0.08
+  roadGroundClearanceMeters: 0.05
   roadUvWorldUnitsPerTile: 4
   kerbMaterial: {fileID: 0}
-  sidewalkMaterial: {fileID: 0}
+  sidewalkMaterial: {fileID: 2100000, guid: 17173c703df40324ab1de89d2d37633e, type: 2}
   highwayMeshSegmentLengthMeters: 1.25
   combineProceduralMeshesPerLayer: 1
   tileBorderContinuityMarginMeters: 12

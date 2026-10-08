@@ -17,7 +17,7 @@ namespace Zombera.Editor
         private const string JobName = "sheath-stability";
         private const string ResultPath = "artifacts/diagnostics/sheath-stability.txt";
 
-        [MenuItem("Tools ▸ Diagnostics ▸ Sheath Stability Probe")]
+        [MenuItem("Tools/Diagnostics/Sheath Stability Probe")]
         public static void RunFromMenu()
         {
             var queued = EditorJobQueue.TryBegin(JobName, Work, out var error);

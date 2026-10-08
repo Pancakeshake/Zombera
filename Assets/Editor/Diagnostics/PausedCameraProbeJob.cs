@@ -30,7 +30,7 @@ namespace Zombera.Editor
         private const string JobName = "paused-camera-probe";
         private const string ResultPath = "artifacts/diagnostics/paused-camera-probe.txt";
 
-        [MenuItem("Tools ▸ Diagnostics ▸ Paused Camera Probe")]
+        [MenuItem("Tools/Diagnostics/Paused Camera Probe")]
         public static void RunFromMenu()
         {
             var queued = EditorJobQueue.TryBegin(JobName, Work, out var error);

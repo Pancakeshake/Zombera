@@ -1,0 +1,92 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: road_asphalt_local
+  m_Shader: {fileID: 4800000, guid: 1b614862f05d7a34197fc610a8cfd22c, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 2800000, guid: 00557b17b33823749a0c4aee4ce7724a, type: 3}
+        m_Scale: {x: 0.62, y: 0.62}
+        m_Offset: {x: 0, y: 0}
+    - _DetailMap:
+        m_Texture: {fileID: 2800000, guid: 8dcbdbf22ccdca2459239c173991abb4, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _DetailNormalMap:
+        m_Texture: {fileID: 2800000, guid: 71335b289c6ec1b47b6591c57358881f, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MaskMap:
+        m_Texture: {fileID: 2800000, guid: 32794bdf265d2874ca78b2150c54ac5a, type: 3}
+        m_Scale: {x: 0.62, y: 0.62}
+        m_Offset: {x: 0, y: 0}
+    - _NormalMap:
+        m_Texture: {fileID: 2800000, guid: e8f486537b53e284292481f8d871118a, type: 3}
+        m_Scale: {x: 0.62, y: 0.62}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _AcrossUv: 1
+    - _AntiTileStrength: 0.7
+    - _Base2Angle: 27
+    - _Base2Scale: 0.61
+    - _CenterLineMode: 0
+    - _CenterLineWidth: 0.14
+    - _DashGap: 5
+    - _DashLength: 3
+    - _DetailStrength: 0.6
+    - _DetailTiling: 1.6
+    - _EdgeDirtStrength: 0.6
+    - _EdgeDirtWidth: 0.9
+    - _EdgeLineInset: 0.35
+    - _EdgeLineOpacity: 0.6
+    - _EdgeLineWidth: 0.12
+    - _MacroScale: 0.035
+    - _MacroTint: 0.22
+    - _MarkingOpacity: 0.45
+    - _MarkingWear: 0.65
+    - _MarkingWearScale: 0.45
+    - _MetallicScale: 0.1
+    - _NormalScale: 0.75
+    - _Occlusion: 1
+    - _PatchChance: 0.3
+    - _PatchDarken: 0.3
+    - _PatchSize: 17
+    - _Smoothness: 0.42
+    - _StainDarken: 0.35
+    - _StainScale: 0.09
+    - _StainStrength: 0.45
+    - _TrackDarken: 0.24
+    - _TrackInner: 0.85
+    - _TrackOuter: 2.6
+    - _TrackPolish: 0.5
+    - _TrackSoftness: 0.5
+    - _TrackStrength: 0.7
+    - _TrackWidth: 0.55
+    - _UvSwizzle: 0
+    - _UvWarp: 1.1
+    - _UvWarpScale: 0.11
+    m_Colors:
+    - _BaseColor: {r: 0.66, g: 0.67, b: 0.7, a: 1}
+    - _MarkingColor: {r: 0.95, g: 0.78, b: 0.15, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

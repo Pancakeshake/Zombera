@@ -17,6 +17,7 @@ namespace Zombera.World.Roads
 
             var verts = new List<Vector3>(samples.Count * 2);
             var uvs = new List<Vector2>(samples.Count * 2);
+            var uvs1 = new List<Vector3>(samples.Count * 2);
             var tris = new List<int>((samples.Count - 1) * 6);
 
             var totalLen = 0f;
@@ -52,6 +53,8 @@ namespace Zombera.World.Roads
                 verts.Add(rightV);
                 uvs.Add(new Vector2(0f, u));
                 uvs.Add(new Vector2(1f, u));
+                uvs1.Add(new Vector3(-1f, u * totalLen, half));
+                uvs1.Add(new Vector3(1f, u * totalLen, half));
             }
 
             for (var i = 0; i < samples.Count - 1; i++)
@@ -73,6 +76,7 @@ namespace Zombera.World.Roads
             var mesh = new Mesh { name = "RoadStrip" };
             mesh.SetVertices(verts);
             mesh.SetUVs(0, uvs);
+            mesh.SetUVs(1, uvs1);
             mesh.SetTriangles(tris, 0, true);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
@@ -94,6 +98,7 @@ namespace Zombera.World.Roads
 
             var verts = new List<Vector3>(samples.Count * 2);
             var uvs = new List<Vector2>(samples.Count * 2);
+            var uvs1 = new List<Vector3>(samples.Count * 2);
             var tris = new List<int>((samples.Count - 1) * 6);
 
             var totalLen = 0f;
@@ -130,6 +135,8 @@ namespace Zombera.World.Roads
                 verts.Add(rightV);
                 uvs.Add(new Vector2(0f, u));
                 uvs.Add(new Vector2(1f, u));
+                uvs1.Add(new Vector3(-1f, u * totalLen, half));
+                uvs1.Add(new Vector3(1f, u * totalLen, half));
             }
 
             for (var i = 0; i < samples.Count - 1; i++)
@@ -146,6 +153,7 @@ namespace Zombera.World.Roads
             var mesh = new Mesh { name = "SidewalkStrip" };
             mesh.SetVertices(verts);
             mesh.SetUVs(0, uvs);
+            mesh.SetUVs(1, uvs1);
             mesh.SetTriangles(tris, 0, true);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
@@ -196,6 +204,7 @@ namespace Zombera.World.Roads
 
             var verts = new List<Vector3>(samples.Count * 2);
             var uvs = new List<Vector2>(samples.Count * 2);
+            var uvs1 = new List<Vector3>(samples.Count * 2);
             var tris = new List<int>((samples.Count - 1) * 6);
 
             var normalizedUvTotalLen = 0f;
@@ -259,6 +268,17 @@ namespace Zombera.World.Roads
                 if (i > 0)
                     alongMeters += Vector2.Distance(samples[i - 1], p);
 
+                // TEXCOORD1 = (acrossSigned, alongMeters, halfWidthMeters).
+                //
+                // uv0 is world-tiled, so it cannot say where the road centre or its kerbs are, and
+                // without that a shader has nowhere to put wheel tracks or lane markings. This
+                // channel carries road-relative metres instead: acrossSigned is -1 at the inner edge
+                // and +1 at the outer, and halfWidth is the real half-width, so lateral metres from
+                // the centreline = acrossSigned * halfWidth. See Zombera/RoadSurface.
+                var acrossHalfWidth = Mathf.Abs(half);
+                var uv1Inner = new Vector3(-1f, alongMeters, acrossHalfWidth);
+                var uv1Outer = new Vector3(1f, alongMeters, acrossHalfWidth);
+
                 float uvAlong;
                 float uvAcrossInner;
                 float uvAcrossOuter;
@@ -268,6 +288,8 @@ namespace Zombera.World.Roads
                     verts.Add(outerV);
                     uvs.Add(new Vector2(innerV.x / tile, innerV.z / tile));
                     uvs.Add(new Vector2(outerV.x / tile, outerV.z / tile));
+                    uvs1.Add(uv1Inner);
+                    uvs1.Add(uv1Outer);
                     continue;
                 }
 
@@ -288,6 +310,8 @@ namespace Zombera.World.Roads
                 verts.Add(outerV);
                 uvs.Add(new Vector2(uvAcrossInner, uvAlong));
                 uvs.Add(new Vector2(uvAcrossOuter, uvAlong));
+                uvs1.Add(uv1Inner);
+                uvs1.Add(uv1Outer);
             }
 
             for (var i = 0; i < samples.Count - 1; i++)
@@ -304,6 +328,7 @@ namespace Zombera.World.Roads
             var mesh = new Mesh { name = "RoadStrip" };
             mesh.SetVertices(verts);
             mesh.SetUVs(0, uvs);
+            mesh.SetUVs(1, uvs1);
             mesh.SetTriangles(tris, 0, true);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();

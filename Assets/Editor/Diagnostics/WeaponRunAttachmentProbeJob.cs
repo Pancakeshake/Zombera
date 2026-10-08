@@ -17,7 +17,7 @@ namespace Zombera.Editor
         private const string JobName = "weapon-run-attachment";
         private const string ResultPath = "artifacts/diagnostics/weapon-run-attachment.txt";
 
-        [MenuItem("Tools ▸ Diagnostics ▸ Weapon Run Attachment Probe")]
+        [MenuItem("Tools/Diagnostics/Weapon Run Attachment Probe")]
         public static void RunFromMenu()
         {
             var queued = EditorJobQueue.TryBegin(JobName, Work, out var error);

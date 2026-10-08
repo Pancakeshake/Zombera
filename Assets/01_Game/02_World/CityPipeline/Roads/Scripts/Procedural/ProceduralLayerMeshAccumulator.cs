@@ -21,7 +21,8 @@ namespace Zombera.World.Roads
             Material material,
             IReadOnlyList<Vector3> vertices,
             IReadOnlyList<Vector2> uvs,
-            IReadOnlyList<int> triangles)
+            IReadOnlyList<int> triangles,
+            IReadOnlyList<Vector3> uvs1 = null)
         {
             if (string.IsNullOrEmpty(folderName) || material == null ||
                 vertices == null || uvs == null || triangles == null ||
@@ -43,6 +44,14 @@ namespace Zombera.World.Roads
             {
                 buffers.Vertices.Add(vertices[i]);
                 buffers.Uvs.Add(i < uvs.Count ? uvs[i] : default);
+
+                // Always one TEXCOORD1 entry per vertex. Mesh.SetUVs rejects a channel whose length
+                // does not match the vertex count, and a layer can mix meshes that carry the
+                // across-road channel (asphalt) with ones that do not (kerbs, sidewalks).
+                var uv1 = uvs1 != null && i < uvs1.Count ? uvs1[i] : default;
+                buffers.Uvs1.Add(uv1);
+                if (uv1 != default)
+                    buffers.HasUvs1 = true;
             }
 
             for (var i = 0; i < triangles.Count; i++)
@@ -59,11 +68,13 @@ namespace Zombera.World.Roads
 
             var vertices = new List<Vector3>(mesh.vertexCount);
             var uvs = new List<Vector2>(mesh.vertexCount);
+            var uvs1 = new List<Vector3>(mesh.vertexCount);
             var triangles = new List<int>(mesh.triangles.Length);
             mesh.GetVertices(vertices);
             mesh.GetUVs(0, uvs);
+            mesh.GetUVs(1, uvs1); // stays empty for meshes that never carried TEXCOORD1
             mesh.GetTriangles(triangles, 0);
-            Append(folderName, material, vertices, uvs, triangles);
+            Append(folderName, material, vertices, uvs, triangles, uvs1);
             DestroyMesh(mesh);
         }
 
@@ -87,6 +98,10 @@ namespace Zombera.World.Roads
                 };
                 mesh.SetVertices(buffers.Vertices);
                 mesh.SetUVs(0, buffers.Uvs);
+                // Only asphalt-class layers asked for the across-road channel; leaving it off the
+                // others keeps sidewalk and kerb vertex buffers the size they were.
+                if (buffers.HasUvs1 && buffers.Uvs1.Count == buffers.Vertices.Count)
+                    mesh.SetUVs(1, buffers.Uvs1);
                 mesh.SetTriangles(buffers.Triangles, 0, true);
                 mesh.RecalculateNormals();
                 mesh.RecalculateBounds();
@@ -184,12 +199,15 @@ namespace Zombera.World.Roads
         {
             public readonly List<Vector3> Vertices;
             public readonly List<Vector2> Uvs;
+            public readonly List<Vector3> Uvs1;
             public readonly List<int> Triangles;
+            public bool HasUvs1;
 
             public LayerBuffers(int vertexHint, int triangleHint)
             {
                 Vertices = new List<Vector3>(Mathf.Max(64, vertexHint));
                 Uvs = new List<Vector2>(Mathf.Max(64, vertexHint));
+                Uvs1 = new List<Vector3>(Mathf.Max(64, vertexHint));
                 Triangles = new List<int>(Mathf.Max(128, triangleHint));
             }
         }

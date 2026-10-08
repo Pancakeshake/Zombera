@@ -283,6 +283,18 @@ namespace Zombera.World.Roads
         public Material localMaterial;
         public Material curveMaterial;
 
+        [Tooltip(
+            "Paving for the polygon that fills a junction once its arms are trimmed back. Leave empty " +
+            "to reuse the first road class material that resolves.")]
+        public Material junctionMaterial;
+
+        [Header("Junction Cutting")]
+        [Tooltip(
+            "Cut every approach road back to its junction and pave the hole with junctionMaterial. " +
+            "Off leaves the arms overlapping at junctions exactly as they were generated, which is " +
+            "the baseline to compare a junction change against.")]
+        public bool spawnJunctionFills;
+
         [Header("Procedural Sidewalks")]
         public bool spawnProceduralSidewalkMeshes = true;
         [Min(0f)] public float kerbWidthMeters = 0.4f;

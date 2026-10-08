@@ -42,13 +42,14 @@ namespace Zombera.Tests.Editor.WorldBuilder
         }
 
         [Test]
-        public void Layout_IsNamedAreasThenFootpathsThenDistrictLots()
+        public void Layout_IsNamedAreasThenDistrictLots()
         {
+            // The footpath stage is gone: footpaths are no longer built by the World Builder graph, and
+            // GenerateDistrictLots now hard-depends on GenerateNamedAreas directly. Three stages became two.
             var layout = CollectSection(WorldBuildStageRegistry.Default.Stages, "Layout");
-            Assert.AreEqual(3, layout.Count);
+            Assert.AreEqual(2, layout.Count);
             Assert.AreEqual(WorldBuildStageId.GenerateNamedAreas, layout[0]);
-            Assert.AreEqual(WorldBuildStageId.GenerateCityFootpaths, layout[1]);
-            Assert.AreEqual(WorldBuildStageId.GenerateDistrictLots, layout[2]);
+            Assert.AreEqual(WorldBuildStageId.GenerateDistrictLots, layout[1]);
         }
 
         [Test]

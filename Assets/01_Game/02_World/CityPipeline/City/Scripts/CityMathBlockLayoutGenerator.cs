@@ -174,11 +174,16 @@ namespace Zombera.World.City
 
         /// <summary>
         ///     Footpath corridor width beyond the sidewalk edge (curb extra + footpath width).
-        ///     Returns zero when footpath meshes are disabled.
         /// </summary>
+        /// <remarks>
+        ///     Deliberately NOT keyed on <c>spawnFootpathMeshes</c>. The corridor is a LAYOUT
+        ///     reservation, not a mesh: lots derive their buildable bounds from it, so it has to stay
+        ///     stable whether or not footpath geometry is generated. Tying it to the mesh flag meant
+        ///     that switching footpaths off silently grew every street-facing lot by this width.
+        /// </remarks>
         public static float ResolveFootpathCorridorInsetMeters(RoadNetworkSettings settings)
         {
-            if (settings == null || !settings.spawnFootpathMeshes)
+            if (settings == null)
                 return 0f;
             return Mathf.Max(0f, settings.footpathCurbExtraMeters)
                  + Mathf.Max(0.5f, settings.footpathWidthMeters);

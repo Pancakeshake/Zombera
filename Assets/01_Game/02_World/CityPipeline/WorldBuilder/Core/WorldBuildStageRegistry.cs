@@ -107,18 +107,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public readonly WorldBuildStageId[] Invalidates;
             public readonly WorldBuildScopeKind[] Scopes;
 
+            /// <summary>See <see cref="WorldBuildStageDescriptor.ReadinessCheck"/>. Null means no check.</summary>
+            public readonly Func<WorldBuildContext, string> ReadinessCheck;
+
             public StageDescriptorOptions(
                 bool globalArtifact,
                 bool canCancel,
                 string[] outputs,
                 WorldBuildStageId[] invalidates,
-                WorldBuildScopeKind[] scopes = null)
+                WorldBuildScopeKind[] scopes = null,
+                Func<WorldBuildContext, string> readinessCheck = null)
             {
                 GlobalArtifact = globalArtifact;
                 CanCancel = canCancel;
                 Outputs = outputs;
                 Invalidates = invalidates;
                 Scopes = scopes;
+                ReadinessCheck = readinessCheck;
             }
         }
 
@@ -166,7 +171,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 options.GlobalArtifact,
                 options.CanCancel,
                 options.Outputs ?? Array.Empty<string>(),
-                options.Invalidates ?? Array.Empty<WorldBuildStageId>());
+                options.Invalidates ?? Array.Empty<WorldBuildStageId>(),
+                options.ReadinessCheck);
         }
 
         private static IReadOnlyList<WorldBuildStageDescriptor> BuildDefaultDescriptors()
@@ -238,7 +244,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                         WorldBuildStageId.RefineRoadsAgainstTerrain,
                         WorldBuildStageId.StampInfrastructureTerrain,
                         WorldBuildStageId.GenerateNamedAreas,
-                        WorldBuildStageId.GenerateCityFootpaths,
                         WorldBuildStageId.GenerateDistrictLots,
                         WorldBuildStageId.PaintNaturalSurfaces,
                         WorldBuildStageId.PlaceWildernessPois,
@@ -247,10 +252,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 // Contiguous Layout block — pre-paint plan masks for Surfaces (Run Section must stay unbroken).
                 D(WorldBuildStageId.GenerateNamedAreas, "Layout", "Generate Named Areas",
                     new[] { WorldBuildStageId.ApplyCityPads }, new StageDescriptorOptions(false, true, new[] { "namedAreas" }, none)),
-                D(WorldBuildStageId.GenerateCityFootpaths, "Layout", "Generate City Footpaths",
-                    new[] { WorldBuildStageId.GenerateNamedAreas }, new StageDescriptorOptions(false, true, new[] { "footpaths" }, none)),
                 D(WorldBuildStageId.GenerateDistrictLots, "Layout", "Generate District Lots",
-                    new[] { WorldBuildStageId.GenerateCityFootpaths }, new StageDescriptorOptions(false, true, new[] { "lots" }, none)),
+                    new[] { WorldBuildStageId.GenerateNamedAreas }, new StageDescriptorOptions(false, true, new[] { "lots" }, none)),
                 D(WorldBuildStageId.PaintNaturalSurfaces, "Surfaces", "Paint Natural Surfaces",
                     new[]
                     {
@@ -269,7 +272,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 D(WorldBuildStageId.StampInfrastructureTerrain, "Roads", "Stamp Infrastructure Terrain",
                     new[] { WorldBuildStageId.ResolveMountainTunnels, WorldBuildStageId.PaintNaturalSurfaces }, new StageDescriptorOptions(false, true, new[] { "landforms", "surfaces" }, none)),
                 D(WorldBuildStageId.BuildEasyRoadsMeshes, "Roads", "Build Procedural Road Meshes",
-                    new[] { WorldBuildStageId.StampInfrastructureTerrain }, new StageDescriptorOptions(false, true, new[] { "roadMeshes" }, none)),
+                    new[] { WorldBuildStageId.StampInfrastructureTerrain }, new StageDescriptorOptions(
+                        false, true, new[] { "roadMeshes" }, none, null, BuildEasyRoadsMeshesStage.CheckReadiness)),
                 D(WorldBuildStageId.SyncInfrastructureSurfaces, "Roads", "Sync Infrastructure Surfaces",
                     new[] { WorldBuildStageId.BuildEasyRoadsMeshes }, new StageDescriptorOptions(false, true, new[] { "surfaces" }, none)),
                 // Contiguous Wilderness block — after roads so nature/POIs see stamped corridors.
@@ -346,7 +350,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 { WorldBuildStageId.BuildEasyRoadsMeshes, () => new BuildEasyRoadsMeshesStage() },
                 { WorldBuildStageId.SyncInfrastructureSurfaces, () => new SyncInfrastructureSurfacesStage() },
                 { WorldBuildStageId.GenerateNamedAreas, () => new GenerateNamedAreasStage() },
-                { WorldBuildStageId.GenerateCityFootpaths, () => new GenerateCityFootpathsStage() },
                 { WorldBuildStageId.GenerateDistrictLots, () => new GenerateDistrictLotsStage() },
                 { WorldBuildStageId.PlaceBuildings, () => new PlaceBuildingsStage() },
                 { WorldBuildStageId.GenerateLotTerrain, () => new GenerateLotTerrainStage() },

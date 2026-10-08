@@ -107,6 +107,27 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 }
             }
 
+            // Refuse BEFORE executing, never after. Stages clear as they build, so one that cannot
+            // finish leaves less behind than it found - measured on BuildEasyRoadsMeshes, which
+            // deleted the generated road network and then failed in the world-state commit. Nothing
+            // has been touched at this point, which is exactly why the check belongs here.
+            var readiness = stage.Descriptor.ReadinessCheck;
+            if (readiness != null)
+            {
+                var missing = readiness(context);
+                if (!string.IsNullOrEmpty(missing))
+                {
+                    var blocked = _records[stageId];
+                    blocked.Status = WorldBuildStageStatus.Failed;
+                    blocked.Messages.Add("Refused before running: " + missing);
+                    UnityEngine.Debug.LogError(
+                        $"[WorldBuild] Refused stage {stageId} BEFORE it ran: {missing}. " +
+                        "Nothing was cleared.",
+                        context.WorldBuilder);
+                    yield break;
+                }
+            }
+
             var execute = ExecuteStage(context, stage);
             while (execute.MoveNext())
                 yield return execute.Current;

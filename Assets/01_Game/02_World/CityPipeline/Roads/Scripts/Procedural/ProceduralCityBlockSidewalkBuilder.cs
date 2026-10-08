@@ -87,7 +87,14 @@ namespace Zombera.World.Roads
             if (cellOutline.Count < 3)
                 return 0;
 
-            var outerRing = CityNamedAreaOutlineBuilder.InsetOutlineUniform(cellOutline, roadHalf);
+            // Road-side ring, pulled IN by a small overlap so the band tucks under the road mesh.
+            // roadHalf here comes from settings while the road mesh is built from its own polyline
+            // width, and the two do not have to agree - when they disagree the kerb bevel stops
+            // short and leaves a lateral slit. The slab base now sits at -0.02 m, so overlapping is
+            // hidden beneath the road rather than visible on top of it.
+            const float RoadOverlapMeters = 0.15f;
+            var outerRing = CityNamedAreaOutlineBuilder.InsetOutlineUniform(
+                cellOutline, Mathf.Max(0f, roadHalf - RoadOverlapMeters));
             var innerRing = CityNamedAreaOutlineBuilder.InsetOutlineUniform(cellOutline, roadHalf + bandWidth);
             if (outerRing.Count < 3 || innerRing.Count < 3)
                 return 0;
@@ -103,9 +110,13 @@ namespace Zombera.World.Roads
                 AppendRingPoint(innerRun, innerRing[next]);
             }
 
+            // NOTE: a road-crossing cut was tried here and REVERTED - see RoadBandCrossingUtility for
+            // the measurements. A block ring is a closed loop, so it does read as though it runs across
+            // the mouth of any road entering the block, but the band sits at districtInset from the
+            // centreline while the carriageway ends at roadHalf, so it is already clear of the road.
             return FlushRun(
-                parent, block.id, outerRun, innerRun, material, resolveHeight, lift, bevelWidth, outerEdgeDrop, uvTile,
-                accumulator);
+                parent, block.id, outerRun, innerRun, material, resolveHeight, lift, bevelWidth, outerEdgeDrop,
+                uvTile, accumulator);
         }
 
         private static int FlushRun(
@@ -119,7 +130,8 @@ namespace Zombera.World.Roads
             float bevelWidth,
             float outerEdgeDrop,
             float uvTile,
-            ProceduralLayerMeshAccumulator accumulator)
+            ProceduralLayerMeshAccumulator accumulator,
+            float innerBaseLift = -0.02f)
         {
             if (outerRun.Count < 2 || innerRun.Count < 2)
                 return 0;
@@ -130,7 +142,8 @@ namespace Zombera.World.Roads
                 return 0;
 
             var mesh = RoadMeshBuilder.BuildBeveledBandMeshBetweenPolylines(
-                outerRun, innerRun, resolveHeight, uvTile, bevelWidth, lift, outerEdgeDrop);
+                outerRun, innerRun, resolveHeight, uvTile, bevelWidth, lift, outerEdgeDrop,
+                innerBaseLift);
             if (mesh == null)
                 return 0;
 
@@ -185,6 +198,56 @@ namespace Zombera.World.Roads
         {
             var width = settings != null ? settings.ResolveWidthMeters(RoadClass.Local) : 6f;
             return Mathf.Max(1.5f, width * 0.5f);
+        }
+
+        /// <summary>
+        ///     Road half-width for one block, from the roads that actually border it.
+        /// </summary>
+        /// <remarks>
+        ///     NOT currently called. Feeding this into the band width is self-defeating: the lot-side
+        ///     ring is pinned at <c>districtInset</c> (a settings constant) while the road-side ring
+        ///     moves with this value, so the band width becomes <c>districtInset - blockRoadHalf</c>
+        ///     and collapses toward <see cref="MinBandSpanMeters"/> on any block bordering a road
+        ///     wider than <see cref="RoadClass.Local"/>. That produced visibly half-sized sidewalks.
+        ///     Doing this properly means making <c>districtInset</c> per-block as well - so blocks,
+        ///     lots and sidewalks all key off the real road width together - not just the band.
+        /// </remarks>
+        private static float ResolveBlockRoadHalfWidth(
+            CityNamedArea block,
+            IReadOnlyList<RoadPolyline> roads,
+            RoadNetworkSettings settings)
+        {
+            var fallback = ResolveRoadHalfWidth(settings);
+            if (roads == null || roads.Count == 0)
+                return fallback;
+
+            // Wide enough that a road running alongside still contributes points, since polylines
+            // are resampled and may not place a vertex exactly on the block boundary.
+            var search = ExpandRect(block.boundsXZ, 12f);
+            var narrowest = float.MaxValue;
+
+            for (var i = 0; i < roads.Count; i++)
+            {
+                var road = roads[i];
+                if (road?.pointsXZ == null || road.pointsXZ.Count == 0)
+                    continue;
+                if (!PolylineEntersRect(road.pointsXZ, search))
+                    continue;
+
+                var half = Mathf.Max(0.5f, road.widthMeters * 0.5f);
+                if (half < narrowest)
+                    narrowest = half;
+            }
+
+            return narrowest < float.MaxValue ? narrowest : fallback;
+        }
+
+        private static bool PolylineEntersRect(IReadOnlyList<Vector2> points, Rect rect)
+        {
+            for (var i = 0; i < points.Count; i++)
+                if (rect.Contains(points[i]))
+                    return true;
+            return false;
         }
 
         private static Rect ExpandRect(Rect rect, float padding) =>

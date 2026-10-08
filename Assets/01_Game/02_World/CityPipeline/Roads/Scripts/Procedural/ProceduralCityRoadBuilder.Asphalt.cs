@@ -42,7 +42,7 @@ namespace Zombera.World.Roads
             var stats = new AsphaltBuildStats();
 
             for (var i = 0; i < roads.Count; i++)
-                AppendAsphaltForRoad(asphaltRoot, roads[i], settings, resolveHeight, options, ref stats);
+                AppendAsphaltForRoad(asphaltRoot, roads[i], i, settings, resolveHeight, options, ref stats);
 
             if (stats.SkippedPolyline > 0 || stats.SkippedMaterial > 0 || stats.SkippedMesh > 0)
             {
@@ -60,6 +60,7 @@ namespace Zombera.World.Roads
         private static void AppendAsphaltForRoad(
             Transform asphaltRoot,
             RoadPolyline road,
+            int roadIndex,
             RoadNetworkSettings settings,
             Func<Vector2, float> resolveHeight,
             ProceduralCityRoadBuildOptions options,
@@ -81,7 +82,12 @@ namespace Zombera.World.Roads
                 return;
             }
 
-            var polylines = BuildRoadPolylines(road.pointsXZ, options);
+            var plan = options.JunctionPlan;
+            var polylines = BuildRoadPolylines(
+                road.pointsXZ,
+                options,
+                plan != null ? plan.TrimDistance(roadIndex, atEnd: false) : 0f,
+                plan != null ? plan.TrimDistance(roadIndex, atEnd: true) : 0f);
             var ctx = new AsphaltStripContext
             {
                 Root = asphaltRoot,
@@ -368,19 +374,120 @@ namespace Zombera.World.Roads
 
         private static List<List<Vector2>> BuildRoadPolylines(
             IReadOnlyList<Vector2> sourcePoints,
-            ProceduralCityRoadBuildOptions options)
+            ProceduralCityRoadBuildOptions options,
+            float trimStartMeters,
+            float trimEndMeters)
         {
+            List<List<Vector2>> built;
             if (options.ClipRect.HasValue)
             {
-                var clipped = RoadMeshBuilder.ExtractOverlappingSubPolylines(sourcePoints, options.ClipRect.Value);
-                for (var i = 0; i < clipped.Count; i++)
-                    ExtendPolylineEnds(clipped[i], options.JunctionOverlapMeters);
-                return clipped;
+                built = RoadMeshBuilder.ExtractOverlappingSubPolylines(sourcePoints, options.ClipRect.Value);
+                for (var i = 0; i < built.Count; i++)
+                    ExtendPolylineEnds(built[i], options.JunctionOverlapMeters);
+            }
+            else
+            {
+                var polyline = CopyPolyline(sourcePoints);
+                ExtendPolylineEnds(polyline, options.JunctionOverlapMeters);
+                built = new List<List<Vector2>> { polyline };
             }
 
-            var polyline = CopyPolyline(sourcePoints);
-            ExtendPolylineEnds(polyline, options.JunctionOverlapMeters);
-            return new List<List<Vector2>> { polyline };
+            // The junction trim is applied AFTER the overlap extension so the two do not compound: the
+            // extension closes the small first/last-segment gap, and the trim then cuts the arm back to
+            // the junction edge. Trimming first would leave the extension poking back into the junction.
+            if (trimStartMeters <= 0f && trimEndMeters <= 0f)
+                return built;
+
+            for (var i = 0; i < built.Count; i++)
+            {
+                var trimmed = TrimPolylineEndsBy(built[i], trimStartMeters, trimEndMeters);
+                if (trimmed != null)
+                    built[i] = trimmed;
+            }
+
+            return built;
+        }
+
+        /// <summary>
+        ///     Shortens a polyline from each end by an independent distance, keeping its interior
+        ///     vertices. Returns null when there is nothing to cut or the cut would consume the line.
+        /// </summary>
+        /// <remarks>
+        ///     Interior points are preserved rather than resampled so the UV1 along-metre channel stays
+        ///     continuous with the untrimmed case: only the ends move, so wheel tracks and markings do
+        ///     not shift along the road when a junction appears at one end of it.
+        /// </remarks>
+        private static List<Vector2> TrimPolylineEndsBy(
+            List<Vector2> points,
+            float trimStartMeters,
+            float trimEndMeters)
+        {
+            if (points == null || points.Count < 2)
+                return null;
+            if (trimStartMeters <= 0f && trimEndMeters <= 0f)
+                return null;
+
+            var total = 0f;
+            for (var i = 1; i < points.Count; i++)
+                total += Vector2.Distance(points[i - 1], points[i]);
+
+            // Both cuts come out of the same line, so together they must leave something behind.
+            if (trimStartMeters + trimEndMeters >= total - 0.05f)
+                return null;
+
+            var result = new List<Vector2>(points.Count + 2);
+            AppendSampleAtDistance(points, trimStartMeters, result);
+            AppendInteriorPoints(points, trimStartMeters, total - trimEndMeters, result);
+            AppendSampleAtDistance(points, total - trimEndMeters, result);
+
+            return result.Count >= 2 ? result : null;
+        }
+
+        private static void AppendInteriorPoints(
+            List<Vector2> points,
+            float fromDistance,
+            float toDistance,
+            List<Vector2> result)
+        {
+            var travelled = 0f;
+            for (var i = 1; i < points.Count; i++)
+            {
+                travelled += Vector2.Distance(points[i - 1], points[i]);
+                if (travelled <= fromDistance + 0.01f || travelled >= toDistance - 0.01f)
+                    continue;
+
+                if (result.Count > 0 && (result[^1] - points[i]).sqrMagnitude < 0.0001f)
+                    continue;
+
+                result.Add(points[i]);
+            }
+        }
+
+        private static void AppendSampleAtDistance(
+            List<Vector2> points,
+            float distance,
+            List<Vector2> result)
+        {
+            var travelled = 0f;
+            for (var i = 1; i < points.Count; i++)
+            {
+                var segment = Vector2.Distance(points[i - 1], points[i]);
+                if (travelled + segment < distance)
+                {
+                    travelled += segment;
+                    continue;
+                }
+
+                var t = segment <= 0.0001f ? 0f : Mathf.Clamp01((distance - travelled) / segment);
+                var sample = Vector2.Lerp(points[i - 1], points[i], t);
+                if (result.Count == 0 || (result[^1] - sample).sqrMagnitude > 0.0001f)
+                    result.Add(sample);
+                return;
+            }
+
+            // Past the end: fall back to the final vertex.
+            if (result.Count == 0 || (result[^1] - points[^1]).sqrMagnitude > 0.0001f)
+                result.Add(points[^1]);
         }
 
         private static void ExtendPolylineEnds(List<Vector2> pts, float pad)
@@ -426,6 +533,81 @@ namespace Zombera.World.Roads
                 _cachedDefaultAsphalt = Resources.Load<Material>("clean_asphalt_diff_2k");
 
             return _cachedDefaultAsphalt;
+        }
+
+        private static void EmitJunctionFills(
+            Transform networkRoot,
+            IReadOnlyList<RoadPolyline> roads,
+            ProceduralCityRoadBuildOptions options,
+            RoadNetworkSettings settings,
+            Func<Vector2, float> resolveHeight)
+        {
+            var plan = options.JunctionPlan;
+            if (plan == null || plan.Fills.Count == 0)
+                return;
+
+            // The dedicated junction material draws no road-relative wear or markings (_AcrossUv 0,
+            // _CenterLineMode 0), which is what a junction surface wants. Falling back to the first road
+            // class material keeps the fill rendering if settings were never wired for it.
+            var material = settings.junctionMaterial;
+            for (var i = 0; i < roads.Count && material == null; i++)
+                material = ResolveAsphaltMaterial(roads[i], settings);
+
+            if (material == null)
+            {
+                Debug.LogWarning(
+                    "[ProceduralCityRoadBuilder] Junction fills skipped: no asphalt material resolved.",
+                    networkRoot);
+                return;
+            }
+
+            var asphaltRoot = EnsureChildFolder(networkRoot, ProceduralRoadNetworkNames.Asphalt);
+            var tile = Mathf.Max(0.25f, settings.footpathUvWorldUnitsPerTile);
+            var lift = Mathf.Max(0f, settings.roadSurfaceLiftMeters);
+            var draws = ProceduralRoadNetworkNames.Junctions;
+            var placed = 0;
+
+            for (var f = 0; f < plan.Fills.Count; f++)
+            {
+                var fill = plan.Fills[f];
+                var verts = new List<Vector3>(fill.Outline.Count + 1);
+                var uvs = new List<Vector2>(fill.Outline.Count + 1);
+                var tris = new List<int>(fill.Outline.Count * 3);
+
+                // The fill is FLAT at one height. Sampling per vertex would let a junction twist across
+                // its own surface, and the point of the fill is to be coplanar with the arms it joins -
+                // which are flat too, because the strip sweep clamps every vertex against the ground.
+                var y = resolveHeight(fill.CentreXZ) + lift;
+                fill.Triangulate(verts, uvs, tris, y, tile);
+
+                var mesh = new Mesh { name = "Junction_" + f };
+                mesh.SetVertices(verts);
+                mesh.SetUVs(0, uvs);
+                mesh.SetTriangles(tris, 0, true);
+                mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+
+                if (options.Accumulator != null)
+                {
+                    options.Accumulator.AppendMesh(draws, material, mesh);
+                    placed++;
+                    continue;
+                }
+
+                var go = new GameObject("Junction_" + f);
+                go.transform.SetParent(asphaltRoot, false);
+                var mf = go.AddComponent<MeshFilter>();
+                var mr = go.AddComponent<MeshRenderer>();
+                mf.sharedMesh = mesh;
+                mr.sharedMaterial = material;
+                placed++;
+            }
+
+            Debug.Log(
+                "[ProceduralCityRoadBuilder] Junction fills=" + placed +
+                " solved=" + plan.SolvedJunctions +
+                " unattributedArms=" + plan.UnattributedArms + ".",
+                networkRoot);
         }
 
         private static void CreateAsphaltObject(

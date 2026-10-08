@@ -109,6 +109,39 @@ namespace Zombera.Combat
             return toDefender.sqrMagnitude <= hitRange * hitRange;
         }
 
+        /// <summary>
+        ///     True when nothing solid stands between attacker and defender.
+        /// </summary>
+        /// <remarks>
+        ///     THE ENCOUNTER PATH IS A SECOND, INDEPENDENT DAMAGE ROUTE and it had no occlusion check at all.
+        ///     UnitCombat.Attack covers the direct path, but the encounter manager resolves its own melee damage in
+        ///     ResolvePendingAttack, and range plus facing are both perfectly satisfied by two units either side of
+        ///     a wall - they are close, and they are looking at each other. So an attack through a wall kept landing
+        ///     even after UnitCombat was fixed, because this is where the damage was actually applied.
+        ///
+        ///     The defender's own collider is not an obstruction: the cast would otherwise always hit the body at
+        ///     the far end. Triggers are ignored so a proximity volume is not treated as cover.
+        /// </remarks>
+        private bool IsAttackerLineOfSightClear(Unit attacker, Unit defender)
+        {
+            if (attacker == null || defender == null) return false;
+
+            var defenderTransform = defender.transform;
+            if (defenderTransform == null) return true;
+
+            var eyeOffset = Vector3.up * Mathf.Max(0f, sightCheckEyeHeight);
+            var origin = attacker.transform.position + eyeOffset;
+            var destination = defenderTransform.position + eyeOffset;
+
+            if (!Physics.Linecast(origin, destination, out var hit, ~0, QueryTriggerInteraction.Ignore))
+                return true;
+
+            if (hit.collider == null) return true;
+
+            var hitTransform = hit.collider.transform;
+            return hitTransform == defenderTransform || hitTransform.IsChildOf(defenderTransform);
+        }
+
         private static CombatResult CreateBlockedHitResult()
         {
             return new CombatResult(

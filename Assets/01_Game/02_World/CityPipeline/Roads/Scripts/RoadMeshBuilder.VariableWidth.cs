@@ -31,16 +31,23 @@ namespace Zombera.World.Roads
         {
             var verts = new List<Vector3>(samples.Count * 2);
             var uvs = new List<Vector2>(samples.Count * 2);
+            var uvs1 = new List<Vector3>(samples.Count * 2);
             var tris = new List<int>((samples.Count - 1) * 6);
             var tile = Mathf.Max(0.25f, uvWorldUnitsPerTile);
 
+            var alongMeters = 0f;
             for (var i = 0; i < samples.Count; i++)
-                AppendVariableWidthPair(samples, i, sampleWidth, sampleHeight, tile, verts, uvs);
+            {
+                if (i > 0)
+                    alongMeters += Vector2.Distance(samples[i - 1], samples[i]);
+                AppendVariableWidthPair(samples, i, sampleWidth, sampleHeight, tile, alongMeters, verts, uvs, uvs1);
+            }
             AppendStripTriangles(samples.Count, tris);
 
             var mesh = new Mesh { name = "RoadStripVariableWidth" };
             mesh.SetVertices(verts);
             mesh.SetUVs(0, uvs);
+            mesh.SetUVs(1, uvs1);
             mesh.SetTriangles(tris, 0, true);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
@@ -53,8 +60,10 @@ namespace Zombera.World.Roads
             Func<Vector2, float> sampleWidth,
             Func<Vector2, float> sampleHeight,
             float tile,
+            float alongMeters,
             List<Vector3> verts,
-            List<Vector2> uvs)
+            List<Vector2> uvs,
+            List<Vector3> uvs1)
         {
             var point = samples[index];
             var tangent = ResolveTangent(samples, index);
@@ -67,6 +76,9 @@ namespace Zombera.World.Roads
             verts.Add(new Vector3(rightXZ.x, y, rightXZ.y));
             uvs.Add(leftXZ / tile);
             uvs.Add(rightXZ / tile);
+            // See RoadMeshBuilder.MeshBuild.cs for the TEXCOORD1 contract.
+            uvs1.Add(new Vector3(-1f, alongMeters, halfWidth));
+            uvs1.Add(new Vector3(1f, alongMeters, halfWidth));
         }
 
         private static Vector2 ResolveTangent(IReadOnlyList<Vector2> samples, int index)

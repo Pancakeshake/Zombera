@@ -31,6 +31,10 @@ namespace Zombera.UI
             if (CoreEventBus.Instance == null) return;
 
             CoreEventBus.Instance.Subscribe<UnitDamagedEvent>(OnUnitDamaged);
+
+            // A miss applies no damage, so it raises no UnitDamagedEvent - this is the only signal that covers it.
+            CoreEventBus.Instance.Subscribe<CombatTickResolvedEvent>(OnCombatExchangeResolved);
+
             _damageEventsSubscribed = true;
         }
 
@@ -40,6 +44,7 @@ namespace Zombera.UI
             if (!_damageEventsSubscribed) return;
 
             CoreEventBus.Instance?.Unsubscribe<UnitDamagedEvent>(OnUnitDamaged);
+            CoreEventBus.Instance?.Unsubscribe<CombatTickResolvedEvent>(OnCombatExchangeResolved);
             _damageEventsSubscribed = false;
         }
 
@@ -96,6 +101,26 @@ namespace Zombera.UI
         {
             if (amount <= 0f || followTarget == null) return;
 
+            var damageValue = Mathf.Max(1, Mathf.RoundToInt(amount));
+            var suffix = includeHpSuffix ? " HP" : string.Empty;
+            ShowPopupText($"-{damageValue}{suffix}", followTarget, popupHeight, popupLifetime,
+                popupRisePixels, popupJitter, popupFontSize, popupColor);
+        }
+
+
+        /// <summary>Shows a floating label above a unit. The text is supplied whole, so it need not be numeric.</summary>
+        private void ShowPopupText(
+            string text,
+            Transform followTarget,
+            float popupHeight,
+            float popupLifetime,
+            float popupRisePixels,
+            Vector2 popupJitter,
+            float popupFontSize,
+            Color popupColor)
+        {
+            if (string.IsNullOrEmpty(text) || followTarget == null) return;
+
             if (!EnsureDamagePopupRoot()) return;
 
             var popup = GetDamagePopupView();
@@ -109,9 +134,7 @@ namespace Zombera.UI
             popupRoot.anchoredPosition = Vector2.zero;
             popupRoot.sizeDelta = new Vector2(220f, 48f);
 
-            var damageValue = Mathf.Max(1, Mathf.RoundToInt(amount));
-            var suffix = includeHpSuffix ? " HP" : string.Empty;
-            label.text = $"-{damageValue}{suffix}";
+            label.text = text;
             label.fontSize = popupFontSize;
             label.alignment = TextAlignmentOptions.Center;
             label.fontStyle = FontStyles.Bold;
@@ -130,6 +153,41 @@ namespace Zombera.UI
 
             _damagePopups.Add(popup);
             UpdateDamagePopups();
+        }
+
+
+        /// <summary>
+        ///     Shows a blue "0" above a unit when an attack fails to land.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THIS NEEDS ITS OWN PATH. UnitDamagedEvent is only raised when damage is actually applied, so a
+        ///     miss or a blocked hit produced no event at all and therefore no popup - the attack simply looked
+        ///     like nothing happened. CombatTickResolvedEvent is raised for EVERY exchange including the ones that
+        ///     land nothing, and carries DidHit and DidDefenderDodge, so it is the right signal for a zero.
+        ///
+        ///     The text is "0" rather than "-0": a zero is a statement that the attack failed, not a damage value,
+        ///     and the minus sign would read as a bug.
+        /// </remarks>
+        private void OnCombatExchangeResolved(CombatTickResolvedEvent gameEvent)
+        {
+            if (!Application.isPlaying || !showDamagePopups || showMissPopups == false) return;
+            if (gameEvent.DidHit) return;
+
+            var defender = gameEvent.Defender;
+            if (defender == null || defender.transform == null) return;
+
+            var isDefenderEnemy = defender.Role is UnitRole.Zombie or UnitRole.Enemy or UnitRole.Bandit;
+            if (!isDefenderEnemy || !showEnemyDamagePopups) return;
+
+            ShowPopupText(
+                "0",
+                defender.transform,
+                enemyDamagePopupHeight,
+                enemyDamagePopupLifetime,
+                enemyDamagePopupRisePixels,
+                enemyDamagePopupJitter,
+                enemyDamagePopupFontSize,
+                enemyMissPopupColor);
         }
 
 

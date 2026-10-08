@@ -20,6 +20,57 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
         {
         }
 
+        /// <summary>
+        ///     This stage's input contract, evaluated by the runner BEFORE the stage is allowed to run.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///         WHY THIS EXISTS. This stage CLEARS the generated road network and then rebuilds it, so
+        ///         one that cannot finish leaves less behind than it found. Measured: invoked against a
+        ///         session whose upstream artifacts were absent, it deleted the 342 asphalt strips, the
+        ///         473 named areas, the tunnels, the bridges and every street prop, rebuilt 43,124 verts
+        ///         of asphalt where the world had far more, and only then failed in the world-state commit
+        ///         on dangling region references. Refusing up front costs nothing; that cost a world.
+        ///     </para>
+        ///     <para>
+        ///         The checks are the ones whose absence genuinely means "this session was never built as
+        ///         far as the Roads block". <see cref="WorldBuildArtifacts.HighwayCorridorsBakedPostRefine"/>
+        ///         is the same flag the fast-iteration fallback keys on, and it was the one that was false
+        ///         in the run above - it is the sharpest single signal that Refine has not run here.
+        ///     </para>
+        /// </remarks>
+        public static string CheckReadiness(WorldBuildContext context)
+        {
+            if (context == null)
+                return "no build context was supplied.";
+
+            if (context.CityBuilder == null)
+                return "CityPrefabRoadNetworkBuilder is missing from the open scene(s).";
+
+            var artifacts = context.Artifacts;
+            if (artifacts == null)
+                return "the build context carries no artifact bag.";
+
+            if (artifacts.Landforms == null)
+                return "the Landforms artifact is missing - this session has not been built as far as the " +
+                       "Roads block. Run GenerateBaseLandforms onward first.";
+
+            if (artifacts.Sites == null)
+                return "the Sites artifact is missing - run SelectCitySitesAndLandmarks first.";
+
+            if (artifacts.Roads?.Roads == null || artifacts.Roads.Roads.Count == 0)
+                return "the Roads artifact is empty - run PlanRoadsAndHighways and " +
+                       "RefineRoadsAgainstTerrain first.";
+
+            if (!artifacts.HighwayCorridorsBakedPostRefine)
+                return "HighwayCorridorsBakedPostRefine is false, so highway corridors were never carved " +
+                       "and baked to the heightmaps - RefineRoadsAgainstTerrain has not run in this " +
+                       "session. Rebuilding roads now would clear the existing network and rebuild it " +
+                       "against unbaked corridors.";
+
+            return null;
+        }
+
         public override IEnumerator Execute(WorldBuildContext context)
         {
             if (context == null)

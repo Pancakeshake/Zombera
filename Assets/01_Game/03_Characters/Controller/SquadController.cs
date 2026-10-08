@@ -120,6 +120,16 @@ namespace Zombera.Systems
             {
                 var enemy = nearbyEnemies[i];
                 if (enemy == null || enemy.Health == null || enemy.Health.IsDead) continue;
+
+                // OCCLUDED ENEMIES ARE NOT TARGETS.
+                //
+                // ExecuteAttack picks the NEAREST entry, and UnitCombat refuses a swing it cannot see - so an enemy
+                // behind a wall would be chosen, refused, and returned, leaving the unit standing still beside a
+                // zombie it could actually have hit. Filtering here means the nearest VISIBLE enemy is chosen
+                // instead. It also keeps _visibleTargets honest for the retreat-ratio check below, which is a
+                // threat assessment: an enemy through a wall is not currently a threat.
+                if (unitCombat != null && !unitCombat.HasLineOfSightToTransform(enemy.transform)) continue;
+
                 _visibleTargets.Add(enemy.Health);
             }
         }

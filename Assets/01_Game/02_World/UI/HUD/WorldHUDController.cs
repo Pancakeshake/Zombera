@@ -143,6 +143,14 @@ namespace Zombera.UI
         [SerializeField] [Min(8f)] private float enemyDamagePopupFontSize = 20f;
         [SerializeField] private Color enemyDamagePopupColor = new(1f, 0.66f, 0.22f, 1f);
 
+        [Tooltip("Show a blue 0 above an enemy when an attack misses or is blocked.")]
+        [SerializeField]
+        private bool showMissPopups = true;
+
+        [Tooltip("Colour of the miss/block popup. Blue by default, so it reads as distinct from damage.")]
+        [SerializeField]
+        private Color enemyMissPopupColor = new(0.35f, 0.65f, 1f, 1f);
+
         [Header("Easy Build")]
         [Tooltip(
             "Optional. Assign the same Easy Build bridge used by the Player (radial catalog → HUD tiles). Leave empty to auto-resolve from PlayerInputController / scene.")]

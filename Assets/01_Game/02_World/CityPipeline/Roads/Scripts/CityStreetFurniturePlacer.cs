@@ -107,12 +107,25 @@ namespace Zombera.World.Roads
             int sideSign)
         {
             var halfRoad = Mathf.Max(0.5f, road.widthMeters) * 0.5f;
-            var sidewalk = roadSettings != null && roadSettings.spawnSidewalkMeshes
-                ? roadSettings.ResolveSidewalkWidthMeters()
-                : 0f;
-            var inner = halfRoad + sidewalk * 0.25f;
-            var outer = halfRoad + sidewalk + 0.4f;
-            var centerOffset = (inner + outer) * 0.5f * sideSign;
+
+            // Offset from the sidewalk the PROCEDURAL builder actually lays down, not the legacy
+            // EasyRoads "native sidewalk" width.
+            //
+            // The old formula mixed the two: it gated on spawnSidewalkMeshes (the native-sidewalk
+            // flag) and measured with ResolveSidewalkWidthMeters() = sidewalkWidthMeters = 5 m,
+            // while the built slab is only kerbWidthMeters + proceduralSidewalkWidthMeters = 2.4 m
+            // wide. Because the result was halfRoad + 3.325 regardless of road width, furniture
+            // landed 0.93 m beyond the outer sidewalk edge on a 10 m road, and inside the
+            // carriageway on anything narrower than about 6.6 m.
+            var hasSidewalk = roadSettings != null && roadSettings.spawnProceduralSidewalkMeshes;
+            var sidewalkWidth = hasSidewalk ? Mathf.Max(0.1f, roadSettings.proceduralSidewalkWidthMeters) : 0f;
+            var kerbWidth = roadSettings != null ? Mathf.Max(0f, roadSettings.kerbWidthMeters) : 0f;
+
+            var inner = halfRoad + kerbWidth;
+            var outer = inner + sidewalkWidth;
+            // Sit mid-slab when there is a sidewalk; otherwise just clear of the kerb line, never
+            // back over the carriageway.
+            var centerOffset = (hasSidewalk ? Mathf.Lerp(inner, outer, 0.5f) : inner + 0.35f) * sideSign;
             var offsetPolyline = RoadMeshBuilder.OffsetPolyline(road.pointsXZ, centerOffset);
             var length = PolylineLength(offsetPolyline);
             if (length < 5f)

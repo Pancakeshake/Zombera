@@ -67,6 +67,7 @@ namespace Zombera.World.Roads
             {
                 var asphaltStats = BuildAsphaltStrips(root, roads, settings, resolveHeight, options);
                 stripCount = asphaltStats.StripCount;
+                EmitJunctionFills(root, roads, options, settings, resolveHeight);
             }
 
             if (stripCount == 0 && options.PlaceAsphalt)
@@ -225,7 +226,8 @@ namespace Zombera.World.Roads
                 ClipRect = options.ClipRect,
                 Accumulator = options.Accumulator,
                 GroundHeight = options.GroundHeight,
-                GroundClearanceMeters = options.GroundClearanceMeters
+                GroundClearanceMeters = options.GroundClearanceMeters,
+                JunctionPlan = options.JunctionPlan
             };
         }
     }
@@ -239,6 +241,12 @@ namespace Zombera.World.Roads
         public float JunctionOverlapMeters;
         public Rect? ClipRect;
         public ProceduralLayerMeshAccumulator Accumulator;
+
+        /// <summary>
+        ///     Junction trims and paving polygons. Null leaves the sweep exactly as it was before
+        ///     junctions were cut, so a caller that does not build a plan is unaffected.
+        /// </summary>
+        public RoadJunctionPlan JunctionPlan;
 
         /// <summary>
         ///     RAW terrain height under an XZ, with no centreline profile, no lift and no tunnel/bridge approach

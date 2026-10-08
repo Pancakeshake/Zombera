@@ -16,6 +16,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public string[] OutputArtifactKeys { get; }
         public WorldBuildStageId[] Invalidates { get; }
 
+        /// <summary>
+        ///     Null when the stage's inputs are present, otherwise a description of what is missing.
+        /// </summary>
+        /// <remarks>
+        ///     Evaluated by the runner BEFORE the stage executes, which is the only useful time. Stages
+        ///     clear as they build, so one that cannot finish leaves LESS behind than it found - measured
+        ///     on BuildEasyRoadsMeshes, which deleted the whole generated road network and then failed.
+        ///     A predicate that refuses up front is cheap; that was not.
+        /// </remarks>
+        public Func<WorldBuildContext, string> ReadinessCheck { get; }
+
         public WorldBuildStageDescriptor(
             WorldBuildStageId id,
             string section,
@@ -25,7 +36,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             bool isGlobalArtifactStage,
             bool canCancel,
             string[] outputArtifactKeys,
-            WorldBuildStageId[] invalidates)
+            WorldBuildStageId[] invalidates,
+            Func<WorldBuildContext, string> readinessCheck = null)
         {
             Id = id;
             Section = section ?? string.Empty;
@@ -36,6 +48,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             CanCancel = canCancel;
             OutputArtifactKeys = outputArtifactKeys ?? Array.Empty<string>();
             Invalidates = invalidates ?? Array.Empty<WorldBuildStageId>();
+            ReadinessCheck = readinessCheck;
         }
     }
 }

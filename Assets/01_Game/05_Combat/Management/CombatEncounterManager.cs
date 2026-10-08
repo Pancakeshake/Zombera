@@ -21,6 +21,13 @@ namespace Zombera.Combat
 
         [SerializeField] private float disengageRange = 1.75f;
         [SerializeField] private bool singleEncounterMode;
+
+        [Tooltip("Allow a unit to fight more than one opponent at once, so several zombies can attack the same " +
+                 "survivor and several survivors can attack the same zombie. When off, a unit already fighting " +
+                 "one opponent cannot open a second encounter of its own.")]
+        [SerializeField]
+        private bool allowMultipleEngagements = true;
+
         [SerializeField] private bool pauseNavigationDuringEncounter = true;
         [SerializeField] private bool persistAcrossScenes = true;
 
@@ -54,6 +61,16 @@ namespace Zombera.Combat
         private bool requireMeleeRangeToLandHit = true;
 
         [SerializeField] [Min(0.1f)] private float requiredMeleeHitRange = 1.0f;
+
+        [Tooltip("Refuse a hit when something solid stands between attacker and defender. Without this, melee " +
+                 "range and facing are both satisfied by two units on opposite sides of a wall.")]
+        [SerializeField]
+        private bool requireLineOfSightToLandHit = true;
+
+        [SerializeField]
+        [Min(0f)]
+        [Tooltip("Height above the feet that the sight check is cast from.")]
+        private float sightCheckEyeHeight = 1.4f;
 
         [Header("Knockback")] [SerializeField] [Min(0f)]
         private float knockbackImpulseForce = 5f;
@@ -201,13 +218,27 @@ namespace Zombera.Combat
             var initiatorInEncounter = _encounterIdByUnit.TryGetValue(initiator, out var initiatorEncounterId);
             var targetInEncounter = _encounterIdByUnit.TryGetValue(target, out var targetEncounterId);
 
-            // If initiator is already in an encounter, only allow it if both are already in the same one.
             if (initiatorInEncounter)
             {
-                if (!targetInEncounter || initiatorEncounterId != targetEncounterId) return false;
+                // Already trading blows with this exact opponent - nothing new to open.
+                if (targetInEncounter && initiatorEncounterId == targetEncounterId)
+                {
+                    encounterId = initiatorEncounterId;
+                    return true;
+                }
 
-                encounterId = initiatorEncounterId;
-                return true;
+                // ALREADY FIGHTING SOMEONE ELSE.
+                //
+                // The original rule refused here, which meant a unit was committed to whichever opponent it
+                // engaged first. That is what stopped a survivor being swarmed: the first zombie to reach them
+                // was reserved and every later zombie was refused, so a horde attacked one at a time. Measured
+                // before this change: 1 of 4 zombies could engage the same survivor.
+                //
+                // AllowMultipleEngagements lifts that, and each encounter keeps its own round, its own
+                // CurrentAttacker and its own pending attack - ValidateEncounter is per-encounter and needs only
+                // both units alive and in range - so concurrent encounters already work at runtime and only this
+                // gate ever prevented them.
+                if (!allowMultipleEngagements) return false;
             }
 
             if (singleEncounterMode && _encountersById.Count > 0) return false;

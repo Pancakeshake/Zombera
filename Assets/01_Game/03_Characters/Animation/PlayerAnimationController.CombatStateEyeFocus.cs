@@ -48,7 +48,20 @@ namespace Zombera.Characters
                                     && _encounterManager.IsUnitInEncounter(unit);
 
             var inCombatHoldWindow = Time.time <= _combatStateHoldUntilTime;
-            SetCombatAnimatorFlag(inCombatEncounter || inCombatHoldWindow);
+            var isInCombat = inCombatEncounter || inCombatHoldWindow;
+            SetCombatAnimatorFlag(isInCombat);
+
+            // Combo chain belongs to the fight. Leaving a fight means the next swing starts the chain over,
+            // rather than resuming halfway through it.
+            if (!isInCombat) ResetSwordCombo();
+        }
+
+
+        /// <summary>Ends the melee chain so the next swing starts from the first link.</summary>
+        private void ResetSwordCombo()
+        {
+            _swordComboIndex = 0;
+            _swordComboExpiresAt = 0f;
         }
 
 
