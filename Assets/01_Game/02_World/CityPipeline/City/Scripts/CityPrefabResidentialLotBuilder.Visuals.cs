@@ -54,7 +54,7 @@ namespace Zombera.World.City
                 timings.FacingMs += facingWatch.ElapsedMilliseconds;
                 visualWatch.Restart();
 
-                if (p.ResolvedFence != null && p.Config.PlaceFences)
+                if (p.ResolvedFence.IsValid && p.Config.PlaceFences)
                     PlaceFencesForLot(lot, p.ResolvedFence, p.LotsRoot, p.Block,
                         p.Config.FloorVisualHeight, p.PlacedEdges, p.Config.Outline,
                         p.Config.FenceAllEdges);

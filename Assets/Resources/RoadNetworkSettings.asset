@@ -114,7 +114,7 @@ MonoBehaviour:
   arterialMaterial: {fileID: 2100000, guid: 1027f2e98e242e4489264480e7a485dc, type: 2}
   localMaterial: {fileID: 2100000, guid: 541cd64345dffa5468e833c76f19bbee, type: 2}
   curveMaterial: {fileID: 2100000, guid: a2b47bf5d2ca12d4899517392351e749, type: 2}
-  junctionMaterial: {fileID: 2100000, guid: a864a440d6b19f64789f68e09474f8ec, type: 2}
+  junctionMaterial: {fileID: 0}
   spawnJunctionFills: 1
   spawnProceduralSidewalkMeshes: 1
   kerbWidthMeters: 0.4

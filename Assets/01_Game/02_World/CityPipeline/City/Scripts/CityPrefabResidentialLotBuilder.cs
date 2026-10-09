@@ -15,7 +15,16 @@ namespace Zombera.World.City
     {
         public struct Config
         {
+            /// <summary>Fallback fence prefab, used when no style rule matches the area's district.</summary>
             public GameObject FencePrefab;
+
+            /// <summary>
+            ///     Per-district fence styles AND shades. When set, the fence is resolved PER AREA
+            ///     from that area's <see cref="CityDistrictType"/> rather than once for the whole
+            ///     city - which is what lets residential take timber or Colorbond while industrial
+            ///     takes chain-link, in one pass, each in its own colour.
+            /// </summary>
+            public CityStreetscapeConfig StreetscapeConfig;
 
             /// <summary>Working lot side bounds — resolved per area from the district ranges below.</summary>
             public float LotWidthMinMeters;
@@ -66,7 +75,8 @@ namespace Zombera.World.City
             public Transform LotsRoot;
             public Rect Block;
             public bool StreetFrontX;
-            public GameObject ResolvedFence;
+            /// <summary>Panel, shade and end post resolved for THIS area's district.</summary>
+            public FenceChoice ResolvedFence;
             public Config Config;
             public HashSet<string> PlacedEdges;
             /// <summary>Collected ONCE for the whole pass — per-area collection was the District Lots hot path.</summary>
@@ -102,8 +112,17 @@ namespace Zombera.World.City
 
         internal const string DistrictLotsContainerName = "DistrictLots";
 #if UNITY_EDITOR
+        /// <summary>
+        ///     Fallback fence prefab, used only when <c>CityStreetscapeConfig.fencePrefab</c> is null.
+        /// </summary>
+        /// <remarks>
+        ///     Pointed at "Assets/02_Shared/Prefabs/Fences/SM_Fence_A.prefab" until it was
+        ///     corrected here - a path that does not exist, so the fallback logged
+        ///     "Fence prefab not found" instead of resolving. The config supplies the real
+        ///     prefab in practice, so this only ever fired in the already-broken case.
+        /// </remarks>
         private const string FencePrefabPath =
-            "Assets/02_Shared/Prefabs/Fences/SM_Fence_A.prefab";
+            "Assets/02_Shared/Prefabs/Props/Fences/SM_Fence_modular_D Variant.prefab";
 #endif
 
         internal struct LotPlacement
@@ -140,7 +159,6 @@ namespace Zombera.World.City
         {
             if (areasRoot == null) return 0;
 
-            var resolvedFence = ResolveResidentialFencePrefab(config.FencePrefab);
             var rng = new System.Random(config.Seed);
             var lotsCreated = 0;
             var placedEdges = new HashSet<string>();
@@ -160,7 +178,15 @@ namespace Zombera.World.City
                 var child = areasRoot.GetChild(a);
                 if (config.AreaFilter != null && !AreaFilterContains(config.AreaFilter, child))
                     continue;
-                ProcessResidentialArea(child, resolvedFence, config, roadMeshes, rng, placedEdges, timings, ref lotsCreated);
+
+                // Resolved PER AREA, not once for the pass. This path used to take a single
+                // prefab for every area, so it ignored the district style rules entirely and
+                // would have placed one fleet-wide fence while the fence-only stage placed
+                // the district set - the two paths have to agree.
+                var marker = child.GetComponent<CityNamedAreaMarker>();
+                var areaFence = marker != null ? ResolveAreaFence(marker, config) : default;
+
+                ProcessResidentialArea(child, areaFence, config, roadMeshes, rng, placedEdges, timings, ref lotsCreated);
             }
 
             // Terrain paint belongs to the Lot Terrain step — District Lots only
@@ -186,7 +212,7 @@ namespace Zombera.World.City
         }
 
         private static void ProcessResidentialArea(
-            Transform areaTransform, GameObject resolvedFence, Config config,
+            Transform areaTransform, FenceChoice resolvedFence, Config config,
             IReadOnlyList<CityRoadMeshQuery.RoadMeshInfo> roadMeshes,
             System.Random rng, HashSet<string> placedEdges,
             LotPhaseTimings timings, ref int lotsCreated)

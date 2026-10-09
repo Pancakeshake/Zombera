@@ -65,10 +65,16 @@ namespace Zombera.World.Roads
             var terrainSampler = new RoadBuildTerrainSampler();
             var sampleHeight = (System.Func<Vector2, float>)(xz =>
                 terrainSampler.Sample(xz, ResolveGroundHeightWithoutHeightmap) + roadSurfaceLiftMeters);
-            // Raw ground with no lift: the ground clamp compares the built surface against the terrain itself, so
-            // folding roadSurfaceLiftMeters in here would make every vertex read as already clear.
+            // The ground clamp's reference, kept in step with the road stack.
+            //
+            // It is NOT raw terrain, and that is the whole point. roadGroundClearanceMeters is an ABSOLUTE
+            // floor measured from this sampler, so with the stack dropped and this left at raw terrain the
+            // floor simply cancelled the drop: measured, the carriageway stopped at 0.050 instead of 0.000
+            // while the junctions - which have no floor - went all the way to 0.000, a 5 cm step at every
+            // junction rim. Dropping this with the stack keeps the floor a clearance from the road's own
+            // plane, so the two surfaces land together and the clearance still bites on ground that rises.
             var groundHeight = (System.Func<Vector2, float>)(xz =>
-                terrainSampler.Sample(xz, ResolveGroundHeightWithoutHeightmap));
+                terrainSampler.Sample(xz, ResolveGroundHeightWithoutHeightmap) + RoadNetworkDropMeters);
 
             var sliceSw = System.Diagnostics.Stopwatch.StartNew();
 
@@ -110,20 +116,8 @@ namespace Zombera.World.Roads
             if (settings.spawnProceduralSidewalkMeshes && blocks != null && blocks.Count > 0)
             {
                 sliceSw.Restart();
-                stripCount += ProceduralCityBlockSidewalkBuilder.Build(
-                    proc.NetworkRoot,
-                    blocks,
-                    roadList,
-                    settings,
-                    sampleHeight,
-                    accumulator);
-                stripCount += CityPerimeterSidewalkBuilder.Build(
-                    proc.NetworkRoot,
-                    blocks,
-                    roadList,
-                    settings,
-                    sampleHeight,
-                    accumulator);
+                stripCount += BuildSidewalkBands(
+                    proc.NetworkRoot, blocks, settings, roadList, sampleHeight, accumulator, null);
                 sidewalkMs = sliceSw.ElapsedMilliseconds;
             }
 
@@ -171,6 +165,51 @@ namespace Zombera.World.Roads
                 " combined=" + combinedCount +
                 " accumulator=" + useAccumulator + ".",
                 this);
+        }
+
+        /// <summary>
+        ///     The sidewalk bands: block rings plus the city perimeter, for one set of inputs.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///         EXTRACTED SO IT CAN BE RUN TWICE, which is the whole shape of the driveway-crossing
+        ///         feature. The bands are built here, in the roads step, because building placement
+        ///         resolves which way a building faces by measuring its distance to the road meshes -
+        ///         <c>CityRoadMeshQuery.CollectRoadMeshes</c> descends into the Sidewalks folder - so
+        ///         moving this later would move every building. But a driveway's position is only known
+        ///         after lots and buildings exist, so the crossings cannot be known here either.
+        ///     </para>
+        ///     <para>
+        ///         The resolution is to build flat here, and REBUILD with the crossings later
+        ///         (<see cref="GenerateSidewalkDrivewayCrossings"/>). That is safe because the crossing
+        ///         dip only ever rewrites Y: the vertex count and every XZ coordinate come out identical,
+        ///         so any road-mesh query made against the first build returns the same answer against the
+        ///         second. <c>crossings</c> being null keeps the first build byte-for-byte what it was.
+        ///     </para>
+        /// </remarks>
+        private int BuildSidewalkBands(
+            Transform networkRoot,
+            IReadOnlyList<CityNamedArea> blocks,
+            RoadNetworkSettings settings,
+            IReadOnlyList<RoadPolyline> roadList,
+            System.Func<Vector2, float> sampleHeight,
+            ProceduralLayerMeshAccumulator accumulator,
+            IReadOnlyList<SidewalkDrivewayCrossing> crossings)
+        {
+            if (blocks == null || blocks.Count == 0)
+                return 0;
+
+            var strips = ProceduralCityBlockSidewalkBuilder.Build(
+                networkRoot, blocks, roadList, settings, sampleHeight, accumulator, crossings,
+                RoadStackSampleLiftMeters);
+
+            // The perimeter ring has no lots fronting it, so no crossing ever reaches it - it is built
+            // without crossings rather than filtered, which keeps its road-facing caps untouched. It does
+            // need the sample lift, because its highway-cut ends taper to the terrain.
+            strips += CityPerimeterSidewalkBuilder.Build(
+                networkRoot, blocks, roadList, settings, sampleHeight, accumulator,
+                RoadStackSampleLiftMeters);
+            return strips;
         }
     }
 }

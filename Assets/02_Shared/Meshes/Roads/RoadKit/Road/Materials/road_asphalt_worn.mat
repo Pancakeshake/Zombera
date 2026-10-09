@@ -53,6 +53,8 @@ Material:
     - _CenterLineWidth: 0.14
     - _DashGap: 5
     - _DashLength: 3
+    - _DepthOffset: 0
+    - _DepthOffsetFactor: -1
     - _DetailStrength: 0.45
     - _DetailTiling: 1.6
     - _EdgeDirtStrength: 0.6
@@ -65,6 +67,7 @@ Material:
     - _MarkingOpacity: 0.55
     - _MarkingWear: 0.65
     - _MarkingWearScale: 0.45
+    - _MetallicScale: 0.1
     - _NormalScale: 0.75
     - _Occlusion: 1
     - _PatchChance: 0.3
@@ -79,12 +82,13 @@ Material:
     - _TrackOuter: 2.6
     - _TrackPolish: 0.5
     - _TrackSoftness: 0.5
-    - _TrackStrength: 0.7
+    - _TrackStrength: 0
     - _TrackWidth: 0.55
+    - _UvSwizzle: 0
     - _UvWarp: 1.1
     - _UvWarpScale: 0.11
     m_Colors:
     - _BaseColor: {r: 0.66, g: 0.67, b: 0.7, a: 1}
-    - _MarkingColor: {r: 0.72, g: 0.71, b: 0.67, a: 1}
+    - _MarkingColor: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

@@ -37,6 +37,10 @@ namespace Zombera.World.Roads
             // Strip leftover hardscape overlay quads from earlier Lot Terrain runs.
             StripHardscapeOverlayMeshes(container);
 
+            // Rebuilt from scratch every run: the crossings describe THIS run's driveways, and a
+            // second run that appended to the first would ramp the pavement twice over.
+            _drivewayCrossings.Clear();
+
             // All terrain paint is clipped to the union of named areas (district
             // footprints). That keeps full concrete fills inside the city and
             // blocks spill onto wilderness MapMagic tiles outside sites.
@@ -50,7 +54,8 @@ namespace Zombera.World.Roads
                 Config = tac,
                 CityBounds = cityBounds,
                 UseSubZones = districtLotTerrainLayout != null,
-                TerrainLayout = districtLotTerrainLayout
+                TerrainLayout = districtLotTerrainLayout,
+                Crossings = _drivewayCrossings
             };
 
             if (cityBounds.width > 0f && cityBounds.height > 0f)
@@ -76,6 +81,10 @@ namespace Zombera.World.Roads
                 Debug.Log(
                     "[CityPrefabRoadNetworkBuilder] District lot terrain — " + paintedLots +
                     " lot surface(s) in " + terrainWatch.ElapsedMilliseconds + "ms.", this);
+
+            // Published because "the pavement did not ramp" and "no driveway was ever painted" look
+            // identical from the sidewalk side, and 0 here names which one it is.
+            Debug.Log("[LotTerrain] drivewayCrossings=" + _drivewayCrossings.Count, this);
 #endif
         }
 
@@ -150,6 +159,12 @@ namespace Zombera.World.Roads
             public Rect CityBounds;
             public bool UseSubZones;
             public DistrictLotTerrainLayout TerrainLayout;
+
+            /// <summary>
+            ///     Collector for the vehicle crossings each painted driveway implies, so the sidewalk
+            ///     band can ramp down across them. See <see cref="SidewalkDrivewayCrossing"/>.
+            /// </summary>
+            public List<SidewalkDrivewayCrossing> Crossings;
         }
 
         /// <summary>
@@ -297,7 +312,7 @@ namespace Zombera.World.Roads
 
             var building = FindBuildingAnchorForLot(lotRect, placedAnchors);
             var subZones = CityPrefabResidentialLotBuilder.SubdivideLotIntoSections(
-                lotRect, streetFace, blockBounds, zoneLayout, building);
+                lotRect, streetFace, blockBounds, zoneLayout, building, ctx.Crossings);
 
             if (subZones.Count > 0)
             {
@@ -350,8 +365,13 @@ namespace Zombera.World.Roads
             var parkingLayer = commercialLayout != null ? commercialLayout.drivewayTextureIndex : -1;
             var stripeLayer = commercialLayout != null ? commercialLayout.paintStripeTextureIndex : -1;
 
+            // Stall stripes are collected as raw rects and drawn as geometry. They cannot be painted:
+            // a stripe is 0.55 m wide against a ~1.95 m splatmap texel, so the alphamap quantises it
+            // to nothing or to a full-width blob.
+            var stripeRects = stripeLayer >= 0 ? new List<Rect>(64) : null;
             var zones = CityCommercialLotLayoutPlanner.BuildTerrainZones(
-                lotRect, blockBounds, streetFace, kind, walkwayLayer, parkingLayer, stripeLayer);
+                lotRect, blockBounds, streetFace, kind, walkwayLayer, parkingLayer, stripeLayer,
+                stripeRects);
             if (zones.Count == 0)
             {
                 PaintFullLot(lotTransform, textureLayerIndex, ctx, ref paintedLots);
@@ -362,7 +382,7 @@ namespace Zombera.World.Roads
             for (var i = 0; i < zones.Count; i++)
             {
                 var z = zones[i];
-                if (z.DisplayName is "CommercialWalkway" or "CommercialParking" or "ParkingStripe"
+                if (z.DisplayName is "CommercialWalkway" or "CommercialParking"
                     or "Driveway" or "BuildingPad" or "Footpath")
                 {
                     z.Sharp = true;
@@ -371,6 +391,15 @@ namespace Zombera.World.Roads
             }
 
             CityLotTerrainPainter.PaintLotSubZones(zones, ctx.Config, blendMeters: 0f, clipRect: ctx.CityBounds);
+
+            // One merged quad mesh for the whole lot rather than one object per stripe, parented to the
+            // lot so a regenerated lot replaces its own stripes instead of accumulating them.
+            // Visual only - the terrain collider already covers the ground.
+            if (stripeRects != null && stripeRects.Count > 0)
+            {
+                CityParkingStripeMeshBuilder.Build(
+                    lotTransform, stripeRects, lotTransform.position.y);
+            }
 
             subZoneCount += zones.Count;
             paintedLots++;

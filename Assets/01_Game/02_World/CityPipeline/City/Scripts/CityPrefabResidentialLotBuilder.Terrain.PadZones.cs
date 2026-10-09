@@ -12,7 +12,8 @@ namespace Zombera.World.City
     /// </summary>
     internal static partial class CityPrefabResidentialLotBuilder
     {
-        private static void AddDriveway(in SubZoneContext ctx, in BuildingPadRect pad, LotBuildingAnchor? building, List<LotSubZone> zones, ref int heightOrder)
+        private static void AddDriveway(in SubZoneContext ctx, in BuildingPadRect pad, LotBuildingAnchor? building,
+            List<LotSubZone> zones, ref int heightOrder, List<SidewalkDrivewayCrossing> crossingsOut)
         {
             if (!ctx.Layout.generateDriveway || ctx.DriveWidth <= 0.5f || ctx.DriveDepth <= 0.5f)
                 return;
@@ -22,35 +23,54 @@ namespace Zombera.World.City
             // Corner lots keep the secondary-street geometric driveway.
             if (!ctx.IsCorner && building.HasValue && building.Value.HasDoor)
             {
-                AddDoorAnchoredDriveway(in ctx, in pad, building.Value.DoorXZ, zones, ref heightOrder);
+                AddDoorAnchoredDriveway(in ctx, in pad, building.Value.DoorXZ, zones, ref heightOrder, crossingsOut);
                 return;
             }
 
             if (ctx.IsCorner)
             {
-                // Driveway on the secondary street edge. Mapped with the secondary
-                // face's own orientation (see AddSecondaryFrontYard).
-                EdgeMappingForFace(ctx.SecondFace, ctx.LotRect, out var dvNear, out var dvFar, out var dvLeft, out var dvRight);
-                var dvSign = dvFar > dvNear ? 1f : -1f;
-                var dvStart = dvNear;
-                var dvEnd = dvNear + dvSign * ctx.DriveDepth;
-                var dvWidth = Mathf.Min(ctx.DriveWidth, Mathf.Abs(dvRight - dvLeft) - ctx.SideWidth * 2f - 0.5f);
-                var dvOffset = dvLeft + ctx.Layout.drivewaySideOffsetMeters;
-                if (dvOffset < dvLeft + ctx.SideWidth) dvOffset = dvLeft + ctx.SideWidth;
-                if (dvOffset + dvWidth > dvRight - ctx.SideWidth) dvOffset = dvRight - ctx.SideWidth - dvWidth;
-                if (dvWidth > 0.5f)
-                {
-                    zones.Add(MakeSubZone(ctx.Layout.drivewayTextureIndex,
-                        BuildRectForFace(IsHorizontalFace(ctx.SecondFace),
-                            dvStart, dvEnd, dvOffset, dvOffset + dvWidth), ref heightOrder, "Driveway"));
-                }
+                AddCornerDriveway(in ctx, zones, ref heightOrder, crossingsOut);
                 return;
             }
 
-            var dvFarEdge = ctx.Near + ctx.SignDeep * ctx.DriveDepth;
-            zones.Add(MakeSubZone(ctx.Layout.drivewayTextureIndex,
-                BuildRectForFace(ctx.IsHorizontalStreet,
-                    ctx.Near, dvFarEdge, ctx.DriveLeft, ctx.DriveLeft + ctx.DriveWidth), ref heightOrder, "Driveway"));
+            var driveRect = BuildRectForFace(ctx.IsHorizontalStreet,
+                ctx.Near, ctx.Near + ctx.SignDeep * ctx.DriveDepth, ctx.DriveLeft, ctx.DriveLeft + ctx.DriveWidth);
+            zones.Add(MakeSubZone(ctx.Layout.drivewayTextureIndex, driveRect, ref heightOrder, "Driveway"));
+            AddCrossing(crossingsOut, driveRect, ctx.IsHorizontalStreet, ctx.SignDeep);
+        }
+
+        /// <summary>
+        ///     A corner lot's driveway, on the secondary street edge and mapped with that
+        ///     face's own orientation (see <see cref="AddSecondaryFrontYard"/>).
+        /// </summary>
+        private static void AddCornerDriveway(in SubZoneContext ctx, List<LotSubZone> zones, ref int heightOrder,
+            List<SidewalkDrivewayCrossing> crossingsOut)
+        {
+            EdgeMappingForFace(ctx.SecondFace, ctx.LotRect, out var dvNear, out var dvFar, out var dvLeft,
+                out var dvRight);
+            var dvSign = dvFar > dvNear ? 1f : -1f;
+            var dvWidth = Mathf.Min(ctx.DriveWidth, Mathf.Abs(dvRight - dvLeft) - ctx.SideWidth * 2f - 0.5f);
+            var dvOffset = dvLeft + ctx.Layout.drivewaySideOffsetMeters;
+            if (dvOffset < dvLeft + ctx.SideWidth) dvOffset = dvLeft + ctx.SideWidth;
+            if (dvOffset + dvWidth > dvRight - ctx.SideWidth) dvOffset = dvRight - ctx.SideWidth - dvWidth;
+            if (dvWidth <= 0.5f)
+                return;
+
+            var horizontal = IsHorizontalFace(ctx.SecondFace);
+            var driveRect = BuildRectForFace(horizontal,
+                dvNear, dvNear + dvSign * ctx.DriveDepth, dvOffset, dvOffset + dvWidth);
+            zones.Add(MakeSubZone(ctx.Layout.drivewayTextureIndex, driveRect, ref heightOrder, "Driveway"));
+            AddCrossing(crossingsOut, driveRect, horizontal, dvSign);
+        }
+
+        /// <summary>
+        ///     Records the vehicle crossing this driveway implies. Silent when the caller is not
+        ///     collecting — most <see cref="SubdivideLotIntoSections"/> callers only want the zones.
+        /// </summary>
+        private static void AddCrossing(List<SidewalkDrivewayCrossing> crossingsOut, Rect driveRect,
+            bool rampAlongX, float intoLotSign)
+        {
+            crossingsOut?.Add(SidewalkDrivewayCrossing.FromDrivewayRect(driveRect, rampAlongX, intoLotSign));
         }
 
         private static void AddSideYards(in SubZoneContext ctx, in BuildingPadRect pad, List<LotSubZone> zones, ref int heightOrder)

@@ -13,7 +13,7 @@ namespace Zombera.World.Roads
     ///     corner-lot secondary street, and geometric fallback) so cars sit on the
     ///     asphalt and never on grass.
     /// </summary>
-    public static class CityParkedCarPlacer
+    public static partial class CityParkedCarPlacer
     {
         private const string ContainerName = "ParkedCars";
         private const float EdgeSnapMeters = 0.05f;

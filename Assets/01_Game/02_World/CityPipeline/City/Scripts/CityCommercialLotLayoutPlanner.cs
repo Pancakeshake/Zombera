@@ -141,12 +141,17 @@ namespace Zombera.World.City
         /// <summary>
         ///     Emits the walkway + parking sub-zones for a commercial lot, using
         ///     texture layer indices resolved by the caller. Empty for Single lots.
-        ///     When <paramref name="stripeTextureLayer"/> ≥ 0, stall stripes are
-        ///     painted over each parking rect.
         /// </summary>
+        /// <param name="stripeRects">
+        ///     When non-null and <paramref name="stripeTextureLayer"/> ≥ 0, receives the stall
+        ///     stripes as raw world-space XZ rects for the caller to render as geometry. They cannot
+        ///     be painted: a stripe is 0.55 m wide against a splatmap texel of roughly 1.95 m, so an
+        ///     alphamap cannot represent one.
+        /// </param>
         public static List<LotSubZone> BuildTerrainZones(
             Rect lotRect, Rect blockBounds, BlockFace streetFace, CommercialLotKind kind,
-            int walkwayTextureLayer, int parkingTextureLayer, int stripeTextureLayer = -1)
+            int walkwayTextureLayer, int parkingTextureLayer, int stripeTextureLayer = -1,
+            List<Rect> stripeRects = null)
         {
             var geometry = PlanGeometry(lotRect, blockBounds, streetFace, kind);
             var zones = new List<LotSubZone>(
@@ -158,15 +163,35 @@ namespace Zombera.World.City
             if (parkingTextureLayer >= 0)
             {
                 AddZones(geometry.ParkingRects, parkingTextureLayer, 0f, "CommercialParking", zones);
-                for (var i = 0; i < geometry.ParkingRects.Count; i++)
+
+                if (stripeTextureLayer >= 0 && stripeRects != null)
                 {
-                    // Lot-level strip/L/U: cars face the street-edge store band.
-                    CityCommercialParkingStripes.AppendStripes(
-                        geometry.ParkingRects[i], streetFace, stripeTextureLayer, zones);
+                    for (var i = 0; i < geometry.ParkingRects.Count; i++)
+                    {
+                        // Lot-level strip/L/U: cars face the street-edge store band.
+                        CityCommercialParkingStripes.AppendStripeRects(
+                            geometry.ParkingRects[i], streetFace, stripeRects);
+                    }
                 }
             }
 
             return zones;
+        }
+
+        /// <summary>
+        ///     Appends the parking bays this lot's layout produces — for callers that need the bays
+        ///     without the sub-zones. The parked-car step re-derives them here rather than caching
+        ///     them at paint time, so the bays cannot drift from what was painted.
+        /// </summary>
+        public static void CollectParkingRects(
+            Rect lotRect, Rect blockBounds, BlockFace streetFace, CommercialLotKind kind,
+            List<Rect> parkingRects)
+        {
+            if (parkingRects == null)
+                return;
+
+            var geometry = PlanGeometry(lotRect, blockBounds, streetFace, kind);
+            parkingRects.AddRange(geometry.ParkingRects);
         }
 
         // ── Geometry ────────────────────────────────────────────────

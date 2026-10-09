@@ -116,9 +116,25 @@ namespace Zombera.World.Roads
             direction.Normalize();
             var exit = RayExitDistance(centre, direction, polygon);
 
-            // Never less than the arm's own half-width: a trim that stopped inside the carriageway would
-            // leave the arm overlapping the junction it was meant to clear.
-            return Mathf.Max(exit, approaches[approachIndex].RoadHalfWidth);
+            // A ray that crossed nothing means the endpoint is already outside the polygon - the arm
+            // needs no cut, and reporting the half-width would cut it for no reason.
+            if (exit <= 0f)
+                return 0f;
+
+            // NO FLOOR HERE, and this is a correction. The previous code returned
+            // Mathf.Max(exit, halfWidth) with a comment claiming it stopped the trim "leaving the arm
+            // overlapping the junction". It did the OPPOSITE. exit is the distance from the arm's
+            // endpoint to the FIRST polygon crossing, so when exit < halfWidth the polygon edge is
+            // nearer than the arm is wide; the floor then clamped the cut DOWN to halfWidth, which is
+            // SHORTER than the distance to the boundary, and the arm end landed INSIDE the polygon.
+            // Measured on the real network before this change: T junctions 24 of 40 arm ends inside,
+            // worst case 5.0000 m - exactly halfWidth, which is the floor's signature. X junctions
+            // measured 0 of 64, i.e. the floor only ever fired on skewed junctions.
+            //
+            // upperBound keeps the failure mode safe: if the ray over-reports, the arm is left
+            // untouched (which is the pre-existing behaviour) rather than trimmed to nothing.
+            var upperBound = Mathf.Max(approaches[approachIndex].RoadHalfWidth * 4f, 1f);
+            return Mathf.Min(exit, upperBound);
         }
 
         /// <summary>Distance from <paramref name="origin"/> to where the ray leaves a convex polygon.</summary>

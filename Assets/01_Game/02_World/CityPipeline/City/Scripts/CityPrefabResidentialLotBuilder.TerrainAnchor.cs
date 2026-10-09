@@ -32,7 +32,7 @@ namespace Zombera.World.City
         }
 
         private static void AddDoorAnchoredDriveway(in SubZoneContext ctx, in BuildingPadRect pad, Vector2 doorXZ,
-            List<LotSubZone> zones, ref int heightOrder)
+            List<LotSubZone> zones, ref int heightOrder, List<SidewalkDrivewayCrossing> crossingsOut)
         {
             var across = ctx.IsHorizontalStreet ? doorXZ.x : doorXZ.y;
             var deep = ctx.IsHorizontalStreet ? doorXZ.y : doorXZ.x;
@@ -53,9 +53,15 @@ namespace Zombera.World.City
                 driveLeft = across - pathHalf - driveWidth;
             driveLeft = Mathf.Clamp(driveLeft, ctx.Left, ctx.Right - driveWidth);
 
-            zones.Add(MakeSubZone(ctx.Layout.drivewayTextureIndex,
-                BuildRectForFace(ctx.IsHorizontalStreet, ctx.Near, driveEnd, driveLeft, driveLeft + driveWidth),
-                ref heightOrder, "Driveway"));
+            var driveRect = BuildRectForFace(ctx.IsHorizontalStreet, ctx.Near, driveEnd, driveLeft,
+                driveLeft + driveWidth);
+            zones.Add(MakeSubZone(ctx.Layout.drivewayTextureIndex, driveRect, ref heightOrder, "Driveway"));
+
+            // The pavement has to ramp down across this driveway, and the crossing is taken from the
+            // rect just painted rather than rebuilt from the door - the driveway sits BESIDE the door
+            // footpath, so a door-centred crossing would be off by the path half-width plus its gap.
+            crossingsOut?.Add(SidewalkDrivewayCrossing.FromDrivewayRect(
+                driveRect, ctx.IsHorizontalStreet, ctx.SignDeep));
         }
 
         /// <summary>

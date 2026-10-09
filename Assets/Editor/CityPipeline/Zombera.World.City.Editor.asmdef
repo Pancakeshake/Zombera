@@ -13,7 +13,9 @@
     "Den.Tools",
     "JBooth.MicroSplat.Core",
     "JBooth.MicroSplat.Core.Editor",
-    "Unity.AI.Navigation"
+    "Unity.AI.Navigation",
+    "Unity.Splines",
+    "Unity.Mathematics"
   ],
   "includePlatforms": [
     "Editor"

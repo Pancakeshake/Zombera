@@ -296,6 +296,10 @@ namespace Zombera.World.Roads
                 new CityPrefabResidentialLotBuilder.Config
                 {
                     FencePrefab = ResolveFencePrefab(),
+                    // Per-district styles AND shades. Residential takes timber or Colorbond in
+                    // its own colour set, industrial takes chain-link; the fallback prefab above
+                    // still covers anything unmatched.
+                    StreetscapeConfig = streetscapeConfig,
                     CreateEditorFloorVisuals = ResolvedCreateEditorFloorVisuals,
                     FloorVisualHeight = ResolvedFloorVisualHeight,
                     Seed = seed,

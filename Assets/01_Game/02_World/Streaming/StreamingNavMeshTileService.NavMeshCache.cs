@@ -62,8 +62,17 @@ namespace Zombera.World
         ///         moves.** The old files are orphaned, never overwritten; re-run the world-build NavMesh stage to
         ///         produce v3.
         ///     </para>
+        ///     <para>
+        ///         4 (2026-10-08): the FENCE CONTENT changed. Residential lots moved from a 4.00 x 3.01 m panel to
+        ///         district styles - timber paling at 3.00 m pitch and Colorbond sheet at 4.00 m, both 1.85 m tall -
+        ///         and industrial lots to 1.85 m chain-link. A v3 tile carries the OLD 3.01 m fence silhouette in its
+        ///         static blockers, and because those blockers are what carve the walkable area, a 1.85 m fence baked
+        ///         from a 3.01 m source is not merely stale-looking: the carve depth and the gap under the panel are
+        ///         both wrong, so agents path around a fence shape that is no longer there. Same rule as v3 - the
+        ///         geometry is not live until this moves.
+        ///     </para>
         /// </remarks>
-        private const int NavMeshCacheVersion = 3;
+        private const int NavMeshCacheVersion = 4;
 
         /// <summary>
         ///     Registers cached bakes for EVERY requested agent type, or registers nothing at all.

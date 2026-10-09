@@ -22,9 +22,15 @@ namespace Zombera.World.City
         ///     Corner lots (touching two block edges) get front yards on both streets
         ///     and a driveway on the secondary street.
         /// </summary>
+        /// <param name="drivewayCrossingsOut">
+        ///     Optional collector for the vehicle crossings the driveways imply. Emitted from the same
+        ///     rect each driveway is painted from, so the sidewalk ramp and the paint cannot drift apart.
+        ///     See <see cref="SidewalkDrivewayCrossing"/>.
+        /// </param>
         public static List<LotSubZone> SubdivideLotIntoSections(
             Rect lotRect, BlockFace streetFace, Rect blockRect, LotTerrainZoneLayout layout,
-            LotBuildingAnchor? building = null)
+            LotBuildingAnchor? building = null,
+            List<SidewalkDrivewayCrossing> drivewayCrossingsOut = null)
         {
             var subZones = new List<LotSubZone>();
             if (lotRect.width < 4f || lotRect.height < 4f || layout == null)
@@ -41,7 +47,7 @@ namespace Zombera.World.City
 
             AddPrimaryFrontYard(in ctx, subZones, ref heightOrder);
             AddSecondaryFrontYard(in ctx, subZones, ref heightOrder);
-            AddDriveway(in ctx, in pad, building, subZones, ref heightOrder);
+            AddDriveway(in ctx, in pad, building, subZones, ref heightOrder, drivewayCrossingsOut);
             AddSideYards(in ctx, in pad, subZones, ref heightOrder);
             AddBuildingPad(in ctx, in pad, building, subZones, ref heightOrder);
             AddBackyard(in ctx, in pad, subZones, ref heightOrder);

@@ -1,5 +1,6 @@
 using UnityEngine;
 using Zombera.World.CityPipeline.WorldBuilder.State;
+using Zombera.World.Roads;
 
 #if UNITY_EDITOR
 using UnityEditor;
@@ -127,6 +128,31 @@ namespace Zombera.World.City
             if (!CityBuildingPrefabFootprintUtility.TryScaleInstanceToLotRect(
                     instance, lotRect, out var filledBounds))
             {
+                Object.DestroyImmediate(instance);
+                return false;
+            }
+
+            // Post-scale containment, matching TryPlaceCandidate. This path had NO containment test, and it is
+            // the only path that trusts a SLOT RECT - so it was the one way a building could reach the road.
+            // CityCommercialLotLayoutPlanner.BuildPlan takes a Rect and never sees the lot's polygon, so a slot
+            // packed at the corner of a clipped lot can extend into the fillet the polygon has cut away. At the
+            // bench ring's north-west corner that measured one building 2.42 m inside the carriageway, with the
+            // validator's own test rejecting it the moment it was replayed (artifacts/probes/building-road-audit.txt).
+            // The rect test in TryPlaceCandidate cannot catch this: the SLOT rect is inside the LOT rect by
+            // construction. Only the polygon can.
+            var filledPolyFits = lot.Polygon == null ||
+                CityNamedAreaPolygonUtility.ContainsAxisAlignedRectSampled(
+                    lot.Polygon, filledBounds.center,
+                    Mathf.Max(0.05f, filledBounds.width * 0.5f - 0.02f),
+                    Mathf.Max(0.05f, filledBounds.height * 0.5f - 0.02f),
+                    2f);
+            if (!filledPolyFits)
+            {
+                // Recorded, unlike TryPlaceCandidate's silent rejections: an empty marker list must not be
+                // mistaken for "nothing was rejected", which is exactly how this defect stayed hidden.
+                CityPipelineFailureMarkers.Add(
+                    new Vector3(filledBounds.center.x, lot.GroundY, filledBounds.center.y),
+                    "Commercial slot filled past the lot polygon (corner fillet) - rejected");
                 Object.DestroyImmediate(instance);
                 return false;
             }

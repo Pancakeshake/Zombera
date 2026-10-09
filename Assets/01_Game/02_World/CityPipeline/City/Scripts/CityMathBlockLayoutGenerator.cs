@@ -32,8 +32,16 @@ namespace Zombera.World.City
                 return Array.Empty<CityNamedArea>();
 
             CityDistrictClusterPlanner.AssignClusters(blocks, center, effectiveSeed, districtMix);
+
+            // Published for diagnostics only. The sidewalk band's corner geometry depends entirely on these
+            // outlines, so being able to read back what the layout produced - rather than re-deriving it -
+            // is what makes "this corner is masked wrong" distinguishable from "the band is built wrong".
+            LastGeneratedBlocks = blocks;
             return blocks;
         }
+
+        /// <summary>The block list from the most recent <see cref="Generate"/> call, for inspection.</summary>
+        public static IReadOnlyList<CityNamedArea> LastGeneratedBlocks { get; private set; }
 
         private static List<CityNamedArea> BuildBlockRects(
             CityMathRoadLayout layout,
@@ -122,8 +130,16 @@ namespace Zombera.World.City
                     var roundedCorners = ResolveBlockCornerMask(
                         hasRingCorners, arterialCornerRadius, xi, zi, lastXi, zBandCount);
 
-                    var outline = CityNamedAreaOutlineBuilder.BuildOutline(
-                        rect, roundedCorners, arterialCornerRadius, districtInset);
+                    // The outline is filleted against a rect grown on the sides OPPOSITE the ring corner.
+                    // That is what stops ResolveFilletRadius clamping the fillet to half the block's smaller
+                    // span, which would slide the corner arc centre off the road's — and the sidewalk band is
+                    // an outward offset of this outline, so a displaced corner arc makes the band fold.
+                    var filletRect = CityNamedAreaOutlineBuilder.ExpandRectForRoundedCorners(
+                        rect, roundedCorners, Mathf.Max(0.25f, arterialCornerRadius - districtInset));
+
+                    var outline = CityNamedAreaOutlineBuilder.BuildRingCornerOutline(
+                        filletRect, roundedCorners, arterialCornerRadius, districtInset,
+                        CityNamedAreaOutlineBuilder.ArcSegments);
 
                     rawBlocks.Add(CreateBlockArea(
                         nextId++, xi, zi, rect, roundedCorners, arterialCornerRadius, outline));
@@ -161,8 +177,8 @@ namespace Zombera.World.City
                 gridX = xi,
                 gridZ = zi,
                 boundsXZ = rect,
-                centerXZ = CityNamedAreaOutlineBuilder.ComputePolygonCentroid(outline),
-                areaSquareMeters = CityNamedAreaOutlineBuilder.ComputePolygonArea(outline),
+                centerXZ = CityPolygonMath.ComputePolygonCentroid(outline),
+                areaSquareMeters = CityPolygonMath.ComputePolygonArea(outline),
                 roundedCorners = roundedCorners,
                 arterialCornerRadiusMeters = arterialCornerRadius,
                 outlineXZ = outline.ToArray(),
@@ -216,8 +232,7 @@ namespace Zombera.World.City
 
         private static float ResolveRoadHalfWidth(RoadNetworkSettings settings)
         {
-            var width = settings != null ? settings.ResolveWidthMeters(RoadClass.Local) : 6f;
-            return Mathf.Max(1.5f, width * 0.5f);
+            return settings != null ? settings.ResolveCarriagewayHalfWidthMeters() : 3f;
         }
 
         private static List<float> BuildKnotChain(float edgeMin, float edgeMax, List<float> interior)

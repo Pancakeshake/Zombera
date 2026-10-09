@@ -38,6 +38,11 @@ namespace Zombera.World.Roads
 
             var zones = new List<LotSubZone>(
                 layout.WalkwayZones.Count + layout.ParkingZones.Count * 8);
+
+            // Stall stripes are collected as raw rects and drawn as geometry. They cannot be painted:
+            // a stripe is 0.55 m wide against a ~1.95 m splatmap texel, so the alphamap quantises it
+            // to nothing or to a full-width blob.
+            var stripeRects = stripeLayer >= 0 ? new List<Rect>(64) : null;
             for (var i = 0; i < layout.WalkwayZones.Count; i++)
             {
                 if (walkwayLayer < 0)
@@ -68,14 +73,24 @@ namespace Zombera.World.Roads
                     Sharp = true
                 });
 
-                CityCommercialParkingStripes.AppendStripes(
-                    parking, layout.ParkingCarFacing, stripeLayer, zones);
+                CityCommercialParkingStripes.AppendStripeRects(
+                    parking, layout.ParkingCarFacing, stripeRects);
             }
 
             if (zones.Count == 0)
                 return;
 
             CityLotTerrainPainter.PaintLotSubZones(zones, ctx.Config, blendMeters: 0f, clipRect: ctx.CityBounds);
+
+            // One merged quad mesh for the whole block rather than one object per stripe, parented to
+            // the block so a regenerated block replaces its own stripes instead of accumulating them.
+            // Visual only - the terrain collider already covers the ground.
+            if (stripeRects != null && stripeRects.Count > 0)
+            {
+                CityParkingStripeMeshBuilder.Build(
+                    layout.transform, stripeRects, layout.transform.position.y);
+            }
+
             subZoneCount += zones.Count;
             paintedLots++;
         }

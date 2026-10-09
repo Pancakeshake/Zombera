@@ -87,7 +87,20 @@ namespace Zombera.World.Roads
             if (polygon == null || polygon.Count < 3)
                 return;
 
-            _fills.Add(new RoadJunctionFill(junction.PositionXZ, polygon, junction.Kind));
+            // The junction's own paving has to look like the roads it joins, and a junction joins roads that
+            // do NOT all share a material: measured on the bench, the local-street sheet
+            // (rough_asphalt_66_44) has mean albedo luma 0.183 against the arterial sheet's 0.241, and its
+            // ARM green - the smoothness - is 0.252 against 0.521. A junction paved with one fixed material
+            // is therefore 32% brighter and twice as shiny as the local streets it meets, which is the grey
+            // patch. So the dominant arm is resolved HERE, where the arms are known, and carried on the fill.
+            var dominant = ResolveDominantArm(approaches, arms, roads, junction.RoadWidthMeters * 0.5f);
+            _fills.Add(new RoadJunctionFill(
+                junction.PositionXZ,
+                polygon,
+                junction.Kind,
+                dominant.RoadClass,
+                dominant.HalfWidthMeters,
+                dominant.ApproachDir));
 
             for (var i = 0; i < approaches.Length && i < arms.Length; i++)
             {
@@ -98,8 +111,11 @@ namespace Zombera.World.Roads
                     continue;
                 }
 
-                // The junction names its own road width; trimming by the arm's own half-width cannot
-                // leave the arm overlapping the surface it was meant to clear.
+                // NOTE: casting from the junction centre and casting from `centre + ApproachDir * reach`
+                // were both tried and MEASURED IDENTICAL on the bench (mean gap 1.2903 m, worst 5.2827 m,
+                // asphalt verts unchanged at 3166). The displaced origin was therefore not the cause of
+                // the short highway stub. The displacement is kept because it matches the polygon's own
+                // frame, but do not "fix" it again expecting a change - the cause is elsewhere.
                 var reach = ReachAlongArm(junction.PositionXZ, roads[arm.RoadIndex], arm.AtEnd);
                 var centre = junction.PositionXZ + approaches[i].ApproachDir * reach;
                 var trim = RoadJunctionGeometry.ResolveTrimDistance(centre, approaches, i, polygon);
@@ -112,9 +128,65 @@ namespace Zombera.World.Roads
         }
 
         /// <summary>
-        ///     How far the junction centre sits from the arm's road endpoint. The trim distances the
-        ///     polygon reports are measured from the junction centre, while the polyline is shortened
-        ///     from its endpoint, so the two have to be put on the same origin.
+        ///     The arm whose road owns the junction's paving: the widest one, since that is the road a driver
+        ///     reads the surface as belonging to, and it is the same call the junction polygon makes when it
+        ///     hulls the arm corridors.
+        /// </summary>
+        /// <remarks>
+        ///     Width is read from each arm's OWN polyline rather than from the approach, because
+        ///     <see cref="JunctionApproach.RoadHalfWidth" /> is the junction's width applied to every arm -
+        ///     measured on the bench it is 5.000 for all four arms of a junction, including the two arterial
+        ///     arms whose roads are 10.000 wide. Ranking on that would pick an arbitrary arm and undo the
+        ///     material match this exists for.
+        /// </remarks>
+        private static (RoadClass RoadClass, float HalfWidthMeters, Vector2 ApproachDir) ResolveDominantArm(
+            JunctionApproach[] approaches,
+            JunctionArm[] arms,
+            IReadOnlyList<RoadPolyline> roads,
+            float fallbackHalfWidth)
+        {
+            var bestClass = RoadClass.Local;
+            var bestHalfWidth = fallbackHalfWidth;
+            var bestDir = Vector2.right;
+            var best = -1f;
+
+            var count = Mathf.Min(approaches?.Length ?? 0, arms?.Length ?? 0);
+            for (var i = 0; i < count; i++)
+            {
+                var arm = arms[i];
+                var halfWidth = ResolveArmHalfWidth(arm, roads, fallbackHalfWidth);
+                if (halfWidth <= best)
+                    continue;
+
+                best = halfWidth;
+                bestHalfWidth = halfWidth;
+                bestClass = ResolveArmClass(arm, roads);
+                bestDir = approaches[i].ApproachDir;
+            }
+
+            return (bestClass, bestHalfWidth, bestDir);
+        }
+
+        private static float ResolveArmHalfWidth(JunctionArm arm, IReadOnlyList<RoadPolyline> roads,
+            float fallback)
+        {
+            if (!arm.IsValid || roads == null || arm.RoadIndex >= roads.Count)
+                return fallback;
+
+            var width = roads[arm.RoadIndex]?.widthMeters ?? 0f;
+            return width > 0.01f ? width * 0.5f : fallback;
+        }
+
+        private static RoadClass ResolveArmClass(JunctionArm arm, IReadOnlyList<RoadPolyline> roads)
+        {
+            if (!arm.IsValid || roads == null || arm.RoadIndex >= roads.Count)
+                return RoadClass.Local;
+
+            return roads[arm.RoadIndex]?.roadClass ?? RoadClass.Local;
+        }
+
+        /// <summary>
+        ///     How far the junction centre sits from the arm's road endpoint.
         /// </summary>
         private static float ReachAlongArm(Vector2 junctionPos, RoadPolyline road, bool atEnd)
         {
@@ -129,19 +201,40 @@ namespace Zombera.World.Roads
         private static long Key(int roadIndex, bool atEnd) => ((long)roadIndex << 1) | (atEnd ? 1L : 0L);
     }
 
-    /// <summary>One junction's paving: its outline and where it is.</summary>
+    /// <summary>One junction's paving: its outline, where it is, and which road it belongs to.</summary>
     public sealed class RoadJunctionFill
     {
-        public RoadJunctionFill(Vector2 centreXZ, IReadOnlyList<Vector2> outline, JunctionKind kind)
+        public RoadJunctionFill(
+            Vector2 centreXZ,
+            IReadOnlyList<Vector2> outline,
+            JunctionKind kind,
+            RoadClass dominantRoadClass = RoadClass.Local,
+            float dominantHalfWidthMeters = 5f,
+            Vector2 dominantApproachDir = default)
         {
             CentreXZ = centreXZ;
             Outline = outline;
             Kind = kind;
+            DominantRoadClass = dominantRoadClass;
+            DominantHalfWidthMeters = Mathf.Max(0.5f, dominantHalfWidthMeters);
+            _axis = dominantApproachDir.sqrMagnitude > 0.0001f ? dominantApproachDir.normalized : Vector2.right;
+            _acrossNormal = new Vector2(-_axis.y, _axis.x);
         }
 
         public Vector2 CentreXZ { get; }
         public IReadOnlyList<Vector2> Outline { get; }
         public JunctionKind Kind { get; }
+
+        /// <summary>
+        ///     Road class of the widest arm, so the fill can be paved with the same material that road uses.
+        /// </summary>
+        public RoadClass DominantRoadClass { get; }
+
+        /// <summary>Half width of the widest arm's carriageway, in metres.</summary>
+        public float DominantHalfWidthMeters { get; }
+
+        private readonly Vector2 _axis;
+        private readonly Vector2 _acrossNormal;
 
         /// <summary>
         ///     Fan-triangulates the outline around its centre. The outline is convex by construction
@@ -150,17 +243,50 @@ namespace Zombera.World.Roads
         /// </summary>
         public void Triangulate(List<Vector3> verts, List<Vector2> uvs, List<int> tris, float y, float tile)
         {
+            var uv1 = new List<Vector3>(Outline.Count + 1);
+            Triangulate(verts, uvs, uv1, tris, y, tile);
+        }
+
+        /// <summary>
+        ///     As <see cref="Triangulate(List{Vector3}, List{Vector2}, List{int}, float, float)"/>, but also
+        ///     writes TEXCOORD1 — <c>float3(acrossSigned, alongMeters, halfWidthMeters)</c>.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THE FILL NOW CARRIES A ROAD-RELATIVE CHANNEL. Every road-class material sets
+        ///     <c>_AcrossUv = 1</c>, and the shader uses that flag as the gate for ALL road-relative
+        ///     features: without uv1 the wheel tracks, the kerb edge dirt and the centre line all resolve
+        ///     off a zeroed channel, which piles them onto the centreline. That is exactly the hazard the
+        ///     junction emitter warns about. Giving the fill a real uv1 removes the hazard at the source: the
+        ///     junction is paved with its dominant road's own material, and now also carries that road's
+        ///     across/along frame, so the wheel tracks run INTO the junction and the kerb dirt runs around
+        ///     its rim instead of stopping dead at the seam.
+        ///     <para>
+        ///         The frame is the dominant arm's: <c>axis</c> runs with the traffic, <c>acrossNormal</c> is
+        ///         perpendicular to it. <c>across</c> is signed lateral offset over the dominant half width,
+        ///         clamped to ±1 to match the strips' contract (-1 at the left kerb, +1 at the right).
+        ///     </para>
+        /// </remarks>
+        public void Triangulate(
+            List<Vector3> verts,
+            List<Vector2> uvs,
+            List<Vector3> uv1,
+            List<int> tris,
+            float y,
+            float tile)
+        {
             var count = Outline.Count;
             var centreIndex = verts.Count;
 
             verts.Add(new Vector3(CentreXZ.x, y, CentreXZ.y));
             uvs.Add(new Vector2(CentreXZ.x / tile, CentreXZ.y / tile));
+            uv1.Add(new Vector3(0f, 0f, DominantHalfWidthMeters));
 
             for (var i = 0; i < count; i++)
             {
                 var p = Outline[i];
                 verts.Add(new Vector3(p.x, y, p.y));
                 uvs.Add(new Vector2(p.x / tile, p.y / tile));
+                uv1.Add(ResolveUv1(p));
             }
 
             for (var i = 0; i < count; i++)
@@ -172,6 +298,15 @@ namespace Zombera.World.Roads
                 tris.Add(b);
                 tris.Add(a);
             }
+        }
+
+        private Vector3 ResolveUv1(Vector2 pointXZ)
+        {
+            var offset = pointXZ - CentreXZ;
+            var lateral = Vector2.Dot(offset, _acrossNormal);
+            var along = Vector2.Dot(offset, _axis);
+            var across = Mathf.Clamp(lateral / DominantHalfWidthMeters, -1f, 1f);
+            return new Vector3(across, along, DominantHalfWidthMeters);
         }
     }
 }

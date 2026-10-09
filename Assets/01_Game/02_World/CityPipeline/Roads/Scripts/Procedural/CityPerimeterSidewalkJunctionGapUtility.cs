@@ -5,15 +5,17 @@ using Zombera.World.City;
 namespace Zombera.World.Roads
 {
     /// <summary>
-    ///     Splits perimeter sidewalk spans only at highway ring exits, leaving a gap equal to
-    ///     the highway road width.
+    ///     Finds where each highway leaves the city, so the perimeter sidewalk can be cut there.
     /// </summary>
+    /// <remarks>
+    ///     This class only ANSWERS the question "where are the mouths". Splitting a span by them lives in
+    ///     <see cref="CityPerimeterSidewalkSpanSplitter"/>, and the polygon geometry that measures a crossing
+    ///     lives in <see cref="CityPerimeterBandGeometry"/>. The three were one file until it passed 800
+    ///     lines, all of it geometry; keeping the rule and the primitives apart is what makes the rule
+    ///     readable.
+    /// </remarks>
     internal static class CityPerimeterSidewalkJunctionGapUtility
     {
-        private const float HighwayAnchorMatchMeters = 8f;
-        private const float MinEdgeSpanMeters = 1f;
-        private const float CityCenterMatchMeters = 1f;
-
         internal readonly struct HighwayExitGap
         {
             public HighwayExitGap(Vector2 position, float gapWidthMeters, Vector2 cityCenter)
@@ -75,7 +77,7 @@ namespace Zombera.World.Roads
                 var existing = gaps[i];
                 if ((existing.Position - position).sqrMagnitude >= 0.25f)
                     continue;
-                if ((existing.CityCenter - cityCenter).sqrMagnitude >= CityCenterMatchMeters * CityCenterMatchMeters)
+                if ((existing.CityCenter - cityCenter).sqrMagnitude >= 1f)
                     continue;
 
                 return;
@@ -92,7 +94,19 @@ namespace Zombera.World.Roads
 
             for (var i = 0; i < blocks.Count; i++)
             {
-                var center = blocks[i].cityCenterXZ;
+                var block = blocks[i];
+
+                // cityCenterXZ is only ever assigned by CityDistrictClusterPlanner, so on a build that
+                // does not run that planner it is the zero vector on every block. Falling back to
+                // centerXZ is what CityPerimeterSidewalkBuilder and CityPerimeterFootpathBuilder already
+                // do; this method was the one place that did not, and skipping every block meant this
+                // returned an EMPTY list, so no highway exit gap was ever produced.
+                //
+                // Measured through that: every perimeter span logged "highway gaps considered=0", and
+                // three successive attempts to fix the gap ANCHORING each measured as an exact no-op
+                // because they were downstream of a list that was already empty. The visible symptom was
+                // the sidewalk running straight across each highway at the city edge.
+                var center = block.cityCenterXZ.sqrMagnitude > 0.01f ? block.cityCenterXZ : block.centerXZ;
                 if (center.sqrMagnitude < 0.01f)
                     continue;
 
@@ -111,189 +125,6 @@ namespace Zombera.World.Roads
             }
 
             return centers;
-        }
-
-        internal static List<List<Vector2>> SplitSpanAtHighwayExitGaps(
-            IReadOnlyList<Vector2> polyline,
-            IReadOnlyList<HighwayExitGap> gaps,
-            Vector2 cityCenter)
-        {
-            var spans = new List<List<Vector2>>(2);
-            if (polyline == null || polyline.Count < 2)
-                return spans;
-            if (gaps == null || gaps.Count == 0)
-            {
-                spans.Add(new List<Vector2>(polyline));
-                return spans;
-            }
-
-            var cumulative = BuildCumulativeLengths(polyline);
-            var totalLen = cumulative[^1];
-            if (totalLen < MinEdgeSpanMeters)
-                return spans;
-
-            var blocked = new List<Vector2>(gaps.Count);
-            for (var i = 0; i < gaps.Count; i++)
-            {
-                var gap = gaps[i];
-                if ((gap.CityCenter - cityCenter).sqrMagnitude > CityCenterMatchMeters * CityCenterMatchMeters)
-                    continue;
-
-                if (!TryProjectAnchorDistance(polyline, cumulative, gap.Position, out var distance))
-                    continue;
-
-                var halfGap = Mathf.Max(1.5f, gap.GapWidthMeters * 0.5f);
-                blocked.Add(new Vector2(
-                    Mathf.Max(0f, distance - halfGap),
-                    Mathf.Min(totalLen, distance + halfGap)));
-            }
-
-            if (blocked.Count == 0)
-            {
-                spans.Add(new List<Vector2>(polyline));
-                return spans;
-            }
-
-            blocked.Sort((x, y) => x.x.CompareTo(y.x));
-            var cursor = 0f;
-            for (var i = 0; i < blocked.Count; i++)
-            {
-                var start = blocked[i].x;
-                var end = blocked[i].y;
-                if (start > cursor + MinEdgeSpanMeters)
-                    spans.Add(ExtractSubPolyline(polyline, cumulative, cursor, start));
-                cursor = Mathf.Max(cursor, end);
-            }
-
-            if (totalLen > cursor + MinEdgeSpanMeters)
-                spans.Add(ExtractSubPolyline(polyline, cumulative, cursor, totalLen));
-
-            return spans;
-        }
-
-        private static List<float> BuildCumulativeLengths(IReadOnlyList<Vector2> polyline)
-        {
-            var cumulative = new List<float>(polyline.Count) { 0f };
-            for (var i = 1; i < polyline.Count; i++)
-                cumulative.Add(cumulative[i - 1] + Vector2.Distance(polyline[i - 1], polyline[i]));
-            return cumulative;
-        }
-
-        private static bool TryProjectAnchorDistance(
-            IReadOnlyList<Vector2> polyline,
-            IReadOnlyList<float> cumulative,
-            Vector2 anchor,
-            out float distance)
-        {
-            distance = 0f;
-            var bestDist = HighwayAnchorMatchMeters;
-            var found = false;
-
-            for (var i = 0; i < polyline.Count - 1; i++)
-            {
-                var a = polyline[i];
-                var b = polyline[i + 1];
-                var projectedDist = DistancePointToSegment(anchor, a, b);
-                if (projectedDist >= bestDist)
-                    continue;
-
-                var ab = b - a;
-                var lenSq = ab.sqrMagnitude;
-                if (lenSq < 1e-6f)
-                    continue;
-
-                var t = Mathf.Clamp01(Vector2.Dot(anchor - a, ab) / lenSq);
-                bestDist = projectedDist;
-                distance = cumulative[i] + Vector2.Distance(a, b) * t;
-                found = true;
-            }
-
-            if (found)
-                return true;
-
-            for (var i = 0; i < polyline.Count; i++)
-            {
-                var vertexDist = Vector2.Distance(polyline[i], anchor);
-                if (vertexDist >= bestDist)
-                    continue;
-
-                bestDist = vertexDist;
-                distance = cumulative[i];
-                found = true;
-            }
-
-            return found;
-        }
-
-        private static List<Vector2> ExtractSubPolyline(
-            IReadOnlyList<Vector2> polyline,
-            IReadOnlyList<float> cumulative,
-            float startDistance,
-            float endDistance)
-        {
-            var span = new List<Vector2>(8);
-            span.Add(SamplePolylineAtDistance(polyline, cumulative, startDistance));
-
-            for (var i = 0; i < polyline.Count; i++)
-            {
-                var d = cumulative[i];
-                if (d > startDistance + 0.001f && d < endDistance - 0.001f)
-                    AppendPoint(span, polyline[i]);
-            }
-
-            AppendPoint(span, SamplePolylineAtDistance(polyline, cumulative, endDistance));
-            DedupeConsecutive(span);
-            return span;
-        }
-
-        private static Vector2 SamplePolylineAtDistance(
-            IReadOnlyList<Vector2> polyline,
-            IReadOnlyList<float> cumulative,
-            float distance)
-        {
-            for (var i = 0; i < polyline.Count - 1; i++)
-            {
-                var segStart = cumulative[i];
-                var segEnd = cumulative[i + 1];
-                if (distance < segStart || distance > segEnd + 0.0001f)
-                    continue;
-
-                var segLen = segEnd - segStart;
-                if (segLen < 1e-6f)
-                    return polyline[i];
-
-                var t = Mathf.Clamp01((distance - segStart) / segLen);
-                return Vector2.Lerp(polyline[i], polyline[i + 1], t);
-            }
-
-            return polyline[^1];
-        }
-
-        private static void AppendPoint(List<Vector2> run, Vector2 point)
-        {
-            if (run.Count > 0 && (run[^1] - point).sqrMagnitude < 0.0001f)
-                return;
-            run.Add(point);
-        }
-
-        private static void DedupeConsecutive(List<Vector2> points)
-        {
-            for (var i = points.Count - 1; i > 0; i--)
-            {
-                if ((points[i] - points[i - 1]).sqrMagnitude < 0.0001f)
-                    points.RemoveAt(i);
-            }
-        }
-
-        private static float DistancePointToSegment(Vector2 point, Vector2 a, Vector2 b)
-        {
-            var ab = b - a;
-            var lenSq = ab.sqrMagnitude;
-            if (lenSq < 1e-6f)
-                return Vector2.Distance(point, a);
-
-            var t = Mathf.Clamp01(Vector2.Dot(point - a, ab) / lenSq);
-            return Vector2.Distance(point, a + ab * t);
         }
     }
 }

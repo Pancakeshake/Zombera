@@ -55,134 +55,100 @@ namespace Zombera.World.City
             return BuildRoundedRectOutline(rect, corners, filletRadius, arcSegments);
         }
 
+        /// <summary>
+        ///     Builds an outline whose corner fillets sit on the ROAD's corner arcs rather than on the
+        ///     largest fillet the block rect could hold.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///         <see cref="BuildOutline"/> derives each fillet from one radius clamped to half the rect's
+        ///         smaller span, so a block narrower than <c>2 * fillet</c> gets a smaller fillet AND, because
+        ///         the arc centre is the rect corner pulled in by that radius, an arc centre that has slid
+        ///         away from the road's. Both faults leave the corner not following the road.
+        ///     </para>
+        ///     <para>
+        ///         Passing explicit centres breaks that coupling: the radius becomes the full
+        ///         <c>arterialCornerRadius - inset</c>, and each centre is taken from the rect corner the
+        ///         fillet belongs to. The tangent points — <c>centre ± radius</c> — then land on the rect's own
+        ///         edge lines, so the block's straight edges stay exactly where the street grid put them and
+        ///         only the corner arc changes.
+        ///     </para>
+        /// </remarks>
+        public static List<Vector2> BuildRingCornerOutline(
+            Rect rect,
+            CityBlockCornerMask corners,
+            float arterialCornerRadius,
+            float inset,
+            int arcSegments)
+        {
+            if (corners == CityBlockCornerMask.None || arterialCornerRadius < 0.5f)
+                return RectOutline(rect);
+
+            var fillet = Mathf.Max(0.25f, arterialCornerRadius - inset);
+            var centres = new[]
+            {
+                new Vector2(rect.xMin + fillet, rect.yMax - fillet),
+                new Vector2(rect.xMax - fillet, rect.yMax - fillet),
+                new Vector2(rect.xMax - fillet, rect.yMin + fillet),
+                new Vector2(rect.xMin + fillet, rect.yMin + fillet)
+            };
+
+            return BuildRoundedRectOutline(rect, corners, fillet, Mathf.Max(2, arcSegments), centres);
+        }
+
+        /// <summary>
+        ///     Grows a rect on the sides OPPOSITE the corners that are rounded, so that a fillet of
+        ///     <paramref name="requiredFilletRadius" /> is no longer clamped, without moving those corners.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///         <see cref="ResolveFilletRadius" /> clamps to half the rect's smaller span, and the arc
+        ///         centre is the rect corner pulled in by that radius. So a rect that is too narrow gets a
+        ///         smaller fillet AND an arc centre that has slid away from the road's — both faults at once,
+        ///         which is what leaves a ring corner not following its road.
+        ///     </para>
+        ///     <para>
+        ///         Growing the FAR sides raises the clamp and leaves the corner where it was, so the arc
+        ///         centre stays on the road's and the tangent points stay on the rect's own edge lines.
+        ///         Growing the corner's own sides is the trap: it moves the corner, and with it the arc
+        ///         centre, by exactly the amount that was wrong to begin with.
+        ///     </para>
+        /// </remarks>
+        public static Rect ExpandRectForRoundedCorners(
+            Rect rect,
+            CityBlockCornerMask roundedCorners,
+            float requiredFilletRadius)
+        {
+            if (roundedCorners == CityBlockCornerMask.None || requiredFilletRadius <= 0f)
+                return rect;
+
+            var xMin = (roundedCorners & (CityBlockCornerMask.BottomRight | CityBlockCornerMask.TopRight)) != 0
+                ? rect.xMax - requiredFilletRadius
+                : rect.xMin;
+            var xMax = (roundedCorners & (CityBlockCornerMask.BottomLeft | CityBlockCornerMask.TopLeft)) != 0
+                ? rect.xMin + requiredFilletRadius
+                : rect.xMax;
+            var zMin = (roundedCorners & (CityBlockCornerMask.TopLeft | CityBlockCornerMask.TopRight)) != 0
+                ? rect.yMax - requiredFilletRadius
+                : rect.yMin;
+            var zMax = (roundedCorners & (CityBlockCornerMask.BottomLeft | CityBlockCornerMask.BottomRight)) != 0
+                ? rect.yMin + requiredFilletRadius
+                : rect.yMax;
+
+            return Rect.MinMaxRect(
+                Mathf.Min(xMin, rect.xMin),
+                Mathf.Min(zMin, rect.yMin),
+                Mathf.Max(xMax, rect.xMax),
+                Mathf.Max(zMax, rect.yMax));
+        }
+
         public static float ResolveFilletRadius(Rect rect, float arterialCornerRadius, float inset)
         {
             var target = Mathf.Max(0.25f, arterialCornerRadius - inset);
             return Mathf.Min(target, rect.width * 0.5f - 0.05f, rect.height * 0.5f - 0.05f);
         }
 
-        public static float ComputePolygonArea(IReadOnlyList<Vector2> points)
-        {
-            if (points == null || points.Count < 3)
-                return 0f;
 
-            var area = 0d;
-            for (var i = 0; i < points.Count; i++)
-            {
-                var a = points[i];
-                var b = points[(i + 1) % points.Count];
-                area += (double)a.x * b.y - (double)b.x * a.y;
-            }
-
-            return Mathf.Abs((float)(area * 0.5d));
-        }
-
-        public static Vector2 ComputePolygonCentroid(IReadOnlyList<Vector2> points)
-        {
-            if (points == null || points.Count == 0)
-                return Vector2.zero;
-
-            if (points.Count < 3)
-            {
-                var sum = Vector2.zero;
-                for (var i = 0; i < points.Count; i++)
-                    sum += points[i];
-                return sum / points.Count;
-            }
-
-            var area = 0d;
-            var cx = 0d;
-            var cz = 0d;
-            for (var i = 0; i < points.Count; i++)
-            {
-                var a = points[i];
-                var b = points[(i + 1) % points.Count];
-                var cross = (double)a.x * b.y - (double)b.x * a.y;
-                area += cross;
-                cx += (a.x + b.x) * cross;
-                cz += (a.y + b.y) * cross;
-            }
-
-            area *= 0.5d;
-            if (Mathf.Abs((float)area) < 0.0001f)
-                return points[0];
-
-            var inv = 1d / (6d * area);
-            return new Vector2((float)(cx * inv), (float)(cz * inv));
-        }
-
-        public static List<Vector2> ExpandOutlineStreetFacingEdges(
-            IReadOnlyList<Vector2> outline,
-            float expandMeters,
-            Func<Vector2, Vector2, bool> isSharedEdge)
-        {
-            var count = outline?.Count ?? 0;
-            var result = new List<Vector2>(count);
-            if (count < 3 || expandMeters <= 0.0001f || isSharedEdge == null)
-            {
-                if (outline != null)
-                    result.AddRange(outline);
-                return result;
-            }
-
-            var sharedEdges = new bool[count];
-            var outwardOffsets = new Vector2[count];
-            var centroid = ComputePolygonCentroid(outline);
-
-            for (var e = 0; e < count; e++)
-            {
-                var a = outline[e];
-                var b = outline[(e + 1) % count];
-                sharedEdges[e] = isSharedEdge(a, b);
-                outwardOffsets[e] = sharedEdges[e]
-                    ? Vector2.zero
-                    : ResolveOutwardNormal(a, b, centroid) * expandMeters;
-            }
-
-            const float miterLimit = 2.5f;
-
-            for (var i = 0; i < count; i++)
-            {
-                var prevEdge = (i - 1 + count) % count;
-                var currEdge = i;
-                var prevShared = sharedEdges[prevEdge];
-                var currShared = sharedEdges[currEdge];
-                var point = outline[i];
-
-                if (prevShared && currShared)
-                {
-                    result.Add(point);
-                    continue;
-                }
-
-                if (!prevShared && !currShared)
-                {
-                    var prevTangent = (point - outline[prevEdge]).normalized;
-                    var currTangent = (outline[(i + 1) % count] - point).normalized;
-                    var offsetPrev = point + outwardOffsets[prevEdge];
-                    var offsetCurr = point + outwardOffsets[currEdge];
-
-                    if (TryMiterPoint(offsetPrev, prevTangent, offsetCurr, currTangent, point, expandMeters, miterLimit, out var miter))
-                        result.Add(miter);
-                    else
-                        result.Add(offsetPrev);
-                    continue;
-                }
-
-                result.Add(point + (prevShared ? outwardOffsets[currEdge] : outwardOffsets[prevEdge]));
-            }
-
-            for (var i = result.Count - 1; i > 0; i--)
-            {
-                if ((result[i] - result[i - 1]).sqrMagnitude < 0.0001f)
-                    result.RemoveAt(i);
-            }
-
-            return result;
-        }
-
-        /// <summary>
-        ///     Offsets every edge of a closed outline by a uniform signed distance (negative = inset).
         /// </summary>
         public static List<Vector2> OffsetOutlineUniform(IReadOnlyList<Vector2> outline, float signedMeters)
         {
@@ -195,7 +161,7 @@ namespace Zombera.World.City
                 return result;
             }
 
-            var centroid = ComputePolygonCentroid(outline);
+            var centroid = CityPolygonMath.ComputePolygonCentroid(outline);
             var outwardOffsets = new Vector2[count];
             for (var e = 0; e < count; e++)
             {
@@ -235,33 +201,6 @@ namespace Zombera.World.City
         public static List<Vector2> InsetOutlineUniform(IReadOnlyList<Vector2> outline, float insetMeters) =>
             OffsetOutlineUniform(outline, -Mathf.Abs(insetMeters));
 
-        public static Mesh CreateFlatMesh(IReadOnlyList<Vector2> outline, Vector3 parentWorldPosition, float localYOffset)
-        {
-            var mesh = new Mesh { name = "DistrictFillMesh" };
-            if (outline == null || outline.Count < 3)
-                return mesh;
-
-            var centroid = ComputePolygonCentroid(outline);
-            var vertexCount = outline.Count + 1;
-            var vertices = new Vector3[vertexCount];
-            vertices[0] = ToLocal(centroid, parentWorldPosition, localYOffset);
-            for (var i = 0; i < outline.Count; i++)
-                vertices[i + 1] = ToLocal(outline[i], parentWorldPosition, localYOffset);
-
-            var triangles = new int[outline.Count * 3];
-            for (var i = 0; i < outline.Count; i++)
-            {
-                triangles[i * 3] = 0;
-                triangles[i * 3 + 1] = i + 1;
-                triangles[i * 3 + 2] = i == outline.Count - 1 ? 1 : i + 2;
-            }
-
-            mesh.vertices = vertices;
-            mesh.triangles = triangles;
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            return mesh;
-        }
 
         private static Vector3 ToLocal(Vector2 worldXZ, Vector3 parentWorldPosition, float localYOffset)
         {
@@ -275,7 +214,8 @@ namespace Zombera.World.City
             Rect rect,
             CityBlockCornerMask corners,
             float filletRadius,
-            int arcSegments)
+            int arcSegments,
+            Vector2[] cornerCentres = null)
         {
             var x0 = rect.xMin;
             var x1 = rect.xMax;
@@ -283,38 +223,46 @@ namespace Zombera.World.City
             var z1 = rect.yMax;
             var points = new List<Vector2>(32);
 
-            // Clockwise from top-left (viewed from above).
+            // Centres default to the corner-fillet convention; an explicit set is supplied when the corners
+            // must follow the ROAD's arcs instead (see TryBuildRoadAlignedBandRings).
+            var tl = cornerCentres != null ? cornerCentres[0] : new Vector2(x0 + filletRadius, z1 - filletRadius);
+            var tr = cornerCentres != null ? cornerCentres[1] : new Vector2(x1 - filletRadius, z1 - filletRadius);
+            var br = cornerCentres != null ? cornerCentres[2] : new Vector2(x1 - filletRadius, z0 + filletRadius);
+            var bl = cornerCentres != null ? cornerCentres[3] : new Vector2(x0 + filletRadius, z0 + filletRadius);
+
+            // Tangent points are one radius perpendicular from the centre, which is what keeps the arc on the
+            // same edges the straight runs use.
             if (Has(corners, CityBlockCornerMask.TopLeft))
-                AddPoint(points, new Vector2(x0, z1 - filletRadius));
+                AddPoint(points, new Vector2(x0, tl.y));
             else
                 AddPoint(points, new Vector2(x0, z1));
 
             if (Has(corners, CityBlockCornerMask.TopLeft))
-                AppendArc(points, x0 + filletRadius, z1 - filletRadius, filletRadius, Mathf.PI, Mathf.PI * 0.5f, arcSegments);
+                AppendArc(points, tl.x, tl.y, filletRadius, Mathf.PI, Mathf.PI * 0.5f, arcSegments);
 
             if (Has(corners, CityBlockCornerMask.TopRight))
-                AddPoint(points, new Vector2(x1 - filletRadius, z1));
+                AddPoint(points, new Vector2(tr.x, z1));
             else
                 AddPoint(points, new Vector2(x1, z1));
 
             if (Has(corners, CityBlockCornerMask.TopRight))
-                AppendArc(points, x1 - filletRadius, z1 - filletRadius, filletRadius, Mathf.PI * 0.5f, 0f, arcSegments);
+                AppendArc(points, tr.x, tr.y, filletRadius, Mathf.PI * 0.5f, 0f, arcSegments);
 
             if (Has(corners, CityBlockCornerMask.BottomRight))
-                AddPoint(points, new Vector2(x1, z0 + filletRadius));
+                AddPoint(points, new Vector2(x1, br.y));
             else
                 AddPoint(points, new Vector2(x1, z0));
 
             if (Has(corners, CityBlockCornerMask.BottomRight))
-                AppendArc(points, x1 - filletRadius, z0 + filletRadius, filletRadius, 0f, -Mathf.PI * 0.5f, arcSegments);
+                AppendArc(points, br.x, br.y, filletRadius, 0f, -Mathf.PI * 0.5f, arcSegments);
 
             if (Has(corners, CityBlockCornerMask.BottomLeft))
-                AddPoint(points, new Vector2(x0 + filletRadius, z0));
+                AddPoint(points, new Vector2(bl.x, z0));
             else
                 AddPoint(points, new Vector2(x0, z0));
 
             if (Has(corners, CityBlockCornerMask.BottomLeft))
-                AppendArc(points, x0 + filletRadius, z0 + filletRadius, filletRadius, -Mathf.PI * 0.5f, -Mathf.PI, arcSegments);
+                AppendArc(points, bl.x, bl.y, filletRadius, -Mathf.PI * 0.5f, -Mathf.PI, arcSegments);
 
             return points;
         }
@@ -356,7 +304,7 @@ namespace Zombera.World.City
                 return true;
             }
 
-            if (!LineIntersection2D(offsetPrev, prevTangent, offsetCurr, currTangent, out miterPoint))
+            if (!CityPolygonMath.LineIntersection2D(offsetPrev, prevTangent, offsetCurr, currTangent, out miterPoint))
                 return false;
 
             var miterLen = (miterPoint - corner).magnitude;
@@ -367,25 +315,6 @@ namespace Zombera.World.City
                 return true;
             }
 
-            return true;
-        }
-
-        private static bool LineIntersection2D(
-            Vector2 originA,
-            Vector2 directionA,
-            Vector2 originB,
-            Vector2 directionB,
-            out Vector2 intersection)
-        {
-            intersection = Vector2.zero;
-
-            var cross = directionA.x * directionB.y - directionA.y * directionB.x;
-            if (Mathf.Abs(cross) < 0.000001f)
-                return false;
-
-            var delta = originB - originA;
-            var t = (delta.x * directionB.y - delta.y * directionB.x) / cross;
-            intersection = originA + directionA * t;
             return true;
         }
 

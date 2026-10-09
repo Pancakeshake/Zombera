@@ -21,7 +21,8 @@
     "Unity.RenderPipelines.Core.Runtime",
     "Unity.RenderPipelines.Universal.Runtime",
     "Unity.AI.Navigation",
-    "Unity.ProBuilder"
+    "Unity.ProBuilder",
+    "Unity.Splines"
   ],
   "includePlatforms": [
     "Editor"

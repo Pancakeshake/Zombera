@@ -234,7 +234,17 @@ namespace Zombera.Editor
                     "walkable route through it. Finally the distance from the gap's middle to the StairSocket door " +
                     "anchor, which is the only thing that separates 'this opening is the front door' from 'this is " +
                     "the longest run of wall between two windows'.",
-                    RunBuildingShellGeometry)
+                    RunBuildingShellGeometry),
+                (BuildingRoadAuditProbe, DefaultBuildingRoadBudget,
+                    "IS A PLACED BUILDING ON THE ROAD? Measures every building's and every lot's distance to the " +
+                    "nearest road CENTRELINE minus that road's own carriageway half width, so a negative clearance " +
+                    "means the footprint is inside the carriageway. Neither containment guard can answer this: the " +
+                    "one that writes a failure marker sits on the grid-fallback path a generated district never " +
+                    "takes, and the one it DOES take destroys rejected instances with NO marker - so an empty " +
+                    "marker list is the expected reading either way. Leads with a CROSS-TAB rather than a total, " +
+                    "because a building on a road inside a lot rect that is ITSELF on a road (fix lot generation) " +
+                    "and one inside a CLEAN lot (fix the skipped containment test) look identical in a count.",
+                    RunBuildingRoadAudit)
             };
 
         /// <summary>Runs one probe. Never throws; a failure comes back as <see cref="EditorJobResult"/>.</summary>

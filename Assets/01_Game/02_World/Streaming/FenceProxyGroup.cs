@@ -1,0 +1,147 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Zombera.World
+{
+    /// <summary>
+    ///     One fence container's near/far state: the pieces it owns, the merged proxy that
+    ///     stands in for them at distance, and the swap between the two.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         THE SWAP TOGGLES, IT DOES NOT INSTANTIATE. Pieces keep their GameObjects in both
+    ///         states - only their <see cref="Renderer" />, <see cref="Collider" /> and
+    ///         <see cref="MonoBehaviour" />s are enabled or disabled. That matters for two
+    ///         measured reasons:
+    ///     </para>
+    ///     <list type="bullet">
+    ///         <item>
+    ///             <c>SetActive(false)</c> does not reduce LOAD cost - inactive objects are
+    ///             still deserialised and constructed (handoff-fences.md section 5) - and
+    ///             re-activating thousands of objects turns a cheap flag flip into a
+    ///             hierarchy rebuild.
+    ///         </item>
+    ///         <item>
+    ///             A disabled collider leaves the physics broadphase, which is where the real
+    ///             per-frame cost of 51,510 BoxColliders lives. A disabled renderer leaves
+    ///             culling and drawing. Neither needs the GameObject to be inactive.
+    ///         </item>
+    ///     </list>
+    ///     <para>
+    ///         SCRIPTS ARE COLLECTED AS <see cref="MonoBehaviour" />, NOT AS A CONCRETE TYPE.
+    ///         Two reasons: it names no type from the building assembly, so this file adds no
+    ///         assembly reference; and it means "no scripts run on a far fence" stays true when
+    ///         a script is added to the kit later, rather than silently doing nothing. On a
+    ///         fence piece the MonoBehaviour set is exactly the gameplay scripts - MeshFilter
+    ///         and the renderers are Components, not MonoBehaviours.
+    ///     </para>
+    /// </remarks>
+    internal sealed class FenceProxyGroup
+    {
+        public Transform Root;
+        public Renderer[] PieceRenderers;
+        public Collider[] PieceColliders;
+        public MonoBehaviour[] PieceScripts;
+        public GameObject Proxy;
+
+        /// <summary>World-space bounds of the REAL pieces, used for the distance test.</summary>
+        public Bounds WorldBounds;
+
+        /// <summary>Whether the group is currently showing its proxy instead of its pieces.</summary>
+        public bool IsFar { get; private set; }
+
+        /// <summary>Renderers this group removes from the frame while far.</summary>
+        public int PieceCount => PieceRenderers?.Length ?? 0;
+
+        /// <summary>
+        ///     Switches the group between its real pieces and the merged proxy. Idempotent, so
+        ///     the manager can call it every tick with the state it wants.
+        /// </summary>
+        public void SetFar(bool far)
+        {
+            if (IsFar == far) return;
+            IsFar = far;
+
+            if (Proxy != null) Proxy.SetActive(far);
+
+            SetRenderersEnabled(!far);
+            SetScriptsEnabled(!far);
+            SetCollidersEnabled(!far);
+        }
+
+        // Renderer, Collider and Behaviour each expose an `enabled` property but share no base
+        // type that declares it - Renderer derives from Component, not Behaviour - so these are
+        // three explicit loops rather than one generic. A `where T : Behaviour` constraint
+        // silently rejects Renderer at compile time.
+        private void SetRenderersEnabled(bool enabled)
+        {
+            if (PieceRenderers == null) return;
+            for (var i = 0; i < PieceRenderers.Length; i++)
+            {
+                var renderer = PieceRenderers[i];
+                if (renderer != null) renderer.enabled = enabled;
+            }
+        }
+
+        private void SetScriptsEnabled(bool enabled)
+        {
+            if (PieceScripts == null) return;
+            for (var i = 0; i < PieceScripts.Length; i++)
+            {
+                var script = PieceScripts[i];
+                if (script != null) script.enabled = enabled;
+            }
+        }
+
+        private void SetCollidersEnabled(bool enabled)
+        {
+            if (PieceColliders == null) return;
+            for (var i = 0; i < PieceColliders.Length; i++)
+            {
+                var collider = PieceColliders[i];
+                if (collider != null) collider.enabled = enabled;
+            }
+        }
+
+        /// <summary>Builds the group's piece lists from the container's subtree.</summary>
+        public static FenceProxyGroup Create(Transform container, List<Renderer> renderers,
+            List<Collider> colliders, List<MonoBehaviour> scripts)
+        {
+            renderers.Clear();
+            colliders.Clear();
+            scripts.Clear();
+
+            // ONE call on the container, NOT one per child.
+            //
+            // GetComponentsInChildren(includeInactive, List<T>) CLEARS the list before filling
+            // it - it does not append. Looping the container's children and calling it per child
+            // therefore leaves only the LAST child's components, which for a fence container is
+            // one renderer. Measured: that reported pieces=11 for a scene holding 1,182, i.e. it
+            // silently proxied one panel per lot and left the other 1,171 fully detailed.
+            //
+            // The container itself carries no renderer, so a single subtree call is exactly the
+            // piece set and needs no filtering.
+            container.GetComponentsInChildren(true, renderers);
+            container.GetComponentsInChildren(true, colliders);
+            container.GetComponentsInChildren(true, scripts);
+
+            if (renderers.Count == 0) return null;
+
+            return new FenceProxyGroup
+            {
+                Root = container,
+                PieceRenderers = renderers.ToArray(),
+                PieceColliders = colliders.ToArray(),
+                PieceScripts = scripts.ToArray(),
+                WorldBounds = ComputeBounds(renderers)
+            };
+        }
+
+        private static Bounds ComputeBounds(List<Renderer> renderers)
+        {
+            var bounds = renderers[0].bounds;
+            for (var i = 1; i < renderers.Count; i++) bounds.Encapsulate(renderers[i].bounds);
+            return bounds;
+        }
+    }
+}

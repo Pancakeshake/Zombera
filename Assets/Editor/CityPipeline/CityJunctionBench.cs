@@ -34,7 +34,7 @@ using Zombera.World.Roads;
 namespace Zombera.Editor
 {
     /// <summary>Queued single-city road build for junction iteration.</summary>
-    public static class CityJunctionBench
+    public static partial class CityJunctionBench
     {
         public const string ScenePath = "Assets/00_Scenes/03_Tooling Scenes/CityJunctionTest.unity";
 
@@ -85,34 +85,95 @@ namespace Zombera.Editor
 
             try
             {
-                // Pin the seed first: the build re-rolls it otherwise, so the bench would measure a
-                // different city every run and no A/B on it would mean anything.
-                var layout = builder.Layout;
-                if (layout != null)
-                {
-                    layout.layoutSeed = BenchLayoutSeed;
-                    layout.Normalize();
-                }
-
-                var routine = builder.GenerateCityRoadNetworkRoutine(useTestLayout);
-                while (routine.MoveNext())
-                {
-                    // Pumped to completion: the job runs on EditorApplication.update with no MCP
-                    // request in flight, so there is nothing to keep responsive.
-                }
-
+                BuildCity(builder, useTestLayout);
                 sw.Stop();
-                EditorSceneManager.SaveScene(builder.gameObject.scene);
-                FrameSceneView(builder);
                 return EditorJobResult.Success(Describe(builder, useTestLayout, sw.ElapsedMilliseconds, sceneOpened));
             }
             catch (Exception exception)
             {
                 sw.Stop();
-                return EditorJobResult.Failure(
-                    exception.GetType().Name + ": " + exception.Message,
-                    "afterMs=" + sw.ElapsedMilliseconds.ToString(CultureInfo.InvariantCulture));
+                return DescribeFailure(exception, sw.ElapsedMilliseconds);
             }
+        }
+
+        /// <summary>
+        ///     Runs the bench build inline, in the caller's domain, and returns false with a reason instead of
+        ///     throwing.
+        /// </summary>
+        /// <remarks>
+        ///     Exists so a DIAGNOSTIC can build and then read what the build produced in one domain. The
+        ///     layout's geometry lives in static fields that a domain reload wipes, so a probe run as its own
+        ///     job after a build job can only describe the meshes, never the rectangles behind them.
+        /// </remarks>
+        public static bool BuildCityNow(out string error)
+        {
+            error = null;
+            var builder = ResolveBuilder(out _, out var resolveError);
+            if (builder == null)
+            {
+                error = resolveError;
+                return false;
+            }
+
+            try
+            {
+                BuildCity(builder, useTestLayout: false);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+                error = exception.GetType().Name + ": " + exception.Message;
+                return false;
+            }
+        }
+
+        /// <summary>
+        ///     The build itself: pin the seed, pump the routine to completion, save the bench scene.
+        /// </summary>
+        /// <remarks>
+        ///     The seeded RNG, not just the layout seed, is pinned here: without it the bench is not
+        ///     reproducible and cannot be used to compare anything.
+        /// </remarks>
+        private static void BuildCity(CityPrefabRoadNetworkBuilder builder, bool useTestLayout)
+        {
+            var layout = builder.Layout;
+            if (layout != null)
+            {
+                layout.layoutSeed = BenchLayoutSeed;
+                layout.Normalize();
+            }
+
+            CityPrefabRoadNetworkBuilder.PinnedLayoutSeed = BenchLayoutSeed;
+
+            var routine = builder.GenerateCityRoadNetworkRoutine(useTestLayout);
+            while (routine.MoveNext())
+            {
+                // Pumped to completion: the job runs on EditorApplication.update with no MCP request in
+                // flight, so there is nothing to keep responsive.
+            }
+
+            EditorSceneManager.SaveScene(builder.gameObject.scene);
+            FrameSceneView(builder);
+        }
+
+        /// <summary>
+        ///     Turns a build failure into a job result that NAMES the fault.
+        /// </summary>
+        /// <remarks>
+        ///     The message alone is not enough, and this has cost two sessions. An
+        ///     ArgumentOutOfRangeException whose message is just "Index was out of range" names neither the
+        ///     collection nor the frame, so a build failure was repeatedly misattributed to whatever had been
+        ///     edited most recently. The stack trace goes to the console AND into the job details, because
+        ///     the two are read by different tools.
+        /// </remarks>
+        private static EditorJobResult DescribeFailure(Exception exception, long elapsedMs)
+        {
+            Debug.LogException(exception);
+            return EditorJobResult.Failure(
+                exception.GetType().Name + ": " + exception.Message,
+                "afterMs=" + elapsedMs.ToString(CultureInfo.InvariantCulture) +
+                System.Environment.NewLine + exception.StackTrace);
         }
 
         /// <summary>

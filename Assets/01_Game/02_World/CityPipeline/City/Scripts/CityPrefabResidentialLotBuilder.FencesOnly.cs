@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 using Zombera.World.Roads;
 #if UNITY_EDITOR
@@ -67,8 +67,12 @@ namespace Zombera.World.City
         {
             if (areasRoot == null) return 0;
 
-            var resolvedFence = ResolveResidentialFencePrefab(config.FencePrefab);
-            if (resolvedFence == null) return 0;
+            // No single up-front resolve any more: the prefab, its shade and its end post all
+            // depend on each area's district, so they are resolved inside PlaceFencesForArea.
+            // A null FencePrefab is no longer fatal either, because every area may be served by
+            // a style rule instead.
+            if (config.FencePrefab == null && config.StreetscapeConfig == null)
+                return 0;
 
             var placedEdges = new HashSet<string>();
             var fencesPlaced = 0;
@@ -77,7 +81,7 @@ namespace Zombera.World.City
 
             for (var a = 0; a < areasRoot.childCount; a++)
                 fencesPlaced += PlaceFencesForArea(
-                    areasRoot.GetChild(a), resolvedFence, config, placedEdges, ref piecesPlaced);
+                    areasRoot.GetChild(a), config, placedEdges, ref piecesPlaced);
 
             watch.Stop();
             Debug.Log(
@@ -86,20 +90,56 @@ namespace Zombera.World.City
             return fencesPlaced;
         }
 
+        /// <summary>
+        ///     Resolves the fence for one area - prefab, shade and end post - then applies the
+        ///     proxy lookup to the prefab.
+        /// </summary>
+        private static FenceChoice ResolveAreaFence(CityNamedAreaMarker marker, Config config)
+        {
+            var fallback = new FenceChoice(config.FencePrefab, null, null);
+
+            var choice = config.StreetscapeConfig != null
+                ? config.StreetscapeConfig.ResolveFence(marker.DistrictType, config.Seed, marker.name)
+                : fallback;
+
+            if (!choice.IsValid) choice = fallback;
+            if (!choice.IsValid) return choice;
+
+            var resolved = ResolveResidentialFencePrefab(choice.Prefab);
+            return resolved != null && resolved != choice.Prefab
+                ? new FenceChoice(resolved, choice.Shade, choice.EndPost, choice.StretchToFit,
+                                  choice.EdgeOpenings, choice.OpeningWidth)
+                : choice;
+        }
+
         private static int PlaceFencesForArea(
             Transform areaTransform,
-            GameObject resolvedFence,
             Config config,
             HashSet<string> placedEdges,
             ref int piecesPlaced)
         {
             var marker = areaTransform.GetComponent<CityNamedAreaMarker>();
-            if (marker == null || !SupportsDistrictLots(marker.DistrictType))
+            if (marker == null) return 0;
+
+            // Whole-block districts (Park, Hospital, Military) are never subdivided into lots, so
+            // they cannot reach the lot walk below — they have no DistrictLots container to
+            // iterate. They are fenced around their own block perimeter instead, which is why
+            // this branch sits before the SupportsDistrictLots gate rather than inside it.
+            // See CityPrefabResidentialLotBuilder.PerimeterFences.cs.
+            if (IsPerimeterFencedDistrict(marker.DistrictType))
+                return PlaceDistrictPerimeterFence(
+                    areaTransform, marker, config, placedEdges, ref piecesPlaced);
+
+            if (!SupportsDistrictLots(marker.DistrictType))
                 return 0;
 
             // CityCore and Commercial: lot fills only, no fences.
             if (marker.DistrictType is CityDistrictType.CityCore or CityDistrictType.Commercial)
                 return 0;
+
+            var choice = ResolveAreaFence(marker, config);
+            if (!choice.IsValid) return 0;
+            var resolvedFence = choice.Prefab;
 
             // Industrial encloses the whole district: all four lot edges fenced,
             // road-facing sides included.
@@ -123,7 +163,7 @@ namespace Zombera.World.City
             for (var l = 0; l < lotsContainer.childCount; l++)
             {
                 var pieces = PlaceFenceForLotChild(
-                    lotsContainer.GetChild(l), resolvedFence, fenceRoot, block, config,
+                    lotsContainer.GetChild(l), choice, fenceRoot, block, config,
                     placedEdges, fenceAllEdges);
                 piecesPlaced += pieces;
                 if (pieces > 0) placed++;
@@ -148,7 +188,7 @@ namespace Zombera.World.City
 
         private static int PlaceFenceForLotChild(
             Transform lotGo,
-            GameObject resolvedFence,
+            FenceChoice choice,
             Transform fenceRoot,
             Rect block,
             Config config,
@@ -169,7 +209,7 @@ namespace Zombera.World.City
                 ClippedOutline = null
             };
 
-            return PlaceFencesForLot(lot, resolvedFence, fenceRoot, block,
+            return PlaceFencesForLot(lot, choice, fenceRoot, block,
                 config.FloorVisualHeight, placedEdges, config.Outline, fenceAllEdges);
         }
 #endif

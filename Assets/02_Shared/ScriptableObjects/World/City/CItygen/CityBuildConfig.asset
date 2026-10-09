@@ -46,19 +46,23 @@ MonoBehaviour:
   generateResidentialLots: 1
   lotFrontYardFraction: 0.2
   parkScatterSettings:
-    treeCountMin: 6
-    treeCountMax: 18
+    treeCountMin: 80
+    treeCountMax: 120
     benchCountMin: 1
     benchCountMax: 4
     loopPathWidthMeters: 1.4
     loopPathInsetMeters: 3
     surfaceLiftMeters: 0.05
+    treeScaleMin: 1
+    treeScaleMax: 2
   scatterSettings:
     minSpacingMeters: 1.8
     buildingClearanceMeters: 1.2
     lotEdgeMarginMeters: 0.6
     positionJitterMeters: 0.35
     yawJitterDegrees: 180
+    treeScaleMin: 1
+    treeScaleMax: 2
     maxPlacementAttemptsPerItem: 12
     treeHeightOffsetMeters: 0
     foliageHeightOffsetMeters: 0

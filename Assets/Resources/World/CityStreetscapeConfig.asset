@@ -12,6 +12,42 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4f9b5225a78bc0e409ff0817873c6efc, type: 3}
   m_Name: CityStreetscapeConfig
   m_EditorClassIdentifier: Zombera.World::Zombera.World.Roads.CityStreetscapeConfig
+  fenceStyles:
+  - districts: 00000000
+    variants:
+    - prefab: {fileID: 1165648107604005523, guid: 6538ce1281b37d14aad4127fa48a472c, type: 3}
+      shades:
+      - {fileID: 2100000, guid: 4bf76be9bf7bef94e94f252c36e1b031, type: 2}
+      - {fileID: 2100000, guid: 2aba5f9d82b0eae4b9ecd60e5aa60ffe, type: 2}
+      - {fileID: 2100000, guid: fadc88c12d1f6884db1871c4be0587bd, type: 2}
+      - {fileID: 2100000, guid: aeb829dba9bfaae4aa8acb0f8465aac6, type: 2}
+      - {fileID: 2100000, guid: db7afb9e1cbd3a44ca9c0d47a2973fed, type: 2}
+      - {fileID: 2100000, guid: d24b455f5c4ead846ad92a0448162e74, type: 2}
+      - {fileID: 2100000, guid: 969bf5d748f6afe479cd579c09d12e4e, type: 2}
+      - {fileID: 2100000, guid: 8e8a90f5617b6eb47a3e93b02c190d9f, type: 2}
+      - {fileID: 2100000, guid: c6583c80c4077bb47b65fc40479f9132, type: 2}
+      - {fileID: 2100000, guid: d52cacf5ff3385543958b67027479966, type: 2}
+      endPostPrefab: {fileID: 7294541664750305829, guid: 67fbbda5305543b47a11326b25ac86fe, type: 3}
+    - prefab: {fileID: 8234452010754993114, guid: 31e0626cb7ec3e340957084e11ec5d0f, type: 3}
+      shades:
+      - {fileID: 2100000, guid: 591a057ef1b3de64db5b76a2cd7b3dc0, type: 2}
+      - {fileID: 2100000, guid: eb3a1195f52c01840ad1d2f4c1c79b0d, type: 2}
+      - {fileID: 2100000, guid: 0e7da0e4a90ea4944860d73118765f59, type: 2}
+      - {fileID: 2100000, guid: 7ec046ec8818ec54881aa2583a11eba3, type: 2}
+      - {fileID: 2100000, guid: df778e2a1acbc964dace6a2601022423, type: 2}
+      - {fileID: 2100000, guid: c563243ae8c4e7e4ab7d9cf3ffe32e57, type: 2}
+      endPostPrefab: {fileID: 5320310848404994895, guid: 0b5163e0a05cf5c4887a22784dbb016f, type: 3}
+  - districts: 02000000
+    variants:
+    - prefab: {fileID: 2544649934297146880, guid: b77199e2d7d291d488f2ff64d069ed72, type: 3}
+      shades:
+      - {fileID: 2100000, guid: fdbd9cb0f6b67d04db07c1d9ef5a10b5, type: 2}
+      - {fileID: 2100000, guid: 6b7d67177e456f5408e541874d8e0e30, type: 2}
+      - {fileID: 2100000, guid: 9ab419cce0273fe44b2551f31894973c, type: 2}
+      - {fileID: 2100000, guid: f3de344878981ad41a927ef9a2ff7829, type: 2}
+      - {fileID: 2100000, guid: c9da5ff8561493f4cb818a48626c5044, type: 2}
+      - {fileID: 2100000, guid: 1458f08e009e2224bbf34e65fa1bb0d9, type: 2}
+      endPostPrefab: {fileID: 5320310848404994895, guid: 0b5163e0a05cf5c4887a22784dbb016f, type: 3}
   fencePrefab: {fileID: 8925558586963464434, guid: 7a0964f0d5528434e895a67f937b6062, type: 3}
   assembledPrefabFolder: Assets/02_Shared/Prefabs/Building/Buildings_Modular_Complete
   proxyPrefabFolder: Assets/02_Shared/Proxies/Buildings_Complete

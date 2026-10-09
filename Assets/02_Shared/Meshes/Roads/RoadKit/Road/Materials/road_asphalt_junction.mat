@@ -53,6 +53,8 @@ Material:
     - _CenterLineWidth: 0.14
     - _DashGap: 5
     - _DashLength: 3
+    - _DepthOffset: 1
+    - _DepthOffsetFactor: 0
     - _DetailStrength: 0.45
     - _DetailTiling: 1.6
     - _EdgeDirtStrength: 0.25
@@ -87,6 +89,6 @@ Material:
     - _UvWarpScale: 0.11
     m_Colors:
     - _BaseColor: {r: 0.66, g: 0.67, b: 0.7, a: 1}
-    - _MarkingColor: {r: 0.72, g: 0.71, b: 0.67, a: 1}
+    - _MarkingColor: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

@@ -78,13 +78,43 @@ namespace Zombera.World.Roads
             };
         }
 
+        /// <summary>
+        ///     When set, the next full-city build keeps the layout seed it already has instead of rolling
+        ///     a new one. Cleared as soon as it is consumed, so the normal path is untouched.
+        /// </summary>
+        /// <summary>
+        ///     A layout seed to force on the next build. Zero (the default) rolls a fresh seed, which is
+        ///     the shipping behaviour. Read and cleared once by
+        ///     <see cref="GenerateCityRoadNetworkRoutine"/>, so it applies to exactly one build.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THIS EXISTS. <see cref="CityMathRoadLayout.RollNewSeed"/> seeds from
+        ///     <c>DateTime.UtcNow.Ticks</c>, and the city build calls it on EVERY build. Without a way to
+        ///     hold the seed, each rebuild generates a different city - different road positions,
+        ///     different polyline and vertex counts - so a before/after comparison measures two cities
+        ///     rather than a code change, and camera framing is invalidated every run.
+        ///
+        ///     It is consumed by the ROUTINE rather than by one branch of it. The first version of this
+        ///     consumed it inside <see cref="TryBuildFullCityNetworkContext"/> and was a one-shot: the
+        ///     first build took the pin and the next rolled a fresh clock seed, so consecutive bench
+        ///     builds still differed (measured: 23 then 22 polylines, 3166 then 3484 asphalt vertices).
+        ///     It also leaked, because the T-intersection path and the cache-reuse short-circuit both
+        ///     return before that method and so never cleared the flag.
+        /// </remarks>
+        public static int PinnedLayoutSeed { get; set; }
+
         private bool TryBuildFullCityNetworkContext(
             CityMathRoadLayout workingLayout,
             RoadNetworkSettings settings,
             out CityRoadNetworkBuildContext buildContext)
         {
             buildContext = default;
-            workingLayout.RollNewSeed();
+
+            // No pin handling here: GenerateCityRoadNetworkRoutine has already applied it, and rolling
+            // must not clobber it. Rolling unconditionally here is what defeated the original pin.
+            if (PinnedLayoutSeed == 0 && workingLayout.layoutSeed == 0)
+                workingLayout.RollNewSeed();
+
             var seed = workingLayout.layoutSeed;
             var resolved = workingLayout.Resolve(seed);
 

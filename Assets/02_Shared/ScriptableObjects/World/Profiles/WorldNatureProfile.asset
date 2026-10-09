@@ -1,4 +1,4 @@
-%YAML 1.1
+﻿%YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
 --- !u!114 &11400000
 MonoBehaviour:
@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Zombera.World.City::Zombera.World.CityPipeline.WorldBuilder.WorldNatureProfile
   entries:
   - RequireGrassSurface: 1
-    StableId: Tree_A
-    Prefab: {fileID: 5231468288268269209, guid: 7ce099bbea9ec9e43a0854aba5fa2ae5, type: 3}
+    StableId: Pine_A
+    Prefab: {fileID: 8217416933018633728, guid: 245402e12d167c8439bf8f3864974f8b, type: 3}
     PlacementMode: 0
     AllowedBiomeIds:
     - Forest
@@ -32,8 +32,8 @@ MonoBehaviour:
     MaxInstancesPerTile: 135
     MinGrassWeight: 0.08
   - RequireGrassSurface: 1
-    StableId: Tree_B
-    Prefab: {fileID: 1951530171983534479, guid: 688f1a969d736fe489b7377784b78d22, type: 3}
+    StableId: Pine_B
+    Prefab: {fileID: 591695286834232199, guid: a44a88ad43d6d0c4cbd806b12048994a, type: 3}
     PlacementMode: 0
     AllowedBiomeIds:
     - Forest
@@ -50,8 +50,8 @@ MonoBehaviour:
     MaxInstancesPerTile: 135
     MinGrassWeight: 0.08
   - RequireGrassSurface: 1
-    StableId: Tree_C
-    Prefab: {fileID: 6511592647634188540, guid: 3d162de7e595f564197fefdfe15dbc69, type: 3}
+    StableId: Pine_C
+    Prefab: {fileID: 4275914823583322883, guid: 73b48752b88110148858eca0bdda90cd, type: 3}
     PlacementMode: 0
     AllowedBiomeIds:
     - Hills
@@ -66,8 +66,8 @@ MonoBehaviour:
     MaxInstancesPerTile: 135
     MinGrassWeight: 0.08
   - RequireGrassSurface: 1
-    StableId: Tree_A_Size16
-    Prefab: {fileID: 6624371281621205454, guid: a111558b1a0f4d04e93a46d2b844361a, type: 3}
+    StableId: Pine_A_Large
+    Prefab: {fileID: 3352596319508614492, guid: b9d4ec9b99195884b85ae79a3d5f5521, type: 3}
     PlacementMode: 0
     AllowedBiomeIds:
     - Forest
@@ -84,8 +84,8 @@ MonoBehaviour:
     MaxInstancesPerTile: 135
     MinGrassWeight: 0.08
   - RequireGrassSurface: 1
-    StableId: Tree_A_Size23
-    Prefab: {fileID: 117128941569878864, guid: 0f93eb3762e5b34488349d434e421937, type: 3}
+    StableId: Pine_A_Huge
+    Prefab: {fileID: 5281538662571128710, guid: d01e5cd7121ccae48b90fa3d886d97fe, type: 3}
     PlacementMode: 0
     AllowedBiomeIds:
     - Forest
@@ -102,8 +102,8 @@ MonoBehaviour:
     MaxInstancesPerTile: 135
     MinGrassWeight: 0.08
   - RequireGrassSurface: 1
-    StableId: Tree_B_Size16
-    Prefab: {fileID: 4763061434919055088, guid: 9d46b135c30393445b9a6e49f0bf550a, type: 3}
+    StableId: Pine_B_Large
+    Prefab: {fileID: 4821025105428309029, guid: 0040ba41a9d177c46a084bc53750ef0f, type: 3}
     PlacementMode: 0
     AllowedBiomeIds:
     - Forest
@@ -120,8 +120,8 @@ MonoBehaviour:
     MaxInstancesPerTile: 135
     MinGrassWeight: 0.08
   - RequireGrassSurface: 1
-    StableId: Tree_B_Size23
-    Prefab: {fileID: 1737339890459699481, guid: 9bd21181b5d435b4b9cd73b9c6195178, type: 3}
+    StableId: Pine_B_Huge
+    Prefab: {fileID: 4796659609322645658, guid: fbb39795c7ee02340b488bfbf76625ee, type: 3}
     PlacementMode: 0
     AllowedBiomeIds:
     - Forest
@@ -138,8 +138,8 @@ MonoBehaviour:
     MaxInstancesPerTile: 135
     MinGrassWeight: 0.08
   - RequireGrassSurface: 1
-    StableId: Tree_C_Size16
-    Prefab: {fileID: 8921928050764581406, guid: 42b6a3d994f22e04a8d99c619c108f17, type: 3}
+    StableId: Pine_C_Large
+    Prefab: {fileID: 7959347565768129953, guid: dcec37bd19af2bc44a4baec0f31c7177, type: 3}
     PlacementMode: 0
     AllowedBiomeIds:
     - Hills
@@ -154,8 +154,8 @@ MonoBehaviour:
     MaxInstancesPerTile: 135
     MinGrassWeight: 0.08
   - RequireGrassSurface: 1
-    StableId: Tree_C_Size23
-    Prefab: {fileID: 2691019688892151248, guid: 4a4c3043d4d64af4ca7f3858b2aac512, type: 3}
+    StableId: Pine_C_Huge
+    Prefab: {fileID: 6459104434572935840, guid: ee9981616e09f95429458d81dc7d497f, type: 3}
     PlacementMode: 0
     AllowedBiomeIds:
     - Hills

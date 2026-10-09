@@ -68,7 +68,7 @@ Shader "Zombera/RoadSurface"
         _EdgeLineOpacity("Edge Line Opacity", Range(0, 1)) = 0.6
         _DashLength("Dash Length (m)", Range(0.3, 12)) = 3.0
         _DashGap("Dash Gap (m)", Range(0.3, 12)) = 5.0
-        [HDR] _MarkingColor("Marking Colour", Color) = (0.72, 0.71, 0.67, 1)
+        [HDR] _MarkingColor("Marking Colour", Color) = (1, 1, 1, 1)
         _MarkingOpacity("Marking Opacity", Range(0, 1)) = 0.55
         _MarkingWear("Marking Wear", Range(0, 1)) = 0.65
         _MarkingWearScale("Marking Wear Scale (1/m)", Range(0.05, 2)) = 0.45

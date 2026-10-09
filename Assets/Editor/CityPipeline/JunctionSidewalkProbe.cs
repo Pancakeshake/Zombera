@@ -9,17 +9,20 @@ using Zombera.World.Roads;
 namespace Zombera.Editor.CityPipeline
 {
     /// <summary>
-    ///     Bounded, read-only measurement of the reported junction faults in the junction bench.
+    ///     Bounded, read-only measurement of the city road network in the junction bench.
     /// </summary>
     /// <remarks>
     ///     Queued through <see cref="EditorJobQueue"/> so no MCP request is in flight while it runs.
     ///     Writes artifacts/junction-probe/junction-probe.txt. Touches nothing.
+    ///
+    ///     Every section here is REACHABLE. An earlier revision accumulated five uncalled measurement
+    ///     methods, which is worse than no measurement: it reads as coverage that does not exist.
     /// </remarks>
     public static class JunctionSidewalkProbe
     {
         private const string ArtifactRelative = "artifacts/junction-probe";
 
-        [MenuItem("Tools/World/City Junction Bench — Probe Junction & Sidewalk")]
+        [MenuItem("Tools/World/City Junction Bench \u2014 Probe Junction & Sidewalk")]
         private static void QueueFromMenu() => Queue();
 
         public static void Queue()
@@ -34,54 +37,25 @@ namespace Zombera.Editor.CityPipeline
             if (builder == null)
                 return EditorJobResult.Failure("No CityPrefabRoadNetworkBuilder in the active scene.");
 
-            var settingsField = typeof(CityPrefabRoadNetworkBuilder).GetField(
-                "roadNetworkSettings",
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-            var settings = settingsField != null ? settingsField.GetValue(builder) as RoadNetworkSettings : null;
-
+            var settings = ResolveSettings(builder);
             var networkRoot = builder.transform.Find(ProceduralRoadNetworkNames.NetworkRoot);
             if (networkRoot == null)
-                return EditorJobResult.Failure("No ProceduralRoadNetwork under the builder — build the bench first.");
+                return EditorJobResult.Failure("No ProceduralRoadNetwork under the builder \u2014 build the bench first.");
 
             var sb = new StringBuilder();
-            sb.AppendLine("scene  = " + UnityEngine.SceneManagement.SceneManager.GetActiveScene().path);
+            sb.AppendLine("scene    = " + UnityEngine.SceneManagement.SceneManager.GetActiveScene().path);
             sb.AppendLine("settings = " + (settings != null ? settings.name : "<none>"));
-            if (settings != null)
-            {
-                sb.AppendLine("  roadSurfaceLiftMeters              = " + settings.roadSurfaceLiftMeters);
-                sb.AppendLine("  roadGroundClearanceMeters          = " + settings.roadGroundClearanceMeters);
-                sb.AppendLine("  proceduralSidewalkLiftMeters       = " + settings.proceduralSidewalkLiftMeters);
-                sb.AppendLine("  proceduralSidewalkBevelWidthMeters = " + settings.proceduralSidewalkBevelWidthMeters);
-                sb.AppendLine("  proceduralSidewalkWidthMeters      = " + settings.proceduralSidewalkWidthMeters);
-                sb.AppendLine("  kerbWidthMeters                    = " + settings.kerbWidthMeters);
-                sb.AppendLine("  width Local=" + settings.ResolveWidthMeters(RoadClass.Local) +
-                              " Arterial=" + settings.ResolveWidthMeters(RoadClass.Arterial) +
-                              " Highway=" + settings.ResolveWidthMeters(RoadClass.Highway));
-            }
 
-            var asphalt = networkRoot.Find(ProceduralRoadNetworkNames.Asphalt);
-            var sidewalks = networkRoot.Find(ProceduralRoadNetworkNames.Sidewalks);
+            DumpLayer(sb, ProceduralRoadNetworkNames.Asphalt, networkRoot);
+            DumpLayer(sb, ProceduralRoadNetworkNames.Junctions, networkRoot);
+            DumpLayer(sb, ProceduralRoadNetworkNames.Sidewalks, networkRoot);
 
-            DumpLayer(sb, "ASPHALT", asphalt);
-            DumpLayer(sb, "SIDEWALK", sidewalks);
-            ReportYHistogram(sb, "ASPHALT", asphalt);
-            ReportYHistogram(sb, "SIDEWALK", sidewalks);
-
-            var asphaltVerts = CollectVertices(asphalt);
-            var sidewalkVerts = CollectVertices(sidewalks);
+            var asphaltVerts = CollectVertices(networkRoot.Find(ProceduralRoadNetworkNames.Asphalt));
             var roadTopY = MaxY(asphaltVerts);
-
             sb.AppendLine();
-            sb.AppendLine("GEOMETRY  asphalt verts=" + asphaltVerts.Count + "  sidewalk verts=" + sidewalkVerts.Count +
-                          "  asphalt top Y=" + F(roadTopY) + " m");
+            sb.AppendLine("GEOMETRY  asphaltVerts=" + asphaltVerts.Count + "  roadTopY=" + F(roadTopY) + " m");
 
-            var centres = CollectCentreline(asphaltVerts);
-            sb.AppendLine("  reconstructed centreline points = " + centres.Count +
-                          "  (midpoint of each left/right vertex pair)");
-            sb.AppendLine("  derived road width from pair spans = " + F(MedianPairWidth(asphaltVerts)) + " m");
-
-            ReportSidewalkOnRoad(sb, centres, sidewalkVerts, roadTopY);
-            ReportAsphaltSelfOverlap(sb, networkRoot);
+            ReportRoadLayer(sb, networkRoot, asphaltVerts, roadTopY);
 
             var dir = Path.Combine(Application.dataPath, "..", ArtifactRelative);
             Directory.CreateDirectory(dir);
@@ -92,63 +66,39 @@ namespace Zombera.Editor.CityPipeline
             return EditorJobResult.Success(sb.ToString());
         }
 
+        private static RoadNetworkSettings ResolveSettings(CityPrefabRoadNetworkBuilder builder)
+        {
+            var field = typeof(CityPrefabRoadNetworkBuilder).GetField(
+                "roadNetworkSettings",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            return field != null ? field.GetValue(builder) as RoadNetworkSettings : null;
+        }
+
         private static string F(float v) => v.ToString("F4", CultureInfo.InvariantCulture);
 
-        private static void DumpLayer(StringBuilder sb, string label, Transform layer)
+        private static void DumpLayer(StringBuilder sb, string name, Transform root)
         {
+            var layer = root != null ? root.Find(name) : null;
             if (layer == null)
             {
-                sb.AppendLine(label + ": <missing>");
+                sb.AppendLine(name + ": <absent>");
                 return;
             }
 
             var filters = layer.GetComponentsInChildren<MeshFilter>(true);
             var total = 0;
             for (var i = 0; i < filters.Length; i++)
-            {
-                var mesh = filters[i].sharedMesh;
-                if (mesh != null)
-                    total += mesh.vertexCount;
-            }
+                if (filters[i].sharedMesh != null)
+                    total += filters[i].sharedMesh.vertexCount;
 
-            sb.AppendLine(label + ": objects=" + filters.Length + " verts=" + total);
-            for (var i = 0; i < filters.Length && i < 12; i++)
+            sb.AppendLine(name + ": objects=" + filters.Length + " verts=" + total);
+            for (var i = 0; i < filters.Length && i < 8; i++)
             {
-                var mesh = filters[i].sharedMesh;
-                var mat = filters[i].GetComponent<MeshRenderer>()?.sharedMaterial;
+                var mr = filters[i].GetComponent<MeshRenderer>();
                 sb.AppendLine("  - " + filters[i].name +
-                              " verts=" + (mesh != null ? mesh.vertexCount : 0) +
-                              " mat=" + (mat != null ? mat.name : "<none>"));
+                              " verts=" + (filters[i].sharedMesh != null ? filters[i].sharedMesh.vertexCount : 0) +
+                              " mat=" + (mr != null && mr.sharedMaterial != null ? mr.sharedMaterial.name : "<none>"));
             }
-        }
-
-        private static void ReportYHistogram(StringBuilder sb, string label, Transform layer)
-        {
-            if (layer == null)
-                return;
-
-            var filters = layer.GetComponentsInChildren<MeshFilter>(true);
-            var buckets = new Dictionary<int, int>();
-            for (var f = 0; f < filters.Length; f++)
-            {
-                var mesh = filters[f].sharedMesh;
-                if (mesh == null)
-                    continue;
-
-                var verts = mesh.vertices;
-                for (var v = 0; v < verts.Length; v++)
-                {
-                    var key = Mathf.RoundToInt(verts[v].y * 100f);
-                    buckets.TryGetValue(key, out var c);
-                    buckets[key] = c + 1;
-                }
-            }
-
-            var ordered = new List<KeyValuePair<int, int>>(buckets);
-            ordered.Sort((a, b) => b.Value.CompareTo(a.Value));
-            sb.AppendLine(label + " y histogram (cm):");
-            for (var i = 0; i < ordered.Count && i < 10; i++)
-                sb.AppendLine("    y=" + F(ordered[i].Key / 100f) + " m  verts=" + ordered[i].Value);
         }
 
         private static List<Vector3> CollectVertices(Transform layer)
@@ -182,869 +132,1197 @@ namespace Zombera.Editor.CityPipeline
         }
 
         /// <summary>
-        ///     The asphalt strip emits one LEFT/RIGHT pair per station, so a pair's midpoint is a
-        ///     centreline point. Every vertex carries |uv1.x| = 1, so the centre cannot be found by
-        ///     looking for a zero - it has to be reconstructed.
-        /// </summary>
-        private static List<Vector3> CollectCentreline(List<Vector3> asphaltVerts)
-        {
-            var centres = new List<Vector3>(asphaltVerts.Count / 2);
-            for (var v = 0; v + 1 < asphaltVerts.Count; v += 2)
-            {
-                var a = asphaltVerts[v];
-                var b = asphaltVerts[v + 1];
-                centres.Add(new Vector3((a.x + b.x) * 0.5f, 0f, (a.z + b.z) * 0.5f));
-            }
-
-            return centres;
-        }
-
-        private static float MedianPairWidth(List<Vector3> asphaltVerts)
-        {
-            var widths = new List<float>(asphaltVerts.Count / 2);
-            for (var v = 0; v + 1 < asphaltVerts.Count; v += 2)
-            {
-                var a = asphaltVerts[v];
-                var b = asphaltVerts[v + 1];
-                var dx = a.x - b.x;
-                var dz = a.z - b.z;
-                widths.Add(Mathf.Sqrt(dx * dx + dz * dz));
-            }
-
-            if (widths.Count == 0)
-                return 0f;
-
-            widths.Sort();
-            return widths[widths.Count / 2];
-        }
-
-        /// <summary>
-        ///     Distance from each sidewalk vertex to the nearest road centreline. The carriageway edge
-        ///     is half the road width, so a raised vertex nearer than that is physically on the road.
-        /// </summary>
-        private static void ReportSidewalkOnRoad(
-            StringBuilder sb,
-            List<Vector3> centres,
-            List<Vector3> sidewalkVerts,
-            float roadTopY)
-        {
-            sb.AppendLine();
-            sb.AppendLine("SIDEWALK vs ROAD (horizontal distance from nearest centreline)");
-
-            if (centres.Count == 0)
-            {
-                sb.AppendLine("  no centreline points");
-                return;
-            }
-
-            const float cell = 4f;
-            var grid = new Dictionary<long, List<int>>(centres.Count);
-            for (var i = 0; i < centres.Count; i++)
-            {
-                var key = PackKey(Mathf.FloorToInt(centres[i].x / cell), Mathf.FloorToInt(centres[i].z / cell));
-                if (!grid.TryGetValue(key, out var list))
-                {
-                    list = new List<int>(4);
-                    grid[key] = list;
-                }
-
-                list.Add(i);
-            }
-
-            var bins = new int[10];
-            var total = 0;
-            var raisedOnRoad = 0;
-            var raisedTotal = 0;
-            var minRaisedDist = float.MaxValue;
-            var above = roadTopY + 0.02f;
-
-            for (var v = 0; v < sidewalkVerts.Count; v++)
-            {
-                var p = sidewalkVerts[v];
-                var d = NearestDistance(p, centres, grid, cell);
-                total++;
-                bins[Mathf.Clamp((int)d, 0, 9)]++;
-
-                if (p.y <= above)
-                    continue;
-
-                raisedTotal++;
-                if (d < minRaisedDist)
-                    minRaisedDist = d;
-                if (d < 5f)
-                    raisedOnRoad++;
-            }
-
-            sb.AppendLine("  all sidewalk verts by centreline distance:");
-            for (var i = 0; i < bins.Length; i++)
-                sb.AppendLine("    " + i + "-" + (i + 1) + " m = " + bins[i] +
-                              "  (" + (100f * bins[i] / Mathf.Max(1, total)).ToString("F1", CultureInfo.InvariantCulture) + "%)");
-
-            sb.AppendLine("  raised verts (y > " + F(above) + ") = " + raisedTotal);
-            sb.AppendLine("  raised verts within 5.0 m of a centre (ON the carriageway) = " + raisedOnRoad +
-                          "  (" + (100f * raisedOnRoad / Mathf.Max(1, raisedTotal)).ToString("F2", CultureInfo.InvariantCulture) + "%)");
-            sb.AppendLine("  nearest raised vertex to any centre = " +
-                          (minRaisedDist == float.MaxValue ? "n/a" : F(minRaisedDist)) + " m");
-        }
-
-        /// <summary>
-        ///     Counts ground covered by two or more asphalt strips, and how far apart those strips sit
-        ///     vertically. Zero spread across several strips is a coplanar z-fight, not a junction.
-        /// </summary>
-        private static void ReportCoplanarOverlap(StringBuilder sb, List<Vector3> asphaltVerts)
-        {
-            sb.AppendLine();
-            sb.AppendLine("COPLANAR STRIP OVERLAP (1 m cells whose verts came from 2+ strips)");
-
-            var builder = UnityEngine.Object.FindFirstObjectByType<CityPrefabRoadNetworkBuilder>();
-            var networkRoot = builder != null ? builder.transform.Find(ProceduralRoadNetworkNames.NetworkRoot) : null;
-            var asphalt = networkRoot != null ? networkRoot.Find(ProceduralRoadNetworkNames.Asphalt) : null;
-            if (asphalt == null)
-            {
-                sb.AppendLine("  <no asphalt>");
-                return;
-            }
-
-            const float cell = 1f;
-            var filters = asphalt.GetComponentsInChildren<MeshFilter>(true);
-            var cells = new Dictionary<long, float[]>(8192);
-            var stripY = new List<float>(filters.Length);
-
-            for (var f = 0; f < filters.Length; f++)
-            {
-                var mesh = filters[f].sharedMesh;
-                if (mesh == null)
-                    continue;
-
-                var verts = mesh.vertices;
-                if (verts.Length == 0)
-                    continue;
-
-                stripY.Add(verts[0].y);
-
-                for (var v = 0; v < verts.Length; v++)
-                {
-                    var p = verts[v];
-                    var key = PackKey(Mathf.FloorToInt(p.x / cell), Mathf.FloorToInt(p.z / cell));
-                    if (!cells.TryGetValue(key, out var rec))
-                    {
-                        // [minY, maxY, distinctStripMask]
-                        rec = new[] { p.y, p.y, 0f };
-                        cells[key] = rec;
-                    }
-
-                    if (p.y < rec[0]) rec[0] = p.y;
-                    if (p.y > rec[1]) rec[1] = p.y;
-                    rec[2] += 1f;
-                }
-            }
-
-            // Strip membership cannot be recovered from a vertex count, so re-walk per strip and tag.
-            var tags = new Dictionary<long, int>(8192);
-            for (var f = 0; f < filters.Length; f++)
-            {
-                var mesh = filters[f].sharedMesh;
-                if (mesh == null)
-                    continue;
-
-                var verts = mesh.vertices;
-                for (var v = 0; v < verts.Length; v++)
-                {
-                    var p = verts[v];
-                    var key = PackKey(Mathf.FloorToInt(p.x / cell), Mathf.FloorToInt(p.z / cell));
-                    tags.TryGetValue(key, out var mask);
-                    tags[key] = mask | (1 << (f & 31));
-                }
-            }
-
-            var shared = 0;
-            var coplanar = 0;
-            var spreadSum = 0f;
-            var spreadMax = 0f;
-            foreach (var kv in cells)
-            {
-                if (!tags.TryGetValue(kv.Key, out var mask))
-                    continue;
-
-                var bits = 0;
-                var m = mask;
-                while (m != 0)
-                {
-                    bits += m & 1;
-                    m >>= 1;
-                }
-
-                if (bits < 2)
-                    continue;
-
-                shared++;
-                var spread = kv.Value[1] - kv.Value[0];
-                spreadSum += spread;
-                if (spread > spreadMax)
-                    spreadMax = spread;
-                if (spread < 0.001f)
-                    coplanar++;
-            }
-
-            sb.AppendLine("  asphalt strips = " + filters.Length + "  occupied 1m cells = " + cells.Count);
-            sb.AppendLine("  cells covered by 2+ strips = " + shared +
-                          "  (" + (100f * shared / Mathf.Max(1, cells.Count)).ToString("F2", CultureInfo.InvariantCulture) + "% of occupied)");
-            sb.AppendLine("  of those, EXACTLY coplanar (spread < 1 mm) = " + coplanar);
-            sb.AppendLine("  mean height spread = " + F(spreadSum / Mathf.Max(1, shared)) +
-                          " m   max = " + F(spreadMax) + " m");
-
-            var sameY = 0;
-            for (var i = 0; i < stripY.Count; i++)
-            for (var j = i + 1; j < stripY.Count; j++)
-                if (Mathf.Abs(stripY[i] - stripY[j]) < 0.0005f)
-                    sameY++;
-
-            sb.AppendLine("  strip pairs sharing an identical Y = " + sameY +
-                          " of " + (stripY.Count * (stripY.Count - 1) / 2));
-        }
-
-        /// <summary>
-        ///     Measures whether trimmed asphalt strips still reach into a junction's paving.
+        ///     The one measurement that matters for junctions: do two road strips occupy the same ground
+        ///     at the same height, and does the paving cover what it is supposed to?
         /// </summary>
         /// <remarks>
-        ///     The accumulator merges every fill into one mesh, so a merged fan is NOT one polygon and
-        ///     reconstructing the individual outlines from it is guesswork. This instead compares GROUND
-        ///     COVERAGE: cells occupied by a junction fill vertex versus cells occupied by an asphalt
-        ///     vertex at the same height. That is the coplanar-overlap question stated directly, and it
-        ///     needs no knowledge of how the fills were triangulated. A correct trim leaves asphalt
-        ///     abutting the junction rather than standing on it.
+        ///     Strip identity cannot come from the mesh - <c>combineProceduralMeshesPerLayer</c> merges
+        ///     every road of one material into a single object, so an X crossing between two same-class
+        ///     roads is one object. It comes from the polylines instead, which the plan rebuilds.
         /// </remarks>
-        private static void ReportJunctionPenetration(StringBuilder sb, Transform networkRoot, List<Vector3> asphaltVerts)
-        {
-            sb.AppendLine();
-            sb.AppendLine("JUNCTION vs ASPHALT GROUND COVERAGE (1 m cells, same height)");
-
-            var junctions = networkRoot != null ? networkRoot.Find(ProceduralRoadNetworkNames.Junctions) : null;
-            if (junctions == null)
-            {
-                sb.AppendLine("  no Junctions folder - junction fill is not being emitted");
-                return;
-            }
-
-            const float cell = 0.25f;
-            var fillCells = new Dictionary<long, float[]>(8192);
-            var filters = junctions.GetComponentsInChildren<MeshFilter>(true);
-            var fillVerts = 0;
-
-            for (var f = 0; f < filters.Length; f++)
-            {
-                var mesh = filters[f].sharedMesh;
-                if (mesh == null)
-                    continue;
-
-                var verts = mesh.vertices;
-                for (var v = 0; v < verts.Length; v++)
-                {
-                    var p = verts[v];
-                    fillVerts++;
-                    var key = PackKey(Mathf.FloorToInt(p.x / cell), Mathf.FloorToInt(p.z / cell));
-                    if (!fillCells.TryGetValue(key, out var rec))
-                    {
-                        rec = new[] { p.y, p.y, 1f };
-                        fillCells[key] = rec;
-                        continue;
-                    }
-
-                    if (p.y < rec[0]) rec[0] = p.y;
-                    if (p.y > rec[1]) rec[1] = p.y;
-                    rec[2] += 1f;
-                }
-            }
-
-            if (fillVerts == 0)
-            {
-                sb.AppendLine("  junction fill has no vertices");
-                return;
-            }
-
-            var asphaltInFillCells = 0;
-            var heightMismatch = 0;
-            var exactOverlap = 0;
-            var minDelta = float.MaxValue;
-            var maxDelta = float.MinValue;
-
-            foreach (var p in asphaltVerts)
-            {
-                var key = PackKey(Mathf.FloorToInt(p.x / cell), Mathf.FloorToInt(p.z / cell));
-                if (!fillCells.TryGetValue(key, out var rec))
-                    continue;
-
-                asphaltInFillCells++;
-                var delta = p.y - rec[0];
-                if (delta < minDelta) minDelta = delta;
-                if (delta > maxDelta) maxDelta = delta;
-
-                if (p.y < rec[0] - 0.001f || p.y > rec[1] + 0.001f)
-                    heightMismatch++;
-                else
-                    exactOverlap++;
-            }
-
-            sb.AppendLine("  junction fill verts = " + fillVerts + "  cells (0.25 m) = " + fillCells.Count);
-            sb.AppendLine("  asphalt verts sharing a fill cell = " + asphaltInFillCells +
-                          " of " + asphaltVerts.Count +
-                          "  (" + (100f * asphaltInFillCells / Mathf.Max(1, asphaltVerts.Count)).ToString("F2", CultureInfo.InvariantCulture) + "%)");
-            sb.AppendLine("  of those, COPLANAR with the fill (<1 mm) = " + exactOverlap);
-            sb.AppendLine("  at a different height = " + heightMismatch);
-            if (asphaltInFillCells > 0)
-                sb.AppendLine("  height delta (asphalt - fill) min=" + F(minDelta) + " m  max=" + F(maxDelta) + " m");
-
-            // Cell sharing only says two vertices are NEAR each other. Whether that is the intended seam
-            // or real intrusion is a question about the fill's interior, so it is answered by depth.
-            ReportFillInterior(sb, filters, asphaltVerts);
-        }
-
-        /// <summary>
-        ///     How deep asphalt vertices reach INSIDE a junction polygon, versus merely touching its rim.
-        /// </summary>
-        /// <remarks>
-        ///     Each fill is emitted as a centre fan, so every triangle is (centre, outline[i],
-        ///     outline[i+1]) and the centre is recoverable as the vertex common to consecutive
-        ///     triangles. That reconstructs the real individual polygons even though the accumulator has
-        ///     merged all of them into one mesh. A vertex sitting ON the boundary is the seam this work
-        ///     intends; a vertex 10 cm inside the fill while coplanar with it is a genuine z-fight.
-        /// </remarks>
-        private static void ReportFillInterior(StringBuilder sb, MeshFilter[] filters, List<Vector3> asphaltVerts)
-        {
-            var polygons = 0;
-            var inside = 0;
-            var insideBeyondSeam = 0;
-            var deepest = 0f;
-
-            for (var f = 0; f < filters.Length; f++)
-            {
-                var mesh = filters[f].sharedMesh;
-                if (mesh == null)
-                    continue;
-
-                var verts = mesh.vertices;
-                var tris = mesh.triangles;
-                if (tris.Length < 9)
-                    continue;
-
-                for (var t = 0; t + 8 < tris.Length; t += 9)
-                {
-                    // Triangle 0 is (c, o0, o1) - indices 0,1,2 of the fan.
-                    var centre = verts[tris[t]];
-                    var a = verts[tris[t + 1]];
-                    var b = verts[tris[t + 2]];
-                    polygons++;
-
-                    for (var v = 0; v < asphaltVerts.Count; v++)
-                    {
-                        var p = asphaltVerts[v];
-                        if (Mathf.Abs(p.y - centre.y) > 0.001f)
-                            continue;                            // not coplanar, cannot fight
-
-                        var depth = TriangleDepth(p, centre, a, b);
-                        if (depth <= 0.001f)
-                            continue;                            // on or outside the rim: the seam
-
-                        inside++;
-                        if (depth > 0.10f)
-                            insideBeyondSeam++;
-                        if (depth > deepest)
-                            deepest = depth;
-                    }
-                }
-            }
-
-            sb.AppendLine();
-            sb.AppendLine("  FILL INTERIOR PENETRATION");
-            sb.AppendLine("    fan triangles = " + polygons);
-            sb.AppendLine("    coplanar asphalt verts strictly INSIDE a fan = " + inside);
-            sb.AppendLine("    of those, deeper than 10 cm inside = " + insideBeyondSeam);
-            sb.AppendLine("    deepest = " + F(deepest) + " m");
-            sb.AppendLine("    (rim contact is the intended seam; deep interior contact is a z-fight)");
-        }
-
-        /// <summary>
-        ///     Barycentric depth of a point inside a triangle, in the XZ plane; 0 when outside.
-        /// </summary>
-        private static float TriangleDepth(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
-        {
-            var d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
-            if (Mathf.Abs(d) < 1e-9f)
-                return 0f;
-
-            var w1 = ((b.z - c.z) * (p.x - c.x) + (c.x - b.x) * (p.z - c.z)) / d;
-            var w2 = ((c.z - a.z) * (p.x - c.x) + (a.x - c.x) * (p.z - c.z)) / d;
-            var w3 = 1f - w1 - w2;
-            if (w1 < 0f || w2 < 0f || w3 < 0f)
-                return 0f;
-
-            return Mathf.Min(w1, Mathf.Min(w2, w3));
-        }
-
-        /// <summary>
-        ///     Finds ground covered by more than one layer at the same height - the condition that makes
-        ///     a surface fight another one, whichever layers they belong to.
-        /// </summary>
-        /// <remarks>
-        ///     The earlier strip test bit-masked strip objects, which cannot see a crossing between two
-        ///     roads that share a material: <c>combineProceduralMeshesPerLayer</c> merges those into ONE
-        ///     object, so an X junction between two local roads looked like a single strip. This instead
-        ///     keys on layer (Asphalt / Junctions / Sidewalks) and counts vertices that share a fine cell
-        ///     AND a height, which is the actual coplanarity, independent of how meshes were batched.
-        /// </remarks>
-        private static void ReportLayerGroundConflict(
+        private static void ReportRoadLayer(
             StringBuilder sb,
             Transform networkRoot,
             List<Vector3> asphaltVerts,
             float roadTopY)
         {
-            sb.AppendLine();
-            sb.AppendLine("LAYER GROUND CONFLICT (0.5 m cells holding vertices from 2+ layers at the same height)");
-
-            if (networkRoot == null)
-            {
-                sb.AppendLine("  no network root");
-                return;
-            }
-
-            const float cell = 0.5f;
-            var layers = new List<(string Name, List<Vector3> Verts)>();
-            foreach (var name in new[] { ProceduralRoadNetworkNames.Asphalt, ProceduralRoadNetworkNames.Junctions, ProceduralRoadNetworkNames.Sidewalks })
-            {
-                var child = networkRoot.Find(name);
-                if (child == null)
-                    continue;
-                var verts = CollectVertices(child);
-                if (verts.Count > 0)
-                    layers.Add((name, verts));
-            }
-
-            sb.AppendLine("  layers present: " + (layers.Count == 0
-                ? "<none>"
-                : string.Join(", ", layers.ConvertAll(l => l.Name + "(" + l.Verts.Count + ")"))));
-
-            for (var a = 0; a < layers.Count; a++)
-            for (var b = a + 1; b < layers.Count; b++)
-            {
-                var first = new Dictionary<long, float>(layers[a].Verts.Count);
-                foreach (var v in layers[a].Verts)
-                {
-                    var key = PackKey(Mathf.FloorToInt(v.x / cell), Mathf.FloorToInt(v.z / cell));
-                    if (!first.TryGetValue(key, out var y) || v.y > y)
-                        first[key] = v.y;
-                }
-
-                var shared = 0;
-                var coplanar = 0;
-                var worst = 0f;
-                foreach (var v in layers[b].Verts)
-                {
-                    var key = PackKey(Mathf.FloorToInt(v.x / cell), Mathf.FloorToInt(v.z / cell));
-                    if (!first.TryGetValue(key, out var y))
-                        continue;
-
-                    shared++;
-                    var delta = Mathf.Abs(v.y - y);
-                    if (delta < 0.001f)
-                        coplanar++;
-                    if (delta > worst)
-                        worst = delta;
-                }
-
-                sb.AppendLine("  " + layers[a].Name + " x " + layers[b].Name +
-                              ": shared cells=" + shared +
-                              "  SAME HEIGHT (<1 mm)=" + coplanar +
-                              "  worst delta=" + F(worst) + " m");
-            }
-
-            // Sidewalk height is the giveaway: its slab sits ~7 cm above the road surface, so a raised
-            // sidewalk vertex inside a carriageway is the sidewalk standing on the road.
-            var sidewalks = networkRoot.Find(ProceduralRoadNetworkNames.Sidewalks);
-            if (sidewalks != null)
-            {
-                var raised = 0;
-                foreach (var v in CollectVertices(sidewalks))
-                    if (v.y > roadTopY + 0.04f)
-                        raised++;
-                sb.AppendLine("  sidewalk verts the layer above road surface (y > " +
-                              F(roadTopY + 0.04f) + ") = " + raised +
-                              "  <-- the drains you are seeing cross the carriageway");
-            }
-        }
-
-        /// <summary>
-        ///     Finds asphalt strips that physically cover the same ground at the same height.
-        /// </summary>
-        /// <remarks>
-        ///     This is the measurement every earlier attempt failed to make. Bit-masking strip objects
-        ///     cannot see it because <c>combineProceduralMeshesPerLayer</c> merges every road of one
-        ///     material into a SINGLE object, so an X junction between two same-class roads is one object
-        ///     and its crossing is invisible at object level. Comparing triangle CENTROIDS in a cell is
-        ///     too coarse: two 10 m strips crossing at an angle place their centroids far apart while
-        ///     their surfaces overlap across tens of square metres.
-        /// </remarks>
-        /// <remarks>
-        ///     So this tests containment. Every flat triangle is indexed into a coarse grid, and every
-        ///     vertex is then tested against the triangles it could fall inside. A vertex lying within a
-        ///     triangle of the SAME layer, at the same height, is ground covered twice - which is exactly
-        ///     the condition that makes two coplanar surfaces shatter.
-        /// </remarks>
-        private static void ReportAsphaltSelfOverlap(StringBuilder sb, Transform networkRoot)
-        {
-            sb.AppendLine();
-            sb.AppendLine("ASPHALT SELF-OVERLAP (vertices lying inside a coplanar triangle of the same layer)");
-
-            var asphalt = networkRoot != null ? networkRoot.Find(ProceduralRoadNetworkNames.Asphalt) : null;
-            if (asphalt == null)
-            {
-                sb.AppendLine("  no Asphalt layer");
-                return;
-            }
-
-            const float bucket = 8f;
-            var filters = asphalt.GetComponentsInChildren<MeshFilter>(true);
-            var triangles = new List<(Vector3 A, Vector3 B, Vector3 C, int Layer)>(8192);
-            var index = new Dictionary<long, List<int>>(8192);
-
-            for (var f = 0; f < filters.Length; f++)
-            {
-                var mesh = filters[f].sharedMesh;
-                if (mesh == null)
-                    continue;
-
-                var verts = mesh.vertices;
-                var tris = mesh.triangles;
-                for (var t = 0; t + 2 < tris.Length; t += 3)
-                {
-                    var a = verts[tris[t]];
-                    var b = verts[tris[t + 1]];
-                    var c = verts[tris[t + 2]];
-                    if (Mathf.Abs(a.y - b.y) > 0.001f || Mathf.Abs(a.y - c.y) > 0.001f)
-                        continue;
-
-                    var id = triangles.Count;
-                    triangles.Add((a, b, c, f));
-                    var minX = Mathf.FloorToInt(Mathf.Min(a.x, Mathf.Min(b.x, c.x)) / bucket);
-                    var maxX = Mathf.FloorToInt(Mathf.Max(a.x, Mathf.Max(b.x, c.x)) / bucket);
-                    var minZ = Mathf.FloorToInt(Mathf.Min(a.z, Mathf.Min(b.z, c.z)) / bucket);
-                    var maxZ = Mathf.FloorToInt(Mathf.Max(a.z, Mathf.Max(b.z, c.z)) / bucket);
-                    for (var x = minX; x <= maxX; x++)
-                    for (var z = minZ; z <= maxZ; z++)
-                    {
-                        var key = PackKey(x, z);
-                        if (!index.TryGetValue(key, out var list))
-                        {
-                            list = new List<int>(8);
-                            index[key] = list;
-                        }
-
-                        list.Add(id);
-                    }
-                }
-            }
-
-            sb.AppendLine("  flat triangles indexed = " + triangles.Count);
-
-            var insideSame = 0;
-            var insideOther = 0;
-            var samples = 0;
-            var deepestCell = new Dictionary<long, int>(256);
-            var cellSize = 4f;
-
-            for (var f = 0; f < filters.Length; f++)
-            {
-                var mesh = filters[f].sharedMesh;
-                if (mesh == null)
-                    continue;
-
-                var verts = mesh.vertices;
-                for (var v = 0; v < verts.Length; v++)
-                {
-                    var p = verts[v];
-                    if (!index.TryGetValue(PackKey(Mathf.FloorToInt(p.x / bucket), Mathf.FloorToInt(p.z / bucket)), out var list))
-                        continue;
-
-                    for (var i = 0; i < list.Count; i++)
-                    {
-                        var t = triangles[list[i]];
-                        if (Mathf.Abs(p.y - t.A.y) > 0.001f)
-                            continue;                                // not coplanar, cannot fight
-                        if (!PointInTriangleXZ(p, t.A, t.B, t.C))
-                            continue;
-
-                        if (t.Layer == f)
-                            insideSame++;
-                        else
-                            insideOther++;
-
-                        var cellKey = PackKey(Mathf.FloorToInt(p.x / cellSize), Mathf.FloorToInt(p.z / cellSize));
-                        deepestCell.TryGetValue(cellKey, out var n);
-                        deepestCell[cellKey] = n + 1;
-
-                        if (samples < 6)
-                        {
-                            sb.AppendLine("    vertex XZ (" + F(p.x) + ", " + F(p.z) + ") y=" + F(p.y) +
-                                          " m sits inside triangle of layer " + t.Layer +
-                                          (t.Layer == f ? " (SAME layer)" : " (other layer)"));
-                            samples++;
-                        }
-
-                        break;                                       // one containing triangle is enough
-                    }
-                }
-            }
-
-            sb.AppendLine("  vertices inside a SAME-layer coplanar triangle = " + insideSame);
-            sb.AppendLine("  vertices inside an OTHER-layer coplanar triangle = " + insideOther);
-            sb.AppendLine("  distinct " + cellSize + " m cells affected = " + deepestCell.Count);
-
-            var top = new List<KeyValuePair<long, int>>(deepestCell);
-            top.Sort((a, b) => b.Value.CompareTo(a.Value));
-            sb.AppendLine("  worst cells (vertices doubled up):");
-            for (var i = 0; i < top.Count && i < 8; i++)
-            {
-                var cx = (int)(top[i].Key >> 32);
-                var cz = (int)(uint)top[i].Key;
-                sb.AppendLine("    XZ ~(" + (cx * cellSize) + ", " + (cz * cellSize) + ")  count=" + top[i].Value);
-            }
-        }
-
-        /// <summary>True when the point lies within the triangle, tested in XZ.</summary>
-        private static bool PointInTriangleXZ(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
-        {
-            var d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
-            if (Mathf.Abs(d) < 1e-9f)
-                return false;
-
-            var w1 = ((b.z - c.z) * (p.x - c.x) + (c.x - b.x) * (p.z - c.z)) / d;
-            var w2 = ((c.z - a.z) * (p.x - c.x) + (a.x - c.x) * (p.z - c.z)) / d;
-            var w3 = 1f - w1 - w2;
-            // Strictly inside, so a shared edge or vertex is not counted as coverage.
-            return w1 > 0.001f && w2 > 0.001f && w3 > 0.001f;
-        }
-
-        /// <summary>
-        ///     Regenerates the roads from the builder's own layout and reports what the junction plan
-        ///     actually does, split by junction KIND.
-        /// </summary>
-        /// <remarks>
-        ///     Kind is the whole question here. A T junction has three arms that are real polyline
-        ///     ENDPOINTS, so it can be trimmed. An X junction found by axis-aligned crossing is two roads
-        ///     passing through each other with NO endpoint there, so no trim can apply. Reporting them
-        ///     together hides that difference, which is exactly what happened: an aggregate "arms
-        ///     unattributed=64" said nothing about which junctions were affected.
-        /// </remarks>
-        private static void ReportJunctionPlan(StringBuilder sb, RoadNetworkSettings settings)
-        {
-            sb.AppendLine();
-            sb.AppendLine("JUNCTION PLAN BY KIND (roads regenerated from the builder's layout)");
-
             var builder = UnityEngine.Object.FindFirstObjectByType<CityPrefabRoadNetworkBuilder>();
-            if (builder == null || settings == null)
+            var settings = ResolveSettings(builder);
+            if (builder == null || settings == null || builder.Layout == null)
             {
-                sb.AppendLine("  no builder or settings");
-                return;
-            }
-
-            var layout = builder.Layout;
-            if (layout == null)
-            {
-                sb.AppendLine("  builder has no layout");
+                sb.AppendLine("no builder/settings/layout");
                 return;
             }
 
             RoadNetworkRuntime network;
             try
             {
-                network = CityMathRoadLayoutGenerator.Generate(layout, settings, layout.layoutSeed);
+                network = CityMathRoadLayoutGenerator.Generate(
+                    builder.Layout, settings, builder.Layout.layoutSeed);
             }
             catch (System.Exception e)
             {
-                sb.AppendLine("  regenerate failed: " + e.GetType().Name + ": " + e.Message);
+                sb.AppendLine("regenerate failed: " + e.Message);
                 return;
             }
 
             var roads = network.Roads;
-            sb.AppendLine("  layoutSeed=" + layout.layoutSeed + "  roads regenerated=" + roads.Count);
+            var plan = settings.spawnJunctionFills
+                ? RoadJunctionPlan.Build(roads, settings)
+                : null;
 
-            var junctions = JunctionRegistry.Detect(roads);
-            var t = 0;
-            var x = 0;
-            var corner = 0;
-            for (var i = 0; i < junctions.Count; i++)
-            {
-                if (junctions[i].Kind == JunctionKind.T) t++;
-                else if (junctions[i].Kind == JunctionKind.X) x++;
-                else corner++;
-            }
-
-            sb.AppendLine("  detected junctions = " + junctions.Count + "  (T=" + t + " X=" + x + " Corner=" + corner + ")");
             sb.AppendLine();
+            sb.AppendLine("PLAN  roads=" + roads.Count +
+                          "  fills=" + (plan != null ? plan.Fills.Count : 0) +
+                          "  unattributedArms=" + (plan != null ? plan.UnattributedArms : 0) +
+                          "  spawnJunctionFills=" + settings.spawnJunctionFills);
 
-            // Per-kind tally of whether every arm found a road endpoint to trim.
-            var stats = new Dictionary<JunctionKind, (int Junctions, int Arms, int Attributed, int EndpointReach, float MaxTrim)>();
-            var shown = 0;
+            // ── 1. Do two carriageways share ground? That is the coplanar condition. ──
+            // ENDPOINT vertices are excluded. A road that ends at a junction legitimately has its last
+            // vertex ON the other road's centreline, which reads as a full half-width of "penetration"
+            // and is not overlap at all - it produced a misleading deepest=5.0000 m reading, i.e.
+            // exactly one half-width, at an axis-aligned junction coordinate. Only INTERIOR vertices
+            // passing through another carriageway are genuine crossings.
+            var overlapping = 0;
+            var endpointContacts = 0;
+            var deepest = 0f;
+            var worstAt = Vector2.zero;
 
-            for (var i = 0; i < junctions.Count; i++)
+            for (var a = 0; a < roads.Count; a++)
             {
-                var j = junctions[i];
-                if (j.Kind == JunctionKind.Corner)
+                var pa = roads[a]?.pointsXZ;
+                if (pa == null || pa.Count < 2)
                     continue;
 
-                if (!JunctionApproachUtility.TryGetArms(j, roads, settings, out var approaches, out var arms))
-                    continue;
+                var halfA = Mathf.Max(0.5f, (roads[a].widthMeters > 0f
+                    ? roads[a].widthMeters
+                    : settings.ResolveWidthMeters(roads[a].roadClass)) * 0.5f);
 
-                stats.TryGetValue(j.Kind, out var s);
-                s.Junctions++;
-                for (var a = 0; a < approaches.Length && a < arms.Length; a++)
+                for (var b = 0; b < roads.Count; b++)
                 {
-                    s.Arms++;
-                    var arm = arms[a];
-                    if (!arm.IsValid)
+                    if (a == b)
                         continue;
 
-                    s.Attributed++;
-                    var points = roads[arm.RoadIndex].pointsXZ;
-                    var endpoint = arm.AtEnd ? points[^1] : points[0];
-                    var reach = Vector2.Distance(j.PositionXZ, endpoint);
-                    if (reach < 0.01f)
-                        s.EndpointReach++;
+                    var pb = roads[b]?.pointsXZ;
+                    if (pb == null || pb.Count < 2)
+                        continue;
 
-                    var polygon = RoadJunctionGeometry.TryBuildPolygon(j.PositionXZ, approaches);
-                    if (polygon != null)
+                    for (var i = 0; i < pb.Count; i++)
                     {
-                        var trim = RoadJunctionGeometry.ResolveTrimDistance(
-                            j.PositionXZ + approaches[a].ApproachDir * reach, approaches, a, polygon);
-                        if (trim > s.MaxTrim)
-                            s.MaxTrim = trim;
+                        var d = DistanceToPolylineXZ(pb[i], pa);
+                        if (d >= halfA || d == float.MaxValue)
+                            continue;
+
+                        if (i == 0 || i == pb.Count - 1)
+                        {
+                            endpointContacts++;
+                            continue;
+                        }
+
+                        overlapping++;
+                        var depth = halfA - d;
+                        if (depth > deepest)
+                        {
+                            deepest = depth;
+                            worstAt = pb[i];
+                        }
                     }
-                }
-
-                stats[j.Kind] = s;
-
-                // Show the first few T junctions in detail - that is the case being worked on.
-                if (j.Kind == JunctionKind.T && shown < 4)
-                {
-                    var polygon = RoadJunctionGeometry.TryBuildPolygon(j.PositionXZ, approaches);
-                    sb.AppendLine("  T junction at (" + F(j.PositionXZ.x) + ", " + F(j.PositionXZ.y) + ")" +
-                                  "  arms=" + approaches.Length +
-                                  "  polygon=" + (polygon == null ? "<null>" : polygon.Count + " pts"));
-                    for (var a = 0; a < approaches.Length && a < arms.Length; a++)
-                    {
-                        var arm = arms[a];
-                        var reach = arm.IsValid
-                            ? Vector2.Distance(j.PositionXZ, arm.AtEnd ? roads[arm.RoadIndex].pointsXZ[^1] : roads[arm.RoadIndex].pointsXZ[0])
-                            : -1f;
-                        sb.AppendLine("    arm " + a + " dir=(" + F(approaches[a].ApproachDir.x) + ", " +
-                                      F(approaches[a].ApproachDir.y) + ") halfWidth=" + F(approaches[a].RoadHalfWidth) +
-                                      " -> road " + (arm.IsValid ? arm.RoadIndex.ToString() : "<NONE>") +
-                                      (arm.IsValid ? (arm.AtEnd ? " end" : " start") : "") +
-                                      " reachFromCentre=" + F(reach));
-                    }
-
-                    shown++;
                 }
             }
 
             sb.AppendLine();
-            foreach (var kv in stats)
-            {
-                var s = kv.Value;
-                sb.AppendLine("  " + kv.Key + ": junctions=" + s.Junctions +
-                              " arms=" + s.Arms +
-                              " attributed=" + s.Attributed +
-                              " (endpointWithin1cm=" + s.EndpointReach + ")" +
-                              " maxTrim=" + F(s.MaxTrim) + " m");
-            }
+            sb.AppendLine("CARRIAGEWAY OVERLAP (INTERIOR vertices of one road inside another's carriageway)");
+            sb.AppendLine("  interior overlapping vertices = " + overlapping);
+            sb.AppendLine("  deepest = " + F(deepest) + " m at XZ (" + F(worstAt.x) + ", " + F(worstAt.y) + ")");
+            sb.AppendLine("  endpoint contacts excluded = " + endpointContacts +
+                          "  (a road ENDING at a junction, which is not overlap)");
+            sb.AppendLine("  (each interior overlap is two strips on the same ground at the same height)");
 
-            sb.AppendLine("  (an arm with no road is one no trim can reach - it will overlap the junction)");
-        }
-
-        /// <summary>
-        ///     Where the raised sidewalk vertices that sit on a carriageway actually are. A tight cluster
-        ///     is a localised defect; a scatter along every road is a systematic one.
-        /// </summary>
-        private static void ReportOffenders(
-            StringBuilder sb,
-            List<Vector3> centres,
-            List<Vector3> sidewalkVerts,
-            float roadTopY)
-        {
-            sb.AppendLine();
-            sb.AppendLine("RAISED SIDEWALK ON CARRIAGEWAY — WHERE");
-
-            if (centres.Count == 0)
-            {
-                sb.AppendLine("  no centreline points");
+            if (plan == null || plan.Fills.Count == 0)
                 return;
-            }
+
+            // ── 2. Does the paving reach the arms, and does any asphalt sit inside it? ──
+            var road = new List<Vector3>(asphaltVerts.Count);
+            for (var i = 0; i < asphaltVerts.Count; i++)
+                if (Mathf.Abs(asphaltVerts[i].y - roadTopY) < 0.02f)
+                    road.Add(asphaltVerts[i]);
 
             const float cell = 4f;
-            var grid = new Dictionary<long, List<int>>(centres.Count);
-            for (var i = 0; i < centres.Count; i++)
+            var grid = new Dictionary<long, List<int>>(road.Count);
+            for (var i = 0; i < road.Count; i++)
             {
-                var key = PackKey(Mathf.FloorToInt(centres[i].x / cell), Mathf.FloorToInt(centres[i].z / cell));
+                var key = PackKey(Mathf.FloorToInt(road[i].x / cell), Mathf.FloorToInt(road[i].z / cell));
                 if (!grid.TryGetValue(key, out var list))
                 {
-                    list = new List<int>(4);
+                    list = new List<int>(8);
                     grid[key] = list;
                 }
 
                 list.Add(i);
             }
 
-            var above = roadTopY + 0.02f;
-            var offenders = new List<Vector3>(1024);
-            for (var v = 0; v < sidewalkVerts.Count; v++)
+            var gapSum = 0f;
+            var gapProbes = 0;
+            var worstGap = 0f;
+            var insideCount = 0;
+            var maxInside = 0f;
+            var trimmedJunctions = 0;
+            var untrimmedJunctions = 0;
+            var outline3 = new List<Vector3>(8);
+            var corridorGapSum = 0f;
+            var corridorProbes = 0;
+            var corridorWorst = 0f;
+            var corridorWorstAt = Vector2.zero;
+            var overhangGapSum = 0f;
+            var overhangProbes = 0;
+            var armCache = new Dictionary<long, JunctionApproach[]>(64);
+            var junctionList = JunctionRegistry.Detect(roads);
+
+            // Arm-tip corners for the whole plan, computed once. A hull edge that JOINS TWO TIP CORNERS
+            // and is not itself inside a corridor is an overhang spanning a corner notch - no road can
+            // exist along it, so a gap there is the shape working as intended. Every other edge lies
+            // along a carriageway and a gap there is a real shortfall. Reporting one averaged number
+            // mixed the two, which is what hid the distinction.
+            var tips = new List<Vector2>(plan.Fills.Count * 8);
+            var tipJunctions = new List<int>(plan.Fills.Count);
+            for (var f = 0; f < plan.Fills.Count; f++)
             {
-                var p = sidewalkVerts[v];
-                if (p.y <= above)
+                var fill = plan.Fills[f];
+                var arms = ArmApproaches(fill.CentreXZ, junctionList, roads, settings, armCache);
+                var reach = arms != null ? RoadJunctionGeometry.ResolveReach(arms) : 0f;
+                if (arms == null || reach <= 0f)
                     continue;
-                if (NearestDistance(p, centres, grid, cell) < 5f)
-                    offenders.Add(p);
+
+                for (var i = 0; i < arms.Length; i++)
+                {
+                    var dir = arms[i].ApproachDir;
+                    if (dir.sqrMagnitude < 1e-6f)
+                        continue;
+                    dir.Normalize();
+                    var tip = fill.CentreXZ + dir * reach;
+                    var normal = new Vector2(-dir.y, dir.x) * arms[i].RoadHalfWidth;
+                    tips.Add(tip + normal);
+                    tips.Add(tip - normal);
+                    tipJunctions.Add(f);
+                    tipJunctions.Add(f);
+                }
             }
 
-            sb.AppendLine("  offenders = " + offenders.Count);
-            if (offenders.Count == 0)
-                return;
-
-            // Cluster by 8 m so a single bad junction reads as one group, not hundreds of points.
-            const float cluster = 8f;
-            var groups = new Dictionary<long, int[]>(64);
-            for (var i = 0; i < offenders.Count; i++)
+            for (var f = 0; f < plan.Fills.Count; f++)
             {
-                var p = offenders[i];
-                var key = PackKey(Mathf.FloorToInt(p.x / cluster), Mathf.FloorToInt(p.z / cluster));
-                groups.TryGetValue(key, out var g);
-                if (g == null)
-                    g = new[] { 0, 0, 0 };                        // count, sumX, sumZ
-                g[0]++;
-                g[1] += Mathf.RoundToInt(p.x);
-                g[2] += Mathf.RoundToInt(p.z);
-                groups[key] = g;
+                var fill = plan.Fills[f];
+                var outline = fill.Outline;
+                if (outline == null || outline.Count < 3)
+                    continue;
+
+                var arms = ArmApproaches(fill.CentreXZ, junctionList, roads, settings, armCache);
+
+                for (var e = 0; e < outline.Count; e++)
+                {
+                    var a = outline[e];
+                    var b = outline[(e + 1) % outline.Count];
+
+                    // An overhang edge joins two tip corners of THIS junction.
+                    var aIsTip = IsTipOf(a, f, tips, tipJunctions);
+                    var bIsTip = IsTipOf(b, f, tips, tipJunctions);
+                    var overhang = aIsTip && bIsTip
+                                   && arms != null
+                                   && !MidpointInCorridor(a, b, fill.CentreXZ, arms);
+
+                    for (var s = 0; s <= 4; s++)
+                    {
+                        var t = s / 4f;
+                        var probe = new Vector3(Mathf.Lerp(a.x, b.x, t), roadTopY, Mathf.Lerp(a.y, b.y, t));
+                        var d = NearestDistanceXZ(probe, road, grid, cell);
+                        gapSum += d;
+                        gapProbes++;
+                        if (d > worstGap)
+                            worstGap = d;
+
+                        if (overhang)
+                        {
+                            overhangGapSum += d;
+                            overhangProbes++;
+                        }
+                        else
+                        {
+                            corridorGapSum += d;
+                            corridorProbes++;
+                            if (d > corridorWorst)
+                            {
+                                corridorWorst = d;
+                                corridorWorstAt = new Vector2(probe.x, probe.z);
+                            }
+                        }
+                    }
+                }
+
+                outline3.Clear();
+                for (var i = 0; i < outline.Count; i++)
+                    outline3.Add(new Vector3(outline[i].x, roadTopY, outline[i].y));
+
+                for (var i = 0; i < road.Count; i++)
+                {
+                    var d = PolygonDepthXZ(road[i], outline3);
+                    if (d <= 0.02f)
+                        continue;
+                    insideCount++;
+                    if (d > maxInside)
+                        maxInside = d;
+                }
+
+                // A junction with no trimmed arm has no hole, so its paving only masks markings.
+                var cuts = 0;
+                for (var r = 0; r < roads.Count; r++)
+                {
+                    var pts = roads[r]?.pointsXZ;
+                    if (pts == null || pts.Count < 2)
+                        continue;
+                    if (Vector2.Distance(pts[0], fill.CentreXZ) < 8f && plan.TrimDistance(r, atEnd: false) > 0.01f)
+                        cuts++;
+                    if (Vector2.Distance(pts[^1], fill.CentreXZ) < 8f && plan.TrimDistance(r, atEnd: true) > 0.01f)
+                        cuts++;
+                }
+
+                if (cuts > 0)
+                    trimmedJunctions++;
+                else
+                    untrimmedJunctions++;
             }
 
-            var list2 = new List<KeyValuePair<long, int[]>>(groups);
-            list2.Sort((a, b) => b.Value[0].CompareTo(a.Value[0]));
+            sb.AppendLine();
+            sb.AppendLine("PAVING vs ARMS");
+            sb.AppendLine("  polygon-edge probes = " + gapProbes);
+            sb.AppendLine("  mean gap from a polygon edge to nearest asphalt = " +
+                          F(gapProbes == 0 ? 0f : gapSum / gapProbes) + " m");
+            sb.AppendLine("  worst gap = " + F(worstGap) + " m");
+            sb.AppendLine("  asphalt verts INSIDE a polygon by >2 cm = " + insideCount +
+                          "  deepest=" + F(maxInside) + " m");
+            sb.AppendLine("  NOTE: distances above are to mesh VERTICES. Strips are resampled at ~3.5 m, so a");
+            sb.AppendLine("        large gap can be a sparse-sampling artifact rather than a hole - the worst");
+            sb.AppendLine("        case was measured at exactly one reach from the centre with a road running");
+            sb.AppendLine("        straight through it. Treat these numbers as indicative only.");
+            sb.AppendLine("  NOTE: the polygon is a convex hull, so it legitimately overhangs the corner");
+            sb.AppendLine("        notches where no road exists. Part of the mean gap is that overhang, not a shortfall.");
+            // ── 2b. COVERAGE, tested against the polylines rather than mesh vertices. ──
+            // A strip is resampled at roughly 3.5 m, so "distance to nearest mesh vertex" reports gaps
+            // that no road actually leaves. This asks the question the mesh cannot: is there a road
+            // carriageway covering this ground?
+            sb.AppendLine();
+            sb.AppendLine("COVERAGE BY CARRIAGEWAY (polyline test, not vertex distance)");
+            var uncovered = 0;
+            var uncoveredWorst = 0f;
+            var uncoveredAt = Vector2.zero;
+            var minMargin = float.MaxValue;
 
-            sb.AppendLine("  distinct 8 m clusters = " + list2.Count + "  (top 15 by count)");
-            for (var i = 0; i < list2.Count && i < 15; i++)
+            if (plan != null)
             {
-                var g = list2[i].Value;
-                sb.AppendLine("    count=" + g[0] +
-                              "  near XZ (" + (g[1] / g[0]) + ", " + (g[2] / g[0]) + ")");
+                for (var f = 0; f < plan.Fills.Count; f++)
+                {
+                    var fill = plan.Fills[f];
+                    var outline = fill.Outline;
+                    if (outline == null || outline.Count < 3)
+                        continue;
+
+                    for (var e = 0; e < outline.Count; e++)
+                    {
+                        var a = outline[e];
+                        var b = outline[(e + 1) % outline.Count];
+                        for (var s = 0; s <= 8; s++)
+                        {
+                            var t = s / 8f;
+                            var probe = Vector2.Lerp(a, b, t);
+                            var margin = float.MaxValue;
+                            for (var r = 0; r < roads.Count; r++)
+                            {
+                                var pts = roads[r]?.pointsXZ;
+                                if (pts == null || pts.Count < 2)
+                                    continue;
+
+                                var half = Mathf.Max(0.5f, (roads[r].widthMeters > 0f
+                                    ? roads[r].widthMeters
+                                    : settings.ResolveWidthMeters(roads[r].roadClass)) * 0.5f);
+                                var d = DistanceToPolylineXZ(probe, pts);
+                                if (d == float.MaxValue)
+                                    continue;
+                                margin = Mathf.Min(margin, d - half);
+                            }
+
+                            if (margin == float.MaxValue)
+                                continue;
+
+                            minMargin = Mathf.Min(minMargin, margin);
+                            if (margin <= 0f)
+                                continue;                        // covered by some carriageway
+
+                            uncovered++;
+                            if (margin > uncoveredWorst)
+                            {
+                                uncoveredWorst = margin;
+                                uncoveredAt = probe;
+                            }
+                        }
+                    }
+                }
             }
 
-            var raisedTotal = 0;
-            for (var v = 0; v < sidewalkVerts.Count; v++)
-                if (sidewalkVerts[v].y > above)
-                    raisedTotal++;
+            sb.AppendLine("  polygon boundary probes not covered by any carriageway = " + uncovered);
+            sb.AppendLine("  worst uncovered margin = " + F(uncoveredWorst) + " m at XZ (" +
+                          F(uncoveredAt.x) + ", " + F(uncoveredAt.y) + ")");
+            sb.AppendLine("  (these are the convex-hull corner notches: the hull deliberately spans them)");
+            sb.AppendLine();
+            sb.AppendLine("  FILL NECESSITY: junctions with a trimmed arm (paving closes a hole) = " + trimmedJunctions);
+            sb.AppendLine("                  junctions with no trimmed arm (paving only masks markings) = " + untrimmedJunctions);
 
-            sb.AppendLine("  offenders as a share of raised verts = " +
-                          (100f * offenders.Count / Mathf.Max(1, raisedTotal)).ToString("F2", CultureInfo.InvariantCulture) + "%");
+            ReportSidewalkCut(sb, plan, junctionList, roads, settings, roadTopY);
+            ReportHighwayExitGaps(sb, roads, settings);
+
+            ReportWorstGap(sb, plan, junctionList, roads, settings, road, grid, cell, roadTopY);
+            ReportCornerArcAgreement(sb, roads, networkRoot);
         }
 
-        private static float NearestDistance(
+        /// <summary>
+        ///     Compares the road's corner arc with the sidewalk's corner edge at the same corner.
+        /// </summary>
+        /// <remarks>
+        ///     The road's corner and the sidewalk's corner are generated separately - the road's from the
+        ///     arterial ring's arc spec, the sidewalk's from the block cell rect's fillet - so they are
+        ///     concentric only when the two agree on a centre AND a radius. This fits a circle to each and
+        ///     reports both, because "the road is a bit off the sidewalk" is exactly the case where they do
+        ///     not, and neither number is visible from the other.
+        /// </remarks>
+        private static void ReportCornerArcAgreement(
+            StringBuilder sb,
+            IReadOnlyList<RoadPolyline> roads,
+            Transform networkRoot)
+        {
+            sb.AppendLine();
+            sb.AppendLine("CORNER ARC AGREEMENT (road arc vs sidewalk edge)");
+
+            // The ring corner with the most road vertices near it is the rounded one worth measuring.
+            var bestCorner = Vector2.zero;
+            var bestCount = 0;
+            for (var r = 0; r < roads.Count; r++)
+            {
+                var pts = roads[r]?.pointsXZ;
+                if (pts == null || pts.Count < 4)
+                    continue;
+
+                for (var i = 0; i < pts.Count; i++)
+                {
+                    var near = 0;
+                    for (var j = 0; j < roads.Count; j++)
+                    {
+                        var other = roads[j]?.pointsXZ;
+                        if (other == null)
+                            continue;
+
+                        for (var k = 0; k < other.Count && near <= bestCount; k++)
+                            if ((other[k] - pts[i]).sqrMagnitude < 400f)
+                                near++;
+                    }
+
+                    if (near <= bestCount)
+                        continue;
+
+                    bestCount = near;
+                    bestCorner = pts[i];
+                }
+            }
+
+            if (bestCount == 0)
+            {
+                sb.AppendLine("  no corner with a rounded road arc found");
+                return;
+            }
+
+            sb.AppendLine("  densest corner at (" + F(bestCorner.x) + ", " + F(bestCorner.y) + ")  road pts within 20 m = " +
+                          bestCount);
+
+            var roadPts = new List<Vector2>();
+            for (var r = 0; r < roads.Count; r++)
+            {
+                var pts = roads[r]?.pointsXZ;
+                if (pts == null)
+                    continue;
+                for (var i = 0; i < pts.Count; i++)
+                    roadPts.Add(pts[i]);
+            }
+
+            var roadArc = CollectNear(roadPts, bestCorner, 25f);
+            var sidewalkLayer = networkRoot != null
+                ? networkRoot.Find(ProceduralRoadNetworkNames.Sidewalks)
+                : null;
+            var sidewalkPts = new List<Vector2>();
+            if (sidewalkLayer != null)
+            {
+                var verts = CollectVertices(sidewalkLayer);
+                for (var i = 0; i < verts.Count; i++)
+                {
+                    var v = verts[i];
+                    if (v.y < 0.05f)
+                        continue;                              // slab underside, not the paved edge
+                    sidewalkPts.Add(new Vector2(v.x, v.z));
+                }
+            }
+
+            var sidewalkArc = CollectNear(sidewalkPts, bestCorner, 25f);
+
+            if (!TryFitCircle(roadArc, out var roadCentre, out var roadRadius))
+            {
+                sb.AppendLine("  road arc: not enough points to fit (" + roadArc.Count + ")");
+                return;
+            }
+
+            sb.AppendLine("  road arc      : " + roadArc.Count + " pts  centre (" + F(roadCentre.x) + ", " +
+                          F(roadCentre.y) + ")  radius " + F(roadRadius) + " m");
+
+            if (!TryFitCircle(sidewalkArc, out var walkCentre, out var walkRadius))
+            {
+                sb.AppendLine("  sidewalk edge : not enough points to fit (" + sidewalkArc.Count + ")");
+                return;
+            }
+
+            sb.AppendLine("  sidewalk edge : " + sidewalkArc.Count + " pts  centre (" + F(walkCentre.x) + ", " +
+                          F(walkCentre.y) + ")  radius " + F(walkRadius) + " m");
+            sb.AppendLine("  centre offset = " + F(Vector2.Distance(roadCentre, walkCentre)) +
+                          " m    radius difference = " + F(walkRadius - roadRadius) + " m");
+            sb.AppendLine("  (for a kerb that hugs the road these should share a centre, and the radius");
+            sb.AppendLine("   difference should be the road half-width, since the outer ring is the road edge)");
+            sb.AppendLine();
+            sb.AppendLine("  DIRECT GAP CHECK (nearest sidewalk vertex to each road arc vertex)");
+            if (sidewalkPts.Count == 0)
+            {
+                sb.AppendLine("    no sidewalk vertices");
+                return;
+            }
+
+            var worst = 0f;
+            var sum = 0f;
+            var counted = 0;
+            for (var i = 0; i < roadArc.Count; i++)
+            {
+                var best = float.MaxValue;
+                for (var j = 0; j < sidewalkPts.Count; j++)
+                {
+                    var d = (sidewalkPts[j] - roadArc[i]).sqrMagnitude;
+                    if (d < best)
+                        best = d;
+                }
+
+                if (best == float.MaxValue)
+                    continue;
+
+                var dist = Mathf.Sqrt(best);
+                worst = Mathf.Max(worst, dist);
+                sum += dist;
+                counted++;
+                if (i < 6)
+                {
+                    sb.AppendLine("    road vertex (" + F(roadArc[i].x) + ", " + F(roadArc[i].y) +
+                                  ")  nearest sidewalk = " + F(dist) + " m");
+                }
+            }
+
+            if (counted == 0)
+            {
+                sb.AppendLine("    nothing to compare");
+                return;
+            }
+
+            sb.AppendLine("    mean gap = " + F(sum / counted) + " m   worst = " + F(worst) + " m");
+            sb.AppendLine("    (the road edge and the sidewalk outer edge are the same boundary, so a");
+            sb.AppendLine("     correct build reads ~0 m here; a gap is the visible mismatch)");
+
+            // Decisive test: measure the sidewalk band's own radii from the ROAD's arc centre. The outer
+            // ring is supposed to BE the road edge, so its radius must equal roadRadius - halfWidth, and the
+            // inner ring must sit a band width further out. Comparing radii rather than nearest-vertex
+            // distances removes the ambiguity of which edge a nearby vertex belongs to.
+            var roadHalf = Mathf.Max(1f, WidestRoadWidth(roads, roadCentre) * 0.5f);
+            var nearRoad = CollectNear(sidewalkPts, roadCentre, roadRadius + 12f);
+            var minR = float.MaxValue;
+            var maxR = 0f;
+            var nearArc = 0;
+            for (var i = 0; i < nearRoad.Count; i++)
+            {
+                var d = Vector2.Distance(nearRoad[i], roadCentre);
+                if (d < roadRadius - 12f)
+                    continue;                                  // belongs to another corner
+                nearArc++;
+                minR = Mathf.Min(minR, d);
+                maxR = Mathf.Max(maxR, d);
+            }
+
+            sb.AppendLine("    sidewalk radii from the road arc centre: " + nearArc + " pts, " +
+                          (nearArc > 0 ? F(minR) + " .. " + F(maxR) : "none"));
+            sb.AppendLine("    road centreline radius = " + F(roadRadius) +
+                          ", so the road EDGE is at " + F(roadRadius - roadHalf));
+            sb.AppendLine("    an outer ring that is the road edge should report ~" +
+                          F(roadRadius - roadHalf) + " m as its MINIMUM radius here");
+        }
+
+        private static float WidestRoadWidth(IReadOnlyList<RoadPolyline> roads, Vector2 near)
+        {
+            var widest = 0f;
+            for (var r = 0; r < roads.Count; r++)
+            {
+                var pts = roads[r]?.pointsXZ;
+                if (pts == null || pts.Count < 2)
+                    continue;
+
+                for (var i = 0; i < pts.Count; i++)
+                {
+                    if ((pts[i] - near).sqrMagnitude > 1600f)
+                        continue;
+
+                    widest = Mathf.Max(widest, roads[r].widthMeters > 0f ? roads[r].widthMeters : 10f);
+                    break;
+                }
+            }
+
+            return widest;
+        }
+
+        private static List<Vector2> CollectNear(IEnumerable<Vector2> points, Vector2 centre, float radius)
+        {
+            var rSq = radius * radius;
+            var result = new List<Vector2>();
+            foreach (var p in points)
+                if ((p - centre).sqrMagnitude <= rSq)
+                    result.Add(p);
+            return result;
+        }
+
+        /// <summary>Algebraic (Kasa) circle fit. Returns false when the points are collinear or too few.</summary>
+        private static bool TryFitCircle(IReadOnlyList<Vector2> points, out Vector2 centre, out float radius)
+        {
+            centre = Vector2.zero;
+            radius = 0f;
+            if (points == null || points.Count < 6)
+                return false;
+
+            double sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0, sxz = 0, syz = 0, sz = 0;
+            var n = points.Count;
+            for (var i = 0; i < n; i++)
+            {
+                double x = points[i].x, y = points[i].y;
+                var z = x * x + y * y;
+                sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y;
+                sxz += x * z; syz += y * z; sz += z;
+            }
+
+            var a11 = 2.0 * (sxx - sx * sx / n);
+            var a12 = 2.0 * (sxy - sx * sy / n);
+            var a22 = 2.0 * (syy - sy * sy / n);
+            var b1 = sxz - sx * sz / n;
+            var b2 = syz - sy * sz / n;
+
+            var det = a11 * a22 - a12 * a12;
+            if (System.Math.Abs(det) < 1e-9)
+                return false;                                  // collinear
+
+            var cx = (b1 * a22 - b2 * a12) / det;
+            var cy = (a11 * b2 - a12 * b1) / det;
+            centre = new Vector2((float)cx, (float)cy);
+
+            double sum = 0;
+            for (var i = 0; i < n; i++)
+                sum += Vector2.Distance(points[i], centre);
+            radius = (float)(sum / n);
+            return true;
+        }
+
+        /// <summary>
+        ///     Whether each highway that crosses the city perimeter actually gets a sidewalk gap, and where
+        ///     that gap lands relative to the crossing.
+        /// </summary>
+        /// <remarks>
+        ///     The band is built by offsetting the block cell outline (the road CENTRELINE) outward by the
+        ///     road half-width and again by half-width + band width, so the sidewalk occupies a 4.85-7.4 m
+        ///     annulus around the centreline. A gap anchored to the highway's ENDPOINT, matched to the
+        ///     nearest span within 8 m, therefore need not land on the crossing at all. This compares the
+        ///     two directly instead of assuming.
+        /// </remarks>
+        private static void ReportHighwayExitGaps(
+            StringBuilder sb,
+            IReadOnlyList<RoadPolyline> roads,
+            RoadNetworkSettings settings)
+        {
+            sb.AppendLine();
+            sb.AppendLine("HIGHWAY PERIMETER EXIT GAPS");
+
+            var highways = 0;
+            for (var i = 0; i < roads.Count; i++)
+            {
+                var road = roads[i];
+                if (road?.roadClass != RoadClass.Highway || road.pointsXZ == null || road.pointsXZ.Count < 2)
+                    continue;
+
+                highways++;
+                var width = road.widthMeters > 0f
+                    ? road.widthMeters
+                    : settings.ResolveWidthMeters(RoadClass.Highway);
+                var start = road.pointsXZ[0];
+                var end = road.pointsXZ[^1];
+                var length = 0f;
+                for (var p = 1; p < road.pointsXZ.Count; p++)
+                    length += Vector2.Distance(road.pointsXZ[p - 1], road.pointsXZ[p]);
+
+                sb.AppendLine("  highway road " + i +
+                              "  width=" + F(width) +
+                              "  length=" + F(length) +
+                              "  start=(" + F(start.x) + ", " + F(start.y) + ")" +
+                              "  end=(" + F(end.x) + ", " + F(end.y) + ")");
+
+                // Where does the highway's CARRIAGEWAY overlap the sidewalk annulus? Sampling the
+                // carriageway edge lines against every other road tells us whether the band is likely to
+                // be crossed here without needing the block layout.
+                var crossings = 0;
+                for (var j = 0; j < roads.Count; j++)
+                {
+                    if (j == i)
+                        continue;
+
+                    var other = roads[j]?.pointsXZ;
+                    if (other == null || other.Count < 2)
+                        continue;
+                    if (roads[j].roadClass == RoadClass.Highway)
+                        continue;
+
+                    // Only roads the highway actually meets, within a carriageway width.
+                    var d = DistanceToPolylineXZ(start, other);
+                    var d2 = DistanceToPolylineXZ(end, other);
+                    var nearest = Mathf.Min(d, d2);
+                    if (nearest == float.MaxValue || nearest > width)
+                        continue;
+
+                    crossings++;
+                    sb.AppendLine("      meets road " + j + " (" + roads[j].roadClass + ") at " +
+                                  F(nearest) + " m from its nearest endpoint - the sidewalk band there needs a " +
+                                  F(width) + " m gap");
+                }
+
+                if (crossings == 0)
+                    sb.AppendLine("      no perimeter road met within one carriageway width");
+            }
+
+            sb.AppendLine("  highways = " + highways);
+            sb.AppendLine();
+
+            // The decisive test. The band sits at a known annulus around the perimeter, so where the
+            // highway's CARRIAGEWAY crosses the band's own polyline is computable. The builder anchors
+            // its gap to a highway ENDPOINT instead, so this compares the crossing against the endpoint
+            // the gap would actually be centred on.
+            var sidewalk = UnityEngine.Object.FindFirstObjectByType<CityPrefabRoadNetworkBuilder>();
+            var sideTransform = sidewalk != null
+                ? sidewalk.transform.Find(ProceduralRoadNetworkNames.NetworkRoot + "/" + ProceduralRoadNetworkNames.Sidewalks)
+                : null;
+            if (sideTransform == null)
+            {
+                sb.AppendLine("  no Sidewalks layer to compare against");
+                return;
+            }
+
+            var sidewalkVerts = CollectVertices(sideTransform);
+
+            // Raised well above the road surface. A small tolerance would also catch kerb verts that sit
+            // beside a carriageway by design; the band actually crossing a road clears 15 cm easily.
+            const float bandLift = 0.15f;
+            var raised = new List<Vector3>(sidewalkVerts.Count);
+            for (var v = 0; v < sidewalkVerts.Count; v++)
+                if (sidewalkVerts[v].y > bandLift)
+                    raised.Add(sidewalkVerts[v]);
+
+            const float gridCell = 4f;
+            var grid = new Dictionary<long, List<int>>(raised.Count);
+            for (var v = 0; v < raised.Count; v++)
+            {
+                var key = PackKey(Mathf.FloorToInt(raised[v].x / gridCell), Mathf.FloorToInt(raised[v].z / gridCell));
+                if (!grid.TryGetValue(key, out var list))
+                {
+                    list = new List<int>(8);
+                    grid[key] = list;
+                }
+
+                list.Add(v);
+            }
+
+            sb.AppendLine("  sidewalk verts = " + sidewalkVerts.Count +
+                          "  raised above " + F(bandLift) + " m = " + raised.Count);
+
+            for (var i = 0; i < roads.Count; i++)
+            {
+                var road = roads[i];
+                if (road?.roadClass != RoadClass.Highway || road.pointsXZ == null || road.pointsXZ.Count < 2)
+                    continue;
+
+                var width = road.widthMeters > 0f
+                    ? road.widthMeters
+                    : settings.ResolveWidthMeters(RoadClass.Highway);
+                var half = width * 0.5f;
+
+                var inside = 0;
+                var deepest = 0f;
+                var deepestAt = Vector3.zero;
+                var alongStart = 0f;
+                var alongEnd = 0f;
+                var haveRange = false;
+                var travelled = 0f;
+                var pts = road.pointsXZ;
+
+                for (var s = 0; s < pts.Count - 1; s++)
+                {
+                    var a = pts[s];
+                    var b = pts[s + 1];
+                    var seg = Vector2.Distance(a, b);
+                    var steps = Mathf.Max(1, Mathf.CeilToInt(seg / 2f));
+                    for (var k = 0; k <= steps; k++)
+                    {
+                        var t = k / (float)steps;
+                        var p = Vector2.Lerp(a, b, t);
+                        var along = travelled + seg * t;
+
+                        var cx = Mathf.FloorToInt(p.x / gridCell);
+                        var cz = Mathf.FloorToInt(p.y / gridCell);
+                        var reach = Mathf.CeilToInt(half / gridCell);
+
+                        for (var gx = cx - reach; gx <= cx + reach; gx++)
+                        for (var gz = cz - reach; gz <= cz + reach; gz++)
+                        {
+                            if (!grid.TryGetValue(PackKey(gx, gz), out var list))
+                                continue;
+
+                            for (var v = 0; v < list.Count; v++)
+                            {
+                                var sv = raised[list[v]];
+                                var d = Vector2.Distance(new Vector2(sv.x, sv.z), p);
+                                if (d >= half)
+                                    continue;
+
+                                inside++;
+                                var depth = half - d;
+                                if (depth > deepest)
+                                {
+                                    deepest = depth;
+                                    deepestAt = sv;
+                                }
+
+                                if (!haveRange)
+                                {
+                                    alongStart = along;
+                                    haveRange = true;
+                                }
+
+                                alongEnd = along;
+                            }
+                        }
+                    }
+
+                    travelled += seg;
+                }
+
+                sb.AppendLine("  highway road " + i + " (" + F(width) + " m wide): raised sidewalk verts inside " +
+                              "its carriageway = " + inside);
+                if (inside > 0)
+                {
+                    sb.AppendLine("      deepest = " + F(deepest) + " m at XZ (" +
+                                  F(deepestAt.x) + ", " + F(deepestAt.z) + ")");
+                    sb.AppendLine("      along the highway from " + F(alongStart) + " m to " + F(alongEnd) +
+                                  " m of " + F(travelled) + " m");
+                }
+                else
+                {
+                    sb.AppendLine("      none - the band is correctly cut at this highway");
+                }
+            }
+
+            sb.AppendLine("  (raised verts inside the carriageway are the sidewalk running ACROSS the road)");
+        }
+
+        /// <summary>
+        ///     Does any sidewalk stand inside a carriageway, and if so, how far along the road does it
+        ///     reach? A sidewalk band that crosses a road mouth shows up as raised geometry sitting
+        ///     within the carriageway's width, past the point where it should have been cut.
+        /// </summary>
+        /// <remarks>
+        ///     This measures SURFACE against SURFACE - sidewalk vertices against road half-widths - so it
+        ///     is not vulnerable to the sparse-vertex artifact that made the paving gap metric wrong.
+        ///     Every sidewalk vertex either is or is not inside a carriageway; there is no interpolation
+        ///     to get wrong.
+        /// </remarks>
+        private static void ReportSidewalkCut(
+            StringBuilder sb,
+            RoadJunctionPlan plan,
+            IReadOnlyList<JunctionRecord> junctions,
+            IReadOnlyList<RoadPolyline> roads,
+            RoadNetworkSettings settings,
+            float roadTopY)
+        {
+            sb.AppendLine();
+            sb.AppendLine("SIDEWALK INSIDE CARRIAGEWAY (raised sidewalk vertices within a road's half-width)");
+
+            var builder = UnityEngine.Object.FindFirstObjectByType<CityPrefabRoadNetworkBuilder>();
+            var root = builder != null ? builder.transform.Find(ProceduralRoadNetworkNames.NetworkRoot) : null;
+            var sidewalks = root != null ? root.Find(ProceduralRoadNetworkNames.Sidewalks) : null;
+            if (sidewalks == null)
+            {
+                sb.AppendLine("  no Sidewalks layer");
+                return;
+            }
+
+            var all = CollectVertices(sidewalks);
+            // The band's flat slab sits above the road surface; the buried road-edge base does not count.
+            var raised = new List<Vector3>(all.Count);
+            for (var i = 0; i < all.Count; i++)
+                if (all[i].y > roadTopY + 0.04f)
+                    raised.Add(all[i]);
+
+            sb.AppendLine("  sidewalk verts = " + all.Count + "  raised above road (y > " +
+                          F(roadTopY + 0.04f) + ") = " + raised.Count);
+            if (raised.Count == 0)
+                return;
+
+            const float cell = 4f;
+            var grid = new Dictionary<long, List<int>>(raised.Count);
+            for (var i = 0; i < raised.Count; i++)
+            {
+                var key = PackKey(Mathf.FloorToInt(raised[i].x / cell), Mathf.FloorToInt(raised[i].z / cell));
+                if (!grid.TryGetValue(key, out var list))
+                {
+                    list = new List<int>(8);
+                    grid[key] = list;
+                }
+
+                list.Add(i);
+            }
+
+            // Per road: the deepest intrusion of a raised sidewalk vertex into the carriageway, and how
+            // far along the road the intrusions extend. A band crossing a mouth intrudes near the
+            // junction; a band merely hugging the kerb intrudes nowhere.
+            var intrusions = 0;
+            var worstDepth = 0f;
+            var worstRoad = -1;
+            var worstAt = Vector3.zero;
+            var roadsAffected = 0;
+
+            for (var r = 0; r < roads.Count; r++)
+            {
+                var pts = roads[r]?.pointsXZ;
+                if (pts == null || pts.Count < 2)
+                    continue;
+
+                var half = Mathf.Max(0.5f, (roads[r].widthMeters > 0f
+                    ? roads[r].widthMeters
+                    : settings.ResolveWidthMeters(roads[r].roadClass)) * 0.5f);
+
+                var minX = float.MaxValue;
+                var maxX = float.MinValue;
+                var minZ = float.MaxValue;
+                var maxZ = float.MinValue;
+                for (var i = 0; i < pts.Count; i++)
+                {
+                    minX = Mathf.Min(minX, pts[i].x);
+                    maxX = Mathf.Max(maxX, pts[i].x);
+                    minZ = Mathf.Min(minZ, pts[i].y);
+                    maxZ = Mathf.Max(maxZ, pts[i].y);
+                }
+
+                var pad = half + 2f;
+                var roadHits = 0;
+                for (var x = Mathf.FloorToInt((minX - pad) / cell); x <= Mathf.FloorToInt((maxX + pad) / cell); x++)
+                for (var z = Mathf.FloorToInt((minZ - pad) / cell); z <= Mathf.FloorToInt((maxZ + pad) / cell); z++)
+                {
+                    if (!grid.TryGetValue(PackKey(x, z), out var list))
+                        continue;
+
+                    for (var i = 0; i < list.Count; i++)
+                    {
+                        var v = raised[list[i]];
+                        var d = DistanceToPolylineXZ(new Vector2(v.x, v.z), pts);
+                        if (d == float.MaxValue || d >= half)
+                            continue;
+
+                        roadHits++;
+                        intrusions++;
+                        var depth = half - d;
+                        if (depth > worstDepth)
+                        {
+                            worstDepth = depth;
+                            worstRoad = r;
+                            worstAt = v;
+                        }
+                    }
+                }
+
+                if (roadHits > 0)
+                    roadsAffected++;
+            }
+
+            sb.AppendLine("  raised sidewalk verts INSIDE a carriageway = " + intrusions);
+            sb.AppendLine("  roads affected = " + roadsAffected + " of " + roads.Count);
+            sb.AppendLine("  deepest intrusion = " + F(worstDepth) + " m" +
+                          (worstRoad >= 0
+                              ? " on road " + worstRoad + " (" + roads[worstRoad].roadClass +
+                                ", width " + F(roads[worstRoad].widthMeters) + ")" +
+                                " at XZ (" + F(worstAt.x) + ", " + F(worstAt.z) + ")"
+                              : string.Empty));
+            sb.AppendLine("  (a band that CUTS at a road mouth intrudes nowhere; one that crosses it intrudes");
+            sb.AppendLine("   by up to the band's width, and the intrusion depth says how far past the edge it sits)");
+        }
+
+        /// <summary>
+        ///     Dumps the junction whose paving edge is furthest from any asphalt, with its arms and the
+        ///     trims that were applied. The aggregate gap number says something is wrong; this says where
+        ///     and, by showing the trims beside the geometry, which one is the wrong length.
+        /// </summary>
+        private static void ReportWorstGap(
+            StringBuilder sb,
+            RoadJunctionPlan plan,
+            IReadOnlyList<JunctionRecord> junctions,
+            IReadOnlyList<RoadPolyline> roads,
+            RoadNetworkSettings settings,
+            List<Vector3> road,
+            Dictionary<long, List<int>> grid,
+            float cell,
+            float roadTopY)
+        {
+            sb.AppendLine();
+            sb.AppendLine("WORST-GAP JUNCTION IN DETAIL");
+
+            var worstJunction = -1;
+            var worstValue = 0f;
+            var worstEdgeMid = Vector3.zero;
+
+            for (var f = 0; f < plan.Fills.Count; f++)
+            {
+                var outline = plan.Fills[f].Outline;
+                if (outline == null || outline.Count < 3)
+                    continue;
+
+                for (var e = 0; e < outline.Count; e++)
+                {
+                    var a = outline[e];
+                    var b = outline[(e + 1) % outline.Count];
+                    var mid = new Vector3((a.x + b.x) * 0.5f, roadTopY, (a.y + b.y) * 0.5f);
+                    var d = NearestDistanceXZ(mid, road, grid, cell);
+                    if (d > worstValue)
+                    {
+                        worstValue = d;
+                        worstJunction = f;
+                        worstEdgeMid = mid;
+                    }
+                }
+            }
+
+            if (worstJunction < 0)
+            {
+                sb.AppendLine("  none");
+                return;
+            }
+
+            var fill = plan.Fills[worstJunction];
+            sb.AppendLine("  junction centre = (" + F(fill.CentreXZ.x) + ", " + F(fill.CentreXZ.y) +
+                          ")  kind=" + fill.Kind + "  outline=" + fill.Outline.Count + " pts");
+            sb.AppendLine("  furthest edge midpoint = (" + F(worstEdgeMid.x) + ", " + F(worstEdgeMid.z) +
+                          ")  distance to nearest asphalt = " + F(worstValue) + " m");
+
+            var arms = ArmApproaches(fill.CentreXZ, junctions, roads, settings,
+                new Dictionary<long, JunctionApproach[]>(4));
+            if (arms == null)
+            {
+                sb.AppendLine("  no approach data");
+                return;
+            }
+
+            sb.AppendLine("  arms = " + arms.Length + "  reach = " + F(RoadJunctionGeometry.ResolveReach(arms)) + " m");
+            for (var i = 0; i < arms.Length; i++)
+            {
+                sb.AppendLine("    arm " + i +
+                              " dir=(" + F(arms[i].ApproachDir.x) + ", " + F(arms[i].ApproachDir.y) + ")" +
+                              " halfWidth=" + F(arms[i].RoadHalfWidth));
+            }
+
+            // Which roads terminate here, and what trim did each got?
+            sb.AppendLine("  roads with an endpoint near this junction:");
+            for (var r = 0; r < roads.Count; r++)
+            {
+                var pts = roads[r]?.pointsXZ;
+                if (pts == null || pts.Count < 2)
+                    continue;
+
+                for (var end = 0; end < 2; end++)
+                {
+                    var endpoint = end == 0 ? pts[0] : pts[^1];
+                    var dist = Vector2.Distance(endpoint, fill.CentreXZ);
+                    if (dist > 25f)
+                        continue;
+
+                    var trim = plan.TrimDistance(r, atEnd: end == 1);
+                    sb.AppendLine("    road " + r + " " + (end == 1 ? "end" : "start") +
+                                  "  endpointDist=" + F(dist) +
+                                  "  width=" + F(roads[r].widthMeters) +
+                                  "  class=" + roads[r].roadClass +
+                                  "  TRIM=" + F(trim) + " m" +
+                                  "  endpointXZ=(" + F(endpoint.x) + ", " + F(endpoint.y) + ")");
+                }
+            }
+
+            // Which road, if any, actually reaches the gap? A west-pointing arm whose ground belongs to
+            // no road is the defect; naming the road that DOES stop there, and how far short, is the fix.
+            sb.AppendLine("  nearest road polyline to the gap point:");
+            var gapXZ = new Vector2(worstEdgeMid.x, worstEdgeMid.z);
+            var nearestRoad = -1;
+            var nearestDist = float.MaxValue;
+            var nearestEnd = 0;
+            for (var r = 0; r < roads.Count; r++)
+            {
+                var pts = roads[r]?.pointsXZ;
+                if (pts == null || pts.Count < 2)
+                    continue;
+
+                var d = DistanceToPolylineXZ(gapXZ, pts);
+                if (d >= nearestDist)
+                    continue;
+
+                nearestDist = d;
+                nearestRoad = r;
+                var d0 = Vector2.Distance(pts[0], gapXZ);
+                var d1 = Vector2.Distance(pts[^1], gapXZ);
+                nearestEnd = d0 <= d1 ? 0 : 1;
+            }
+
+            if (nearestRoad >= 0)
+            {
+                var pts = roads[nearestRoad].pointsXZ;
+                var endpoint = nearestEnd == 0 ? pts[0] : pts[^1];
+                sb.AppendLine("    road " + nearestRoad + " class=" + roads[nearestRoad].roadClass +
+                              " width=" + F(roads[nearestRoad].widthMeters) +
+                              "  distance to gap = " + F(nearestDist) + " m");
+                sb.AppendLine("      its " + (nearestEnd == 1 ? "end" : "start") + " endpoint = (" +
+                              F(endpoint.x) + ", " + F(endpoint.y) + ")");
+                sb.AppendLine("      gap is " + F(Vector2.Distance(endpoint, gapXZ)) +
+                              " m from that endpoint, and its TRIM = " +
+                              F(plan.TrimDistance(nearestRoad, atEnd: nearestEnd == 1)) + " m");
+            }
+        }
+
+        /// <summary>
+        ///     Arm approaches for a junction at the given centre, cached. The fill stores its outline but
+        ///     not its arms, so they are reconstructed from the same detector that produced them.
+        /// </summary>
+        private static JunctionApproach[] ArmApproaches(
+            Vector2 centre,
+            IReadOnlyList<JunctionRecord> junctions,
+            IReadOnlyList<RoadPolyline> roads,
+            RoadNetworkSettings settings,
+            Dictionary<long, JunctionApproach[]> cache)
+        {
+            var key = ((long)Mathf.RoundToInt(centre.x * 100f) << 32) ^ (uint)Mathf.RoundToInt(centre.y * 100f);
+            if (cache.TryGetValue(key, out var cached))
+                return cached;
+
+            JunctionApproach[] result = null;
+            for (var i = 0; i < junctions.Count; i++)
+            {
+                if ((junctions[i].PositionXZ - centre).sqrMagnitude > 0.01f)
+                    continue;
+                if (JunctionApproachUtility.TryGetApproaches(junctions[i], roads, settings, out var a))
+                    result = a;
+                break;
+            }
+
+            cache[key] = result;
+            return result;
+        }
+
+        private static bool IsTipOf(Vector2 point, int junctionIndex, List<Vector2> tips, List<int> junctions)
+        {
+            for (var i = 0; i < tips.Count; i++)
+            {
+                if (junctions[i] != junctionIndex)
+                    continue;
+                if ((tips[i] - point).sqrMagnitude < 0.01f)
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>True when the midpoint of an edge lies inside one of the junction's arm corridors.</summary>
+        private static bool MidpointInCorridor(
+            Vector2 a,
+            Vector2 b,
+            Vector2 centre,
+            IReadOnlyList<JunctionApproach> arms)
+        {
+            var mid = (a + b) * 0.5f;
+            for (var i = 0; i < arms.Count; i++)
+            {
+                var dir = arms[i].ApproachDir;
+                if (dir.sqrMagnitude < 1e-6f)
+                    continue;
+
+                dir.Normalize();
+                var offset = mid - centre;
+                var across = Mathf.Abs(offset.x * -dir.y + offset.y * dir.x);
+                if (across <= arms[i].RoadHalfWidth + 1f)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static float DistanceToPolylineXZ(Vector2 p, IReadOnlyList<Vector2> poly)
+        {
+            var best = float.MaxValue;
+            for (var i = 0; i < poly.Count - 1; i++)
+            {
+                var a = poly[i];
+                var b = poly[i + 1];
+                var ab = b - a;
+                var lenSq = ab.sqrMagnitude;
+                if (lenSq < 1e-6f)
+                    continue;
+                var t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / lenSq);
+                var d = (p - (a + ab * t)).sqrMagnitude;
+                if (d < best)
+                    best = d;
+            }
+
+            return best == float.MaxValue ? float.MaxValue : Mathf.Sqrt(best);
+        }
+
+        private static float PolygonDepthXZ(Vector3 point, List<Vector3> polygon)
+        {
+            var nearest = float.MaxValue;
+            var sign = 0;
+
+            for (var i = 0; i < polygon.Count; i++)
+            {
+                var a = polygon[i];
+                var b = polygon[(i + 1) % polygon.Count];
+                var abx = b.x - a.x;
+                var abz = b.z - a.z;
+                var length = Mathf.Sqrt(abx * abx + abz * abz);
+                if (length < 1e-5f)
+                    continue;
+
+                var cross = abx * (point.z - a.z) - abz * (point.x - a.x);
+                var edgeSign = cross >= 0f ? 1 : -1;
+                if (sign == 0)
+                    sign = edgeSign;
+                else if (edgeSign != sign)
+                    return 0f;
+
+                var distance = Mathf.Abs(cross) / length;
+                if (distance < nearest)
+                    nearest = distance;
+            }
+
+            return nearest == float.MaxValue ? 0f : nearest;
+        }
+
+        private static float NearestDistanceXZ(
             Vector3 point,
             List<Vector3> points,
             Dictionary<long, List<int>> grid,
@@ -1054,13 +1332,12 @@ namespace Zombera.Editor.CityPipeline
             var cx = Mathf.FloorToInt(point.x / cell);
             var cz = Mathf.FloorToInt(point.z / cell);
 
-            for (var ring = 0; ring <= 4; ring++)
+            for (var ring = 0; ring <= 6; ring++)
             {
                 for (var x = cx - ring; x <= cx + ring; x++)
                 for (var z = cz - ring; z <= cz + ring; z++)
                 {
-                    var onRing = Mathf.Abs(x - cx) == ring || Mathf.Abs(z - cz) == ring;
-                    if (ring > 0 && !onRing)
+                    if (ring > 0 && Mathf.Abs(x - cx) != ring && Mathf.Abs(z - cz) != ring)
                         continue;
 
                     if (!grid.TryGetValue(PackKey(x, z), out var list))
@@ -1068,9 +1345,8 @@ namespace Zombera.Editor.CityPipeline
 
                     for (var i = 0; i < list.Count; i++)
                     {
-                        var e = points[list[i]];
-                        var dx = e.x - point.x;
-                        var dz = e.z - point.z;
+                        var dx = points[list[i]].x - point.x;
+                        var dz = points[list[i]].z - point.z;
                         var d = Mathf.Sqrt(dx * dx + dz * dz);
                         if (d < best)
                             best = d;

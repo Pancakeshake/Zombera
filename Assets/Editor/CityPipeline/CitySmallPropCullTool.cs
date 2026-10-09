@@ -93,6 +93,44 @@ namespace Zombera.Editor
             return Mathf.Clamp(threshold, 0.0005f, 0.9f);
         }
 
+        /// <summary>
+        ///     Adds one cull target per fence prefab the district style rules can place, plus the
+        ///     fallback and every run-end post. Labels carry the prefab name so the report
+        ///     distinguishes them - several entries all labelled "fence" would read as duplicates.
+        /// </summary>
+        private static void AppendFenceTargets(
+            List<(string Label, GameObject Prefab, float Meters)> targets,
+            CityStreetscapeConfig config)
+        {
+            var seen = new HashSet<GameObject>();
+
+            if (config.fencePrefab != null && seen.Add(config.fencePrefab))
+                targets.Add(("fence[fallback]:" + config.fencePrefab.name, config.fencePrefab, FenceCullMeters));
+
+            if (config.fenceStyles == null) return;
+
+            for (var r = 0; r < config.fenceStyles.Length; r++)
+            {
+                var variants = config.fenceStyles[r].variants;
+                if (variants == null) continue;
+
+                for (var v = 0; v < variants.Length; v++)
+                {
+                    var variant = variants[v];
+
+                    // Reference identity, not name: the same prefab listed under several rules
+                    // must be culled once, and two differently-named prefabs must not collide.
+                    if (variant.prefab != null && seen.Add(variant.prefab))
+                        targets.Add(("fence[style]:" + variant.prefab.name, variant.prefab, FenceCullMeters));
+
+                    // Run-end posts are placed instances too, so they need the same distance cull.
+                    if (variant.endPostPrefab != null && seen.Add(variant.endPostPrefab))
+                        targets.Add(("fence[post]:" + variant.endPostPrefab.name,
+                                     variant.endPostPrefab, FenceCullMeters));
+                }
+            }
+        }
+
         private static EditorJobResult Run()
         {
             var builder = Object.FindFirstObjectByType<CityPrefabRoadNetworkBuilder>(
@@ -108,7 +146,6 @@ namespace Zombera.Editor
 
             if (config == null)
                 return EditorJobResult.Failure("no CityStreetscapeConfig available to resolve prop prefabs");
-
             var report = new StringBuilder();
             report.AppendLine("cull targets (metres): fence=" + FenceCullMeters + " lamp=" + StreetLampCullMeters +
                               " sign=" + StreetSignCullMeters + " smallProp=" + SmallPropCullMeters +
@@ -119,7 +156,6 @@ namespace Zombera.Editor
 
             var targets = new List<(string Label, GameObject Prefab, float Meters)>
             {
-                ("fence", config.fencePrefab, FenceCullMeters),
                 ("streetLamp", config.streetLampPrefab, StreetLampCullMeters),
                 ("streetSign", config.streetSignPrefab, StreetSignCullMeters),
                 ("trafficSignal", config.trafficSignalPrefab, SignalCullMeters),
@@ -129,6 +165,12 @@ namespace Zombera.Editor
                 ("fireHydrant", config.fireHydrantPrefab, SmallPropCullMeters),
                 ("trashCan", config.trashCanPrefab, SmallPropCullMeters)
             };
+
+            // Fences are no longer one prefab. `fencePrefab` is only the fallback now - the lots are
+            // actually fenced by the district style rules - so culling must cover the style prefabs
+            // too, or every placed fence would keep its unculled default while the one prefab nobody
+            // places gets a LODGroup.
+            AppendFenceTargets(targets, config);
 
             var applied = 0;
             var skipped = 0;

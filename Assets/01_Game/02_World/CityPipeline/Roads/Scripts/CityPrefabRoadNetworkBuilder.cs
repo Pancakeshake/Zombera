@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 using Zombera.World.City;
 #if UNITY_EDITOR
@@ -121,9 +121,60 @@ namespace Zombera.World.Roads
         [SerializeField, HideInInspector] private List<RoadPolyline> _cachedRoadPolylines = new();
         [SerializeField, HideInInspector] private List<JunctionRecord> _lastJunctionRegistry = new();
 
+        /// <summary>
+        ///     Lift applied to the sampled terrain height for the ROAD and SIDEWALK surfaces, so they sit
+        ///     on the flattened ground instead of z-fighting with it.
+        /// </summary>
+        /// <remarks>
+        ///     One owner on purpose. The sidewalk bands are built twice — flat in the roads step, then
+        ///     again with driveway crossings once lots and buildings exist — and the two builds must
+        ///     sample at exactly the same height or the rebuilt bands would sit a centimetre off the
+        ///     ones they replace.
+        /// </remarks>
+        internal const float RoadSurfaceLiftMeters = 0.05f;
+
+        /// <summary>
+        ///     How far to drop the ENTIRE road stack below where it is authored: asphalt, junctions,
+        ///     kerbs and sidewalk bands move together, so this slides the whole network up or down
+        ///     without altering the kerb height or the slab profile by even a millimetre.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///         −0.13 puts the carriageway exactly ON the terrain. Measured before the change: asphalt
+        ///         0.130, sidewalk band base 0.010 and band top 0.250 over flat ground at 0.000 — so the
+        ///         kerb was 0.120 and the carriageway stood 0.130 proud of the ground it sits on.
+        ///         After: asphalt 0.000, band base −0.120, band top 0.120, kerb unchanged at 0.120.
+        ///     </para>
+        ///     <para>
+        ///         WATCH THE COPLANAR CASE. At exactly 0.000 the asphalt lies in the same plane as the
+        ///         flattened terrain beneath it, which is what <see cref="RoadSurfaceLiftMeters"/> exists
+        ///         to prevent. If the carriageway z-fights, raise roadSurfaceLiftMeters on the settings
+        ///         asset by a centimetre or two — that moves the asphalt alone and leaves the bands here.
+        ///     </para>
+        /// </remarks>
+        internal const float RoadNetworkDropMeters = -0.13f;
+
+        /// <summary>
+        ///     The lift the height sampler is built with: what every road surface is measured from.
+        ///     Also what lets a sidewalk band recover raw terrain from a sampled height, which is how a
+        ///     cut end and a driveway dip taper to the terrain rather than to a height above it.
+        /// </summary>
+        internal const float RoadStackSampleLiftMeters = RoadSurfaceLiftMeters + RoadNetworkDropMeters;
+
         public IReadOnlyList<RoadPolyline> CachedPolylines => _cachedRoadPolylines;
         public IReadOnlyList<JunctionRecord> LastJunctionRegistry => _lastJunctionRegistry;
         [SerializeField, HideInInspector] private Rect _lastGeneratedBounds;
+
+        // Vehicle crossings implied by the driveways the lot terrain step paints. The sidewalk band is
+        // built long before this (step 1, so building placement can measure against it), so these are
+        // collected here and consumed by GenerateSidewalkDrivewayCrossings, which rebuilds the bands.
+        [System.NonSerialized] private List<SidewalkDrivewayCrossing> _drivewayCrossings = new();
+
+        /// <summary>
+        ///     Driveway crossings collected during <see cref="GenerateDistrictLotTerrain"/>. Empty until
+        ///     that step has run, and cleared by it, so a second run cannot double up.
+        /// </summary>
+        public IReadOnlyList<SidewalkDrivewayCrossing> DrivewayCrossings => _drivewayCrossings;
 
 
 
@@ -210,23 +261,56 @@ namespace Zombera.World.Roads
         /// </summary>
         public System.Collections.IEnumerator GenerateCityRoadNetworkRoutine(bool useTestLayout = false)
         {
-            // Reuse the roads already in the scene when the build settings are
-            // unchanged (region seed matches the previous build). Full rebuild when
-            // the seed changed or reuse is disabled. Single-city keeps the legacy
-            // "roads already generated" behavior.
-            if (CanReuseCachedRoadsForCurrentBuild() &&
-                _cachedRoadPolylines.Count > 0 &&
-                HasReusableRoadMeshes())
+            // The layout seed is pinned for the WHOLE routine here, not inside one branch of it.
+            // Consuming the flag inside TryBuildFullCityNetworkContext made it a one-shot: the first
+            // build took the pin and every later build rolled a fresh clock seed again, so consecutive
+            // bench builds still produced different cities (measured: 23 then 22 polylines, 3166 then
+            // 3484 asphalt vertices). It also leaked - QueueTIntersection and the cache-reuse
+            // short-circuit return before that method, leaving the flag set for the NEXT unrelated build.
+            var pinnedSeed = PinnedLayoutSeed;
+            PinnedLayoutSeed = 0;
+
+            if (pinnedSeed != 0)
             {
-                EnsureRoadCache();
-                EnsureHighwayHeightProfilesForCachedRoads();
-                Debug.Log(
-                    "[CityPrefabRoadNetworkBuilder] Roads reused from cache (" +
-                    (RegionModeActive ? "region seed " + lastBuiltRegionSeed + " unchanged" : "single city") + ").",
-                    this);
-                yield break;
+                Layout.layoutSeed = pinnedSeed;
+                Debug.Log("[CityPrefabRoadNetworkBuilder] Layout seed pinned to " + pinnedSeed +
+                          " for this build.", this);
             }
 
+            try
+            {
+                // Reuse the roads already in the scene when the build settings are
+                // unchanged (region seed matches the previous build). Full rebuild when
+                // the seed changed or reuse is disabled. Single-city keeps the legacy
+                // "roads already generated" behavior.
+                if (CanReuseCachedRoadsForCurrentBuild() &&
+                    _cachedRoadPolylines.Count > 0 &&
+                    HasReusableRoadMeshes())
+                {
+                    EnsureRoadCache();
+                    EnsureHighwayHeightProfilesForCachedRoads();
+                    Debug.Log(
+                        "[CityPrefabRoadNetworkBuilder] Roads reused from cache (" +
+                        (RegionModeActive ? "region seed " + lastBuiltRegionSeed + " unchanged" : "single city") + ").",
+                        this);
+                    yield break;
+                }
+
+                // Nested routine pumped manually: foreach cannot iterate IEnumerator, and this keeps the
+                // pin's try/finally around the whole build.
+                var inner = RunCityRoadNetworkBuild(useTestLayout);
+                while (inner.MoveNext())
+                    yield return inner.Current;
+            }
+            finally
+            {
+                // Never leave the pin armed for a build that did not ask for it.
+                PinnedLayoutSeed = 0;
+            }
+        }
+
+        private System.Collections.IEnumerator RunCityRoadNetworkBuild(bool useTestLayout)
+        {
             ClearGeneratedRoads();
 
             // A build that reaches here is not reusing cached roads, so roll the region
@@ -271,9 +355,8 @@ namespace Zombera.World.Roads
 
             // Lift road meshes slightly above flattened terrain so they sit on top
             // instead of z-fighting at the exact same Y.
-            const float roadSurfaceLiftMeters = 0.05f;
             phaseSw.Restart();
-            BuildRoadMeshes(buildContext, settings, roadSurfaceLiftMeters, phaseSw);
+            BuildRoadMeshes(buildContext, settings, RoadStackSampleLiftMeters, phaseSw);
             yield return null;
             var roadCount = _roadMeshBuildMetrics.RoadCount;
             var buildComputeMs = _roadMeshBuildMetrics.BuildComputeMs;

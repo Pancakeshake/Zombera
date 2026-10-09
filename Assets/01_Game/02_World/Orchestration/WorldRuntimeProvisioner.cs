@@ -44,6 +44,13 @@ namespace Zombera.Core
             // and it has no serialized references that an AddComponent would leave null.
             _ = FindOrCreateWorldComponent<AITickManager>(ref runtimeRoot);
 
+            // Fence proxying is one component for the whole world rather than a marker on every
+            // piece, because 51,510 pieces carrying a script to discover themselves would cost
+            // exactly what the system exists to save. Safe to create blind for the same reason
+            // AITickManager is: every field is a primitive or discovered at runtime, so
+            // AddComponent cannot leave a serialized reference null.
+            _ = FindOrCreateWorldComponent<FenceProxyManager>(ref runtimeRoot);
+
             _ = FindOrCreateWorldComponent<ZombieManager>(ref runtimeRoot);
 
             EnsureSceneLevelPlayerSpawner(activeScene, ref runtimeRoot);

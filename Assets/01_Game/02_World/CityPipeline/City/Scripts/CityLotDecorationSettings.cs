@@ -25,6 +25,13 @@ namespace Zombera.World.City
         [Min(0f)] public float lotEdgeMarginMeters;
         [Min(0f)] public float positionJitterMeters;
         [Min(0f)] public float yawJitterDegrees;
+
+        [Tooltip("Per-tree scale range, as a multiple of the prefab's own size. TREES ONLY — " +
+                 "foliage clumps and props are placed at their authored scale, because a hydrant " +
+                 "or a bench at double size reads as a modelling error rather than variety.")]
+        [Min(0.1f)] public float treeScaleMin;
+        [Min(0.1f)] public float treeScaleMax;
+
         [Min(1)] public int maxPlacementAttemptsPerItem;
         [Min(0f)] public float treeHeightOffsetMeters;
         [Min(0f)] public float foliageHeightOffsetMeters;
@@ -48,6 +55,8 @@ namespace Zombera.World.City
                 lotEdgeMarginMeters = 0.6f,
                 positionJitterMeters = 0.35f,
                 yawJitterDegrees = 180f,
+                treeScaleMin = 1f,
+                treeScaleMax = 2f,
                 maxPlacementAttemptsPerItem = 12,
                 treeHeightOffsetMeters = 0f,
                 foliageHeightOffsetMeters = 0f,
@@ -70,6 +79,8 @@ namespace Zombera.World.City
             lotEdgeMarginMeters = Mathf.Max(0f, lotEdgeMarginMeters);
             positionJitterMeters = Mathf.Max(0f, positionJitterMeters);
             yawJitterDegrees = Mathf.Max(0f, yawJitterDegrees);
+            treeScaleMin = Mathf.Max(0.1f, treeScaleMin);
+            treeScaleMax = Mathf.Max(treeScaleMin, treeScaleMax);
             maxPlacementAttemptsPerItem = Mathf.Max(1, maxPlacementAttemptsPerItem);
         }
 

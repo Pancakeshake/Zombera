@@ -90,6 +90,7 @@ namespace Zombera.World.Roads
                 ? trimmedRows.GetRange(1, trimmedRows.Count - 2) : new List<float>(trimmedRows);
 
             var width = ResolveUnifiedCityRoadWidthMeters(settings);
+            var ringHalfWidth = ResolveRingHalfWidthMeters(settings);
             var rng = new System.Random(resolved.Seed);
             var exitId = 1000;
 
@@ -133,18 +134,19 @@ namespace Zombera.World.Roads
             var guaranteed = layout.guaranteedHighwayExitCount;
             if (guaranteed > 0)
             {
-                TryPlaceGuaranteedHighwayExits(network, ref exitId, rng, width, edgeRequests, guaranteed);
+                TryPlaceGuaranteedHighwayExits(
+                    network, ref exitId, rng, width, ringHalfWidth, edgeRequests, guaranteed);
                 return;
             }
 
             // North edge (z = z1): columns crossing the top ring.
-            TryPlaceHighwayExitOnEdge(network, ref exitId, rng, width, edgeRequests[0]);
+            TryPlaceHighwayExitOnEdge(network, ref exitId, rng, width, ringHalfWidth, edgeRequests[0]);
 
-            TryPlaceHighwayExitOnEdge(network, ref exitId, rng, width, edgeRequests[1]);
+            TryPlaceHighwayExitOnEdge(network, ref exitId, rng, width, ringHalfWidth, edgeRequests[1]);
 
-            TryPlaceHighwayExitOnEdge(network, ref exitId, rng, width, edgeRequests[2]);
+            TryPlaceHighwayExitOnEdge(network, ref exitId, rng, width, ringHalfWidth, edgeRequests[2]);
 
-            TryPlaceHighwayExitOnEdge(network, ref exitId, rng, width, edgeRequests[3]);
+            TryPlaceHighwayExitOnEdge(network, ref exitId, rng, width, ringHalfWidth, edgeRequests[3]);
         }
 
         /// <summary>
@@ -156,6 +158,7 @@ namespace Zombera.World.Roads
             ref int exitId,
             System.Random rng,
             float width,
+            float ringHalfWidth,
             HighwayExitEdgeRequest[] edgeRequests,
             int guaranteed)
         {
@@ -169,14 +172,32 @@ namespace Zombera.World.Roads
             var remaining = guaranteed;
             for (var e = 0; e < order.Length && remaining > 0; e++)
             {
-                if (TryPlaceHighwayExitOnEdge(network, ref exitId, rng, width, edgeRequests[order[e]], forcePlace: true))
+                if (TryPlaceHighwayExitOnEdge(
+                        network, ref exitId, rng, width, ringHalfWidth, edgeRequests[order[e]], forcePlace: true))
+                {
                     remaining--;
+                }
             }
 
             if (remaining > 0)
                 Debug.LogWarning(
                     "[CityMathRoadLayoutGenerator] Only " + (guaranteed - remaining) + "/" + guaranteed +
                     " guaranteed highway exits could be placed (not enough eligible ring knots).");
+        }
+
+        /// <summary>
+        ///     Half the width of the arterial ring a highway exit leaves from.
+        /// </summary>
+        /// <remarks>
+        ///     Resolved through the SAME function the ring itself is built with
+        ///     (<c>ResolveUnifiedCityRoadWidthMeters</c>), so the two cannot disagree: the ring uses it for
+        ///     its own width, the grid uses it for street widths, and the exits use it for the highway width.
+        ///     Deriving it from <c>settings.arterialWidth</c> instead would be wrong here, because this city
+        ///     deliberately builds every road to one width and never consults that field.
+        /// </remarks>
+        private static float ResolveRingHalfWidthMeters(RoadNetworkSettings settings)
+        {
+            return ResolveUnifiedCityRoadWidthMeters(settings) * 0.5f;
         }
 
         /// <summary>
@@ -189,6 +210,7 @@ namespace Zombera.World.Roads
             ref int exitId,
             System.Random rng,
             float width,
+            float ringHalfWidth,
             HighwayExitEdgeRequest request,
             bool forcePlace = false)
         {
@@ -223,12 +245,23 @@ namespace Zombera.World.Roads
                 perpendicularDir = new Vector2(0f, 1f);
             }
 
+            // This knot is an INTERSECTION ON the arterial ring, so its position is the arterial's
+            // CENTRELINE. A highway starting there lays its carriageway across the arterial and its mesh
+            // ends part-way across the arterial's width, which is the visible defect. Shifting the first
+            // waypoint outward by the arterial's own half-width puts the highway's start exactly on the
+            // arterial's OUTER EDGE, so the two meshes butt together and the junction fill only has to
+            // patch the corner - no junction-driven trim of the highway is needed for this.
+            //
+            // The exits leave the ring perpendicularly (the first segment has zero winding offset), so the
+            // offset is exactly outwardDir * halfWidth and the start lands edge-on however the ring runs.
+            var highwayStart = inner + outwardDir * ringHalfWidth;
+
             var waypoints = GenerateHighwayExitWaypoints(
-                inner, outwardDir, perpendicularDir, request.TotalDistance, width, request.WindingAmplitude, rng);
+                highwayStart, outwardDir, perpendicularDir, request.TotalDistance, width,
+                request.WindingAmplitude, rng);
 
             if (waypoints.Count < 2)
                 return false;
-
             var exit = new RoadPolyline
             {
                 id = exitId++,

@@ -105,6 +105,10 @@ namespace Zombera.World.Roads
 
                 var pos = new Vector3(x, 0f, z);
                 var instance = Instantiate(prefab, pos, Quaternion.Euler(0f, (float)(rng.NextDouble() * 360.0), 0f), parent);
+                // Drawn from the SAME rng as the position and yaw, so a seed still reproduces the
+                // same park exactly - a separate Random here would reshuffle every rebuild.
+                instance.transform.localScale = Vector3.one *
+                    Mathf.Lerp(settings.treeScaleMin, settings.treeScaleMax, (float)rng.NextDouble());
                 instance.name = "ParkTree_" + placed;
 #if UNITY_EDITOR
                 Undo.RegisterCreatedObjectUndo(instance, "Place Park Tree");

@@ -12,7 +12,11 @@ namespace Zombera.Editor
     /// </summary>
     public static class FenceSocketTool
     {
-        private const string FencesFolder = "Assets/02_Shared/Prefabs/Fences";
+        // Was "Assets/02_Shared/Prefabs/Fences" - a folder that DOES NOT EXIST, which is
+        // why this tool silently matched nothing and every placed fence reported
+        // "snapSockets MISSING" in the fence-audit probe. The real folder is under Props/.
+        // FindAssets searches recursively, so this also covers Modular_Kit/.
+        private const string FencesFolder = "Assets/02_Shared/Prefabs/Props/Fences";
 
         [MenuItem(MenuPaths.WorldFences + "Add Snap Sockets to Fence Prefabs", priority = -1000)]
         private static void AddSnapSocketsToFencePrefabs()

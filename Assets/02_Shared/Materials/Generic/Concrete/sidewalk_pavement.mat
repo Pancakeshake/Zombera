@@ -7,7 +7,7 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: sidewalk_pavement_drain
+  m_Name: sidewalk_pavement
   m_Shader: {fileID: 4800000, guid: 1b614862f05d7a34197fc610a8cfd22c, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
@@ -24,9 +24,9 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
-        m_Texture: {fileID: 2800000, guid: 3ddb533d196024042a69f6508b18ecd3, type: 3}
-        m_Scale: {x: 0.1, y: 0.25}
-        m_Offset: {x: -0.0225, y: 0}
+        m_Texture: {fileID: 2800000, guid: e9f4f3a55b8ec8b4db4e48190c6aef44, type: 3}
+        m_Scale: {x: 0.5, y: 0.5}
+        m_Offset: {x: 0, y: 0}
     - _DetailMap:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -36,23 +36,25 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MaskMap:
-        m_Texture: {fileID: 2800000, guid: 1cd79d31ea3f8d848aa110d27b8b914c, type: 3}
-        m_Scale: {x: 0.1, y: 0.25}
-        m_Offset: {x: -0.0225, y: 0}
+        m_Texture: {fileID: 2800000, guid: d66939c9f2d20094cbdee108f9dc5070, type: 3}
+        m_Scale: {x: 0.5, y: 0.5}
+        m_Offset: {x: 0, y: 0}
     - _NormalMap:
-        m_Texture: {fileID: 2800000, guid: adc6bdf5207c83a42a6294aa20dd1bf1, type: 3}
-        m_Scale: {x: 0.1, y: 0.25}
-        m_Offset: {x: -0.0225, y: 0}
+        m_Texture: {fileID: 2800000, guid: e564cf4de306c7448822a298e7d3ebfe, type: 3}
+        m_Scale: {x: 0.5, y: 0.5}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _AcrossUv: 0
-    - _AntiTileStrength: 0.55
+    - _AntiTileStrength: 0.6
     - _Base2Angle: 27
     - _Base2Scale: 0.61
     - _CenterLineMode: 0
     - _CenterLineWidth: 0.14
     - _DashGap: 5
     - _DashLength: 3
+    - _DepthOffset: 0
+    - _DepthOffsetFactor: -1
     - _DetailStrength: 0
     - _DetailTiling: 0.31
     - _EdgeDirtStrength: 0
@@ -61,20 +63,20 @@ Material:
     - _EdgeLineOpacity: 0
     - _EdgeLineWidth: 0.12
     - _MacroScale: 0.05
-    - _MacroTint: 0.16
+    - _MacroTint: 0.19
     - _MarkingOpacity: 0.55
     - _MarkingWear: 0.65
     - _MarkingWearScale: 0.45
     - _MetallicScale: 0
     - _NormalScale: 1
     - _Occlusion: 0
-    - _PatchChance: 0.22
-    - _PatchDarken: 0.22
+    - _PatchChance: 0.1
+    - _PatchDarken: 0.16
     - _PatchSize: 12
-    - _Smoothness: 0.35
+    - _Smoothness: 0.25
     - _StainDarken: 0.4
     - _StainScale: 0.12
-    - _StainStrength: 0.5
+    - _StainStrength: 0.38
     - _TrackDarken: 0.32
     - _TrackInner: 0.85
     - _TrackOuter: 2.6
@@ -83,10 +85,10 @@ Material:
     - _TrackStrength: 0
     - _TrackWidth: 0.5
     - _UvSwizzle: 0
-    - _UvWarp: 0.6
+    - _UvWarp: 0.2
     - _UvWarpScale: 0.13
     m_Colors:
-    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _BaseColor: {r: 0.88, g: 0.87, b: 0.85, a: 1}
     - _MarkingColor: {r: 0.72, g: 0.71, b: 0.67, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

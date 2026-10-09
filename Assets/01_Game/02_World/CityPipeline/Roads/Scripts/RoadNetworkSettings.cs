@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Zombera.World.Roads
 {
     [CreateAssetMenu(menuName = "Zombera/World/Road Network Settings", fileName = "RoadNetworkSettings")]
-    public sealed class RoadNetworkSettings : ScriptableObject
+    public sealed partial class RoadNetworkSettings : ScriptableObject
     {
         // ── City Constraints ──────────────────────────────────
         [Header("City Constraints")]
@@ -299,11 +299,42 @@ namespace Zombera.World.Roads
         public bool spawnProceduralSidewalkMeshes = true;
         [Min(0f)] public float kerbWidthMeters = 0.4f;
         [Min(0f)] public float proceduralSidewalkWidthMeters = 2f;
+        [Tooltip("Metres added to the sidewalk band on top of the gap between the block edge and the " +
+                 "carriageway edge (districtInset - roadHalf), for BOTH the block bands and the perimeter " +
+                 "band. The band is grown AWAY from the lot, so the extra width comes out of the carriageway " +
+                 "edge - the lots, driveways and fences are all placed from the block outline and do not move.")]
+        [Min(0f)] public float proceduralSidewalkExtraWidthMeters = 0.1f;
         [Min(0f)] public float proceduralSidewalkLiftMeters = 0.12f;
         [Tooltip("Horizontal chamfer width on the road-facing and outer edges of each sidewalk slab.")]
         [Min(0.05f)] public float proceduralSidewalkBevelWidthMeters = 0.3f;
+        [Tooltip("Length over which an OPEN sidewalk band ramps its top down to ground level at the cut. A band that " +
+                 "stops at a highway exit, a junction gap or a crossing would otherwise end in a square step with a " +
+                 "bare vertical face. Closed rings (block bands) are unaffected. 0 disables the ramp.")]
+        [Min(0f)] public float proceduralSidewalkEndBevelMeters = 2.5f;
+        [Tooltip("How far the sidewalk slab's BURIED BASE sits below the height the band samples, in metres. This is " +
+                 "what embeds the slab in the ground and closes the slit under its outer edge. The sampled height is " +
+                 "the GROUND-CLAMPED one - it already includes roadGroundClearanceMeters - so the base ends up " +
+                 "roadGroundClearanceMeters + this value above raw terrain. With the defaults 0.05 and -0.04 the base " +
+                 "sits 1 cm proud of the ground; more negative buries it deeper.")]
+        public float proceduralSidewalkBaseDepthMeters = -0.04f;
         [Tooltip("Vertical drop applied to the outer base edge so the slab tapers slightly toward the lot.")]
         [Min(0f)] public float proceduralSidewalkOuterEdgeDropMeters = 0.04f;
+        [Tooltip("Dish the sidewalk down across every driveway, so a vehicle has no step to climb between " +
+                 "the carriageway and the lot. This is the dropped kerb: the pavement carries on across the " +
+                 "driveway, but comes down across the driveway's own width and is back to full height at the " +
+                 "paint's edge. Off leaves every band flat - the baseline to judge a crossing change against.")]
+        public bool proceduralSidewalkDrivewayCrossingsEnabled = true;
+        [Tooltip("Height of the deepest point of a driveway crossing, in metres above the TERRAIN under it. " +
+                 "0.00 lands the pavement exactly on the terrain plane, flush with the painted driveway and " +
+                 "the carriageway; a small positive value keeps it a hair proud and avoids fighting the " +
+                 "terrain in the same plane. Negative sinks the crossing below the terrain.")]
+        public float proceduralSidewalkDrivewayTopOffsetMeters = 0.02f;
+        [Tooltip("How long the driveway crossing is along the street, as a multiple of the driveway paint's " +
+                 "own width. 1.0 puts the pavement back to full height exactly at the paint's edges; 3.0 " +
+                 "stretches the same dish to three times that, so it leaves full height one paint-width " +
+                 "either side of the crossing and the dip is correspondingly gentler. The deepest point " +
+                 "stays on the driveway's centre line whatever this is.")]
+        [Min(1f)] public float proceduralSidewalkDrivewayLengthMultiplier = 3f;
         [Tooltip("Vertical clearance above the sampled terrain for asphalt. Prevents coplanar terrain z-fighting.")]
         [Min(0f)] public float roadSurfaceLiftMeters = 0.08f;
         [Tooltip("Keep every road-surface VERTEX at least this far above the terrain beneath it. The strip follows " +
@@ -458,42 +489,6 @@ namespace Zombera.World.Roads
         // ── Tile Application ──────────────────────────────────
         [Header("Tile Application")]
         [Min(0f)] public float tileQueryMarginMeters = 80f;
-
-        // ── Helpers ───────────────────────────────────────────
-        public bool UsesMapMagicSplineLayout =>
-            useMapMagicSplineOutput || roadLayoutSource == RoadLayoutSource.MapMagicSplinesLegacy;
-
-        public bool UsesMathematicalWorldMapLayout => !UsesMapMagicSplineLayout;
-
-        public int ResolvePathfindingAnchorStride(RoadClass roadClass)
-        {
-            return roadClass switch
-            {
-                RoadClass.Highway => Mathf.Max(1, highwayPathfindingAnchorStride),
-                RoadClass.Arterial => Mathf.Max(1, arterialPathfindingAnchorStride),
-                RoadClass.Local => Mathf.Max(1, localPathfindingAnchorStride),
-                _ => Mathf.Max(1, localPathfindingAnchorStride)
-            };
-        }
-
-        public float ResolveWidthMeters(RoadClass roadClass)
-        {
-            return roadClass switch
-            {
-                RoadClass.Highway => highwayWidth,
-                RoadClass.Arterial => arterialWidth,
-                RoadClass.Local => localWidth,
-                _ => localWidth
-            };
-        }
-
-        public float ResolveHighwayPathfindingMaxSlopeDegrees()
-        {
-            var planning = highwayPathfindingMaxSlopeDegrees;
-            if (planning < 1f)
-                planning = 22f;
-            return Mathf.Max(maxHighwayRoadSlopeDegrees, planning);
-        }
 
         private void OnValidate()
         {

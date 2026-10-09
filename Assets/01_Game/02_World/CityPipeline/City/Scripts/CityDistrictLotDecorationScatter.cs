@@ -319,6 +319,17 @@ namespace Zombera.World.City
             instance.transform.SetPositionAndRotation(
                 new Vector3(point.x, ctx.GroundY + heightOffset, point.y),
                 Quaternion.Euler(0f, yaw, 0f));
+
+            // Trees are the one category whose size varies naturally, so they draw a per-instance
+            // scale. Drawn from the SAME rng as position and yaw, so a given seed still reproduces
+            // the same street exactly.
+            if (category == LotDecorationCategory.Tree)
+            {
+                var scale = Mathf.Lerp(ctx.Settings.treeScaleMin, ctx.Settings.treeScaleMax,
+                                       (float)ctx.Rng.NextDouble());
+                instance.transform.localScale = Vector3.one * scale;
+            }
+
             Undo.RegisterCreatedObjectUndo(instance, "Place Lot Decoration");
 
             placements.Add(new PlacementRecord(point));

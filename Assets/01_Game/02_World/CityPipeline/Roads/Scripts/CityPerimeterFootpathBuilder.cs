@@ -54,7 +54,7 @@ namespace Zombera.World.Roads
                 if (!HasExteriorEdge(cellRect, cellOutline, blocks, block, districtInset))
                     continue;
 
-                var centroid = CityNamedAreaOutlineBuilder.ComputePolygonCentroid(cellOutline);
+                var centroid = CityPolygonMath.ComputePolygonCentroid(cellOutline);
                 var groundY = resolveHeight(centroid) + lift + aboveFill;
                 float SampleY(Vector2 xz) => groundY;
 

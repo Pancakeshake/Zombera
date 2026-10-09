@@ -11,13 +11,23 @@ namespace Zombera.Editor
     /// tree prefab has an LODGroup, so we wrap the models and retarget TerrainData prototypes.
     /// </summary>
     /// <remarks>
+    ///     PUBLIC, so the MCP reflection bridge can reach <see cref="QueueFix" />. Reflection only enumerates
+    ///     public types and members, and an internal class here silently produced "Method not found" instead of
+    ///     a permission error - which reads like a missing method rather than a visibility problem.
+    ///     <para>
+    ///     SOURCES COME FROM <see cref="TerrainTreePrototypeCatalog" />, not from a list here. It used to hold its
+    ///     own array, which had to be kept in step with TerrainTreeSizeVariantTool's assumptions by hand.
+    ///     </para>
+    ///     <para>
     ///     ALSO STRIPS UNSUPPORTED TERRAIN-TREE COLLIDERS - this is the fix for the
     ///     "TerrainCollider: MeshCollider is not supported on terrain at the moment." spam (1107 lines per
     ///     world load).
+    ///     </para>
     ///     <para>
     ///     ROOT CAUSE. The source prefabs below inherit a MeshCollider from their third-party bases
-    ///     (SM_Tree_A/B/C.prefab in the GameReady3D NYC pack add one on a stripped child object). Wrapping them
-    ///     produced prototype prefabs that carried that MeshCollider into every terrain tree. Unity builds a
+    ///     (SM_Tree_A/B/C.prefab in the GameReady3D NYC pack add one on a stripped child object; so, measured,
+    ///     do all six SM_Pine_Tree_* / SM_Trees_* prefabs in the GameReady3D Post Apocalyptic pack). Wrapping
+    ///     them produced prototype prefabs that carried that MeshCollider into every terrain tree. Unity builds a
     ///     physics collider per tree INSTANCE out of the tree PROTOTYPE's collider, and
     ///     unity\unity\Modules\TerrainPhysics\TerrainCollider.cpp only supports box/capsule/sphere:
     ///     <c>colliderType == TypeOf&lt;BoxCollider&gt;() || TypeOf&lt;CapsuleCollider&gt;() || TypeOf&lt;SphereCollider&gt;()</c>.
@@ -34,37 +44,22 @@ namespace Zombera.Editor
     ///     is deterministic and the removal is re-applied every time - it cannot drift back.
     ///     </para>
     /// </remarks>
-    internal static class FixTerrainTreeSoftOcclusionWarning
+    public static class FixTerrainTreeSoftOcclusionWarning
     {
         private const string PrefabFolder = "Assets/03_ThirdParty/_ZomberaFixes/TerrainTreeLods";
 
-        private static readonly (string SourcePath, string PrefabName)[] Trees =
-        {
-            (
-                "Assets/03_ThirdParty/Mind Code Interactive/Easy Build System/Packages/Samples/Shared/Art/Models/Stylized Nature/Models/SM_Birch_A.fbx",
-                "SM_Birch_A_TerrainLod"
-            ),
-            (
-                "Assets/03_ThirdParty/Mind Code Interactive/Easy Build System/Packages/Samples/Shared/Art/Models/Stylized Nature/Models/SM_Bush_A.fbx",
-                "SM_Bush_A_TerrainLod"
-            ),
-            (
-                "Assets/03_ThirdParty/EasyRoads3D Scenes/Terrain Assets/Terrain Assets v3.1/Trees Ambient-Occlusion/Palm.fbx",
-                "Palm_TerrainLod"
-            ),
-            (
-                "Assets/02_Shared/Prefabs/Props/Nature/SM_Tree_A Variant.prefab",
-                "SM_Tree_A_TerrainLod"
-            ),
-            (
-                "Assets/02_Shared/Prefabs/Props/Nature/SM_Tree_B  Variant.prefab",
-                "SM_Tree_B_TerrainLod"
-            ),
-            (
-                "Assets/02_Shared/Prefabs/Props/Nature/SM_Tree_C Variant.prefab",
-                "SM_Tree_C_TerrainLod"
-            )
-        };
+        // The source list lives in TerrainTreePrototypeCatalog so this generator and
+        // TerrainTreeSizeVariantTool cannot disagree about which prefabs are base prototypes.
+        //
+        // REMOVED WITH THE CGAXIS DECISION (2026-10-08). The four entries that used to sit here - SM_Birch_A,
+        // SM_Bush_A, the EasyRoads palm and the three NYC SM_Tree_A/B/C variants - are no longer generated.
+        // The wilderness tree set is now the GameReady3D Post Apocalyptic pack: measured 7.6k-17.7k triangles
+        // with an authored LODGroup, against 326k-2.6M triangles and no LODs for the CGAxis volumes that were
+        // trialled and backed out. Palm_TerrainLod was ALSO already broken before this change - its source,
+        // EasyRoads3D Scenes/Terrain Assets/Terrain Assets v3.1/Trees Ambient-Occlusion/Palm.fbx, no longer
+        // exists in the project, so it was a dangling variant. Its stale prefab is left on disk untouched;
+        // this generator simply stops re-creating it.
+        private static TerrainTreePrototypeSource[] Trees => TerrainTreePrototypeCatalog.All();
 
         private const string NatureProfilePath =
             "Assets/02_Shared/ScriptableObjects/World/Profiles/WorldNatureProfile.asset";
@@ -295,12 +290,40 @@ namespace Zombera.Editor
                 AssetDatabase.CreateFolder("Assets/03_ThirdParty/_ZomberaFixes", "TerrainTreeLods");
         }
 
+        /// <summary>
+        ///     Ensures the prototype carries exactly ONE LODGroup at its ROOT, reusing an inherited chain when the
+        ///     source already authored one.
+        /// </summary>
+        /// <remarks>
+        ///     WHY REUSE AND NOT WRAP. A source that already ships an LOD chain (the GameReady3D Post Apocalyptic
+        ///     trees carry 3 levels at 0.25 / 0.125 / 0.01) must not also be wrapped in a second group: the outer
+        ///     group's LOD0 would list the same renderers the inner group already registers, and Unity reports
+        ///     "Renderer 'X_LOD0' is registered with more than one LODGroup" once per renderer per group per
+        ///     terrain - measured 78 warnings from 6 prototypes.
+        ///     <para>
+        ///         FINDING THE INHERITED GROUP IS NOT <c>root.GetComponent&lt;LODGroup&gt;()</c>, and that mistake cost
+        ///         a run. <c>PrefabUtility.InstantiatePrefab(source)</c> returns the PREFAB INSTANCE ROOT, which is a
+        ///         new GameObject with the source root NESTED under it - measured, the LODGroup sits on
+        ///         <c>root.transform.GetChild(0)</c>. A root-only lookup found nothing, so a second group was added
+        ///         anyway. The search therefore has to descend.
+        ///     </para>
+        ///     <para>
+        ///         The ROOT group is load bearing regardless: Unity instances a terrain tree from the prefab's own
+        ///         level, and removing the root group made it report "couldn't be instanced because the prefab
+        ///         contains no valid mesh renderer" - i.e. the whole forest stopped drawing. So an inherited group is
+        ///         PROMOTED to the ROOT, never left nested with a second group above it.
+        ///     </para>
+        /// </remarks>
         private static void EnsureLodGroup(GameObject root)
         {
-            var lodGroup = root.GetComponent<LODGroup>();
-            if (lodGroup == null)
-                lodGroup = root.AddComponent<LODGroup>();
+            var existing = FindInheritedLodGroup(root);
+            if (existing != null)
+            {
+                PromoteLodGroupToRoot(root, existing);
+                return;
+            }
 
+            var lodGroup = root.AddComponent<LODGroup>();
             var renderers = root.GetComponentsInChildren<Renderer>(true);
             if (renderers == null || renderers.Length == 0)
                 return;
@@ -312,6 +335,65 @@ namespace Zombera.Editor
             });
             lodGroup.RecalculateBounds();
             ApplyCullDistance(lodGroup);
+        }
+
+        /// <summary>The first LODGroup at or below <paramref name="root" />, or null when the source authored none.</summary>
+        private static LODGroup FindInheritedLodGroup(GameObject root)
+        {
+            var onRoot = root.GetComponent<LODGroup>();
+            if (onRoot != null)
+                return onRoot;
+
+            // Depth-first so the OUTERMOST group wins: a nested group lower down belongs to a sub-mesh, and
+            // promoting that instead would drop the real cull chain.
+            var groups = root.GetComponentsInChildren<LODGroup>(true);
+            for (var i = 0; i < groups.Length; i++)
+            {
+                if (groups[i] != null && groups[i].transform.parent == root.transform)
+                    return groups[i];
+            }
+
+            return groups.Length > 0 ? groups[0] : null;
+        }
+
+        /// <summary>
+        ///     Moves an inherited LOD chain up to the prefab root so exactly one group governs the whole tree,
+        ///     then retargets its cull distance.
+        /// </summary>
+        /// <remarks>
+        ///     The levels are COPIED, not moved: the renderer references stay valid because the renderers are not
+        ///     reparented, and <c>LODGroup.SetLODs</c> accepts renderers from any descendant. The source group is
+        ///     then destroyed, which is what removes the duplicate registration rather than merely hiding it.
+        /// </remarks>
+        private static void PromoteLodGroupToRoot(GameObject root, LODGroup inherited)
+        {
+            var promoted = root.GetComponent<LODGroup>();
+
+            if (inherited == promoted)
+            {
+                // Already the root group - retarget its cull and KEEP the authored level chain. Copying the
+                // levels here instead would collapse a 3-level chain into one full-detail level.
+                ApplyCullDistance(promoted);
+                return;
+            }
+
+            var source = inherited.GetLODs();
+
+            if (promoted == null)
+                promoted = root.AddComponent<LODGroup>();
+
+            var levels = new LOD[source.Length];
+            for (var i = 0; i < source.Length; i++)
+                levels[i] = new LOD(source[i].screenRelativeTransitionHeight, source[i].renderers);
+
+            promoted.SetLODs(levels);
+            promoted.animateCrossFading = false;
+            promoted.fadeMode = LODFadeMode.None;
+            promoted.RecalculateBounds();
+
+            Object.DestroyImmediate(inherited, true);
+
+            ApplyCullDistance(promoted);
         }
 
         /// <summary>

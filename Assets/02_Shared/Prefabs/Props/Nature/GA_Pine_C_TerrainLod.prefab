@@ -1,0 +1,111 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &5083042531018874988
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 8947630670864198622, guid: b6ead62a9f552ce48af45b14ba460620, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8947630670864198622, guid: b6ead62a9f552ce48af45b14ba460620, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8947630670864198622, guid: b6ead62a9f552ce48af45b14ba460620, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8947630670864198622, guid: b6ead62a9f552ce48af45b14ba460620, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 8947630670864198622, guid: b6ead62a9f552ce48af45b14ba460620, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8947630670864198622, guid: b6ead62a9f552ce48af45b14ba460620, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8947630670864198622, guid: b6ead62a9f552ce48af45b14ba460620, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8947630670864198622, guid: b6ead62a9f552ce48af45b14ba460620, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8947630670864198622, guid: b6ead62a9f552ce48af45b14ba460620, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8947630670864198622, guid: b6ead62a9f552ce48af45b14ba460620, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9069547751508276079, guid: b6ead62a9f552ce48af45b14ba460620, type: 3}
+      propertyPath: m_Name
+      value: GA_Pine_C_TerrainLod
+      objectReference: {fileID: 0}
+    m_RemovedComponents:
+    - {fileID: 7115918929654144679, guid: b6ead62a9f552ce48af45b14ba460620, type: 3}
+    - {fileID: 8099359176474569421, guid: b6ead62a9f552ce48af45b14ba460620, type: 3}
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 9069547751508276079, guid: b6ead62a9f552ce48af45b14ba460620, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 487194330104485503}
+  m_SourcePrefab: {fileID: 100100000, guid: b6ead62a9f552ce48af45b14ba460620, type: 3}
+--- !u!23 &491038347817023321 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 4637050130920331061, guid: b6ead62a9f552ce48af45b14ba460620, type: 3}
+  m_PrefabInstance: {fileID: 5083042531018874988}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &896225027610107481 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 5402806256519282229, guid: b6ead62a9f552ce48af45b14ba460620, type: 3}
+  m_PrefabInstance: {fileID: 5083042531018874988}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &4275914823583322883 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 9069547751508276079, guid: b6ead62a9f552ce48af45b14ba460620, type: 3}
+  m_PrefabInstance: {fileID: 5083042531018874988}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &487194330104485503
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4275914823583322883}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.1355815, y: 3.8252823, z: 0.12328565}
+  m_Size: 7.659736
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.25
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 6427086610928817543}
+  - screenRelativeHeight: 0.125
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 896225027610107481}
+  - screenRelativeHeight: 0.006633526
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 491038347817023321}
+  m_Enabled: 1
+--- !u!23 &6427086610928817543 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 2286422851911284203, guid: b6ead62a9f552ce48af45b14ba460620, type: 3}
+  m_PrefabInstance: {fileID: 5083042531018874988}
+  m_PrefabAsset: {fileID: 0}

@@ -9,9 +9,19 @@ namespace Zombera.World.Roads
     ///     Fills city block cells with sidewalk rings that follow the same rounded outlines as
     ///     named district areas.
     /// </summary>
-    public static class ProceduralCityBlockSidewalkBuilder
+    public static partial class ProceduralCityBlockSidewalkBuilder
     {
         private const float MinBandSpanMeters = 0.25f;
+
+        /// <summary>
+        ///     TEMPORARY ISOLATION SWITCH. Set true to suppress block sidewalks entirely so a measurement
+        ///     can attribute offending sidewalk geometry to THIS builder or to
+        ///     <see cref="CityPerimeterSidewalkBuilder"/>. The two emit into one merged mesh, so object
+        ///     identity is lost after the accumulator runs and there is otherwise no way to tell them
+        ///     apart. Remove once the attribution is settled.
+        /// </summary>
+        internal static bool SuppressForIsolation;
+
 
         public static int Build(
             Transform networkRoot,
@@ -19,8 +29,12 @@ namespace Zombera.World.Roads
             IReadOnlyList<RoadPolyline> roads,
             RoadNetworkSettings settings,
             Func<Vector2, float> resolveHeight,
-            ProceduralLayerMeshAccumulator accumulator = null)
+            ProceduralLayerMeshAccumulator accumulator = null,
+            IReadOnlyList<SidewalkDrivewayCrossing> drivewayCrossings = null,
+            float sampleLiftMeters = 0f)
         {
+            if (SuppressForIsolation)
+                return 0;
             if (networkRoot == null || blocks == null || blocks.Count == 0 || settings == null || resolveHeight == null)
                 return 0;
             if (!settings.spawnProceduralSidewalkMeshes)
@@ -36,87 +50,172 @@ namespace Zombera.World.Roads
             }
 
             var sidewalkRoot = EnsureChildFolder(networkRoot, ProceduralRoadNetworkNames.Sidewalks);
-            var districtInset = CityMathBlockLayoutGenerator.ResolveDistrictBlockInsetMeters(settings);
-            var roadHalf = ResolveRoadHalfWidth(settings);
-            var bandWidth = Mathf.Max(MinBandSpanMeters, districtInset - roadHalf);
-            var lift = Mathf.Max(0f, settings.proceduralSidewalkLiftMeters);
-            var bevelWidth = Mathf.Max(0.05f, settings.proceduralSidewalkBevelWidthMeters);
-            var outerEdgeDrop = Mathf.Max(0f, settings.proceduralSidewalkOuterEdgeDropMeters);
-            var uvTile = Mathf.Max(0.25f, settings.footpathUvWorldUnitsPerTile);
-            var placed = 0;
+            var band = BandBuildParams.FromSettings(settings, sampleLiftMeters);
 
+            // Driveway crossings - each one dishes the band down across the driveway so a vehicle has no
+            // step to climb between the carriageway and the lot. Off, or with none collected, every band
+            // is built flat exactly as before.
+            var crossings = settings.proceduralSidewalkDrivewayCrossingsEnabled ? drivewayCrossings : null;
+            if (crossings != null && crossings.Count == 0)
+                crossings = null;
+
+            ResetDiagnostics();
+            BlockBandRoadClipper.ResetDiagnostics();
+            RoadMeshBuilder.LastCrossingStationsDipped = 0;
+            LastCrossingsOffered = crossings?.Count ?? 0;
+
+            // Published for diagnostics: this is the exact list the band is built from, so it is the right
+            // thing to read back when asking why one corner's band differs from another's.
+            LastBlocksBuilt = blocks;
+            LastRoadsBuilt = roads;
+
+            var placed = 0;
             for (var i = 0; i < blocks.Count; i++)
             {
                 var block = blocks[i];
                 if (block.boundsXZ.width < MinBandSpanMeters || block.boundsXZ.height < MinBandSpanMeters)
                     continue;
 
-                placed += PlaceBlockRing(
-                    sidewalkRoot,
-                    block,
-                    districtInset,
-                    roadHalf,
-                    bandWidth,
-                    material,
-                    resolveHeight,
-                    lift,
-                    bevelWidth,
-                    outerEdgeDrop,
-                    uvTile,
-                    accumulator);
+                var emitted = PlaceBlockRing(
+                    sidewalkRoot, block, roads, material, resolveHeight, accumulator, in band, crossings);
+                placed += emitted;
+                if (emitted > 0)
+                    LastBlocksPlaced++;
             }
 
+            // Diagnostic, deliberately kept. "The outer ring is not the inner ring offset by the band width"
+            // and "the band pinches at the bend" are different faults with different fixes, and neither is
+            // visible from a vertex count. bandMin, bandMax and bandNominal should all read the same number;
+            // worstWidthSpread is their greatest disagreement, so 0.000 means every block's band is exactly
+            // its nominal width all the way round, corners included.
+            var summary = "[SidewalkBand] blocks rounded=" + LastRoundedBlocks +
+                          " roadAligned=" + LastRoadAlignedRings +
+                          " placed=" + LastBlocksPlaced +
+                          " bandNominal=" + LastNominalBandWidthMeters.ToString("F2") + " m" +
+                          " bandMin=" + LastMinBandWidthMeters.ToString("F2") + " m" +
+                          " bandMax=" + LastMaxBandWidthMeters.ToString("F2") + " m" +
+                          " worstWidthSpread=" +
+                          LastWorstCornerConcentricityErrorMeters.ToString("F3") + " m" +
+                          " (block " + LastWorstBlockId + ")" +
+                          " bandsClipped=" + BlockBandRoadClipper.LastSpansRemoved +
+                          " ringsTested=" + BlockBandRoadClipper.LastRingsTested +
+                          " vertsInside=" + BlockBandRoadClipper.LastVerticesInside +
+                          " deepestIn=" + BlockBandRoadClipper.LastWorstDepthMeters.ToString("F2") + " m" +
+                          " countMismatch=" + BlockBandRoadClipper.LastCountMismatch +
+                          " spans=" + BlockBandRoadClipper.LastOuterSpans + "/" +
+                          BlockBandRoadClipper.LastInnerSpans +
+                          " pairReject=" + BlockBandRoadClipper.LastPairRejections +
+                          " crossings=" + LastCrossingsOffered +
+                          " inRange=" + LastCrossingsInRange +
+                          " crossingStations=" + RoadMeshBuilder.LastCrossingStationsDipped;
+            Debug.Log(summary);
+
+            // Also to a FILE. Debug.Log is the natural channel but the MCP console cache can be locked by a
+            // stray process and then silently returns history with GAPS - the [SidewalkBand] line was lost
+            // that way once already, and a missing line reads as "the builder never ran".
+            WriteDiagnosticFile(summary, blocks, band.BandWidth);
+
             return placed;
+        }
+
+        private static void WriteDiagnosticFile(string summary, IReadOnlyList<CityNamedArea> blocks,
+            float bandWidth)
+        {
+            try
+            {
+                var directory = System.IO.Path.Combine(
+                    System.IO.Directory.GetCurrentDirectory(), "artifacts/junction-probe");
+                System.IO.Directory.CreateDirectory(directory);
+
+                var text = new System.Text.StringBuilder();
+                text.AppendLine(summary);
+                text.AppendLine();
+                text.AppendLine("bandWidth         = " + bandWidth.ToString("F3"));
+                text.AppendLine("bankMin / bandMax = " + LastMinBandWidthMeters.ToString("F3") + " / " +
+                                LastMaxBandWidthMeters.ToString("F3"));
+                text.AppendLine("blocks considered = " + (blocks?.Count ?? 0));
+                text.AppendLine();
+                text.AppendLine("bandMax should equal bandMin, and both should equal bandWidth: the outer ring");
+                text.AppendLine("is the block outline offset outward by exactly one band width.");
+                text.AppendLine();
+                text.AppendLine("SAMPLED ROUNDED BLOCK (first one encountered)");
+                text.AppendLine("  block id    = " + SampledBlockId + "  corners=" + SampledCorners);
+                text.AppendLine("  boundsXZ    = X[" + SampledBounds.xMin.ToString("F3") + ".." +
+                                SampledBounds.xMax.ToString("F3") + "] Z[" + SampledBounds.yMin.ToString("F3") +
+                                ".." + SampledBounds.yMax.ToString("F3") + "]");
+                text.AppendLine("  arc centre  = (" + SampledArcCentre.x.ToString("F3") + ", " +
+                                SampledArcCentre.y.ToString("F3") + ")  fillet should be " +
+                                SampledFilletRadius.ToString("F3"));
+                text.AppendLine("  stored outline radius  min " + SampledOutlineMinRadius.ToString("F3") +
+                                "  max " + SampledOutlineMaxRadius.ToString("F3"));
+                text.AppendLine("  inner ring     radius  min " + SampledInnerMinRadius.ToString("F3") +
+                                "  max " + SampledInnerMaxRadius.ToString("F3") + "   (should start at the fillet)");
+                text.AppendLine("  outer ring     radius  min " + SampledOuterMinRadius.ToString("F3") +
+                                "  max " + SampledOuterMaxRadius.ToString("F3") + "   (should start at fillet + band)");
+                text.AppendLine();
+                text.AppendLine("carriageway intrusion depth histogram (25 cm buckets past the road edge):");
+                foreach (var pair in BlockBandRoadClipper.DepthBuckets)
+                    text.AppendLine("  " + (pair.Key * 0.25f).ToString("F2").PadLeft(6) + " m : " + pair.Value);
+
+                System.IO.File.WriteAllText(System.IO.Path.Combine(directory, "band-summary.txt"), text.ToString());
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("[SidewalkBand] could not write band-summary.txt: " + exception.Message);
+            }
         }
 
         private static int PlaceBlockRing(
             Transform parent,
             CityNamedArea block,
-            float districtInset,
-            float roadHalf,
-            float bandWidth,
+            IReadOnlyList<RoadPolyline> roads,
             Material material,
             Func<Vector2, float> resolveHeight,
-            float lift,
-            float bevelWidth,
-            float outerEdgeDrop,
-            float uvTile,
-            ProceduralLayerMeshAccumulator accumulator)
+            ProceduralLayerMeshAccumulator accumulator,
+            in BandBuildParams band,
+            IReadOnlyList<SidewalkDrivewayCrossing> crossings)
         {
-            var cellOutline = BuildCellOutline(block, districtInset);
-            if (cellOutline.Count < 3)
+            if (!TryBuildBandRings(block, band.BandWidth, out var outerRing, out var innerRing))
                 return 0;
 
-            // Road-side ring, pulled IN by a small overlap so the band tucks under the road mesh.
-            // roadHalf here comes from settings while the road mesh is built from its own polyline
-            // width, and the two do not have to agree - when they disagree the kerb bevel stops
-            // short and leaves a lateral slit. The slab base now sits at -0.02 m, so overlapping is
-            // hidden beneath the road rather than visible on top of it.
-            const float RoadOverlapMeters = 0.15f;
-            var outerRing = CityNamedAreaOutlineBuilder.InsetOutlineUniform(
-                cellOutline, Mathf.Max(0f, roadHalf - RoadOverlapMeters));
-            var innerRing = CityNamedAreaOutlineBuilder.InsetOutlineUniform(cellOutline, roadHalf + bandWidth);
-            if (outerRing.Count < 3 || innerRing.Count < 3)
-                return 0;
+            MeasureBand(block, band.DistrictInset, band.BandWidth, outerRing, innerRing);
 
-            var outerRun = new List<Vector2>(outerRing.Count + 1);
-            var innerRun = new List<Vector2>(innerRing.Count + 1);
-            for (var i = 0; i < cellOutline.Count; i++)
+            // Filter the crossings down to this block ONCE, rather than testing every crossing of the
+            // city against every station. The block rect is grown by the crossing's own outward reach
+            // so a crossing that straddles the block edge is not rejected before the band sees it.
+            var blockCrossings = FilterCrossingsToBlock(crossings, block.boundsXZ);
+
+            // Each ring produces its own run, and this is NOT a tidiness choice. The outward offset
+            // inserts miter vertices at the joins, so the two rings do NOT come back with matching
+            // counts. Pairing them index by index threw ArgumentOutOfRangeException; the mesher resamples
+            // both to a common station count anyway (TryPrepareMatchedBandPolylines), so the runs only
+            // need to describe the same closed loop, which they do.
+            var outerRun = BuildRingRun(outerRing);
+            var innerRun = BuildRingRun(innerRing);
+
+            // Clip the band wherever it runs across a carriageway.
+            //
+            // A NOTE ON A PREVIOUS REVERSAL, kept because it was reasoned about wrongly. A road-crossing
+            // cut was tried here before and reverted, on the argument that the band sits at districtInset
+            // from its OWN road's centreline while that carriageway ends at roadHalf, so it is already
+            // clear. That reasoning only covers a road running ALONG the block's edge. It misses a road
+            // crossing the band, which the bench has: the bottom corners are closed by a diagonal arterial
+            // that passes 6.66 m from the ring's corner-arc centre, i.e. inside the band's 20.6..23.0 m
+            // corner arc, so the band was laid 44 m straight across the carriageway.
+            if (BlockBandRoadClipper.TryClipToCarriageways(
+                    outerRing, innerRing, roads, band.RoadHalf, out var outerSpans, out var innerSpans))
             {
-                var next = (i + 1) % cellOutline.Count;
-                AppendRingPoint(outerRun, outerRing[i]);
-                AppendRingPoint(outerRun, outerRing[next]);
-                AppendRingPoint(innerRun, innerRing[i]);
-                AppendRingPoint(innerRun, innerRing[next]);
+                var clipped = 0;
+                for (var i = 0; i < outerSpans.Count; i++)
+                    clipped += FlushRun(
+                        parent, block.id, BuildRingRun(outerSpans[i]), BuildRingRun(innerSpans[i]), material,
+                        resolveHeight, accumulator, in band, blockCrossings);
+                return clipped;
             }
 
-            // NOTE: a road-crossing cut was tried here and REVERTED - see RoadBandCrossingUtility for
-            // the measurements. A block ring is a closed loop, so it does read as though it runs across
-            // the mouth of any road entering the block, but the band sits at districtInset from the
-            // centreline while the carriageway ends at roadHalf, so it is already clear of the road.
             return FlushRun(
-                parent, block.id, outerRun, innerRun, material, resolveHeight, lift, bevelWidth, outerEdgeDrop,
-                uvTile, accumulator);
+                parent, block.id, outerRun, innerRun, material, resolveHeight, accumulator, in band,
+                blockCrossings);
         }
 
         private static int FlushRun(
@@ -126,12 +225,9 @@ namespace Zombera.World.Roads
             List<Vector2> innerRun,
             Material material,
             Func<Vector2, float> resolveHeight,
-            float lift,
-            float bevelWidth,
-            float outerEdgeDrop,
-            float uvTile,
             ProceduralLayerMeshAccumulator accumulator,
-            float innerBaseLift = -0.02f)
+            in BandBuildParams band,
+            IReadOnlyList<SidewalkDrivewayCrossing> crossings)
         {
             if (outerRun.Count < 2 || innerRun.Count < 2)
                 return 0;
@@ -142,8 +238,12 @@ namespace Zombera.World.Roads
                 return 0;
 
             var mesh = RoadMeshBuilder.BuildBeveledBandMeshBetweenPolylines(
-                outerRun, innerRun, resolveHeight, uvTile, bevelWidth, lift, outerEdgeDrop,
-                innerBaseLift);
+                outerRun, innerRun, resolveHeight, band.UvTile, band.BevelWidth, band.Lift,
+                band.OuterEdgeDrop, band.BaseDepth,
+                crossings: crossings,
+                sampleLiftMeters: band.SampleLiftMeters,
+                crossingTopOffsetMeters: band.CrossingTopOffset,
+                crossingLengthMultiplier: band.CrossingLengthMultiplier);
             if (mesh == null)
                 return 0;
 
@@ -158,23 +258,71 @@ namespace Zombera.World.Roads
                 : 0;
         }
 
-        private static List<Vector2> BuildCellOutline(CityNamedArea block, float districtInset)
+        /// <summary>
+        ///     The band's two rings for one block: the road-facing edge and the lot-facing edge.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///         THE BLOCK'S OWN OUTLINE IS ALREADY CORRECT, and this is the fact that took far too long to
+        ///         establish. <c>CityMathBlockLayoutGenerator</c> builds it with a fillet radius of
+        ///         <c>R - districtInset</c> centred on the ROAD's arc centre, so its corner arcs are
+        ///         concentric with the road's and its straight edges already run parallel to the road. The
+        ///         band is therefore simply that outline, offset OUTWARD by the band width: an outward offset
+        ///         is a parallel curve, so the corner arcs become concentric arcs of radius
+        ///         <c>R - districtInset + bandWidth = R - roadHalf</c>, which is exactly the road edge, and
+        ///         the straight edges stay parallel.
+        ///     </para>
+        ///     <para>
+        ///         WHAT WAS WRONG BEFORE. The outline was rebuilt from <c>ExpandRect(boundsXZ, districtInset)
+        ///         </c>, which grows the block rect out to the city RING corner - <c>2 * districtInset</c>
+        ///         past the block edge rather than the band width. Everything downstream inherited that
+        ///         2.4 m error and more: measured against the hand-drawn reference spline at the top-right
+        ///         corner, the band massed at radius 33-36 m from the road's arc centre when it should be at
+        ///         20.6-23 m.
+        ///     </para>
+        ///     <para>
+        ///         Verified against that spline: it is an arc of radius 22.94 m about (187.46, 187.86), and
+        ///         the road edge is <c>R - roadHalf = 23.0 m</c> about the same centre, so the human-drawn
+        ///         curve IS the road edge and the outer ring belongs on it.
+        ///     </para>
+        /// </remarks>
+        private static bool TryBuildBandRings(
+            CityNamedArea block,
+            float bandWidth,
+            out List<Vector2> outerRing,
+            out List<Vector2> innerRing)
         {
-            var cellRect = ExpandRect(block.boundsXZ, districtInset);
-            if (block.HasRoundedOutline)
+            outerRing = null;
+            innerRing = null;
+
+            var baseOutline = block.HasRoundedOutline
+                ? new List<Vector2>(block.outlineXZ)
+                : CityNamedAreaOutlineBuilder.BuildMeshOutline(
+                    block.boundsXZ, CityBlockCornerMask.None, 0f, 0f);
+            if (baseOutline.Count < 3)
+                return false;
+
+            innerRing = baseOutline;
+            outerRing = CityNamedAreaOutlineBuilder.OffsetOutlineUniform(baseOutline, bandWidth);
+            return outerRing.Count >= 3 && innerRing.Count >= 3;
+        }
+
+        /// <summary>
+        ///     Walks a closed ring into a run, repeating each vertex so the ring is described once per edge.
+        ///     Self-contained: it never indexes a second polyline, because the two rings need not have the
+        ///     same number of points.
+        /// </summary>
+        private static List<Vector2> BuildRingRun(IReadOnlyList<Vector2> ring)
+        {
+            var run = new List<Vector2>(ring.Count * 2 + 1);
+            for (var i = 0; i < ring.Count; i++)
             {
-                return CityNamedAreaOutlineBuilder.BuildMeshOutline(
-                    cellRect,
-                    block.roundedCorners,
-                    block.arterialCornerRadiusMeters,
-                    0f);
+                AppendRingPoint(run, ring[i]);
+                AppendRingPoint(run, ring[(i + 1) % ring.Count]);
             }
 
-            return CityNamedAreaOutlineBuilder.BuildMeshOutline(
-                cellRect,
-                CityBlockCornerMask.None,
-                0f,
-                0f);
+            AppendRingPoint(run, ring[0]);
+            return run;
         }
 
         private static void AppendRingPoint(List<Vector2> run, Vector2 point)
@@ -193,69 +341,6 @@ namespace Zombera.World.Roads
                     points.RemoveAt(i);
             }
         }
-
-        private static float ResolveRoadHalfWidth(RoadNetworkSettings settings)
-        {
-            var width = settings != null ? settings.ResolveWidthMeters(RoadClass.Local) : 6f;
-            return Mathf.Max(1.5f, width * 0.5f);
-        }
-
-        /// <summary>
-        ///     Road half-width for one block, from the roads that actually border it.
-        /// </summary>
-        /// <remarks>
-        ///     NOT currently called. Feeding this into the band width is self-defeating: the lot-side
-        ///     ring is pinned at <c>districtInset</c> (a settings constant) while the road-side ring
-        ///     moves with this value, so the band width becomes <c>districtInset - blockRoadHalf</c>
-        ///     and collapses toward <see cref="MinBandSpanMeters"/> on any block bordering a road
-        ///     wider than <see cref="RoadClass.Local"/>. That produced visibly half-sized sidewalks.
-        ///     Doing this properly means making <c>districtInset</c> per-block as well - so blocks,
-        ///     lots and sidewalks all key off the real road width together - not just the band.
-        /// </remarks>
-        private static float ResolveBlockRoadHalfWidth(
-            CityNamedArea block,
-            IReadOnlyList<RoadPolyline> roads,
-            RoadNetworkSettings settings)
-        {
-            var fallback = ResolveRoadHalfWidth(settings);
-            if (roads == null || roads.Count == 0)
-                return fallback;
-
-            // Wide enough that a road running alongside still contributes points, since polylines
-            // are resampled and may not place a vertex exactly on the block boundary.
-            var search = ExpandRect(block.boundsXZ, 12f);
-            var narrowest = float.MaxValue;
-
-            for (var i = 0; i < roads.Count; i++)
-            {
-                var road = roads[i];
-                if (road?.pointsXZ == null || road.pointsXZ.Count == 0)
-                    continue;
-                if (!PolylineEntersRect(road.pointsXZ, search))
-                    continue;
-
-                var half = Mathf.Max(0.5f, road.widthMeters * 0.5f);
-                if (half < narrowest)
-                    narrowest = half;
-            }
-
-            return narrowest < float.MaxValue ? narrowest : fallback;
-        }
-
-        private static bool PolylineEntersRect(IReadOnlyList<Vector2> points, Rect rect)
-        {
-            for (var i = 0; i < points.Count; i++)
-                if (rect.Contains(points[i]))
-                    return true;
-            return false;
-        }
-
-        private static Rect ExpandRect(Rect rect, float padding) =>
-            Rect.MinMaxRect(
-                rect.xMin - padding,
-                rect.yMin - padding,
-                rect.xMax + padding,
-                rect.yMax + padding);
 
         private static Material ResolveSidewalkMaterial(RoadNetworkSettings settings)
         {
