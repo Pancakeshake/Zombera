@@ -312,12 +312,19 @@ namespace Zombera.Editor
         /// <summary>What fills one tile of an arch opening.</summary>
         private enum ArchTileKind
         {
-            /// <summary>A kit arch piece.</summary>
+            /// <summary>A full-width arch: a pillar at each end of the tile. One tile's opening.</summary>
+            Standard,
+
+            /// <summary>A half piece whose pillar is at the tile's FAR end. Used at a span's start.</summary>
             Left,
-            Middle,
+
+            /// <summary>A half piece whose pillar is at the tile's NEAR end. Used at a span's end.</summary>
             Right,
 
-            /// <summary>An ordinary wall piece, used to close the tiles an arch does not need.</summary>
+            /// <summary>A lintel only — geometry spans the tile but no pillar. Fills a span's middle.</summary>
+            Middle,
+
+            /// <summary>An ordinary wall piece, closing a tile.</summary>
             Wall
         }
 
@@ -349,22 +356,27 @@ namespace Zombera.Editor
         /// </remarks>
         private static ArchTileKind[] ResolveArchPattern(int tiles)
         {
+            // STATED RULE: an arch piece is a wall's worth of opening. One arch opens one tile's width, two
+            // arches open two tiles', three open three — and a single arch may stand in for a door.
+            //
+            // The 2-tile case is BACK TO BACK, and the order matters. MEASURED against two hand-corrected
+            // prefabs, which both use the same arrangement: a Right piece on the left tile and a Left piece
+            // on the right tile, both unrotated apart from the Right's half-turn. Their pillars then open
+            // OUTWARD from the middle — at -1.5, 1.25 and 1.5, 4.25 for a span at the building's edge —
+            // giving one six-metre opening. Placing Left first and Right second instead puts the pillars at
+            // 2.75 and 5.75, which is the same width but the openings face the wrong way.
             switch (tiles)
             {
                 case 1:
-                    return new[] { ArchTileKind.Left };
+                    // A one-tile opening is a COMPLETE arch, not a half piece: a half piece carries its
+                    // pillar at one end only, so alone it leaves the other end open to nothing.
+                    return new[] { ArchTileKind.Standard };
 
                 case 2:
-                    // One complete arch, one wall: the arch reads as a single opening rather than two.
-                    return new[] { ArchTileKind.Left, ArchTileKind.Wall };
+                    return new[] { ArchTileKind.Right, ArchTileKind.Left };
 
                 case 3:
-                    // One arch, two walls. (Left+Middle+Right is the all-arch alternative.)
-                    return new[] { ArchTileKind.Left, ArchTileKind.Wall, ArchTileKind.Wall };
-
-                case 4:
-                    // Two arches at the ends with walls between, so the span is not one long bare hole.
-                    return new[] { ArchTileKind.Left, ArchTileKind.Wall, ArchTileKind.Wall, ArchTileKind.Right };
+                    return new[] { ArchTileKind.Right, ArchTileKind.Middle, ArchTileKind.Left };
 
                 default:
                     return ResolveWideArchPattern(tiles);
@@ -372,21 +384,17 @@ namespace Zombera.Editor
         }
 
         /// <summary>
-        ///     Five tiles and wider: an arch at each end and one in the middle, walls elsewhere.
+        ///     Four tiles and wider: a Right piece at the near end and a Left at the far end, with Middle
+        ///     pieces between, so the whole span is one opening rather than a run of separate doorways.
         /// </summary>
         private static ArchTileKind[] ResolveWideArchPattern(int tiles)
         {
             var pattern = new ArchTileKind[tiles];
-            for (var i = 0; i < tiles; i++)
-                pattern[i] = ArchTileKind.Wall;
+            pattern[0] = ArchTileKind.Right;
+            pattern[tiles - 1] = ArchTileKind.Left;
 
-            pattern[0] = ArchTileKind.Left;
-            pattern[tiles - 1] = ArchTileKind.Right;
-
-            // Odd widths get a centred arch. Even widths get nothing centre, because there is no single
-            // centre tile and a Middle header spanning the join would leave the opening headless.
-            if (tiles % 2 == 1)
-                pattern[tiles / 2] = ArchTileKind.Middle;
+            for (var i = 1; i < tiles - 1; i++)
+                pattern[i] = ArchTileKind.Middle;
 
             return pattern;
         }
@@ -395,7 +403,8 @@ namespace Zombera.Editor
         {
             switch (kind)
             {
-                case ArchTileKind.Left: return prefabs.ArchStandard ?? prefabs.ArchLeft;
+                case ArchTileKind.Standard: return prefabs.ArchStandard ?? prefabs.ArchLeft;
+                case ArchTileKind.Left: return prefabs.ArchLeft ?? prefabs.ArchStandard;
                 case ArchTileKind.Middle: return prefabs.ArchMiddle ?? prefabs.ArchStandard;
                 case ArchTileKind.Right: return prefabs.ArchRight ?? prefabs.ArchStandard;
                 default: return null;
@@ -426,32 +435,75 @@ namespace Zombera.Editor
         {
             var run = span.Rotation * Vector3.right;
 
-            // Edge-pivoted kit: the origin is the span's LEFT edge, half a tile back from the centre of
-            // the first tile — which is the point a centre-pivoted wall piece would have used.
+            // The span's origin is the CENTRE of its first wall, which sits ON the boundary seam between two
+            // tiles. Half a tile back from it is the LEFT EDGE of the first tile — where an edge-pivoted arch
+            // piece belongs, since those span x[0..3] measured from their own origin.
+            //
+            // Settled by matching a hand-corrected prefab rather than by re-deriving it: for a span whose
+            // first wall sits at 1.5, this puts the pair at -1.5 and +1.5 and their pillars at 1.25 and 4.25,
+            // which is exactly what the corrected 5x6 carries. Without the half tile the pillars land at
+            // 2.75 and 5.75 — the same opening, shifted one tile east.
             var leftEdge = span.Position - run * (CellSize * 0.5f);
 
             var pattern = ResolveArchPattern(span.Tiles);
 
-            // The half-arch kit needs both ends configured. Without them fall back to a complete arch on
-            // the first tile and walls after, rather than dropping the opening.
-            var canAssemble = prefabs.ArchLeft != null && prefabs.ArchRight != null;
-
             for (var t = 0; t < span.Tiles; t++)
             {
-                var kind = t < pattern.Length ? pattern[t] : ArchTileKind.Wall;
-                var at = leftEdge + run * (CellSize * t);
-
-                if (!canAssemble && kind != ArchTileKind.Wall)
-                    kind = t == 0 ? ArchTileKind.Left : ArchTileKind.Wall;
-
-                var isHeader = kind == ArchTileKind.Middle;
-                var prefab = kind == ArchTileKind.Wall ? prefabs.Wall : ResolveArchPrefab(kind, prefabs);
+                var kind = t < pattern.Length ? pattern[t] : ArchTileKind.Middle;
+                var prefab = ResolveArchPrefab(kind, prefabs);
                 if (prefab == null) continue;
 
-                PlaceArchPiece(prefab, parent, at, span, wallY, originOffset, t, isHeader,
-                    isWall: kind == ArchTileKind.Wall);
+                // THE PIVOT IS NOT THE SAME FOR EVERY PIECE, and placing them all by one rule is what put two
+                // arches inside the first tile of a two-tile span and left the second tile empty. MEASURED
+                // from the kit meshes:
+                //
+                //   Arch_Kit_Left / Right / Middle / Standard   x[0..3]      LEFT EDGE
+                //   Wall / Doorway / Arch_Kit_Garage_Fill       x[-1.5..1.5] CENTRE
+                //
+                // A left-edge piece covers [at .. at+3], so it belongs AT the tile's left boundary — the span
+                // origin advanced by whole tiles. A centre-pivoted piece covers [at-1.5 .. at+1.5], so it
+                // belongs at the tile's centre instead.
+                var pivot = PivotOf(kind);
+                var at = pivot == PivotKind.LeftEdge
+                    ? leftEdge + run * (CellSize * t)
+                    : leftEdge + run * (CellSize * t + CellSize * 0.5f);
+
+                // Every arch piece is placed at the span's own rotation, with NO extra half-turn — including
+                // the Right piece.
+                //
+                // MEASURED, and this was the last thing wrong with arch placement. A hand correction to a 6x4
+                // changed nothing but yaw: two Right pieces went from 180 back to 0, at identical positions,
+                // with no pieces added or removed. The corrected 6x4 and 6x5 both place Right at yaw 0, and
+                // their pillars land where they should.
+                //
+                // The half-turn was added on the reasoning that a right-hand piece must face the other way to
+                // close a span from the far end. It does not: the kit's Right piece already carries its pillar
+                // at the span's far end, so turning it moves that pillar to the wrong side.
+                PlaceArchPiece(prefab, parent, at, span, wallY, originOffset, t,
+                    kind == ArchTileKind.Middle, isWall: kind == ArchTileKind.Wall, rotation: span.Rotation);
             }
         }
+
+        /// <summary>Where a kit piece's origin sits relative to the three metres it covers.</summary>
+        private enum PivotKind
+        {
+            /// <summary>Origin at the piece's left edge; it covers <c>[at .. at + CellSize]</c>.</summary>
+            LeftEdge,
+
+            /// <summary>Origin at the piece's middle; it covers <c>[at - 1.5 .. at + 1.5]</c>.</summary>
+            Centre
+        }
+
+        /// <summary>
+        ///     The pivot of the piece a tile kind resolves to.
+        /// </summary>
+        /// <remarks>
+        ///     MEASURED, not assumed: <c>Arch_Kit_Left</c>, <c>Right</c>, <c>Middle</c> and
+        ///     <c>Standard_3m</c> all span local <c>x[0..3]</c>, while <c>Wall</c> and <c>Doorway</c> span
+        ///     <c>x[-1.5..1.5]</c>. Treating them alike shifts every second piece by half a tile.
+        /// </remarks>
+        private static PivotKind PivotOf(ArchTileKind kind) =>
+            kind == ArchTileKind.Wall ? PivotKind.Centre : PivotKind.LeftEdge;
 
         private static void PlaceArchPiece(
             GameObject prefab,
@@ -462,7 +514,8 @@ namespace Zombera.Editor
             Vector3 originOffset,
             int index,
             bool header,
-            bool isWall = false)
+            bool isWall = false,
+            Quaternion? rotation = null)
         {
             if (prefab == null) return;
 
@@ -479,7 +532,7 @@ namespace Zombera.Editor
                 localPos.x + originOffset.x + span.Toward.x,
                 wallY + (header ? ArchHeaderLift : 0f),
                 localPos.z + originOffset.z + span.Toward.z);
-            go.transform.localRotation = span.Rotation;
+            go.transform.localRotation = rotation ?? span.Rotation;
         }
     }
 }
