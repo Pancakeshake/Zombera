@@ -398,14 +398,16 @@ namespace Zombera.Editor
             var pairB = derived.a >= 0 && derived.b >= 0 ? derived.b : key.b;
             var ordered = pairA <= pairB ? (a: pairA, b: pairB) : (a: pairB, b: pairA);
 
-            if (ordered.a != key.a || ordered.b != key.b)
+            var regrouped = ordered.a != key.a || ordered.b != key.b;
+
+            if (regrouped)
                 Debug.Log("[ArchPair] span regrouped key=" + key.a + "->" + key.b
                           + " derived=" + ordered.a + "->" + ordered.b
                           + " pos=(" + first.Segment.Position.x.ToString("0.##") + ","
                           + first.Segment.Position.z.ToString("0.##") + ")");
 
             spans.Add(new ArchSpan(first.Segment.Position, first.Segment.Rotation, toward,
-                tiles, ordered.a, ordered.b, ordinal++));
+                tiles, ordered.a, ordered.b, ordinal++, regrouped));
             Debug.Log("[AppendSpan] key=" + key.a + "->" + key.b + " ordered=" + ordered.a + "->" + ordered.b
                       + " tiles=" + tiles + " run0=" + run[0]
                       + " firstPos=(" + first.Segment.Position.x.ToString("0.##") + ","

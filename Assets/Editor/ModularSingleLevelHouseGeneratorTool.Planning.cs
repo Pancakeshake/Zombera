@@ -2097,7 +2097,7 @@ namespace Zombera.Editor
             RestoreWallsNoSpanCovered(planned, archRemoved, archSpans, width, depth);
 
             // ...and anything that ended up on an edge an arch already spans has to go.
-            DropPiecesUnderArches(planned, archSpans, width, depth);
+            DropPiecesUnderArches(planned, archSpans, roomAt, width, depth);
 
             if (archSpansOut != null) archSpansOut.AddRange(archSpans);
             if (archRemovedOut != null) archRemovedOut.AddRange(archRemoved);
@@ -2307,6 +2307,7 @@ namespace Zombera.Editor
         private static void DropPiecesUnderArches(
             List<PlannedInteriorWallSegment> walls,
             List<ArchSpan> spans,
+            int[,] roomAt,
             int width,
             int depth)
         {
@@ -2318,7 +2319,7 @@ namespace Zombera.Editor
             var dropped = new List<PlannedInteriorWallSegment>();
             for (var i = walls.Count - 1; i >= 0; i--)
             {
-                if (!IsInsideAnySpan(walls[i].Segment.Position, spans)) continue;
+                if (!WallBelongsToAnySpan(walls[i], spans, roomAt, width, depth)) continue;
 
                 dropped.Add(walls[i]);
                 walls.RemoveAt(i);
@@ -2386,31 +2387,97 @@ namespace Zombera.Editor
         ///     5x4 shipped `frame, DOOR, wall, ARCH, ARCH, ARCH` between LivingRoom and Kitchen, and the same
         ///     between Hallway and LivingRoom: a doorway and an arch claiming one opening.
         ///     </para>
+        ///     <para>
+        ///     THIS TEST ALONE MUST NOT DECIDE A DROP. It sees a position, not a boundary: the tolerances below
+        ///     admit pieces standing on a NEIGHBOURING boundary, and a solid wall dropped that way is never
+        ///     repaired. Callers go through <c>WallBelongsToAnySpan</c>, which settles the room pair first.
+        ///     MEASURED on the shipped <c>Residential_1_Bedroom_3x3</c>: the Kitchen|Bedroom pieces at (4.5,3)
+        ///     and (4.5,0) both returned <c>inside=True</c> against the LivingRoom|Kitchen span at (1.5,0).
+        ///     </para>
         /// </remarks>
-        private static bool IsInsideAnySpan(Vector3 position, List<ArchSpan> spans)
+        private static bool IsInsideAnySpan(Vector3 position, ArchSpan span)
         {
             // Forward is the span's own +X in local terms; `Toward` is its across-axis direction.
             const float alongTol = CellSize * 0.35f;
             const float acrossTol = CellSize * 0.25f;
 
+            var forward = span.Rotation * Vector3.right;
+            var delta = position - span.Position;
+
+            var along = Vector3.Dot(delta, forward);
+            var across = Vector3.Dot(delta, span.Toward);
+
+            var far = (span.Tiles - 1) * CellSize;
+            var inside = Mathf.Abs(across) <= acrossTol && along >= -alongTol && along <= far + alongTol;
+
+            Debug.Log("[SpanMatch] piece=(" + position.x.ToString("0.##") + ","
+                      + position.z.ToString("0.##") + ") span=(" + span.Position.x.ToString("0.##") + ","
+                      + span.Position.z.ToString("0.##") + ") tiles=" + span.Tiles
+                      + " along=" + along.ToString("0.##") + " across=" + across.ToString("0.##")
+                      + " far=" + far.ToString("0.##") + " inside=" + inside);
+
+            return inside;
+        }
+
+        /// <summary>
+        ///     True when a piece belongs to an arch span — the piece and the span are on the SAME boundary,
+        ///     and the piece stands on the span's footprint.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     THE ROOM PAIR IS CHECKED FIRST, AND THAT CHECK IS THE POINT. <c>IsInsideAnySpan</c> takes only a
+        ///     position, so it cannot tell which boundary a piece belongs to — and its tolerances are wide
+        ///     enough that a piece on a NEIGHBOURING boundary falls inside them. MEASURED on the shipped
+        ///     <c>Residential_1_Bedroom_3x3</c> (two independent builds, identical signature):
+        ///     <code>
+        ///     [SpanMatch] piece=(4.5,3) span=(1.5,0) tiles=2 along=3 across=0.15 far=3 inside=True
+        ///     [SpanMatch] piece=(4.5,0) span=(1.5,0) tiles=2 along=0 across=0.15 far=3 inside=True
+        ///     </code>
+        ///     Both pieces belong to Kitchen|Bedroom (pair 2|3). The span that claimed them is
+        ///     LivingRoom|Kitchen (pair 0|2). One of the two is the SOLID wall on that boundary.
+        ///     </para>
+        ///     <para>
+        ///     WHY THAT IS A HOLE AND NOT A COSMETIC ERROR. This pass restores only DOORWAYS (see the note in
+        ///     <c>DropPiecesUnderArches</c>), so a solid wall dropped by mistake is never put back — the
+        ///     boundary is left with a missing panel, which is exactly what the ledger reports as
+        ///     <c>unplannedEdge … &lt;== PRIVATE ROOM HAS AN OPEN SIDE</c>. The doorway case is self-healing
+        ///     (it gets restored); the wall case is not.
+        ///     </para>
+        ///     <para>
+        ///     TWO INDEPENDENT TESTS, DELIBERATELY. The pair check is done against
+        ///     <c>RoomsAcrossSegment</c> — the same grid derivation <c>AppendSpan</c> uses to attribute a
+        ///     span's pair — and against the span's stored pair, accepting either order. The spatial test then
+        ///     narrows to the span's own footprint. Neither alone is sufficient: the pair check cannot tell
+        ///     where along the boundary the piece sits, and the spatial check cannot tell boundaries apart.
+        ///     </para>
+        ///     <para>
+        ///     A REGROUPED SPAN IS EXEMPT. When <c>AppendSpan</c> found that the boundary walk's grouping key
+        ///     disagreed with the grid, it overrode the pair and recorded <c>IsRegrouped</c>. For those spans
+        ///     the stored pair may still be the one the grid contradicted, so the pair test is skipped rather
+        ///     than allowed to reject a piece on the strength of a key already known to be wrong.
+        ///     </para>
+        /// </remarks>
+        private static bool WallBelongsToAnySpan(
+            PlannedInteriorWallSegment wall,
+            List<ArchSpan> spans,
+            int[,] roomAt,
+            int width, int depth)
+        {
+            var derived = RoomsAcrossSegment(wall, roomAt, width, depth);
+
             foreach (var span in spans)
             {
-                var forward = span.Rotation * Vector3.right;
-                var delta = position - span.Position;
+                if (!span.IsRegrouped)
+                {
+                    var samePair = derived.a == span.RoomA && derived.b == span.RoomB
+                                   || derived.a == span.RoomB && derived.b == span.RoomA;
 
-                var along = Vector3.Dot(delta, forward);
-                var across = Vector3.Dot(delta, span.Toward);
+                    // A pair the grid cannot resolve is not evidence against the span, so it falls through to
+                    // the spatial test rather than being rejected here.
+                    if (derived.a >= 0 && derived.b >= 0 && !samePair) continue;
+                }
 
-                var far = (span.Tiles - 1) * CellSize;
-                var inside = Mathf.Abs(across) <= acrossTol && along >= -alongTol && along <= far + alongTol;
-
-                Debug.Log("[SpanMatch] piece=(" + position.x.ToString("0.##") + ","
-                          + position.z.ToString("0.##") + ") span=(" + span.Position.x.ToString("0.##") + ","
-                          + span.Position.z.ToString("0.##") + ") tiles=" + span.Tiles
-                          + " along=" + along.ToString("0.##") + " across=" + across.ToString("0.##")
-                          + " far=" + far.ToString("0.##") + " inside=" + inside);
-
-                if (inside) return true;
+                if (IsInsideAnySpan(wall.Segment.Position, span)) return true;
             }
 
             return false;

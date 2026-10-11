@@ -298,8 +298,21 @@ namespace Zombera.Editor
             /// disjoint edges, and without this every such span would name its pieces identically.</summary>
             public readonly int Ordinal;
 
+            /// <summary>
+            ///     True when <see cref="RoomA"/>/<see cref="RoomB"/> came from <c>RoomsAcrossSegment</c>
+            ///     rather than from the grouping key — i.e. the boundary walk and the grid disagreed about
+            ///     which rooms this span sits between.
+            /// </summary>
+            /// <remarks>
+            ///     A regrouped span is the authority on its own pair, and no piece-size test can second-guess
+            ///     it: the key it overrode is exactly what was wrong. So a pass that filters pieces by room
+            ///     pair must SKIP the filter for these spans rather than reject pieces the pair disagrees
+            ///     with, or it would re-introduce the very mismatch the regrouping corrects.
+            /// </remarks>
+            public readonly bool IsRegrouped;
+
             public ArchSpan(Vector3 position, Quaternion rotation, Vector3 toward,
-                int tiles, int roomA, int roomB, int ordinal)
+                int tiles, int roomA, int roomB, int ordinal, bool isRegrouped = false)
             {
                 Position = position;
                 Rotation = rotation;
@@ -308,6 +321,7 @@ namespace Zombera.Editor
                 RoomA = roomA;
                 RoomB = roomB;
                 Ordinal = ordinal;
+                IsRegrouped = isRegrouped;
             }
         }
 
