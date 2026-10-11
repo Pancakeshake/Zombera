@@ -1,11 +1,11 @@
 # Modular Single-Level House Generator — Arch/Door Conflict Handoff
 
 **Date:** 2026-11-10
-**Last updated:** 2026-11-11 — §3a root-caused and fixed; the missing bedroom wall is gone in a
-verified 3x3. §3b and §3c are still open.
+**Last updated:** 2026-11-11 — missing wall (§3a-0 bug 1) and front-door-into-bathroom (§3a-0 bug 2)
+both fixed and verified. Arch PLACEMENT was attempted and reverted (§9a) — do not reapply.
 **Scope:** `Assets/Editor/ModularSingleLevelHouseGeneratorTool.*.cs`
-**Status:** The arch/door duplicate (§2) and the missing bedroom wall (§3a) are both fixed and
-verified in the log and in a generated prefab. Two cosmetic/attribution defects remain (§3b, §3c).
+**Status:** Both defects the user reported are fixed. §3a (rooms sealed by walls alone), §3b and §3c
+remain open.
 
 ---
 
@@ -157,6 +157,72 @@ rare rather than routine. **It was not removed deliberately** — it is the back
 ---
 
 ## 3. What is still broken
+
+### 3a-0. ✅ FIXED 2026-11-11 — the missing wall, and the front door in the bathroom
+
+Two independent bugs, both verified against generated prefabs. **Neither touches arch placement.**
+
+**Bug 1 — `DropPiecesUnderArches` dropped pieces belonging to a different room pair.**
+`IsInsideAnySpan` is handed only a `Vector3`, so it cannot tell which boundary a piece is on, and its
+tolerances are wide enough to admit a piece on a NEIGHBOURING boundary. MEASURED on the shipped
+`Residential_1_Bedroom_3x3` (two separate builds, identical signature):
+
+```
+[SpanMatch] piece=(4.5,3) span=(1.5,0) tiles=2 along=3 across=0.15 far=3 inside=True
+[SpanMatch] piece=(4.5,0) span=(1.5,0) tiles=2 along=0 across=0.15 far=3 inside=True
+```
+
+Both pieces are Kitchen|Bedroom (pair `2|3`); the span that claimed them is LivingRoom|Kitchen
+(pair `0|2`). One of the two is the **solid** wall — and this pass restores only DOORWAYS, so a wall
+dropped by mistake is never put back. That is the `unplannedEdge … PRIVATE ROOM HAS AN OPEN SIDE` the
+ledger was reporting, and the user's "missing wall for bedroom".
+
+Fix: new `WallBelongsToAnySpan` settles the ROOM PAIR first — via `RoomsAcrossSegment`, the same grid
+derivation `AppendSpan` uses — and only then applies the spatial test. `ArchSpan` gained
+`IsRegrouped` so a span whose pair came from the grid override is exempt, since the key being
+compared against is the one already known to be wrong. `IsInsideAnySpan` now takes a single span.
+
+**Bug 2 — the front door opened into the Bathroom.** The perimeter walker places each wall's MIDPOINT
+on a cell CENTRE, so the picker's half-cell step-inward lands exactly on `3k` — and `FloorToInt` on an
+exact boundary is decided by float noise. MEASURED by replaying the rule over the perimeter:
+
+```
+seg 03 pos=(0,7.5)   floor -> cell (-1,2)   OFF THE GRID   round -> (0,2) Hallway
+seg 04 pos=(3,7.5)   floor -> cell ( 0,2)                 round -> (1,2) BATHROOM
+```
+
+Because `FacingRoomType` decides ELIGIBILITY, the Bathroom's own north wall was offered as a legal
+host for the front door, and the door opened into it. The ledger's `req2(frontDoor->hallway|livingroom)`
+read **OK** the whole time, because `CellsFacingSegment` made the same mistake.
+
+Fix: `FloorToInt` → `RoundToInt` in `FacingRoomType`, `CellsFacingSegment`, and both diagnostics
+(`DescribeSegments`, `[IndexTrace] RING picked`). The two diagnostic copies matter: a diagnostic that
+resolves a cell differently from the code it reports on sends the next reader to the wrong file.
+
+**This was never a 3x3 quirk.** Replaying both forms over the perimeter of several grids:
+
+| grid | segments | floor off-grid | floor ≠ round |
+|---|---|---|---|
+| 3x3 | 12 | 1 | 6 (50%) |
+| 4x3 | 14 | 1 | 7 (50%) |
+| 4x4 | 16 | 1 | 8 (50%) |
+| 5x5 | 20 | 1 | 10 (50%) |
+| 6x5 | 22 | 1 | 11 (50%) |
+| 8x4 | 24 | 1 | 12 (50%) |
+
+Half of every perimeter was mis-resolved.
+
+**Evidence after both fixes** — `Residential_1_Bedroom_3x3_4.prefab`:
+
+```
+ledger: unplannedEdgeCount            <- ABSENT (was 1)
+        pieceDroppedUnderArch subject=1 (was 2)
+        frontDoorCells=(0,2)            <- Hallway
+        [DoorPass] eligible … 3=(pos 0,7.5 in 0,-1 -> cell 0,2 Hallway)
+        [IndexTrace] PICK PASS1 returned=3 ; RING picked seg=3 cell=(0,2)
+prefab: Wall_L0_03_Door world=(0,7.45)
+        step-in (1.25,6.63) -> 'Hallway'   (was -> 'Bathroom')
+```
 
 ### 3a. Rooms sealed by walls alone — STILL OPEN
 
@@ -417,21 +483,28 @@ as a post-fix result.
 
 ## 9. Suggested next step
 
-**The 2026-11-11 attempt at 3a is reverted (§9a) — it made the arches worse.** The lesson from it is
-worth more than the attempt: *agreement between the ledger and the pass that writes it is not
-evidence that either is correct.* Every "it's fixed" signal in that attempt came from the plan's own
-reporting; the thing that actually disagreed was the user's eyes on the prefab.
+**Both reported defects are fixed (§3a-0).** The arch-placement experiment is reverted (§9a) and
+should not be reapplied — the original half-tile anchor is what the user wants.
 
 Next, in order:
 
-1. **Regenerate from the reverted code and re-confirm the original defect** before changing anything
-   else. The base `Residential_1_Bedroom_3x3.prefab` (401 174 bytes, 00:08:01) is a **pre-fix-output**
-   build; `_2` and `_3` were produced by the reverted experiment and should be **deleted, not judged**.
-2. **3a** — still open, and now with a negative result to respect: the missing bedroom wall is **not**
-   the arch anchor, and is **not** (or not only) `IsInsideAnySpan`. Start from the ledger's
-   `unplannedEdge` line and instrument **which pass** removes the piece, rather than reasoning from
-   geometry. The `[SpanMatch]` logging is back in the tree and prints `inside=` per piece — use it.
-3. **3b** — the piece-position observation. Unchanged, still undiagnosed.
-4. **3c** — the mis-attributed span. Still not investigated.
-5. **§7 diagnostics** — unchanged; nothing was stripped by the reverted attempt except that
-   `[SpanMatch]` was temporarily removed and has since been restored.
+1. **Regenerate a batch and look at it.** The fixed build is `Residential_1_Bedroom_3x3_4.prefab`.
+2. **`req1(hallway>=2cells)=FAIL`** — this now fires on the fixed 3x3. It is a pre-existing data-quality
+   rule, not a regression: the template assigns rooms by slot and the footprint can leave the Hallway a
+   single cell. `frontDoorCells` is a Hallway cell either way, so `req2` still passes. Worth deciding
+   whether to constrain the template or the rule.
+3. **§3a** — rooms sealed by walls alone, the two `[SpanDrop] RESTORED` lines. Start from the ledger and
+   instrument **which pass** leaves the room sealed. This is now the last known defect of that class.
+4. **§3b** — the piece-position observation; its original evidence was the arch anchor (reverted), so
+   re-check it against a current build before believing it.
+5. **§3c** — the mis-attributed span. Still not investigated.
+6. **§7 diagnostics** — unchanged. Nothing was stripped; `[SpanMatch]` is still present.
+
+### Method note that cost the most time here
+
+**Do not reconstruct the coordinate frame.** Two fixes in this file were found only after abandoning
+that: the wall drop (`IsInsideAnySpan` cannot see a room pair) and the door host (a floor-vs-round
+disagreement at an exact cell boundary). Both were settled by replaying the code's own arithmetic over
+real values and reading `[DoorPass]` / `[SpanMatch]` for decision variables — never by converting a
+prefab position back into a cell by hand. Hand conversions produced repeatedly wrong answers and
+nearly buried both bugs.

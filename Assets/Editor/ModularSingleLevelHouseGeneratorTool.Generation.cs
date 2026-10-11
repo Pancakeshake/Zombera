@@ -536,8 +536,10 @@ namespace Zombera.Editor
 
                 var inward = perimeter[i].Rotation * Vector3.forward;
                 var pos = perimeter[i].Position;
-                var cx = Mathf.FloorToInt((pos.x + inward.x * CellSize * 0.5f) / CellSize);
-                var cz = Mathf.FloorToInt((pos.z + inward.z * CellSize * 0.5f) / CellSize);
+                // SAME ROUNDING RULE AS FacingRoomType — a diagnostic that resolves the cell differently
+                // from the code it reports on sends the next reader to the wrong file.
+                var cx = Mathf.RoundToInt((pos.x + inward.x * CellSize * 0.5f) / CellSize);
+                var cz = Mathf.RoundToInt((pos.z + inward.z * CellSize * 0.5f) / CellSize);
                 var room = cx >= 0 && cx < gridW && cz >= 0 && cz < gridD
                     ? (roomTypeAtCell[cx, cz]?.ToString() ?? "null")
                     : "OOB";
@@ -629,8 +631,20 @@ namespace Zombera.Editor
         ///     leaves the grid.
         /// </summary>
         /// <remarks>
+        ///     <para>
         ///     Same half-cell step-inward <see cref="IsSegmentFacingRoom" /> uses, so the door picker and the
         ///     ledger's front-door verdict cannot disagree about which cell a segment faces.
+        ///     </para>
+        ///     <para>
+        ///     THE CELL IS FOUND BY ROUNDING, NOT BY FLOOR — and getting this wrong is what put a front door
+        ///     into a bathroom. <c>BuildPerimeterSegments</c> places each wall's MIDPOINT on a cell CENTRE, so
+        ///     the stepped point lands exactly on <c>3k</c> along the run axis; flooring an exact boundary is
+        ///     decided by float noise. MEASURED on a 3x3, replaying the floor form over the perimeter:
+        ///     <c>seg 03</c> landed on cell (-1,1), off the grid, and <c>seg 04</c> on (0,1) where the segment
+        ///     actually opens onto (1,2) — the Bathroom — with <c>seg 05</c> and <c>seg 09</c> one row/column
+        ///     out in the same way. Because this method decides ELIGIBILITY, the bathroom's own north wall was
+        ///     offered as a legal host for the front door, and the door opened into the bathroom.
+        ///     </para>
         /// </remarks>
         private static RoomType? FacingRoomType(
             WallSegment segment, RoomType?[,] roomTypeAtCell, int gridW, int gridD)
@@ -638,8 +652,8 @@ namespace Zombera.Editor
             // Perimeter walls face inward, so forward steps onto the interior cell.
             var inward = segment.Rotation * Vector3.forward;
             var pos = segment.Position;
-            var cellX = Mathf.FloorToInt((pos.x + inward.x * CellSize * 0.5f) / CellSize);
-            var cellZ = Mathf.FloorToInt((pos.z + inward.z * CellSize * 0.5f) / CellSize);
+            var cellX = Mathf.RoundToInt((pos.x + inward.x * CellSize * 0.5f) / CellSize);
+            var cellZ = Mathf.RoundToInt((pos.z + inward.z * CellSize * 0.5f) / CellSize);
 
             if (cellX < 0 || cellX >= gridW || cellZ < 0 || cellZ >= gridD)
                 return null;

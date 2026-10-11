@@ -12,11 +12,29 @@ using UnityEngine;
 
 public static class ProbeDoorOpensInto
 {
-    public static string Run()
-    {
-        const string path =
-            "Assets/02_Shared/Prefabs/Building/Buildings_Modular_Complete/Residential/3x3/Residential_1_Bedroom_3x3.prefab";
+    public static string Run() => RunOn(
+        "Assets/02_Shared/Prefabs/Building/Buildings_Modular_Complete/Residential/3x3/Residential_1_Bedroom_3x3.prefab");
 
+    /// <summary>Checks the newest generated 3x3, which generation writes as a numbered variant.</summary>
+    public static string RunNewest()
+    {
+        const string dir = "Assets/02_Shared/Prefabs/Building/Buildings_Modular_Complete/Residential/3x3";
+        var best = string.Empty;
+        var bestTime = System.DateTime.MinValue;
+        foreach (var g in AssetDatabase.FindAssets("t:Prefab", new[] { dir }))
+        {
+            var p = AssetDatabase.GUIDToAssetPath(g);
+            var t = System.IO.File.GetLastWriteTime(p);
+            if (t <= bestTime) continue;
+            bestTime = t;
+            best = p;
+        }
+
+        return "newest=" + best + "  at=" + bestTime.ToString("HH:mm:ss") + "\n" + RunOn(best);
+    }
+
+    public static string RunOn(string path)
+    {
         var root = AssetDatabase.LoadAssetAtPath<GameObject>(path);
         if (root == null) return "FAILED to load " + path;
 

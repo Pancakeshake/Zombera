@@ -396,12 +396,29 @@ namespace Zombera.Editor
 
         /// <summary>The interior cells a perimeter segment opens onto, as (ix,iz) pairs.</summary>
         /// <remarks>
+        ///     <para>
         ///     The step inward is HALF a cell, matching <c>FacingRoomType</c> in the door picker. It used to be
         ///     a full <c>CellSize</c>, which walks onto the NEXT cell along: on a 6x4 whose door genuinely
         ///     stands on cell (2,3) the ledger confidently reported (1,2), and every verdict derived from it —
         ///     <c>req2</c>, and the "this door opens into a bathroom" check that would have caught it — was
         ///     then judging a cell the door is not on. A ledger that disagrees with the geometry it describes
         ///     is worse than no ledger, because it reports PASS.
+        ///     </para>
+        ///     <para>
+        ///     THE CELL IS FOUND BY ROUNDING, NOT BY FLOOR. <c>BuildPerimeterSegments</c> puts each wall's
+        ///     MIDPOINT on a cell CENTRE, so along the segment's run axis the stepped point lands exactly on
+        ///     <c>3k</c> — and the inward offset only moves the OTHER axis, which is already the one the floor
+        ///     divides cleanly. Flooring is therefore decided by float noise at an exact boundary.
+        ///     MEASURED on a 3x3 by replaying this rule over the perimeter: <c>seg 03</c> resolved to cell
+        ///     (-1,1), OFF THE GRID; <c>seg 04</c> to (0,1) where the segment actually opens onto (1,2) — the
+        ///     Bathroom — and <c>seg 05</c>/<c>seg 09</c> were one row/column out in the same way. The picker
+        ///     filters segments by this same rule, so it offered the bathroom's own north wall as a legal
+        ///     front-door host and the door opened into the bathroom.
+        ///     </para>
+        ///     <para>
+        ///     Rounding is exact here for the same reason: the point is AT a centre, so nearest-centre is the
+        ///     centre it is on, with no dependence on which side of a boundary the float lands.
+        ///     </para>
         /// </remarks>
         private static IEnumerable<(int ix, int iz)> CellsFacingSegment(int segmentIndex, int width, int depth)
         {
@@ -411,8 +428,8 @@ namespace Zombera.Editor
             // Perimeter walls face INWARD, so forward steps onto the interior cell.
             var inward = perimeter[segmentIndex].Rotation * Vector3.forward;
             var pos = perimeter[segmentIndex].Position;
-            var ix = Mathf.FloorToInt((pos.x + inward.x * CellSize * 0.5f) / CellSize);
-            var iz = Mathf.FloorToInt((pos.z + inward.z * CellSize * 0.5f) / CellSize);
+            var ix = Mathf.RoundToInt((pos.x + inward.x * CellSize * 0.5f) / CellSize);
+            var iz = Mathf.RoundToInt((pos.z + inward.z * CellSize * 0.5f) / CellSize);
             if (ix < 0 || ix >= width || iz < 0 || iz >= depth) yield break;
 
             yield return (ix, iz);

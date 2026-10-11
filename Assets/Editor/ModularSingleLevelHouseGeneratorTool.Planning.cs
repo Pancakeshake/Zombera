@@ -392,10 +392,10 @@ namespace Zombera.Editor
                     var isDoor = level == 0 && plan.GroundDoorIndices.Contains(i);
                     if (isDoor)
                         Debug.Log("[IndexTrace] RING picked seg=" + i + " cell=("
-                                  + Mathf.FloorToInt((perimeter[i].Position.x
+                                  + Mathf.RoundToInt((perimeter[i].Position.x
                                                       + (perimeter[i].Rotation * Vector3.forward).x * CellSize * 0.5f) / CellSize)
                                   + ","
-                                  + Mathf.FloorToInt((perimeter[i].Position.z
+                                  + Mathf.RoundToInt((perimeter[i].Position.z
                                                       + (perimeter[i].Rotation * Vector3.forward).z * CellSize * 0.5f) / CellSize)
                                   + ")");
                     // Snapping commercial types keep windows off the side walls.
