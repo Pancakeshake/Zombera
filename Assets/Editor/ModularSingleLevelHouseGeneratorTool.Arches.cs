@@ -154,6 +154,7 @@ namespace Zombera.Editor
             if (interiorWalls == null || rooms == null || interiorWalls.Count == 0)
                 return;
 
+            Debug.Log("[ArchEnter] count=" + interiorWalls.Count + " doomedSoon");
             var groups = new Dictionary<(int a, int b), List<int>>();
             for (var i = 0; i < interiorWalls.Count; i++)
             {
@@ -190,11 +191,24 @@ namespace Zombera.Editor
                     spanOrdinal, archTilesByPair, doomed);
             }
 
+            // Remove by the RECORDED INDEX, never by the loop counter.
+            //
+            // MEASURED DEFECT: this read `RemoveAt(i)`. The loop runs backwards over `doomed`, so `i` counts
+            // 3,2,1,0 while `doomed` holds 0,1,6,7 — two different numbering schemes. The pass therefore
+            // RECORDED four walls as removed for arches and DELETED four different ones from the list, and
+            // nothing downstream could tell: the removed list restored correctly against its own cell pairs,
+            // the survivor count still came out right, and the ledger's per-pair wall counts still balanced.
+            // The two walls it ate instead were the Bedroom's whole west side, which is exactly the reported
+            // "bedroom does not form an enclosed room". On a 5x6 it silently removed
+            // (4.50, 0.00) and (4.50, 3.00) — the only pieces on the LivingRoom|Bedroom boundary — while
+            // reporting (0.00,10.50) and (3.00,10.50) as taken. Sorted ascending, so walking backwards keeps
+            // every remaining index valid.
             doomed.Sort();
             for (var i = doomed.Count - 1; i >= 0; i--)
             {
-                removedWalls?.Add(interiorWalls[doomed[i]]);
-                interiorWalls.RemoveAt(i);
+                var at = doomed[i];
+                removedWalls?.Add(interiorWalls[at]);
+                interiorWalls.RemoveAt(at);
             }
         }
 

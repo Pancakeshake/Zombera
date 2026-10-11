@@ -1,120 +1,90 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-///     Dumps the VERTEX extents of each arch kit piece, bucketed per 1 m of width, so the shape of a piece
-///     is visible instead of inferred from its bounding box.
+///     Reports what each interior arch piece actually resolves to: whether its nested prefab source is
+///     present, whether the instance has a child mesh, and whether a renderer survives.
 /// </summary>
 /// <remarks>
-///     A bounding box cannot answer the question that matters here. Measured, <c>Arch_Kit_Left</c>,
-///     <c>Arch_Kit_Right</c> and <c>Arch_Kit_Standard_3m</c> ALL report a 3 x 3 x 0.1 box, so from bounds
-///     alone a left cap, a right cap and a complete arch are indistinguishable — and they are the pieces the
-///     generator assembles across a multi-tile opening. What separates them is where inside that box the
-///     geometry actually is: a cap is solid at one end, a complete arch springs at both ends.
+///     Written for the report "it is all doors and walls with no arch styles". A piece can be NAMED Arch_* in
+///     the plan and the ledger and still render as nothing if its source prefab is missing or its instance is
+///     empty — which the plan-level ledger cannot show.
 /// </remarks>
 public static class ProbeArchGeometry
 {
-    private const string KitFolder = "Assets/02_Shared/Prefabs/Building/Building_Modular_Parts";
-
-    private static readonly StringBuilder Sb = new StringBuilder();
-
-    private static readonly string[] Pieces =
-    {
-        "Arch_Kit_Standard_3m", "Arch_Kit_Left", "Arch_Kit_Middle", "Arch_Kit_Right", "Arch_Kit_Top_3m"
-    };
-
     public static void Run()
     {
-        Sb.Clear();
-
-        foreach (var piece in Pieces)
+        var prefabPath = File.ReadAllText("artifacts/_last-prefab.txt").Trim().Replace('\\', '/');
+        var root = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+        if (root == null)
         {
-            var go = FindPrefab(piece);
-            if (go == null)
+            Debug.LogError("[ArchGeo] cannot load " + prefabPath);
+            return;
+        }
+
+        var sb = new StringBuilder();
+        sb.AppendLine("prefab=" + prefabPath);
+
+        var internalT = root.transform.Find("Walls/Internal");
+        if (internalT == null)
+        {
+            sb.AppendLine("no Walls/Internal");
+        }
+        else
+        {
+            var inv = CultureInfo.InvariantCulture;
+            sb.AppendLine("Walls/Internal children=" + internalT.childCount);
+
+            for (var i = 0; i < internalT.childCount; i++)
             {
-                Sb.AppendLine("== " + piece + " == NOT FOUND");
-                continue;
-            }
-
-            Sb.AppendLine("== " + piece + " ==");
-            var verts = CollectVertices(go);
-            if (verts.Count == 0)
-            {
-                Sb.AppendLine("   (no mesh vertices)");
-                continue;
-            }
-
-            var minX = float.MaxValue; var maxX = float.MinValue;
-            var minY = float.MaxValue; var maxY = float.MinValue;
-            foreach (var v in verts)
-            {
-                minX = Mathf.Min(minX, v.x); maxX = Mathf.Max(maxX, v.x);
-                minY = Mathf.Min(minY, v.y); maxY = Mathf.Max(maxY, v.y);
-            }
-
-            Sb.AppendLine("   vertices=" + verts.Count + "   x[" + F(minX) + ".." + F(maxX) +
-                          "]  y[" + F(minY) + ".." + F(maxY) + "]");
-
-            // Occupancy and height per 0.5 m slice across the width, so a cap reads as "solid at one end
-            // only" and a full arch as "solid at both ends".
-            const float slice = 0.5f;
-            var count = Mathf.Max(1, Mathf.CeilToInt((maxX - minX) / slice));
-            for (var i = 0; i < count; i++)
-            {
-                var lo = minX + i * slice;
-                var hi = lo + slice;
-
-                var n = 0;
-                var sMinY = float.MaxValue;
-                var sMaxY = float.MinValue;
-
-                foreach (var v in verts)
+                var t = internalT.GetChild(i);
+                var meshes = t.GetComponentsInChildren<MeshFilter>(true);
+                var renderers = t.GetComponentsInChildren<MeshRenderer>(true);
+                var live = 0;
+                var bounds = new Bounds();
+                var hasBounds = false;
+                foreach (var r in renderers)
                 {
-                    if (v.x < lo || v.x > hi) continue;
-                    n++;
-                    sMinY = Mathf.Min(sMinY, v.y);
-                    sMaxY = Mathf.Max(sMaxY, v.y);
+                    if (r == null) continue;
+                    live++;
+                    if (!hasBounds) { bounds = r.bounds; hasBounds = true; }
+                    else bounds.Encapsulate(r.bounds);
                 }
 
-                Sb.Append("   x[").Append(F(lo)).Append("..").Append(F(hi)).Append("]  verts=")
-                  .Append(n.ToString().PadLeft(4))
-                  .Append(n == 0 ? "   (empty)" : "   y[" + F(sMinY) + ".." + F(sMaxY) + "]")
-                  .AppendLine();
+                var p = t.position;
+                sb.Append(string.Format(inv,
+                    "  {0,-26} pos=({1,7:0.##},{2,7:0.##}) children={3,-3} meshFilters={4,-3} renderers={5,-3} liveRenderers={6,-3}",
+                    t.name, p.x, p.z, t.childCount, meshes.Length, renderers.Length, live));
+
+                if (hasBounds)
+                    sb.Append(string.Format(inv, " size=({0:0.##},{1:0.##},{2:0.##})",
+                        bounds.size.x, bounds.size.y, bounds.size.z));
+                else
+                    sb.Append(" NO-BOUNDS");
+
+                // What each nested instance is actually an instance OF.
+                var src = PrefabUtility.GetCorrespondingObjectFromSource(t.gameObject);
+                var srcPath = src == null ? null : AssetDatabase.GetAssetPath(src);
+                sb.Append(" src=").Append(string.IsNullOrEmpty(srcPath) ? "(none)" : Path.GetFileName(srcPath));
+
+                var srcRoot = PrefabUtility.GetNearestPrefabInstanceRoot(t.gameObject);
+                if (srcRoot != null)
+                {
+                    var nearest = PrefabUtility.GetCorrespondingObjectFromSource(srcRoot);
+                    var nearestPath = nearest == null ? null : AssetDatabase.GetAssetPath(nearest);
+                    if (!string.IsNullOrEmpty(nearestPath))
+                        sb.Append(" root=").Append(Path.GetFileName(nearestPath));
+                }
+
+                sb.AppendLine();
             }
-
-            Sb.AppendLine();
         }
 
-        File.WriteAllText("artifacts/probe-archgeometry.txt", Sb.ToString());
-        Debug.Log("ProbeArchGeometry wrote artifacts/probe-archgeometry.txt");
+        File.WriteAllText("artifacts/archgeo.txt", sb.ToString());
+        Debug.Log("[ArchGeo] wrote artifacts/archgeo.txt");
     }
-
-    private static List<Vector3> CollectVertices(GameObject go)
-    {
-        var result = new List<Vector3>();
-        foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
-        {
-            if (mf.sharedMesh == null) continue;
-            foreach (var v in mf.sharedMesh.vertices)
-                result.Add(mf.transform.TransformPoint(v));
-        }
-        return result;
-    }
-
-    private static GameObject FindPrefab(string pieceName)
-    {
-        var guids = AssetDatabase.FindAssets(pieceName + " t:Prefab", new[] { KitFolder });
-        foreach (var g in guids)
-        {
-            var path = AssetDatabase.GUIDToAssetPath(g);
-            if (Path.GetFileNameWithoutExtension(path) == pieceName)
-                return AssetDatabase.LoadAssetAtPath<GameObject>(path);
-        }
-        return null;
-    }
-
-    private static string F(float v) => v.ToString("0.###");
 }

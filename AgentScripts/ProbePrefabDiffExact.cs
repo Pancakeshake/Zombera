@@ -16,17 +16,18 @@ using UnityEngine;
 public static class ProbePrefabDiffExact
 {
     /// <summary>
-    ///     REFERENCE is the file WITHOUT a " 1" suffix and REPORTED is the " 1" copy.
+    ///     A is the WRONG file, B is the CORRECT one, per the user's naming for this pair.
     /// </summary>
     /// <remarks>
-    ///     Swapped once already, which sent a whole change in the wrong direction: reading the " 1" file as the
-    ///     corrected one made the generator's existing 2-tile arrangement look like the fix, when it was the
-    ///     arrangement the edit had REMOVED. The mapping is recorded here so it cannot flip again.
+    ///     The " 1" suffix does NOT reliably mean corrected. For the 5x6 pair the " 1" copy was the EDITED
+    ///     file, and reading it as the reference sent a whole change in the wrong direction. For this 5x3 pair
+    ///     the user has named the plain file as correct and the " 1" copy as wrong. The direction is therefore
+    ///     recorded per pair, from what the user says, and never inferred from the filename.
     /// </remarks>
     private static readonly (string label, string path)[] Files =
     {
-        ("REFERENCE", "Assets/02_Shared/Prefabs/Building/Buildings_Modular_Complete/Residential/6x4/Residential_1_Bedroom_6x4 1.prefab"),
-        ("REPORTED", "Assets/02_Shared/Prefabs/Building/Buildings_Modular_Complete/Residential/6x4/Residential_1_Bedroom_6x4.prefab")
+        ("WRONG_5x3", "Assets/02_Shared/Prefabs/Building/Buildings_Modular_Complete/Residential/5x3/Residential_1_Bedroom_5x3 1.prefab"),
+        ("CORRECT_5x3", "Assets/02_Shared/Prefabs/Building/Buildings_Modular_Complete/Residential/5x3/Residential_1_Bedroom_5x3.prefab")
     };
 
     private static readonly StringBuilder Sb = new StringBuilder();
@@ -50,25 +51,27 @@ public static class ProbePrefabDiffExact
             var map = new Dictionary<string, string>();
             foreach (var t in go.GetComponentsInChildren<Transform>(true))
             {
-                var n = t.name;
-                var isArch = n.StartsWith("Arch_", System.StringComparison.Ordinal);
-                var isWall = n.StartsWith("IntWall_", System.StringComparison.Ordinal) ||
-                             n.StartsWith("Wall_L0_", System.StringComparison.Ordinal);
-                if (!isArch && !isWall) continue;
-                if (n.IndexOf("Kit_", System.StringComparison.Ordinal) >= 0) continue;
+                // EVERYTHING under the roof, not just interior walls. The first version of this probe filtered
+                // to IntWall_/Arch_ and reported "identical" for a pair whose prefabs differ by 4 KB — the
+                // change was outside the filter, which reads as "no difference" rather than "not looked at".
+                if (t.parent == null) continue;
 
                 var p = t.localPosition;
-                var pos = "(" + p.x.ToString("0.00") + "," + p.y.ToString("0.00") + ","
-                          + p.z.ToString("0.00") + ") yaw=" + t.localEulerAngles.y.ToString("0");
+                var r = t.localRotation;
+                var pos = "pos(" + p.x.ToString("0.000") + "," + p.y.ToString("0.000") + "," + p.z.ToString("0.000") + ")"
+                          + " rot(" + r.x.ToString("0.000") + "," + r.y.ToString("0.000") + ","
+                          + r.z.ToString("0.000") + "," + r.w.ToString("0.000") + ")";
 
-                // One entry per name+parent, listing every position that name occupies. A name placed twice
-                // accumulates both, so a duplicate is visible instead of collapsing.
-                var key = n;
-                var parent = t.parent == null ? "?" : t.parent.name;
+                // The group path BELOW the prefab root. Including the root put the file's own name in every
+                // key, and the two roots differ ("...5x3" vs "...5x3 1"), so every group compared as changed
+                // and the report was 11 differences and 8 extras for a one-piece edit.
+                var parent = t.parent.parent == null ? "(root)" : t.parent.name;
+                var key = t.name + "  under " + parent;
+
                 if (map.TryGetValue(key, out var existing))
-                    map[key] = existing + "  |  " + pos + " under " + parent;
+                    map[key] = existing + "  |  " + pos;
                 else
-                    map[key] = pos + " under " + parent;
+                    map[key] = pos;
             }
 
             sets[label] = map;
@@ -76,15 +79,15 @@ public static class ProbePrefabDiffExact
             Sb.AppendLine();
         }
 
-        if (!sets.ContainsKey("REFERENCE") || !sets.ContainsKey("REPORTED"))
+        if (!sets.ContainsKey("WRONG_5x3") || !sets.ContainsKey("CORRECT_5x3"))
         {
             Sb.AppendLine("cannot diff");
             Write();
             return;
         }
 
-        var reference = sets["REFERENCE"];
-        var reported = sets["REPORTED"];
+        var reference = sets["CORRECT_5x3"];
+        var reported = sets["WRONG_5x3"];
 
         Sb.AppendLine("--- IN REFERENCE, DIFFERENT OR ABSENT IN REPORTED ---");
         var n1 = 0;

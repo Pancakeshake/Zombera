@@ -29,6 +29,13 @@ namespace Zombera.Editor
             if (string.IsNullOrWhiteSpace(assetPath))
                 return null;
 
+            // The ledger can only be flushed now. Every note it carries — the interior wall plan, the arch
+            // spans, the per-edge accounting — is written during PlanFloorRooms and the hierarchy build,
+            // both of which run after the door cells are known. Flushing at the door step wrote a file with
+            // the boundary and room rows but none of the notes, which is why several rounds were spent
+            // reading a ledger that could not have shown the defect it was added to show.
+            HousePlanLedger.FinishRun();
+
             // Apply skin from the BuildingSkinTable if one is assigned.
             TryApplySkinFromTable(context, assetPath);
 
@@ -331,8 +338,28 @@ namespace Zombera.Editor
 
             // Pick front doors only from perimeter segments facing non-blocking room types
             // (e.g. not bedrooms). Bedrooms can still have exterior walls — just not doors.
-            var segmentsPerLevel = 2 * context.Plan.Width + 2 * context.Plan.Depth;
+            //
+            // THE DIMENSIONS MUST BE THE GROUND FLOOR'S OWN, not context.Plan's. The segment INDEX is the
+            // only thing carried from here to the wall builder, and the wall builder derives its perimeter
+            // from the floor plan's grid. When the two disagreed the index silently meant a DIFFERENT cell:
+            // measured on a 6x4, the picker filtered against a 6x4 ring while the walls were built on a grid
+            // where segment 8 lands on cell (2,3) — so the front door shipped opening into the BATHROOM, and
+            // the ledger's req2 verdict passed because it was judging the cell the picker had meant.
+            var (groundWidth, groundDepth) = GroundFloorGrid(context.Plan);
+            var segmentsPerLevel = 2 * groundWidth + 2 * groundDepth;
             var doorCount = Mathf.Clamp(context.Settings.GroundDoorCount, 0, segmentsPerLevel);
+
+            var planGrids = new System.Text.StringBuilder();
+            planGrids.Append("[GridTrace] plan=").Append(context.Plan.Width).Append('x').Append(context.Plan.Depth)
+                     .Append(" ground=").Append(groundWidth).Append('x').Append(groundDepth)
+                     .Append(" plans=").Append(context.Plan.FloorRoomPlans.Count);
+            foreach (var fp in context.Plan.FloorRoomPlans)
+                planGrids.Append(" L").Append(fp.Level).Append('=')
+                         .Append(fp.FloorPlanWidth).Append('x').Append(fp.FloorPlanDepth)
+                         .Append("(at ").Append(fp.RoomAt?.GetLength(0) ?? -1)
+                         .Append('x').Append(fp.RoomAt?.GetLength(1) ?? -1).Append(')');
+            planGrids.Append(" perimeter=").Append(segmentsPerLevel);
+            Debug.Log(planGrids.ToString());
 
             context.Plan.CornerStorefront = context.BuildingCategory == CityDistrictType.Commercial
                                             && context.ActiveTemplate != null
@@ -370,12 +397,11 @@ namespace Zombera.Editor
 
             Debug.Log($"[ModularSingleLevelHouseGeneratorTool] Placing {context.Plan.GroundDoorIndices.Count} ground door(s) " +
                       $"(requested {doorCount}, segments={segmentsPerLevel})");
-
-            // Resolve which cell each front door opens onto, then rewrite the ledger's floor lines with it:
-            // the floors were recorded before the doors were chosen, because the door picker needs to know
-            // which cells face a room that blocks the front door.
-            HousePlanLedger.SaveFrontDoor(context, context.Plan.Width, context.Plan.Depth);
-            HousePlanLedger.FinishRun();
+            // Resolve which cell each front door opens onto. The ledger is NOT flushed here: the interior
+            // wall plan, the arch decisions and the per-edge accounting all run later, and flushing this
+            // early wrote a file that silently omitted every one of those notes. The flush now happens once
+            // the plan and the hierarchy are both complete — see FlushLedgerAfterBuild below.
+            HousePlanLedger.SaveFrontDoor(context, groundWidth, groundDepth);
 
             PlanPerimeterWalls(context);
 
@@ -410,6 +436,9 @@ namespace Zombera.Editor
             }
 
             context.AssetPath = $"{categoryOutputFolder}/{context.AssetFileName}.prefab";
+
+            // Now the building has a name, the ledger can write its own per-building file.
+            HousePlanLedger.SetRunName(context.AssetFileName);
 
             errorMessage = null;
             return true;
@@ -449,7 +478,9 @@ namespace Zombera.Editor
             if (doorCount <= 0 || totalSegments <= 0)
                 return s_EmptyIntSet;
 
-            var perimeter = BuildPerimeterSegmentsForDoors(plan, totalSegments, out var roomTypeAtCell);
+            var (groundWidth, groundDepth) = GroundFloorGrid(plan);
+            var perimeter = BuildPerimeterSegmentsForDoors(
+                plan, groundWidth, groundDepth, totalSegments, out var roomTypeAtCell);
             if (perimeter == null)
                 return PickUniqueIndices(totalSegments, doorCount, random);
 
@@ -457,29 +488,111 @@ namespace Zombera.Editor
             var eligible = CollectFacingSegments(perimeter, totalSegments, roomTypeAtCell, roomSettings,
                 eligibleOnly: true);
             if (eligible.Count > 0)
-                return PickUniqueIndicesFromSet(eligible, Mathf.Min(eligible.Count, doorCount), random);
+            {
+                Debug.Log("[DoorPass] grid=" + groundWidth + "x" + groundDepth
+                          + " lookup=" + roomTypeAtCell.GetLength(0) + "x" + roomTypeAtCell.GetLength(1)
+                          + " perimeter=" + perimeter.Count + " totalSegments=" + totalSegments
+                          + " PASS1 eligible=" + DescribeSegments(eligible, perimeter, roomTypeAtCell));
+                var pass1 = PickUniqueIndicesFromSet(eligible, Mathf.Min(eligible.Count, doorCount), random);
+                TracePick("PASS1", pass1, doorCount, totalSegments);
+                return pass1;
+            }
 
             // Pass 2: any segment facing a room that does not block the front door.
             var nonBlocking = CollectFacingSegments(perimeter, totalSegments, roomTypeAtCell, roomSettings,
                 eligibleOnly: false);
             if (nonBlocking.Count > 0)
-                return PickUniqueIndicesFromSet(nonBlocking,
+            {
+                Debug.Log("[DoorPass] PASS2 nonBlocking=" + DescribeSegments(nonBlocking, perimeter, roomTypeAtCell));
+                var pass2 = PickUniqueIndicesFromSet(nonBlocking,
                     Mathf.Min(nonBlocking.Count, doorCount), random);
+                TracePick("PASS2", pass2, doorCount, totalSegments);
+                return pass2;
+            }
 
             // Pass 3: last-resort fallback (should be rare with proper templates).
+            Debug.Log("[DoorPass] PASS3 FALLBACK — no eligible and no non-blocking segment on a "
+                      + groundWidth + "x" + groundDepth + " grid, totalSegments=" + totalSegments);
             return PickUniqueIndices(totalSegments, doorCount, random);
+        }
+
+        /// <summary>Renders each candidate segment with the cell and room the picker resolved for it.</summary>
+        private static string DescribeSegments(
+            HashSet<int> indices, List<WallSegment> perimeter, RoomType?[,] roomTypeAtCell)
+        {
+            var gridW = roomTypeAtCell.GetLength(0);
+            var gridD = roomTypeAtCell.GetLength(1);
+            var list = new List<int>(indices);
+            list.Sort();
+
+            var parts = new List<string>(list.Count);
+            foreach (var i in list)
+            {
+                if (i < 0 || i >= perimeter.Count)
+                {
+                    parts.Add(i + "=(oos)");
+                    continue;
+                }
+
+                var inward = perimeter[i].Rotation * Vector3.forward;
+                var pos = perimeter[i].Position;
+                var cx = Mathf.FloorToInt((pos.x + inward.x * CellSize * 0.5f) / CellSize);
+                var cz = Mathf.FloorToInt((pos.z + inward.z * CellSize * 0.5f) / CellSize);
+                var room = cx >= 0 && cx < gridW && cz >= 0 && cz < gridD
+                    ? (roomTypeAtCell[cx, cz]?.ToString() ?? "null")
+                    : "OOB";
+
+                parts.Add(i + "=(pos " + pos.x.ToString("0.#") + "," + pos.z.ToString("0.#")
+                          + " in " + inward.x.ToString("0.#") + "," + inward.z.ToString("0.#")
+                          + " -> cell " + cx + "," + cz + " " + room + ")");
+            }
+
+            return string.Join("  ", parts);
+        }
+
+        /// <summary>
+        ///     TEMPORARY DIAGNOSTIC. Records which pass produced the door and the exact index it returned, so
+        ///     the index can be followed from the pick to the ring to the ledger.
+        /// </summary>
+        private static void TracePick(string pass, HashSet<int> picked, int doorCount, int totalSegments)
+        {
+            var list = new List<int>(picked);
+            list.Sort();
+            Debug.Log("[IndexTrace] PICK " + pass + " doorCount=" + doorCount
+                      + " totalSegments=" + totalSegments
+                      + " returned=" + string.Join(",", list));
         }
 
         /// <summary>The perimeter as a list plus its room grid, or null when there is no room plan to judge.</summary>
         private static List<WallSegment> BuildPerimeterSegmentsForDoors(
-            GenerationPlan plan, int totalSegments, out RoomType?[,] roomTypeAtCell)
+            GenerationPlan plan, int gridWidth, int gridDepth, int totalSegments,
+            out RoomType?[,] roomTypeAtCell)
         {
             roomTypeAtCell = BuildRoomCellLookupForDoors(plan);
             if (roomTypeAtCell == null) return null;
 
-            var perimeter = BuildPerimeterSegments(roomTypeAtCell.GetLength(0), roomTypeAtCell.GetLength(1),
-                0f, Vector3.zero);
+            // The perimeter is built for the SAME grid the lookup was built for, and for the same grid the
+            // caller counted its segments against. These used to be derived independently — the lookup from
+            // the floor plan, the segment count from the plan — so a disagreement between the two made every
+            // index mean a different cell and put the front door in a bathroom.
+            var perimeter = BuildPerimeterSegments(gridWidth, gridDepth, 0f, Vector3.zero);
             return perimeter.Count >= totalSegments ? perimeter : null;
+        }
+
+        /// <summary>
+        ///     The ground floor's own grid size, which is the grid every perimeter index is interpreted
+        ///     against. Falls back to the plan's dimensions only when no ground floor exists yet.
+        /// </summary>
+        private static (int width, int depth) GroundFloorGrid(GenerationPlan plan)
+        {
+            foreach (var floorPlan in plan.FloorRoomPlans)
+            {
+                if (floorPlan.Level != 0) continue;
+
+                return (floorPlan.FloorPlanWidth, floorPlan.FloorPlanDepth);
+            }
+
+            return (plan.Width, plan.Depth);
         }
 
         /// <summary>
@@ -570,16 +683,49 @@ namespace Zombera.Editor
                 var lookup = new RoomType?[gridW, gridD];
 
                 FillRoomLookupFromFloorPlan(floorPlan, gridW, gridD, lookup);
+                DumpPickerGrid(gridW, gridD, lookup, floorPlan);
                 return lookup;
             }
 
             return null;
         }
 
+        /// <summary>
+        ///     TEMPORARY DIAGNOSTIC. Prints the picker's own per-cell room map, plus each room's rectangle, so
+        ///     the grid the door is filtered against can be compared with the grid the walls are built from.
+        /// </summary>
+        private static void DumpPickerGrid(int gridW, int gridD, RoomType?[,] lookup, FloorRoomPlan floorPlan)
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.Append("[PickerGrid] ").Append(gridW).Append('x').Append(gridD)
+              .Append(" roomAt=").Append(floorPlan.RoomAt == null
+                  ? "null"
+                  : floorPlan.RoomAt.GetLength(0) + "x" + floorPlan.RoomAt.GetLength(1))
+              .Append(" rooms=").Append(floorPlan.Rooms?.Count ?? -1);
+
+            for (var iz = gridD - 1; iz >= 0; iz--)
+            {
+                sb.Append("\n  iz=").Append(iz).Append("  ");
+                for (var ix = 0; ix < gridW; ix++)
+                    sb.Append((lookup[ix, iz]?.ToString() ?? "-").PadRight(12));
+            }
+
+            sb.Append("\n  rects:");
+            if (floorPlan.Rooms != null)
+                for (var i = 0; i < floorPlan.Rooms.Count; i++)
+                {
+                    var r = floorPlan.Rooms[i];
+                    sb.Append(' ').Append(i).Append('=').Append(r.RoomType)
+                      .Append('[').Append(r.Ix0).Append(',').Append(r.Iz0)
+                      .Append("..").Append(r.Ix1).Append(',').Append(r.Iz1).Append(']');
+                }
+
+            Debug.Log(sb.ToString());
+        }
+
         private static void FillRoomLookupFromFloorPlan(
             FloorRoomPlan floorPlan, int gridW, int gridD, RoomType?[,] lookup)
-        {
-            var roomAt = floorPlan.RoomAt;
+        {            var roomAt = floorPlan.RoomAt;
             if (roomAt != null && roomAt.GetLength(0) == gridW && roomAt.GetLength(1) == gridD)
                 FillRoomLookupFromGrid(floorPlan.Rooms, roomAt, gridW, gridD, lookup);
             else

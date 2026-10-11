@@ -383,11 +383,21 @@ namespace Zombera.Editor
                 var levelOffset = plan.SkyscraperMode ? plan.FloorOffsets[level] : Vector3.zero;
                 var wallY = LevelFloorSurfaceY(level);
                 var perimeter = BuildPerimeterSegments(levelWidth, levelDepth, wallY, levelOffset);
+                Debug.Log("[GridTrace] PlanPerimeterWalls L" + level + " ring=" + levelWidth + "x" + levelDepth
+                          + " segments=" + perimeter.Count);
                 var levelPlan = new LevelWallPlan { Level = level, WallY = wallY };
 
                 for (var i = 0; i < perimeter.Count; i++)
                 {
                     var isDoor = level == 0 && plan.GroundDoorIndices.Contains(i);
+                    if (isDoor)
+                        Debug.Log("[IndexTrace] RING picked seg=" + i + " cell=("
+                                  + Mathf.FloorToInt((perimeter[i].Position.x
+                                                      + (perimeter[i].Rotation * Vector3.forward).x * CellSize * 0.5f) / CellSize)
+                                  + ","
+                                  + Mathf.FloorToInt((perimeter[i].Position.z
+                                                      + (perimeter[i].Rotation * Vector3.forward).z * CellSize * 0.5f) / CellSize)
+                                  + ")");
                     // Snapping commercial types keep windows off the side walls.
                     var sideWindowAllowed = !IsCommercialSnapType(context) || i < 2 * levelWidth;
                     var isWindow = !isDoor
@@ -2065,7 +2075,8 @@ namespace Zombera.Editor
             // Cells carrying a doorway, recorded as the boundary is assigned. Taken from the PLAN rather
             // than re-derived from placed pieces, which are pulled and butted off their own seam.
             var doorCells = new HashSet<(int ix, int iz)>();
-            var planned = AssignDoorwaysToBoundaries(boundaries, canUseDoorwayPrefab, random, doorCells);
+            var planned = AssignDoorwaysToBoundaries(boundaries, canUseDoorwayPrefab, random, doorCells,
+                rooms, context?.Settings?.RoomSettings);
 
             // Record what the planner actually produced — position and axis per piece — so a wall found on
             // the wrong seam in the built prefab can be traced to the plan entry that placed it.
@@ -2081,15 +2092,37 @@ namespace Zombera.Editor
                 BuildArchSpans(context, planned, rooms, roomAt, width, depth,
                     context.Settings.RoomSettings, archSpans, archRemoved, archTilesByPair);
 
+            // The arch pass REMOVES walls. Anything it removed that no span actually replaced leaves a hole
+            // in a boundary, so put that piece back.
+            RestoreWallsNoSpanCovered(planned, archRemoved, archSpans, width, depth);
+
+            // ...and anything that ended up on an edge an arch already spans has to go.
+            DropPiecesUnderArches(planned, archSpans, width, depth);
+
             if (archSpansOut != null) archSpansOut.AddRange(archSpans);
             if (archRemovedOut != null) archRemovedOut.AddRange(archRemoved);
 
             EnsureEveryRoomIsReachable(context, rooms, roomAt, planned, width, depth, random,
-                doorCells, canUseDoorwayPrefab);
+                doorCells, canUseDoorwayPrefab, archSpans);
+
+            Debug.Log("[FinalDiag] " + DescribeFinalPlan(rooms, roomAt, planned, archSpans, width, depth));
+            DescribeArchVsWalls(planned, archSpans, width, depth);
 
             if (context != null)
                 HousePlanLedger.RecordFloorPlan(context, rooms, roomAt, width, depth,
                     doorCells, archTilesByPair, planned, archRemoved, archSpans);
+
+            // Cross-check the finished plan against the room grid: every cell edge between two rooms must end
+            // up carrying a piece or a span. Enumerated in the GRID's own coordinates, inside the planner that
+            // already knows them, so no prefab-to-grid conversion is involved.
+            if (context != null)
+                HousePlanLedger.NoteUnplannedEdges(rooms, roomAt, width, depth, planned, archSpans);
+
+            // And the same check PER EDGE rather than per room pair. A boundary row reports a count, so a
+            // pair with four edges and three pieces reads as healthy while one edge carries nothing — which
+            // is how a Bedroom with a missing side survived every check the ledger already ran.
+            if (context != null)
+                NoteEdgeAccounting(rooms, roomAt, width, depth, planned, archSpans);
 
             return planned;
         }
@@ -2198,6 +2231,208 @@ namespace Zombera.Editor
         }
 
         /// <summary>
+        ///     Puts back any wall the arch pass removed that no arch span actually replaced.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     WHY. The arch pass deletes walls from a boundary, then records a span for the run of tiles it
+        ///     covers. When those two disagree — a wall removed with no span over its own cell edge — the edge
+        ///     is left carrying NOTHING, so two rooms are joined by a hole. MEASURED on a hand-corrected 5x3,
+        ///     whose only difference from the generated one was a single wall the user had inserted by hand and
+        ///     named "wall i needed to add", at <c>pos(7.450, 0.000)</c> between rows 0 and 1 in column 2.
+        ///     </para>
+        ///     <para>
+        ///     DRIVEN BY THE REMOVED LIST, not by the surviving walls. An earlier version of this pass walked
+        ///     the SURVIVING walls and re-added every one whose cell pair no span covered, which duplicated
+        ///     walls on boundaries the arch pass had never touched — it put five extra walls into a 4x4 and was
+        ///     reverted for it. A wall that is still in the list is not a hole; only a REMOVED wall can be.
+        ///     </para>
+        /// </remarks>
+        private static void RestoreWallsNoSpanCovered(
+            List<PlannedInteriorWallSegment> walls,
+            List<PlannedInteriorWallSegment> removedWalls,
+            List<ArchSpan> spans,
+            int width,
+            int depth)
+        {
+            if (walls == null || removedWalls == null || removedWalls.Count == 0) return;
+
+            var covered = CoveredCellEdges(spans);
+            if (covered.Count == 0)
+            {
+                // No spans at all, so everything the arch pass took was taken for nothing.
+                walls.AddRange(removedWalls);
+                HousePlanLedger.NoteRuleGaveWay("wallRestoredNoSpan", removedWalls.Count + " wall(s)");
+                return;
+            }
+
+            var restored = 0;
+            foreach (var wall in removedWalls)
+            {
+                if (!TryWallCellPair(width, depth, wall, out var a, out var b)) continue;
+                if (covered.Contains(Order(a, b))) continue;
+
+                walls.Add(new PlannedInteriorWallSegment(wall.Segment, wall.RoomA, wall.RoomB,
+                    wall.SegmentIndex, isDoorway: wall.IsDoorway));
+                restored++;
+            }
+
+            if (restored > 0)
+                HousePlanLedger.NoteRuleGaveWay("wallRestoredNoSpan", restored + " wall(s)");
+        }
+
+        /// <summary>
+        ///     Drops any planned piece standing on a cell edge an arch span already covers.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     ONE EDGE, ONE OPENING. An arch and a doorway claim the same square metre of opening, so a door
+        ///     placed under an arch is a door leaf standing inside the arch that replaced it — it reads as an
+        ///     unnecessary door in a wall that is otherwise an opening. MEASURED on a generated 5x6, whose
+        ///     Hallway|Kitchen boundary carried <c>arch x1</c> AND <c>door#9</c> on edge (2,2)|(3,2), putting
+        ///     the kit doorway inside the arch span so the wall read arch / door / arch.
+        ///     </para>
+        ///     <para>
+        ///     IT IS A WALL, NOT A DOOR, THAT MATTERS LEAST HERE. The same edge carrying a wall panel under an
+        ///     arch is equally wrong, so this drops either — an arch already provides the opening, and the
+        ///     user's stated rule is that the piece should be an arch or a wall ONLY where no arch covers it.
+        ///     The arch wins because it is the wider opening and because its span is what the boundary was
+        ///     planned around.
+        ///     </para>
+        ///     <para>
+        ///     Driven by <c>CoveredCellEdges</c>, the same set the restore pass uses, so the two passes agree
+        ///     on what an arch covers instead of each deciding for itself.
+        ///     </para>
+        /// </remarks>
+        private static void DropPiecesUnderArches(
+            List<PlannedInteriorWallSegment> walls,
+            List<ArchSpan> spans,
+            int width,
+            int depth)
+        {
+            if (walls == null || walls.Count == 0 || spans == null || spans.Count == 0) return;
+
+            var covered = CoveredCellEdges(spans);
+            if (covered.Count == 0) return;
+
+            var removed = 0;
+            var dropped = new List<PlannedInteriorWallSegment>();
+            for (var i = walls.Count - 1; i >= 0; i--)
+            {
+                if (!TryWallCellPair(width, depth, walls[i], out var a, out var b)) continue;
+                if (!covered.Contains(Order(a, b))) continue;
+
+                dropped.Add(walls[i]);
+                walls.RemoveAt(i);
+                removed++;
+            }
+
+            if (removed == 0) return;
+
+            // A DROPPED DOOR IS NOT A SEALED ROOM.
+            //
+            // This pass exists so an opening is not claimed twice, which is right. What was wrong is that it
+            // could take a room's ONLY opening: MEASURED on a generated 5x5 it removed `1->4 DOOR` on edge
+            // (2,1)-(3,1) — Hallway to Bathroom — and on a 6x5 it removed `3->4 DOOR` and `1->2 DOOR`. Those
+            // rooms then shipped with no way in, which is the "bathroom has no door" report.
+            //
+            // The repair is deliberately local: the drop already happened, so put a door back on the exact
+            // edge it came from. Restoring is safe even where an arch really does cover the edge — the arch
+            // and the doorway then claim the same opening, which is the cosmetic redundancy this pass exists
+            // to avoid, and a redundant door is strictly better than a sealed bathroom.
+            var restored = 0;
+            foreach (var piece in dropped)
+            {
+                if (!piece.IsDoorway) continue;
+                if (!RoomWouldBeSealed(walls, piece.RoomA, covered, width, depth) &&
+                    !RoomWouldBeSealed(walls, piece.RoomB, covered, width, depth))
+                    continue;
+
+                walls.Add(piece);
+                restored++;
+            }
+
+            if (restored > 0)
+                HousePlanLedger.NoteRuleGaveWay("doorRestoredUnderArch",
+                    restored + " door(s) kept for access");
+
+            HousePlanLedger.NoteRuleGaveWay("pieceDroppedUnderArch",
+                (removed - restored) + " piece(s)");
+        }
+
+        /// <summary>
+        ///     True when <paramref name="room" /> would have no opening at all in the given wall list.
+        /// </summary>
+        /// <remarks>
+        ///     An edge is an opening when a doorway piece sits on it, when an arch covers it, or when NO piece
+        ///     sits on it at all — an absent piece is a hole, which is how the arch pass leaves a seam open.
+        ///     Only a room whose every bordering edge is a solid wall is sealed.
+        /// </remarks>
+        private static bool RoomWouldBeSealed(
+            List<PlannedInteriorWallSegment> walls, int room,
+            HashSet<((int x, int z) a, (int x, int z) b)> archCovered,
+            int width, int depth)
+        {
+            var touchesWall = false;
+            foreach (var w in walls)
+            {
+                if (w.RoomA != room && w.RoomB != room) continue;
+                touchesWall = true;
+                if (w.IsDoorway) return false;
+
+                if (archCovered != null && TryWallCellPair(width, depth, w, out var a, out var b) &&
+                    archCovered.Contains(Order(a, b)))
+                    return false;
+            }
+
+            // With no walls bordering it at all the room is entirely open plan and cannot be sealed.
+            if (!touchesWall) return false;
+
+            // Every bordering edge is a solid wall, so nothing connects this room to anything else.
+            return true;
+        }
+
+        /// <summary>
+        ///     Every cell edge the arch spans cover, one entry per tile of each span.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     Walked from each span's own origin and axis, not derived from the pieces: the pieces carry a
+        ///     sub-cell thickness pull, and deriving edges from them produced phantom boundaries in every
+        ///     earlier attempt.
+        ///     </para>
+        ///     <para>
+        ///     A span's origin is the CENTRE of its first wall, and the pieces in a span sit one per cell at
+        ///     cell centres, so the tile cells come straight back out by rounding — the SAME convention
+        ///     <c>TryWallCellPair</c> uses. These two drifting apart is what produced a phantom
+        ///     "doorway under an arch" on one building and a phantom missing bedroom wall on another in the
+        ///     same run, so they now share one rule rather than each carrying a copy.
+        ///     </para>
+        /// </remarks>
+        private static HashSet<((int x, int z) a, (int x, int z) b)> CoveredCellEdges(List<ArchSpan> spans)
+        {
+            var covered = new HashSet<((int x, int z) a, (int x, int z) b)>();
+            if (spans == null) return covered;
+
+            foreach (var span in spans)
+            {
+                var alongZ = AxisOf(span.Rotation) == WallRunAxis.AlongZ;
+
+                var ix = Mathf.RoundToInt(span.Position.x / CellSize);
+                var iz = Mathf.RoundToInt(span.Position.z / CellSize);
+
+                for (var t = 0; t < span.Tiles; t++)
+                {
+                    var a = alongZ ? (ix, iz + t) : (ix + t, iz);
+                    var b = alongZ ? (ix + 1, iz + t) : (ix + t, iz + 1);
+                    covered.Add(Order(a, b));
+                }
+            }
+
+            return covered;
+        }
+
+        /// <summary>
         ///     Guarantees every room can be entered from the front door, by reopening a doorway on a
         ///     boundary that the single-edge rule had left solid.
         /// </summary>
@@ -2223,26 +2458,52 @@ namespace Zombera.Editor
             int depth,
             GenerationRandom random,
             HashSet<(int ix, int iz)> doorCells,
-            bool canUseDoorwayPrefab)
+            bool canUseDoorwayPrefab,
+            List<ArchSpan> archSpans)
         {
             if (!canUseDoorwayPrefab || rooms == null || roomAt == null || walls == null) return;
 
             var start = FrontDoorRoomIndex(roomAt, width, depth);
             if (start < 0) return;
 
+            // The door-reachability model is built ONCE here and then kept current as repairs are made,
+            // instead of being rebuilt from the wall list on every pass. Rebuilding has one hard flaw: a
+            // repaired wall is marked a doorway, so it stops counting as a blocker — the flood sees the SAME
+            // sealed pocket every iteration, picks the SAME boundary again, and the loop burns its whole
+            // budget re-opening one wall. The pass then reported a sealed room only if no straddling boundary
+            // existed at all, which is why "roomSealedNoBoundaryToReopen" is so rare while sealed rooms are
+            // not. Opening an edge is what this repair does, so opening it must also update the model.
+            var blocked = BuildBlockedEdges(walls, width, depth);
+            Debug.Log("[ReachDiag] start=" + start + " rooms=" + rooms.Count + " walls=" + walls.Count
+                      + " blockedEdges=" + blocked.Count + " grid=" + width + "x" + depth
+                      + " doorwayWalls=" + CountDoorwayWalls(walls));
+            LogWallPairs(walls, width, depth);
+
+            // An edge an arch spans is already open, so it must never be chosen as the boundary to reopen —
+            // opening it would put a doorway inside the arch that replaced it, which is the redundant door
+            // this file is here to prevent. Without this the repair re-added exactly that on a 6x6, AFTER the
+            // arch pass had correctly dropped it.
+            var archCovered = CoveredCellEdges(archSpans);
+
             // Repair loop, bounded by the boundary count: each pass opens exactly one boundary, so it cannot
             // spin. Opening a boundary only ever ADDS an edge, so reachability is monotonic and this
             // terminates with either every room reached or nothing left to open.
             for (var attempt = 0; attempt <= walls.Count; attempt++)
             {
-                var reached = FloodRooms(rooms, roomAt, walls, width, depth, start);
+                var reached = FloodRooms(rooms, roomAt, blocked, width, depth, start);
 
-                var reachedBoundary = FindBoundaryToReopen(walls, reached);
+                var reachedBoundary = FindBoundaryToReopen(walls, reached, blocked, archCovered, width, depth);
                 if (reachedBoundary < 0)
                 {
+                    Debug.Log("[ReachDiag] STOP at attempt " + attempt + " reached=" + reached.Count
+                              + "/" + rooms.Count + " start=" + start
+                              + " || " + DescribeRooms(rooms, reached));
                     if (reached.Count < rooms.Count)
+                    {
                         HousePlanLedger.NoteRuleGaveWay("roomSealedNoBoundaryToReopen",
                             CountUnreached(rooms, reached) + " room(s)");
+                        LogSealDiag(rooms, reached, walls, blocked, archCovered, width, depth, start);
+                    }
                     return;
                 }
 
@@ -2250,31 +2511,170 @@ namespace Zombera.Editor
                 walls[reachedBoundary] = new PlannedInteriorWallSegment(wall.Segment, wall.RoomA,
                     wall.RoomB, wall.SegmentIndex, isDoorway: true);
                 RecordDoorwayCellsFromSegment(wall.Segment, doorCells);
+                Debug.Log("[ReachDiag] REOPENED wall[" + reachedBoundary + "] "
+                          + wall.RoomA + "->" + wall.RoomB + " seg=" + wall.SegmentIndex);
+
+                if (TryWallCellPair(width, depth, wall, out var oa, out var ob))
+                    blocked.Remove(Order(oa, ob));
             }
         }
 
         /// <summary>
-        ///     Rooms reachable from <paramref name="start" />, walking the cell grid. A cell edge is OPEN
-        ///     unless a non-door wall piece sits on that exact pair of cells; an arch leaves no piece, so its
-        ///     seam stays open.
+        ///     TEMPORARY DIAGNOSTIC. Prints every wall's segment position, whether TryWallCellPair resolved it,
+        ///     and the resulting cell edge — a wall that resolves to nothing never blocks the flood.
         /// </summary>
-        private static HashSet<int> FloodRooms(
-            List<RoomRegion> rooms,
-            int[,] roomAt,
-            List<PlannedInteriorWallSegment> walls,
-            int width,
-            int depth,
-            int start)
+        private static void LogWallPairs(List<PlannedInteriorWallSegment> walls, int width, int depth)
+        {
+            var sb = new System.Text.StringBuilder("[WallPairs] grid=");
+            sb.Append(width).Append('x').Append(depth);
+            for (var i = 0; i < walls.Count; i++)
+            {
+                var w = walls[i];
+                var pos = w.Segment.Position;
+                var alongX = AxisOf(w.Segment.Rotation) == WallRunAxis.AlongX;
+                var ok = TryWallCellPair(width, depth, w, out var a, out var b);
+                sb.Append("\n  wall[").Append(i).Append("] ").Append(w.RoomA).Append("->").Append(w.RoomB)
+                  .Append(w.IsDoorway ? " DOOR" : " wall")
+                  .Append(" axis=").Append(alongX ? "X" : "Z")
+                  .Append(" pos=(").Append(pos.x.ToString("0.##")).Append(',').Append(pos.z.ToString("0.##"))
+                  .Append(") pairOk=").Append(ok)
+                  .Append(" edge=(").Append(a.x).Append(',').Append(a.z).Append(")-(")
+                  .Append(b.x).Append(',').Append(b.z).Append(')');
+            }
+
+            Debug.Log(sb.ToString());
+        }
+
+        /// <summary>
+        ///     TEMPORARY DIAGNOSTIC. Prints every surviving wall's segment position and the cell edge it
+        ///     resolves to, then every arch span's covered edges — so a wall left on an arch's edge is visible
+        ///     as the same edge appearing in both lists.
+        /// </summary>
+        private static void DescribeArchVsWalls(
+            List<PlannedInteriorWallSegment> walls, List<ArchSpan> spans, int width, int depth)
+        {
+            var sb = new System.Text.StringBuilder("[ArchVsWalls]");
+
+            sb.Append("\n  surviving pieces:");
+            foreach (var w in walls)
+            {
+                var pos = w.Segment.Position;
+                var ok = TryWallCellPair(width, depth, w, out var a, out var b);
+                sb.Append("\n    ").Append(w.IsDoorway ? "DOOR " : "WALL ")
+                  .Append(w.RoomA).Append("->").Append(w.RoomB)
+                  .Append(" pos=(").Append(pos.x.ToString("0.##")).Append(',').Append(pos.z.ToString("0.##"))
+                  .Append(") pairOk=").Append(ok);
+                if (ok)
+                    sb.Append(" edge=(").Append(a.x).Append(',').Append(a.z)
+                      .Append(")-(").Append(b.x).Append(',').Append(b.z).Append(')');
+            }
+
+            sb.Append("\n  arch-covered edges:");
+            foreach (var e in CoveredCellEdges(spans))
+                sb.Append(" (").Append(e.Item1.Item1).Append(',').Append(e.Item1.Item2)
+                  .Append(")-(").Append(e.Item2.Item1).Append(',').Append(e.Item2.Item2).Append(')');
+
+            sb.Append("\n  arch span geometry:");
+            foreach (var span in spans)
+                sb.Append(" [a=").Append(span.RoomA).Append(" b=").Append(span.RoomB)
+                  .Append(" axis=").Append(span.Axis)
+                  .Append(" first=(").Append(span.FirstX).Append(',').Append(span.FirstZ).Append(')')
+                  .Append(" tiles=").Append(span.TileCount).Append(']');
+
+            Debug.Log(sb.ToString());
+        }
+
+        /// <summary>Renders each room as index=Type with a + when the flood reached it.</summary>
+        private static string DescribeRooms(List<RoomRegion> rooms, HashSet<int> reached)
+        {
+            var parts = new List<string>(rooms.Count);
+            for (var ri = 0; ri < rooms.Count; ri++)
+                parts.Add(ri + "=" + rooms[ri].RoomType + (reached.Contains(ri) ? "+" : "-"));
+            return string.Join(" ", parts);
+        }
+
+        /// <summary>
+        ///     TEMPORARY DIAGNOSTIC. Renders the FINISHED wall list as cell edges — the set the reachability
+        ///     pass reasons about — so it can be compared with the pieces that actually ship.
+        /// </summary>
+        private static string DescribeFinalPlan(
+            List<RoomRegion> rooms, int[,] roomAt, List<PlannedInteriorWallSegment> walls,
+            List<ArchSpan> archSpans, int width, int depth)
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.Append("grid=").Append(width).Append('x').Append(depth)
+              .Append(" walls=").Append(walls.Count)
+              .Append(" arches=").Append(archSpans?.Count ?? 0);
+
+            // Every room pair that shares at least one cell edge, and whether that edge is left open.
+            var open = new HashSet<((int, int), (int, int))>();
+            foreach (var span in archSpans ?? new List<ArchSpan>())
+            foreach (var edge in CoveredCellEdges(new List<ArchSpan> { span }))
+                open.Add(edge);
+
+            foreach (var w in walls)
+            {
+                if (!TryWallCellPair(width, depth, w, out var a, out var b)) continue;
+                if (w.IsDoorway)
+                    open.Add(Order(a, b));
+            }
+
+            sb.Append("\n  openEdges:");
+            foreach (var e in open)
+                sb.Append(" (").Append(e.Item1.Item1).Append(',').Append(e.Item1.Item2)
+                  .Append(")-(").Append(e.Item2.Item1).Append(',').Append(e.Item2.Item2).Append(')');
+
+            sb.Append("\n  wallsAsEdges:");
+            foreach (var w in walls)
+            {
+                if (w.IsDoorway) continue;
+                if (!TryWallCellPair(width, depth, w, out var a, out var b)) continue;
+                sb.Append(" (").Append(a.x).Append(',').Append(a.z)
+                  .Append(")-(").Append(b.x).Append(',').Append(b.z).Append(')');
+            }
+
+            return sb.ToString();
+        }
+
+        /// <summary>Counts wall entries already marked as doorways.</summary>
+        private static int CountDoorwayWalls(List<PlannedInteriorWallSegment> walls)
+        {
+            var n = 0;
+            foreach (var w in walls)
+                if (w.IsDoorway)
+                    n++;
+            return n;
+        }
+
+        /// <summary>Every cell edge a NON-door wall piece closes. A doorway leaves its edge open.</summary>
+        private static HashSet<((int x, int z) a, (int x, int z) b)> BuildBlockedEdges(
+            List<PlannedInteriorWallSegment> walls, int width, int depth)
         {
             var blocked = new HashSet<((int x, int z) a, (int x, int z) b)>();
             foreach (var wall in walls)
             {
                 if (wall.IsDoorway) continue;
-                if (!TryWallCellPair(wall, width, depth, out var a, out var b)) continue;
+                if (!TryWallCellPair(width, depth, wall, out var a, out var b)) continue;
 
                 blocked.Add(Order(a, b));
             }
 
+            return blocked;
+        }
+
+        /// <summary>
+        ///     Rooms reachable from <paramref name="start" />, walking the cell grid. A cell edge is OPEN
+        ///     unless it appears in <paramref name="blocked" />; an arch leaves no piece and is therefore not
+        ///     in that set, so its seam stays open.
+        /// </summary>
+        private static HashSet<int> FloodRooms(
+            List<RoomRegion> rooms,
+            int[,] roomAt,
+            HashSet<((int x, int z) a, (int x, int z) b)> blocked,
+            int width,
+            int depth,
+            int start)
+        {
             var reached = new HashSet<int> { start };
             var queue = new Queue<int>();
             queue.Enqueue(start);
@@ -2319,25 +2719,101 @@ namespace Zombera.Editor
         ///     wall. Candidates are still scanned in full, so a straddling boundary further down the list is
         ///     found rather than the pass giving up.
         ///     </para>
+        ///     <para>
+        ///     AN ARCH-COVERED EDGE IS SKIPPED for the same reason and one more: that edge is already an
+        ///     opening, so a doorway there buys no reachability at all, and the arch pass would have to drop
+        ///     the door again on the next run. Reachability is judged on the blocked set — which is where the
+        ///     arch's openness actually lives — rather than on the presence of a piece.
+        ///     </para>
         /// </remarks>
-        private static int FindBoundaryToReopen(List<PlannedInteriorWallSegment> walls, HashSet<int> reached)
+        private static int FindBoundaryToReopen(
+            List<PlannedInteriorWallSegment> walls,
+            HashSet<int> reached,
+            HashSet<((int x, int z) a, (int x, int z) b)> blocked,
+            HashSet<((int x, int z) a, (int x, int z) b)> archCovered,
+            int width,
+            int depth)
         {
             for (var i = 0; i < walls.Count; i++)
             {
                 var wall = walls[i];
                 if (wall.IsDoorway) continue;
 
-                var aReached = reached.Contains(wall.RoomA);
-                var bReached = reached.Contains(wall.RoomB);
+                if (reached.Contains(wall.RoomA) == reached.Contains(wall.RoomB)) continue;
 
-                if (aReached != bReached) return i;
+                if (!TryWallCellPair(width, depth, wall, out var a, out var b)) continue;
+
+                var edge = Order(a, b);
+                if (!blocked.Contains(edge)) continue;
+
+                // AN ALREADY-PASSABLE EDGE IS NOT A CANDIDATE, and this condition used to be inverted.
+                //
+                // `blocked` holds the edges a non-door wall CLOSES — the impassable ones — so the boundary
+                // worth reopening is exactly an edge that IS in it. The old test skipped every blocked edge and
+                // therefore only ever picked edges that were already open: opening one of those buys no
+                // reachability and, because the repair loop is bounded by the wall count, it burned the budget
+                // and gave up.
+                //
+                // MEASURED, and this is the defect. On a generated 5x3 whose ledger reads `Bathroom cells=1`
+                // at cell (4,0) with `doorwayCells=0`, the Bathroom's only two neighbours are Kitchen (3,0)
+                // and Dining (4,1) and BOTH seams ship a solid wall (`IntWall_2_4_00` west, `IntWall_4_5_00`
+                // north). The building contained exactly two Door pieces, both on the Kitchen/Bedroom seam.
+                // The room was sealed and the ledger still reported `req3=OK`, because this function returned
+                // -1 and the loop reported nothing.
+                if (archCovered != null && archCovered.Contains(edge)) continue;
+
+                return i;
             }
 
             return -1;
         }
 
-        private static int CountUnreached(List<RoomRegion> rooms, HashSet<int> reached)
+        /// <summary>
+        ///     TEMPORARY DIAGNOSTIC. Reports why the repair could not open a sealed room: the start room, the
+        ///     unreached rooms, and every non-door wall that straddles reached / unreached with whether the
+        ///     reopen test accepts it.
+        /// </summary>
+        private static void LogSealDiag(
+            List<RoomRegion> rooms, HashSet<int> reached, List<PlannedInteriorWallSegment> walls,
+            HashSet<((int x, int z) a, (int x, int z) b)> blocked,
+            HashSet<((int x, int z) a, (int x, int z) b)> archCovered,
+            int width, int depth, int start)
         {
+            var sb = new System.Text.StringBuilder();
+            sb.Append("[SealDiag] startRoom=").Append(start)
+              .Append(" rooms=").Append(rooms.Count)
+              .Append(" reached=").Append(reached.Count)
+              .Append(" walls=").Append(walls.Count)
+              .Append(" blockedEdges=").Append(blocked.Count)
+              .Append(" archCovered=").Append(archCovered?.Count ?? -1);
+
+            sb.Append("\n  unreached:");
+            for (var ri = 0; ri < rooms.Count; ri++)
+                if (!reached.Contains(ri))
+                    sb.Append(' ').Append(ri).Append('=').Append(rooms[ri].RoomType);
+
+            sb.Append("\n  straddling non-door walls:");
+            for (var i = 0; i < walls.Count; i++)
+            {
+                var w = walls[i];
+                if (w.IsDoorway) continue;
+                var aIn = reached.Contains(w.RoomA);
+                var bIn = reached.Contains(w.RoomB);
+                if (aIn == bIn) continue;
+
+                var pairOk = TryWallCellPair(width, depth, w, out var ca, out var cb);
+                var edge = pairOk ? Order(ca, cb) : default;
+                sb.Append("\n    wall[").Append(i).Append("] ").Append(w.RoomA).Append("->").Append(w.RoomB)
+                  .Append(" seg=").Append(w.SegmentIndex)
+                  .Append(" pairOk=").Append(pairOk)
+                  .Append(" blocked=").Append(pairOk && blocked.Contains(edge))
+                  .Append(" archCovered=").Append(pairOk && archCovered != null && archCovered.Contains(edge));
+            }
+
+            Debug.Log(sb.ToString());
+        }
+
+        private static int CountUnreached(List<RoomRegion> rooms, HashSet<int> reached)        {
             var count = 0;
             for (var ri = 0; ri < rooms.Count; ri++)
                 if (!reached.Contains(ri)) count++;
@@ -2376,18 +2852,78 @@ namespace Zombera.Editor
             AddCell(doorCells, alongX ? ix : ix + 1, alongX ? iz + 1 : iz);
         }
 
-        /// <summary>The two cells a planned wall piece separates, or false when it is off-grid.</summary>
+        /// <summary>
+        ///     The two cells a planned wall piece separates, or false when it is off-grid.
+        /// </summary>
+        /// <remarks>
+        ///     THE ARGUMENT ORDER IS DELIBERATELY DIFFERENT from the <c>WallSegment</c> overload. Given the
+        ///     same shape, a <c>PlannedInteriorWallSegment</c> converts to a <c>WallSegment</c> through its
+        ///     constructor, so an overload taking the SEGMENT but a <c>PlannedInteriorWallSegment</c> at the
+        ///     call site binds to that one and reads the piece at <c>default(WallSegment)</c> — the world
+        ///     origin. MEASURED: the ledger's per-edge report then put every single piece at (0,0), which
+        ///     presented as one pair of walls stacked on edge (1,0)-(2,0) plus a hole on every other edge.
+        ///     Different arity makes that mis-binding impossible rather than unlikely.
+        /// </remarks>
         private static bool TryWallCellPair(
-            PlannedInteriorWallSegment wall, int width, int depth,
+            int width, int depth, PlannedInteriorWallSegment wall,
+            out (int x, int z) a, out (int x, int z) b) =>
+            TryWallCellPair(width, depth, wall.Segment, out a, out b);
+
+        /// <summary>
+        ///     The two cells a wall segment separates, or false when it is off-grid.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     THE ONE DERIVATION, shared by the wall planner, the restore pass, the drop-under-arch pass and
+        ///     the ledger's per-edge report. It takes a <c>WallSegment</c> rather than a
+        ///     <c>PlannedInteriorWallSegment</c> so the reporting side can call it without inventing a room
+        ///     pair to wrap a segment in — a second copy of this is exactly how the ledger came to disagree
+        ///     with the pass it was reporting on.
+        ///     </para>
+        ///     <para>
+        ///     THE CELL CONVENTION, measured off shipped <c>RoomVolume</c> bounds. Cell (ix, iz) spans
+        ///     <c>x[3ix-1.5 .. 3ix+1.5]</c> and <c>z[3iz-1.5 .. 3iz+1.5]</c> — a 3x5 footprint covers
+        ///     x[-1.5..7.5] in three columns, so column centres are 0, 3, 6 and the region starts half a cell
+        ///     below zero. A piece therefore names its cell with <c>floor((coord + CellSize/2) / CellSize)</c>
+        ///     on BOTH axes.
+        ///     </para>
+        ///     <para>
+        ///     This previously read <c>RoundToInt(coord / CellSize)</c> with no half-cell term, justified by
+        ///     perimeter pieces sitting at x = 0, 3, 6 … . That is true of PERIMETER pieces, which sit on cell
+        ///     CENTRES, but interior pieces sit on the SEAM between two cells — x = 4.5 is the LivingRoom /
+        ///     Kitchen seam on a 3x5. Rounding put it on column 3 of a three-column grid, so the pair was out
+        ///     of bounds, the edge never entered <c>blocked</c>, and <c>FloodRooms</c> walked through a solid
+        ///     wall. MEASURED on a shipped 3x5 whose Bathroom is walled on both of its seams: three of nine
+        ///     walls resolved to nothing, the reachability repair reported 5/5 rooms reached, and the Bathroom
+        ///     shipped with no door while the ledger read <c>req3=OK</c>. Roundedness was never what defeated
+        ///     the 0.05 thickness pull; the half-cell term is, because 4.45 and 4.55 both floor to the same
+        ///     seam once the offset is applied.
+        ///     </para>
+        /// </remarks>
+        private static bool TryWallCellPair(
+            int width, int depth, WallSegment segment,
             out (int x, int z) a, out (int x, int z) b)
         {
-            var alongX = AxisOf(wall.Segment.Rotation) == WallRunAxis.AlongX;
-            var pos = wall.Segment.Position;
+            var alongX = AxisOf(segment.Rotation) == WallRunAxis.AlongX;
+            var pos = segment.Position;
+
+            // THE SAME CONVERSION RecordDoorwayCell USES, and it must be the same one. A seam piece sits on
+            // the LOW side of the cell boundary it divides: on a 5-column footprint the Hallway|Kitchen seam is
+            // x = 4.5 and it belongs to column 1, separating column 1 from column 2.
+            //
+            // This read `FloorToInt((x + CellSize*0.5f) / CellSize)`, which puts x = 4.5 in column 2 — one
+            // column too far. MEASURED consequence: an arch and the wall panel it replaced resolved to
+            // DIFFERENT edges, so `DropPiecesUnderArches` never recognised the wall as covered and left both in
+            // the prefab. On a shipped 5x3 that shipped `IntWall_1_3_00(WALL)` and `Arch_1_3_01_00(ARCH)` at the
+            // same position with a perpendicular delta of 0 — a solid wall panel sitting on top of the arch,
+            // which is what "we are building arches but also walls for the same area" looks like.
             var ix = SnapToCellIndex(pos.x - CellSize * 0.5f);
             var iz = SnapToCellIndex(pos.z - CellSize * 0.5f);
 
-            a = (ix, iz);
-            b = alongX ? (ix, iz + 1) : (ix + 1, iz);
+            // A row seam (AlongX) separates the row below from the row above; a column seam (AlongZ)
+            // separates the column to its west from the one to its east.
+            a = alongX ? (ix, iz - 1) : (ix - 1, iz);
+            b = alongX ? (ix, iz) : (ix, iz);
 
             var aOk = a.x >= 0 && a.x < width && a.z >= 0 && a.z < depth;
             var bOk = b.x >= 0 && b.x < width && b.z >= 0 && b.z < depth;
@@ -2416,7 +2952,9 @@ namespace Zombera.Editor
             Dictionary<(int, int), List<InteriorWallSegment>> boundaries,
             bool canUseDoorwayPrefab,
             GenerationRandom random,
-            HashSet<(int ix, int iz)> doorCells = null)
+            HashSet<(int ix, int iz)> doorCells = null,
+            List<RoomRegion> rooms = null,
+            RoomSettings roomSettings = null)
         {
             var planned = new List<PlannedInteriorWallSegment>();
             var refusedSingleEdge = 0;
@@ -2447,7 +2985,116 @@ namespace Zombera.Editor
                 HousePlanLedger.NoteRuleGaveWay("singleEdgeBoundaryKeptSolid",
                     refusedSingleEdge + " boundary(ies)");
 
+            var opened = EnsureEveryRoomHasAnOpening(planned, rooms, roomSettings, doorCells);
+            if (opened > 0)
+                HousePlanLedger.NoteRuleGaveWay("openingRestoredForAccess", opened + " room(s)");
+
             return planned;
+        }
+
+        /// <summary>
+        ///     Guarantees every room has at least one opening onto a neighbour.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     The single-edge rule above leaves a one-edge boundary solid, which is right on its own terms — a
+        ///     doorway IS that edge, so there is no wall panel left. What it cannot know is that a room whose
+        ///     EVERY boundary is one edge wide then ends up fully boxed in.
+        ///     </para>
+        ///     <para>
+        ///     MEASURED, and this is the report: a generated 3x3 shipped a one-cell Hallway with four solid
+        ///     boundaries and its exterior front door — a closed box you enter from outside and cannot leave,
+        ///     which reads as a closet, not an entry. Its Bathroom was correctly doored; the Hallway simply had
+        ///     no interior opening at all. Four boundaries were refused by the rule in that one building.
+        ///     </para>
+        ///     <para>
+        ///     AN ARCH IS PREFERRED TO A DOOR, because the stated intent for a Hallway is "an arch on one side
+        ///     with a door into the bathroom". So the boundary onto an open-plan neighbour — which the arch pass
+        ///     can then span — is ranked first, and a doorway is only the fallback for a room that has no
+        ///     open-plan neighbour to arch onto. A private room keeps its doorway, which a Bathroom needs
+        ///     anyway.
+        ///     </para>
+        /// </remarks>
+        private static int EnsureEveryRoomHasAnOpening(
+            List<PlannedInteriorWallSegment> planned,
+            List<RoomRegion> rooms,
+            RoomSettings roomSettings,
+            HashSet<(int ix, int iz)> doorCells)
+        {
+            if (planned == null || rooms == null || roomSettings == null) return 0;
+
+            var hasOpening = new bool[rooms.Count];
+            foreach (var w in planned)
+            {
+                if (!w.IsDoorway) continue;
+                MarkRoom(hasOpening, w.RoomA);
+                MarkRoom(hasOpening, w.RoomB);
+            }
+
+            var opened = 0;
+            for (var ri = 0; ri < rooms.Count; ri++)
+            {
+                if (hasOpening[ri]) continue;
+                if (!OpenOneBoundary(planned, rooms, roomSettings, doorCells, ri)) continue;
+
+                opened++;
+                hasOpening[ri] = true;
+            }
+
+            return opened;
+        }
+
+        private static void MarkRoom(bool[] hasOpening, int room)
+        {
+            if (room >= 0 && room < hasOpening.Length) hasOpening[room] = true;
+        }
+
+        /// <summary>
+        ///     Opens one boundary of <paramref name="roomIndex" />, preferring a neighbour that may be open plan
+        ///     so the opening can become an arch. Returns false when no boundary may carry an opening.
+        /// </summary>
+        private static bool OpenOneBoundary(
+            List<PlannedInteriorWallSegment> planned,
+            List<RoomRegion> rooms,
+            RoomSettings roomSettings,
+            HashSet<(int ix, int iz)> doorCells,
+            int roomIndex)
+        {
+            var roomType = rooms[roomIndex].RoomType;
+            var best = -1;
+            var bestRank = -1;
+
+            for (var i = 0; i < planned.Count; i++)
+            {
+                var candidate = planned[i];
+                if (candidate.IsDoorway) continue;
+                if (candidate.RoomA != roomIndex && candidate.RoomB != roomIndex) continue;
+
+                var other = candidate.RoomA == roomIndex ? candidate.RoomB : candidate.RoomA;
+                if (other < 0 || other >= rooms.Count) continue;
+
+                // Rank 2 — an opening both sides may leave open plan, so the arch pass can span it. This is
+                // the "arch on one side" the Hallway wants. Rank 1 — a fallback doorway, for a room with no
+                // open-plan neighbour at all.
+                var rank = roomSettings.CanBeOpenPlan(roomType) &&
+                           roomSettings.CanBeOpenPlan(rooms[other].RoomType)
+                    ? 2
+                    : 1;
+
+                if (rank <= bestRank) continue;
+
+                best = i;
+                bestRank = rank;
+                if (rank == 2) break;
+            }
+
+            if (best < 0) return false;
+
+            var wall = planned[best];
+            planned[best] = new PlannedInteriorWallSegment(wall.Segment, wall.RoomA, wall.RoomB,
+                wall.SegmentIndex, isDoorway: true);
+            RecordDoorwayCellsFromSegment(wall.Segment, doorCells);
+            return true;
         }
 
         /// <summary>
@@ -2482,7 +3129,8 @@ namespace Zombera.Editor
         private static int SnapToCellIndex(float coordinate)
         {
             var halfCells = Mathf.Round(coordinate / (CellSize * 0.5f));
-            return Mathf.RoundToInt(halfCells * CellSize * 0.5f / CellSize);
+            var snapped = halfCells * CellSize * 0.5f;
+            return Mathf.RoundToInt(snapped / CellSize);
         }
 
         private static void AddCell(HashSet<(int ix, int iz)> cells, int ix, int iz)

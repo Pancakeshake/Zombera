@@ -19,9 +19,11 @@ public static class ProbeGenerateBuildings
 {
     private static readonly (int w, int d)[] Sizes =
     {
-        (5, 5),   // reported: LivingRoom is a 5-long line
-        (4, 3),   // the originally reported defect
-        (6, 5)    // larger control
+        (5, 6),   // the reported defect: a kit doorway standing inside an arch span
+        (6, 6),   // the other footprint reported in the same session
+        (4, 4),   // small, all-private-boundary case
+        (6, 5),   // the footprint whose hand-corrected arch layout pinned the 2-tile pattern
+        (5, 3),   // the footprint whose corrected copy named a wall the generator had dropped
     };
 
     public static void Run()

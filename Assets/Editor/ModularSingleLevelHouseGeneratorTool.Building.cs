@@ -1,4 +1,4 @@
-#if UNITY_EDITOR
+﻿#if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
 using UnityEditor;
@@ -1295,76 +1295,75 @@ namespace Zombera.Editor
             int[,] roomAt, int gridW, int gridD, in RoomLabelCtx ctx)
         {
             for (var ri = 0; ri < rooms.Count; ri++)
+                PlaceRoomLabel(rooms[ri], ri, roomAt, gridW, gridD, in ctx);
+        }
+
+        private static void PlaceRoomLabel(RoomRegion room, int ri,
+            int[,] roomAt, int gridW, int gridD, in RoomLabelCtx ctx)
+        {
+            var rects = DecomposeRoom(roomAt, gridW, gridD, ri);
+            if (rects.Count == 0) return;
+
+            // One GameObject per ROOM, carrying one RoomVolume per RECTANGLE the room's cells form.
+            //
+            // WHY NOT ONE BOUNDING BOX PER ROOM. A room's cells need not form a rectangle. MEASURED on a
+            // generated 5x5 whose ledger reports `Kitchen cells=5 rect=9`: the Kitchen is an L — the top row
+            // plus the right column — so its bounding rectangle is the full 3x3 and the missing 2x2 corner
+            // belongs to the Bedroom. Emitting one box from that rectangle made the Bedroom volume
+            // x[4.5..10.5] z[-1.5..10.5] and the Kitchen volume x[4.5..13.5] z[4.5..13.5], which OVERLAP by
+            // 6 x 6 m — a 2x2 block of floor claimed by two rooms at once, and the kitchen's real shape
+            // reported as a plain 9x9 square.
+            //
+            // Cell (ix,iz) centres on `ix * CellSize - CellSize * 0.5` — the slab/room-visual frame, which is
+            // where the room VISUALS and the floor slabs sit. A span of cells ix0..ix1 therefore runs from
+            // half a cell before the FIRST cell's centre to half a cell before one PAST the last, so both
+            // bounds are the SAME `ix * CellSize - CellSize * 0.5` expression, evaluated at ix0 and at ix1 + 1.
+            // That is why the half-cell term keeps its sign on both, and it spans exactly one cell per cell.
+            //
+            // MEASURED DEFECT, twice, in both directions, while the term had the wrong sign: with
+            // `+ CellSize * 0.5f` on max EVERY volume is 1.5 m too large on both axes and offset half a cell
+            // up-and-right — on a generated 6x6 the LivingRoom volume read x[-1.5..10.5] z[-1.5..13.5] for a
+            // 3x4 span, Dining reached x,z = 19.5 on a building that ends at x,z = 15, and NINE of the fifteen
+            // room pairs overlapped. Dropping the half cell from max instead (`ix1 * CellSize`) makes every
+            // volume exactly ONE CELL SHORT. RoomVolume is read at runtime
+            // (ZombieManager.SpawnPlacementNavMesh keeps spawns out of room interiors), so either error tells
+            // spawn placement the wrong shape for every room in every building.
+            var label = new GameObject($"{room.Name}_L{ctx.FloorIndex}");
+            label.transform.SetParent(ctx.Parent, false);
+
+            for (var i = 0; i < rects.Count; i++)
             {
-                var room = rooms[ri];
-                var (ix0, iz0, ix1, iz1) = ComputeRoomBounds(room, roomAt, gridW, gridD, ri);
-                PlaceRoomLabel(room, ix0, iz0, ix1, iz1, in ctx);
+                var rect = rects[i];
+                PlaceRoomVolume(label, room, rect, ctx);
             }
         }
 
-        private static void PlaceRoomLabel(RoomRegion room,
-            int ix0, int iz0, int ix1, int iz1, in RoomLabelCtx ctx)
+        private static void PlaceRoomVolume(GameObject label, RoomRegion room,
+            RoomRect rect, RoomLabelCtx ctx)
         {
-            var label = new GameObject($"{room.Name}_L{ctx.FloorIndex}");
-            label.transform.SetParent(ctx.Parent, false);
-            label.transform.localPosition = new Vector3(
-                (ix0 + ix1) * 0.5f * CellSize - CellSize * 0.5f + ctx.OriginOffset.x,
-                ctx.FloorY + 1f,
-                (iz0 + iz1) * 0.5f * CellSize - CellSize * 0.5f + ctx.OriginOffset.z);
-
             var volume = label.AddComponent<RoomVolume>();
             volume.roomName = room.Name;
             volume.floorIndex = ctx.FloorIndex;
-            volume.boundsMin =
-                new Vector3(ix0 * CellSize - CellSize * 0.5f + ctx.OriginOffset.x,
-                    ctx.FloorY,
-                    iz0 * CellSize - CellSize * 0.5f + ctx.OriginOffset.z);
-            volume.boundsMax =
-                new Vector3(ix1 * CellSize - CellSize * 0.5f + ctx.OriginOffset.x,
-                    ctx.FloorY,
-                    iz1 * CellSize - CellSize * 0.5f + ctx.OriginOffset.z);
+
+            var minX = rect.Ix0 * CellSize - CellSize * 0.5f + ctx.OriginOffset.x;
+            var maxX = (rect.Ix1 + 1) * CellSize - CellSize * 0.5f + ctx.OriginOffset.x;
+            var minZ = rect.Iz0 * CellSize - CellSize * 0.5f + ctx.OriginOffset.z;
+            var maxZ = (rect.Iz1 + 1) * CellSize - CellSize * 0.5f + ctx.OriginOffset.z;
+
+            volume.boundsMin = new Vector3(minX, ctx.FloorY, minZ);
+            volume.boundsMax = new Vector3(maxX, ctx.FloorY, maxZ);
+
+            // The label goes on a small GameObject per RECTANGLE, parented to the room's own label, so that
+            // each volume keeps its own transform — RoomVolume.WorldCentre and RandomFloorPoint both resolve
+            // through transform.parent. Both bounds are in the PARENT's space, which is what those properties
+            // already assume; the child is placed at the parent's origin.
+            var child = new GameObject($"{room.Name}_L{ctx.FloorIndex}_{rect.Ix0}_{rect.Iz0}");
+            child.transform.SetParent(label.transform, false);
+            child.transform.localPosition = new Vector3(
+                (minX + maxX) * 0.5f - ctx.OriginOffset.x,
+                ctx.FloorY + 1f,
+                (minZ + maxZ) * 0.5f - ctx.OriginOffset.z);
         }
-        private static (int ix0, int iz0, int ix1, int iz1) ComputeRoomBounds(
-            RoomRegion room, int[,] roomAt, int gridW, int gridD, int ri)
-        {
-            if (roomAt == null || roomAt.GetLength(0) != gridW || roomAt.GetLength(1) != gridD)
-                return (room.Ix0, room.Iz0, room.Ix1, room.Iz1);
-
-            var bounds = TryScanRoomBounds(roomAt, gridW, gridD, ri);
-            return bounds.found
-                ? (bounds.ix0, bounds.iz0, bounds.ix1, bounds.iz1)
-                : (room.Ix0, room.Iz0, room.Ix1, room.Iz1);
-        }
-
-        private static (bool found, int ix0, int iz0, int ix1, int iz1) TryScanRoomBounds(
-            int[,] roomAt, int gridW, int gridD, int ri)
-        {
-            var ix0 = gridW; var iz0 = gridD; var ix1 = 0; var iz1 = 0;
-            var any = false;
-            for (var ix = 0; ix < gridW; ix++)
-                any |= ScanRoomColumn(roomAt, gridD, ri, ix, ref ix0, ref iz0, ref ix1, ref iz1);
-
-            return (any, ix0, iz0, ix1, iz1);
-        }
-
-        private static bool ScanRoomColumn(
-            int[,] roomAt, int gridD, int ri, int ix,
-            ref int ix0, ref int iz0, ref int ix1, ref int iz1)
-        {
-            var found = false;
-            for (var iz = 0; iz < gridD; iz++)
-            {
-                if (roomAt[ix, iz] != ri) continue;
-                found = true;
-                ix0 = Mathf.Min(ix0, ix);
-                iz0 = Mathf.Min(iz0, iz);
-                ix1 = Mathf.Max(ix1, ix + 1);
-                iz1 = Mathf.Max(iz1, iz + 1);
-            }
-            return found;
-        }
-
-
     }
 }
 #endif

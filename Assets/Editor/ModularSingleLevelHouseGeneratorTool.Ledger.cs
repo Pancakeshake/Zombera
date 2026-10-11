@@ -36,6 +36,15 @@ namespace Zombera.Editor
     {
         private const string LedgerPath = "artifacts/house-plan-ledger.txt";
 
+        /// <summary>The path the CURRENT run flushes to. Set by <see cref="BeginRun" />.</summary>
+        private static string RunPath = LedgerPath;
+
+        /// <summary>
+        ///     Placeholder left where a floor's notes belong. <see cref="FinishRun" /> replaces it once every
+        ///     planning pass has finished.
+        /// </summary>
+        private const string NotesMarker = "@@NOTES@@";
+
         private static readonly StringBuilder Sb = new();
         private static readonly Dictionary<(int a, int b), BoundaryRow> Rows = new();
         private static readonly List<(int a, int b)> RowOrder = new();
@@ -93,8 +102,178 @@ namespace Zombera.Editor
                        "  tiles=" + tiles + "  at=(" + F(at.x) + "," + F(at.z) + ")");
         }
 
+        /// <summary>
+        ///     Cross-checks the plan against the room grid: every cell edge between two different rooms must
+        ///     have a planned piece, a doorway, or an arch span on it.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     THE CHECK THAT WAS MISSING, and the reason a missing wall kept surviving to the built prefab.
+        ///     The boundary rows report a COUNT per room pair — <c>edges=4 doorways=2 walls=2</c> looks fine —
+        ///     so a boundary where one specific edge got nothing while its siblings got pieces reads as
+        ///     healthy. MEASURED: a 5x6 whose Bedroom had no piece along an entire side, with every pair row
+        ///     reporting a non-zero wall count.
+        ///     </para>
+        ///     <para>
+        ///     Enumerated from the GRID, in the grid's own coordinates, so no prefab-to-grid conversion is
+        ///     involved and none of the frame mistakes that produced fabricated defects in the probe tooling can
+        ///     happen here. This runs inside the planner, which already knows which cell is which.
+        ///     </para>
+        /// </remarks>
+        internal static void NoteUnplannedEdges(
+            List<RoomRegion> rooms,
+            int[,] roomAt,
+            int width,
+            int depth,
+            IEnumerable<PlannedInteriorWallSegment> planned,
+            IEnumerable<ArchSpan> spans)
+        {
+            if (roomAt == null || rooms == null) return;
+
+            // Cell pairs that a planned piece sits between. Segments are built in GRID coordinates by the
+            // planner, so this uses the same convention the planner used to create them.
+            var plannedEdges = new HashSet<string>();
+            if (planned != null)
+                foreach (var wall in planned)
+                    plannedEdges.Add(EdgeKeyOfSegment(wall.Segment));
+
+            var spanEdges = new HashSet<string>();
+            if (spans != null)
+                foreach (var span in spans)
+                    AddSpanEdges(span, spanEdges);
+
+            var unplanned = 0;
+            for (var ix = 0; ix < width; ix++)
+            for (var iz = 0; iz < depth; iz++)
+            {
+                var a = roomAt[ix, iz];
+                if (a < 0) continue;
+
+                foreach (var (dx, dz) in new[] { (1, 0), (0, 1) })
+                {
+                    var nx = ix + dx;
+                    var nz = iz + dz;
+                    if (nx >= width || nz >= depth) continue;
+
+                    var b = roomAt[nx, nz];
+                    if (b < 0 || b == a) continue;
+
+                    var key = EdgeKey(ix, iz, nx, nz);
+                    if (plannedEdges.Contains(key) || spanEdges.Contains(key)) continue;
+
+                    var nameA = RoomTypeName(rooms, a);
+                    var nameB = RoomTypeName(rooms, b);
+
+                    _notes.Add("unplannedEdge  " + nameA + "(" + ix + "," + iz + ")"
+                               + " | " + nameB + "(" + nx + "," + nz + ")"
+                               + "  " + (dz != 0 ? "alongX" : "alongZ")
+                               + (IsPrivate(nameA) || IsPrivate(nameB)
+                                   ? "   <== PRIVATE ROOM HAS AN OPEN SIDE"
+                                   : string.Empty));
+                    unplanned++;
+                }
+            }
+
+            if (unplanned > 0)
+                _notes.Add("unplannedEdgeCount=" + unplanned +
+                           " (cell edges between rooms carrying no piece and no span)");
+        }
+
+        private static bool IsPrivate(string roomType) =>
+            roomType == "Bedroom" || roomType == "Bathroom";
+
+        /// <summary>A cell edge as a stable string, ordered so the two directions key the same.</summary>
+        private static string EdgeKey(int ix, int iz, int nx, int nz)
+        {
+            var a = ix * 1000 + iz;
+            var b = nx * 1000 + nz;
+            return a < b ? a + "-" + b : b + "-" + a;
+        }
+
+        /// <summary>
+        ///     The cell edge a planner-built segment separates.
+        /// </summary>
+        /// <remarks>
+        ///     AlongX pieces are placed by <c>TryAddNorthBoundary</c> at
+        ///     <c>(ix * CellSize, 0, iz * CellSize + CellSize * 0.5)</c> and alongZ pieces by
+        ///     <c>TryAddEastBoundary</c> at <c>(ix * CellSize + CellSize * 0.5, 0, iz * CellSize)</c>, so the
+        ///     cell indices come straight back out of those expressions.
+        /// </remarks>
+        private static string EdgeKeyOfSegment(WallSegment segment)
+        {
+            var alongX = Mathf.Abs((segment.Rotation * Vector3.right).x) > 0.5f;
+            var p = segment.Position;
+
+            if (alongX)
+            {
+                var ix = Mathf.RoundToInt(p.x / CellSize);
+                var iz = Mathf.RoundToInt((p.z - CellSize * 0.5f) / CellSize);
+                return EdgeKey(ix, iz, ix, iz + 1);
+            }
+
+            {
+                var ix = Mathf.RoundToInt((p.x - CellSize * 0.5f) / CellSize);
+                var iz = Mathf.RoundToInt(p.z / CellSize);
+                return EdgeKey(ix, iz, ix + 1, iz);
+            }
+        }
+
+        /// <summary>
+        ///     The cell edges a planner-built arch span covers.
+        /// </summary>
+        /// <remarks>
+        ///     THE NON-ADVANCING AXIS MUST USE THE SAME EXPRESSION AS <see cref="EdgeKeyOfSegment"/>, and it
+        ///     did not: this read <c>(p.x - CellSize * 0.5f)</c> where the wall form reads <c>p.x</c>, so every
+        ///     span was keyed one cell off the seam it stands on. MEASURED on a generated 5x6 — the
+        ///     <c>Kitchen|Dining</c> span is placed at <c>(9, 7.5)</c> with tiles at x = 7.5 and 10.5 on z = 7.45,
+        ///     squarely on the seam between the two rooms' volumes (both <c>x[7.5..13.5]</c>), yet the shifted
+        ///     form keyed it to cells 3-4 instead of 4-5. The real seam then looked uncovered and the ledger
+        ///     printed <c>unplannedEdge Kitchen(4,2) | Dining(4,3)</c> — an "open side" on a boundary carrying a
+        ///     two-tile arch. That phantom repeated on every house, and it is why repairs aimed at those
+        ///     reports changed nothing visible.
+        ///     </remarks>
+        private static void AddSpanEdges(ArchSpan span, HashSet<string> into)
+        {
+            if (span.Tiles <= 0) return;
+
+            var alongZ = Mathf.Abs((span.Rotation * Vector3.right).z) > 0.5f;
+            var p = span.Position;
+
+            for (var t = 0; t < span.Tiles; t++)
+            {
+                if (alongZ)
+                {
+                    var ix = Mathf.RoundToInt((p.x - CellSize * 0.5f) / CellSize);
+                    var iz = Mathf.RoundToInt(p.z / CellSize) + t;
+                    into.Add(EdgeKey(ix, iz, ix + 1, iz));
+                }
+                else
+                {
+                    var ix = Mathf.RoundToInt(p.x / CellSize);
+                    var iz = Mathf.RoundToInt((p.z - CellSize * 0.5f) / CellSize) + t;
+                    into.Add(EdgeKey(ix, iz, ix, iz + 1));
+                }
+            }
+        }
+
         private static string RoomTypeName(List<RoomRegion> rooms, int index) =>
             index >= 0 && index < rooms.Count ? rooms[index].RoomType.ToString() : "?";
+
+        /// <summary>The room type of one grid index, or '?' when the index is out of range.</summary>
+        internal static string RoomTypeOf(List<RoomRegion> rooms, int index) => RoomTypeName(rooms, index);
+
+        /// <summary>
+        ///     Appends an already-formatted block of note lines verbatim.
+        /// </summary>
+        /// <remarks>
+        ///     For diagnostics that build their own multi-line layout — the room grid and the per-edge
+        ///     accounting — where one line per call would break the alignment the block depends on.
+        /// </remarks>
+        internal static void NoteRaw(string block)
+        {
+            if (string.IsNullOrEmpty(block)) return;
+            _notes.Add(block);
+        }
 
         /// <summary>
         ///     The exact positions the arch placer will use for a span, computed the same way it computes
@@ -152,6 +331,7 @@ namespace Zombera.Editor
             }
         }
 
+
         /// <summary>Starts a fresh ledger and writes the header.</summary>
         internal static void BeginRun(string buildingName, string category, int width, int depth, int floors)
         {
@@ -160,6 +340,7 @@ namespace Zombera.Editor
             RowOrder.Clear();
             _frontDoorCells.Clear();
             _doorCells = new HashSet<(int ix, int iz)>();
+            _runGrid = width + "x" + depth;
             _level = 0;
 
             Sb.Append("building=").Append(buildingName)
@@ -169,6 +350,29 @@ namespace Zombera.Editor
                 .Append("  floors=").Append(floors)
                 .AppendLine();
         }
+
+        /// <summary>
+        ///     Names this run's own ledger file, once the building's asset name is known.
+        /// </summary>
+        /// <remarks>
+        ///     The name is resolved at the END of generation — after the room plan, which is what the ledger
+        ///     records — so it cannot be a <see cref="BeginRun" /> argument. A fixed filename cannot answer a
+        ///     multi-footprint sweep either: a run of five footprints overwrote the file four times and left
+        ///     one building readable, which is how a regression check that looked complete turned out to have
+        ///     evidence for one building out of five.
+        /// </remarks>
+        internal static void SetRunName(string buildingName)
+        {
+            var stem = string.IsNullOrWhiteSpace(buildingName) ? "grid-" + _runGrid : buildingName;
+
+            var safe = new StringBuilder(stem.Length);
+            foreach (var c in stem)
+                safe.Append(char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_');
+
+            RunPath = "artifacts/house-plan-" + safe + ".txt";
+        }
+
+        private static string _runGrid = "?";
 
         /// <summary>
         ///     Resolves which cell each ground door opens onto. Called once the door segments are chosen, so
@@ -182,9 +386,23 @@ namespace Zombera.Editor
             foreach (var segmentIndex in context.Plan.GroundDoorIndices)
                 foreach (var cell in CellsFacingSegment(segmentIndex, width, depth))
                     _frontDoorCells.Add(cell);
+
+            var idx = new StringBuilder("[IndexTrace] LEDGER width=");
+            idx.Append(width).Append(" depth=").Append(depth).Append(" indices=");
+            foreach (var s in context.Plan.GroundDoorIndices) idx.Append(s).Append(' ');
+            idx.Append(" cells=").Append(DescribeCells());
+            Debug.Log(idx.ToString());
         }
 
         /// <summary>The interior cells a perimeter segment opens onto, as (ix,iz) pairs.</summary>
+        /// <remarks>
+        ///     The step inward is HALF a cell, matching <c>FacingRoomType</c> in the door picker. It used to be
+        ///     a full <c>CellSize</c>, which walks onto the NEXT cell along: on a 6x4 whose door genuinely
+        ///     stands on cell (2,3) the ledger confidently reported (1,2), and every verdict derived from it —
+        ///     <c>req2</c>, and the "this door opens into a bathroom" check that would have caught it — was
+        ///     then judging a cell the door is not on. A ledger that disagrees with the geometry it describes
+        ///     is worse than no ledger, because it reports PASS.
+        /// </remarks>
         private static IEnumerable<(int ix, int iz)> CellsFacingSegment(int segmentIndex, int width, int depth)
         {
             var perimeter = BuildPerimeterSegments(width, depth, 0f);
@@ -193,8 +411,8 @@ namespace Zombera.Editor
             // Perimeter walls face INWARD, so forward steps onto the interior cell.
             var inward = perimeter[segmentIndex].Rotation * Vector3.forward;
             var pos = perimeter[segmentIndex].Position;
-            var ix = Mathf.FloorToInt((pos.x + inward.x * CellSize) / CellSize);
-            var iz = Mathf.FloorToInt((pos.z + inward.z * CellSize) / CellSize);
+            var ix = Mathf.FloorToInt((pos.x + inward.x * CellSize * 0.5f) / CellSize);
+            var iz = Mathf.FloorToInt((pos.z + inward.z * CellSize * 0.5f) / CellSize);
             if (ix < 0 || ix >= width || iz < 0 || iz >= depth) yield break;
 
             yield return (ix, iz);
@@ -214,11 +432,23 @@ namespace Zombera.Editor
             if (_frontDoorCells.Count == 0) return;
 
             var verdict = VerifyFrontDoorRoom(_lastRooms, _lastRoomAt);
+
+            // The notes block is assembled NOW, not when the floor was recorded: the interior wall plan, the
+            // arch spans and the per-edge accounting all finish after that point.
+            var notesBlock = new StringBuilder();
+            WriteNotes(notesBlock);
+
             var text = Sb.ToString()
+                .Replace(NotesMarker, notesBlock.ToString().TrimEnd('\n'))
                 .Replace("frontDoorCells=none", "frontDoorCells=" + DescribeCells())
                 .Replace("req2(frontDoor->hallway|livingroom)=N/A",
                     "req2(frontDoor->hallway|livingroom)=" + verdict);
-            File.WriteAllText(LedgerPath, text);
+            File.WriteAllText(RunPath, text);
+
+            // The shared file keeps its old contents only if this run IS the shared one; otherwise write the
+            // same text there too, so a single building still lands where a reader expects it.
+            if (RunPath != LedgerPath)
+                File.WriteAllText(LedgerPath, text);
         }
 
         /// <summary>
@@ -312,17 +542,22 @@ namespace Zombera.Editor
             WriteBoundaryRows(rooms, roomAt, width, depth, archTilesByPair);
             WriteRoomRows(rooms, roomAt, width, depth);
             WriteVerdicts(rooms, roomAt, width, depth);
-            WriteNotes();
 
+            // The notes are NOT written here. This method runs while the floor is being recorded, which is
+            // before the interior wall plan, the arch decisions and the per-edge accounting have finished
+            // adding to them. Writing them now baked a stale block into the buffer, and no later call could
+            // rewrite it — which is why the ledger carried the arch notes but never the accounting notes.
+            // FinishRun appends the finished set.
+            Sb.AppendLine(NotesMarker);
             Sb.AppendLine();
         }
 
         /// <summary>Every arch-gate decision for this floor, in the order it was made.</summary>
-        private static void WriteNotes()
+        private static void WriteNotes(StringBuilder into)
         {
             if (_notes.Count == 0) return;
             foreach (var note in _notes)
-                Sb.Append("  ").AppendLine(note);
+                into.Append("  ").AppendLine(note);
         }
 
         /// <summary>
