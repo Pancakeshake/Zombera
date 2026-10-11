@@ -148,9 +148,15 @@ namespace Zombera.Editor
             prefabs.RoofGablePath       = ResolveKitPartPath(kit, kf, kit?.roofGablePrefab,       "Roof_Gable.prefab");
             prefabs.WindowClosedPath    = ResolveKitPartPath(kit, kf, kit?.windowClosedPrefab,    "Window_Modular_Closed.prefab");
             prefabs.WindowMouldingPath  = ResolveKitPartPath(kit, kf, kit?.windowMouldingPrefab,  "Window_Moulding.prefab");
+            prefabs.WindowCrackedPath   = ResolveKitPartPath(kit, kf, null, "Window_Modular_Cracked.prefab");
+            prefabs.WindowBrokenPath    = ResolveKitPartPath(kit, kf, null, "Window_Modular_Broken.prefab");
             prefabs.Gutter3mPath        = ResolveKitPartPath(kit, kf, kit?.gutter3mPrefab,        "Gutter_3m.prefab");
             prefabs.GutterBracketsPath  = ResolveKitPartPath(kit, kf, kit?.gutterBracketsPrefab,  "Gutter_Brackets_Fused.prefab");
             prefabs.DownpipePath        = ResolveKitPartPath(kit, kf, kit?.downpipePrefab,        "Downpipe_3m.prefab");
+            prefabs.ArchStandardPath    = ResolveKitPartPath(kit, kf, kit?.archStandardPrefab,    "Arch_Kit_Standard_3m.prefab");
+            prefabs.ArchLeftPath        = ResolveKitPartPath(kit, kf, kit?.archLeftPrefab,        "Arch_Kit_Left.prefab");
+            prefabs.ArchMiddlePath      = ResolveKitPartPath(kit, kf, kit?.archMiddlePrefab,      "Arch_Kit_Middle.prefab");
+            prefabs.ArchRightPath       = ResolveKitPartPath(kit, kf, kit?.archRightPrefab,       "Arch_Kit_Right.prefab");
 
             var roofPrefab = kit?.roofPrefab ?? settings.RoofPrefab;
             return roofPrefab == null && string.IsNullOrWhiteSpace(settings.RoofPrefabPath);
@@ -271,9 +277,15 @@ namespace Zombera.Editor
             prefabs.ExteriorStairs = prefabs.ExteriorStairsPath != null ? LoadPrefab(prefabs.ExteriorStairsPath) : null;
             prefabs.WindowClosed = LoadPrefab(prefabs.WindowClosedPath);
             prefabs.WindowMoulding = LoadPrefab(prefabs.WindowMouldingPath);
+            prefabs.WindowCracked = LoadPrefab(prefabs.WindowCrackedPath);
+            prefabs.WindowBroken = LoadPrefab(prefabs.WindowBrokenPath);
             prefabs.Gutter3m = LoadPrefab(prefabs.Gutter3mPath);
             prefabs.GutterBrackets = LoadPrefab(prefabs.GutterBracketsPath);
             prefabs.Downpipe = LoadPrefab(prefabs.DownpipePath);
+            prefabs.ArchStandard = LoadPrefab(prefabs.ArchStandardPath);
+            prefabs.ArchLeft = LoadPrefab(prefabs.ArchLeftPath);
+            prefabs.ArchMiddle = LoadPrefab(prefabs.ArchMiddlePath);
+            prefabs.ArchRight = LoadPrefab(prefabs.ArchRightPath);
         }
 
         private static bool TryValidatePrefabDependencies(GenerationContext context, out string errorMessage)

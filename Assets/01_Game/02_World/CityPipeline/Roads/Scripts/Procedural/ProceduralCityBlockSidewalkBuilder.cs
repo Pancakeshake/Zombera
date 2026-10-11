@@ -342,7 +342,7 @@ namespace Zombera.World.Roads
             }
         }
 
-        private static Material ResolveSidewalkMaterial(RoadNetworkSettings settings)
+        public static Material ResolveSidewalkMaterial(RoadNetworkSettings settings)
         {
             if (settings.sidewalkMaterial != null)
                 return settings.sidewalkMaterial;

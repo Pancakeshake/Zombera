@@ -315,7 +315,12 @@ namespace Zombera.Editor
                 context.Plan.StairTransitions,
                 context.Plan);
 
-            // Place rooms FIRST so we can tell which perimeter cells face blocking rooms
+            // Place rooms FIRST so we can tell which perimeter cells face blocking rooms.
+            // The building has no asset name yet at this point — PlanFloorRooms has not run and the
+            // unique-name resolution happens at the end of this method — so the run is labelled by the
+            // resolved category and grid instead.
+            HousePlanLedger.BeginRun("(unnamed)", context.BuildingCategory.ToString(),
+                context.Plan.Width, context.Plan.Depth, context.Plan.FloorCount);
             PlanFloorRooms(context);
 
             // Resolve the district category BEFORE wall planning — commercial buildings
@@ -365,6 +370,12 @@ namespace Zombera.Editor
 
             Debug.Log($"[ModularSingleLevelHouseGeneratorTool] Placing {context.Plan.GroundDoorIndices.Count} ground door(s) " +
                       $"(requested {doorCount}, segments={segmentsPerLevel})");
+
+            // Resolve which cell each front door opens onto, then rewrite the ledger's floor lines with it:
+            // the floors were recorded before the doors were chosen, because the door picker needs to know
+            // which cells face a room that blocks the front door.
+            HousePlanLedger.SaveFrontDoor(context, context.Plan.Width, context.Plan.Depth);
+            HousePlanLedger.FinishRun();
 
             PlanPerimeterWalls(context);
 
@@ -422,10 +433,15 @@ namespace Zombera.Editor
         }
 
         /// <summary>
-        ///     Picks front door indices only from perimeter segments that face non-blocking
-        ///     room types (rooms where BlocksFrontDoor = false). Falls back to allowing any
-        ///     segment only when zero non-blocking candidates exist.
+        ///     Picks front door indices, preferring perimeter segments that face a room the front door is
+        ///     allowed to open into (hallway or living room), then any non-blocking room, and only as a last
+        ///     resort a segment facing a blocking one.
         /// </summary>
+        /// <remarks>
+        ///     The eligible-room pass is what makes "the front door opens into a hallway or a living room"
+        ///     true BY CONSTRUCTION. Measured on a generated 5x3 before it existed, the single front door
+        ///     opened onto cell (3,1), which the plan ledger reads as Dining — a room that is neither.
+        /// </remarks>
         private static HashSet<int> PickNonBlockingDoorIndices(
             int doorCount, int totalSegments,
             GenerationPlan plan, RoomSettings roomSettings, GenerationRandom random)
@@ -433,53 +449,89 @@ namespace Zombera.Editor
             if (doorCount <= 0 || totalSegments <= 0)
                 return s_EmptyIntSet;
 
-            // Build the set of perimeter segments that face a non-blocking room.
-            var nonBlockingSegments = FindNonBlockingPerimeterSegments(plan, roomSettings, totalSegments);
+            var perimeter = BuildPerimeterSegmentsForDoors(plan, totalSegments, out var roomTypeAtCell);
+            if (perimeter == null)
+                return PickUniqueIndices(totalSegments, doorCount, random);
 
-            // Pick as many non-blocking segments as possible, capping at the requested doorCount.
-            if (nonBlockingSegments.Count > 0)
-                return PickUniqueIndicesFromSet(nonBlockingSegments,
-                    Mathf.Min(nonBlockingSegments.Count, doorCount), random);
+            // Pass 1: a segment facing a room that may host the front door.
+            var eligible = CollectFacingSegments(perimeter, totalSegments, roomTypeAtCell, roomSettings,
+                eligibleOnly: true);
+            if (eligible.Count > 0)
+                return PickUniqueIndicesFromSet(eligible, Mathf.Min(eligible.Count, doorCount), random);
 
-            // No non-blocking segments at all — last-resort fallback (should be rare with proper templates).
+            // Pass 2: any segment facing a room that does not block the front door.
+            var nonBlocking = CollectFacingSegments(perimeter, totalSegments, roomTypeAtCell, roomSettings,
+                eligibleOnly: false);
+            if (nonBlocking.Count > 0)
+                return PickUniqueIndicesFromSet(nonBlocking,
+                    Mathf.Min(nonBlocking.Count, doorCount), random);
+
+            // Pass 3: last-resort fallback (should be rare with proper templates).
             return PickUniqueIndices(totalSegments, doorCount, random);
         }
 
+        /// <summary>The perimeter as a list plus its room grid, or null when there is no room plan to judge.</summary>
+        private static List<WallSegment> BuildPerimeterSegmentsForDoors(
+            GenerationPlan plan, int totalSegments, out RoomType?[,] roomTypeAtCell)
+        {
+            roomTypeAtCell = BuildRoomCellLookupForDoors(plan);
+            if (roomTypeAtCell == null) return null;
+
+            var perimeter = BuildPerimeterSegments(roomTypeAtCell.GetLength(0), roomTypeAtCell.GetLength(1),
+                0f, Vector3.zero);
+            return perimeter.Count >= totalSegments ? perimeter : null;
+        }
+
         /// <summary>
-        ///     Returns the set of perimeter segment indices whose adjacent interior cell
-        ///     belongs to a room where BlocksFrontDoor = false.
+        ///     Segments whose adjacent interior cell is a host room type, or — with
+        ///     <paramref name="eligibleOnly"/> false — any type that does not block the front door.
         /// </summary>
-        private static HashSet<int> FindNonBlockingPerimeterSegments(
-            GenerationPlan plan, RoomSettings roomSettings, int totalSegments)
+        private static HashSet<int> CollectFacingSegments(
+            List<WallSegment> perimeter, int totalSegments,
+            RoomType?[,] roomTypeAtCell, RoomSettings roomSettings, bool eligibleOnly)
         {
             var result = new HashSet<int>();
             if (roomSettings == null) return result;
 
-            var roomTypeAtCell = BuildRoomCellLookupForDoors(plan);
-            if (roomTypeAtCell == null) return result;
-
             var gridW = roomTypeAtCell.GetLength(0);
             var gridD = roomTypeAtCell.GetLength(1);
-            var perimeter = BuildPerimeterSegments(gridW, gridD, 0f, Vector3.zero);
 
             for (var i = 0; i < perimeter.Count && i < totalSegments; i++)
             {
-                var blocked = false;
-                foreach (RoomType rt in System.Enum.GetValues(typeof(RoomType)))
-                {
-                    if (!roomSettings.BlocksFrontDoor(rt)) continue;
-                    if (IsSegmentFacingRoom(perimeter[i], roomTypeAtCell, gridW, gridD, rt))
-                    {
-                        blocked = true;
-                        break;
-                    }
-                }
+                var type = FacingRoomType(perimeter[i], roomTypeAtCell, gridW, gridD);
+                if (type == null) continue;
 
-                if (!blocked)
-                    result.Add(i);
+                var keep = eligibleOnly
+                    ? roomSettings.CanHostFrontDoor(type.Value)
+                    : !roomSettings.BlocksFrontDoor(type.Value);
+
+                if (keep) result.Add(i);
             }
 
             return result;
+        }
+
+        /// <summary>
+        ///     The room type of the interior cell a perimeter segment faces, or null when the step inward
+        ///     leaves the grid.
+        /// </summary>
+        /// <remarks>
+        ///     Same half-cell step-inward <see cref="IsSegmentFacingRoom" /> uses, so the door picker and the
+        ///     ledger's front-door verdict cannot disagree about which cell a segment faces.
+        /// </remarks>
+        private static RoomType? FacingRoomType(
+            WallSegment segment, RoomType?[,] roomTypeAtCell, int gridW, int gridD)
+        {
+            // Perimeter walls face inward, so forward steps onto the interior cell.
+            var inward = segment.Rotation * Vector3.forward;
+            var pos = segment.Position;
+            var cellX = Mathf.FloorToInt((pos.x + inward.x * CellSize * 0.5f) / CellSize);
+            var cellZ = Mathf.FloorToInt((pos.z + inward.z * CellSize * 0.5f) / CellSize);
+
+            if (cellX < 0 || cellX >= gridW || cellZ < 0 || cellZ >= gridD)
+                return null;
+
+            return roomTypeAtCell[cellX, cellZ];
         }
 
         /// <summary>
@@ -501,33 +553,6 @@ namespace Zombera.Editor
             }
 
             return result;
-        }
-
-        /// <summary>
-        ///     Returns true if the perimeter wall segment faces a room of the specified type.
-        /// </summary>
-        private static bool IsSegmentFacingRoom(
-            WallSegment segment,
-            RoomType?[,] roomTypeAtCell,
-            int gridW,
-            int gridD,
-            RoomType targetRoomType)
-        {
-            var pos = segment.Position;
-            var rot = segment.Rotation;
-
-            // Determine which direction this wall segment faces (inward)
-            var inward = rot * Vector3.forward; // forward = inward for perimeter walls
-
-            // The wall sits on the cell boundary — step INWARD by half a cell to
-            // land on the adjacent interior cell's center.
-            var cellX = Mathf.FloorToInt((pos.x + inward.x * CellSize * 0.5f) / CellSize);
-            var cellZ = Mathf.FloorToInt((pos.z + inward.z * CellSize * 0.5f) / CellSize);
-
-            if (cellX < 0 || cellX >= gridW || cellZ < 0 || cellZ >= gridD)
-                return false;
-
-            return roomTypeAtCell[cellX, cellZ] == targetRoomType;
         }
 
         /// <summary>

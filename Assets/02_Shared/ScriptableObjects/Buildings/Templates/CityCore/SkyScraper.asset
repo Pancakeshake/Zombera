@@ -36,6 +36,9 @@ MonoBehaviour:
     MinCount: 0
     MaxCount: 1
   AllowedRoofTypes:
-  - {fileID: 11400000, guid: 73a577b2f204dca41ad6926408281fa7, type: 2}
+  - {fileID: 11400000, guid: 097c892be99b41c6b1d110bfc35c1119, type: 2}
+  - {fileID: 11400000, guid: 9cbf7ae8b5f74ddb8deef6b7f3ea5a4d, type: 2}
   MinExteriorDoors: 2
   MaxExteriorDoors: 5
+  AllowSideWindows: 1
+  CornerStorefront: 0

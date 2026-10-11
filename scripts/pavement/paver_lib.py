@@ -328,12 +328,18 @@ class Canvas:
         self.data[o + 2] = b
 
 
-def write_png(path, width, height, data, colour_type=2):
+def write_png(path, width, height, data, colour_type=2, level=6):
     """Minimal PNG writer - deterministic, no imaging library required.
 
     Kept identical in spirit to scripts/blender/make_chainlink_texture.py so the
     pack has one dependency surface (zlib) rather than two, and so a generated
     texture is byte-reproducible from its script and seed alone.
+
+    `level` defaults to 6, NOT zlib's maximum of 9. Measured on this pack, level
+    9 made every write several times slower to save ~10% of file size, and on a
+    2048x2048 normal map that is around 4 MB of raw data per call - a cost paid
+    once per map for a benefit nobody sees. Raise it only for a final shipping
+    bake where the extra minutes buy real bytes.
     """
     import struct
     import zlib
@@ -353,7 +359,7 @@ def write_png(path, width, height, data, colour_type=2):
 
     out = b"\x89PNG\r\n\x1a\n"
     out += chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, colour_type, 0, 0, 0))
-    out += chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+    out += chunk(b"IDAT", zlib.compress(bytes(raw), level))
     out += chunk(b"IEND", b"")
     with open(path, "wb") as fh:
         fh.write(out)
@@ -369,3 +375,41 @@ def height_to_grey_bytes(height):
         out[o + 1] = b
         out[o + 2] = b
     return out
+
+
+def height_to_bytes(height):
+    """Metre-valued height field to an 8-bit grey buffer, plus the span it used.
+
+    Rescaled across the field's OWN range so the full 0-255 range is used. An
+    absolute metre scale would squeeze a 20 mm relief into about 2% of the range
+    and quantise it to a handful of levels, which shows up as visible terracing
+    on a groove wall.
+
+    Returns (bytes, span_metres). The span is returned rather than inferred by
+    the caller because it is what a displacement node must multiply by to get
+    metres back, and recomputing it from the quantised bytes would lose the
+    precision the float field had.
+    """
+    if not height:
+        return bytes(0), 0.0
+    lo = min(height)
+    hi = max(height)
+    span = hi - lo
+    out = bytearray(len(height) * 3)
+    if span <= 1e-12:
+        return bytes(out), 0.0
+    inv = 1.0 / span
+    for p, h in enumerate(height):
+        b = _byte((h - lo) * inv)
+        o = p * 3
+        out[o] = b
+        out[o + 1] = b
+        out[o + 2] = b
+    return bytes(out), span
+
+
+def write_height_png(path, height, w, h):
+    """Write a height field as a grey PNG and return the metre span it encodes."""
+    data, span = height_to_bytes(height)
+    write_png(path, w, h, data, 2)
+    return span

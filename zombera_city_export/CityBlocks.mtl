@@ -1,0 +1,152 @@
+newmtl M_FenceKit_Sheet_Basalt_0
+Kd 0.0862 0.0952 0.1047
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8.0
+d 1.0
+illum 2
+
+newmtl M_Pine_Tree_Bark_1
+Kd 1.0000 1.0000 1.0000
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8.0
+d 1.0
+illum 2
+
+newmtl M_FenceKit_Steel_DeepOcean_2
+Kd 0.0283 0.0846 0.1357
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8.0
+d 1.0
+illum 2
+
+newmtl M_FenceKit_Steel_Monument_3
+Kd 0.0481 0.0529 0.0597
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8.0
+d 1.0
+illum 2
+
+newmtl M_Traffic_Lights_4
+Kd 1.0000 1.0000 1.0000
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8.0
+d 1.0
+illum 2
+
+newmtl concrete_floor_worn_001_5
+Kd 1.0000 1.0000 1.0000
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8.0
+d 1.0
+illum 2
+
+newmtl lamppost_motowayMat_6
+Kd 1.0000 1.0000 1.0000
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8.0
+d 1.0
+illum 2
+
+newmtl interior_tiles_7
+Kd 1.0000 1.0000 1.0000
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8.0
+d 1.0
+illum 2
+
+newmtl M_Bush_Leaf_Mat_8
+Kd 1.0000 1.0000 1.0000
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8.0
+d 1.0
+illum 2
+
+newmtl M_FenceKit_Steel_CottageGreen_9
+Kd 0.0344 0.0846 0.0481
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8.0
+d 1.0
+illum 2
+
+newmtl M_BarkBranch_Mat_10
+Kd 1.0000 1.0000 1.0000
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8.0
+d 1.0
+illum 2
+
+newmtl granite_tile_11
+Kd 1.0000 1.0000 1.0000
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8.0
+d 1.0
+illum 2
+
+newmtl M_Car_12
+Kd 1.0000 1.0000 1.0000
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8.0
+d 1.0
+illum 2
+
+newmtl electricity_pole_woodMat_13
+Kd 1.0000 1.0000 1.0000
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8.0
+d 1.0
+illum 2
+
+newmtl M_Grid_Grey_01_14
+Kd 1.0000 1.0000 1.0000
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8.0
+d 1.0
+illum 2
+
+newmtl road_asphalt_arterial_15
+Kd 0.6600 0.6700 0.7000
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8.0
+d 1.0
+illum 2
+
+newmtl old_linoleum_flooring_01_16
+Kd 1.0000 1.0000 1.0000
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8.0
+d 1.0
+illum 2
+
+newmtl road_asphalt_local_17
+Kd 0.6600 0.6700 0.7000
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8.0
+d 1.0
+illum 2
+
+newmtl sidewalk_pavement_18
+Kd 0.8800 0.8700 0.8500
+Ka 0.1 0.1 0.1
+Ks 0.05 0.05 0.05
+Ns 8.0
+d 1.0
+illum 2
+

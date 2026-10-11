@@ -14,7 +14,7 @@ namespace Zombera.BuildingSystem
 {
     /// <summary>
     ///     Destructible health pool for a door.
-    ///     Attach to the same GameObject as the NavMeshObstacle (DoorBlockerNode).
+    ///     Attach to the door wall root, the same GameObject the DoorBlocker sits on.
     ///     When health reaches zero:
     ///     - Removes the attached door leaf
     ///     - Permanently disables the NavMeshObstacle so agents can path through
@@ -29,33 +29,26 @@ namespace Zombera.BuildingSystem
 
         [SerializeField] [Min(1f)] private float maxHealth = 80f;
 
-        [Tooltip("Third-party door component (DoorScript.Door) on the door leaf child. Optional.")]
+        [Tooltip("Door leaf controller on the door leaf child. Optional — resolved from children on Awake.")]
         [SerializeField]
-        private Component thirdPartyDoorLeaf;
+        private DoorController doorLeaf;
 
-        [Tooltip("Custom door leaf controller on the door leaf child. Optional.")]
-        [SerializeField]
-        private DoorController customDoorLeaf;
-
-        [Tooltip("NavMeshObstacle on this or a sibling node. Assign in Inspector.")] [SerializeField]
+        [Tooltip("NavMeshObstacle on the DoorBlockerNode sibling. Assign in Inspector.")] [SerializeField]
         private NavMeshObstacle obstacle;
 
         public float MaxHealth => maxHealth;
         public float CurrentHealth { get; private set; }
         public bool IsDestroyed { get; private set; }
 
-        /// <summary>False if no supported door leaf was assigned/resolved — prevents stray DoorHealth components from being targeted.</summary>
-        public bool IsValid => customDoorLeaf != null || ThirdPartyDoorBridge.IsThirdPartyDoor(thirdPartyDoorLeaf);
+        /// <summary>False if no door leaf was resolved — prevents stray DoorHealth components from being targeted.</summary>
+        public bool IsValid => doorLeaf != null;
 
         private void Awake()
         {
             CurrentHealth = maxHealth;
 
-            if (customDoorLeaf == null)
-                customDoorLeaf = GetComponentInChildren<DoorController>(true);
-
-            if (thirdPartyDoorLeaf == null)
-                ThirdPartyDoorBridge.TryGetInChildren(transform, out thirdPartyDoorLeaf);
+            if (doorLeaf == null)
+                doorLeaf = GetComponentInChildren<DoorController>(true);
         }
 
         private void OnEnable()
@@ -108,10 +101,8 @@ namespace Zombera.BuildingSystem
             IsDestroyed = true;
 
             // Delete the door leaf GameObject entirely — it's broken.
-            if (customDoorLeaf)
-                Destroy(customDoorLeaf.gameObject);
-            else if (thirdPartyDoorLeaf)
-                Destroy(thirdPartyDoorLeaf.gameObject);
+            if (doorLeaf)
+                Destroy(doorLeaf.gameObject);
 
             // Permanently disable the carving obstacle — agents can now path through freely.
             if (obstacle)

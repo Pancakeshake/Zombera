@@ -79,6 +79,7 @@ namespace Zombera.Editor
 
             var onRoadLots = 0;
             var onRoadRectPolygon = 0;
+            var onRoadUntestedPath = 0;
             var onRoadCleanLot = 0;
             var onRoadNoLot = 0;
             var deepest = float.MaxValue;
@@ -97,6 +98,11 @@ namespace Zombera.Editor
                 {
                     onRoadLots++;
                     if (building.ContainingLotPolygonIsRect) onRoadRectPolygon++;
+                    if (Mathf.Abs(building.LocalScale.x - 1f) > 0.001f ||
+                        Mathf.Abs(building.LocalScale.z - 1f) > 0.001f)
+                    {
+                        onRoadUntestedPath++;
+                    }
                 }
                 else if (building.LotVerdict == 1) onRoadCleanLot++;
                 else onRoadNoLot++;
@@ -120,15 +126,18 @@ namespace Zombera.Editor
             report.AppendLine();
             report.AppendLine("[THE SPLIT - each of these wants a different fix]");
             report.AppendLine("  A) on a road, inside a lot rect that is ITSELF on a road : " + onRoadLots);
-            report.AppendLine("     -> the lot RECORD is over the carriageway and the validator is faithfully");
-            report.AppendLine("        accepting it. Fix lot generation (the rect ExtractLotRect rebuilds).");
+            report.AppendLine("     -> the lot RECORD is over the carriageway. WHICH sub-case it is decides the fix, and");
+            report.AppendLine("        the replay below answers it: a polygon that IS the rect means the guard is the same");
+            report.AppendLine("        test twice, while a proper clipped polygon means the path that placed the building");
+            report.AppendLine("        never ran the guard at all.");
             if (onRoadLots > 0)
             {
-                report.AppendLine("     of those, the lot polygon IS its rect (4 verts)      : " + onRoadRectPolygon);
-                report.AppendLine("     -> the polygon test and the rect test are then the SAME test, so the guard");
-                report.AppendLine("        that exists to catch a fillet overhang cannot fire. A corner lot recorded as");
-                report.AppendLine("        a rect juts past the fillet by rectCorner - lotLineArcRadius, and a building");
-                report.AppendLine("        anywhere in that wedge is simultaneously inside the lot and on the road.");
+                report.AppendLine("     of those, polygon IS its rect (4 verts)                 : " + onRoadRectPolygon);
+                report.AppendLine("     of those, NON-UNIT scale = the UNTESTED fill path       : " + onRoadUntestedPath);
+                report.AppendLine("     -> TryPlaceCandidateFillExact scales the instance to a SLOT RECT and runs NO");
+                report.AppendLine("        containment test. CityCommercialLotLayoutPlanner.BuildPlan takes only a Rect and");
+                report.AppendLine("        never sees the polygon, so a slot packed at a clipped lot's corner can reach over");
+                report.AppendLine("        the fillet onto the carriageway. Non-unit scale is that path's fingerprint.");
             }
             report.AppendLine("  B) on a road, inside a lot rect that is CLEAN               : " + onRoadCleanLot);
             report.AppendLine("     -> placement escaped a correct lot: the containment test was skipped or");
@@ -183,10 +192,14 @@ namespace Zombera.Editor
                                       F2(offender.ContainingLotRect.xMax) + ", " +
                                       F2(offender.ContainingLotRect.yMin) + ".." +
                                       F2(offender.ContainingLotRect.yMax) + "  (lot=" + PathOf(offender) + ")");
+                    var scaled = Mathf.Abs(offender.LocalScale.x - 1f) > 0.001f ||
+                                 Mathf.Abs(offender.LocalScale.z - 1f) > 0.001f;
                     report.AppendLine("      that lot's polygon: " + offender.ContainingLotPolygonVerts + " verts, " +
-                                      (offender.ContainingLotPolygonIsRect
-                                          ? "IS the rect - the polygon test cannot reject what the rect test passed"
-                                          : "a clipped outline - the polygon test ran and still passed it"));
+                                      (offender.ContainingLotPolygonIsRect ? "IS the rect" : "a clipped outline") +
+                                      "   placed via " +
+                                      (scaled
+                                          ? "TryPlaceCandidateFillExact - scaled, NO containment test"
+                                          : "TryPlaceCandidate - unit scale, containment test ran"));
                 }
             }
         }

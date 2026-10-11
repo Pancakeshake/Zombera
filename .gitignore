@@ -2,7 +2,9 @@
 [Ll]ibrary/
 [Tt]emp/
 [Oo]bj/
-[Bb]uild/
+# ANCHORED - a bare [Bb]uild/ matches at ANY depth and was hiding
+# Assets/Editor/CityPipeline/Build/ (9 source files) from git and from SigMap.
+/[Bb]uild/
 [Bb]uilds/
 [Ll]ogs/
 [Uu]ser[Ss]ettings/
@@ -81,6 +83,10 @@ Assets/03_ThirdParty/EasyRoads3D scenes/
 # Unity auto-generated artifacts (should never be committed)
 UIElementsSchema/
 GeneratedAssets/
+
+# Unity Pipeline runtime assets: transient, written per build and deleted when it finishes
+/Assets/Settings/Pipeline/Resources/RuntimePipelineConfig.asset*
+/Assets/Settings/Pipeline/Resources/RuntimePipelineBuildInfo.asset*
 
 # Tool output and profiling
 qodana-results/

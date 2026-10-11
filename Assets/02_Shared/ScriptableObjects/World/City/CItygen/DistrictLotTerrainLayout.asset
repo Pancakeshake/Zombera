@@ -29,13 +29,14 @@ MonoBehaviour:
     generateDoorFootpath: 1
     footpathWidthMeters: 1.2
     footpathTextureIndex: 15
+    paintStripeTextureIndex: 16
     varyYardTexturePerLot: 1
   commercial:
     frontYardFractionOfLotDepth: 0
-    frontYardTextureIndex: 14
-    backyardTextureIndex: 14
+    frontYardTextureIndex: 13
+    backyardTextureIndex: 13
     sideYardFractionOfLotWidth: 0
-    sideYardTextureIndex: 14
+    sideYardTextureIndex: 13
     generateDriveway: 0
     drivewayWidthMeters: 5
     drivewayDepthFractionOfLotDepth: 0.25
@@ -46,6 +47,7 @@ MonoBehaviour:
     generateDoorFootpath: 0
     footpathWidthMeters: 1.2
     footpathTextureIndex: 15
+    paintStripeTextureIndex: 16
     varyYardTexturePerLot: 0
   industrial:
     frontYardFractionOfLotDepth: 0.06
@@ -63,38 +65,41 @@ MonoBehaviour:
     generateDoorFootpath: 1
     footpathWidthMeters: 1.2
     footpathTextureIndex: 15
+    paintStripeTextureIndex: 16
     varyYardTexturePerLot: 0
   cityCore:
     frontYardFractionOfLotDepth: 0
-    frontYardTextureIndex: 14
-    backyardTextureIndex: 14
+    frontYardTextureIndex: 13
+    backyardTextureIndex: 13
     sideYardFractionOfLotWidth: 0
-    sideYardTextureIndex: 14
+    sideYardTextureIndex: 13
     generateDriveway: 0
     drivewayWidthMeters: 3
     drivewayDepthFractionOfLotDepth: 0.33
     drivewaySideOffsetMeters: 1.5
-    drivewayTextureIndex: 14
+    drivewayTextureIndex: 13
     generateBuildingPad: 0
     buildingPadTextureIndex: 14
     generateDoorFootpath: 0
     footpathWidthMeters: 1.2
-    footpathTextureIndex: 14
+    footpathTextureIndex: 13
+    paintStripeTextureIndex: 16
     varyYardTexturePerLot: 0
   hospital:
     frontYardFractionOfLotDepth: 0
-    frontYardTextureIndex: 14
-    backyardTextureIndex: 14
+    frontYardTextureIndex: 13
+    backyardTextureIndex: 13
     sideYardFractionOfLotWidth: 0
-    sideYardTextureIndex: 14
+    sideYardTextureIndex: 13
     generateDriveway: 0
     drivewayWidthMeters: 3
     drivewayDepthFractionOfLotDepth: 0.33
     drivewaySideOffsetMeters: 1.5
-    drivewayTextureIndex: 14
+    drivewayTextureIndex: 13
     generateBuildingPad: 0
     buildingPadTextureIndex: 14
     generateDoorFootpath: 0
     footpathWidthMeters: 1.2
-    footpathTextureIndex: 14
+    footpathTextureIndex: 13
+    paintStripeTextureIndex: 16
     varyYardTexturePerLot: 0

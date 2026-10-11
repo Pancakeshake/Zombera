@@ -29,28 +29,8 @@ namespace Zombera.World.Roads
             Both = Start | End,
         }
 
-        /// <summary>
-        ///     Segments per curved edge. Both kerb edges are curved: the road side drops steeply off
-        ///     the slab (a solid curb face with the roll at the top), the lot side rolls away gently.
-        ///     Three per side keeps the profile at seven points, which matters because this band is
-        ///     the single largest mesh in the world.
-        /// </summary>
-        private const int KerbCurveSegments = 3;
-
-        private const int BeveledBandProfilePoints = 2 * KerbCurveSegments + 1;
-
-        /// <summary>
-        ///     How much of the crown is squashed away at the centre of a driveway crossing. Capped
-        ///     below 1 so the crossing stays a surface rather than collapsing the profile.
-        /// </summary>
-        private const float MinCrossingCrownScale = 0.05f;
-
-        /// <summary>
-        ///     Stations last squashed by a driveway crossing. A diagnostic, and the only way to tell
-        ///     "the crossings never reached the band" apart from "they reached it and landed between
-        ///     stations" — both of which render as a flat pavement. Reset by the caller.
-        /// </summary>
-        public static int LastCrossingStationsDipped;
+        // The kerb section dimensions and the driveway-crossing dip live in
+        // RoadMeshBuilder.KerbSection.cs. They are the numbers this sweep asks for, not part of it.
 
         internal static Mesh BuildBeveledBandMeshBetweenPolylines(
             List<Vector2> outerPolyline,
@@ -129,36 +109,95 @@ namespace Zombera.World.Roads
                     outerTopY = Mathf.Lerp(stationTerrainY, outerTopY, full);
                 }
 
-                // DRIVEWAY CROSSING. A dropped kerb: the pavement carries on across the driveway but its
-                // crown comes down to the crossing, so a vehicle has no step to climb. Applied as a
-                // uniform squash of the WHOLE profile about its buried base rather than by lowering the
-                // two flat-top points - lowering only those leaves the roll points standing above the new
-                // crown and carves a groove down the middle of the walk.
-                var crownScale = 1f;
+                // DRIVEWAY CROSSING - the dropped kerb and its apron.
+                //
+                // The drop is applied PER VERTEX according to how far that vertex sits in from the
+                // road edge, not as one uniform squash of the profile. The uniform version sank the
+                // lot side by the full 0.12 m along with the kerb, which is a saucer rather than a
+                // vehicle crossing: it takes the pedestrian footway down to grade as well, and it is
+                // why a crossed driveway read as a hole in the pavement with no apron in it.
+                //
+                // With the fall concentrated at the road edge, the kerb and the first ~0.3 m behind
+                // it take the whole drop and the last 0.6 m before the lot stays at grade - so the
+                // crossing reads as a kerb ramping into an apron, and the footway a pedestrian uses
+                // is still a footway.
+                var crossingFactor = 0f;
                 if (crossings != null)
                 {
-                    var factor = ResolveCrossingFactor(
+                    crossingFactor = ResolveCrossingFactor(
                         (innerPoint + outerPoint) * 0.5f, crossings, crossingLengthMultiplier);
-                    if (factor > 0f)
-                    {
-                        var crownBaseY = Mathf.Min(innerBaseY, outerBaseY);
-                        var crownTopY = Mathf.Max(innerTopY, outerTopY);
-                        var target = stationTerrainY + crossingTopOffsetMeters;
-                        var scale = Mathf.Clamp(
-                            (target - crownBaseY) / Mathf.Max(crownTopY - crownBaseY, 0.01f),
-                            MinCrossingCrownScale, 1f);
-                        crownScale = Mathf.Lerp(1f, scale, factor);
-                    }
                 }
 
-                if (crownScale < 1f)
+                if (crossingFactor > 0f)
                 {
-                    LastCrossingStationsDipped++;
-                    var crownBase = Mathf.Min(innerBaseY, outerBaseY);
-                    innerBaseY = crownBase + (innerBaseY - crownBase) * crownScale;
-                    outerBaseY = crownBase + (outerBaseY - crownBase) * crownScale;
-                    innerTopY = crownBase + (innerTopY - crownBase) * crownScale;
-                    outerTopY = crownBase + (outerTopY - crownBase) * crownScale;
+                    // The point t=0 is on the road side and t=1 on the lot side - verified against the
+                    // swept profile, where the road base sits at u=-0.15 with the LOWER y (the kerb
+                    // face reaches down to the carriageway) and the lot base at u=1.10 with the
+                    // higher one.
+                    var crownBaseY = Mathf.Min(innerBaseY, outerBaseY);
+                    var crownTopY = Mathf.Max(innerTopY, outerTopY);
+                    var target = stationTerrainY + crossingTopOffsetMeters;
+                    var flatScale = Mathf.Clamp(
+                        (target - crownBaseY) / Mathf.Max(crownTopY - crownBaseY, 0.01f),
+                        MinCrossingCrownScale, 1f);
+
+                    var dipped = false;
+                    // The two sides are transformed in the band's own order (lot side first, then
+                    // road side), so no vertex spacing is assumed and the existing profile loops
+                    // stay untouched.
+                    var lotTopShift = 0f;
+                    var lotBaseShift = 0f;
+                    var roadTopShift = 0f;
+                    var roadBaseShift = 0f;
+
+                    for (var side = 0; side < 2; side++)
+                    {
+                        var lotSide = side == 0;
+                        var topBefore = lotSide ? innerTopY : outerTopY;
+                        var baseBefore = lotSide ? innerBaseY : outerBaseY;
+                        // A touch past the road edge, so the road-side flat top is already dropping.
+                        var fromRoad = lotSide ? bandWidth : 0.01f;
+
+                        var blend = ResolveCrossingDipBlend(fromRoad);
+                        if (blend >= 1f)
+                            continue;
+
+                        var scale = Mathf.Lerp(flatScale, 1f, blend);
+                        // Applied as an OFFSET from the vertex's own height, not by scaling about a
+                        // shared base. Both would reach the same crown, but scaling about the shared
+                        // base also lowers the lot-side base by the same amount and drags the lot
+                        // edge below grade - which is the defect this whole change removes.
+                        var drop = (1f - scale) * (topBefore - crownBaseY) * crossingFactor;
+
+                        if (lotSide)
+                        {
+                            lotTopShift = -drop;
+                            lotBaseShift = -(1f - scale) * (baseBefore - crownBaseY)
+                                * Mathf.Min(crossingFactor, 0.5f);
+                        }
+                        else
+                        {
+                            roadTopShift = -drop;
+                            roadBaseShift = -(1f - scale) * (baseBefore - crownBaseY)
+                                * Mathf.Min(crossingFactor, 0.5f);
+                        }
+                        dipped = true;
+                    }
+
+                    innerTopY += lotTopShift;
+                    innerBaseY += lotBaseShift;
+                    outerTopY += roadTopShift;
+                    outerBaseY += roadBaseShift;
+
+                    if (dipped)
+                    {
+                        LastCrossingStationsDipped++;
+                        // Recorded rather than left local: "the lot side stayed at grade" is exactly
+                        // the claim this change makes, and a number beats a picture for it. The lot
+                        // top shift is the one that must go to zero.
+                        LastCrossingLotTopDropMeters = lotTopShift;
+                        LastCrossingRoadTopDropMeters = roadTopShift;
+                    }
                 }
 
                 if (i > 0)
@@ -200,16 +239,52 @@ namespace Zombera.World.Roads
                 }
 
                 // ROAD side (outerPoint is the road-facing edge - the ring inset the SHALLOWER of
-                // the two). 1 - cos() leaves the top flat first and steepens toward the base, which
-                // is the gentle roll-away the road edge wants.
-                for (var k = 1; k <= KerbCurveSegments; k++)
+                // the two). This is the KERB, and it is drawn as a real kerb section rather than as
+                // a curve: a vertical face up from the base, then a 45 degree arris onto the top.
+                //
+                // The previous profile used 1 - cos(), which left the top flat first and steepened
+                // toward the base. That is a correct description of a rolled ramp and a wrong
+                // description of a kerb: measured on the built mesh it produced a 35 degree slope
+                // across the whole bevel with no vertical face and no edge, so there was no arris
+                // for a highlight to catch and the pavement edge read as a shallow bank.
+                //
+                // The face and arris widths are clamped together rather than independently: on a
+                // narrow band the two could otherwise sum past stationBevel and fold the profile
+                // back on itself.
+                var faceW = Mathf.Min(KerbFaceThicknessMeters, stationBevel * 0.5f);
+                var arrisW = Mathf.Min(KerbArrisMeters, stationBevel - faceW);
+                // ONE FEWER point than the lot side, and that is deliberate. The lot loop emits
+                // k = 0..Segments inclusive, so it already contributes the shared vertex at the
+                // slab top on its OUTER end. Emitting it again here puts two vertices on the same
+                // position - measured, both at x=-0.3000 - which produces a zero-area quad and a
+                // vertex with an undefined normal. The ring is still 2*Segments+1 because the two
+                // loops overlap at that one point.
+                for (var k = 0; k < KerbCurveSegments - 1; k++)
                 {
-                    var t = k / (float)KerbCurveSegments;
-                    var x = Mathf.Lerp(outerTopPoint.x, outerPoint.x, t);
-                    var z = Mathf.Lerp(outerTopPoint.y, outerPoint.y, t);
-                    var y = Mathf.LerpUnclamped(outerTopY, outerBaseY, 1f - Mathf.Cos(t * Mathf.PI * 0.5f));
+                    // Fractions of the bevel, in the order the profile is swept outward from the
+                    // slab: back down the horizontal run, through the arris, then the vertical face.
+                    float frac, yFrac;
+                    switch (k)
+                    {
+                        case 0:
+                            frac = (faceW + arrisW) / stationBevel;
+                            yFrac = 1f;
+                            break;
+                        case 1:
+                            frac = faceW / stationBevel;
+                            yFrac = (stationBevel - arrisW - faceW) / stationBevel;
+                            break;
+                        default:
+                            frac = 0f;
+                            yFrac = 0f;
+                            break;
+                    }
+
+                    var x = Mathf.Lerp(outerPoint.x, outerTopPoint.x, frac);
+                    var z = Mathf.Lerp(outerPoint.y, outerTopPoint.y, frac);
+                    var y = Mathf.LerpUnclamped(outerBaseY, outerTopY, yFrac);
                     verts.Add(new Vector3(x, y, z));
-                    uvs.Add(new Vector2(Mathf.Lerp(uvRoadTop, uvRoadBase, t), uvAlong));
+                    uvs.Add(new Vector2(Mathf.Lerp(uvRoadBase, uvRoadTop, frac), uvAlong));
                 }
             }
 

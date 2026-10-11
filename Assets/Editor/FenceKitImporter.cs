@@ -76,9 +76,18 @@ namespace Zombera.Editor
             // one fence type a survivor can cut through quickly, and it gives the
             // Military districts a readable weakness.
             new("Fence_Panel_Chainlink_4m", 4.0f, "M_FenceKit_Steel", 70f),
+            // THE BARBED VARIANT, from build_fence_barbed_kit.py. Same 4.0 m pitch as
+            // the plain panel above, so the two interleave in one run with no seam -
+            // only the height differs. 95 rather than 70 because the barbed topping is
+            // three more wire lines to get through; still far below sheet steel.
+            new("Fence_Panel_ChainlinkBarbed_4m", 4.0f, "M_FenceKit_Steel", 95f),
             new("Fence_Gate_3m", 3.0f, "M_FenceKit_Timber", 150f),
             new("Fence_Post_Timber", 0f, "M_FenceKit_Timber", 260f),
             new("Fence_Post_Steel", 0f, "M_FenceKit_Steel", 380f),
+            // Run end post for the barbed variant. 2.50 m, matching the barbed panel's
+            // post: a 1.85 m Fence_Post_Steel terminating a barbed run reads as a
+            // missing piece, which is the exact failure PlaceRunEndPost exists to stop.
+            new("Fence_Post_Steel_Barbed", 0f, "M_FenceKit_Steel", 400f),
             new("Fence_Rail_Timber", 0f, "M_FenceKit_Timber", 90f),
         };
 

@@ -175,6 +175,17 @@ def build(out_dir, size=SIZE):
     pl.write_png(os.path.join(out_dir, "T_Pavement_Slab_Normal.png"),
                  size, size, normal_bytes, 2)
 
+    # A REAL height map, which the first version of this pack did not export.
+    # That omission was not cosmetic: without it the only candidate channel for
+    # displacement was the normal map's ALPHA, which is a constant 255 - so a
+    # displacement node fed from it applied a flat +10 mm offset to the whole
+    # surface instead of cutting a joint, and the pavement rendered as a white
+    # sheet floating above the ground. Height is written as a single-channel
+    # grey PNG; displacement reads it as linear, and the metres-per-unit is
+    # declared in the README so a material can scale it correctly.
+    height_span = pl.write_height_png(
+        os.path.join(out_dir, "T_Pavement_Slab_Height.png"), height, size, size)
+
     ao_bytes = pl.ao_from_height(height, size, size, mpt, 0.05, 7.0)
     pl.write_png(os.path.join(out_dir, "T_Pavement_Slab_AO.png"),
                  size, size, _ao_rgba(ao_bytes), 6)
@@ -193,14 +204,23 @@ def build(out_dir, size=SIZE):
             score = score_field[p]
 
             # Slab colour: nominal concrete, pulled toward a darker stain in
-            # broad blotches. Skewed so most of the slab is nominal and only
-            # the tail darkens - a symmetric variation reads as camouflage.
+            # broad blotches.
+            #
+            # The blotch FREQUENCY is the thing that matters here, and it is set
+            # high (32 over a 2 m tile, so ~6 cm) on purpose. The first preview
+            # render used period 6 (~33 cm blotches) and the repetition read
+            # immediately: at 33 cm a blotch is a recognisable SHAPE, and a
+            # recognisable shape arriving once per 2 m down a long street is a
+            # pattern. At 6 cm the eye stops resolving individual blotches and
+            # reads it as surface, which is the same reason real concrete looks
+            # fine at this distance. Contrast is also kept low for the same
+            # reason - a strong feature repeats visibly even when it is small.
             base = pl.mix_rgb(CONCRETE_RGB, STAIN_RGB,
-                              max(0.0, stain_field[p] - 0.45) * 0.9)
+                              max(0.0, stain_field[p] - 0.55) * 0.85)
 
-            mottle = pl.fbm(u, v, 24, 3, SEED + 6)
-            base = pl.mix_rgb(base, pl.mix_rgb(base, (0.42, 0.415, 0.41), 0.35),
-                              max(0.0, mottle - 0.55) * 1.4)
+            mottle = pl.fbm(u, v, 32, 4, SEED + 6)
+            base = pl.mix_rgb(base, pl.mix_rgb(base, (0.44, 0.435, 0.428), 0.30),
+                              max(0.0, mottle - 0.58) * 1.1)
 
             # The joint is painted in this order, and the order is what makes
             # it read correctly: a dark stain line in the chamfer, then the
@@ -238,11 +258,12 @@ def build(out_dir, size=SIZE):
     pl.write_png(os.path.join(out_dir, "T_Pavement_Slab_MetallicGloss.png"),
                  size, size, gloss, 6)
 
-    _write_readme(out_dir)
+    _write_readme(out_dir, height)
     print("PAVEMENT_SLAB_SIZE=%d" % size)
     print("PAVEMENT_SLAB_TILE_M=%.3f" % TILE_M)
     print("PAVEMENT_SLAB_PX_PER_M=%.1f" % (size / TILE_M))
     print("PAVEMENT_SLAB_JOINT_MM=%.1f" % (JOINT_GAP_HALF_M * 2000.0))
+    print("PAVEMENT_SLAB_HEIGHT_RANGE_M=%.4f" % height_span)
     print("PAVEMENT_SLAB_DONE")
 
 
@@ -259,7 +280,8 @@ def _ao_rgba(ao):
     return out
 
 
-def _write_readme(out_dir):
+def _write_readme(out_dir, height):
+    span = max(height) - min(height)
     text = (
         "Zombera pavement - sidewalk slab set\n"
         "====================================\n\n"
@@ -283,7 +305,12 @@ def _write_readme(out_dir):
         "  MetallicGloss   linear, smoothness in ALPHA, metallic 0\n"
         "                  (URP Lit reads _MetallicGlossMap exactly this way,\n"
         "                   so this one asset covers both slots)\n"
-        % (SIZE, TILE_M, TILE_M, SIZE / TILE_M)
+        "  Height          linear single-channel. HEIGHT_RANGE_M below is the\n"
+        "                  real relief the 0-255 range spans. Drive a Unity\n"
+        "                  Height Map or a Blender Displacement with\n"
+        "                  scale = HEIGHT_RANGE_M and midlevel = 0.\n\n"
+        "HEIGHT_RANGE_M = %.4f\n"
+        % (SIZE, TILE_M, TILE_M, SIZE / TILE_M, span)
     )
     with open(os.path.join(out_dir, "README.txt"), "w") as fh:
         fh.write(text)

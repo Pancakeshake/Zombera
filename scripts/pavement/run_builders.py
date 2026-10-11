@@ -41,21 +41,31 @@ def _split_argv():
     return argv[1:]
 
 
+# One table, not a naming convention. `--builder all` used to expand to a fixed
+# list containing "curb", whose module was never written - so the whole pack
+# failed with ModuleNotFoundError on a builder nobody had asked for. Everything
+# that exists is registered here, and "all" means exactly these keys.
+BUILDERS = {
+    "sidewalk": "build_sidewalk_slab",
+    "manhole": "build_manhole",
+    "drains": "build_drains",
+}
+
+
 def main():
     ap = argparse.ArgumentParser(prog="run_builders")
     ap.add_argument("--builder", required=True,
-                    choices=["sidewalk", "curb", "manhole", "drains", "all"])
-    ap.add_argument("--out", default=r"A:\Zombera\artifacts\pavement")
+                    choices=sorted(BUILDERS) + ["all"])
+    ap.add_argument("--out", default=r"A:\Zombera\artifacts\pavement\textures")
     ap.add_argument("--size", type=int, default=2048)
     args = ap.parse_args(_split_argv())
 
     os.makedirs(args.out, exist_ok=True)
-    wanted = ["sidewalk", "curb", "manhole", "drains"] if args.builder == "all" \
-        else [args.builder]
+    wanted = sorted(BUILDERS) if args.builder == "all" else [args.builder]
 
     failures = []
     for name in wanted:
-        module_name = "build_%s" % ("sidewalk_slab" if name == "sidewalk" else name)
+        module_name = BUILDERS[name]
         out_dir = os.path.join(args.out, name)
         print("=== BUILDER %s -> %s ===" % (name, out_dir))
         try:
@@ -63,8 +73,8 @@ def main():
             module.build(out_dir, size=args.size)
         except Exception:
             # Reported and carried, not swallowed: a silent skip here is how a
-            # pack ships missing one of its four sets and nobody notices until
-            # a sidewalk renders untextured.
+            # pack ships missing one of its sets and nobody notices until a
+            # sidewalk renders untextured.
             failures.append(name)
             print("BUILDER_FAILED %s" % name)
             traceback.print_exc()

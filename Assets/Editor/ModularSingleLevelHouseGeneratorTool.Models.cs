@@ -16,6 +16,33 @@ namespace Zombera.Editor
         };
 
         /// <summary>
+        ///     Maps a default room NAME to the <see cref="RoomType" /> it stands for.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THIS EXISTS. The BSP partitioner draws its room names from <see cref="s_DefaultRoomNames" />
+        ///     and used to build each region with the 5-argument <c>RoomRegion</c> constructor, which hardcodes
+        ///     <c>RoomType.LivingRoom</c>. Production only kept the NAME, so every generated room was typed
+        ///     LivingRoom while being labelled Kitchen or Bathroom — measured on a 5-room Residential: all five
+        ///     logged as <c>(LivingRoom)</c>. That silently defeated every per-room-type lookup built on top,
+        ///     including <c>InteriorPropConfig.GetEntryForRoom</c>, which returned the 329-prop LivingRoom list
+        ///     for a bathroom. The name was already correct here; only the type was being thrown away.
+        /// </remarks>
+        private static readonly Dictionary<string, RoomType> s_RoomTypeByName = new()
+        {
+            ["Lounge"] = RoomType.LivingRoom,
+            ["Kitchen"] = RoomType.Kitchen,
+            ["Bathroom"] = RoomType.Bathroom,
+            ["Bedroom"] = RoomType.Bedroom,
+            ["Hallway"] = RoomType.Hallway,
+            ["Dining"] = RoomType.Dining,
+            ["Storage"] = RoomType.Storage,
+        };
+
+        /// <summary>Resolves a default room name to its type, falling back to LivingRoom for unknown names.</summary>
+        private static RoomType ResolveRoomTypeForName(string name) =>
+            name != null && s_RoomTypeByName.TryGetValue(name, out var type) ? type : RoomType.LivingRoom;
+
+        /// <summary>
         ///     Editor-visualisation colours for each RoomType so designers can distinguish
         ///     rooms on the floor plan at a glance.
         /// </summary>
@@ -236,8 +263,52 @@ namespace Zombera.Editor
             internal int FloorPlanDepth;
             internal List<RoomRegion> Rooms = new();
             internal List<PlannedInteriorWallSegment> InteriorWalls = new();
+            /// <summary>Open-plan dividers, assembled from the arch kit. Empty when open plan is off.</summary>
+            internal List<ArchSpan> ArchSpans = new();
+            /// <summary>
+            ///     The wall segments <see cref="BuildArchSpans" /> DROPPED to make room for the spans —
+            ///     kept because no surviving container holds them, so without this they are
+            ///     indistinguishable from walls that were never planned at all.
+            /// </summary>
+            internal List<PlannedInteriorWallSegment> ArchRemovedWalls = new();
             /// <summary>Per-cell room ownership grid: -1 = unowned, otherwise the region index into Rooms.</summary>
             internal int[,] RoomAt;
+        }
+
+        /// <summary>
+        ///     One open-plan divider, placed from the arch kit rather than from a wall piece.
+        /// </summary>
+        /// <remarks>
+        ///     <see cref="Position"/> and <see cref="Rotation"/> are the FIRST tile's — identical to what a
+        ///     centre-pivoted wall piece would have used — so the span maths lives in one place and the
+        ///     half-tile shift that the edge-pivoted arch kit needs is applied at placement.
+        ///     <see cref="Toward"/> carries the same 0.05 thickness pull as the surrounding walls, or the
+        ///     arch would stand off the wall line it butts against.
+        /// </remarks>
+        private readonly struct ArchSpan
+        {
+            public readonly Vector3 Position;
+            public readonly Quaternion Rotation;
+            public readonly Vector3 Toward;
+            public readonly int Tiles;
+            public readonly int RoomA;
+            public readonly int RoomB;
+
+            /// <summary>Which span this is between this room pair. Two rooms can meet along several
+            /// disjoint edges, and without this every such span would name its pieces identically.</summary>
+            public readonly int Ordinal;
+
+            public ArchSpan(Vector3 position, Quaternion rotation, Vector3 toward,
+                int tiles, int roomA, int roomB, int ordinal)
+            {
+                Position = position;
+                Rotation = rotation;
+                Toward = toward;
+                Tiles = tiles;
+                RoomA = roomA;
+                RoomB = roomB;
+                Ordinal = ordinal;
+            }
         }
 
         private sealed class GenerationPlan
@@ -299,9 +370,15 @@ namespace Zombera.Editor
             internal string ExteriorStairsPath;
             internal string WindowClosedPath;
             internal string WindowMouldingPath;
+            internal string WindowCrackedPath;
+            internal string WindowBrokenPath;
             internal string Gutter3mPath;
             internal string GutterBracketsPath;
             internal string DownpipePath;
+            internal string ArchStandardPath;
+            internal string ArchLeftPath;
+            internal string ArchMiddlePath;
+            internal string ArchRightPath;
 
             internal GameObject Foundation;
             internal GameObject Floor;
@@ -323,9 +400,15 @@ namespace Zombera.Editor
             internal GameObject ExteriorStairs;
             internal GameObject WindowClosed;
             internal GameObject WindowMoulding;
+            internal GameObject WindowCracked;
+            internal GameObject WindowBroken;
             internal GameObject Gutter3m;
             internal GameObject GutterBrackets;
             internal GameObject Downpipe;
+            internal GameObject ArchStandard;
+            internal GameObject ArchLeft;
+            internal GameObject ArchMiddle;
+            internal GameObject ArchRight;
         }
 
         private sealed class GenerationContext

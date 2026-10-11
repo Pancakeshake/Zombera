@@ -13,6 +13,44 @@ namespace Zombera.World.Roads
 {
     public sealed partial class CityPrefabRoadNetworkBuilder
     {
+        /// <summary>
+        ///     How far the district area fill overshoots the named-area bounds, outward into the sidewalk band.
+        /// </summary>
+        /// <remarks>
+        ///     The fill used to stop exactly on the block edge - which is also the sidewalk band's OUTER edge -
+        ///     and that left a strip of GRASS between the district hardstanding and the sidewalk. Measured
+        ///     inward from each block edge across Commercial / Industrial / CityCore / Hospital / Military: a
+        ///     grass run of 0.13-0.50 m mean and 1.00 m max (Park and Residential are grass by design and
+        ///     excluded from that reading).
+        ///     <para>
+        ///         The cause is the boundary TEXEL, not the geometry: the stamp edge is crisp (blend 0), so a
+        ///         texel is decided solely by whether its sample point falls inside the rect, and the texel
+        ///         containing the edge is the one that lands on the wrong side of it. An alphamap texel here is
+        ///         about 1.95 m, so the offending row is up to a metre of visible green.
+        ///     </para>
+        ///     <para>
+        ///         1.5 m clears that with margin while staying inside the sidewalk band, which is
+        ///         <c>districtInset - roadHalf</c> = 2.4 m wide - so 0.9 m of the band is still left unpainted
+        ///         and the overshoot can never reach the road edge. The overshoot is invisible either way
+        ///         because the band is MESH drawn over the terrain.
+        ///     </para>
+        /// </remarks>
+        private const float DistrictAreaFillOvershootMeters = 1.5f;
+
+        /// <summary>
+        ///     Grows an area fill outward by <see cref="DistrictAreaFillOvershootMeters"/> so the texel row
+        ///     containing the block edge is painted. See that constant for why. Callers must not use the
+        ///     result as the area's real bounds - <c>blockBounds</c> stays the unexpanded rect, because lot
+        ///     facing and edge-touch detection depend on the true block edge.
+        /// </summary>
+        private static Rect ExpandAreaFillBounds(Rect areaBounds)
+        {
+            return Rect.MinMaxRect(
+                areaBounds.xMin - DistrictAreaFillOvershootMeters,
+                areaBounds.yMin - DistrictAreaFillOvershootMeters,
+                areaBounds.xMax + DistrictAreaFillOvershootMeters,
+                areaBounds.yMax + DistrictAreaFillOvershootMeters);
+        }
 
         /// <summary>
         ///     Step 4: Lay terrain surfaces over district lots —
@@ -214,6 +252,21 @@ namespace Zombera.World.Roads
             if (preset == null) return;
 
             var idx = preset.textureLayerIndex;
+
+            // Military is a WHOLE-BLOCK district - never subdivided into lots (see
+            // CityPrefabResidentialLotBuilder.PerimeterFences) - so the full-area fill below is the ONLY paint it
+            // ever gets, and its preset still points at index 0, the same grass entry residential and park use.
+            // Resolve Asphalt by surface type instead, the way the Industrial branch further down resolves
+            // Concrete: these presets hold a POSITION in the TextureArrayConfig, so leaving the military one
+            // alone paints the outpost as a lawn. Falls back to the preset if the name search finds nothing.
+            if (marker.DistrictType == CityDistrictType.Military)
+            {
+                var asphaltLayer = CityLotTerrainPainter.ResolveLayerFromConfig(
+                    ctx.Config, LotSurfaceType.Asphalt);
+                if (asphaltLayer >= 0)
+                    idx = asphaltLayer;
+            }
+
             if (idx < 0 || idx >= ctx.Entries.Count) return;
 
             // ── Paint the ground under this named area (full district fill) ──
@@ -226,7 +279,8 @@ namespace Zombera.World.Roads
             var areaBounds = marker.GetHubShiftedBoundsXZ();
             if (dt != CityDistrictType.Park)
                 CityLotTerrainPainter.PaintDistrictArea(
-                    areaBounds, ctx.Config, idx, blendMeters: 0f, clipRect: ctx.CityBounds);
+                    ExpandAreaFillBounds(areaBounds), ctx.Config, idx,
+                    blendMeters: 0f, clipRect: ctx.CityBounds);
 
             // ── DistrictLots (residential/commercial/industrial areas) ──
             var lotsRoot = area.Find(CityPrefabResidentialLotBuilder.DistrictLotsContainerName)
@@ -267,10 +321,14 @@ namespace Zombera.World.Roads
                 }
                 else if (dt == CityDistrictType.Industrial)
                 {
-                    var concreteLayer = CityLotTerrainPainter.ResolveLayerFromConfig(
-                        ctx.Config, LotSurfaceType.Concrete);
+                    // Asphalt, matching every other hardstanding: the fresh-concrete layer (14) is no longer
+                    // used anywhere, because the whole city's concrete surfaces were switched to asphalt (13).
+                    // Resolved by SURFACE TYPE rather than read from the zone layout, so it is the one concrete
+                    // paint the asset edits above could not reach.
+                    var industrialLayer = CityLotTerrainPainter.ResolveLayerFromConfig(
+                        ctx.Config, LotSurfaceType.Asphalt);
                     PaintFullLot(lotsRoot.GetChild(l),
-                        concreteLayer >= 0 ? concreteLayer : idx, ctx, ref paintedLots);
+                        industrialLayer >= 0 ? industrialLayer : idx, ctx, ref paintedLots);
                 }
                 else
                 {

@@ -170,8 +170,16 @@ namespace Zombera.Editor
         /// <summary>How many cells to remove per axis per additional floor above the shrink threshold.</summary>
         public int SkyscraperShrinkStep = 1;
 
-        /// <summary>When enabled, the generator skips roof assembly, ceiling tiles, parapet walls, and guttering — leaving the top floor open.</summary>
-        public bool SkipRoofAndCeiling;
+        /// <summary>
+        ///     When enabled, the generator skips roof assembly, ceiling tiles, parapet walls, and guttering —
+        ///     leaving the top floor open.
+        /// </summary>
+        /// <remarks>
+        ///     ON by default, so a generated building is an open-topped shell whose interior can be read at a
+        ///     glance. A roof hides exactly the walls, rooms and openings that building layout work is judged
+        ///     on. Untick it in Overrides to get a roofed building back.
+        /// </remarks>
+        public bool SkipRoofAndCeiling = true;
 
         /// <summary>
         ///     When enabled, the generator bakes per-room coloured "RoomVis" floor quads into the prefab — one
@@ -185,6 +193,33 @@ namespace Zombera.Editor
         ///     flag, and ZombieManager.SpawnPlacementNavMesh reads those to keep spawns out of room interiors.
         /// </remarks>
         public bool CreateRoomFloorVisuals;
+
+        /// <summary>
+        ///     When enabled, the finished prefab ships with the <c>InteriorProps</c>, <c>Roof</c> and
+        ///     <c>Ceilings</c> groups switched off, so opening a generated building shows the interior
+        ///     shell without those three filling the view.
+        /// </summary>
+        /// <remarks>
+        ///     They are HIDDEN, not removed: each group is set inactive, so everything is still in the
+        ///     prefab and one tick in the Inspector brings it back. Building a proxy prefab is unaffected
+        ///     — <c>BuildingProxyBaker</c> walks the hierarchy with <c>includeInactive: true</c> and
+        ///     <c>BuildingInteriorClassifier</c> classifies by group NAME, so the proxy still bakes the
+        ///     same geometry it did before. OFF by default: a building placed in the world without walls
+        ///     showing is a confusing thing to debug.
+        /// </remarks>
+        public bool HideInteriorRoofAndCeilingGroups;
+
+        /// <summary>
+        ///     Switch the generated <c>InteriorProps</c> group OFF, independently of the roof and ceilings.
+        /// </summary>
+        /// <remarks>
+        ///     Its own toggle rather than folded into <see cref="HideInteriorRoofAndCeilingGroups" />,
+        ///     because the two answer different questions: roof and ceilings come off to see the interior
+        ///     shell, props come off to read the walls and room shapes without furniture. Hidden, not
+        ///     removed — everything stays in the prefab and one tick in the Inspector brings it back.
+        ///     Proxy baking is unaffected. OFF by default.
+        /// </remarks>
+        public bool HideInteriorProps;
 
         /// <summary>The zone / district type for prefab naming and skin-table lookup.</summary>
         public CityDistrictType BuildingCategoryOverride = CityDistrictType.Residential;
@@ -1510,6 +1545,20 @@ namespace Zombera.Editor
                     "nothing reads it and it has no collider. Off by default: each quad is a transparent draw whose " +
                     "mesh and material are stored as sub-assets inside the prefab. RoomVolume spawn data is unaffected."),
                 _settings.CreateRoomFloorVisuals);
+
+            _settings.HideInteriorRoofAndCeilingGroups = EditorGUILayout.ToggleLeft(
+                new GUIContent("Hide roof & ceilings",
+                    "Switches the Roof and Ceilings groups OFF in the generated prefab, so the interior shell is " +
+                    "visible without them. They are hidden, not removed — everything stays in the prefab and can " +
+                    "be re-enabled in the Inspector. Proxy baking is unaffected."),
+                _settings.HideInteriorRoofAndCeilingGroups);
+
+            _settings.HideInteriorProps = EditorGUILayout.ToggleLeft(
+                new GUIContent("Hide interior props",
+                    "Switches the InteriorProps group OFF on its own, so the walls and room shapes can be read " +
+                    "without furniture. Independent of the roof and ceilings toggle. Hidden, not removed — " +
+                    "everything stays in the prefab and can be re-enabled in the Inspector."),
+                _settings.HideInteriorProps);
 
             EditorGUI.indentLevel--;
         }

@@ -58,7 +58,7 @@ namespace Zombera.Editor
                     continue;
 
                 var originOffset = GetFloorOriginOffset(context, levelIdx);
-                var doorPositions = CollectDoorPositions(context, levelIdx);
+                var doorPositions = CollectDoorPositions(context, levelIdx, originOffset);
 
                 foreach (var room in floorPlan.Rooms)
                     PlacePropsInRoom(context, config, propsRoot, floorPlan, room, originOffset, doorPositions);
@@ -91,7 +91,7 @@ namespace Zombera.Editor
             FloorRoomPlan floorPlan,
             RoomRegion room,
             Vector3 originOffset,
-            List<Vector3> doorPositions)
+            RoomDoorPositions doorPositions)
         {
             if (!TryResolveRoomEntry(config, room.RoomType,
                     out var props, out var fillAttempts))
@@ -103,7 +103,7 @@ namespace Zombera.Editor
             }
 
             if (!TryBuildSpatialContext(floorPlan, room, originOffset, doorPositions,
-                    config.doorClearanceRadius, out var spatial))
+                    config.doorClearanceRadius, config.interiorDoorClearanceRadius, out var spatial))
             {
                 Debug.LogWarning(
                     $"[Props] Room '{room.Name}' ({room.RoomType}): bounds too small, skipping.");
@@ -114,7 +114,7 @@ namespace Zombera.Editor
                 $"[Props] Room '{room.Name}' ({room.RoomType}): " +
                 $"{props.Length} props, {fillAttempts} fill attempts, " +
                 $"bounds=({spatial.Bounds.MinX:F1},{spatial.Bounds.MinZ:F1})-({spatial.Bounds.MaxX:F1},{spatial.Bounds.MaxZ:F1}), " +
-                $"doors={doorPositions.Count}.");
+                $"doors={doorPositions.Exterior.Count} exterior, {doorPositions.Interior.Count} interior.");
 
             var propCounts = new Dictionary<PropPlacement, int>();
             var footprints = new List<PropArrangementLayout.PlacedFootprint>();
@@ -166,8 +166,9 @@ namespace Zombera.Editor
             FloorRoomPlan floorPlan,
             RoomRegion room,
             Vector3 originOffset,
-            List<Vector3> doorPositions,
+            RoomDoorPositions doorPositions,
             float doorClearanceRadius,
+            float interiorDoorClearanceRadius,
             out PropSpatialCtx spatial)
         {
             spatial = default;
@@ -191,8 +192,10 @@ namespace Zombera.Editor
                 LotMaxX = planW * CellSize - CellSize * 0.5f + originOffset.x,
                 LotMinZ = originOffset.z - CellSize * 0.5f,
                 LotMaxZ = planD * CellSize - CellSize * 0.5f + originOffset.z,
-                DoorPositions = doorPositions,
+                DoorPositions = doorPositions.Exterior,
                 DoorClearanceSq = doorClearanceRadius * doorClearanceRadius,
+                InteriorDoorPositions = doorPositions.Interior,
+                InteriorDoorClearanceSq = interiorDoorClearanceRadius * interiorDoorClearanceRadius,
             };
 
             return true;
@@ -238,8 +241,16 @@ namespace Zombera.Editor
             public RoomTouches Touches;
             public float LotMinX, LotMaxX, LotMinZ, LotMaxZ;
             public List<Vector3> DoorPositions;
-            /// <summary>Squared door clearance radius — hard exclusion zone around each door.</summary>
+            /// <summary>Squared door clearance radius — hard exclusion zone around each exterior door.</summary>
             public float DoorClearanceSq;
+
+            /// <summary>
+            ///     Doorways BETWEEN rooms. Kept separate from the exterior set because the two get different
+            ///     radii: blocking a room-to-room passage strands the inner room, while an exterior door is
+            ///     only one way in from outside.
+            /// </summary>
+            public List<Vector3> InteriorDoorPositions;
+            public float InteriorDoorClearanceSq;
         }
 
         private static bool TryComputeRoomBounds(RoomRegion room, Vector3 originOffset, out RoomWorldBounds bounds)
@@ -415,11 +426,22 @@ namespace Zombera.Editor
         }
 
         /// <summary>
-        ///     Collects world-space door positions for the given level from the perimeter wall plan.
+        ///     Collects the door positions a room must keep clear, in the same local space the room bounds are
+        ///     computed in.
         /// </summary>
-        private static List<Vector3> CollectDoorPositions(GenerationContext context, int levelIdx)
+        /// <remarks>
+        ///     INTERIOR DOORWAYS USED TO BE MISSING ENTIRELY. This walked only <c>PerimeterWallPlans</c>, so
+        ///     <c>doorClearanceRadius</c> protected the way in from outside while a prop could sit squarely in
+        ///     the only opening between two rooms — which strands the inner room. They are collected here from
+        ///     <c>FloorRoomPlan.InteriorWalls</c>, the same list <c>PlaceInteriorWallSegment</c> builds the
+        ///     <c>IntWall_Door_*</c> geometry from, so the cleared volume and the visible doorway cannot
+        ///     disagree about where a door is.
+        /// </remarks>
+        private static RoomDoorPositions CollectDoorPositions(
+            GenerationContext context, int levelIdx, Vector3 originOffset)
         {
-            var result = new List<Vector3>();
+            var exterior = new List<Vector3>();
+            var interior = new List<Vector3>();
 
             foreach (var wallPlan in context.Plan.PerimeterWallPlans)
             {
@@ -429,11 +451,38 @@ namespace Zombera.Editor
                 foreach (var seg in wallPlan.Segments)
                 {
                     if (seg.IsDoor)
-                        result.Add(seg.Segment.Position);
+                        exterior.Add(seg.Segment.Position);
                 }
             }
 
-            return result;
+            foreach (var floorPlan in context.Plan.FloorRoomPlans)
+            {
+                if (floorPlan.Level != levelIdx) continue;
+
+                foreach (var wall in floorPlan.InteriorWalls)
+                {
+                    if (!wall.IsDoorway) continue;
+
+                    // Interior wall positions are authored without the floor offset (the wall placement
+                    // adds it), while room bounds and perimeter doors already carry it.
+                    interior.Add(wall.Segment.Position + originOffset);
+                }
+            }
+
+            return new RoomDoorPositions(exterior, interior);
+        }
+
+        /// <summary>Exterior and interior door positions for one floor, kept apart so each can have its own radius.</summary>
+        private readonly struct RoomDoorPositions
+        {
+            public readonly List<Vector3> Exterior;
+            public readonly List<Vector3> Interior;
+
+            public RoomDoorPositions(List<Vector3> exterior, List<Vector3> interior)
+            {
+                Exterior = exterior;
+                Interior = interior;
+            }
         }
 
         /// <summary>
@@ -474,6 +523,8 @@ namespace Zombera.Editor
             public float lotMinX, lotMaxX, lotMinZ, lotMaxZ;
             public List<Vector3> doorPositions;
             public float doorClearanceSq;
+            public List<Vector3> interiorDoorPositions;
+            public float interiorDoorClearanceSq;
         }
 
         private static PropConstraintCtx BuildConstraintCtx(in PropSpatialCtx spatial)
@@ -490,6 +541,8 @@ namespace Zombera.Editor
                 lotMaxZ = spatial.LotMaxZ,
                 doorPositions = spatial.DoorPositions,
                 doorClearanceSq = spatial.DoorClearanceSq,
+                interiorDoorPositions = spatial.InteriorDoorPositions,
+                interiorDoorClearanceSq = spatial.InteriorDoorClearanceSq,
             };
         }
 
@@ -517,19 +570,28 @@ namespace Zombera.Editor
         }
 
         /// <summary>
-        ///     Hard exclusion zone: a circle of radius sqrt(doorClearanceSq) around
-        ///     each door position. No prop may be placed inside.
+        ///     Hard exclusion zone: a circle around each door position. No prop may be placed inside.
+        ///     Exterior and interior doorways are tested against their own radii — see
+        ///     <see cref="InteriorPropConfig.interiorDoorClearanceRadius" /> for why they differ.
         /// </summary>
         private static bool CheckDoorClearanceZone(float cx, float cz, in PropConstraintCtx ctx)
         {
-            if (ctx.doorClearanceSq <= 0f || ctx.doorPositions == null || ctx.doorPositions.Count == 0)
+            if (!OutsideRadius(cx, cz, ctx.doorPositions, ctx.doorClearanceSq))
+                return false;
+
+            return OutsideRadius(cx, cz, ctx.interiorDoorPositions, ctx.interiorDoorClearanceSq);
+        }
+
+        private static bool OutsideRadius(float cx, float cz, List<Vector3> positions, float radiusSq)
+        {
+            if (radiusSq <= 0f || positions == null || positions.Count == 0)
                 return true;
 
-            foreach (var doorPos in ctx.doorPositions)
+            foreach (var doorPos in positions)
             {
                 var dx = cx - doorPos.x;
                 var dz = cz - doorPos.z;
-                if (dx * dx + dz * dz < ctx.doorClearanceSq)
+                if (dx * dx + dz * dz < radiusSq)
                     return false;
             }
 

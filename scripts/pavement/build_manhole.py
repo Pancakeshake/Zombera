@@ -134,6 +134,9 @@ def build(out_dir, size=SIZE):
     pl.write_png(os.path.join(out_dir, "T_Pavement_Manhole_Normal.png"),
                  size, size, normal_bytes, 2)
 
+    height_span = pl.write_height_png(
+        os.path.join(out_dir, "T_Pavement_Manhole_Height.png"), height, size, size)
+
     ao = pl.ao_from_height(height, size, size, mpt, 0.03, 9.0)
     pl.write_png(os.path.join(out_dir, "T_Pavement_Manhole_AO.png"),
                  size, size, _ao_rgba(ao), 6)
@@ -202,6 +205,7 @@ def build(out_dir, size=SIZE):
     print("MANHOLE_SIZE=%d" % size)
     print("MANHOLE_TILE_M=%.3f" % TILE_M)
     print("MANHOLE_COVER_MM=%.0f" % (COVER_DIAMETER_M * 1000.0))
+    print("MANHOLE_HEIGHT_RANGE_M=%.4f" % height_span)
     print("MANHOLE_DONE")
 
 

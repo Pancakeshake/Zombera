@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "com.ivanmurzak.unity.mcp": "0.93.2",
+    "com.ivanmurzak.unity.mcp": "0.93.3",
     "com.ivanmurzak.unity.mcp.animation": "1.2.32",
     "com.ivanmurzak.unity.mcp.inputsystem": "1.0.17",
     "com.ivanmurzak.unity.mcp.navigation": "1.0.17",
@@ -22,6 +22,7 @@
     "com.unity.inputsystem": "1.18.0",
     "com.unity.memoryprofiler": "1.1.12",
     "com.unity.multiplayer.center": "1.0.1",
+    "com.unity.pipeline": "0.8.0-exp.1",
     "com.unity.probuilder": "6.0.9",
     "com.unity.render-pipelines.universal": "17.3.0",
     "com.unity.shadergraph": "17.3.0",

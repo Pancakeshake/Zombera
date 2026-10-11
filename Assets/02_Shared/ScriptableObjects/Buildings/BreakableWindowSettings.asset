@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 033b388edf8a169468d9eb706bcdcfdb, type: 3}
+  m_Name: BreakableWindowSettings
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.BuildingSystem.BreakableWindowSettings
+  crackedPanePrefab: {fileID: 708804109325343283, guid: 3f910bfc4a8b23a42bd416233ee6eb14, type: 3}
+  brokenPanePrefab: {fileID: 257560977356420304, guid: d5eb37db500f78945a7c6c2c02d677fc, type: 3}
+  crackedAtHealthFraction: 0.5
+  maxHealth: 60
+  meleeBreakDamage: 15

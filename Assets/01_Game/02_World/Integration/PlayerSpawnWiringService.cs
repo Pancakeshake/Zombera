@@ -3,6 +3,7 @@
 using System;
 using System.Linq;
 using UnityEngine;
+using Zombera.BuildingSystem;
 using Zombera.Combat;
 using Zombera.Inventory;
 using Zombera.Systems;
@@ -106,6 +107,12 @@ namespace Zombera.Characters
             input.InjectSystems(combatManager, combatSystem, squadManager);
 
             if (unitObject.GetComponent<ContainerInteractor>() == null) unitObject.AddComponent<ContainerInteractor>();
+
+            // DoorInteractor is what PlayerInputController.HandleInteractInput() reaches first, and its
+            // serialized field on the input controller is only populated when the prefab carries the
+            // component. Spawned units are built at runtime, so without this line pressing Interact looks
+            // for a door that nothing is listening for.
+            if (unitObject.GetComponent<DoorInteractor>() == null) unitObject.AddComponent<DoorInteractor>();
         }
 
         public static void BindHudToUnit(Unit unit)

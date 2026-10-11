@@ -1,8 +1,10 @@
 #if UNITY_EDITOR
+using System;
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
+using Zombera.BuildingSystem;
 using Zombera.Data;
 using Zombera.World.City;
 
@@ -12,6 +14,12 @@ namespace Zombera.Editor
     {
         private static readonly List<Mesh> _bakedMeshes = new();
         private static readonly List<Material> _bakedMaterials = new();
+
+        /// <summary>Where the breakable-window tuning asset lives. Created by its own menu entry.</summary>
+        private const string BreakableWindowSettingsPath =
+            "Assets/02_Shared/ScriptableObjects/Buildings/BreakableWindowSettings.asset";
+
+        private static BreakableWindowSettings s_breakableWindowSettings;
 
         /// <summary>Returns a human-readable folder name for a floor level (0 = "Ground Floor", 1 = "1st Floor", etc.).</summary>
         private static string LevelFolderName(int level)
@@ -95,6 +103,11 @@ namespace Zombera.Editor
                     Debug.Log("[ModularSingleLevelHouseGeneratorTool] Skipping roof assembly, parapet & guttering (SkipRoofAndCeiling override is enabled).");
                 }
 
+                // Applied after every group exists and before the save, so the disabled state is what
+                // lands in the prefab. Deliberately not done while building: several placement passes read
+                // the hierarchy they have just written.
+                ApplyInteriorGroupVisibility(context, root, ceilingsParent, roofParent);
+
                 // Save the prefab first so the main asset exists,
                 // then attach cloned meshes as sub-assets and re-save.
                 PrefabUtility.SaveAsPrefabAsset(root, context.AssetPath);
@@ -123,10 +136,59 @@ namespace Zombera.Editor
             }
             finally
             {
-                Object.DestroyImmediate(root);
+                UnityEngine.Object.DestroyImmediate(root);
                 _bakedMeshes.Clear();
                 _bakedMaterials.Clear();
             }
+        }
+
+        /// <summary>
+        ///     Hides the roof and ceiling groups, and separately the interior props group, when the
+        ///     generator is asked to. Hidden rather than removed: every object stays in the prefab and one
+        ///     tick in the Inspector restores it.
+        /// </summary>
+        /// <remarks>
+        ///     Two independent switches, because they are wanted for different reasons — roof and ceilings
+        ///     to see the interior shell, props to see the walls and room shapes without furniture. The
+        ///     groups are taken as parameters where the caller already holds them, and looked up by name
+        ///     otherwise, because the props container is created inside the props pass and never returned.
+        /// </remarks>
+        private static void ApplyInteriorGroupVisibility(GenerationContext context, GameObject root,
+            GameObject ceilingsParent, GameObject roofParent)
+        {
+            var shellHidden = 0;
+            if (context.Settings.HideInteriorRoofAndCeilingGroups)
+            {
+                shellHidden += HideGroup(root, "Ceilings", ceilingsParent);
+                shellHidden += HideGroup(root, "Roof", roofParent);
+            }
+
+            var propsHidden = context.Settings.HideInteriorProps
+                ? HideGroup(root, "InteriorProps", null)
+                : 0;
+
+            if (shellHidden == 0 && propsHidden == 0)
+                return;
+
+            Debug.Log($"[ModularSingleLevelHouseGeneratorTool] Hid {shellHidden} roof/ceiling group(s) " +
+                      $"and {propsHidden} props group(s) — they are still in the prefab, just switched off.");
+        }
+
+        /// <summary>Switches one group off, preferring the caller's reference over a name lookup.</summary>
+        private static int HideGroup(GameObject root, string groupName, GameObject known)
+        {
+            var group = known != null ? known : FindChildByName(root, groupName);
+            if (group == null)
+                return 0;
+
+            group.SetActive(false);
+            return 1;
+        }
+
+        private static GameObject FindChildByName(GameObject root, string name)
+        {
+            var child = root.transform.Find(name);
+            return child != null ? child.gameObject : null;
         }
 
         private static void PlacePerimeterWalls(GenerationContext context, Transform wallsParent, Transform stairsParent)
@@ -302,6 +364,10 @@ namespace Zombera.Editor
             // closed-window mesh inside them.
             if (plannedSegment.IsWindow && glassOverride == null)
                 PlaceWindowClosedMesh(context, go);
+
+            // A storefront is the wall segment itself, so it gets the breakable treatment directly.
+            if (glassOverride != null)
+                WireShopGlass(go);
         }
 
         private static void PlaceParapetWalls(GenerationContext context, Transform wallsParent)
@@ -338,6 +404,59 @@ namespace Zombera.Editor
             }
         }
 
+        // ── Retrofit entry points ────────────────────────────────────────────
+        //
+        // The retrofit pass over already-generated buildings calls the SAME stamps the generator does, so
+        // there is exactly one definition of "a wired window" and the city cannot end up with two flavours.
+
+        /// <summary>
+        ///     Stamps the breakable-window stack onto an existing window segment. Idempotent.
+        ///     Returns true only when this call did the work, so the caller can report what it changed.
+        /// </summary>
+        internal static bool WireBreakableWindowForRetrofit(GameObject windowGo)
+        {
+            if (windowGo == null) return false;
+            if (windowGo.GetComponent<BreakableWindow>() != null) return false;
+
+            var pane = FindWindowPane(windowGo);
+            if (pane == null) return false;
+
+            WireBreakableWindow(windowGo, pane);
+            return true;
+        }
+
+        /// <summary>Stamps the breakable storefront stack onto an existing shop-glass segment. Idempotent.</summary>
+        internal static bool WireShopGlassForRetrofit(GameObject glassGo)
+        {
+            if (glassGo == null) return false;
+            if (glassGo.GetComponent<BreakableWindow>() != null) return false;
+
+            WireShopGlass(glassGo);
+            return true;
+        }
+
+        /// <summary>
+        ///     The pane inside a window segment: the child carrying the window's health pool. Falls back to a
+        ///     child named like a modular window so a segment generated before panes carried health is still
+        ///     found.
+        /// </summary>
+        private static GameObject FindWindowPane(GameObject windowGo)
+        {
+            foreach (var health in windowGo.GetComponentsInChildren<StructureHealth>(true))
+            {
+                if (health == null || health.gameObject == windowGo) continue;
+                return health.gameObject;
+            }
+
+            foreach (var t in windowGo.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.gameObject == windowGo) continue;
+                if (t.name.IndexOf("Window_Modular", StringComparison.Ordinal) >= 0) return t.gameObject;
+            }
+
+            return null;
+        }
+
         private static void PlaceWindowClosedMesh(GenerationContext context, GameObject windowGo)
         {
             if (context.Prefabs.WindowClosed == null) return;
@@ -359,6 +478,192 @@ namespace Zombera.Editor
                     moulding.transform.localRotation = Quaternion.identity;
                 }
             }
+
+            // The pane is in place; make it breakable and make the opening enterable once it is.
+            WireBreakableWindow(windowGo, closed);
+        }
+
+        /// <summary>
+        ///     Shop glass is placed as the whole wall segment, so it IS the piece that has to become breakable
+        ///     — there is no separate pane to swap.
+        /// </summary>
+        /// <remarks>
+        ///     THIS ALSO FIXES A HOLE IN THE BUILDING. The <c>ShopGlass_*</c> pieces ship with NO collider:
+        ///     measured on a generated <c>Commercial_4x4</c>, all three storefront segments reported
+        ///     <c>solidColliders=0</c> while every plain wall segment reported 1. A storefront was therefore
+        ///     walk-through. The collider added below is what makes the glass solid, and
+        ///     <see cref="BreakableWindow" /> disabling it is what makes a broken one enterable — so the
+        ///     ordering matters and neither half is optional.
+        /// </remarks>
+        private static void WireShopGlass(GameObject glassGo)
+        {
+            if (glassGo == null) return;
+            if (glassGo.GetComponent<BreakableWindow>() != null) return;
+
+            var settings = ResolveBreakableWindowSettings();
+
+            // Shop glass has no pane child and no health of its own in the kit prefab, so the window's
+            // health pool goes on the piece itself.
+            var health = glassGo.GetComponentInChildren<StructureHealth>(true);
+            if (health == null)
+                health = glassGo.AddComponent<StructureHealth>();
+
+            health.SetMaxHealth(settings.maxHealth, true);
+            health.SetDestroyGameObjectOnDeath(false);
+
+            var collider = EnsureGlassCollider(glassGo);
+            var window = glassGo.AddComponent<BreakableWindow>();
+            window.Configure(BuildShopGlassConfig(collider, settings));
+
+            if (collider == null)
+                Debug.LogWarning($"[ModularSingleLevelHouseGeneratorTool] Shop glass '{glassGo.name}' has no " +
+                                 "mesh to collide with — the storefront will stay walk-through.");
+        }
+
+        /// <summary>
+        ///     Shop glass takes the material-swap damage path, not the pane-swap one: it has no pane child and
+        ///     the kit ships no hole-bearing mesh variant of a storefront piece.
+        /// </summary>
+        /// <remarks>
+        ///     A single damaged-glass material covers both the cracked and the broken look, because the kit
+        ///     ships only one (<c>M_Glass_Cracked_Light</c>). Splitting them into two distinct states needs a
+        ///     shattered material or a hole-bearing mesh, neither of which exists yet — a follow-up, and the
+        ///     reason the two fields on the settings asset are separate already.
+        /// </remarks>
+        private static BreakableWindowConfig BuildShopGlassConfig(Collider collider, BreakableWindowSettings settings)
+        {
+            var damageGlass = ResolveDamageGlassMaterial(settings);
+            var config = BreakableWindowConfig.FromSettings(null, collider, settings);
+            config.CrackedGlassMaterial = damageGlass;
+            config.BrokenGlassMaterial = damageGlass;
+
+            // Shop glass has no pane to swap, so the pane path must stay null or SwapPane would be chosen.
+            config.CrackedPanePrefab = null;
+            config.BrokenPanePrefab = null;
+            return config;
+        }
+
+        /// <summary>Where the damaged-glass material lives, used when the settings asset leaves it empty.</summary>
+        private const string DefaultDamageGlassPath =
+            "Assets/02_Shared/Prefabs/Building/Building_Modular_Parts/Meshes/M_Glass_Cracked_Light.mat";
+
+        private static Material s_damageGlassMaterial;
+
+        /// <summary>
+        ///     The damaged-glass material: whatever the settings asset configures, else the kit default.
+        ///     Cached because a shopping street asks for it once per storefront segment.
+        /// </summary>
+        private static Material ResolveDamageGlassMaterial(BreakableWindowSettings settings)
+        {
+            if (settings != null && settings.brokenGlassMaterial != null) return settings.brokenGlassMaterial;
+            if (s_damageGlassMaterial != null) return s_damageGlassMaterial;
+
+            s_damageGlassMaterial = AssetDatabase.LoadAssetAtPath<Material>(DefaultDamageGlassPath);
+            if (s_damageGlassMaterial == null)
+                Debug.LogWarning("[ModularSingleLevelHouseGeneratorTool] No damaged-glass material at " +
+                                 DefaultDamageGlassPath +
+                                 " — a broken storefront will still open, but its glass will look intact.");
+
+            return s_damageGlassMaterial;
+        }
+
+        /// <summary>
+        ///     Gives a shop-glass piece the MeshCollider the kit omitted, sized by the mesh it already
+        ///     renders. Idempotent.
+        /// </summary>
+        private static Collider EnsureGlassCollider(GameObject glassGo)
+        {
+            var existing = FindApertureCollider(glassGo);
+            if (existing != null) return existing;
+
+            var meshFilter = glassGo.GetComponentInChildren<MeshFilter>(true);
+            if (meshFilter == null || meshFilter.sharedMesh == null) return null;
+
+            // Collider goes on the MeshFilter's own object so it needs no transform maths, and takes its
+            // exact shape from that mesh — a box would block the apertures inside the frame as well.
+            // Direct sharedMesh assignment is the pattern the other kit-build tools here use
+            // (RoadKitPrefabBuildTool, TunnelKitPrefabBuildTool).
+            var host = meshFilter.gameObject;
+            var collider = host.AddComponent<MeshCollider>();
+            collider.sharedMesh = meshFilter.sharedMesh;
+            collider.convex = false;
+            collider.isTrigger = false;
+            return collider;
+        }
+
+        /// <summary>
+        ///     Installs the breakable-window stack on one window piece. Idempotent: an already-wired window is
+        ///     left alone, because generation is re-runnable.
+        /// </summary>
+        /// <remarks>
+        ///     THE COLLIDER ASSIGNMENT IS THE LOAD-BEARING LINE. The aperture on this kit is blocked by the
+        ///     3.0 x 3.0 m MeshCollider on <c>SM_Window</c>, NOT by the 2.0 x 1.0 m glass pane, which has no
+        ///     collider at all. A break that only swapped the pane mesh left the window solid, so the component
+        ///     is handed the one collider that has to go away.
+        /// </remarks>
+        private static void WireBreakableWindow(GameObject windowGo, GameObject closedPane)
+        {
+            if (windowGo == null || closedPane == null) return;
+            if (windowGo.GetComponent<BreakableWindow>() != null) return;
+
+            var settings = ResolveBreakableWindowSettings();
+            var apertureCollider = FindApertureCollider(windowGo);
+
+            ConfigureWindowHealth(closedPane, settings);
+
+            var window = windowGo.AddComponent<BreakableWindow>();
+            window.Configure(BreakableWindowConfig.FromSettings(closedPane, apertureCollider, settings));
+
+            if (apertureCollider == null)
+                Debug.LogWarning($"[ModularSingleLevelHouseGeneratorTool] Window '{windowGo.name}' has no " +
+                                 "non-trigger collider covering its aperture — the broken window will not be enterable.");
+        }
+
+        /// <summary>
+        ///     Gives the pane its own health pool and stops it deleting itself on death: the swap to the broken
+        ///     mesh happens from the death callback, so the pane that is being replaced must survive it.
+        /// </summary>
+        private static void ConfigureWindowHealth(GameObject closedPane, BreakableWindowSettings settings)
+        {
+            var health = closedPane.GetComponentInChildren<StructureHealth>(true);
+            if (health == null)
+                health = closedPane.AddComponent<StructureHealth>();
+
+            health.SetMaxHealth(settings.maxHealth, true);
+            health.SetDestroyGameObjectOnDeath(false);
+        }
+
+        /// <summary>The tuning asset, or an in-memory default when the project has none yet.</summary>
+        private static BreakableWindowSettings ResolveBreakableWindowSettings()
+        {
+            if (s_breakableWindowSettings != null) return s_breakableWindowSettings;
+
+            s_breakableWindowSettings = AssetDatabase.LoadAssetAtPath<BreakableWindowSettings>(
+                BreakableWindowSettingsPath);
+            s_breakableWindowSettings ??= ScriptableObject.CreateInstance<BreakableWindowSettings>();
+            return s_breakableWindowSettings;
+        }
+
+        /// <summary>
+        ///     The blocking collider over the opening — the wall panel's MeshCollider. Skips the kit's
+        ///     trigger SphereColliders (the Building Socket markers) and prefers a mesh collider when present.
+        /// </summary>
+        private static Collider FindApertureCollider(GameObject windowGo)
+        {
+            var colliders = windowGo.GetComponentsInChildren<Collider>(true);
+            Collider fallback = null;
+
+            for (var i = 0; i < colliders.Length; i++)
+            {
+                var candidate = colliders[i];
+                if (candidate == null || candidate.isTrigger) continue;
+                if (candidate is SphereCollider) continue;
+
+                if (candidate is MeshCollider) return candidate;
+                fallback ??= candidate;
+            }
+
+            return fallback;
         }
 
         private static void PlacePlannedRoomContent(GenerationContext context, Transform root, Transform wallsParent)
@@ -388,6 +693,13 @@ namespace Zombera.Editor
                     floorPlan.InteriorWalls,
                     (context.Prefabs.Wall, context.Prefabs.Doorway, context.Prefabs.InteriorDoor),
                     context,
+                    wallsParent,
+                    floorPlan.FloorY,
+                    levelOffset,
+                    floorPlan);
+                PlaceArchSpans(
+                    floorPlan.ArchSpans,
+                    context.Prefabs,
                     wallsParent,
                     floorPlan.FloorY,
                     levelOffset);
@@ -676,16 +988,218 @@ namespace Zombera.Editor
             return mat;
         }
 
+        /// <summary>
+        ///     How far a wall piece — or the leaf or frame on it — is nudged sideways, so it moves toward
+        ///     the SMALLER of the two rooms it separates.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     Magnitude is half the kit wall's thickness: a wall centred on the seam straddles it, leaving
+        ///     half a thickness in each room, so this shifts it by that much.
+        ///     </para>
+        ///     <para>
+        ///     The SIGN follows room SIZE, not a fixed direction. A hand-corrected 3x3 pair is what settled
+        ///     it: IntWall_DoorFrame_1_3 belongs at x=0.000 between Hallway (x -1.5..1.5) and Bedroom
+        ///     (x 1.5..7.5), and IntWall_2_3_00 at x=3.000 between Bedroom and LivingRoom — in both cases
+        ///     toward the smaller room. An earlier attempt signed this by the piece's rotation instead,
+        ///     which is right for whichever pieces happen to face that way and wrong for the rest; the 3x3
+        ///     is the case that exposed it.
+        ///     </para>
+        ///     <para>
+        ///     Falls back to no nudge when the grid cannot answer — an absent plan, a seam off the grid, or
+        ///     two equal rooms — so a piece is never moved on a guess.
+        ///     </para>
+        /// </remarks>
+        /// <summary>
+        ///     How far every interior piece is pulled toward the middle of the footprint, along X only.
+        /// </summary>
+        /// <remarks>
+        ///     Half the kit wall's thickness. Kept as one constant so the wall, the door leaf and the door
+        ///     frame cannot be pulled by different amounts.
+        /// </remarks>
+        private const float InteriorWallInset = 0.05f;
+
+        /// <summary>
+        ///     Pulls an interior piece 0.05 toward the middle of the footprint, on its THICKNESS axis.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     The thickness axis is the one the pull applies to: X for a piece running along Z, Z for one
+        ///     running along X. That is the axis where the piece meets its seam, so it is the one that
+        ///     decides whether the wall sits flush; the run axis is left exactly where the plan put it, so a
+        ///     piece's END never moves and cannot poke into a perpendicular wall at a junction.
+        ///     </para>
+        ///     <para>
+        ///     Settled by a hand-corrected 4x4, which is the file that carries BOTH families corrected: its
+        ///     alongZ pieces sit at x = 1.550 and 4.550, its alongX pieces at z = 1.550 and 7.450, and every
+        ///     one of those is 0.05 nearer the footprint centre than its seam. Earlier attempts applied the
+        ///     move on X only, or on both axes, and each matched some buildings and not others.
+        ///     </para>
+        ///     <para>
+        ///     DIRECTION points TOWARD the centre, which every hand-corrected file read so far agrees with: a
+        ///     4x6 puts its seam-4.5 pieces at 4.550 against a centre of 7.5, and its seam-13.5 pieces at
+        ///     13.450. The opposite direction was tried on request and reverted — it broke other pieces.
+        ///     </para>
+        ///     <para>
+        ///     A piece whose seam sits exactly ON the centre line takes the positive branch, which is a coin
+        ///     flip by construction: two 4x6 files both reported correct differ on that one piece (4.500
+        ///     vs 4.450).
+        ///     </para>
+        /// </remarks>
+        /// <summary>
+        ///     The pull for one piece, along its THICKNESS axis, toward the middle of the footprint.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     Thickness axis only: X for a piece running along Z, Z for one running along X. That is the
+        ///     axis where the piece meets its seam; the run axis is left exactly where the plan put it, so a
+        ///     piece's END never moves and cannot poke into a perpendicular wall at a junction.
+        ///     </para>
+        ///     <para>
+        ///     The centre rule holds for 158 of the 160 pieces across eleven hand-corrected buildings. A
+        ///     refinement that pulled toward the SMALLER adjacent room instead was tried, to capture the two
+        ///     exceptions, and reverted: it moved doorways that the corrected files leave alone and caused
+        ///     more harm than the two pieces it fixed.
+        ///     </para>
+        /// </remarks>
+        private static Vector3 ThicknessPull(GenerationContext context, PlannedInteriorWallSegment wall,
+            float amount)
+        {
+            var toward = TowardCentre(context, wall.Segment.Position, amount);
+            return AxisOf(wall.Segment.Rotation) == WallRunAxis.AlongZ
+                ? new Vector3(toward.x, 0f, 0f)
+                : new Vector3(0f, 0f, toward.z);
+        }
+
+        private static Vector3 TowardCentre(GenerationContext context, Vector3 position, float amount)
+        {
+            var plan = context.Plan;
+
+            // (width - 1) * CellSize / 2, NOT width * CellSize / 2. Cell centres run 0 .. (width-1)*CellSize,
+            // so the middle of a 4-wide footprint is 4.5 — the midpoint between cells 0 and 9. The wrong
+            // form gives 6.0 for that building, a full half-cell off, and would pull every piece toward the
+            // wrong line while still looking plausible.
+            var centreX = (plan.Width - 1) * CellSize * 0.5f;
+            var centreZ = (plan.Depth - 1) * CellSize * 0.5f;
+
+            // STRICTLY below the centre takes the + pull; a seam ON the centre takes the - pull.
+            //
+            // A seam coincides with the centre line exactly when the dimension is EVEN, and then exactly
+            // one seam per even axis does — a 4-wide footprint's centre 4.5 is also the seam between
+            // cells 1 and 2. There the rule "toward the centre" has no answer: the two cells are
+            // equidistant. `<=` answered `+` by accident of the operator, and a hand-corrected 4x5 has
+            // that seam's only piece at 4.45, i.e. `-`. Measured on 4x5_2: run=Z, seam x=4.5,
+            // centreX=4.5, corrected +0.05 -> -0.05.
+            //
+            // The tolerance is what makes the tie detection robust: a seam that arrives as 4.4999999
+            // still resolves to `-` rather than flipping to `+` on a float representation.
+            const float tieEpsilon = 1e-4f;
+            var offsetX = position.x < centreX - tieEpsilon ? amount : -amount;
+            var offsetZ = position.z < centreZ - tieEpsilon ? amount : -amount;
+
+            return new Vector3(offsetX, 0f, offsetZ);
+        }
+
+        /// <summary>Places every planned interior wall piece for one floor.</summary>
         private static void PlaceInteriorWalls(
             System.Collections.Generic.List<PlannedInteriorWallSegment> plannedWalls,
             (GameObject wall, GameObject doorway, GameObject interiorDoor) prefabs,
             GenerationContext context,
             Transform parent,
             float wallY,
-            Vector3 originOffset)
+            Vector3 originOffset,
+            FloorRoomPlan floorPlan)
         {
+            // Trim same-seam overlaps before anything is placed, so no piece is positioned from a span that
+            // is about to change under it.
+            ButSameSeamWalls(plannedWalls);
+
             foreach (var plannedWall in plannedWalls)
-                PlaceInteriorWallSegment(plannedWall, prefabs, context, parent, wallY, originOffset);
+                PlaceInteriorWallSegment(plannedWall, prefabs, context, parent, wallY, originOffset, floorPlan);
+        }
+
+        /// <summary>
+        ///     Ends every pair of collinear interior pieces so they BUTT, leaving no overlap and no gap.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     Stated rule: two walls on the same seam must meet, never overlap. Measured on a corrected 6x5
+        ///     where one alongX piece ran to x=7.55 while the next began at x=7.50 — a 5 cm overlap, which
+        ///     reads as a bump of extra thickness at the joint rather than as a seam.
+        ///     </para>
+        ///     <para>
+        ///     Each piece is a prefab of FIXED length, so a piece is slid along its run axis by HALF the
+        ///     overlap — half from each side. A wall's cap is flat, so two butted pieces leave no gap.
+        ///     Taking the whole overlap off one piece would move a wall that may already be correct, which
+        ///     is why the correction is split.
+        ///     </para>
+        ///     <para>
+        ///     Door frames and leaves are skipped: they sit ON a wall, so trimming them against it would
+        ///     shorten a door. Pairs that merely touch have zero overlap on the run axis and are left alone.
+        ///     </para>
+        /// </remarks>
+        private static void ButSameSeamWalls(List<PlannedInteriorWallSegment> walls)
+        {
+            const float tol = 0.0005f;
+            const float runLength = CellSize;
+
+            for (var i = 0; i < walls.Count; i++)
+            for (var j = i + 1; j < walls.Count; j++)
+            {
+                var a = walls[i];
+                var b = walls[j];
+
+                if (a.IsDoorway || b.IsDoorway) continue;
+
+                var axisA = AxisOf(a.Segment.Rotation);
+                var axisB = AxisOf(b.Segment.Rotation);
+                if (axisA != axisB) continue;
+
+                var alongZ = axisA == WallRunAxis.AlongZ;
+                var lineA = alongZ ? a.Segment.Position.x : a.Segment.Position.z;
+                var lineB = alongZ ? b.Segment.Position.x : b.Segment.Position.z;
+                if (Mathf.Abs(lineA - lineB) > tol) continue;
+
+                var centreA = alongZ ? a.Segment.Position.z : a.Segment.Position.x;
+                var centreB = alongZ ? b.Segment.Position.z : b.Segment.Position.x;
+                var aLo = centreA - runLength * 0.5f;
+                var aHi = centreA + runLength * 0.5f;
+                var bLo = centreB - runLength * 0.5f;
+                var bHi = centreB + runLength * 0.5f;
+
+                // Spans that merely touch give zero, which is already the wanted state.
+                var overlap = Mathf.Min(aHi, bHi) - Mathf.Max(aLo, bLo);
+                if (overlap <= tol) continue;
+
+                // Slide them apart by half each, so the two ends land on the same point.
+                var half = overlap * 0.5f;
+                var aIsLow = centreA <= centreB;
+                OffsetAlongRun(walls, i, aIsLow ? -half : half);
+                OffsetAlongRun(walls, j, aIsLow ? half : -half);
+            }
+        }
+
+        /// <summary>Pulls one end in by <paramref name="by" />, keeping the piece's opposite end fixed.</summary>
+        /// <summary>
+        ///     Slides one piece along its run axis by <paramref name="delta" />, replacing it in the list.
+        /// </summary>
+        /// <remarks>
+        ///     Replaced rather than mutated because <c>WallSegment</c> and the <c>Segment</c> field holding
+        ///     it are both readonly, and because a struct read out of a List is a copy — writing to the
+        ///     local would be lost.
+        /// </remarks>
+        private static void OffsetAlongRun(List<PlannedInteriorWallSegment> walls, int index, float delta)
+        {
+            var planned = walls[index];
+            var axis = AxisOf(planned.Segment.Rotation);
+
+            var offset = axis == WallRunAxis.AlongX
+                ? new Vector3(delta, 0f, 0f)
+                : new Vector3(0f, 0f, delta);
+
+            var moved = new WallSegment(planned.Segment.Position + offset, planned.Segment.Rotation);
+            walls[index] = new PlannedInteriorWallSegment(moved, planned.RoomA, planned.RoomB,
+                planned.SegmentIndex, planned.IsDoorway);
         }
 
         private static void PlaceInteriorWallSegment(
@@ -694,7 +1208,8 @@ namespace Zombera.Editor
             GenerationContext context,
             Transform parent,
             float wallY,
-            Vector3 originOffset)
+            Vector3 originOffset,
+            FloorRoomPlan floorPlan)
         {
             var (prefab, isOverrideDoor) = ResolveInteriorWallPrefab(plannedWall, prefabs);
             if (prefab == null)
@@ -702,7 +1217,7 @@ namespace Zombera.Editor
 
             // Place kit doorway frame behind override doors
             if (isOverrideDoor && prefabs.doorway != null)
-                PlaceDoorFrame(plannedWall, prefabs.doorway, parent, wallY, originOffset, context);
+                PlaceDoorFrame(plannedWall, prefabs.doorway, parent, wallY, originOffset, context, floorPlan);
 
             var go = PrefabUtility.InstantiatePrefab(prefab, parent) as GameObject;
             if (go == null)
@@ -711,10 +1226,13 @@ namespace Zombera.Editor
             go.name = plannedWall.IsDoorway
                 ? $"IntWall_Door_{plannedWall.RoomA}_{plannedWall.RoomB}"
                 : $"IntWall_{plannedWall.RoomA}_{plannedWall.RoomB}_{plannedWall.SegmentIndex:D2}";
+
+            // Pulled 0.05 toward the middle of the house on the piece's thickness axis. See ThicknessPull:
+            // the run is untouched, so both ends stay where the plan put them.
+            var toward = ThicknessPull(context, plannedWall, InteriorWallInset);
             go.transform.localPosition = new Vector3(
-                plannedWall.Segment.Position.x + originOffset.x,
-                wallY,
-                plannedWall.Segment.Position.z + originOffset.z);
+                plannedWall.Segment.Position.x + originOffset.x + toward.x, wallY,
+                plannedWall.Segment.Position.z + originOffset.z + toward.z);
             go.transform.localRotation = plannedWall.Segment.Rotation;
 
             if (isOverrideDoor)
@@ -739,16 +1257,20 @@ namespace Zombera.Editor
             Transform parent,
             float wallY,
             Vector3 originOffset,
-            GenerationContext context)
+            GenerationContext context,
+            FloorRoomPlan floorPlan)
         {
             var doorFrame = PrefabUtility.InstantiatePrefab(doorwayPrefab, parent) as GameObject;
             if (doorFrame == null)
                 return;
 
             doorFrame.name = $"IntWall_DoorFrame_{plannedWall.RoomA}_{plannedWall.RoomB}";
+
+            // Same pull as the wall and leaf it belongs to, so a frame cannot drift off its own doorway.
+            var toward = ThicknessPull(context, plannedWall, InteriorWallInset);
             doorFrame.transform.localPosition = new Vector3(
-                plannedWall.Segment.Position.x + originOffset.x, wallY,
-                plannedWall.Segment.Position.z + originOffset.z);
+                plannedWall.Segment.Position.x + originOffset.x + toward.x, wallY,
+                plannedWall.Segment.Position.z + originOffset.z + toward.z);
             doorFrame.transform.localRotation = plannedWall.Segment.Rotation;
             SetFrameMaterials(doorFrame, context);
         }

@@ -1,0 +1,38 @@
+# name	albedo	normal	roughness	metallic	occlusion
+M_Truck_Interior	Assets/03_ThirdParty/ConstructionTruck/Textures/T_Truck_Interior_BaseColor.png	Assets/03_ThirdParty/ConstructionTruck/Textures/T_Truck_Interior_Normal.png	Assets/03_ThirdParty/ConstructionTruck/Textures/T_Truck_Interior_MetallicSmoothness.png		Assets/03_ThirdParty/ConstructionTruck/Textures/T_Truck_Interior_AO.png
+M_CarGlass	Assets/03_ThirdParty/AbandonedPropsPack/Textures/T_CarGlass_AlbedoTransparency.png	Assets/03_ThirdParty/AbandonedPropsPack/Textures/T_CarGlass_Normal.png	Assets/03_ThirdParty/AbandonedPropsPack/Textures/T_CarGlass_MetallicSmoothness.png		
+M_Pine_Tree_Bark	Assets/03_ThirdParty/GameReady3D/Post_Apocalyptic_Asset_Pack/Textures/T_Pine_Tree/T_Pine_Tree_Bark_Color.png	Assets/03_ThirdParty/GameReady3D/Post_Apocalyptic_Asset_Pack/Textures/T_Pine_Tree/T_Pine_Tree_Bark_Normal.png			
+M_Bush_Leaf_Mat	Assets/03_ThirdParty/GameReady3D/NYC_Buildings_Volume2/NYC_Building/Textures/Bush/T_Bush_Color.png	Assets/03_ThirdParty/GameReady3D/NYC_Buildings_Volume2/NYC_Building/Textures/Bush/T_Bush_Normal.png			
+Lit					
+M_Bench01	Assets/03_ThirdParty/AbandonedPropsPack/Textures/T_Bench01_AlbedoTransparency.png	Assets/03_ThirdParty/AbandonedPropsPack/Textures/T_Bench01_Normal.png	Assets/03_ThirdParty/AbandonedPropsPack/Textures/T_Bench01_MetallicSmoothness.png		Assets/03_ThirdParty/AbandonedPropsPack/Textures/T_Bench01_AO.png
+M_Truck_Platform	Assets/03_ThirdParty/ConstructionTruck/Textures/T_Truck_Platform_BaseColor.png	Assets/03_ThirdParty/ConstructionTruck/Textures/T_Truck_Platform_Normal.png	Assets/03_ThirdParty/ConstructionTruck/Textures/T_Truck_Platform_MetallicSmoothness.png		Assets/03_ThirdParty/ConstructionTruck/Textures/T_Truck_Platform_AO.png
+M_FenceKit_Sheet_Basalt					
+M_WallKit_Brick					
+M_Truck_Chassis	Assets/03_ThirdParty/ConstructionTruck/Textures/T_Truck_Chassis_BaseColor.png	Assets/03_ThirdParty/ConstructionTruck/Textures/T_Truck_Chassis_Normal.png	Assets/03_ThirdParty/ConstructionTruck/Textures/T_Truck_Chassis_MetallicSmoothness.png		Assets/03_ThirdParty/ConstructionTruck/Textures/T_Truck_Chassis_AO.png
+concrete_floor_worn_001	Assets/02_Shared/Textures/Generic/Concrete/concrete_floor_worn_001_disp_2k.png	Assets/02_Shared/Textures/Generic/Concrete/concrete_floor_worn_001_nor_gl_2k.exr			
+M_Traffic_Lights	Assets/03_ThirdParty/GameReady3D/NYC_Buildings_Volume2/NYC_Building/Textures/Traffic_Signal_V1/T_Traffic_Lights_BaseMap.png	Assets/03_ThirdParty/GameReady3D/NYC_Buildings_Volume2/NYC_Building/Textures/Traffic_Signal_V1/T_Traffic_Lights_Normal.png	Assets/03_ThirdParty/GameReady3D/NYC_Buildings_Volume2/NYC_Building/Textures/Traffic_Signal_V1/T_Traffic_Lights_MaskMap.png		
+M_FenceKit_Timber_Merbau	Assets/02_Shared/Textures/Generic/Wood/rough_wood_diff_2k.jpg				
+M_Truck_Glass	Assets/03_ThirdParty/ConstructionTruck/Textures/T_Truck_Glass_AlbedoTransparency.png	Assets/03_ThirdParty/ConstructionTruck/Textures/T_Truck_Glass_Normal.png	Assets/03_ThirdParty/ConstructionTruck/Textures/T_Truck_Glass_MetallicSmoothness.png		Assets/03_ThirdParty/ConstructionTruck/Textures/T_Truck_Glass_AO.png
+M_FenceKit_Steel_DeepOcean					
+lamppost_motowayMat	Assets/03_ThirdParty/EasyRoads3D Assets/Textures/lamp_motorway.tga	Assets/03_ThirdParty/EasyRoads3D Assets/Textures/lamp_motorway_NM.tga			
+M_FenceKit_Timber_WeatheredGrey	Assets/02_Shared/Textures/Generic/Wood/rough_wood_diff_2k.jpg				
+M_FenceKit_Sheet_Paperbark					
+M_Car	Assets/03_ThirdParty/AbandonedPropsPack/Textures/T_Car_AlbedoTransparency.png	Assets/03_ThirdParty/AbandonedPropsPack/Textures/T_Car_Normal.png	Assets/03_ThirdParty/AbandonedPropsPack/Textures/T_Car_MetallicSmoothness.png		Assets/03_ThirdParty/AbandonedPropsPack/Textures/T_Car_AO.png
+M_FenceKit_Steel_Monument					
+M_FenceKit_Timber_Blackbutt	Assets/02_Shared/Textures/Generic/Wood/rough_wood_diff_2k.jpg				
+ParkingStripeMarking					
+M_Truck_Cabin	Assets/03_ThirdParty/ConstructionTruck/Textures/T_Truck_Cabin_BaseColor_Orange.png	Assets/03_ThirdParty/ConstructionTruck/Textures/T_Truck_Cabin_Normal.png	Assets/03_ThirdParty/ConstructionTruck/Textures/T_Truck_Cabin_MetallicSmoothness.png		Assets/03_ThirdParty/ConstructionTruck/Textures/T_Truck_Cabin_AO.png
+M_Traffic_Sign	Assets/03_ThirdParty/GameReady3D/NYC_Buildings_Volume2/NYC_Building/Textures/Traffic_Signs/T_Traffic_Sign_BaseMap.png	Assets/03_ThirdParty/GameReady3D/NYC_Buildings_Volume2/NYC_Building/Textures/Traffic_Signs/T_Traffic_Sign_Normal.png	Assets/03_ThirdParty/GameReady3D/NYC_Buildings_Volume2/NYC_Building/Textures/Traffic_Signs/T_Traffic_Sign_MaskMap.png		
+M_BarkBranch_Mat	Assets/03_ThirdParty/GameReady3D/NYC_Buildings_Volume2/NYC_Building/Textures/Tree_Bark/T_Bark_Color.png	Assets/03_ThirdParty/GameReady3D/NYC_Buildings_Volume2/NYC_Building/Textures/Tree_Bark/T_Bark_Normal.png			
+M_FenceKit_Steel					
+interior_tiles	Assets/02_Shared/Textures/Generic/Tile/interior_tiles_diff_2k.jpg	Assets/02_Shared/Textures/Generic/Tile/interior_tiles_nor_gl_2k.exr			
+electricity_pole_woodMat	Assets/03_ThirdParty/EasyRoads3D Assets/Textures/electricity_pole_wooden.tga	Assets/03_ThirdParty/EasyRoads3D Assets/Textures/electricity_pole_wooden_NM.tga			
+M_FenceKit_Sheet_Terrain					
+M_Grid_Grey_01	Assets/03_ThirdParty/Mind Code Interactive/Easy Build System/Framework/Art/Textures/Grid Textures/Textures/T_Grid_Grey_01.PNG	Assets/03_ThirdParty/Mind Code Interactive/Easy Build System/Framework/Art/Textures/Grid Textures/Textures/T_Grid_Normal.PNG	Assets/03_ThirdParty/Mind Code Interactive/Easy Build System/Framework/Art/Textures/Grid Textures/Textures/T_Grid_Roughness_02.png		
+M_FenceKit_Steel_CottageGreen					
+old_linoleum_flooring_01	Assets/02_Shared/Textures/Generic/Tile/old_linoleum_flooring_01_diff_2k.jpg	Assets/02_Shared/Textures/Generic/Tile/old_linoleum_flooring_01_nor_gl_2k.exr	Assets/02_Shared/Textures/Generic/Tile/old_linoleum_flooring_01_rough_2k.exr		Assets/02_Shared/Textures/Generic/Tile/old_linoleum_flooring_01_ao_2k.jpg
+granite_tile	Assets/02_Shared/Textures/Generic/Tile/granite_tile_04_diff_2k.jpg	Assets/02_Shared/Textures/Generic/Tile/granite_tile_04_nor_gl_2k.exr	Assets/02_Shared/Textures/Generic/Tile/granite_tile_04_rough_2k.exr		Assets/02_Shared/Textures/Generic/Tile/granite_tile_04_ao_2k.jpg
+road_asphalt_arterial	Assets/02_Shared/Textures/Generic/Concrete/Asphalt_Pack10/rough_asphalt_66_43_basecolor_diffuse.jpg	Assets/02_Shared/Textures/Generic/Concrete/Asphalt_Pack10/rough_asphalt_66_43_normal.png			
+road_asphalt_highway	Assets/02_Shared/Textures/Generic/Concrete/Asphalt_Pack10/rough_asphalt_66_41_basecolor_diffuse.jpg	Assets/02_Shared/Textures/Generic/Concrete/Asphalt_Pack10/rough_asphalt_66_41_normal.png			
+road_asphalt_local	Assets/02_Shared/Textures/Generic/Concrete/Asphalt_Pack10/rough_asphalt_66_43_basecolor_diffuse.jpg	Assets/02_Shared/Textures/Generic/Concrete/Asphalt_Pack10/rough_asphalt_66_43_normal.png			
+sidewalk_pavement	Assets/02_Shared/Textures/Generic/Concrete/Fresh_Concrete/fresh_concrete_67_46_basecolor_diffuse.png	Assets/02_Shared/Textures/Generic/Concrete/Fresh_Concrete/fresh_concrete_67_46_normal.png			

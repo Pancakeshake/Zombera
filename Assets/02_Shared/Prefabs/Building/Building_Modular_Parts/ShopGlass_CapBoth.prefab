@@ -112,10 +112,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: MindCodeInteractive.EasyBuildSystem.Runtime::MindCodeInteractive.EasyBuildSystem.Framework.Code.Runtime.Systems.Parts.BuildingPart
   m_prefabId: d0a297ec6f91b744489bad24dbd02b5c
-  m_uniqueId: d47d-c3cf-7806
+  m_uniqueId: 09d5-b02b-4109
   name: 
   m_description: 
-  m_category: 
+  m_category: Default
   m_thumbnail: {fileID: 0}
   m_isSaveable: 1
   m_rendererSystem:
@@ -195,7 +195,7 @@ MonoBehaviour:
   m_attachedGroup: {fileID: 0}
   m_attachedSocket: {fileID: 0}
   m_lastState: 0
-  m_state: 0
+  m_state: 1
   m_isRuntimeInstantiated: 0
   m_debugFlags: 1
 --- !u!114 &9029777048916917495

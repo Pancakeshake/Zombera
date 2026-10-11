@@ -37,6 +37,15 @@ namespace Zombera.Editor
         /// </summary>
         [MenuItem(Root + "Item Pipeline", priority = 3)]
         public static void OpenItemPipeline() => ItemPipelineWindow.ShowWindow();
+
+        /// <summary>
+        ///     The modular building generator: assembles kit parts on the 3 m grid into a building prefab,
+        ///     stamps the door/window gameplay wiring, and bakes the matching proxy.
+        ///     The generator's own items stay under <c>Tools/Build/Mod Kits/Building Generator</c>; this is a
+        ///     front door to the same window, not a relocation.
+        /// </summary>
+        [MenuItem(Root + "Modular Building Generator", priority = 4)]
+        public static void OpenModularBuildingGenerator() => ModularSingleLevelHouseGeneratorWindow.ShowWindow();
     }
 }
 #endif

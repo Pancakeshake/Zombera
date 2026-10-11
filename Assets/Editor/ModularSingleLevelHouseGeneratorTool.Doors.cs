@@ -1,7 +1,11 @@
-﻿#if UNITY_EDITOR
+#if UNITY_EDITOR
+using System;
 using System.Collections.Generic;
+using System.Text;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.AI;
+using Zombera.BuildingSystem;
 using Zombera.World.City;
 
 namespace Zombera.Editor
@@ -104,6 +108,298 @@ namespace Zombera.Editor
 
             // 5. Fix the sibling door frame renderer so it gets wall materials
             ApplyDoorFrameMaterials(doorGo, context);
+
+            // 6. Own the door: strip the third-party leaf component and install the first-party
+            //    controller, health, and NavMesh carve node.
+            _ = WireFirstPartyDoor(doorGo, doorGo.transform.root);
+        }
+
+        // ── Retrofit entry points ────────────────────────────────────────────
+        //
+        // These exist so the retrofit pass over already-generated buildings calls the SAME stamp the
+        // generator does. Two implementations of "what a wired door looks like" would drift, and the city
+        // would end up containing both flavours — one of them subtly wrong.
+
+        /// <summary>
+        ///     Stamps the first-party door stack onto an existing door root. Idempotent.
+        ///     Exposed for <see cref="ModularBuildingWiringJob" />.
+        /// </summary>
+        internal static bool WireFirstPartyDoorForRetrofit(GameObject doorRoot, Transform buildingRoot) =>
+            WireFirstPartyDoor(doorRoot, buildingRoot);
+
+        // ── First-party door wiring ──────────────────────────────────────────
+        //
+        // WHY THIS EXISTS. The generator used to instantiate a Free Wood Door Pack leaf and stop there,
+        // which left every generated door with a third-party DoorScript.Door and nothing else: no
+        // DoorController (so DoorInteractor had to reach it through the reflection-based
+        // ThirdPartyDoorBridge), no DoorHealth (so zombie door-breaking could not target it — DoorHealth.IsValid
+        // requires a DoorController), and no DoorBlocker (so opening a door changed no NavMesh at all).
+        //
+        // The leaf is a nested prefab instance, so removing the third-party component here is recorded as a
+        // component-removal override on the BUILDING prefab — the source Door_*.prefab in the pack is never
+        // modified and any other user of that pack is unaffected.
+
+        /// <summary>
+        ///     Full type name of the third-party door leaf component this replaces. Matched BY NAME so
+        ///     <c>Zombera.Editor</c> needs no reference to <c>FreeWoodDoorPack</c> — the same reason
+        ///     <c>RuntimePlacedStructureFixer</c> resolves Easy Build types by string.
+        /// </summary>
+        private const string ThirdPartyDoorTypeName = "DoorScript.Door";
+
+        private const string DoorBlockerNodeName = "DoorBlockerNode";
+
+        /// <summary>Extra metres added to the carve box on every axis so the hole is not knife-edge tight.</summary>
+        private const float DoorBlockerPadding = 0.05f;
+
+        /// <summary>
+        ///     Installs the first-party door stack on one leaf. Idempotent: an already-wired door is returned
+        ///     untouched, because generation — and the retrofit pass over existing prefabs — is re-runnable.
+        ///     Returns false when the prefab carries no door leaf at all (the kit <c>Doorway.prefab</c> case),
+        ///     which is legitimate: a bare opening is not a door.
+        /// </summary>
+        /// <param name="buildingRoot">
+        ///     The building the door belongs to, used to work out which way is out. Passed in rather than
+        ///     derived, so this works both while the generator builds a live hierarchy and while a prefab is
+        ///     open in a prefab stage.
+        /// </param>
+        private static bool WireFirstPartyDoor(GameObject doorRoot, Transform buildingRoot)
+        {
+            if (doorRoot == null)
+                return false;
+
+            if (doorRoot.GetComponent<DoorHealth>() != null)
+                return true;
+
+            var leaf = FindOrCreateDoorLeaf(doorRoot);
+            if (leaf == null)
+                return false;
+
+            var controller = EnsureDoorController(leaf);
+            if (controller == null)
+                return false;
+
+            var blockerNode = EnsureDoorBlockerNode(doorRoot);
+            var obstacle = EnsureCarvingObstacle(blockerNode, doorRoot);
+
+            WireDoorHealth(doorRoot, controller, obstacle);
+            WireDoorBlocker(doorRoot, controller, obstacle);
+            ApplyOutwardSwing(controller, doorRoot, buildingRoot);
+            return true;
+        }
+
+        /// <summary>
+        ///     The swinging panel: the component host's own transform when it already carries the third-party
+        ///     door, otherwise that door's parent (the pack nests <c>Door</c> under the leaf the generator
+        ///     instanced).
+        /// </summary>
+        private static Transform FindOrCreateDoorLeaf(GameObject doorRoot)
+        {
+            var thirdParty = FindThirdPartyDoorLeaf(doorRoot.transform);
+            if (thirdParty == null)
+                return null;
+
+            var leaf = thirdParty.transform;
+            RemoveThirdPartyDoor(leaf);
+            return leaf;
+        }
+
+        private static Component FindThirdPartyDoorLeaf(Transform root)
+        {
+            foreach (var component in root.GetComponentsInChildren<Component>(true))
+            {
+                if (component == null) continue;
+                if (component.GetType().FullName == ThirdPartyDoorTypeName)
+                    return component;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        ///     Removes the third-party leaf component and the <c>AudioSource</c> its
+        ///     <c>[RequireComponent]</c> forced onto the leaf. Both live on the instanced nested prefab, so
+        ///     this becomes an override on the building prefab rather than an edit to the source pack.
+        /// </summary>
+        private static void RemoveThirdPartyDoor(Transform leaf)
+        {
+            var components = leaf.GetComponents<Component>();
+            var before = new StringBuilder();
+            foreach (var c in components)
+                before.Append(c == null ? "<missing>" : c.GetType().Name).Append(',');
+
+            var removed = false;
+
+            foreach (var component in components)
+            {
+                if (component == null) continue;
+
+                var typeName = component.GetType().FullName;
+                if (typeName != ThirdPartyDoorTypeName && component is not AudioSource)
+                    continue;
+
+                UnityEngine.Object.DestroyImmediate(component);
+                removed = true;
+            }
+
+            var after = new StringBuilder();
+            foreach (var c in leaf.GetComponents<Component>())
+                after.Append(c == null ? "<missing>" : c.GetType().Name).Append(',');
+
+            Debug.Log($"[ModularSingleLevelHouseGeneratorTool] Strip on leaf '{leaf.name}': " +
+                      $"components before=[{before}] after=[{after}] removed={removed}");
+        }
+
+        private static DoorController EnsureDoorController(Transform leaf)
+        {
+            var controller = leaf.GetComponent<DoorController>();
+            if (controller != null)
+                return controller;
+
+            return leaf.gameObject.AddComponent<DoorController>();
+        }
+
+        /// <summary>
+        ///     A non-rotating child of the door WALL, never of the leaf: a NavMeshObstacle that rotates as the
+        ///     door swings carves a moving hole and thrashes the NavMesh.
+        /// </summary>
+        private static GameObject EnsureDoorBlockerNode(GameObject doorRoot)
+        {
+            var existing = doorRoot.transform.Find(DoorBlockerNodeName);
+            if (existing != null)
+                return existing.gameObject;
+
+            var node = new GameObject(DoorBlockerNodeName);
+            node.transform.SetParent(doorRoot.transform, false);
+            return node;
+        }
+
+        private static NavMeshObstacle EnsureCarvingObstacle(GameObject blockerNode, GameObject doorRoot)
+        {
+            if (blockerNode == null)
+                return null;
+
+            var obstacle = blockerNode.GetComponent<NavMeshObstacle>();
+            if (obstacle == null)
+                obstacle = blockerNode.AddComponent<NavMeshObstacle>();
+
+            obstacle.shape = NavMeshObstacleShape.Box;
+            obstacle.carving = true;
+            obstacle.carveOnlyStationary = true;
+            obstacle.enabled = true;
+
+            SizeObstacleToLeaf(obstacle, doorRoot);
+            return obstacle;
+        }
+
+        /// <summary>
+        ///     Sizes the carve box from the door leaf's renderer bounds, measured in the WALL's local frame.
+        ///     The blocker node is a child of the wall, so those numbers are exactly what its box needs —
+        ///     and the wall's own scale (<c>DoorScale</c> is 0.90, 0.88, 1.0) is already baked into them.
+        /// </summary>
+        private static void SizeObstacleToLeaf(NavMeshObstacle obstacle, GameObject doorRoot)
+        {
+            var renderers = doorRoot.GetComponentsInChildren<Renderer>(true);
+            if (renderers.Length == 0)
+                return;
+
+            var world = renderers[0].bounds;
+            for (var i = 1; i < renderers.Length; i++)
+                world.Encapsulate(renderers[i].bounds);
+
+            var min = doorRoot.transform.InverseTransformPoint(world.min);
+            var max = doorRoot.transform.InverseTransformPoint(world.max);
+            var center = (min + max) * 0.5f;
+            var size = new Vector3(
+                Mathf.Abs(max.x - min.x),
+                Mathf.Abs(max.y - min.y),
+                Mathf.Abs(max.z - min.z));
+
+            if (size.y < 0.1f)
+                size.y = 2f;
+
+            obstacle.center = center;
+            obstacle.size = new Vector3(
+                Mathf.Max(0.1f, size.x + DoorBlockerPadding),
+                Mathf.Max(0.1f, size.y + DoorBlockerPadding),
+                Mathf.Max(0.1f, size.z + DoorBlockerPadding));
+        }
+
+        private static void WireDoorHealth(GameObject doorRoot, DoorController controller, NavMeshObstacle obstacle)
+        {
+            var health = doorRoot.GetComponent<DoorHealth>();
+            if (health == null)
+                health = doorRoot.AddComponent<DoorHealth>();
+
+            ApplyDoorReferences(new SerializedObject(health), controller, obstacle);
+        }
+
+        private static void WireDoorBlocker(GameObject doorRoot, DoorController controller, NavMeshObstacle obstacle)
+        {
+            var blocker = doorRoot.GetComponent<DoorBlocker>();
+            if (blocker == null)
+                blocker = doorRoot.AddComponent<DoorBlocker>();
+
+            ApplyDoorReferences(new SerializedObject(blocker), controller, obstacle);
+        }
+
+        /// <summary>
+        ///     Assigns the leaf and obstacle onto a door component and saves it.
+        ///     Written with an explicit null test: <c>FindProperty(...)?.objectReferenceValue = x</c> does not
+        ///     compile, because the result of <c>?.</c> is not an assignable variable (CS0131).
+        /// </summary>
+        private static void ApplyDoorReferences(SerializedObject so, DoorController controller, NavMeshObstacle obstacle)
+        {
+            var leafProperty = so.FindProperty("doorLeaf");
+            if (leafProperty != null)
+                leafProperty.objectReferenceValue = controller;
+
+            if (obstacle != null)
+            {
+                var obstacleProperty = so.FindProperty("obstacle");
+                if (obstacleProperty != null)
+                    obstacleProperty.objectReferenceValue = obstacle;
+            }
+
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>
+        ///     Picks the swing direction so the leaf opens away from its own wall instead of through it.
+        ///     <para>
+        ///     The leaf occupies +X in the wall's local frame, so rotating it +90° about local Y sweeps it
+        ///     toward local -Z and -90° toward +Z. The outward side is the wall-local direction from the
+        ///     building centre to the door, so the sign is whichever of those two points at it. Expected
+        ///     result for this kit: an exterior door on the east wall reports outward -Z in wall space.
+        ///     </para>
+        ///     Left at the default sign when the door sits at the building centre (an interior door with no
+        ///     outward side), rather than guessing from a degenerate vector.
+        /// </summary>
+        private static void ApplyOutwardSwing(DoorController controller, GameObject doorRoot, Transform buildingRoot)
+        {
+            var wall = doorRoot.transform;
+
+            // The building root is passed explicitly rather than read from transform.root: a prefab opened
+            // with LoadPrefabContents has its nested instances loaded as SCENE objects, so every child's
+            // root is the nested instance root, not the building — and the outward direction would then be
+            // measured from the wrong origin, flipping the swing sign.
+            var root = buildingRoot != null ? buildingRoot : wall.root;
+            if (root == null) return;
+
+            var outward = wall.position - root.position;
+            outward.y = 0f;
+            if (outward.sqrMagnitude < 0.001f)
+                return;
+
+            var outwardLocal = wall.InverseTransformDirection(outward.normalized);
+            outwardLocal.y = 0f;
+            if (outwardLocal.sqrMagnitude < 0.001f)
+                return;
+
+            // Direction the leaf sweeps toward when it opens, in wall-local space:
+            // +90° about Y takes local right to local back.
+            var opensToward = Vector3.Cross(Vector3.up, Vector3.right);
+            var sign = Vector3.Dot(opensToward, outwardLocal) >= 0f ? 1 : -1;
+            controller.SetSwingSign(sign);
         }
 
         /// <summary>

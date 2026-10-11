@@ -61,6 +61,34 @@ namespace Zombera.AI
         [Tooltip("Seconds between door swings.")] [SerializeField] [Min(0.1f)]
         private float doorSwingInterval = 0.8f;
 
+        [Header("Window Breaking")]
+        [Tooltip("Radius to scan for a BreakableWindow when the Nav path is blocked. Wider than the door " +
+                 "scan because a window is broken to make an entry point, not to clear the path in front of it.")]
+        [SerializeField]
+        private float windowDetectRadius = 6f;
+
+        [Tooltip("Seconds between window swings. Slower than a door — a window is sturdier to break.")]
+        [SerializeField] [Min(0.1f)]
+        private float windowSwingInterval = 1.1f;
+
+        [Header("Barrier Breaking")]
+        [Tooltip("Allow a zombie that is heading for a NOISE to break doors/windows on the way, not only one " +
+                 "chasing a visible target. A zombie that hears you inside a house will smash its way in.")]
+        [SerializeField]
+        private bool breakBarriersWhileInvestigating = true;
+
+        [Tooltip("Seconds of no progress toward the goal before the zombie looks for a barrier to break. " +
+                 "This is a cost gate as much as a behaviour one: the barrier search walks every door and " +
+                 "window in the scene, so it must not run on every tick of every zombie.")]
+        [SerializeField] [Min(0.1f)]
+        private float barrierSearchIntervalSeconds = 0.5f;
+
+        [Tooltip("Metres of goal distance that must be given up within the sample interval for the zombie " +
+                 "to count as still making progress. A zombie at 1.2-2.0 m/s covers 0.6-1.0 m in 0.5 s, so " +
+                 "this ignores ordinary slowdowns and still catches a genuine wall.")]
+        [SerializeField] [Min(0.01f)]
+        private float barrierProgressThresholdMeters = 0.35f;
+
         [Header("Wander")]
         [Tooltip("Abandon a wander target and return to Idle after this many seconds without reaching it (guards against stuck-on-rejected-destination loops).")]
         [SerializeField]
@@ -82,6 +110,13 @@ namespace Zombera.AI
         /// </summary>
         private readonly List<DoorHealth> _nearbyDoorsBuffer = new();
 
+        /// <summary>
+        ///     Window counterpart to <see cref="_nearbyDoorsBuffer" />. A separate buffer, not a shared one,
+        ///     because the two scans run on the same frame and a shared list would have the second scan
+        ///     clear the first scan's results before they are read.
+        /// </summary>
+        private readonly List<BreakableWindow> _nearbyWindowsBuffer = new();
+
         private float _chaseStartTime;
         private Unit _chaseTarget;
         private float _combatStunExpiresAt;
@@ -101,6 +136,30 @@ namespace Zombera.AI
 
         // Door-breaking state
         private DoorHealth _targetDoor;
+
+        // Window-breaking state — the windows counterpart to _targetDoor.
+        private BreakableWindow _targetWindow;
+        private float _nextWindowSwingTime;
+
+        // ── Barrier approach bookkeeping ──────────────────────────────────────
+        //
+        // A break is a DETOUR, and when it finishes the zombie has to go back to living its life. For a
+        // chase that means re-entering Chase; for a noise it means going back to Investigate. The two
+        // need the same code path, so the destination is remembered rather than assumed to be a Unit.
+        private Vector3 _barrierDestination;
+        private bool _hasBarrierDestination;
+        private bool _barrierWasInvestigating;
+
+        // ── Stuck detection, which gates the barrier search ───────────────────
+        //
+        // The barrier search walks every door and every window in the scene, so it is O(barriers) per call.
+        // Running it on every tick of every zombie — the obvious implementation — is what this gate exists
+        // to avoid. Instead the zombie only looks for something to break once it has demonstrably stopped
+        // covering ground, which is also a more accurate definition of "blocked" than "a door happens to be
+        // nearby".
+        private Vector3 _lastProgressSamplePosition;
+        private float _nextProgressSampleTime;
+        private bool _hasProgressSample;
 
         private UnitController _unitController;
         private Vector3 _wanderTarget;
@@ -146,11 +205,13 @@ namespace Zombera.AI
         public void SetChaseTarget(Unit target)
         {
             _chaseTarget = target;
+            ClearProgressSample();
         }
 
         public void SetInvestigateTarget(Vector3 worldPoint)
         {
             _investigatePoint = worldPoint;
+            ClearProgressSample();
         }
 
         public void SetState(ZombieState newState)
@@ -195,6 +256,9 @@ namespace Zombera.AI
                 case ZombieState.AttackDoor:
                     TickAttackDoor();
                     break;
+                case ZombieState.AttackWindow:
+                    TickAttackWindow();
+                    break;
             }
         }
 
@@ -217,10 +281,14 @@ namespace Zombera.AI
                 case ZombieState.Investigate:
                     _investigateEndTime = Time.time + investigateDuration;
                     _unitController?.MoveTo(_investigatePoint);
+                    // Fresh stall baseline for the new goal. Without this the first search would measure the
+                    // new goal's distance against the old goal's, and could "detect" a stall that never was.
+                    ClearProgressSample();
                     break;
                 case ZombieState.Chase:
                     _hasWanderTarget = false;
                     _chaseStartTime = Time.time;
+                    ClearProgressSample();
                     break;
                 case ZombieState.Attack:
                 case ZombieState.CallHorde:
@@ -229,6 +297,10 @@ namespace Zombera.AI
                 case ZombieState.AttackDoor:
                     _unitController?.Stop();
                     _nextDoorSwingTime = Time.time + 0.15f;
+                    break;
+                case ZombieState.AttackWindow:
+                    _unitController?.Stop();
+                    _nextWindowSwingTime = Time.time + 0.15f;
                     break;
                 default:
                     break;
@@ -239,6 +311,16 @@ namespace Zombera.AI
         {
             if (state == ZombieState.Attack) ReleaseAttackSlot();
             if (state == ZombieState.AttackDoor) _targetDoor = null;
+            if (state == ZombieState.AttackWindow) _targetWindow = null;
+
+            // Leaving either approach state ends the "resume into this" contract, so the destination goes
+            // with it. Without this, a break interrupted later could resume into a destination the zombie
+            // stopped caring about several states ago.
+            //
+            // Deliberately NOT done on entry: ResumeAfterBarrier sets the new goal BEFORE it changes state,
+            // so an entry-time clear would wipe the very destination it is trying to resume into.
+            if (state is ZombieState.Chase or ZombieState.Investigate)
+                _hasBarrierDestination = false;
         }
 
         private void TickIdle()
@@ -305,7 +387,17 @@ namespace Zombera.AI
             _unitController.MoveTo(_investigatePoint);
 
             var distSqr = (_investigatePoint - transform.position).sqrMagnitude;
-            if (distSqr <= 1f || Time.time >= _investigateEndTime) SetState(ZombieState.Wander);
+            if (distSqr <= 1f || Time.time >= _investigateEndTime)
+            {
+                SetState(ZombieState.Wander);
+                return;
+            }
+
+            // Something is making that noise from behind a closed door or a shut window. A zombie that can
+            // hear you inside a house should come in through it rather than pace the wall until the
+            // investigate timer expires.
+            if (breakBarriersWhileInvestigating)
+                TryStartBarrierBreak(_investigatePoint, investigating: true);
         }
     }
 
@@ -318,6 +410,7 @@ namespace Zombera.AI
         Chase,
         Attack,
         CallHorde,
-        AttackDoor
+        AttackDoor,
+        AttackWindow
     }
 }

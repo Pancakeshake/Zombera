@@ -132,6 +132,15 @@ namespace Zombera.Editor
                 SkyscraperShrinkStep = source.SkyscraperShrinkStep,
                 SkipRoofAndCeiling = source.SkipRoofAndCeiling,
                 CreateRoomFloorVisuals = source.CreateRoomFloorVisuals,
+
+                // Every serialized field must be listed here or it silently falls back to its initializer
+                // for programmatic callers (the window only passes through Clone on the way into
+                // Generate, so the miss is invisible from the UI). This one was missed on the first
+                // pass: the toggle read true in the window and every generated prefab still shipped with
+                // the groups visible.
+                HideInteriorRoofAndCeilingGroups = source.HideInteriorRoofAndCeilingGroups,
+                HideInteriorProps = source.HideInteriorProps,
+
                 BuildingCategoryOverride = source.BuildingCategoryOverride,
                 RoomSettings = source.RoomSettings,
                 ArchetypeLibrary = source.ArchetypeLibrary,
@@ -146,7 +155,15 @@ namespace Zombera.Editor
                 ExteriorStairsPrefab = source.ExteriorStairsPrefab,
                 RoofPrefab = source.RoofPrefab,
                 ExteriorDoorPrefab = source.ExteriorDoorPrefab,
-                InteriorDoorPrefab = source.InteriorDoorPrefab
+                InteriorDoorPrefab = source.InteriorDoorPrefab,
+
+                // Both were dropped here, and the omission was invisible from the window: the window
+                // mutates _settings directly and only passes through Clone on the way into Generate, so
+                // the reset never showed up in the UI. It bit every PROGRAMMATIC caller — including the
+                // CLI/MCP path and tests — where "GenerateProxyPrefab = false" was silently replaced by
+                // the field initializer's true, and a proxy was baked beside a building that asked for none.
+                GenerateProxyPrefab = source.GenerateProxyPrefab,
+                ProxyOutputFolder = source.ProxyOutputFolder
             };
         }
     }

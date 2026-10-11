@@ -85,13 +85,8 @@ namespace Zombera.AI
 
             _unitController.MoveTo(_chaseTarget.transform.position);
 
-            // After issuing move, check if path is blocked by a door.
-            var door = FindBlockedDoor(_chaseTarget.transform.position);
-            if (door != null)
-            {
-                _targetDoor = door;
-                SetState(ZombieState.AttackDoor);
-            }
+            // The target is visible but the route to it may not exist. Break through whatever is in the way.
+            _ = TryStartBarrierBreak(_chaseTarget.transform.position, investigating: false);
         }
 
         // ── Attack ────────────────────────────────────────────────────

@@ -31,7 +31,7 @@ MonoBehaviour:
     FloorPercentageMax: 25
   - Type: 3
     AllowOpenPlan: 0
-    BlockFrontDoor: 1
+    BlockFrontDoor: 0
     FloorPercentageMin: 5
     FloorPercentageMax: 10
   - Type: 4

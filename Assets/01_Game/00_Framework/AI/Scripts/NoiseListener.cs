@@ -66,9 +66,14 @@ namespace Zombera.AI
         {
             if (_stateMachine == null) return;
 
-            // Already engaged — don't pull out of chase/attack.
+            // Already engaged, or already committed to breaking in — don't pull out of either.
+            // AttackDoor / AttackWindow have to be named explicitly: a zombie breaking a window to reach the
+            // noise it just heard is exactly the behaviour we want, and re-targeting it here would cancel
+            // that break in favour of walking to the new noise, on every subsequent noise.
             var state = _stateMachine.CurrentState;
-            if (state is ZombieState.Chase or ZombieState.Attack) return;
+            if (state is ZombieState.Chase or ZombieState.Attack
+                or ZombieState.AttackDoor or ZombieState.AttackWindow)
+                return;
 
             var distSqr = (evt.Position - transform.position).sqrMagnitude;
             var effectiveRadius = Mathf.Max(0f, Mathf.Min(hearingRadius, evt.Radius));

@@ -297,8 +297,14 @@ namespace Zombera.AI
             if (stateMachine == null || nearestEnemy == null) return;
 
             var current = stateMachine.CurrentState;
-            if (current == ZombieState.Chase || current == ZombieState.Attack ||
-                current == ZombieState.AttackDoor) return;
+
+            // AttackDoor / AttackWindow are in this list because a break is a COMMITMENT: the zombie is
+            // mid-swing on something it decided to get through. Re-acquiring a target here would cancel the
+            // break and send it back to Chase — where this very method runs again next tick — so the zombie
+            // would oscillate against a sealed wall and never actually break in.
+            if (current is ZombieState.Chase or ZombieState.Attack
+                or ZombieState.AttackDoor or ZombieState.AttackWindow)
+                return;
 
             var detectionRangeSqr = detectionRange * detectionRange;
             if ((nearestEnemy.transform.position - transform.position).sqrMagnitude > detectionRangeSqr) return;

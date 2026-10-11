@@ -22,6 +22,21 @@ namespace Zombera.BuildingSystem
         Full,
         Window,
         Door,
+        /// <summary>
+        ///     An opening spanned by a head — an archway or arcade bay. Distinct from
+        ///     <see cref="Door" /> because a door is a hole with a leaf in it and an arch
+        ///     is a hole under a load-bearing head; code that wants "can I walk through
+        ///     this" should treat Door and Arch together, while code that wants "does this
+        ///     have a door" must not.
+        /// </summary>
+        /// <remarks>
+        ///     Added AFTER Door so no existing serialized value moves. Unity writes enums
+        ///     as raw ints into .prefab and .unity files, so inserting this at position 2
+        ///     would have silently turned every Door in the project into an Arch. The only
+        ///     member after it is <c>Damaged</c>, which nothing assigns or reads anywhere
+        ///     in the codebase, so nothing shifts in practice either.
+        /// </remarks>
+        Arch,
         Damaged
     }
     // ReSharper restore UnusedMember.Global

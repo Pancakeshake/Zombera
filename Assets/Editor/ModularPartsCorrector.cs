@@ -200,6 +200,28 @@ namespace Zombera.Editor
         {
             var lower = fileName.ToLowerInvariant();
 
+            // ── Arches ──
+            //
+            // BEFORE the wall rule, and that ordering is the whole point: this corrector
+            // globs every prefab in Building_Modular_Parts and reclassifies it by NAME,
+            // so without this the arch kit's tiles fall through to the generic "wall"
+            // rule below and come out as WallPieceType.Full - silently erasing the Arch
+            // type and turning a walkable opening into a solid wall as far as any
+            // wallType consumer is concerned.
+            //
+            // The two band pieces (Arch_Kit_Middle, Arch_Kit_Top_3m) share the "arch"
+            // prefix but ARE solid wall, so they are matched out first.
+            if (lower.Contains("arch"))
+            {
+                var isBand = lower.Contains("middle") || lower.Contains("top");
+                return new PartClassification
+                {
+                    Category = BuildPieceCategory.Wall,
+                    WallType = isBand ? WallPieceType.Full : WallPieceType.Arch,
+                    MaxHealth = 150f
+                };
+            }
+
             // ── Walls ──
             if (lower.Contains("wall") && !lower.Contains("half"))
                 return new PartClassification

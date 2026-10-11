@@ -52,3 +52,5 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 3c8cd5e46ab149a2b5a99dc67146f51c, type: 2}
   MinExteriorDoors: 1
   MaxExteriorDoors: 2
+  AllowSideWindows: 1
+  CornerStorefront: 0

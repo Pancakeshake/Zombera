@@ -11,11 +11,19 @@ using UnityEngine;
 namespace Zombera.BuildingSystem
 {
     /// <summary>
-    ///     Scans periodically for nearby doors (for interaction prompts). Supports DoorScript.Door
-    ///     (Free Wood Door Pack) and the custom DoorController. Assign a narrow <see cref="doorLayerMask"/>
-    ///     (e.g. Doors layer only) for best performance.
+    ///     Scans periodically for nearby doors (for interaction prompts) and toggles the nearest one on
+    ///     <see cref="Interact" />. Drives <see cref="DoorController" /> — the only door implementation on
+    ///     generated buildings. Assign a narrow <see cref="doorLayerMask" /> (e.g. a Doors layer) for best
+    ///     performance; with none configured the default admits every layer.
     ///     Attach to the player unit alongside ContainerInteractor.
     /// </summary>
+    /// <remarks>
+    ///     This class used to resolve TWO door types — the custom <see cref="DoorController" /> and the Free
+    ///     Wood Door Pack's <c>DoorScript.Door</c> — and hand the third-party one to
+    ///     <c>ThirdPartyDoorBridge</c> so it could set a swing direction by reflecting a private field. The
+    ///     generator no longer places a third-party door, so the dual lookup, the bridge, and the adapter
+    ///     assembly are all gone. One type, one path.
+    /// </remarks>
     public sealed class DoorInteractor : MonoBehaviour
     {
         [SerializeField] [Min(0.1f)] private float interactRadius = 2.5f;
@@ -40,23 +48,19 @@ namespace Zombera.BuildingSystem
 
         private readonly Collider[] _overlapBuffer = new Collider[24];
         private readonly Dictionary<int, CachedDoorLookup> _doorLookupCache = new(128);
-        private DoorController _nearestCustomDoor;
-
-        // Nearest door component this frame (either type)
-        private Component _nearestThirdPartyDoor;
+        private DoorController _nearestDoor;
 
         private float _nextDoorScanTime;
         private float _nextDoorLookupCacheClearAt;
 
         private struct CachedDoorLookup
         {
-            public Component thirdPartyDoor;
-            public DoorController customDoor;
+            public DoorController door;
             public bool hasDoor;
         }
 
         // ReSharper disable once UnusedMember.Global
-        public bool HasNearbyDoor => _nearestThirdPartyDoor != null || _nearestCustomDoor != null;
+        public bool HasNearbyDoor => _nearestDoor != null;
 
         private void Awake()
         {
@@ -72,39 +76,20 @@ namespace Zombera.BuildingSystem
             if (Time.time < _nextDoorScanTime) return;
 
             _nextDoorScanTime = Time.time + Mathf.Max(0.02f, doorScanIntervalSeconds);
-            ClearNearestDoorRefs();
+            _nearestDoor = null;
             FindNearestDoor();
         }
 
         /// <summary>Toggles the nearest door. Returns true if a door was found.</summary>
         public bool Interact()
         {
-            ClearNearestDoorRefs();
+            _nearestDoor = null;
             FindNearestDoor();
 
-            if (!_nearestThirdPartyDoor)
-            {
-                if (!_nearestCustomDoor) return false;
+            if (_nearestDoor == null) return false;
 
-                _nearestCustomDoor.Toggle();
-                return true;
-            }
-
-            // Set swing direction before toggling: door swings away from the player.
-            if (ThirdPartyDoorBridge.TryGetIsOpen(_nearestThirdPartyDoor, out var isOpen) && !isOpen)
-            {
-                var toPlayer = transform.position - _nearestThirdPartyDoor.transform.position;
-                var dot = Vector3.Dot(_nearestThirdPartyDoor.transform.right, toPlayer.normalized);
-                _ = ThirdPartyDoorBridge.TrySetOpenAngle(_nearestThirdPartyDoor, dot >= 0f ? -90f : 90f);
-            }
-
-            return ThirdPartyDoorBridge.TryOpenDoor(_nearestThirdPartyDoor);
-        }
-
-        private void ClearNearestDoorRefs()
-        {
-            _nearestThirdPartyDoor = null;
-            _nearestCustomDoor = null;
+            _nearestDoor.Toggle();
+            return true;
         }
 
         private void FindNearestDoor()
@@ -123,83 +108,65 @@ namespace Zombera.BuildingSystem
                 var col = _overlapBuffer[i];
                 if (col == null) continue;
 
-                if (!TryFindDoorComponents(col.transform, out var tp, out var cu)) continue;
+                var door = ResolveDoor(col.transform);
+                if (door == null) continue;
 
-                var anchor = tp != null ? tp.transform : cu.transform;
-                var dx = anchor.position.x - selfPos.x;
-                var dz = anchor.position.z - selfPos.z;
+                var anchorPos = door.transform.position;
+                var dx = anchorPos.x - selfPos.x;
+                var dz = anchorPos.z - selfPos.z;
                 var sqDist = dx * dx + dz * dz;
                 if (sqDist >= nearestSqDist) continue;
 
                 nearestSqDist = sqDist;
-                _nearestThirdPartyDoor = tp;
-                _nearestCustomDoor = cu;
+                _nearestDoor = door;
             }
         }
 
         /// <summary>
-        ///     Prefer walking up from the hit collider (cheap). Fallback: search under root if layouts split collider vs door.
+        ///     Prefer walking up from the hit collider (cheap). Fallback: search under the root, because the
+        ///     door leaf sits four levels below the building root while the player's overlap hits the leaf mesh.
         /// </summary>
-        private bool TryFindDoorComponents(Transform start, out Component thirdParty, out DoorController custom)
+        private DoorController ResolveDoor(Transform start)
         {
-            thirdParty = null;
-            custom = null;
-
-            if (start == null) return false;
+            if (start == null) return null;
 
             var cacheKey = start.GetInstanceID();
             if (_doorLookupCache.TryGetValue(cacheKey, out var cached))
             {
-                thirdParty = cached.thirdPartyDoor;
-                custom = cached.customDoor;
+                if (!cached.hasDoor) return null;
+                if (cached.door != null) return cached.door;
 
-                if (!cached.hasDoor) return false;
-                if (thirdParty != null || custom != null) return true;
-
+                // The door was destroyed (DoorHealth removes the leaf) - re-resolve.
                 _doorLookupCache.Remove(cacheKey);
-                thirdParty = null;
-                custom = null;
             }
 
             var t = start;
             for (var depth = 0; depth < 12 && t != null; depth++)
             {
-                if (thirdParty == null) _ = ThirdPartyDoorBridge.TryGetOnTransform(t, out thirdParty);
-                if (custom == null) t.TryGetComponent(out custom);
-
-                if (thirdParty != null || custom != null)
+                if (t.TryGetComponent(out DoorController found))
                 {
-                    CacheDoorLookup(cacheKey, thirdParty, custom);
-                    return true;
+                    CacheDoorLookup(cacheKey, found);
+                    return found;
                 }
 
                 t = t.parent;
             }
 
             var root = start.root;
-            if (root != null)
-            {
-                _ = ThirdPartyDoorBridge.TryGetOnTransform(root, out thirdParty);
-                root.TryGetComponent(out custom);
-
-                if (thirdParty == null) _ = ThirdPartyDoorBridge.TryGetInChildren(root, out thirdParty);
-                if (custom == null) custom = root.GetComponentInChildren<DoorController>(true);
-            }
-
-            CacheDoorLookup(cacheKey, thirdParty, custom);
-            return thirdParty != null || custom != null;
+            var inChildren = root != null ? root.GetComponentInChildren<DoorController>(true) : null;
+            CacheDoorLookup(cacheKey, inChildren);
+            return inChildren;
         }
 
-        private void CacheDoorLookup(int cacheKey, Component thirdParty, DoorController custom)
+        private void CacheDoorLookup(int cacheKey, DoorController door)
         {
             if (_doorLookupCache.Count >= MaxDoorLookupCacheEntries)
                 _doorLookupCache.Clear();
 
             _doorLookupCache[cacheKey] = new CachedDoorLookup
             {
-                thirdPartyDoor = thirdParty,
-                customDoor = custom,
-                hasDoor = thirdParty != null || custom != null
+                door = door,
+                hasDoor = door != null
             };
         }
 

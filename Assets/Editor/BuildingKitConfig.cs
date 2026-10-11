@@ -38,6 +38,22 @@ namespace Zombera.Editor
         [Tooltip("Doorway piece prefab (used when no door override is set). Empty = Doorway.prefab in kit folder.")]
         public GameObject doorwayPrefab;
 
+        [Header("Arch Kit (open-plan dividers)")]
+        [Tooltip("Complete 3 m arched opening, used when a span is exactly one tile. " +
+                 "Empty = Arch_Kit_Standard_3m.prefab in kit folder. NOTE: the arch kit is " +
+                 "EDGE-pivoted (origin at the span's left edge), unlike the centre-pivoted walls.")]
+        public GameObject archStandardPrefab;
+
+        [Tooltip("Left end piece for a multi-tile arch span. Empty = Arch_Kit_Left.prefab in kit folder.")]
+        public GameObject archLeftPrefab;
+
+        [Tooltip("Header slab bridging the middle of a three-or-more tile span. Authored at y=0..0.5, " +
+                 "so the generator lifts it to the top of the wall. Empty = Arch_Kit_Middle.prefab.")]
+        public GameObject archMiddlePrefab;
+
+        [Tooltip("Right end piece for a multi-tile arch span. Empty = Arch_Kit_Right.prefab in kit folder.")]
+        public GameObject archRightPrefab;
+
         [Tooltip("Window piece prefab. Empty = Window.prefab in kit folder.")]
         public GameObject windowPrefab;
 

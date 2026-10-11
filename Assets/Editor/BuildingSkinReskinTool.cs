@@ -363,7 +363,8 @@ namespace Zombera.Editor
                 || HasAncestorWithDoorName(t))
                 return PieceCategory.Unknown;
             if (name.StartsWith("IntWall", StringComparison.OrdinalIgnoreCase)
-                || HasAncestorStartingWith(t, "IntWall"))
+                || HasAncestorStartingWith(t, "IntWall")
+                || HasInternalWallsAncestor(t))
                 return PieceCategory.InteriorWalls;
             if (name.IndexOf("wall", StringComparison.OrdinalIgnoreCase) >= 0)
                 return PieceCategory.Walls;
@@ -436,6 +437,31 @@ namespace Zombera.Editor
             for (var p = t.parent; p != null; p = p.parent)
             {
                 if (p.name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        ///     True when the piece sits under the generator's <c>Walls/Internal</c> group, which is where
+        ///     EVERY interior piece lives — the <c>IntWall_*</c> walls and door leaves, and the
+        ///     <c>Arch_*</c> / <c>ArchHeader_*</c> arch kit, which carries no "IntWall" in its name at all.
+        /// </summary>
+        /// <remarks>
+        ///     This is the same pair rule <see cref="BuildingInteriorClassifier" /> uses, and it has to be
+        ///     the pair rather than <c>HasAncestorStartingWith</c>: the arch's ancestors are
+        ///     <c>Arch_* -> Internal -> Walls -> root</c>, so the matching node is <c>Internal</c>, never
+        ///     <c>Walls</c>. Matching the group alone would also catch a legitimately exterior piece that
+        ///     ever ends up nested under <c>Walls</c> without going through <c>Internal</c>.
+        /// </remarks>
+        private static bool HasInternalWallsAncestor(Transform t)
+        {
+            for (var p = t.parent; p != null; p = p.parent)
+            {
+                if (!string.Equals(p.name, "Internal", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (p.parent != null &&
+                    string.Equals(p.parent.name, "Walls", StringComparison.OrdinalIgnoreCase))
                     return true;
             }
             return false;

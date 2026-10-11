@@ -17,19 +17,19 @@ MonoBehaviour:
     textureLayerIndex: 0
     heightOffsetMeters: 0.05
   commercial:
-    textureLayerIndex: 14
+    textureLayerIndex: 13
     heightOffsetMeters: 0.05
   industrial:
     textureLayerIndex: 13
     heightOffsetMeters: 0.05
   hospital:
-    textureLayerIndex: 14
+    textureLayerIndex: 13
     heightOffsetMeters: 0.05
   military:
     textureLayerIndex: 0
     heightOffsetMeters: 0.05
   cityCore:
-    textureLayerIndex: 14
+    textureLayerIndex: 13
     heightOffsetMeters: 0.05
   park:
     textureLayerIndex: 0
@@ -37,3 +37,4 @@ MonoBehaviour:
   mixed:
     textureLayerIndex: 0
     heightOffsetMeters: 0.05
+  surfaceTextureOverrides: []

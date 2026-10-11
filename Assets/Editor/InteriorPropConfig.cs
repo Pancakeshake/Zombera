@@ -31,9 +31,17 @@ namespace Zombera.Editor
         public RoomPropEntry[] roomEntries = Array.Empty<RoomPropEntry>();
 
         [Header("Door Clearance")]
-        [Tooltip("Radius (m) of the no-prop zone around each door position. Props cannot be placed inside this circle.")]
+        [Tooltip("Radius (m) of the no-prop zone around each EXTERIOR door position. Props cannot be placed inside this circle.")]
         [Min(0f)]
         public float doorClearanceRadius = 1.5f;
+
+        [Tooltip("Radius (m) of the no-prop zone around each INTERIOR doorway. Deliberately larger than the " +
+                 "exterior radius: an exterior door is one way in from outside, but a doorway between two " +
+                 "rooms is the only circulation route between them, so blocking it strands a room. " +
+                 "Interior doorways were previously not protected at all — CollectDoorPositions walked only " +
+                 "the perimeter plan, so this radius had nothing to act on.")]
+        [Min(0f)]
+        public float interiorDoorClearanceRadius = 2f;
 
         [Header("Fallback")]
         [Tooltip("Props used when a room type has no explicit entry. Leave empty to skip unlisted rooms.")]

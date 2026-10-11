@@ -2,68 +2,21 @@
 
 Copilot-specific workflow rules. Shared repo standards (architecture, complexity limits, C# style, guardrails) live in `AGENTS.md` at the repo root and apply to every agent.
 
-## BuildSystem Baseline Standards
+## BuildSystem and Unity MCP — moved to AGENTS.md
 
-These rules define the current base-building implementation style.
+The base-building standards that used to live here were **wrong** (they gave a 2 m grid and a 2.5 m wall
+height; the code says 3 m for both, and the four "starter wall pieces" they named do not exist anywhere
+in the repo). They are corrected and cited in [`docs/build-system.md`](../docs/build-system.md).
 
-### Modular Wall Geometry
-
-- Base wall dimensions: `2m x 2.5m x 0.2m`.
-- Starter wall pieces:
-  - `Wall_Full_01`
-  - `Wall_Window_01`
-  - `Wall_Door_01`
-  - `Wall_Damaged_01`
-- Keep all wall variants at matching outer dimensions.
-
-### Pivot and Prefab Layout
-
-- Use bottom-center pivot behavior for modular walls.
-- Keep a root wall object and a child visual object where needed.
-- Preserve consistent collider bounds across variants.
-
-### Shared Runtime Components
-
-- Use `BuildPiece` for wall metadata and type.
-- Use `StructureHealth` for destructible behavior.
-- Keep wall scripts small and responsibility-focused.
-
-### Snapping Rules
-
-- Snap wall placement position to `2m` grid.
-- Snap yaw rotation to `90` degree increments.
-- Expose snap helper APIs for reuse by ghost and placement systems.
-
-### Placement UX
-
-- Use ghost placement preview before instantiation.
-- Ghost coloring:
-  - green = valid
-  - red = blocked
-- Default build interaction flow:
-  - toggle build mode
-  - choose wall type
-  - preview snapped placement
-  - left click place
-  - right click or escape cancel
-
-### Material Variation (No New Mesh Required)
-
-- Reuse the same wall meshes.
-- Drive variation through material skins.
-- Support skin selection during placement.
-
-## Unity MCP (IvanMurzak) via stdio — Testing Rules
-
-- The IvanMurzak Unity MCP tools are exposed through the stdio server `ai-game-developer` defined in `.vscode/mcp.json` (binary `C:/Zombera/Library/mcp-server/win-x64/gamedev-mcp-server.exe`, port `24566`). Tool names are prefixed `mcp_gamedev-mcp-s_*`.
-- When testing or verifying Unity changes, prefer calling these MCP tools directly over running `unity-mcp-cli` in a terminal. Examples: `assets-find` (locate assets), `gameobject-find` (scene objects), `console-get-logs` (read Unity console), screenshot tools (visual verification).
-- The Unity Editor plugin connects to the stdio server on `localhost:24566`. If Unity logs show `Failed to start connection ... http://localhost:24566/hub/mcp-server` or `Connection refused`, the stdio server is not running — start/restart the MCP server in VS Code; this is not a code issue.
-- Verify connectivity cheaply: call `assets-find` with an empty filter. A valid response means the bridge is healthy.
-- Connection retry spam can fill the plugin log to its 512MB cap (`Log file size limit reached. Resetting log file.`). Repeated spam means the server isn't running (see above); delete the oversized log file after fixing.
+The Unity MCP section that used to live here described a **stdio** server at `C:/Zombera/...`. The drive
+is wrong (this repo is on `A:`) and so is the transport: the bridge is **streamable HTTP** at
+`http://localhost:24566/p/<projectPin>`, served by `Library/mcp-server/win-x64/gamedev-mcp-server.exe`.
+See `AGENTS.md` §1 and §8 — and note this repo is now **CLI-first**: prefer `unity command` over MCP, and
+say so when you fall back.
 
 ## SigMap Index
 
-- The auto-generated signature block below powers file discovery. Before broad searches, query the index: `sigmap ask "<question>"` or `sigmap --query "<topic>"`.
+- The auto-generated signature block below powers file discovery, but **treat it as a rough topic sweep and verify anything it returns against the tree.** Measured 2026-10-10: `sigmap ask "where is PlayerSpawner"` and `sigmap --query PlayerSpawner` both ranked `Assets/Plans/*.md` plan documents at the top and never surfaced `PlayerSpawner.cs`. It respects `.gitignore` (so anchored `[Bb]uild/` matters) and was last generated 2026-09-12. See `AGENTS.md` §6.
 - Before modifying shared files, check blast radius (`sigmap --impact <file>`).
 - After significant changes (new systems, big refactors), regenerate: run `sigmap --adapter copilot` from a terminal (interactive TTY required).
 - Never hand-edit below the `## Auto-generated signatures
