@@ -2313,44 +2313,49 @@ namespace Zombera.Editor
             if (walls == null || walls.Count == 0 || spans == null || spans.Count == 0) return;
 
             var covered = CoveredCellEdges(spans);
-            if (covered.Count == 0) return;
 
             var removed = 0;
             var dropped = new List<PlannedInteriorWallSegment>();
             for (var i = walls.Count - 1; i >= 0; i--)
             {
-                if (!TryWallCellPair(width, depth, walls[i], out var a, out var b)) continue;
-                if (!covered.Contains(Order(a, b))) continue;
+                if (!IsInsideAnySpan(walls[i].Segment.Position, spans)) continue;
 
                 dropped.Add(walls[i]);
                 walls.RemoveAt(i);
                 removed++;
             }
 
-            if (removed == 0) return;
-
             // A DROPPED DOOR IS NOT A SEALED ROOM.
             //
-            // This pass exists so an opening is not claimed twice, which is right. What was wrong is that it
+            // This pass exists so one opening is not claimed twice, which is right. What was wrong is that it
             // could take a room's ONLY opening: MEASURED on a generated 5x5 it removed `1->4 DOOR` on edge
-            // (2,1)-(3,1) — Hallway to Bathroom — and on a 6x5 it removed `3->4 DOOR` and `1->2 DOOR`. Those
-            // rooms then shipped with no way in, which is the "bathroom has no door" report.
+            // (2,1)-(3,1) — Hallway to Bathroom — and on a 6x5 it removed `3->4 DOOR` and `1->2 DOOR`, leaving
+            // those rooms with no way in. That is the "bathroom has no door" report.
             //
-            // The repair is deliberately local: the drop already happened, so put a door back on the exact
-            // edge it came from. Restoring is safe even where an arch really does cover the edge — the arch
-            // and the doorway then claim the same opening, which is the cosmetic redundancy this pass exists
-            // to avoid, and a redundant door is strictly better than a sealed bathroom.
+            // The repair is deliberately local: the drop already happened, so put a DOOR back on the exact edge
+            // it came from. A WALL is never put back — a solid panel must not share an edge with the arch that
+            // replaced it, and an absent panel is a hole, not a wall.
             var restored = 0;
             foreach (var piece in dropped)
             {
                 if (!piece.IsDoorway) continue;
-                if (!RoomWouldBeSealed(walls, piece.RoomA, covered, width, depth) &&
-                    !RoomWouldBeSealed(walls, piece.RoomB, covered, width, depth))
-                    continue;
+                var sealedA = RoomWouldBeSealed(walls, piece.RoomA, covered, width, depth);
+                var sealedB = RoomWouldBeSealed(walls, piece.RoomB, covered, width, depth);
+                if (!sealedA && !sealedB) continue;
+
+                Debug.Log("[SpanDrop] RESTORED door " + piece.RoomA + "->" + piece.RoomB
+                          + " pos=(" + piece.Segment.Position.x.ToString("0.##") + ","
+                          + piece.Segment.Position.z.ToString("0.##") + ")"
+                          + " sealedA=" + sealedA + " sealedB=" + sealedB);
 
                 walls.Add(piece);
                 restored++;
             }
+
+            if (removed == 0) return;
+
+            Debug.Log("[SpanDrop] removed=" + removed + " restored=" + restored
+                      + " grid=" + width + "x" + depth);
 
             if (restored > 0)
                 HousePlanLedger.NoteRuleGaveWay("doorRestoredUnderArch",
@@ -2358,6 +2363,57 @@ namespace Zombera.Editor
 
             HousePlanLedger.NoteRuleGaveWay("pieceDroppedUnderArch",
                 (removed - restored) + " piece(s)");
+        }
+
+        /// <summary>True when the arch covers one of the edges this piece sits on.</summary>
+        /// <summary>
+        ///     True when a piece stands on the footprint of an arch span — i.e. the arch already occupies that
+        ///     opening.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     MATCHED SPATIALLY, and that is the point. The previous version compared integer CELL EDGES: the
+        ///     span was reduced to an edge by <c>CoveredCellEdges</c> and the piece by <c>TryWallCellPair</c>.
+        ///     Those two do not describe the same thing — a span's origin is often a cell CORNER where four
+        ///     cells meet, while a wall sits on a SEAM between two — so no choice of rounding made them agree,
+        ///     and every conversion tried (round-to-centre, half-cell snap, floor-with-offset) merely moved
+        ///     which pieces failed to match.
+        ///     </para>
+        ///     <para>
+        ///     Distance is unambiguous: a span runs <c>Tiles * CellSize</c> from its origin along its own
+        ///     forward axis, so a piece is under it when its offset along that axis falls inside the run and
+        ///     its offset across the axis is within the wall's thickness. MEASURED failing case — a generated
+        ///     5x4 shipped `frame, DOOR, wall, ARCH, ARCH, ARCH` between LivingRoom and Kitchen, and the same
+        ///     between Hallway and LivingRoom: a doorway and an arch claiming one opening.
+        ///     </para>
+        /// </remarks>
+        private static bool IsInsideAnySpan(Vector3 position, List<ArchSpan> spans)
+        {
+            // Forward is the span's own +X in local terms; `Toward` is its across-axis direction.
+            const float alongTol = CellSize * 0.35f;
+            const float acrossTol = CellSize * 0.25f;
+
+            foreach (var span in spans)
+            {
+                var forward = span.Rotation * Vector3.right;
+                var delta = position - span.Position;
+
+                var along = Vector3.Dot(delta, forward);
+                var across = Vector3.Dot(delta, span.Toward);
+
+                var far = (span.Tiles - 1) * CellSize;
+                var inside = Mathf.Abs(across) <= acrossTol && along >= -alongTol && along <= far + alongTol;
+
+                Debug.Log("[SpanMatch] piece=(" + position.x.ToString("0.##") + ","
+                          + position.z.ToString("0.##") + ") span=(" + span.Position.x.ToString("0.##") + ","
+                          + span.Position.z.ToString("0.##") + ") tiles=" + span.Tiles
+                          + " along=" + along.ToString("0.##") + " across=" + across.ToString("0.##")
+                          + " far=" + far.ToString("0.##") + " inside=" + inside);
+
+                if (inside) return true;
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -2418,8 +2474,16 @@ namespace Zombera.Editor
             {
                 var alongZ = AxisOf(span.Rotation) == WallRunAxis.AlongZ;
 
-                var ix = Mathf.RoundToInt(span.Position.x / CellSize);
-                var iz = Mathf.RoundToInt(span.Position.z / CellSize);
+                // THE SAME EXPRESSION TryWallCellPair USES — see the note there. A span's origin is the centre
+                // of its first wall piece, which sits ON A SEAM, so the cell it names is the one on the low
+                // side of that seam: `SnapToCellIndex(coord - CellSize*0.5f)`.
+                //
+                // `RoundToInt(coord / CellSize)` was here and disagreed with the wall side at exact half-cell
+                // coordinates, which is precisely where every seam sits. MEASURED on a 4-column footprint: the
+                // seam at x = 4.5 became column 2, whose pair is column 3 — off the grid — so the covered edge
+                // never matched the wall that needed dropping and both pieces shipped.
+                var ix = SnapToCellIndex(span.Position.x - CellSize * 0.5f);
+                var iz = SnapToCellIndex(span.Position.z - CellSize * 0.5f);
 
                 for (var t = 0; t < span.Tiles; t++)
                 {
@@ -2577,9 +2641,10 @@ namespace Zombera.Editor
             sb.Append("\n  arch span geometry:");
             foreach (var span in spans)
                 sb.Append(" [a=").Append(span.RoomA).Append(" b=").Append(span.RoomB)
-                  .Append(" axis=").Append(span.Axis)
-                  .Append(" first=(").Append(span.FirstX).Append(',').Append(span.FirstZ).Append(')')
-                  .Append(" tiles=").Append(span.TileCount).Append(']');
+                  .Append(" ord=").Append(span.Ordinal)
+                  .Append(" pos=(").Append(span.Position.x.ToString("0.##")).Append(',')
+                  .Append(span.Position.z.ToString("0.##")).Append(')')
+                  .Append(" tiles=").Append(span.Tiles).Append(']');
 
             Debug.Log(sb.ToString());
         }
@@ -2907,16 +2972,18 @@ namespace Zombera.Editor
             var alongX = AxisOf(segment.Rotation) == WallRunAxis.AlongX;
             var pos = segment.Position;
 
-            // THE SAME CONVERSION RecordDoorwayCell USES, and it must be the same one. A seam piece sits on
-            // the LOW side of the cell boundary it divides: on a 5-column footprint the Hallway|Kitchen seam is
-            // x = 4.5 and it belongs to column 1, separating column 1 from column 2.
+            // THIS EXPRESSION IS DUPLICATED IN CoveredCellEdges AND THE TWO MUST STAY IDENTICAL.
             //
-            // This read `FloorToInt((x + CellSize*0.5f) / CellSize)`, which puts x = 4.5 in column 2 — one
-            // column too far. MEASURED consequence: an arch and the wall panel it replaced resolved to
-            // DIFFERENT edges, so `DropPiecesUnderArches` never recognised the wall as covered and left both in
-            // the prefab. On a shipped 5x3 that shipped `IntWall_1_3_00(WALL)` and `Arch_1_3_01_00(ARCH)` at the
-            // same position with a perpendicular delta of 0 — a solid wall panel sitting on top of the arch,
-            // which is what "we are building arches but also walls for the same area" looks like.
+            // A seam piece sits at a cell BOUNDARY and names the cell on its low side: on a 3-column
+            // footprint the LivingRoom|Hallway seam is x = 4.5, between columns 1 and 2, so it names column 1.
+            // `SnapToCellIndex(coord - CellSize*0.5f)` produces exactly that.
+            //
+            // `RoundToInt(coord / CellSize)` LOOKS equivalent and is not: at x = 4.5 it rounds 1.5 up to 2,
+            // putting the piece in column 2 and its pair at column 3 — off the edge of a 3-wide grid. The
+            // bounds check below then returns false, the piece is skipped, and it is never dropped from an
+            // arch-covered edge. MEASURED, and this is the doubling-up report: the fresh 3x3 shipped
+            // `IntWall_Door_0_1` AND `IntWall_DoorFrame_0_1` on the same seams as `Arch_0_1_00_00`, so one
+            // opening carried an arch and a door together. The hand-corrected building had that door removed.
             var ix = SnapToCellIndex(pos.x - CellSize * 0.5f);
             var iz = SnapToCellIndex(pos.z - CellSize * 0.5f);
 

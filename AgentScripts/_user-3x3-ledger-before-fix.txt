@@ -1,0 +1,40 @@
+building=(unnamed)  category=Residential  grid=3x3  cells=9  floors=1
+L0 grid=3x3 rooms=5 doorEdges=6 archTiles=3 archSpans=2 wallsPlanned=4 wallsRemovedForArches=3 frontDoorCells=(0,0)
+  pair=LivingRoom|Hallway  a=0 b=1  edges=1  doorways=1  archTiles=1  walls=0  seam=alongX@z=6
+  pair=LivingRoom|Kitchen  a=0 b=2  edges=2  doorways=2  archTiles=2  walls=0  seam=alongZ@x=3
+  pair=Hallway|Bathroom  a=1 b=4  edges=1  doorways=1  archTiles=0  walls=0  seam=alongZ@x=3
+  pair=Kitchen|Bedroom  a=2 b=3  edges=2  doorways=1  archTiles=0  walls=1  seam=alongZ@x=6
+  pair=Kitchen|Bathroom  a=2 b=4  edges=1  doorways=1  archTiles=0  walls=0  seam=alongX@z=6
+  pair=Bedroom|Bathroom  a=3 b=4  edges=1  doorways=0  archTiles=0  walls=1  seam=alongX@z=6
+  room=LivingRoom  cells=2  rect=1  externalCells=2  doorwayCells=2
+  room=Hallway  cells=1  rect=1  externalCells=1  doorwayCells=1
+  room=Kitchen  cells=2  rect=1  externalCells=1  doorwayCells=1
+  room=Bedroom  cells=2  rect=1  externalCells=2  doorwayCells=1
+  room=Bathroom  cells=2  rect=1  externalCells=2  doorwayCells=1
+  VERDICT req1(hallway>=2cells)=FAIL  req2(frontDoor->hallway|livingroom)=OK  req3(bedroom/bathroom external)=OK
+  ruleGaveWay  rule=singleEdgeBoundaryKeptSolid  subject=4 boundary(ies)
+  ruleGaveWay  rule=openingRestoredForAccess  subject=2 room(s)
+  wallSegment  pair=0|2  alongZ  pos=1.5,0  doorway
+  wallSegment  pair=0|2  alongZ  pos=1.5,3
+  wallSegment  pair=0|1  alongX  pos=0,4.5  doorway
+  wallSegment  pair=1|4  alongZ  pos=1.5,6  doorway
+  wallSegment  pair=2|3  alongZ  pos=4.5,0  doorway
+  wallSegment  pair=2|3  alongZ  pos=4.5,3
+  wallSegment  pair=2|4  alongX  pos=3,4.5
+  wallSegment  pair=3|4  alongX  pos=6,4.5
+  archBuilt    pair=LivingRoom|Kitchen  a=0 b=2  tiles=2  at=(1.5,0)
+  archGeometry pair=0|2  axis=alongZ  first=1.5,0  leftEdge=1.5,0  tiles=2  at=(1.5,0) (1.5,3)
+  archBuilt    pair=LivingRoom|Hallway  a=0 b=1  tiles=1  at=(0,4.5)
+  archGeometry pair=0|1  axis=alongX  first=0,4.5  leftEdge=0,4.5  tiles=1  at=(0,4.5)
+  ruleGaveWay  rule=wallRestoredNoSpan  subject=1 wall(s)
+  ruleGaveWay  rule=doorRestoredUnderArch  subject=1 door(s) kept for access
+  ruleGaveWay  rule=pieceDroppedUnderArch  subject=2 piece(s)
+  unplannedEdge  Kitchen(1,1) | Bedroom(2,1)  alongZ   <== PRIVATE ROOM HAS AN OPEN SIDE
+  unplannedEdgeCount=1 (cell edges between rooms carrying no piece and no span)
+  roomGrid grid=3x3  cellSize=3.0  cellCentre(ix,iz)=(3.0*ix - 1.5, 3.0*iz - 1.5)  roomBoundsMin(ix,iz)=same
+        ix0 ix1 ix2
+  iz=2  1  4  4
+  iz=1  0  2  3
+  iz=0  0  2  3
+  legend: 0=LivingRoom  1=Hallway  2=Kitchen  3=Bedroom  4=Bathroom
+

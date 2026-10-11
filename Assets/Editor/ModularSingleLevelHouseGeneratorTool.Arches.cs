@@ -111,6 +111,41 @@ namespace Zombera.Editor
         }
 
         /// <summary>
+        ///     The two rooms a segment ACTUALLY sits between, read from the cell-ownership grid.
+        /// </summary>
+        /// <remarks>
+        ///     Performs the same snap <see cref="HasPrivateNeighbour" /> uses, for the same reason: a segment's
+        ///     position carries the 0.05 thickness pull, so a wall on the seam at z = 4.5 measures 4.45.
+        ///     Returns (-1,-1) when the grid does not match or either cell is unowned.
+        /// </remarks>
+        private static (int a, int b) RoomsAcrossSegment(
+            PlannedInteriorWallSegment wall, int[,] roomAt, int width, int depth)
+        {
+            if (roomAt == null || roomAt.GetLength(0) != width || roomAt.GetLength(1) != depth)
+                return (-1, -1);
+
+            var alongX = AxisOf(wall.Segment.Rotation) == WallRunAxis.AlongX;
+            var seam = alongX ? wall.Segment.Position.z : wall.Segment.Position.x;
+            var along = alongX ? wall.Segment.Position.x : wall.Segment.Position.z;
+
+            var seamCoord = SnapToGridLine(seam);
+            var runIndex = SnapToCellCentre(along);
+
+            var lo = Mathf.RoundToInt((seamCoord - CellSize * 0.5f) / CellSize);
+            var hi = Mathf.RoundToInt((seamCoord + CellSize * 0.5f) / CellSize);
+
+            var cellA = alongX ? (runIndex, lo) : (lo, runIndex);
+            var cellB = alongX ? (runIndex, hi) : (hi, runIndex);
+
+            if (cellA.Item1 < 0 || cellA.Item1 >= width || cellA.Item2 < 0 || cellA.Item2 >= depth)
+                return (-1, -1);
+            if (cellB.Item1 < 0 || cellB.Item1 >= width || cellB.Item2 < 0 || cellB.Item2 >= depth)
+                return (-1, -1);
+
+            return (roomAt[cellA.Item1, cellA.Item2], roomAt[cellB.Item1, cellB.Item2]);
+        }
+
+        /// <summary>
         ///     Snaps a seam coordinate (which sits ON a cell boundary) to the nearest cell boundary,
         ///     recovering the plan's value from a position carrying a sub-cell thickness pull.
         /// </summary>
@@ -188,7 +223,7 @@ namespace Zombera.Editor
             {
                 OrderAlongRun(kv.Value, interiorWalls);
                 spanOrdinal = AddContiguousSpans(context, rooms, kv.Value, kv.Key, interiorWalls, spans,
-                    spanOrdinal, archTilesByPair, doomed);
+                    spanOrdinal, archTilesByPair, doomed, roomAt, width, depth);
             }
 
             // Remove by the RECORDED INDEX, never by the loop counter.
@@ -244,16 +279,25 @@ namespace Zombera.Editor
             List<ArchSpan> spans,
             int ordinal,
             Dictionary<(int a, int b), int> archTilesByPair,
-            List<int> dropped)
+            List<int> dropped,
+            int[,] roomAt,
+            int width,
+            int depth)
         {
             var runs = SegmentsOf(idx, walls);
 
             foreach (var run in runs)
             {
+                ordinal = AppendSpan(context, rooms, run, key, walls, spans, ordinal, archTilesByPair,
+                    roomAt, width, depth, out var archDropped);
+
+                // An arch never went up, so the pieces it would have replaced STAY in the list. Nothing is
+                // recorded as removed, which is what keeps `RestoreWallsNoSpanCovered` from putting these
+                // walls back a second time.
+                if (archDropped) continue;
+
                 foreach (var i in run)
                     dropped?.Add(i);
-
-                ordinal = AppendSpan(context, rooms, run, key, walls, spans, ordinal, archTilesByPair);
             }
 
             return ordinal;
@@ -286,6 +330,19 @@ namespace Zombera.Editor
             return runs;
         }
 
+        /// <summary>Renders every piece position in a run, in the order the span will consume them.</summary>
+        private static string DescribeRun(List<int> run, List<PlannedInteriorWallSegment> walls)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var i in run)
+            {
+                var p = walls[i].Segment.Position;
+                sb.Append('(').Append(p.x.ToString("0.##")).Append(',').Append(p.z.ToString("0.##")).Append(") ");
+            }
+
+            return sb.ToString().TrimEnd();
+        }
+
         /// <summary>Adds the span for one contiguous run and attributes its tiles to the room pair.</summary>
         private static int AppendSpan(
             GenerationContext context,
@@ -295,20 +352,71 @@ namespace Zombera.Editor
             List<PlannedInteriorWallSegment> walls,
             List<ArchSpan> spans,
             int ordinal,
-            Dictionary<(int a, int b), int> archTilesByPair)
+            Dictionary<(int a, int b), int> archTilesByPair,
+            int[,] roomAt,
+            int width,
+            int depth,
+            out bool archDropped)
         {
             var first = walls[run[0]];
             var toward = ThicknessPull(context, first, InteriorWallInset);
             var tiles = run.Count;
 
+            // AN ARCH MUST NOT TAKE A ROOM'S ONLY DOOR.
+            //
+            // MEASURED DEFECT: this pass built the span and removed the doorway with it, then
+            // `DropPiecesUnderArches` found the room sealed and put the DOOR back — so the arch and the door
+            // ended up claiming one opening. The probe read it back as room-identity duplicates:
+            //     DUPLICATE Dining|Kitchen : frame, DOOR, ARCH
+            //     DUPLICATE Dining|Hallway : frame, DOOR, ARCH
+            //     DUPLICATE Kitchen|LivingRoom : frame, DOOR, ARCH
+            // and the same signature in the user's own report of an "extra door between hall and living room".
+            //
+            // The restore is not the bug — dropping a room's only opening is. So the decision is made HERE,
+            // before the span exists: if the arch would take the opening a room depends on, the arch is what
+            // gives way. One opening, one piece.
+            if (IsCriticalDoorway(rooms, walls, run))
+            {
+                archDropped = true;
+                return ordinal;
+            }
+
+            archDropped = false;
+
+            // THE SPAN'S ROOM PAIR COMES FROM THE CELLS IT SITS BETWEEN, NOT FROM THE GROUPING KEY.
+            //
+            // The grouping key is what the boundary WALK believed this run belonged to, and it can disagree
+            // with where the piece actually landed. MEASURED on a generated 4x3: a span grouped as
+            // LivingRoom|Bedroom was recorded at pos=(4.45, 4.50), which is the CORNER where the
+            // LivingRoom|Hallway seam also runs — so the arch was attributed to one pair while physically
+            // covering another pair's edge. `CoveredCellEdges` then published edges for the WRONG pair and
+            // `DropPiecesUnderArches` could not match the doorway standing on the real one, leaving an arch and
+            // a door on a single opening. Reading the pair off the grid is the same correction
+            // `HasPrivateNeighbour` already makes for the private-room guard.
+            var derived = RoomsAcrossSegment(first, roomAt, width, depth);
+            var pairA = derived.a >= 0 && derived.b >= 0 ? derived.a : key.a;
+            var pairB = derived.a >= 0 && derived.b >= 0 ? derived.b : key.b;
+            var ordered = pairA <= pairB ? (a: pairA, b: pairB) : (a: pairB, b: pairA);
+
+            if (ordered.a != key.a || ordered.b != key.b)
+                Debug.Log("[ArchPair] span regrouped key=" + key.a + "->" + key.b
+                          + " derived=" + ordered.a + "->" + ordered.b
+                          + " pos=(" + first.Segment.Position.x.ToString("0.##") + ","
+                          + first.Segment.Position.z.ToString("0.##") + ")");
+
             spans.Add(new ArchSpan(first.Segment.Position, first.Segment.Rotation, toward,
-                tiles, key.a, key.b, ordinal++));
-            HousePlanLedger.NoteSpanBuilt(rooms, key.a, key.b, tiles, first.Segment.Position);
+                tiles, ordered.a, ordered.b, ordinal++));
+            Debug.Log("[AppendSpan] key=" + key.a + "->" + key.b + " ordered=" + ordered.a + "->" + ordered.b
+                      + " tiles=" + tiles + " run0=" + run[0]
+                      + " firstPos=(" + first.Segment.Position.x.ToString("0.##") + ","
+                      + first.Segment.Position.z.ToString("0.##") + ")"
+                      + " runPositions=" + DescribeRun(run, walls));
+            HousePlanLedger.NoteSpanBuilt(rooms, ordered.a, ordered.b, tiles, first.Segment.Position);
 
             // The exact geometry the placer will use, so a piece found off its boundary can be traced to
             // the span that positioned it instead of being reasoned about from the finished prefab.
             var axis = AxisOf(first.Segment.Rotation) == WallRunAxis.AlongZ ? "alongZ" : "alongX";
-            HousePlanLedger.NoteSpanGeometry(key.a, key.b, tiles, axis, first.Segment.Position);
+            HousePlanLedger.NoteSpanGeometry(ordered.a, ordered.b, tiles, axis, first.Segment.Position);
 
             // Attributed by ROOM PAIR from the span itself. Deriving the tiles from piece positions
             // instead put arch tiles on boundaries no span was ever built for - the pieces carry a
@@ -316,11 +424,104 @@ namespace Zombera.Editor
             // the neighbouring row.
             if (archTilesByPair != null)
             {
-                archTilesByPair.TryGetValue(key, out var already);
-                archTilesByPair[key] = already + tiles;
+                archTilesByPair.TryGetValue(ordered, out var already);
+                archTilesByPair[ordered] = already + tiles;
             }
 
             return ordinal;
+        }
+
+        /// <summary>
+        ///     True when building the arch over <paramref name="run" /> would take a doorway some room
+        ///     depends on as its only way in.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     This is the decision the arch pass was missing. It used to build the span, delete the doorway
+        ///     with it, and leave <c>DropPiecesUnderArches</c> to discover the sealed room and put the door
+        ///     back — which is a correct repair applied one step too late, because by then the arch already
+        ///     occupied the opening and both pieces shipped.
+        ///     </para>
+        ///     <para>
+        ///     Asked of the walls as they stand NOW, with the run still present, because that is the state
+        ///     the room is actually in on the boundary being considered: <c>RoomWouldBeSealed</c> calls an
+        ///     edge an opening when a doorway sits on it, so the run's own doors are what it counts. Only a
+        ///     room whose remaining openings are all solid walls reports sealed, and only then does the arch
+        ///     stand down.
+        ///     </para>
+        /// </remarks>
+        private static bool IsCriticalDoorway(
+            List<RoomRegion> rooms,
+            List<PlannedInteriorWallSegment> walls,
+            List<int> run)
+        {
+            foreach (var i in run)
+            {
+                var piece = walls[i];
+                if (!piece.IsDoorway) continue;
+
+                var sealedA = RoomWouldBeSealedAfterRun(walls, run, piece.RoomA);
+                var sealedB = RoomWouldBeSealedAfterRun(walls, run, piece.RoomB);
+                if (!sealedA && !sealedB) continue;
+
+                var room = sealedA ? piece.RoomA : piece.RoomB;
+                var name = room >= 0 && room < rooms.Count ? rooms[room].RoomType.ToString() : "?";
+
+                Debug.Log("[ArchDropped] " + piece.RoomA + "->" + piece.RoomB
+                          + " pos=(" + piece.Segment.Position.x.ToString("0.##") + ","
+                          + piece.Segment.Position.z.ToString("0.##") + ")"
+                          + " wouldSeal=" + name + " sealedA=" + sealedA + " sealedB=" + sealedB);
+
+                HousePlanLedger.NoteRuleGaveWay("archKeptOutOfDoorway",
+                    "arch dropped so " + name + " kept its door");
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        ///     True when <paramref name="room" /> would be left with no opening once the arch pass removes
+        ///     every piece in <paramref name="run" />.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     The FIRST version of this check asked <c>RoomWouldBeSealed</c> about the wall list with the run
+        ///     STILL IN IT, and that made it a no-op: <c>RoomWouldBeSealed</c> returns false the moment it
+        ///     meets any doorway piece, and the run's own door is still sitting there. So it asked the
+        ///     pre-removal state a question about the post-removal state, answered "not sealed", and let the
+        ///     arch through every time. MEASURED on the first building generated after the change:
+        ///         [AppendSpan] key=0->3 tiles=2 run0=3 runPositions=(4.5,0) (4.5,3)
+        ///         [SpanDrop] RESTORED door 0->3 pos=(4.5,0) sealedA=True sealedB=True
+        ///     — the exact arch-plus-door pair the change was meant to prevent, unchanged.
+        ///     </para>
+        ///     <para>
+        ///     So the question is put to the state the arch will actually CREATE: the same wall list with the
+        ///     run taken out. A room is then sealed when its remaining wall pieces are all solid — every door
+        ///     it had was inside this run — and nothing borders it at all. Indices are compared against the
+        ///     original list, so `run` stays valid while the copy is walked.
+        ///     </para>
+        /// </remarks>
+        private static bool RoomWouldBeSealedAfterRun(
+            List<PlannedInteriorWallSegment> walls,
+            List<int> run,
+            int room)
+        {
+            var touchesWall = false;
+
+            for (var i = 0; i < walls.Count; i++)
+            {
+                if (run.Contains(i)) continue;
+
+                var w = walls[i];
+                if (w.RoomA != room && w.RoomB != room) continue;
+
+                touchesWall = true;
+                if (w.IsDoorway) return false;
+            }
+
+            // No piece borders it once the run is gone, so the arch is a wall of its own making.
+            return touchesWall;
         }
 
         /// <summary>What fills one tile of an arch opening.</summary>
@@ -448,6 +649,11 @@ namespace Zombera.Editor
             Vector3 originOffset)
         {
             var run = span.Rotation * Vector3.right;
+
+            Debug.Log("[PlaceArch] span a=" + span.RoomA + "->" + span.RoomB + " ord=" + span.Ordinal
+                      + " tiles=" + span.Tiles
+                      + " spanPos=(" + span.Position.x.ToString("0.##") + "," + span.Position.z.ToString("0.##")
+                      + ") run=(" + run.x.ToString("0.##") + "," + run.z.ToString("0.##") + ")");
 
             // The span's origin is the CENTRE of its first wall, which sits ON the boundary seam between two
             // tiles. Half a tile back from it is the LEFT EDGE of the first tile — where an edge-pivoted arch

@@ -25,7 +25,7 @@ public static class ProbeGridTraceSweep
     /// <summary>
     ///     How many houses one run produces. NEVER more than 10 — the user's standing limit.
     /// </summary>
-    private const int Runs = 1;
+    private const int Runs = 3;
 
     public static void Run()
     {
