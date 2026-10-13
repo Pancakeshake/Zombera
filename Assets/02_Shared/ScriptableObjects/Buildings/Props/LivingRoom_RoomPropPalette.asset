@@ -1,0 +1,1922 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9827f62c2423b4443af4dbdbb268c335, type: 3}
+  m_Name: LivingRoom_RoomPropPalette
+  m_EditorClassIdentifier: Zombera.Editor::Zombera.Editor.RoomPropPalette
+  roomTypeName: LivingRoom
+  outputFolderPattern: Assets/02_Shared/Prefabs/Prop_Placement/{room}/{size}
+  roomPropFolder: Assets/02_Shared/Prefabs/Props_Per_Room/LivingRoom
+  entries:
+  - prefabName: Chair11 Variant
+    sourceFolder: 
+    guid: 065fd618282790948884d49b07c94ace
+    role: 8
+    run: 0.73945236
+    minAlongRun: -0.3697263
+    maxAlongRun: 0.36972606
+    minDepth: -0.34269145
+    maxDepth: 0.38904676
+    protrusion: 0.7317382
+    behindPivot: 0.34269145
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair12 Variant
+    sourceFolder: 
+    guid: 925fcffd2831b3c46a21b2cccac3e931
+    role: 8
+    run: 0.7540751
+    minAlongRun: -0.37703705
+    maxAlongRun: 0.37703806
+    minDepth: -0.36680222
+    maxDepth: 0.41099775
+    protrusion: 0.77779996
+    behindPivot: 0.36680222
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair13 Variant
+    sourceFolder: 
+    guid: 8dbd43cb660670f418254f8eb4a9d05d
+    role: 8
+    run: 0.667574
+    minAlongRun: -0.3337868
+    maxAlongRun: 0.3337872
+    minDepth: -0.40018302
+    maxDepth: 0.42538464
+    protrusion: 0.82556766
+    behindPivot: 0.40018302
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair14 Variant
+    sourceFolder: 
+    guid: e6411df41e2ce164e85b1caf7f8034ed
+    role: 8
+    run: 0.78567654
+    minAlongRun: -0.39305198
+    maxAlongRun: 0.39262456
+    minDepth: -0.29173753
+    maxDepth: 0.47049275
+    protrusion: 0.7622303
+    behindPivot: 0.29173753
+    belowPivot: 0.00040769577
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair15 Variant
+    sourceFolder: 
+    guid: d2f356cd7d7a3ed4d85aacc72bb8bd9d
+    role: 8
+    run: 0.9139395
+    minAlongRun: -0.4569697
+    maxAlongRun: 0.45696977
+    minDepth: -0.40136924
+    maxDepth: 0.3997765
+    protrusion: 0.80114573
+    behindPivot: 0.40136924
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair16 Variant
+    sourceFolder: 
+    guid: ca038a2fc3530e242b1897c284562827
+    role: 8
+    run: 0.9644442
+    minAlongRun: -0.48214287
+    maxAlongRun: 0.48230135
+    minDepth: -0.28993902
+    maxDepth: 0.42374274
+    protrusion: 0.71368176
+    behindPivot: 0.28993902
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair42 Variant
+    sourceFolder: 
+    guid: be7974fee4f31684db042c2b2c4a42a2
+    role: 8
+    run: 0.8355559
+    minAlongRun: -0.41777796
+    maxAlongRun: 0.41777796
+    minDepth: -0.41816863
+    maxDepth: 0.32939288
+    protrusion: 0.7475615
+    behindPivot: 0.41816863
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair48 Variant
+    sourceFolder: 
+    guid: 1b95ee03820292f4fb90cd6be183c7c0
+    role: 8
+    run: 0.89554363
+    minAlongRun: -0.44332007
+    maxAlongRun: 0.45222357
+    minDepth: -0.46754193
+    maxDepth: 0.43889928
+    protrusion: 0.9064412
+    behindPivot: 0.46754193
+    belowPivot: 0.009466544
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Cushion01 Variant
+    sourceFolder: 
+    guid: 39264241274b6e44e83e2db5a1bdb465
+    role: 11
+    run: 0.3003328
+    minAlongRun: -0.15007576
+    maxAlongRun: 0.15025705
+    minDepth: -0.1500633
+    maxDepth: 0.1500909
+    protrusion: 0.3001542
+    behindPivot: 0.1500633
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion02 Variant
+    sourceFolder: 
+    guid: dc3c5fe71e36ac14bbeede9b5c23ca10
+    role: 11
+    run: 0.30033246
+    minAlongRun: -0.15025686
+    maxAlongRun: 0.1500756
+    minDepth: -0.000000018626451
+    maxDepth: 0.11775313
+    protrusion: 0.11775315
+    behindPivot: 0.000000018626451
+    belowPivot: 0.15006319
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion03 Variant
+    sourceFolder: 
+    guid: 222cf9b501ca37a429dcfeee3023a8aa
+    role: 11
+    run: 0.30033246
+    minAlongRun: -0.15025686
+    maxAlongRun: 0.1500756
+    minDepth: -0.000000018626451
+    maxDepth: 0.11775312
+    protrusion: 0.11775313
+    behindPivot: 0.000000018626451
+    belowPivot: 0.15006317
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion04 Variant
+    sourceFolder: 
+    guid: c92d3129b6ce5c44dac618d006f50394
+    role: 11
+    run: 0.30033246
+    minAlongRun: -0.15025687
+    maxAlongRun: 0.15007558
+    minDepth: -0.000000018626451
+    maxDepth: 0.1177531
+    protrusion: 0.11775312
+    behindPivot: 0.000000018626451
+    belowPivot: 0.15006316
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion05 Variant
+    sourceFolder: 
+    guid: 65f66efbd939ca347877da2d8a1ec238
+    role: 11
+    run: 0.29999003
+    minAlongRun: -0.14997771
+    maxAlongRun: 0.15001231
+    minDepth: -0.000000018626451
+    maxDepth: 0.11490314
+    protrusion: 0.11490315
+    behindPivot: 0.000000018626451
+    belowPivot: 0.14998795
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion06 Variant
+    sourceFolder: 
+    guid: 7609af0b5a660c74cb7d7fedc9daf91c
+    role: 11
+    run: 0.29999003
+    minAlongRun: -0.14997771
+    maxAlongRun: 0.15001231
+    minDepth: -0.000000018626451
+    maxDepth: 0.11490314
+    protrusion: 0.11490315
+    behindPivot: 0.000000018626451
+    belowPivot: 0.14998795
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion07 Variant
+    sourceFolder: 
+    guid: 162d2813c4cca754eadfc6975f17ff7d
+    role: 11
+    run: 0.29999003
+    minAlongRun: -0.14997771
+    maxAlongRun: 0.15001231
+    minDepth: -0.000000018626451
+    maxDepth: 0.11490314
+    protrusion: 0.11490315
+    behindPivot: 0.000000018626451
+    belowPivot: 0.14998795
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion08 Variant
+    sourceFolder: 
+    guid: 37116351c69293c43b0508ad0e5bfbe6
+    role: 11
+    run: 0.29999003
+    minAlongRun: -0.14997771
+    maxAlongRun: 0.15001231
+    minDepth: -0.000000018626451
+    maxDepth: 0.11490314
+    protrusion: 0.11490315
+    behindPivot: 0.000000018626451
+    belowPivot: 0.14998795
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion09 Variant
+    sourceFolder: 
+    guid: ff6c4b9884a961c4981c7ffc28fab908
+    role: 11
+    run: 0.30371326
+    minAlongRun: -0.1518351
+    maxAlongRun: 0.15187816
+    minDepth: -0.000000014901161
+    maxDepth: 0.16414273
+    protrusion: 0.16414274
+    behindPivot: 0.000000014901161
+    belowPivot: 0.15183085
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion10 Variant
+    sourceFolder: 
+    guid: e26042b8f357d774ca9c8fa30972a7aa
+    role: 11
+    run: 0.30371326
+    minAlongRun: -0.15183516
+    maxAlongRun: 0.1518781
+    minDepth: -0.000000014901161
+    maxDepth: 0.16414273
+    protrusion: 0.16414274
+    behindPivot: 0.000000014901161
+    belowPivot: 0.15183085
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion11 Variant
+    sourceFolder: 
+    guid: f1bd581d18a4da1469839d5c8e228844
+    role: 11
+    run: 0.30371326
+    minAlongRun: -0.15183516
+    maxAlongRun: 0.1518781
+    minDepth: -0.000000014901161
+    maxDepth: 0.16414273
+    protrusion: 0.16414274
+    behindPivot: 0.000000014901161
+    belowPivot: 0.15183085
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion12 Variant
+    sourceFolder: 
+    guid: 5a8c7a086ce6d464bb2e94bd26612c5b
+    role: 11
+    run: 0.30371326
+    minAlongRun: -0.15183516
+    maxAlongRun: 0.1518781
+    minDepth: -0.000000014901161
+    maxDepth: 0.16414273
+    protrusion: 0.16414274
+    behindPivot: 0.000000014901161
+    belowPivot: 0.15183085
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion13 Variant
+    sourceFolder: 
+    guid: d1d518c0cfd2e9d429fdabe62530b97a
+    role: 11
+    run: 0.30371326
+    minAlongRun: -0.15183504
+    maxAlongRun: 0.15187822
+    minDepth: -0.000000014901161
+    maxDepth: 0.16414273
+    protrusion: 0.16414274
+    behindPivot: 0.000000014901161
+    belowPivot: 0.15183085
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion14 Variant
+    sourceFolder: 
+    guid: d5a754d75c9c56745ab840b3c0490648
+    role: 11
+    run: 0.30371326
+    minAlongRun: -0.15183504
+    maxAlongRun: 0.15187822
+    minDepth: -0.000000014901161
+    maxDepth: 0.16414273
+    protrusion: 0.16414274
+    behindPivot: 0.000000014901161
+    belowPivot: 0.15183085
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion15 Variant
+    sourceFolder: 
+    guid: e46ec493c7eea1841b03c6f5b141ddfb
+    role: 11
+    run: 0.30371326
+    minAlongRun: -0.15183504
+    maxAlongRun: 0.15187822
+    minDepth: -0.000000014901161
+    maxDepth: 0.16414273
+    protrusion: 0.16414274
+    behindPivot: 0.000000014901161
+    belowPivot: 0.15183085
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion16 Variant
+    sourceFolder: 
+    guid: b40134d0ca53f0b488e8907db58e81ba
+    role: 11
+    run: 0.30371326
+    minAlongRun: -0.15183504
+    maxAlongRun: 0.15187822
+    minDepth: -0.000000014901161
+    maxDepth: 0.16414273
+    protrusion: 0.16414274
+    behindPivot: 0.000000014901161
+    belowPivot: 0.15183085
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion17 Variant
+    sourceFolder: 
+    guid: cf0018948d299e44daaabc8917943946
+    role: 11
+    run: 0.3131457
+    minAlongRun: -0.15656294
+    maxAlongRun: 0.15658276
+    minDepth: -0.000000022351742
+    maxDepth: 0.16414273
+    protrusion: 0.16414276
+    behindPivot: 0.000000022351742
+    belowPivot: 0.15654762
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion18 Variant
+    sourceFolder: 
+    guid: 52d19feeb3acd9e48b88a1912c2e0e28
+    role: 11
+    run: 0.3131457
+    minAlongRun: -0.156563
+    maxAlongRun: 0.1565827
+    minDepth: -0.000000022351742
+    maxDepth: 0.16414273
+    protrusion: 0.16414276
+    behindPivot: 0.000000022351742
+    belowPivot: 0.15654762
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion19 Variant
+    sourceFolder: 
+    guid: e023cb86e2e3ea743ab0f28292f39871
+    role: 11
+    run: 0.3131457
+    minAlongRun: -0.156563
+    maxAlongRun: 0.1565827
+    minDepth: -0.000000022351742
+    maxDepth: 0.16414273
+    protrusion: 0.16414276
+    behindPivot: 0.000000022351742
+    belowPivot: 0.15654762
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion20 Variant
+    sourceFolder: 
+    guid: 534711a7fb646d34caa5119813981522
+    role: 11
+    run: 0.3131457
+    minAlongRun: -0.156563
+    maxAlongRun: 0.1565827
+    minDepth: -0.000000022351742
+    maxDepth: 0.16414273
+    protrusion: 0.16414276
+    behindPivot: 0.000000022351742
+    belowPivot: 0.15654762
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion21 Variant
+    sourceFolder: 
+    guid: 4b9689c698ec41043a1a7ba694fcc37c
+    role: 11
+    run: 0.3131457
+    minAlongRun: -0.15656288
+    maxAlongRun: 0.15658282
+    minDepth: -0.000000022351742
+    maxDepth: 0.16414273
+    protrusion: 0.16414276
+    behindPivot: 0.000000022351742
+    belowPivot: 0.15654762
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion22 Variant
+    sourceFolder: 
+    guid: ae54e898b7962284bbf5e236b289321d
+    role: 11
+    run: 0.3131457
+    minAlongRun: -0.15656288
+    maxAlongRun: 0.15658282
+    minDepth: -0.000000022351742
+    maxDepth: 0.16414273
+    protrusion: 0.16414276
+    behindPivot: 0.000000022351742
+    belowPivot: 0.15654762
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion23 Variant
+    sourceFolder: 
+    guid: b93506a6fde3e3f40b006c4421b974a7
+    role: 11
+    run: 0.3131457
+    minAlongRun: -0.15656288
+    maxAlongRun: 0.15658282
+    minDepth: -0.000000022351742
+    maxDepth: 0.16414273
+    protrusion: 0.16414276
+    behindPivot: 0.000000022351742
+    belowPivot: 0.15654762
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion24 Variant
+    sourceFolder: 
+    guid: 808a52a2f04125948a69c20c243791c9
+    role: 11
+    run: 0.3131457
+    minAlongRun: -0.15656288
+    maxAlongRun: 0.15658282
+    minDepth: -0.000000022351742
+    maxDepth: 0.16414273
+    protrusion: 0.16414276
+    behindPivot: 0.000000022351742
+    belowPivot: 0.15654762
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion25 Variant
+    sourceFolder: 
+    guid: bad162b570177f541b5dcc530dcc375d
+    role: 11
+    run: 0.5605652
+    minAlongRun: -0.28026438
+    maxAlongRun: 0.2803008
+    minDepth: -0.00021536648
+    maxDepth: 0.12577118
+    protrusion: 0.12598655
+    behindPivot: 0.00021536648
+    belowPivot: 0.15144801
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion26 Variant
+    sourceFolder: 
+    guid: 2444b424abfbf8045af442bf910e9601
+    role: 11
+    run: 0.5605652
+    minAlongRun: -0.28026438
+    maxAlongRun: 0.2803008
+    minDepth: -0.00021536648
+    maxDepth: 0.12577118
+    protrusion: 0.12598655
+    behindPivot: 0.00021536648
+    belowPivot: 0.15144801
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion27 Variant
+    sourceFolder: 
+    guid: d8b0e78a16d56944fa58be589b6fa725
+    role: 11
+    run: 0.5605652
+    minAlongRun: -0.28026444
+    maxAlongRun: 0.28030074
+    minDepth: -0.00021536648
+    maxDepth: 0.12577118
+    protrusion: 0.12598655
+    behindPivot: 0.00021536648
+    belowPivot: 0.15144801
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion28 Variant
+    sourceFolder: 
+    guid: 9195a89537700cb4f99f10a0e8b0b8e2
+    role: 11
+    run: 0.5605652
+    minAlongRun: -0.2802645
+    maxAlongRun: 0.28030068
+    minDepth: -0.00021536648
+    maxDepth: 0.12577118
+    protrusion: 0.12598655
+    behindPivot: 0.00021536648
+    belowPivot: 0.15144801
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion29 Variant
+    sourceFolder: 
+    guid: d8fa55f802981164b98460aec964e948
+    role: 11
+    run: 0.27519763
+    minAlongRun: -0.13767536
+    maxAlongRun: 0.13752227
+    minDepth: -0.000000014901161
+    maxDepth: 0.14108764
+    protrusion: 0.14108765
+    behindPivot: 0.000000014901161
+    belowPivot: 0.137515
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion30 Variant
+    sourceFolder: 
+    guid: 64425b8ba56dd64468e664aa131e3738
+    role: 11
+    run: 0.27519763
+    minAlongRun: -0.13767536
+    maxAlongRun: 0.13752227
+    minDepth: -0.000000014901161
+    maxDepth: 0.14108764
+    protrusion: 0.14108765
+    behindPivot: 0.000000014901161
+    belowPivot: 0.137515
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion31 Variant
+    sourceFolder: 
+    guid: 4b66d1fb2c4bc0d4c92002e7b8da1c38
+    role: 11
+    run: 0.27519763
+    minAlongRun: -0.13767536
+    maxAlongRun: 0.13752227
+    minDepth: -0.000000014901161
+    maxDepth: 0.14108764
+    protrusion: 0.14108765
+    behindPivot: 0.000000014901161
+    belowPivot: 0.137515
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion32 Variant
+    sourceFolder: 
+    guid: ec113ece61ceb5c42b109e25a5dea2c8
+    role: 11
+    run: 0.27519763
+    minAlongRun: -0.13767536
+    maxAlongRun: 0.13752227
+    minDepth: -0.000000014901161
+    maxDepth: 0.14108764
+    protrusion: 0.14108765
+    behindPivot: 0.000000014901161
+    belowPivot: 0.137515
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion33 Variant
+    sourceFolder: 
+    guid: 34cb27b058305ee4d8369c86892ceac3
+    role: 11
+    run: 0.30399978
+    minAlongRun: -0.15199989
+    maxAlongRun: 0.15199989
+    minDepth: -0.000000037252903
+    maxDepth: 0.077355646
+    protrusion: 0.07735568
+    behindPivot: 0.000000037252903
+    belowPivot: 0.15199967
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion34 Variant
+    sourceFolder: 
+    guid: 45f3dbcc4d744dc40a513737ba9fba70
+    role: 11
+    run: 0.30399978
+    minAlongRun: -0.15200001
+    maxAlongRun: 0.15199977
+    minDepth: -0.000000037252903
+    maxDepth: 0.077355646
+    protrusion: 0.07735568
+    behindPivot: 0.000000037252903
+    belowPivot: 0.15199967
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion35 Variant
+    sourceFolder: 
+    guid: 55f75558481714444854825a9b7f1989
+    role: 11
+    run: 0.30399978
+    minAlongRun: -0.15200001
+    maxAlongRun: 0.15199977
+    minDepth: -0.000000037252903
+    maxDepth: 0.077355646
+    protrusion: 0.07735568
+    behindPivot: 0.000000037252903
+    belowPivot: 0.15199967
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion36 Variant
+    sourceFolder: 
+    guid: a52961730da183b4c8fb88bad2036a00
+    role: 11
+    run: 0.30399978
+    minAlongRun: -0.15199977
+    maxAlongRun: 0.15200001
+    minDepth: -0.000000037252903
+    maxDepth: 0.077355646
+    protrusion: 0.07735568
+    behindPivot: 0.000000037252903
+    belowPivot: 0.15199967
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion37 Variant
+    sourceFolder: 
+    guid: e89dd1f374c85274f81e2114d59df753
+    role: 11
+    run: 0.1256342
+    minAlongRun: -0.0628171
+    maxAlongRun: 0.0628171
+    minDepth: -0.06281715
+    maxDepth: 0.062817104
+    protrusion: 0.12563425
+    behindPivot: 0.06281715
+    belowPivot: 0.00000013411045
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion38 Variant
+    sourceFolder: 
+    guid: 37a548a6bf12da343a5aab181c428dc2
+    role: 11
+    run: 0.1256342
+    minAlongRun: -0.0628171
+    maxAlongRun: 0.0628171
+    minDepth: -0.06281715
+    maxDepth: 0.062817104
+    protrusion: 0.12563425
+    behindPivot: 0.06281715
+    belowPivot: 0.00000013411045
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion39 Variant
+    sourceFolder: 
+    guid: 37854d104816b29438ae89271a6523df
+    role: 11
+    run: 0.1256342
+    minAlongRun: -0.062817335
+    maxAlongRun: 0.06281686
+    minDepth: -0.06281715
+    maxDepth: 0.062817104
+    protrusion: 0.12563425
+    behindPivot: 0.06281715
+    belowPivot: 0.00000013411045
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion40 Variant
+    sourceFolder: 
+    guid: a1b179df5b6c14a479b5c0dfc9cd784e
+    role: 11
+    run: 0.1256342
+    minAlongRun: -0.062817335
+    maxAlongRun: 0.06281686
+    minDepth: -0.06281715
+    maxDepth: 0.062817104
+    protrusion: 0.12563425
+    behindPivot: 0.06281715
+    belowPivot: 0.00000013411045
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion41 Variant
+    sourceFolder: 
+    guid: 6ff106e1bfa60d14bba012e2ea93cf00
+    role: 11
+    run: 0.29704168
+    minAlongRun: -0.14852084
+    maxAlongRun: 0.14852084
+    minDepth: -0.000000022351742
+    maxDepth: 0.047250014
+    protrusion: 0.047250036
+    behindPivot: 0.000000022351742
+    belowPivot: 0.14852089
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion42 Variant
+    sourceFolder: 
+    guid: 30645712d58a1964e83f3ddc9e8c319f
+    role: 11
+    run: 0.29704168
+    minAlongRun: -0.14852084
+    maxAlongRun: 0.14852084
+    minDepth: -0.000000022351742
+    maxDepth: 0.047250014
+    protrusion: 0.047250036
+    behindPivot: 0.000000022351742
+    belowPivot: 0.14852089
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion43 Variant
+    sourceFolder: 
+    guid: ead473bb53719e04bbc28e4ab0ca402a
+    role: 11
+    run: 0.29704168
+    minAlongRun: -0.14852084
+    maxAlongRun: 0.14852084
+    minDepth: -0.000000022351742
+    maxDepth: 0.047250014
+    protrusion: 0.047250036
+    behindPivot: 0.000000022351742
+    belowPivot: 0.14852089
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion44 Variant
+    sourceFolder: 
+    guid: b423d90bb5e4ea646b17548de4e49334
+    role: 11
+    run: 0.29704168
+    minAlongRun: -0.14852084
+    maxAlongRun: 0.14852084
+    minDepth: -0.000000022351742
+    maxDepth: 0.047250014
+    protrusion: 0.047250036
+    behindPivot: 0.000000022351742
+    belowPivot: 0.14852089
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion45 Variant
+    sourceFolder: 
+    guid: 5ff5fa58abb9c3c42bea4462ff00eb42
+    role: 11
+    run: 0.30861434
+    minAlongRun: -0.15472959
+    maxAlongRun: 0.15388475
+    minDepth: -0.000000018626451
+    maxDepth: 0.082986206
+    protrusion: 0.08298622
+    behindPivot: 0.000000018626451
+    belowPivot: 0.15447946
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion46 Variant
+    sourceFolder: 
+    guid: 6b87701b732cb774cbfca756554084b6
+    role: 11
+    run: 0.30861437
+    minAlongRun: -0.15472955
+    maxAlongRun: 0.15388483
+    minDepth: -0.000000018626451
+    maxDepth: 0.082986206
+    protrusion: 0.08298622
+    behindPivot: 0.000000018626451
+    belowPivot: 0.15447946
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion47 Variant
+    sourceFolder: 
+    guid: 2ac18990715141149b4ccfad06c7f1e1
+    role: 11
+    run: 0.30861437
+    minAlongRun: -0.15472955
+    maxAlongRun: 0.15388483
+    minDepth: -0.000000018626451
+    maxDepth: 0.082986206
+    protrusion: 0.08298622
+    behindPivot: 0.000000018626451
+    belowPivot: 0.15447946
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion48 Variant
+    sourceFolder: 
+    guid: 4ffc74368b844af4286970e814ec7e36
+    role: 11
+    run: 0.30861437
+    minAlongRun: -0.15472955
+    maxAlongRun: 0.15388483
+    minDepth: -0.000000018626451
+    maxDepth: 0.082986206
+    protrusion: 0.08298622
+    behindPivot: 0.000000018626451
+    belowPivot: 0.15447946
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion49 Variant
+    sourceFolder: 
+    guid: cee120cb1b9c7bf41924e4979fe90d73
+    role: 11
+    run: 0.31368873
+    minAlongRun: -0.15686065
+    maxAlongRun: 0.15682808
+    minDepth: -0.0014325902
+    maxDepth: 0.07883862
+    protrusion: 0.08027121
+    behindPivot: 0.0014325902
+    belowPivot: 0.15688746
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Cushion50 Variant
+    sourceFolder: 
+    guid: 36f684ff18787ed48a29008eda740292
+    role: 11
+    run: 0.31368873
+    minAlongRun: -0.15686065
+    maxAlongRun: 0.15682808
+    minDepth: -0.0014325902
+    maxDepth: 0.07883862
+    protrusion: 0.08027121
+    behindPivot: 0.0014325902
+    belowPivot: 0.15688746
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Sofa01 Variant
+    sourceFolder: 
+    guid: e040881811747d54daa0a8ac0f49d111
+    role: 8
+    run: 2.1467729
+    minAlongRun: -1.0733867
+    maxAlongRun: 1.0733862
+    minDepth: -0.42600206
+    maxDepth: 0.45931068
+    protrusion: 0.88531274
+    behindPivot: 0.42600206
+    belowPivot: 0.0004054606
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa02 Variant
+    sourceFolder: 
+    guid: 345ce8fcd23c14742acdd4bbdc3c8460
+    role: 8
+    run: 0.8039109
+    minAlongRun: -0.40195933
+    maxAlongRun: 0.40195158
+    minDepth: -0.426002
+    maxDepth: 0.45931074
+    protrusion: 0.88531274
+    behindPivot: 0.426002
+    belowPivot: 0.0004054606
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa03 Variant
+    sourceFolder: 
+    guid: f8e5dc849a9a4084b8c3c8518325caa2
+    role: 8
+    run: 2.1602042
+    minAlongRun: -1.0801021
+    maxAlongRun: 1.0801021
+    minDepth: -0.37658176
+    maxDepth: 0.48278496
+    protrusion: 0.8593667
+    behindPivot: 0.37658176
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa04 Variant
+    sourceFolder: 
+    guid: c10252d1786813c4394bc61a2da31d17
+    role: 8
+    run: 0.8744216
+    minAlongRun: -0.43720984
+    maxAlongRun: 0.43721175
+    minDepth: -0.3765817
+    maxDepth: 0.48268637
+    protrusion: 0.85926807
+    behindPivot: 0.3765817
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa05 Variant
+    sourceFolder: 
+    guid: 837cd4286a0abbc4c9c208156794573e
+    role: 8
+    run: 0.66596276
+    minAlongRun: -0.3329772
+    maxAlongRun: 0.33298555
+    minDepth: -0.3544922
+    maxDepth: 0.35156423
+    protrusion: 0.7060564
+    behindPivot: 0.3544922
+    belowPivot: 0.000000044703484
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa06 Variant
+    sourceFolder: 
+    guid: 5458c2d36b4c6c048b22a074fec2f22a
+    role: 8
+    run: 1.893967
+    minAlongRun: -0.9469835
+    maxAlongRun: 0.9469835
+    minDepth: -0.42832577
+    maxDepth: 0.40870458
+    protrusion: 0.83703035
+    behindPivot: 0.42832577
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa07 Variant
+    sourceFolder: 
+    guid: 821308ebc8e99b84d868c178e596d80d
+    role: 8
+    run: 1.087926
+    minAlongRun: -0.543963
+    maxAlongRun: 0.543963
+    minDepth: -0.42833066
+    maxDepth: 0.4086997
+    protrusion: 0.83703035
+    behindPivot: 0.42833066
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa08 Variant
+    sourceFolder: 
+    guid: a75da1c58d94f104794a421e5b28d703
+    role: 8
+    run: 2.1414628
+    minAlongRun: -1.0707315
+    maxAlongRun: 1.0707313
+    minDepth: -0.5408283
+    maxDepth: 0.5136923
+    protrusion: 1.0545206
+    behindPivot: 0.5408283
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa09 Variant
+    sourceFolder: 
+    guid: cf795673a14a3bd45895f0b35583f1b9
+    role: 8
+    run: 1.2005248
+    minAlongRun: -0.60026336
+    maxAlongRun: 0.60026145
+    minDepth: -0.5419303
+    maxDepth: 0.51473904
+    protrusion: 1.0566694
+    behindPivot: 0.5419303
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa10 Variant
+    sourceFolder: 
+    guid: ee05068d51fb3d4478c667ac64a06c23
+    role: 8
+    run: 1.1993692
+    minAlongRun: -0.5996846
+    maxAlongRun: 0.5996846
+    minDepth: -0.5369495
+    maxDepth: 0.5306587
+    protrusion: 1.0676082
+    behindPivot: 0.5369495
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa11 Variant
+    sourceFolder: 
+    guid: 997f46c9561eaca4781b24e55fc80dd1
+    role: 8
+    run: 1.9751678
+    minAlongRun: -0.9872432
+    maxAlongRun: 0.9879246
+    minDepth: -0.368046
+    maxDepth: 0.56018984
+    protrusion: 0.9282358
+    behindPivot: 0.368046
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa12 Variant
+    sourceFolder: 
+    guid: 26f34df9a44a554428a4b31286cf4859
+    role: 8
+    run: 1.2558671
+    minAlongRun: -0.6279497
+    maxAlongRun: 0.6279174
+    minDepth: -0.36199242
+    maxDepth: 0.5792512
+    protrusion: 0.94124365
+    behindPivot: 0.36199242
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa13 Variant
+    sourceFolder: 
+    guid: 388d04988eddb2b4cb42d4bfa5b2ff4c
+    role: 8
+    run: 2.3398983
+    minAlongRun: -1.1699492
+    maxAlongRun: 1.1699492
+    minDepth: -0.32174814
+    maxDepth: 0.5649876
+    protrusion: 0.88673574
+    behindPivot: 0.32174814
+    belowPivot: 0.000029087067
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa14 Variant
+    sourceFolder: 
+    guid: 5afcc93c970497946861e5ee42f1dcae
+    role: 8
+    run: 1.4044164
+    minAlongRun: -0.7026078
+    maxAlongRun: 0.70180863
+    minDepth: -0.31765544
+    maxDepth: 0.44355083
+    protrusion: 0.76120627
+    behindPivot: 0.31765544
+    belowPivot: 0.000026196241
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa15 Variant
+    sourceFolder: 
+    guid: a03782937e9cdf948bf41d054e2f31ac
+    role: 8
+    run: 2.017453
+    minAlongRun: -1.0090748
+    maxAlongRun: 1.0083781
+    minDepth: -0.3336157
+    maxDepth: 0.43654934
+    protrusion: 0.770165
+    behindPivot: 0.3336157
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa16 Variant
+    sourceFolder: 
+    guid: 8736df2173f6ba74983cfa0715ad577c
+    role: 8
+    run: 2.2294052
+    minAlongRun: -1.1146199
+    maxAlongRun: 1.1147853
+    minDepth: -0.3689565
+    maxDepth: 0.5207159
+    protrusion: 0.8896724
+    behindPivot: 0.3689565
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa17 Variant
+    sourceFolder: 
+    guid: 1924d5ebfc8c7e24986822d641fcbfbf
+    role: 8
+    run: 2.3197937
+    minAlongRun: -1.1598126
+    maxAlongRun: 1.1599811
+    minDepth: -0.37222925
+    maxDepth: 0.39603624
+    protrusion: 0.7682655
+    behindPivot: 0.37222925
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa18 Variant
+    sourceFolder: 
+    guid: c3690ca7c6bcfd745a4ec9c7cc00a617
+    role: 8
+    run: 2.1940691
+    minAlongRun: -1.0970346
+    maxAlongRun: 1.0970346
+    minDepth: -0.36729226
+    maxDepth: 0.36257604
+    protrusion: 0.7298683
+    behindPivot: 0.36729226
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa19 Variant
+    sourceFolder: 
+    guid: 7e4a4265fa7709f4d9bdf0cdf7272df1
+    role: 8
+    run: 2.1555588
+    minAlongRun: -1.0777794
+    maxAlongRun: 1.0777794
+    minDepth: -0.3409917
+    maxDepth: 0.34549257
+    protrusion: 0.6864843
+    behindPivot: 0.3409917
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa20 Variant
+    sourceFolder: 
+    guid: e0812422226fc2f4c8e7344d649f73d0
+    role: 8
+    run: 0.98931956
+    minAlongRun: -0.49465972
+    maxAlongRun: 0.49465984
+    minDepth: -0.34099144
+    maxDepth: 0.34538823
+    protrusion: 0.6863797
+    behindPivot: 0.34099144
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa21 Variant
+    sourceFolder: 
+    guid: 5f91ea48e94501e479eade3be8decacf
+    role: 8
+    run: 1.8453196
+    minAlongRun: -0.9226598
+    maxAlongRun: 0.9226598
+    minDepth: -0.4346305
+    maxDepth: 0.4346304
+    protrusion: 0.8692609
+    behindPivot: 0.4346305
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa22 Variant
+    sourceFolder: 
+    guid: 528eb787b66fd2d45a002941e58a9113
+    role: 8
+    run: 1.8383042
+    minAlongRun: -0.9562464
+    maxAlongRun: 0.8820578
+    minDepth: -0.47065884
+    maxDepth: 0.44135475
+    protrusion: 0.9120136
+    behindPivot: 0.47065884
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa23 Variant
+    sourceFolder: 
+    guid: 63c61e123aa58fb478f9d2ce9234c35d
+    role: 8
+    run: 2.108019
+    minAlongRun: -1.0540096
+    maxAlongRun: 1.0540096
+    minDepth: -0.31133857
+    maxDepth: 0.33492568
+    protrusion: 0.64626426
+    behindPivot: 0.31133857
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa24 Variant
+    sourceFolder: 
+    guid: d9161eaa6917be3439bd8c6a99cc3a01
+    role: 8
+    run: 1.8157645
+    minAlongRun: -0.96102446
+    maxAlongRun: 0.8547401
+    minDepth: -0.3289423
+    maxDepth: 0.34433246
+    protrusion: 0.67327476
+    behindPivot: 0.3289423
+    belowPivot: 0.00040972233
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa25 Variant
+    sourceFolder: 
+    guid: 02a0570a620b314448b2046b7e3f48af
+    role: 8
+    run: 1.6989797
+    minAlongRun: -0.84948987
+    maxAlongRun: 0.84948987
+    minDepth: -0.35608885
+    maxDepth: 0.45243743
+    protrusion: 0.8085263
+    behindPivot: 0.35608885
+    belowPivot: 0.00056004524
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa26 Variant
+    sourceFolder: 
+    guid: 735ee80de9e5d2c47bd297d50cdf0fdc
+    role: 8
+    run: 1.3930327
+    minAlongRun: -0.69651634
+    maxAlongRun: 0.69651634
+    minDepth: -0.31458056
+    maxDepth: 0.31458044
+    protrusion: 0.629161
+    behindPivot: 0.31458056
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa27 Variant
+    sourceFolder: 
+    guid: 7adf74c73689eed49b805255c3642fe1
+    role: 8
+    run: 1.1172003
+    minAlongRun: -0.558568
+    maxAlongRun: 0.55863225
+    minDepth: -0.27033365
+    maxDepth: 0.46490192
+    protrusion: 0.7352356
+    behindPivot: 0.27033365
+    belowPivot: 0.016326666
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa28 Variant
+    sourceFolder: 
+    guid: 1c743239f3282b84c82634562da3d15b
+    role: 8
+    run: 0.82051593
+    minAlongRun: -0.41022718
+    maxAlongRun: 0.41028875
+    minDepth: -0.2819023
+    maxDepth: 0.42880708
+    protrusion: 0.7107094
+    behindPivot: 0.2819023
+    belowPivot: 0.02028799
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa29 Variant
+    sourceFolder: 
+    guid: bf6ad8cb0c7a27e40b08c86e8618ca4e
+    role: 8
+    run: 2.5863993
+    minAlongRun: -1.2935349
+    maxAlongRun: 1.2928644
+    minDepth: -0.42830995
+    maxDepth: 0.76145315
+    protrusion: 1.1897631
+    behindPivot: 0.42830995
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa30 Variant
+    sourceFolder: 
+    guid: bb794f08d9b84c142a110b05e135bf73
+    role: 8
+    run: 0.9113746
+    minAlongRun: -0.45561296
+    maxAlongRun: 0.45576167
+    minDepth: -0.48429304
+    maxDepth: 0.5800274
+    protrusion: 1.0643204
+    behindPivot: 0.48429304
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa31 Variant
+    sourceFolder: 
+    guid: f0867b3b3c4b8d249bb8cb40e2388579
+    role: 8
+    run: 2.0497537
+    minAlongRun: -1.0252132
+    maxAlongRun: 1.0245404
+    minDepth: -0.472337
+    maxDepth: 0.47253466
+    protrusion: 0.94487166
+    behindPivot: 0.472337
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa32 Variant
+    sourceFolder: 
+    guid: cabbba1791745ae4d9090ed96cbe1c82
+    role: 8
+    run: 1.2196378
+    minAlongRun: -0.6065713
+    maxAlongRun: 0.61306643
+    minDepth: -0.472337
+    maxDepth: 0.47253466
+    protrusion: 0.94487166
+    behindPivot: 0.472337
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa33 Variant
+    sourceFolder: 
+    guid: 7ffc16c1bbed0cb4ea6fcc9c750b5c5c
+    role: 8
+    run: 2.8606203
+    minAlongRun: -1.4303101
+    maxAlongRun: 1.4303101
+    minDepth: -0.472337
+    maxDepth: 0.47253466
+    protrusion: 0.94487166
+    behindPivot: 0.472337
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa34 Variant
+    sourceFolder: 
+    guid: adbccf00b9d91fd4f89c78b074d88a0f
+    role: 8
+    run: 0.9043164
+    minAlongRun: -0.45215827
+    maxAlongRun: 0.45215815
+    minDepth: -0.3721952
+    maxDepth: 0.3830258
+    protrusion: 0.755221
+    behindPivot: 0.3721952
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa35 Variant
+    sourceFolder: 
+    guid: 4cc1b6eb817a5fc40a91e4fa40a9227d
+    role: 8
+    run: 1.4628711
+    minAlongRun: -1.0107129
+    maxAlongRun: 0.4521582
+    minDepth: -0.3721952
+    maxDepth: 0.3830258
+    protrusion: 0.755221
+    behindPivot: 0.3721952
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa36 Variant
+    sourceFolder: 
+    guid: c8f634c206c915b4488cee12b959f72c
+    role: 8
+    run: 1.9886655
+    minAlongRun: -0.99433273
+    maxAlongRun: 0.99433273
+    minDepth: -0.41442677
+    maxDepth: 0.40157887
+    protrusion: 0.81600565
+    behindPivot: 0.41442677
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa37 Variant
+    sourceFolder: 
+    guid: ce0fabb8df1f1454387544def69794ad
+    role: 8
+    run: 1.1574751
+    minAlongRun: -0.5787376
+    maxAlongRun: 0.5787375
+    minDepth: -0.41102526
+    maxDepth: 0.40496382
+    protrusion: 0.8159891
+    behindPivot: 0.41102526
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa38 Variant
+    sourceFolder: 
+    guid: 446decb2665faa84b917c4bdd20e5c2e
+    role: 8
+    run: 0.8215517
+    minAlongRun: -0.8177073
+    maxAlongRun: 0.0038443804
+    minDepth: -0.0027315319
+    maxDepth: 0.8158884
+    protrusion: 0.81861997
+    behindPivot: 0.0027315319
+    belowPivot: 0.0038731396
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa39 Variant
+    sourceFolder: 
+    guid: 6c7eda0ade7b57243a7623617a9f4486
+    role: 8
+    run: 0.65070546
+    minAlongRun: -0.6468611
+    maxAlongRun: 0.0038443804
+    minDepth: -0.0027315319
+    maxDepth: 0.81588817
+    protrusion: 0.8186197
+    behindPivot: 0.0027315319
+    belowPivot: 0.0038731098
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa40 Variant
+    sourceFolder: 
+    guid: 456e8c2aa8ce57b449b9212aa4a8dc12
+    role: 8
+    run: 0.82040894
+    minAlongRun: -0.8177072
+    maxAlongRun: 0.0027017593
+    minDepth: -0.0027448535
+    maxDepth: 0.81588835
+    protrusion: 0.8186332
+    behindPivot: 0.0027448535
+    belowPivot: 0.0038731396
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa41 Variant
+    sourceFolder: 
+    guid: 667645fa441172745889f5f9f79f72f5
+    role: 8
+    run: 0.6484077
+    minAlongRun: -0.64570594
+    maxAlongRun: 0.0027017593
+    minDepth: -0.002731502
+    maxDepth: 0.65280694
+    protrusion: 0.65553844
+    behindPivot: 0.002731502
+    belowPivot: 0.0038731098
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa42 Variant
+    sourceFolder: 
+    guid: 040a4c6ba6ede4246871ffc06e083dbe
+    role: 8
+    run: 0.81861985
+    minAlongRun: -0.0027313232
+    maxAlongRun: 0.8158885
+    minDepth: -0.00270167
+    maxDepth: 0.81770754
+    protrusion: 0.8204092
+    behindPivot: 0.00270167
+    belowPivot: 0.0038731396
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa43 Variant
+    sourceFolder: 
+    guid: 9d9c59845c60fae46959e3a8ecf3102a
+    role: 8
+    run: 0.8224333
+    minAlongRun: -0.8177073
+    maxAlongRun: 0.0047259927
+    minDepth: -0.012652993
+    maxDepth: 1.4672028
+    protrusion: 1.4798558
+    behindPivot: 0.012652993
+    belowPivot: 0.0038731396
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa44 Variant
+    sourceFolder: 
+    guid: a1950e092e9e0754c973be386ebb7932
+    role: 8
+    run: 0.81546605
+    minAlongRun: -0.007311702
+    maxAlongRun: 0.80815434
+    minDepth: -0.012652934
+    maxDepth: 1.4696743
+    protrusion: 1.4823272
+    behindPivot: 0.012652934
+    belowPivot: 0.0038731396
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa45 Variant
+    sourceFolder: 
+    guid: 94780c2350bfa6e49838539d347e5876
+    role: 8
+    run: 0.8045588
+    minAlongRun: -0.43868077
+    maxAlongRun: 0.36587805
+    minDepth: -0.35020903
+    maxDepth: 0.3502089
+    protrusion: 0.70041794
+    behindPivot: 0.35020903
+    belowPivot: 0.00000014901161
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa46 Variant
+    sourceFolder: 
+    guid: 40bf966e8e6d1d9428e99ea4a212a818
+    role: 8
+    run: 0.5883148
+    minAlongRun: -0.2941574
+    maxAlongRun: 0.2941574
+    minDepth: -0.34386173
+    maxDepth: 0.3438616
+    protrusion: 0.68772334
+    behindPivot: 0.34386173
+    belowPivot: 0.00000014901161
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa47 Variant
+    sourceFolder: 
+    guid: 4882dfbef215c5a4db45cef7db38e28e
+    role: 8
+    run: 0.80457175
+    minAlongRun: -0.3700922
+    maxAlongRun: 0.43447953
+    minDepth: -0.35020903
+    maxDepth: 0.3502089
+    protrusion: 0.70041794
+    behindPivot: 0.35020903
+    belowPivot: 0.00000014901161
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa48 Variant
+    sourceFolder: 
+    guid: 8891e292fa5570647af6638d1005532f
+    role: 8
+    run: 0.5877907
+    minAlongRun: -0.29394168
+    maxAlongRun: 0.29384905
+    minDepth: -0.28880045
+    maxDepth: 0.28857335
+    protrusion: 0.5773738
+    behindPivot: 0.28880045
+    belowPivot: 0.000000074505806
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa49 Variant
+    sourceFolder: 
+    guid: 3af4f9e3ec924cb4da41fcc21fbce262
+    role: 8
+    run: 0.6991974
+    minAlongRun: -0.3568729
+    maxAlongRun: 0.34232453
+    minDepth: -0.3434735
+    maxDepth: 0.350209
+    protrusion: 0.6936825
+    behindPivot: 0.3434735
+    belowPivot: 0.00000008940697
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sofa50 Variant
+    sourceFolder: 
+    guid: e9cbc192c1b90ae4eb36daa6ddc9f279
+    role: 8
+    run: 1.0208286
+    minAlongRun: -0.5104143
+    maxAlongRun: 0.5104143
+    minDepth: -0.3565563
+    maxDepth: 0.34386164
+    protrusion: 0.70041794
+    behindPivot: 0.3565563
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Table38 Variant
+    sourceFolder: 
+    guid: a036640de79640149aa7bad4fdf5feb4
+    role: 7
+    run: 1.3939644
+    minAlongRun: -0.6969822
+    maxAlongRun: 0.6969822
+    minDepth: -0.27343926
+    maxDepth: 0.27071872
+    protrusion: 0.544158
+    behindPivot: 0.27343926
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Table39 Variant
+    sourceFolder: 
+    guid: 0ec40779ee3564140bbcfc3b41a84ea0
+    role: 7
+    run: 1.282181
+    minAlongRun: -0.6410905
+    maxAlongRun: 0.6410905
+    minDepth: -0.25950074
+    maxDepth: 0.25950068
+    protrusion: 0.5190014
+    behindPivot: 0.25950074
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Table40 Variant
+    sourceFolder: 
+    guid: 971dad5d1b4d734488368c1d090dc0de
+    role: 7
+    run: 0.83267385
+    minAlongRun: -0.41633922
+    maxAlongRun: 0.41633463
+    minDepth: -0.41633695
+    maxDepth: 0.4163369
+    protrusion: 0.83267385
+    behindPivot: 0.41633695
+    belowPivot: 0.000000044703484
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  requiredRoles: Seating,Table
+  optionalRoles: 
+  seatRole: 
+  seatAnchorRole: 
+  children:
+  - parentPrefab: 
+    parentRole: Seating
+    prefabName: Cushion01
+    height: 0.45
+  doorBand: 0.7
+  windowBand: 0.7
+  moduleGap: 0.1
+  endInset: 0.05
+  freestandingGap: 0.05
+  wallBackGap: 0.02
+  maxAccessories: 2
+  Notes: []

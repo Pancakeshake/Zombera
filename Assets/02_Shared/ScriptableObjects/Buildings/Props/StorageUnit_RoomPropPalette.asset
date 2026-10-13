@@ -1,0 +1,1051 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9827f62c2423b4443af4dbdbb268c335, type: 3}
+  m_Name: StorageUnit_RoomPropPalette
+  m_EditorClassIdentifier: Zombera.Editor::Zombera.Editor.RoomPropPalette
+  roomTypeName: StorageUnit
+  outputFolderPattern: Assets/02_Shared/Prefabs/Prop_Placement/{room}/{size}
+  roomPropFolder: Assets/02_Shared/Prefabs/Props_Per_Room/StorageUnit
+  entries:
+  - prefabName: Cart01_1_URP Variant Variant
+    sourceFolder: 
+    guid: 1e47c23c69cc2ec46aeacfc61feca52b
+    role: 11
+    run: 0.6918602
+    minAlongRun: -0.3459301
+    maxAlongRun: 0.3459301
+    minDepth: -0.59467256
+    maxDepth: 0.64918435
+    protrusion: 1.2438569
+    behindPivot: 0.59467256
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Cart01_2_URP Variant Variant
+    sourceFolder: 
+    guid: 1621dc6b71e66e84c8524bedc51ee750
+    role: 11
+    run: 0.6918602
+    minAlongRun: -0.34593022
+    maxAlongRun: 0.34592998
+    minDepth: -0.59467256
+    maxDepth: 0.64918435
+    protrusion: 1.2438569
+    behindPivot: 0.59467256
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Cart01_3_URP Variant Variant
+    sourceFolder: 
+    guid: 63e86e7c5a07e14409b41255a35b1dca
+    role: 11
+    run: 0.6918602
+    minAlongRun: -0.3459301
+    maxAlongRun: 0.3459301
+    minDepth: -0.59467256
+    maxDepth: 0.64918435
+    protrusion: 1.2438569
+    behindPivot: 0.59467256
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Cart01_4_URP Variant Variant
+    sourceFolder: 
+    guid: ae16942e2c6be424192c4fcb26f147b8
+    role: 11
+    run: 0.6918602
+    minAlongRun: -0.3459301
+    maxAlongRun: 0.3459301
+    minDepth: -0.59467256
+    maxDepth: 0.59467256
+    protrusion: 1.1893451
+    behindPivot: 0.59467256
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Cart01_5_URP Variant Variant
+    sourceFolder: 
+    guid: c19dd0b502041cd448f1e5a4324189da
+    role: 11
+    run: 0.6918602
+    minAlongRun: -0.34593034
+    maxAlongRun: 0.34592986
+    minDepth: -0.59467256
+    maxDepth: 0.59467256
+    protrusion: 1.1893451
+    behindPivot: 0.59467256
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Cart02Rigged_URP Variant Variant
+    sourceFolder: 
+    guid: 4b11fa75176b6754ca072eb85f361fbd
+    role: 11
+    run: 0.61
+    minAlongRun: -0.305
+    maxAlongRun: 0.305
+    minDepth: -0.63083345
+    maxDepth: 0.65265936
+    protrusion: 1.2834928
+    behindPivot: 0.63083345
+    belowPivot: 0.0000004172325
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_BoxesPack01 Variant Variant Variant
+    sourceFolder: 
+    guid: 893c636ed900ab14eae3d1135e869831
+    role: 11
+    run: 1.6182408
+    minAlongRun: -0.809121
+    maxAlongRun: 0.8091198
+    minDepth: -0.63994247
+    maxDepth: 0.62275
+    protrusion: 1.2626925
+    behindPivot: 0.63994247
+    belowPivot: 0.00000011920929
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_BoxesPack02 Variant Variant Variant
+    sourceFolder: 
+    guid: fa5695c5bcfb36348acec52c4d9eaa66
+    role: 11
+    run: 1.6437037
+    minAlongRun: -0.8345828
+    maxAlongRun: 0.8091209
+    minDepth: -0.63865507
+    maxDepth: 0.6873969
+    protrusion: 1.326052
+    behindPivot: 0.63865507
+    belowPivot: 0.00000011920929
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_BoxesPack03 Variant Variant Variant
+    sourceFolder: 
+    guid: 34bb8e21f5759dc4b83a6d453bfb935a
+    role: 11
+    run: 1.6182407
+    minAlongRun: -0.80912083
+    maxAlongRun: 0.8091199
+    minDepth: -0.6392671
+    maxDepth: 0.61274827
+    protrusion: 1.2520154
+    behindPivot: 0.6392671
+    belowPivot: 0.00000011920929
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_BoxesPack04 Variant Variant Variant
+    sourceFolder: 
+    guid: 016a7dafe9bc1914ea00fe0448103f29
+    role: 11
+    run: 1.6182417
+    minAlongRun: -0.80912083
+    maxAlongRun: 0.80912083
+    minDepth: -0.66796136
+    maxDepth: 0.64716613
+    protrusion: 1.3151275
+    behindPivot: 0.66796136
+    belowPivot: 0.00000011920929
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_Cardboardboxes Variant Variant
+    sourceFolder: 
+    guid: d7adc6ce56690e74294dc465b006e528
+    role: 11
+    run: 2.161881
+    minAlongRun: -1.0654004
+    maxAlongRun: 1.0964806
+    minDepth: -1.1444154
+    maxDepth: 0.84185255
+    protrusion: 1.9862679
+    behindPivot: 1.1444154
+    belowPivot: 0.0005373955
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_Pallet Variant Variant Variant
+    sourceFolder: 
+    guid: b055fba353fc4f745989cc4082ddb595
+    role: 4
+    run: 1.2872128
+    minAlongRun: -0.6436064
+    maxAlongRun: 0.6436064
+    minDepth: -0.8921071
+    maxDepth: 0.8921069
+    protrusion: 1.784214
+    behindPivot: 0.8921071
+    belowPivot: 0.0000003874302
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_Pallet01 Variant Variant Variant
+    sourceFolder: 
+    guid: d2c56ac19c1ca1644a8cd7c487fa6960
+    role: 4
+    run: 0.8075463
+    minAlongRun: -0.40422034
+    maxAlongRun: 0.40332597
+    minDepth: -0.64016736
+    maxDepth: 0.634091
+    protrusion: 1.2742584
+    behindPivot: 0.64016736
+    belowPivot: 0.00010563433
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_Pallet02 Variant Variant Variant
+    sourceFolder: 
+    guid: f18929bec03316946ac12ebf27bea74b
+    role: 4
+    run: 1.002648
+    minAlongRun: -0.5015703
+    maxAlongRun: 0.5010777
+    minDepth: -0.5800085
+    maxDepth: 0.62363887
+    protrusion: 1.2036474
+    behindPivot: 0.5800085
+    belowPivot: 0.00028815866
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PalletBarrels Variant Variant Variant
+    sourceFolder: 
+    guid: 8c6461d3f9783e243b41c7d2968b147f
+    role: 4
+    run: 1.287213
+    minAlongRun: -0.6436065
+    maxAlongRun: 0.6436065
+    minDepth: -0.8921071
+    maxDepth: 0.8921069
+    protrusion: 1.784214
+    behindPivot: 0.8921071
+    belowPivot: 0.00000035762787
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PalletBricksNew Variant Variant Variant
+    sourceFolder: 
+    guid: 59c753b04d2b3534cbe949546f82c3a6
+    role: 4
+    run: 0.8075463
+    minAlongRun: -0.40422037
+    maxAlongRun: 0.40332595
+    minDepth: -0.64016736
+    maxDepth: 0.63723207
+    protrusion: 1.2773994
+    behindPivot: 0.64016736
+    belowPivot: 0.00010561943
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PalletBricksUsed Variant Variant Variant
+    sourceFolder: 
+    guid: 84bd84c1c0c209d479b094a3e1e883dd
+    role: 4
+    run: 2.444503
+    minAlongRun: -1.5534997
+    maxAlongRun: 0.8910034
+    minDepth: -0.9424265
+    maxDepth: 1.2539833
+    protrusion: 2.1964097
+    behindPivot: 0.9424265
+    belowPivot: 0.012697279
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PalletCement Variant Variant Variant
+    sourceFolder: 
+    guid: 7ccffd5e7232174418637b4a29cb908e
+    role: 4
+    run: 1.0125217
+    minAlongRun: -0.5021419
+    maxAlongRun: 0.51037985
+    minDepth: -0.58002913
+    maxDepth: 0.62363875
+    protrusion: 1.2036679
+    behindPivot: 0.58002913
+    belowPivot: 0.00028818846
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PalletCement2 Variant Variant Variant
+    sourceFolder: 
+    guid: 0f1f619107e18514fb1803d311d29153
+    role: 4
+    run: 1.6877899
+    minAlongRun: -0.84389496
+    maxAlongRun: 0.84389496
+    minDepth: -0.8593326
+    maxDepth: 0.8593326
+    protrusion: 1.7186652
+    behindPivot: 0.8593326
+    belowPivot: 0.00032401085
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PalletPineTimberNew Variant Variant Variant
+    sourceFolder: 
+    guid: 8780ba1b745f6c64a91e023c7e3791da
+    role: 4
+    run: 3.0446289
+    minAlongRun: -1.5223144
+    maxAlongRun: 1.5223144
+    minDepth: -0.8100317
+    maxDepth: 0.8100317
+    protrusion: 1.6200634
+    behindPivot: 0.8100317
+    belowPivot: 0.00007772446
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PalletPineTimberUsed Variant Variant Variant
+    sourceFolder: 
+    guid: 9ffe3f60c207ea946bc96eb9e821e23b
+    role: 4
+    run: 3.5832648
+    minAlongRun: -1.4535604
+    maxAlongRun: 2.1297045
+    minDepth: -1.5855961
+    maxDepth: 1.5317931
+    protrusion: 3.1173892
+    behindPivot: 1.5855961
+    belowPivot: 0.00838083
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_001 Variant Variant Variant
+    sourceFolder: 
+    guid: aa9f18fcce06a354b923905c08ecafbb
+    role: 11
+    run: 2.354601
+    minAlongRun: -1.2046196
+    maxAlongRun: 1.1499813
+    minDepth: -0.49300724
+    maxDepth: 0.4257272
+    protrusion: 0.91873443
+    behindPivot: 0.49300724
+    belowPivot: 0.0006633997
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_002 Variant Variant Variant
+    sourceFolder: 
+    guid: 8d9f5582318d1884aab1ecb529df59f3
+    role: 11
+    run: 2.3585281
+    minAlongRun: -1.2082863
+    maxAlongRun: 1.1502419
+    minDepth: -0.49300724
+    maxDepth: 0.44937468
+    protrusion: 0.9423819
+    behindPivot: 0.49300724
+    belowPivot: 0.0006633997
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_004 Variant Variant Variant
+    sourceFolder: 
+    guid: 889ec2a09e0141c4b9279da730e137cf
+    role: 11
+    run: 2.0545182
+    minAlongRun: -0.85237145
+    maxAlongRun: 1.2021468
+    minDepth: -0.3266145
+    maxDepth: 0.4215728
+    protrusion: 0.7481873
+    behindPivot: 0.3266145
+    belowPivot: 0.0006637573
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_005 Variant Variant Variant
+    sourceFolder: 
+    guid: 19e517c6f6698674aafefde0b47baa35
+    role: 11
+    run: 2.410433
+    minAlongRun: -1.2082863
+    maxAlongRun: 1.2021468
+    minDepth: -0.46224827
+    maxDepth: 0.42157286
+    protrusion: 0.8838211
+    behindPivot: 0.46224827
+    belowPivot: 0.0006633997
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_007 Variant Variant Variant
+    sourceFolder: 
+    guid: f1585c91844319944b811a4291aaec7d
+    role: 11
+    run: 2.3494678
+    minAlongRun: -1.1952012
+    maxAlongRun: 1.1542666
+    minDepth: -0.48948658
+    maxDepth: 0.40105307
+    protrusion: 0.89053965
+    behindPivot: 0.48948658
+    belowPivot: 0.0006634593
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_008 Variant Variant Variant
+    sourceFolder: 
+    guid: d0467c9987ab4d84e940ade84e07f96b
+    role: 11
+    run: 2.3494678
+    minAlongRun: -1.1952012
+    maxAlongRun: 1.1542666
+    minDepth: -0.48948658
+    maxDepth: 0.4334072
+    protrusion: 0.92289376
+    behindPivot: 0.48948658
+    belowPivot: 0.0006634593
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_010 Variant Variant Variant
+    sourceFolder: 
+    guid: 316d126fe998bea458bd0fbd526d83f2
+    role: 11
+    run: 2.3193793
+    minAlongRun: -1.1758413
+    maxAlongRun: 1.143538
+    minDepth: -0.4882077
+    maxDepth: 0.42752564
+    protrusion: 0.91573334
+    behindPivot: 0.4882077
+    belowPivot: 0.0006634295
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_011 Variant Variant Variant
+    sourceFolder: 
+    guid: 2c9b3748498154048aad698dfacc2cd8
+    role: 11
+    run: 2.3193793
+    minAlongRun: -1.1758413
+    maxAlongRun: 1.143538
+    minDepth: -0.48954493
+    maxDepth: 0.431311
+    protrusion: 0.92085594
+    behindPivot: 0.48954493
+    belowPivot: 0.0006633997
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_013 Variant Variant Variant
+    sourceFolder: 
+    guid: 63796de24a627c846925fece17b92de6
+    role: 11
+    run: 2.347907
+    minAlongRun: -1.1829273
+    maxAlongRun: 1.1649798
+    minDepth: -0.48823547
+    maxDepth: 0.42062056
+    protrusion: 0.90885603
+    behindPivot: 0.48823547
+    belowPivot: 0.0006633997
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_014 Variant Variant Variant
+    sourceFolder: 
+    guid: 8952e1d66d8296a40a3022eb7ff92de6
+    role: 11
+    run: 2.3642657
+    minAlongRun: -1.1928834
+    maxAlongRun: 1.1713823
+    minDepth: -0.48823547
+    maxDepth: 0.43119776
+    protrusion: 0.91943324
+    behindPivot: 0.48823547
+    belowPivot: 0.0006633997
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_015 Variant Variant Variant
+    sourceFolder: 
+    guid: 3a615d0c8416a8e4e88175e38efbd234
+    role: 11
+    run: 2.4223049
+    minAlongRun: -1.2048604
+    maxAlongRun: 1.2174444
+    minDepth: -0.44862753
+    maxDepth: 0.38945693
+    protrusion: 0.83808446
+    behindPivot: 0.44862753
+    belowPivot: 0.000048160553
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_016 Variant Variant Variant
+    sourceFolder: 
+    guid: f0d935480a71ca349a4a2a3e7ae9fcc4
+    role: 11
+    run: 2.4308386
+    minAlongRun: -1.2133942
+    maxAlongRun: 1.2174444
+    minDepth: -0.4486275
+    maxDepth: 0.42043945
+    protrusion: 0.86906695
+    behindPivot: 0.4486275
+    belowPivot: 0.000048160553
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_017 Variant Variant Variant
+    sourceFolder: 
+    guid: ee0b074fe0ac7f645b19310c54516e97
+    role: 11
+    run: 2.4308386
+    minAlongRun: -1.2133942
+    maxAlongRun: 1.2174444
+    minDepth: -0.4589549
+    maxDepth: 0.42043945
+    protrusion: 0.87939435
+    behindPivot: 0.4589549
+    belowPivot: 0.000048160553
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_018 Variant Variant Variant
+    sourceFolder: 
+    guid: 786b75984fc924b438764058ff6e38f4
+    role: 11
+    run: 2.4556768
+    minAlongRun: -1.2382344
+    maxAlongRun: 1.2174424
+    minDepth: -0.4600373
+    maxDepth: 0.417291
+    protrusion: 0.8773283
+    behindPivot: 0.4600373
+    belowPivot: 0.000048160553
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_019 Variant Variant Variant
+    sourceFolder: 
+    guid: 68374dbac9bb41c4b9fe7c6eaa6c9bd8
+    role: 11
+    run: 2.4556768
+    minAlongRun: -1.2382344
+    maxAlongRun: 1.2174424
+    minDepth: -0.4600373
+    maxDepth: 0.417291
+    protrusion: 0.8773283
+    behindPivot: 0.4600373
+    belowPivot: 0.000048160553
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_020 Variant Variant Variant
+    sourceFolder: 
+    guid: a15c7507b352d8f43a33a27edefc3f71
+    role: 11
+    run: 2.4556768
+    minAlongRun: -1.2382344
+    maxAlongRun: 1.2174424
+    minDepth: -0.4600373
+    maxDepth: 0.47857314
+    protrusion: 0.93861043
+    behindPivot: 0.4600373
+    belowPivot: 0.000048160553
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_021 Variant Variant
+    sourceFolder: 
+    guid: f2e7a15a0d175f04da184a0f30b55fc7
+    role: 11
+    run: 2.455677
+    minAlongRun: -1.2382333
+    maxAlongRun: 1.2174437
+    minDepth: -0.54001427
+    maxDepth: 0.44280106
+    protrusion: 0.9828153
+    behindPivot: 0.54001427
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_021 Variant Variant Variant
+    sourceFolder: 
+    guid: ed007710926e7b94fa7f60529cf9b494
+    role: 11
+    run: 2.455677
+    minAlongRun: -1.2382333
+    maxAlongRun: 1.2174437
+    minDepth: -0.54001427
+    maxDepth: 0.44280106
+    protrusion: 0.9828153
+    behindPivot: 0.54001427
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_022 Variant Variant Variant
+    sourceFolder: 
+    guid: 225b6e2825d4af34e90e58a038ea1f4c
+    role: 11
+    run: 2.455677
+    minAlongRun: -1.2382333
+    maxAlongRun: 1.2174437
+    minDepth: -0.54001427
+    maxDepth: 0.55242395
+    protrusion: 1.0924382
+    behindPivot: 0.54001427
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_023 Variant Variant Variant
+    sourceFolder: 
+    guid: a85e7b8d5be7ce444acd7bbdcbf1b2f8
+    role: 11
+    run: 2.455677
+    minAlongRun: -1.2382333
+    maxAlongRun: 1.2174437
+    minDepth: -0.54001427
+    maxDepth: 0.55242395
+    protrusion: 1.0924382
+    behindPivot: 0.54001427
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_024 Variant Variant Variant
+    sourceFolder: 
+    guid: c95cd1b7dde67ca44af30417cecc98f6
+    role: 11
+    run: 2.4281006
+    minAlongRun: -1.1950285
+    maxAlongRun: 1.233072
+    minDepth: -0.4631136
+    maxDepth: 0.37834948
+    protrusion: 0.8414631
+    behindPivot: 0.4631136
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_025 Variant Variant Variant
+    sourceFolder: 
+    guid: 09342372714c8424893554be9e87cb1d
+    role: 11
+    run: 2.4281006
+    minAlongRun: -1.1950285
+    maxAlongRun: 1.233072
+    minDepth: -0.4631136
+    maxDepth: 0.37834948
+    protrusion: 0.8414631
+    behindPivot: 0.4631136
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_026 Variant Variant Variant
+    sourceFolder: 
+    guid: e16cb64acb4faae46802d2bd33a4283c
+    role: 11
+    run: 2.4281006
+    minAlongRun: -1.1950285
+    maxAlongRun: 1.233072
+    minDepth: -0.4631136
+    maxDepth: 0.37834948
+    protrusion: 0.8414631
+    behindPivot: 0.4631136
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_027 Variant Variant Variant
+    sourceFolder: 
+    guid: 6bdf1f2f93dba244f9e60975d7d8489e
+    role: 11
+    run: 2.4223049
+    minAlongRun: -1.2048604
+    maxAlongRun: 1.2174444
+    minDepth: -0.44862747
+    maxDepth: 0.4861822
+    protrusion: 0.9348097
+    behindPivot: 0.44862747
+    belowPivot: 0.000048160553
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_028 Variant Variant Variant
+    sourceFolder: 
+    guid: 0d52e2220d0f96c4abf9b5156d7c9a9a
+    role: 11
+    run: 2.4223049
+    minAlongRun: -1.2048604
+    maxAlongRun: 1.2174444
+    minDepth: -0.44862747
+    maxDepth: 0.4861822
+    protrusion: 0.9348097
+    behindPivot: 0.44862747
+    belowPivot: 0.000048160553
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_029 Variant Variant Variant
+    sourceFolder: 
+    guid: a36c89b0d37220b489b25ec21dc297fc
+    role: 11
+    run: 2.4223049
+    minAlongRun: -1.2048604
+    maxAlongRun: 1.2174444
+    minDepth: -0.4486275
+    maxDepth: 0.49743167
+    protrusion: 0.94605917
+    behindPivot: 0.4486275
+    belowPivot: 0.000048160553
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_030 Variant Variant Variant
+    sourceFolder: 
+    guid: 563ab0f52f26fb742bdc7bf8641f4b80
+    role: 11
+    run: 2.4223049
+    minAlongRun: -1.2048604
+    maxAlongRun: 1.2174444
+    minDepth: -0.44862753
+    maxDepth: 0.38945693
+    protrusion: 0.83808446
+    behindPivot: 0.44862753
+    belowPivot: 0.000048160553
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_031 Variant Variant Variant
+    sourceFolder: 
+    guid: e74637597d5e5354b825d70c42db4780
+    role: 11
+    run: 2.4336538
+    minAlongRun: -1.2048604
+    maxAlongRun: 1.2287934
+    minDepth: -0.44862753
+    maxDepth: 0.38945693
+    protrusion: 0.83808446
+    behindPivot: 0.44862753
+    belowPivot: 0.000048160553
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_PropsPacked_032 Variant Variant Variant
+    sourceFolder: 
+    guid: 3f46771dc0d75ff4d81071f6938c3095
+    role: 11
+    run: 2.4336538
+    minAlongRun: -1.2048604
+    maxAlongRun: 1.2287934
+    minDepth: -0.44862753
+    maxDepth: 0.38945693
+    protrusion: 0.83808446
+    behindPivot: 0.44862753
+    belowPivot: 0.000048160553
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_RacksBox01 Variant Variant Variant
+    sourceFolder: 
+    guid: 9872f045e5b4c854fbfcd1eaaf7cbfb7
+    role: 4
+    run: 0.12543641
+    minAlongRun: -0.062718205
+    maxAlongRun: 0.062718205
+    minDepth: -0.1303572
+    maxDepth: 0.1303572
+    protrusion: 0.2607144
+    behindPivot: 0.1303572
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_RacksBox02 Variant Variant Variant
+    sourceFolder: 
+    guid: d6c7ecb8f5b0a564ea2729cf988497a9
+    role: 4
+    run: 0.17595631
+    minAlongRun: -0.08797851
+    maxAlongRun: 0.0879778
+    minDepth: -0.69633245
+    maxDepth: 0.69633245
+    protrusion: 1.3926649
+    behindPivot: 0.69633245
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_RacksBox03 Variant Variant Variant
+    sourceFolder: 
+    guid: 39cb7e8016a0e904b937a980cb97219a
+    role: 4
+    run: 0.32853818
+    minAlongRun: -0.16426912
+    maxAlongRun: 0.16426906
+    minDepth: -0.1616264
+    maxDepth: 0.16681695
+    protrusion: 0.32844335
+    behindPivot: 0.1616264
+    belowPivot: 0.00000011920929
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_RacksBox04 Variant Variant Variant
+    sourceFolder: 
+    guid: 60040972726c0b244bcd30ca7d7684e4
+    role: 4
+    run: 0.50544393
+    minAlongRun: -0.25272238
+    maxAlongRun: 0.25272155
+    minDepth: -0.35542992
+    maxDepth: 0.35542986
+    protrusion: 0.7108598
+    behindPivot: 0.35542992
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_RacksBox05 Variant Variant Variant
+    sourceFolder: 
+    guid: 491d6a5e695013649a4187b3daa4e0b2
+    role: 4
+    run: 0.46558782
+    minAlongRun: -0.23279391
+    maxAlongRun: 0.23279391
+    minDepth: -0.2312578
+    maxDepth: 0.2312578
+    protrusion: 0.4625156
+    behindPivot: 0.2312578
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_RacksBox06 Variant Variant Variant
+    sourceFolder: 
+    guid: a3e99a77e10489b428d05fb334f04d0f
+    role: 4
+    run: 0.30392992
+    minAlongRun: -0.15196455
+    maxAlongRun: 0.15196538
+    minDepth: -0.23340166
+    maxDepth: 0.23340166
+    protrusion: 0.4668033
+    behindPivot: 0.23340166
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_RacksBox07 Variant Variant Variant
+    sourceFolder: 
+    guid: 3b1b3dd52733fe241a84b7b3e5542505
+    role: 4
+    run: 0.15854892
+    minAlongRun: -0.079274446
+    maxAlongRun: 0.079274476
+    minDepth: -0.07364278
+    maxDepth: 0.07364278
+    protrusion: 0.14728557
+    behindPivot: 0.07364278
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_RacksBox08 Variant Variant Variant
+    sourceFolder: 
+    guid: bcae5938228659249a76e5dc9189ea37
+    role: 4
+    run: 0.10886725
+    minAlongRun: -0.054433625
+    maxAlongRun: 0.054433625
+    minDepth: -0.10260286
+    maxDepth: 0.10260289
+    protrusion: 0.20520575
+    behindPivot: 0.10260286
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_RacksBox09 Variant Variant Variant
+    sourceFolder: 
+    guid: 9b66f0c1f5cdd664ba89769b7876b562
+    role: 4
+    run: 0.14391574
+    minAlongRun: -0.07445125
+    maxAlongRun: 0.06946449
+    minDepth: -0.097701386
+    maxDepth: 0.09770122
+    protrusion: 0.1954026
+    behindPivot: 0.097701386
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: WoodBox_URP Variant Variant
+    sourceFolder: 
+    guid: 4b70bac1c4560a54a8a4580d7d48479a
+    role: 11
+    run: 0.8822657
+    minAlongRun: -0.4411322
+    maxAlongRun: 0.4411335
+    minDepth: -0.26153842
+    maxDepth: 0.26153842
+    protrusion: 0.52307683
+    behindPivot: 0.26153842
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  requiredRoles: Storage
+  optionalRoles: Accessory
+  seatRole: 
+  seatAnchorRole: 
+  children: []
+  doorBand: 0.7
+  windowBand: 0.7
+  moduleGap: 0.1
+  endInset: 0.05
+  freestandingGap: 0.05
+  wallBackGap: 0.02
+  maxAccessories: 2
+  Notes: []

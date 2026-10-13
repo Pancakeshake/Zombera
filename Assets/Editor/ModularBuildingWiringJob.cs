@@ -37,18 +37,17 @@ namespace Zombera.Editor
         private const string BuildingsFolder = "Assets/02_Shared/Prefabs/Building/Buildings_Modular_Complete";
         private const string ReportRelativePath = "artifacts/modular-wiring.txt";
 
-        private const string MenuPath = "Zombera/Main Development Tools/Stamp Door + Window Wiring on Existing Buildings";
         private const string BreakableWindowSettingsPath =
             "Assets/02_Shared/ScriptableObjects/Buildings/BreakableWindowSettings.asset";
 
-        [MenuItem(MenuPath, priority = 20)]
-        private static void StampFromMenu()
-        {
-            if (EditorJobQueue.TryBeginImmediate("stamp building door/window wiring", Run, out var error))
-                return;
-
-            EditorUtility.DisplayDialog("Stamp Door + Window Wiring", error, "OK");
-        }
+        // NO MENU ENTRY, deliberately. This is a ONE-SHOT RETROFIT: it exists to stamp door/window wiring
+        // onto buildings that were generated BEFORE the generator started wiring them itself, and once that
+        // has been done for the prefabs under BuildingsFolder it has nothing left to do. A permanent menu
+        // item invites re-running it on every build, which silently rewrites door and window components
+        // across 26 prefabs that no longer need it.
+        //
+        // Driven from tooling instead: Queue() below, via AgentScripts/QueueModularWiring.cs, and Run()
+        // directly from tests.
 
         /// <summary>
         ///     Queues the retrofit. Returns a short operator-facing string; the real result lands in

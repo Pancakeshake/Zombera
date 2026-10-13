@@ -1,0 +1,456 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9827f62c2423b4443af4dbdbb268c335, type: 3}
+  m_Name: Dining_RoomPropPalette
+  m_EditorClassIdentifier: Zombera.Editor::Zombera.Editor.RoomPropPalette
+  roomTypeName: Dining
+  outputFolderPattern: Assets/02_Shared/Prefabs/Prop_Placement/{room}/{size}
+  roomPropFolder: Assets/02_Shared/Prefabs/Props_Per_Room/Dining
+  entries:
+  - prefabName: Chair01 Variant
+    sourceFolder: 
+    guid: 1835c9cb5a26b1f489297678ffcdc49b
+    role: 8
+    run: 0.4035668
+    minAlongRun: -0.20178333
+    maxAlongRun: 0.20178348
+    minDepth: -0.23801617
+    maxDepth: 0.23407735
+    protrusion: 0.47209352
+    behindPivot: 0.23801617
+    belowPivot: 0.00017753243
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair02 Variant
+    sourceFolder: 
+    guid: b48f721cd0624dd4bb1ed9f514b4a586
+    role: 8
+    run: 0.39181605
+    minAlongRun: -0.19590801
+    maxAlongRun: 0.19590804
+    minDepth: -0.20409131
+    maxDepth: 0.2527747
+    protrusion: 0.456866
+    behindPivot: 0.20409131
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair03 Variant
+    sourceFolder: 
+    guid: da0204694b972e742b9267d91c79cdae
+    role: 8
+    run: 0.4106925
+    minAlongRun: -0.20534626
+    maxAlongRun: 0.20534626
+    minDepth: -0.23917377
+    maxDepth: 0.2508804
+    protrusion: 0.49005416
+    behindPivot: 0.23917377
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair04 Variant
+    sourceFolder: 
+    guid: 51ef00d809dd82041b9fa433f909135f
+    role: 8
+    run: 0.39554805
+    minAlongRun: -0.19777359
+    maxAlongRun: 0.19777445
+    minDepth: -0.2211994
+    maxDepth: 0.26157746
+    protrusion: 0.48277685
+    behindPivot: 0.2211994
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair05 Variant
+    sourceFolder: 
+    guid: e1a2b236d3136fe4d8a1e40a5f08fe4e
+    role: 8
+    run: 0.42235538
+    minAlongRun: -0.21117769
+    maxAlongRun: 0.21117769
+    minDepth: -0.24367703
+    maxDepth: 0.27230054
+    protrusion: 0.51597756
+    behindPivot: 0.24367703
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair06 Variant
+    sourceFolder: 
+    guid: 8dd388aa8c0fe204da6a46061b2442be
+    role: 8
+    run: 0.68616074
+    minAlongRun: -0.34313247
+    maxAlongRun: 0.34302828
+    minDepth: -0.25378954
+    maxDepth: 0.26087117
+    protrusion: 0.5146607
+    behindPivot: 0.25378954
+    belowPivot: 0.00006312132
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair07 Variant
+    sourceFolder: 
+    guid: 44092237f941067439eb10eff97ae67e
+    role: 8
+    run: 0.4503261
+    minAlongRun: -0.22516288
+    maxAlongRun: 0.22516324
+    minDepth: -0.25682417
+    maxDepth: 0.3265513
+    protrusion: 0.58337545
+    behindPivot: 0.25682417
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair08 Variant
+    sourceFolder: 
+    guid: b0bc3e1e834ccc7439a339d51397adfb
+    role: 8
+    run: 0.5183868
+    minAlongRun: -0.25773996
+    maxAlongRun: 0.26064682
+    minDepth: -0.24729162
+    maxDepth: 0.24566033
+    protrusion: 0.49295196
+    behindPivot: 0.24729162
+    belowPivot: 0.0017244518
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair09 Variant
+    sourceFolder: 
+    guid: cec6a64c221d46749af926ae54c7e5e4
+    role: 8
+    run: 0.50301546
+    minAlongRun: -0.25638807
+    maxAlongRun: 0.24662739
+    minDepth: -0.2573564
+    maxDepth: 0.3547799
+    protrusion: 0.6121363
+    behindPivot: 0.2573564
+    belowPivot: 0.00042891502
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair17 Variant
+    sourceFolder: 
+    guid: 34f73168b8efca041870d1cc313a8ebf
+    role: 8
+    run: 0.4541968
+    minAlongRun: -0.2270984
+    maxAlongRun: 0.2270984
+    minDepth: -0.2398708
+    maxDepth: 0.26069605
+    protrusion: 0.50056684
+    behindPivot: 0.2398708
+    belowPivot: 0.00000011920929
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair18 Variant
+    sourceFolder: 
+    guid: 86816446830f4a2428d234f28c6243da
+    role: 8
+    run: 0.49556267
+    minAlongRun: -0.24778132
+    maxAlongRun: 0.24778135
+    minDepth: -0.29792815
+    maxDepth: 0.2861045
+    protrusion: 0.58403265
+    behindPivot: 0.29792815
+    belowPivot: 0.00000011920929
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Table11 Variant
+    sourceFolder: 
+    guid: ff95bb2aac1040d4dbbaf1cf9619916e
+    role: 7
+    run: 1.1981672
+    minAlongRun: -0.59908354
+    maxAlongRun: 0.59908366
+    minDepth: -0.36985788
+    maxDepth: 0.3698574
+    protrusion: 0.7397153
+    behindPivot: 0.36985788
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Table12 Variant
+    sourceFolder: 
+    guid: 3fffb52ede286184d8cb45a9306d2401
+    role: 7
+    run: 1.1981672
+    minAlongRun: -0.5990834
+    maxAlongRun: 0.5990838
+    minDepth: -0.36985743
+    maxDepth: 0.3698579
+    protrusion: 0.73971534
+    behindPivot: 0.36985743
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Table13 Variant
+    sourceFolder: 
+    guid: 25bcfb354a97be5439dbc27788183f04
+    role: 7
+    run: 1.1981672
+    minAlongRun: -0.5990838
+    maxAlongRun: 0.5990834
+    minDepth: -0.36985767
+    maxDepth: 0.3698576
+    protrusion: 0.7397153
+    behindPivot: 0.36985767
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Table14 Variant
+    sourceFolder: 
+    guid: 83939962aee702d4fb69615f757c9702
+    role: 7
+    run: 1.1981672
+    minAlongRun: -0.59908354
+    maxAlongRun: 0.59908366
+    minDepth: -0.36985767
+    maxDepth: 0.3698576
+    protrusion: 0.7397153
+    behindPivot: 0.36985767
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Table15 Variant
+    sourceFolder: 
+    guid: 259ad7edc812dd149bc4e725811f621c
+    role: 7
+    run: 1.1981672
+    minAlongRun: -0.599084
+    maxAlongRun: 0.5990832
+    minDepth: -0.36985767
+    maxDepth: 0.3698576
+    protrusion: 0.7397153
+    behindPivot: 0.36985767
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Table16 Variant
+    sourceFolder: 
+    guid: 6cf52063a40452f459d4fbfcec6cc959
+    role: 7
+    run: 1.1981672
+    minAlongRun: -0.5990845
+    maxAlongRun: 0.5990827
+    minDepth: -0.36985907
+    maxDepth: 0.3698562
+    protrusion: 0.7397153
+    behindPivot: 0.36985907
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Table17 Variant
+    sourceFolder: 
+    guid: 67611fb4ef449b745be1b27939cc2ac8
+    role: 7
+    run: 1.1981672
+    minAlongRun: -0.59908164
+    maxAlongRun: 0.59908557
+    minDepth: -0.36985812
+    maxDepth: 0.36985716
+    protrusion: 0.7397153
+    behindPivot: 0.36985812
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Table18 Variant
+    sourceFolder: 
+    guid: e89f0535ffbf36e4fac7025e00f6aa90
+    role: 7
+    run: 1.1981671
+    minAlongRun: -0.59908444
+    maxAlongRun: 0.59908265
+    minDepth: -0.3698581
+    maxDepth: 0.36985713
+    protrusion: 0.7397152
+    behindPivot: 0.3698581
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Table19 Variant
+    sourceFolder: 
+    guid: 0ddac4530646fdd4aadbd6f679fe9399
+    role: 7
+    run: 1.1981672
+    minAlongRun: -0.59908354
+    maxAlongRun: 0.59908366
+    minDepth: -0.36985767
+    maxDepth: 0.3698576
+    protrusion: 0.7397153
+    behindPivot: 0.36985767
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Table20 Variant
+    sourceFolder: 
+    guid: 04c119184113b7a46964f1cd7f83bd20
+    role: 7
+    run: 1.1981672
+    minAlongRun: -0.59908545
+    maxAlongRun: 0.59908175
+    minDepth: -0.36985838
+    maxDepth: 0.36985695
+    protrusion: 0.73971534
+    behindPivot: 0.36985838
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Table21 Variant
+    sourceFolder: 
+    guid: 12f4e43299688e44c9e0e1bd79d1dbcf
+    role: 7
+    run: 0.9999992
+    minAlongRun: -0.4999996
+    maxAlongRun: 0.4999996
+    minDepth: -0.49999964
+    maxDepth: 0.49999958
+    protrusion: 0.9999992
+    behindPivot: 0.49999964
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Table22 Variant
+    sourceFolder: 
+    guid: 15cb9be0d1b43bc41bdc956560e2bd36
+    role: 7
+    run: 0.9999992
+    minAlongRun: -0.49999976
+    maxAlongRun: 0.49999946
+    minDepth: -0.49999964
+    maxDepth: 0.49999958
+    protrusion: 0.9999992
+    behindPivot: 0.49999964
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Table24 Variant
+    sourceFolder: 
+    guid: 33c47c112daacef4c86782dd750d502f
+    role: 7
+    run: 0.9990474
+    minAlongRun: -0.4995237
+    maxAlongRun: 0.4995237
+    minDepth: -0.49952373
+    maxDepth: 0.49952367
+    protrusion: 0.9990474
+    behindPivot: 0.49952373
+    belowPivot: 0.00017803907
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Table25 Variant
+    sourceFolder: 
+    guid: ec2c6c2f7e25a5b409b14873d78fd43d
+    role: 7
+    run: 0.9999992
+    minAlongRun: -0.49999946
+    maxAlongRun: 0.49999976
+    minDepth: -0.49999967
+    maxDepth: 0.49999955
+    protrusion: 0.9999992
+    behindPivot: 0.49999967
+    belowPivot: 0.00074231625
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  requiredRoles: Table
+  optionalRoles: 
+  seatRole: Seating
+  seatAnchorRole: Table
+  children: []
+  doorBand: 0.7
+  windowBand: 0.7
+  moduleGap: 0.1
+  endInset: 0.05
+  freestandingGap: 0.05
+  wallBackGap: 0.02
+  maxAccessories: 2
+  Notes: []

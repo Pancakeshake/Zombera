@@ -13,52 +13,134 @@ MonoBehaviour:
   m_Name: RoomSettings
   m_EditorClassIdentifier: Zombera.Editor::Zombera.Editor.RoomSettings
   PropConfig: {fileID: 11400000, guid: fbb9b0d678c34d458d63069febc4b238, type: 2}
+  LayoutSets: []
   RoomTypes:
   - Type: 0
     AllowOpenPlan: 1
     BlockFrontDoor: 0
     FloorPercentageMin: 10
     FloorPercentageMax: 40
+    MinTiles: 0
+    HostsFrontDoor: 0
+    MinExternalWallCells: 0
+    MinTileSide: 0
   - Type: 1
     AllowOpenPlan: 1
     BlockFrontDoor: 0
     FloorPercentageMin: 10
     FloorPercentageMax: 20
+    MinTiles: 0
+    HostsFrontDoor: 0
+    MinExternalWallCells: 0
+    MinTileSide: 0
   - Type: 2
     AllowOpenPlan: 0
     BlockFrontDoor: 1
     FloorPercentageMin: 10
     FloorPercentageMax: 25
+    MinTiles: 0
+    HostsFrontDoor: 0
+    MinExternalWallCells: 0
+    MinTileSide: 0
   - Type: 3
     AllowOpenPlan: 0
     BlockFrontDoor: 0
     FloorPercentageMin: 5
     FloorPercentageMax: 10
+    MinTiles: 0
+    HostsFrontDoor: 0
+    MinExternalWallCells: 0
+    MinTileSide: 0
   - Type: 4
     AllowOpenPlan: 1
     BlockFrontDoor: 0
     FloorPercentageMin: 5
     FloorPercentageMax: 10
+    MinTiles: 0
+    HostsFrontDoor: 0
+    MinExternalWallCells: 0
+    MinTileSide: 0
   - Type: 5
     AllowOpenPlan: 1
     BlockFrontDoor: 0
     FloorPercentageMin: 10
     FloorPercentageMax: 20
+    MinTiles: 0
+    HostsFrontDoor: 0
+    MinExternalWallCells: 0
+    MinTileSide: 0
   - Type: 6
     AllowOpenPlan: 0
     BlockFrontDoor: 1
     FloorPercentageMin: 5
     FloorPercentageMax: 10
+    MinTiles: 0
+    HostsFrontDoor: 0
+    MinExternalWallCells: 0
+    MinTileSide: 0
   - Type: 7
     AllowOpenPlan: 0
     BlockFrontDoor: 0
     FloorPercentageMin: 10
     FloorPercentageMax: 30
+    MinTiles: 0
+    HostsFrontDoor: 0
+    MinExternalWallCells: 0
+    MinTileSide: 0
   - Type: 8
     AllowOpenPlan: 0
     BlockFrontDoor: 0
     FloorPercentageMin: 5
     FloorPercentageMax: 10
+    MinTiles: 0
+    HostsFrontDoor: 0
+    MinExternalWallCells: 0
+    MinTileSide: 0
+  - Type: 17
+    AllowOpenPlan: 0
+    BlockFrontDoor: 1
+    FloorPercentageMin: 5
+    FloorPercentageMax: 25
+    MinTiles: 0
+    HostsFrontDoor: 0
+    MinExternalWallCells: 0
+    MinTileSide: 0
+  - Type: 18
+    AllowOpenPlan: 0
+    BlockFrontDoor: 1
+    FloorPercentageMin: 5
+    FloorPercentageMax: 25
+    MinTiles: 0
+    HostsFrontDoor: 0
+    MinExternalWallCells: 0
+    MinTileSide: 0
+  - Type: 19
+    AllowOpenPlan: 0
+    BlockFrontDoor: 1
+    FloorPercentageMin: 5
+    FloorPercentageMax: 25
+    MinTiles: 0
+    HostsFrontDoor: 0
+    MinExternalWallCells: 0
+    MinTileSide: 0
+  - Type: 20
+    AllowOpenPlan: 0
+    BlockFrontDoor: 1
+    FloorPercentageMin: 5
+    FloorPercentageMax: 25
+    MinTiles: 0
+    HostsFrontDoor: 0
+    MinExternalWallCells: 0
+    MinTileSide: 0
+  - Type: 21
+    AllowOpenPlan: 0
+    BlockFrontDoor: 1
+    FloorPercentageMin: 5
+    FloorPercentageMax: 25
+    MinTiles: 0
+    HostsFrontDoor: 0
+    MinExternalWallCells: 0
+    MinTileSide: 0
   AdjacencyRules:
   - RoomA: 0
     RoomB: 1

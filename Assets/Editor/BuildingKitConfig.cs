@@ -106,7 +106,7 @@ namespace Zombera.Editor
 
         [Header("Exterior Props")]
         [Tooltip("Folder to pick a fusebox from. One is placed per house on an end wall. Empty = none.")]
-        public string fuseBoxSourceFolder = "Assets/02_Shared/Prefabs/Props/FuseBoxes";
+        public string fuseBoxSourceFolder = "Assets/02_Shared/Prefabs/Props Library/FuseBoxes";
 
         [Header("Door Overrides")]
         [Tooltip("Folder to pick exterior door prefabs from. Scanned recursively. Empty = use kit Doorway.prefab.")]

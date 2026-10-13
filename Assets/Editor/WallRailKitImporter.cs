@@ -54,7 +54,7 @@ namespace Zombera.Editor
         /// <summary>Generator output, relative to the project root (outside Assets/).</summary>
         private const string SourceDir = "artifacts/blender/wall-rail-kit";
 
-        private const string DestRoot = "Assets/02_Shared/Prefabs/Props/Fences/WallRail_Kit";
+        private const string DestRoot = "Assets/02_Shared/Prefabs/Props Library/Fences/WallRail_Kit";
         private const string MeshDir = DestRoot + "/Meshes";
         private const string MatDir = DestRoot + "/Materials";
 

@@ -1,4 +1,4 @@
-﻿#if UNITY_EDITOR
+#if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
 using UnityEditor;
@@ -673,7 +673,6 @@ namespace Zombera.Editor
 
             var roomsLabelParent = new GameObject("Rooms");
             roomsLabelParent.transform.SetParent(root, false);
-
             var roomsVisualParent = new GameObject("RoomVisuals");
             roomsVisualParent.transform.SetParent(root, false);
 
@@ -714,6 +713,12 @@ namespace Zombera.Editor
                         new Vector2Int(floorPlan.FloorPlanWidth, floorPlan.FloorPlanDepth), in visCtx);
                 }
             }
+
+            // One walk here, after every label exists, instead of rediscovery later. A room emits one
+            // RoomVolume per cell RECTANGLE, so this is the authoritative per-rectangle floor description
+            // that room-layout placement keys on. Cleared first so a re-run cannot append to a stale set.
+            context.RoomVolumes.Clear();
+            roomsLabelParent.GetComponentsInChildren(true, context.RoomVolumes);
         }
 
         /// <summary>

@@ -1,0 +1,235 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9827f62c2423b4443af4dbdbb268c335, type: 3}
+  m_Name: Workshop_RoomPropPalette
+  m_EditorClassIdentifier: Zombera.Editor::Zombera.Editor.RoomPropPalette
+  roomTypeName: Workshop
+  outputFolderPattern: Assets/02_Shared/Prefabs/Prop_Placement/{room}/{size}
+  roomPropFolder: Assets/02_Shared/Prefabs/Props_Per_Room/Workshop
+  entries:
+  - prefabName: Can01_URP Variant Variant
+    sourceFolder: 
+    guid: 48fa2dc1c0401624ba4f7b120a1cd7ef
+    role: 11
+    run: 0.13004541
+    minAlongRun: -0.065022826
+    maxAlongRun: 0.06502259
+    minDepth: -0.06502257
+    maxDepth: 0.06502263
+    protrusion: 0.1300452
+    behindPivot: 0.06502257
+    belowPivot: 0.00000031292439
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Can02_URP Variant Variant
+    sourceFolder: 
+    guid: 291b89b08e7428842bec13e906ba6e71
+    role: 11
+    run: 0.10349083
+    minAlongRun: -0.051745236
+    maxAlongRun: 0.051745594
+    minDepth: -0.0517454
+    maxDepth: 0.05174534
+    protrusion: 0.10349074
+    behindPivot: 0.0517454
+    belowPivot: 0.00000011920929
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Ladder02Folded_URP Variant Variant
+    sourceFolder: 
+    guid: 79a0de0587862aa4b9c27c6599accc60
+    role: 11
+    run: 0.8748424
+    minAlongRun: -0.43742108
+    maxAlongRun: 0.43742132
+    minDepth: -0.177154
+    maxDepth: 0.17716983
+    protrusion: 0.35432383
+    behindPivot: 0.177154
+    belowPivot: 0.00039052963
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Ladder02Unfolded_URP Variant Variant
+    sourceFolder: 
+    guid: 451be38bb49425a49ad773014a86fd3d
+    role: 11
+    run: 0.87484235
+    minAlongRun: -0.43742117
+    maxAlongRun: 0.43742117
+    minDepth: -0.8404125
+    maxDepth: 0.8404125
+    protrusion: 1.680825
+    behindPivot: 0.8404125
+    belowPivot: 0.000077962875
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Ladder03Folded_URP Variant Variant
+    sourceFolder: 
+    guid: 582216e04f4a3404496c985e845f2a9b
+    role: 11
+    run: 0.67227745
+    minAlongRun: -0.33613896
+    maxAlongRun: 0.3361385
+    minDepth: -0.11833416
+    maxDepth: 0.00000062584877
+    protrusion: 0.118334785
+    behindPivot: 0.11833416
+    belowPivot: 0.00000035762787
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Ladder03Unfolded_URP Variant Variant
+    sourceFolder: 
+    guid: b02b05f28c117574e90f8518aa9d3793
+    role: 11
+    run: 0.67227745
+    minAlongRun: -0.33613873
+    maxAlongRun: 0.33613873
+    minDepth: -0.33232284
+    maxDepth: 0.33223867
+    protrusion: 0.6645615
+    behindPivot: 0.33232284
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_Stair_V1 Variant Variant
+    sourceFolder: 
+    guid: c1f4c80ebe715e04f91d0999309e5e06
+    role: 11
+    run: 0.60220194
+    minAlongRun: -0.29529285
+    maxAlongRun: 0.30690908
+    minDepth: -0.088912725
+    maxDepth: 1.6278708
+    protrusion: 1.7167835
+    behindPivot: 0.088912725
+    belowPivot: 0.0038137436
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_Stair_V2 Variant Variant
+    sourceFolder: 
+    guid: 725bb265669d7dc40b496a93e4a8701d
+    role: 11
+    run: 0.60220176
+    minAlongRun: -0.2971898
+    maxAlongRun: 0.30501196
+    minDepth: -0.08504155
+    maxDepth: 1.0445125
+    protrusion: 1.129554
+    behindPivot: 0.08504155
+    belowPivot: 0.00083088875
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Stepladder01_URP Variant Variant
+    sourceFolder: 
+    guid: 49a0e149fab4e62479c6aab4a6ca3b73
+    role: 11
+    run: 0.5931
+    minAlongRun: -0.29649997
+    maxAlongRun: 0.29660004
+    minDepth: -0.80338836
+    maxDepth: 0.80320966
+    protrusion: 1.606598
+    behindPivot: 0.80338836
+    belowPivot: 0.00018811226
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Stepladder02_URP Variant Variant
+    sourceFolder: 
+    guid: d58bbe273d357204a98d88a178b20916
+    role: 11
+    run: 0.4204436
+    minAlongRun: -0.2102218
+    maxAlongRun: 0.2102218
+    minDepth: -0.358707
+    maxDepth: 0.358707
+    protrusion: 0.717414
+    behindPivot: 0.358707
+    belowPivot: 0.00015044212
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Stepladder03_URP Variant Variant
+    sourceFolder: 
+    guid: 131cc139485c1f4469d71db3b3f566ac
+    role: 11
+    run: 0.4204436
+    minAlongRun: -0.2102218
+    maxAlongRun: 0.2102218
+    minDepth: -0.358707
+    maxDepth: 0.358707
+    protrusion: 0.717414
+    behindPivot: 0.358707
+    belowPivot: 0.00015044212
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Stepladder04_URP Variant Variant
+    sourceFolder: 
+    guid: 9ac7e6e9a9c72a947a42690d0d57c45d
+    role: 11
+    run: 0.53102446
+    minAlongRun: -0.26464152
+    maxAlongRun: 0.26638293
+    minDepth: -0.43721932
+    maxDepth: 0.44456965
+    protrusion: 0.88178897
+    behindPivot: 0.43721932
+    belowPivot: 0.0018395782
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  requiredRoles: 
+  optionalRoles: Accessory
+  seatRole: 
+  seatAnchorRole: 
+  children: []
+  doorBand: 0.7
+  windowBand: 0.7
+  moduleGap: 0.1
+  endInset: 0.05
+  freestandingGap: 0.05
+  wallBackGap: 0.02
+  maxAccessories: 2
+  Notes: []

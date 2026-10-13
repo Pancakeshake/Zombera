@@ -10,7 +10,16 @@ namespace Zombera.World.Roads
     public sealed partial class CityPrefabRoadNetworkBuilder
     {
         private const string ParkContentContainerName = "ParkContent";
-        private const string DefaultTreeFolder = "Assets/02_Shared/Prefabs/Props/Nature";
+
+        /// <summary>
+        ///     The one default tree folder, owned by the catalog loader rather than repeated here.
+        /// </summary>
+        /// <remarks>
+        ///     This was a second literal copy of the same path, and it was one of the copies that kept the
+        ///     pre-reorganization <c>Props/Nature</c> after the folder moved — so the parks path and the lot
+        ///     path could disagree about where trees live. A single owner means one place to correct.
+        /// </remarks>
+        private const string DefaultTreeFolder = CityLotDecorationCatalogLoader.DefaultTreeFolder;
 
         private CityParkScatterSettings ResolvedParkScatterSettings =>
             buildConfig?.parkScatterSettings ?? new CityParkScatterSettings();

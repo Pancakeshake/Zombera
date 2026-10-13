@@ -1,7 +1,8 @@
 #if UNITY_EDITOR
 // ZomberaMainDevelopmentToolsMenu.cs
 // A short front door on the top-level "Zombera" menu for the windows a content session actually opens: the
-// World Builder hub, the Terrain Live profiler, and the Item Pipeline.
+// World Builder hub, the Terrain Live profiler, the Item Pipeline, the modular building generator, and room
+// prop placement.
 //
 // WHY THIS EXISTS: those windows are already reachable under Tools/World and Zombera/Content, but those menus
 // have grown to ~60 and ~10 entries across Style Match, City, Zombies, Water, Weather, weapons and UMA slots.
@@ -46,6 +47,15 @@ namespace Zombera.Editor
         /// </summary>
         [MenuItem(Root + "Modular Building Generator", priority = 4)]
         public static void OpenModularBuildingGenerator() => ModularSingleLevelHouseGeneratorWindow.ShowWindow();
+
+        /// <summary>
+        ///     Room furniture placement: stage a generated building, dress a room from its palette, and save
+        ///     the result as a layout prefab — automatically, or after adjusting it by hand.
+        ///     Sits beside the Modular Building Generator because it is the step that follows it: the
+        ///     generator emits the rooms, and this fills them.
+        /// </summary>
+        [MenuItem(Root + "Build Prop Placement", priority = 5)]
+        public static void OpenBuildPropPlacement() => BuildPropPlacementWindow.ShowWindow();
     }
 }
 #endif

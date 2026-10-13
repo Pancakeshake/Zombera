@@ -12,7 +12,7 @@ namespace Zombera.Editor
     ///     One-shot tool: creates and populates the InteriorPropConfig asset at
     ///     <c>Assets/02_Shared/ScriptableObjects/Buildings/Props/InteriorPropConfig.asset</c>
     ///     by scanning the Furniture Mega Pack (<c>Assets/03_ThirdParty/Furniture Mega Pack/Prefabs/</c>)
-    ///     and the zombie-clutter props (<c>Assets/02_Shared/Prefabs/Props/</c>), assigning
+    ///     and the zombie-clutter props (<c>Assets/02_Shared/Prefabs/Props Library/</c>), assigning
     ///     prefabs to room types based on folder name and prefab name heuristics.
     ///
     ///     Run via Tools → Build → Mod Kits → Prop Tables → Populate Interior Prop Config.
@@ -32,8 +32,13 @@ namespace Zombera.Editor
             "Assets/03_ThirdParty/Furniture Mega Pack/Prefabs";
 
         /// <summary>Secondary source: zombie-apocalypse clutter props.</summary>
+        /// <remarks>
+        ///     This was <c>Assets/02_Shared/Prefabs/Props</c>, which no longer exists — the gallery below
+        ///     replaced it. Every ClutterFolderMap entry resolved through the dead root, so the mapping
+        ///     matched no folder and its rooms came out with no props to populate from at all.
+        /// </remarks>
         private const string PropsRoot =
-            "Assets/02_Shared/Prefabs/Props";
+            "Assets/02_Shared/Prefabs/Props Library";
 
         // ── Furniture folder → room mapping ──────────────────────────────────────
         //

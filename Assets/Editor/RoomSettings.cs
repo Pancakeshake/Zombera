@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Zombera.Data;
 
 namespace Zombera.Editor
 {
@@ -20,6 +21,12 @@ namespace Zombera.Editor
         [Header("Scriptable Objects")]
         [Tooltip("Optional prop placement config. When assigned, the generator places props into each room after assembly based on room type and placement rules.")]
         public InteriorPropConfig PropConfig;
+
+        [Header("Hand-Authored Room Layouts")]
+        [Tooltip("Room layout sets — whole room arrangements placed as one stamp, matched to the room by " +
+                 "type and cell footprint. A room that receives a layout is NOT also filled by the " +
+                 "prop-scatter path, so the two systems cannot dress the same room twice.")]
+        public RoomLayoutSet[] LayoutSets = Array.Empty<RoomLayoutSet>();
 
         [Header("Room Type Configs")]
         [Tooltip("Per-room-type behavioural flags.")]
@@ -109,8 +116,14 @@ namespace Zombera.Editor
             type == RoomType.Hallway || type == RoomType.LivingRoom;
 
         /// <summary>Rooms that must reach an external wall. Private rooms, so they can have a window.</summary>
+        /// <remarks>
+        ///     Pharmacy joins the two private rooms because a dispensary is a street-facing shop and its
+        ///     counter needs the frontage. The other survival-density types are deliberately absent: a
+        ///     holding cell is internal by definition, a storage bay's only opening is its roll-up door, and
+        ///     a workshop's light comes from a roof panel rather than a window.
+        /// </remarks>
         public static bool DefaultNeedsExternalWall(RoomType type) =>
-            type == RoomType.Bedroom || type == RoomType.Bathroom;
+            type == RoomType.Bedroom || type == RoomType.Bathroom || type == RoomType.Pharmacy;
 
         /// <summary>
         ///     Smallest allowed SHORT side of a room's seed rectangle, in cells.
@@ -211,6 +224,16 @@ namespace Zombera.Editor
                 case RoomType.Bedroom: return 3;
                 case RoomType.Bathroom: return 1;
                 case RoomType.Hallway: return 2;
+
+                // A workshop is a counter run plus standing room; a chapel has to fit a row of benches
+                // either side of a central aisle. A cell and a storage bay need only a bunk or a rack
+                // against one wall, which is why they are the cheap end of this table rather than the dear.
+                case RoomType.Workshop: return 3;
+                case RoomType.Chapel: return 3;
+                case RoomType.StorageUnit: return 2;
+                case RoomType.JailCell: return 2;
+                case RoomType.Pharmacy: return 2;
+
                 default: return 1;
             }
         }
@@ -261,11 +284,17 @@ namespace Zombera.Editor
                 Type = type,
                 AllowOpenPlan = type != RoomType.Bathroom && type != RoomType.Stairwell
                                 && type != RoomType.CommercialKitchen && type != RoomType.ChangeRoom
-                                && type != RoomType.Office && type != RoomType.StaffRoom,
+                                && type != RoomType.Office && type != RoomType.StaffRoom
+                                && type != RoomType.Workshop && type != RoomType.StorageUnit
+                                && type != RoomType.JailCell && type != RoomType.Pharmacy
+                                && type != RoomType.Chapel,
                 BlockFrontDoor = type == RoomType.Bedroom || type == RoomType.Stairwell
                                  || type == RoomType.Stockroom || type == RoomType.CommercialKitchen
                                  || type == RoomType.ChangeRoom || type == RoomType.Office
-                                 || type == RoomType.StaffRoom,
+                                 || type == RoomType.StaffRoom
+                                 || type == RoomType.Workshop || type == RoomType.StorageUnit
+                                 || type == RoomType.JailCell || type == RoomType.Pharmacy
+                                 || type == RoomType.Chapel,
                 FloorPercentageMin = type == RoomType.Stairwell ? 0 : 5,
                 FloorPercentageMax = type == RoomType.Stairwell ? 10 : 25
             };

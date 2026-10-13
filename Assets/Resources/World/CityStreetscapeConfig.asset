@@ -81,7 +81,7 @@ MonoBehaviour:
   districtEntranceWidthMeters: 3
   assembledPrefabFolder: Assets/02_Shared/Prefabs/Building/Buildings_Modular_Complete
   proxyPrefabFolder: Assets/02_Shared/Proxies/Buildings_Complete
-  treePrefabFolder: Assets/02_Shared/Prefabs/Props/Nature
+  treePrefabFolder: Assets/02_Shared/Prefabs/Props Library/Nature
   trafficSignalPrefab: {fileID: 1638620036864138150, guid: 14829427ac862084f90c0bd7427b7609, type: 3}
   spawnTrafficLights: 1
   trafficSignalSetbackMeters: 2.5

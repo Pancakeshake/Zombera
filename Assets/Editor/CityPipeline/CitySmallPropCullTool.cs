@@ -393,7 +393,7 @@ namespace Zombera.Editor
                 return null;
             }
 
-            const string folder = "Assets/02_Shared/Prefabs/Props/Lamps";
+            const string folder = "Assets/02_Shared/Prefabs/Props Library/Lamps";
             if (!AssetDatabase.IsValidFolder(folder))
                 AssetDatabase.CreateFolder("Assets/02_Shared/Prefabs/Props", "Lamps");
 
@@ -465,8 +465,12 @@ namespace Zombera.Editor
         private static void ApplyCullLodsToTreeFolder(
             CityStreetscapeConfig config, StringBuilder report, ref int applied, ref int failed)
         {
+            // A local fallback rather than CityLotDecorationCatalogLoader.DefaultTreeFolder: that constant is
+            // the real owner, but it is `internal` to another assembly and widening it to save repeating one
+            // path is a worse trade than keeping the copy visible here. This copy is the one that still said
+            // Props/Nature after the gallery moved, which is exactly why the path is spelled out in full.
             var folder = string.IsNullOrWhiteSpace(config.treePrefabFolder)
-                ? "Assets/02_Shared/Prefabs/Props/Nature"
+                ? "Assets/02_Shared/Prefabs/Props Library/Nature"
                 : config.treePrefabFolder.Replace('\\', '/').TrimEnd('/');
 
             report.AppendLine();

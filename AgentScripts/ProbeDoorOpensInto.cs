@@ -13,7 +13,7 @@ using UnityEngine;
 public static class ProbeDoorOpensInto
 {
     public static string Run() => RunOn(
-        "Assets/02_Shared/Prefabs/Building/Buildings_Modular_Complete/Residential/3x3/Residential_1_Bedroom_3x3.prefab");
+        "Assets/02_Shared/Prefabs/Building/Buildings_Modular_Complete/Residential/6x4/Residential_1_Bedroom_6x4.prefab");
 
     /// <summary>Checks the newest generated 3x3, which generation writes as a numbered variant.</summary>
     public static string RunNewest()

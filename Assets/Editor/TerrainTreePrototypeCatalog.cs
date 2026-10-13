@@ -57,8 +57,6 @@ namespace Zombera.Editor
         private const string StylizedNature =
             "Assets/03_ThirdParty/Mind Code Interactive/Easy Build System/Packages/Samples/Shared/Art/Models/Stylized Nature/Models/";
 
-        private const string NatureProps = "Assets/02_Shared/Prefabs/Props/Nature/";
-
         /// <summary>
         ///     GameReady3D "Post Apocalyptic Asset Pack" - the active wilderness tree set.
         /// </summary>

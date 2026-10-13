@@ -44,17 +44,33 @@ namespace Zombera.BuildingSystem
                     || rend.name.IndexOf("Window_Moulding", System.StringComparison.OrdinalIgnoreCase) >= 0)
                     continue;
 
-                var materials = rend.materials;
+                // SHARED access, never Renderer.material / Renderer.materials. The instance accessors
+                // INSTANTIATE a private copy of every material on the renderer, so skinning one placed
+                // piece allocated a duplicate material per slot and gave every placed piece a distinct
+                // material — which defeats the SRP Batcher for the whole base and grows the material
+                // count with the base rather than with the number of skins.
+                //
+                // Verified safe before changing it: nothing in the project mutates a placed structure's
+                // material per instance. Selection highlighting goes through a MaterialPropertyBlock
+                // (UnitSelectionVisual), which works with shared materials; the only two '.material.'
+                // writes in the project are a bow projectile and an Enviro rain fix; and
+                // RuntimePlacedStructureFixer - called immediately after this - touches no materials.
+                // BuildingSkinReskinTool already assigns sharedMaterials for exactly the same reason.
+                var current = rend.sharedMaterials;
+                var slotCount = current?.Length ?? 0;
 
-                if (materials == null || materials.Length == 0)
+                if (slotCount == 0)
                 {
-                    rend.material = selectedMaterial;
+                    rend.sharedMaterial = selectedMaterial;
                     continue;
                 }
 
-                for (var m = 0; m < materials.Length; m++) materials[m] = selectedMaterial;
+                // A fresh array rather than mutating 'current' in place: the shared array must never be
+                // written through, or the change could reach the source prefab instead of this instance.
+                var replacement = new Material[slotCount];
+                for (var m = 0; m < slotCount; m++) replacement[m] = selectedMaterial;
 
-                rend.materials = materials;
+                rend.sharedMaterials = replacement;
             }
         }
 

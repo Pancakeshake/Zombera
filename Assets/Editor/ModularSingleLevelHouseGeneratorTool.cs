@@ -369,7 +369,7 @@ namespace Zombera.Editor
 
             if (string.IsNullOrWhiteSpace(kit.fuseBoxSourceFolder))
             {
-                kit.fuseBoxSourceFolder = "Assets/02_Shared/Prefabs/Props/FuseBoxes";
+                kit.fuseBoxSourceFolder = "Assets/02_Shared/Prefabs/Props Library/FuseBoxes";
                 changed = true;
             }
             if (string.IsNullOrWhiteSpace(kit.exteriorDoorSourceFolder))

@@ -40,7 +40,28 @@ namespace Zombera.Editor
         StaffRoom,
 
         /// <summary>Auto-generated room around stair transition cells. Gets walls on all sides except stair entrance/exit.</summary>
-        Stairwell
+        Stairwell,
+
+        // ── Survival-density rooms ────────────────────────────────────────────────────────────────
+        //
+        // APPENDED, NEVER INSERTED. InteriorPropConfig.asset and the house templates store a room type
+        // as a bare integer (`roomType: 3`), so inserting a value anywhere above silently re-points
+        // every serialized room entry at the wrong type. Everything in this block goes at the end.
+
+        /// <summary>Bench-and-tool room — the home for the WorkbenchPack family, currently in the Hallway.</summary>
+        Workshop,
+
+        /// <summary>Self-storage locker bay: roll-up units, lockers, racking. Dense loot, no comfort.</summary>
+        StorageUnit,
+
+        /// <summary>Holding cell: bunk plus a sanitary fixture. A bathroom's palette with a bed in it.</summary>
+        JailCell,
+
+        /// <summary>Dispensary / clinic back room. Medical loot.</summary>
+        Pharmacy,
+
+        /// <summary>Chapel or meeting hall — benches facing one end. The natural survivor-camp set piece.</summary>
+        Chapel
     }
 
     /// <summary>

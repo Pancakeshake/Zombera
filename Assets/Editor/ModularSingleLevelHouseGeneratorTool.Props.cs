@@ -11,6 +11,27 @@ namespace Zombera.Editor
         private const string PropsContainerName = "InteriorProps";
 
         /// <summary>
+        ///     Room types the authored-layout path is offered, in order.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     THIS LIST IS THE LOOP, NOT A GUEST LIST. A type named here is only actually dressed when the
+        ///     layout tree holds a prefab whose folder names it (see
+        ///     <c>HasAuthoredLayouts</c>), so adding a room type to the tree is still enough to switch it on
+        ///     — but a type has to be reachable from here for the attempt to be made at all.
+        ///     </para>
+        ///     <para>
+        ///     Bathroom is first because it has the longest-standing authored set and a fixture PACKER
+        ///     behind it; Kitchen follows with authored layouts only.
+        ///     </para>
+        /// </remarks>
+        private static readonly RoomType[] LayoutRoomTypes =
+        {
+            RoomType.Bathroom,
+            RoomType.Kitchen,
+        };
+
+        /// <summary>
         ///     Global scale normalizer applied to all instantiated props.
         ///     Set to 1.0 when prefabs are already at correct world scale.
         ///     Use per-prop scaleOverride on <see cref="PropPlacement"/> for
@@ -26,6 +47,18 @@ namespace Zombera.Editor
         /// </summary>
         private static void PlaceInteriorProps(GenerationContext context, Transform root)
         {
+            // Hand-authored room layouts run FIRST and take precedence over scatter, and EVERY type the
+            // layout tree covers gets a turn. A kitchen layout and a bathroom layout are not alternatives
+            // to each other, so this cannot return after the first type that succeeds — that early return
+            // is exactly why a building could ship a stamped bathroom and a completely bare kitchen.
+            //
+            // The rooms that DID take a layout are collected here and skipped by the scatter walk below,
+            // which is what keeps the two systems from dressing one room twice.
+            var dressedRooms = new HashSet<string>();
+
+            for (var i = 0; i < LayoutRoomTypes.Length; i++)
+                PlaceRoomLayouts(context, root, LayoutRoomTypes[i], dressedRooms);
+
             var config = context.Settings?.RoomSettings?.PropConfig;
             if (config == null)
             {
@@ -61,7 +94,8 @@ namespace Zombera.Editor
                 var doorPositions = CollectDoorPositions(context, levelIdx, originOffset);
 
                 foreach (var room in floorPlan.Rooms)
-                    PlacePropsInRoom(context, config, propsRoot, floorPlan, room, originOffset, doorPositions);
+                    PlacePropsInRoom(context, config, propsRoot, floorPlan, room, levelIdx, originOffset,
+                        doorPositions, dressedRooms);
             }
 
             // Remove the container if nothing was placed.
@@ -90,9 +124,20 @@ namespace Zombera.Editor
             GameObject propsRoot,
             FloorRoomPlan floorPlan,
             RoomRegion room,
+            int levelIdx,
             Vector3 originOffset,
-            RoomDoorPositions doorPositions)
+            RoomDoorPositions doorPositions,
+            HashSet<string> dressedRooms)
         {
+            // A room that took an authored layout is FINISHED. Scattering into it as well is how a kitchen
+            // ends up with loose props inside its cabinets, so the skip is the correctness mechanism rather
+            // than an optimisation.
+            if (IsAlreadyDressed(dressedRooms, room, levelIdx, originOffset))
+            {
+                Debug.Log($"[Props] Room '{room.Name}' ({room.RoomType}) skipped: an authored layout dressed it.");
+                return;
+            }
+
             if (!TryResolveRoomEntry(config, room.RoomType,
                     out var props, out var fillAttempts))
             {
@@ -202,6 +247,36 @@ namespace Zombera.Editor
         }
 
         // ── Phase 2 & 3: Standalone props ──────────────────────────────────
+
+        /// <summary>
+        ///     True when an authored layout already furnished this room, so the scatter path must leave it
+        ///     alone.
+        /// </summary>
+        /// <remarks>
+        ///     THE TWO PATHS NAME A ROOM DIFFERENTLY AND STILL HAVE TO AGREE. The layout path walks
+        ///     <c>RoomVolume</c> bounds, which are already in the building's local space; the scatter path
+        ///     walks <c>RoomRegion</c> CELL indices, which are not, and adds the floor origin offset
+        ///     separately. Deriving the centre here the same way <c>TryComputeRoomBounds</c> does — cell
+        ///     centre plus origin offset — is what makes the two keys the same string for the same room
+        ///     rather than two names one room can hide behind.
+        /// </remarks>
+        private static bool IsAlreadyDressed(
+            HashSet<string> dressedRooms, in RoomRegion room, int levelIdx, Vector3 originOffset)
+        {
+            if (dressedRooms == null || dressedRooms.Count == 0)
+                return false;
+
+            var typeName = Zombera.Data.RoomFloorSkinConfig.RoomTypeNameFromIndex((int)room.RoomType);
+            if (string.IsNullOrEmpty(typeName))
+                return false;
+
+            var centre = new Vector3(
+                (room.Ix0 + room.Ix1) * 0.5f * CellSize - CellSize * 0.5f,
+                0f,
+                (room.Iz0 + room.Iz1) * 0.5f * CellSize - CellSize * 0.5f) + originOffset;
+
+            return dressedRooms.Contains(RoomKey(typeName, levelIdx, centre));
+        }
 
         /// <summary>
         ///     Phase 2: Places guaranteed standalone props that have guaranteedCount &gt; 0.
@@ -792,27 +867,31 @@ namespace Zombera.Editor
         // ── Per-room floor materials ────────────────────────────────────────
 
         /// <summary>
-        ///     After the main reskin pass, applies per-room-type floor materials from
-        ///     the <see cref="RoomFloorSkinConfig"/> to floor renderers that fall
-        ///     within each room's world-space bounds.
+        ///     After the main reskin pass, applies floor materials from the <see cref="RoomFloorSkinConfig" />
+        ///     to floor renderers, resolved through the building's floor THEME rather than per room type.
         /// </summary>
-        /// <returns>true if any floor materials were changed.</returns>
-        private static bool ApplyRoomFloorMaterials(GameObject root, GenerationContext context, RoomFloorSkinConfig config)
+        /// <remarks>
+        ///     The per-type material is now a FALLBACK, used only for a rectangle the theme could not cover —
+        ///     it is no longer what decides the floor. See <c>ResolveFloorThemeMaterials</c> for why a
+        ///     type-keyed pick cannot be correct: it cuts a shared open-plan floor along a room boundary the
+        ///     planner deliberately left unwalled.
+        /// </remarks>
+        /// <returns>How many floor renderers took a new material.</returns>
+        private static int ApplyRoomFloorMaterials(GameObject root, GenerationContext context, RoomFloorSkinConfig config)
         {
             if (config == null)
-                return false;
+                return 0;
 
             var renderers = root.GetComponentsInChildren<Renderer>(true);
             if (renderers.Length == 0)
-                return false;
+                return 0;
 
-            var roomBounds = BuildRoomFloorBounds(context);
-            if (roomBounds.Count == 0)
-                return false;
+            var rects = BuildRoomFloorRects(context);
+            if (rects.Count == 0)
+                return 0;
 
-            var roomTypeMaterials = PrePickRoomFloorMaterials(config, roomBounds);
-            if (roomTypeMaterials.Count == 0)
-                return false;
+            var themeMaterials = ResolveFloorThemeMaterials(rects, config, context.Random);
+            var roomTypeMaterials = new Dictionary<string, Material>();
 
             var applied = 0;
             foreach (var r in renderers)
@@ -820,25 +899,52 @@ namespace Zombera.Editor
                 if (!IsFloorRenderer(r))
                     continue;
 
-                if (TryApplyFloorMaterial(r, roomBounds, roomTypeMaterials))
+                if (TryApplyFloorMaterial(r, rects, themeMaterials, roomTypeMaterials, config))
                     applied++;
             }
 
             if (applied > 0)
+            {
                 Debug.Log(
-                    $"[ModularSingleLevelHouseGeneratorTool] Applied per-room floor materials to {applied} floor renderer(s).");
+                    $"[ModularSingleLevelHouseGeneratorTool] Applied floor materials to {applied} floor renderer(s) " +
+                    $"from a {DescribeThemeSize(rects, themeMaterials)} theme.");
+            }
 
-            return applied > 0;
+            return applied;
+        }
+
+        /// <summary>One-line summary of which materials the theme settled on, for the generation log.</summary>
+        private static string DescribeThemeSize(
+            List<RoomFloorCellRect> rects,
+            Dictionary<FloorCell, Material> themeMaterials)
+        {
+            var names = new List<string>();
+            foreach (var rect in rects)
+            {
+                for (var ix = rect.Ix0; ix <= rect.Ix1; ix++)
+                {
+                    for (var iz = rect.Iz0; iz <= rect.Iz1; iz++)
+                    {
+                        var cell = new FloorCell(rect.Level, ix, iz);
+                        if (!themeMaterials.TryGetValue(cell, out var mat) || mat == null)
+                            continue;
+
+                        if (!names.Contains(mat.name))
+                            names.Add(mat.name);
+                    }
+                }
+            }
+
+            return names.Count == 0 ? "0-material (per-type fallback)" : $"{names.Count}-material [{string.Join(", ", names)}]";
         }
 
         /// <summary>
-        ///     Builds a list of (world-space XZ rect, room type name, floor Y) for every room across all floors,
-        ///     used to match floor renderers to their containing room. Stairwell rooms are included naturally
-        ///     since they are proper <see cref="RoomRegion"/> entries.
+        ///     One resolved floor rectangle per room per level, in CELL indices and carrying the owning plan,
+        ///     so the theme pass can rebuild each level's connectivity without re-deriving the grid.
         /// </summary>
         /// <remarks>
-        ///     ONE ENTRY PER CELL RECTANGLE, derived from the same ownership grid the walls and the shipped
-        ///     RoomVolume boxes are built from — not from <c>RoomRegion.Ix0/Ix1</c>.
+        ///     ONE ENTRY PER CELL RECTANGLE, derived from the same ownership grid the walls are built from —
+        ///     not from <c>RoomRegion.Ix0/Ix1</c>.
         ///
         ///     MEASURED DEFECT. Reading the region rectangles made this pass cover ground that belongs to no
         ///     room's cells, and MISS ground that does. On a generated 6x6 the ledger reports LivingRoom
@@ -851,11 +957,11 @@ namespace Zombera.Editor
         ///     A region rectangle is the PLANNER's intent and is never reconciled with the grid:
         ///     <c>BuildRoomAtGrid</c> gives each cell to the first room claiming it, so a room that loses an
         ///     overlap keeps a rectangle describing cells it does not own. Decomposing the grid instead makes
-        ///     this pass and the RoomVolume boxes agree by construction.
+        ///     this pass and the geometry agree by construction.
         /// </remarks>
-        private static List<(Rect xz, string roomTypeName, float floorY)> BuildRoomFloorBounds(GenerationContext context)
+        private static List<RoomFloorCellRect> BuildRoomFloorRects(GenerationContext context)
         {
-            var roomBounds = new List<(Rect xz, string roomTypeName, float floorY)>();
+            var rects = new List<RoomFloorCellRect>();
 
             for (var levelIdx = 0; levelIdx < context.Plan.FloorRoomPlans.Count; levelIdx++)
             {
@@ -874,44 +980,101 @@ namespace Zombera.Editor
                     if (string.IsNullOrEmpty(typeName))
                         continue;
 
-                    var rects = DecomposeRoom(floorPlan.RoomAt, gridW, gridD, ri);
-                    foreach (var rect in rects)
+                    foreach (var cellRect in DecomposeRoom(floorPlan.RoomAt, gridW, gridD, ri))
                     {
-                        var minX = rect.Ix0 * CellSize - CellSize * 0.5f + originOffset.x;
-                        var maxX = (rect.Ix1 + 1) * CellSize - CellSize * 0.5f + originOffset.x;
-                        var minZ = rect.Iz0 * CellSize - CellSize * 0.5f + originOffset.z;
-                        var maxZ = (rect.Iz1 + 1) * CellSize - CellSize * 0.5f + originOffset.z;
-
-                        roomBounds.Add((
-                            Rect.MinMaxRect(minX, minZ, maxX, maxZ),
-                            typeName,
-                            floorPlan.FloorY));
+                        rects.Add(new RoomFloorCellRect(
+                            floorPlan,
+                            floorPlan.Level,
+                            ri,
+                            room.RoomType,
+                            cellRect.Ix0,
+                            cellRect.Iz0,
+                            cellRect.Ix1,
+                            cellRect.Iz1,
+                            gridW,
+                            gridD,
+                            originOffset));
                     }
                 }
             }
 
-            return roomBounds;
+            return rects;
         }
 
         /// <summary>
-        ///     Pre-picks one material per room type name for consistent per-room results.
+        ///     A room's decomposed cell rectangle, plus everything needed to place it in the plan it came from.
         /// </summary>
-        private static Dictionary<string, Material> PrePickRoomFloorMaterials(
-            RoomFloorSkinConfig config,
-            List<(Rect xz, string roomTypeName, float floorY)> roomBounds)
+        /// <remarks>
+        ///     Cell indices, not world metres: the theme pass compares a slab's grid cell against these, which
+        ///     removes the half-cell origin arithmetic that used to be duplicated between the bounds builder
+        ///     and the placer and that the "some ground has no material" defect lived in.
+        /// </remarks>
+        private readonly struct RoomFloorCellRect
         {
-            var materials = new Dictionary<string, Material>();
-            foreach (var (_, roomTypeName, _) in roomBounds)
-            {
-                if (string.IsNullOrEmpty(roomTypeName) || materials.ContainsKey(roomTypeName))
-                    continue;
+            internal readonly FloorRoomPlan Plan;
+            internal readonly int Level;
+            internal readonly int RoomIndex;
+            internal readonly RoomType RoomType;
+            internal readonly int Ix0;
+            internal readonly int Iz0;
+            internal readonly int Ix1;
+            internal readonly int Iz1;
+            internal readonly int GridWidth;
+            internal readonly int GridDepth;
+            internal readonly Vector3 OriginOffset;
 
-                var mat = config.PickFloorMaterial(roomTypeName);
-                if (mat != null)
-                    materials[roomTypeName] = mat;
+            internal RoomFloorCellRect(
+                FloorRoomPlan plan, int level, int roomIndex, RoomType roomType,
+                int ix0, int iz0, int ix1, int iz1,
+                int gridWidth, int gridDepth, Vector3 originOffset)
+            {
+                Plan = plan;
+                Level = level;
+                RoomIndex = roomIndex;
+                RoomType = roomType;
+                Ix0 = ix0;
+                Iz0 = iz0;
+                Ix1 = ix1;
+                Iz1 = iz1;
+                GridWidth = gridWidth;
+                GridDepth = gridDepth;
+                OriginOffset = originOffset;
             }
 
-            return materials;
+            /// <summary>World Y of this level's floor surface, in the prefab's own space.</summary>
+            internal float FloorY => FloorSurfaceY + Level * WallHeight + OriginOffset.y;
+        }
+
+        /// <summary>
+        ///     World-space XZ bounds and floor Y per room rectangle, for the passes that match renderers
+        ///     POSITIONALLY rather than by cell: interior wall paint and ceilings.
+        /// </summary>
+        /// <remarks>
+        ///     Derived from <see cref="BuildRoomFloorRects"/> rather than rebuilt, so the half-cell origin
+        ///     arithmetic lives in exactly one place. Two independent conversions between the cell grid and
+        ///     world metres is the shape the "some ground has no material" defect had.
+        /// </remarks>
+        private static List<(Rect xz, string roomTypeName, float floorY)> BuildRoomFloorBounds(
+            GenerationContext context)
+        {
+            var bounds = new List<(Rect xz, string roomTypeName, float floorY)>();
+
+            foreach (var rect in BuildRoomFloorRects(context))
+            {
+                var typeName = Zombera.Data.RoomFloorSkinConfig.RoomTypeNameFromIndex((int)rect.RoomType);
+                if (string.IsNullOrEmpty(typeName))
+                    continue;
+
+                var origin = rect.OriginOffset;
+                var minX = rect.Ix0 * CellSize - CellSize * 0.5f + origin.x;
+                var maxX = (rect.Ix1 + 1) * CellSize - CellSize * 0.5f + origin.x;
+                var minZ = rect.Iz0 * CellSize - CellSize * 0.5f + origin.z;
+                var maxZ = (rect.Iz1 + 1) * CellSize - CellSize * 0.5f + origin.z;
+
+                bounds.Add((Rect.MinMaxRect(minX, minZ, maxX, maxZ), typeName, rect.FloorY));
+            }
+
+            return bounds;
         }
 
         /// <summary>
@@ -927,28 +1090,31 @@ namespace Zombera.Editor
         }
 
         /// <summary>
-        ///     Tries to match a renderer to a room and apply the room-type's floor material.
+        ///     Tries to match a floor renderer to a room rectangle and apply that rectangle's material.
         ///     Returns true when a material was applied.
         /// </summary>
         private static bool TryApplyFloorMaterial(
             Renderer r,
-            List<(Rect xz, string roomTypeName, float floorY)> roomBounds,
-            Dictionary<string, Material> roomTypeMaterials)
+            List<RoomFloorCellRect> rects,
+            Dictionary<FloorCell, Material> themeMaterials,
+            Dictionary<string, Material> roomTypeMaterials,
+            RoomFloorSkinConfig config)
         {
             var pos = r.transform.position;
 
-            foreach (var (xz, roomTypeName, floorY) in roomBounds)
+            foreach (var rect in rects)
             {
-                if (string.IsNullOrEmpty(roomTypeName))
+                if (Mathf.Abs(pos.y - rect.FloorY) > WallHeight * 0.5f)
                     continue;
 
-                if (Mathf.Abs(pos.y - floorY) > WallHeight * 0.5f)
+                var ix = CellIndexFromPieceCoordinate(pos.x - rect.OriginOffset.x);
+                var iz = CellIndexFromPieceCoordinate(pos.z - rect.OriginOffset.z);
+                if (ix < rect.Ix0 || ix > rect.Ix1 || iz < rect.Iz0 || iz > rect.Iz1)
                     continue;
 
-                if (!xz.Contains(new Vector2(pos.x, pos.z)))
-                    continue;
-
-                if (!roomTypeMaterials.TryGetValue(roomTypeName, out var mat) || mat == r.sharedMaterial)
+                var mat = ResolveFloorMaterialForCell(rect, new FloorCell(rect.Level, ix, iz),
+                    themeMaterials, roomTypeMaterials, config);
+                if (mat == null || mat == r.sharedMaterial)
                     return false;
 
                 Undo.RecordObject(r, "Apply Room Floor Material");
@@ -958,6 +1124,32 @@ namespace Zombera.Editor
             }
 
             return false;
+        }
+
+        /// <summary>
+        ///     The material for one floor cell: the theme's pick when the theme covered this cell, otherwise
+        ///     this room type's own weighted pick, resolved once and cached.
+        /// </summary>
+        private static Material ResolveFloorMaterialForCell(
+            in RoomFloorCellRect rect,
+            FloorCell cell,
+            Dictionary<FloorCell, Material> themeMaterials,
+            Dictionary<string, Material> roomTypeMaterials,
+            RoomFloorSkinConfig config)
+        {
+            if (themeMaterials.TryGetValue(cell, out var themed) && themed != null)
+                return themed;
+
+            var typeName = Zombera.Data.RoomFloorSkinConfig.RoomTypeNameFromIndex((int)rect.RoomType);
+            if (string.IsNullOrEmpty(typeName))
+                return null;
+
+            if (roomTypeMaterials.TryGetValue(typeName, out var cached))
+                return cached;
+
+            var picked = config.PickFloorMaterial(typeName);
+            roomTypeMaterials[typeName] = picked;
+            return picked;
         }
 
         // ── Per-room interior wall paint materials ──────────────────────────

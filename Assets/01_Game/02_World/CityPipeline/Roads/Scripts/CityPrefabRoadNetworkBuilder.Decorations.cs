@@ -15,7 +15,9 @@ namespace Zombera.World.Roads
             buildConfig?.scatterSettings ?? CityLotDecorationScatterSettings.CreateDefault();
 
         private string ResolvedTreeFolder =>
-            streetscapeConfig != null ? streetscapeConfig.treePrefabFolder : "Assets/02_Shared/Prefabs/Props/Nature";
+            streetscapeConfig != null
+                ? streetscapeConfig.treePrefabFolder
+                : CityLotDecorationCatalogLoader.DefaultTreeFolder;
 
         private float ResolvedLotFrontYardDepth =>
             ResolvedResidentialLotSize.min * (buildConfig?.lotFrontYardFraction ?? 0f);

@@ -1,0 +1,888 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9827f62c2423b4443af4dbdbb268c335, type: 3}
+  m_Name: Bathroom_RoomPropPalette
+  m_EditorClassIdentifier: Zombera.Editor::Zombera.Editor.RoomPropPalette
+  roomTypeName: Bathroom
+  outputFolderPattern: Assets/02_Shared/Prefabs/Prop_Placement/{room}/{size}
+  roomPropFolder: Assets/02_Shared/Prefabs/Props_Per_Room/Bathroom
+  entries:
+  - prefabName: BathTub01 Variant
+    sourceFolder: 
+    guid: cd095fff9f8220343bba70b6d5127429
+    role: 0
+    run: 1.3217065
+    minAlongRun: -0.66085327
+    maxAlongRun: 0.66085327
+    minDepth: -0.30252576
+    maxDepth: 0.30252522
+    protrusion: 0.605051
+    behindPivot: 0.30252576
+    belowPivot: 0.0027772337
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: BathTub02 Variant
+    sourceFolder: 
+    guid: 13fdec9707beaa9419ee4de0a16e4261
+    role: 0
+    run: 1.3340813
+    minAlongRun: -0.66704065
+    maxAlongRun: 0.66704065
+    minDepth: -0.2974812
+    maxDepth: 0.29748115
+    protrusion: 0.59496236
+    behindPivot: 0.2974812
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: BathTub03 Variant
+    sourceFolder: 
+    guid: 803a350eea8cfbe4297bd7762c8dda4f
+    role: 0
+    run: 1.3558729
+    minAlongRun: -0.67793643
+    maxAlongRun: 0.67793643
+    minDepth: -0.3076141
+    maxDepth: 0.30770093
+    protrusion: 0.615315
+    behindPivot: 0.3076141
+    belowPivot: 0.0009083003
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: BathTub04 Variant
+    sourceFolder: 
+    guid: b32012f4a64141e4584b41d01ae69bc1
+    role: 0
+    run: 1.5022391
+    minAlongRun: -0.75112
+    maxAlongRun: 0.75111914
+    minDepth: -0.39178374
+    maxDepth: 0.39178386
+    protrusion: 0.7835676
+    behindPivot: 0.39178374
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: BathTub05 Variant
+    sourceFolder: 
+    guid: a37bb04ae1ba61949be23670aaba06d7
+    role: 0
+    run: 1.3340815
+    minAlongRun: -0.66704077
+    maxAlongRun: 0.66704077
+    minDepth: -0.32722926
+    maxDepth: 0.32722926
+    protrusion: 0.6544585
+    behindPivot: 0.32722926
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: BathTub06 Variant
+    sourceFolder: 
+    guid: 0432034064efa124a898ddda11e21c00
+    role: 0
+    run: 1.199999
+    minAlongRun: -0.5120741
+    maxAlongRun: 0.68792486
+    minDepth: -0.51167226
+    maxDepth: 0.68832636
+    protrusion: 1.1999986
+    behindPivot: 0.51167226
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: BathTub07 Variant
+    sourceFolder: 
+    guid: 281aa148009394041b650344ff489674
+    role: 0
+    run: 1.2631149
+    minAlongRun: -0.63155746
+    maxAlongRun: 0.63155746
+    minDepth: -0.6315574
+    maxDepth: 0.6315569
+    protrusion: 1.2631143
+    behindPivot: 0.6315574
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: BathroomVanity01 Variant
+    sourceFolder: 
+    guid: cd175bd66b69be94c9b428c858c4a131
+    role: 2
+    run: 0.7845601
+    minAlongRun: -0.3922802
+    maxAlongRun: 0.3922799
+    minDepth: -0.25134104
+    maxDepth: 0.23055959
+    protrusion: 0.48190063
+    behindPivot: 0.25134104
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: BathroomVanity02 Variant
+    sourceFolder: 
+    guid: a0d540aa11f09404080a6283e259f6a0
+    role: 2
+    run: 0.7845601
+    minAlongRun: -0.3922802
+    maxAlongRun: 0.3922799
+    minDepth: -0.25887457
+    maxDepth: 0.23055956
+    protrusion: 0.48943412
+    behindPivot: 0.25887457
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: BathroomVanity03 Variant
+    sourceFolder: 
+    guid: 593528bd81d7470419b4bee164014e04
+    role: 2
+    run: 1.0393555
+    minAlongRun: -0.5196777
+    maxAlongRun: 0.5196778
+    minDepth: -0.23959164
+    maxDepth: 0.2319427
+    protrusion: 0.47153434
+    behindPivot: 0.23959164
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: BathroomVanity04 Variant
+    sourceFolder: 
+    guid: dc9224326d3988142aa261b03cb08ed5
+    role: 2
+    run: 0.7945166
+    minAlongRun: -0.39725825
+    maxAlongRun: 0.39725837
+    minDepth: -0.25012016
+    maxDepth: 0.23662567
+    protrusion: 0.48674583
+    behindPivot: 0.25012016
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: BathroomVanity05 Variant
+    sourceFolder: 
+    guid: cdd6182bc469cc246bfbf775f666b7a7
+    role: 2
+    run: 1.0393554
+    minAlongRun: -0.5196777
+    maxAlongRun: 0.5196777
+    minDepth: -0.26828548
+    maxDepth: 0.23194268
+    protrusion: 0.50022817
+    behindPivot: 0.26828548
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: BathroomVanity06 Variant
+    sourceFolder: 
+    guid: 2b896e29e66afe040a739a2d6c6602c6
+    role: 2
+    run: 1.0045247
+    minAlongRun: -0.50226223
+    maxAlongRun: 0.5022625
+    minDepth: -0.23194273
+    maxDepth: 0.2319427
+    protrusion: 0.46388543
+    behindPivot: 0.23194273
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: BathroomVanity07 Variant
+    sourceFolder: 
+    guid: 461b3256f1c1e1d4eb0436c01426d6b9
+    role: 2
+    run: 0.7845601
+    minAlongRun: -0.3922802
+    maxAlongRun: 0.3922799
+    minDepth: -0.2589287
+    maxDepth: 0.23055956
+    protrusion: 0.48948824
+    behindPivot: 0.2589287
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: ShowerSystem01 Variant
+    sourceFolder: 
+    guid: 3196f550ca3bf30408a9fb1ffabc653e
+    role: 0
+    run: 0.32081097
+    minAlongRun: -0.1604055
+    maxAlongRun: 0.16040547
+    minDepth: -0.48495117
+    maxDepth: 0.000000029802322
+    protrusion: 0.4849512
+    behindPivot: 0.48495117
+    belowPivot: 0.32385406
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: ShowerSystem02 Variant
+    sourceFolder: 
+    guid: d4cdd17ab41300544bf48a0c4c6ee4d0
+    role: 0
+    run: 0.32081097
+    minAlongRun: -0.16040549
+    maxAlongRun: 0.16040549
+    minDepth: -0.48366684
+    maxDepth: 0.000000029802322
+    protrusion: 0.48366687
+    behindPivot: 0.48366684
+    belowPivot: 0.32385406
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: ShowerSystem03 Variant
+    sourceFolder: 
+    guid: e4448aacdac7b564cb20305c28f2ce01
+    role: 0
+    run: 0.32265735
+    minAlongRun: -0.16132863
+    maxAlongRun: 0.16132872
+    minDepth: -0.51875365
+    maxDepth: 0
+    protrusion: 0.51875365
+    behindPivot: 0.51875365
+    belowPivot: 0.3213685
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: ShowerSystem04 Variant
+    sourceFolder: 
+    guid: 465bbfceb23117646b81674471866566
+    role: 0
+    run: 0.3461318
+    minAlongRun: -0.11391233
+    maxAlongRun: 0.23221947
+    minDepth: -0.21305862
+    maxDepth: 0.000000029802322
+    protrusion: 0.21305865
+    behindPivot: 0.21305862
+    belowPivot: 0.28626338
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: ShowerSystem05 Variant
+    sourceFolder: 
+    guid: c961999bba221084d8e76caa2cc01971
+    role: 0
+    run: 0.3175173
+    minAlongRun: -0.1090963
+    maxAlongRun: 0.208421
+    minDepth: -0.526183
+    maxDepth: 0.00000017881393
+    protrusion: 0.5261832
+    behindPivot: 0.526183
+    belowPivot: 1.4674783
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: ShowerSystem06 Variant
+    sourceFolder: 
+    guid: 19e527c9fa450454a9ec829d8142a47d
+    role: 0
+    run: 0.3710957
+    minAlongRun: -0.119475745
+    maxAlongRun: 0.25161994
+    minDepth: -0.48495108
+    maxDepth: 0.006920159
+    protrusion: 0.49187124
+    behindPivot: 0.48495108
+    belowPivot: 0.62363833
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: ShowerSystem07 Variant
+    sourceFolder: 
+    guid: dec5f0582af8d5540a8c822abcf01d20
+    role: 0
+    run: 0.25443465
+    minAlongRun: -0.05396971
+    maxAlongRun: 0.20046493
+    minDepth: -0.26406938
+    maxDepth: 0.000000029802322
+    protrusion: 0.2640694
+    behindPivot: 0.26406938
+    belowPivot: 0.32711726
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: TissueHanger01 Variant
+    sourceFolder: 
+    guid: be9281cfa72ea6e409561e515b92f1b4
+    role: 11
+    run: 0.28522223
+    minAlongRun: -0.047999963
+    maxAlongRun: 0.23722227
+    minDepth: -0.113651685
+    maxDepth: 0.000000007450581
+    protrusion: 0.11365169
+    behindPivot: 0.113651685
+    belowPivot: 0.047999963
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: TissueHanger02 Variant
+    sourceFolder: 
+    guid: ebfb6fec29e722e409eba2ec59eb4fd8
+    role: 11
+    run: 0.22475433
+    minAlongRun: 18.838993
+    maxAlongRun: 19.063747
+    minDepth: 47.430195
+    maxDepth: 47.565945
+    protrusion: 0.13574982
+    behindPivot: 0
+    belowPivot: 0.56154794
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 1.5
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: TissueHanger03 Variant
+    sourceFolder: 
+    guid: ec91c280b2ee2d54da9649608c23a741
+    role: 11
+    run: 0.18255234
+    minAlongRun: 19.740028
+    maxAlongRun: 19.92258
+    minDepth: 47.324272
+    maxDepth: 47.56566
+    protrusion: 0.24138641
+    behindPivot: 0
+    belowPivot: 0.5153342
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 1.5
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: TissueHanger04 Variant
+    sourceFolder: 
+    guid: 538a839b3feddb7458a0eb453a882cee
+    role: 11
+    run: 0.28367615
+    minAlongRun: 20.596655
+    maxAlongRun: 20.880331
+    minDepth: 47.422417
+    maxDepth: 47.566994
+    protrusion: 0.14457703
+    behindPivot: 0
+    belowPivot: 0.59942317
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 1.5
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: TissueHanger05 Variant
+    sourceFolder: 
+    guid: 24ada3833c3e09a438c1e36ccdefae91
+    role: 11
+    run: 0.183712
+    minAlongRun: 21.639181
+    maxAlongRun: 21.822893
+    minDepth: 47.324272
+    maxDepth: 47.566994
+    protrusion: 0.24272156
+    behindPivot: 0
+    belowPivot: 0.51533407
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 1.5
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: TissueHanger06 Variant
+    sourceFolder: 
+    guid: 65e0f2026a7fa384289d2beecbba1531
+    role: 11
+    run: 0.20227814
+    minAlongRun: 22.527906
+    maxAlongRun: 22.730185
+    minDepth: 47.43864
+    maxDepth: 47.565945
+    protrusion: 0.12730408
+    behindPivot: 0
+    belowPivot: 0.5979783
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 1.5
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: TissueHanger07 Variant
+    sourceFolder: 
+    guid: 3a2a98b167b46a549be4a62145f7ae4a
+    role: 11
+    run: 0.2577858
+    minAlongRun: 23.388763
+    maxAlongRun: 23.64655
+    minDepth: 47.41116
+    maxDepth: 47.565945
+    protrusion: 0.15478516
+    behindPivot: 0
+    belowPivot: 0.59142315
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 1.5
+    frontIsNegativeZ: 0
+    enabled: 0
+  - prefabName: Toilet01 Variant
+    sourceFolder: 
+    guid: 3a5fd55b6aa0c0148ad2222a4f94d761
+    role: 1
+    run: 0.38978052
+    minAlongRun: -0.19489025
+    maxAlongRun: 0.19489028
+    minDepth: -0.34080806
+    maxDepth: 0.25258335
+    protrusion: 0.5933914
+    behindPivot: 0.34080806
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Toilet02 Variant
+    sourceFolder: 
+    guid: 4930effefb5e8854a87c98c26d0e8911
+    role: 1
+    run: 0.3367109
+    minAlongRun: -0.1683711
+    maxAlongRun: 0.1683398
+    minDepth: -0.3241008
+    maxDepth: 0.31973124
+    protrusion: 0.643832
+    behindPivot: 0.3241008
+    belowPivot: 0.0017470419
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Toilet03 Variant
+    sourceFolder: 
+    guid: 72083e9f3d80a7346b01ce70c178b6ba
+    role: 1
+    run: 0.42698094
+    minAlongRun: -0.21325491
+    maxAlongRun: 0.21372603
+    minDepth: -0.37901774
+    maxDepth: 0.27877745
+    protrusion: 0.6577952
+    behindPivot: 0.37901774
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Toilet04 Variant
+    sourceFolder: 
+    guid: 3b9844476a08a9c4b93cae86d753072d
+    role: 1
+    run: 0.34712598
+    minAlongRun: -0.17356299
+    maxAlongRun: 0.17356299
+    minDepth: -0.31182596
+    maxDepth: 0.18633121
+    protrusion: 0.49815717
+    behindPivot: 0.31182596
+    belowPivot: 0.00034111738
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Toilet05 Variant
+    sourceFolder: 
+    guid: 70c216e428d6f0644b2d30f7c9e05705
+    role: 1
+    run: 0.3452958
+    minAlongRun: -0.17386967
+    maxAlongRun: 0.17142612
+    minDepth: -0.37901777
+    maxDepth: 0.27877748
+    protrusion: 0.65779525
+    behindPivot: 0.37901777
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Toilet06 Variant
+    sourceFolder: 
+    guid: 8b44d645855dd5e499cced89932c35ec
+    role: 1
+    run: 0.344319
+    minAlongRun: -0.17198902
+    maxAlongRun: 0.17232996
+    minDepth: -0.5154294
+    maxDepth: 0.00087988377
+    protrusion: 0.51630926
+    behindPivot: 0.5154294
+    belowPivot: 0.15475807
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Toilet07 Variant
+    sourceFolder: 
+    guid: c32e7b3b314fdcd4b97ed878cc1abb93
+    role: 1
+    run: 0.3794111
+    minAlongRun: -0.20008898
+    maxAlongRun: 0.17932212
+    minDepth: -0.3161533
+    maxDepth: 0.35451078
+    protrusion: 0.6706641
+    behindPivot: 0.3161533
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: TowelHanger01 Variant
+    sourceFolder: 
+    guid: 6fb35b72d8119d94aa8c62c916adff53
+    role: 11
+    run: 0.8112147
+    minAlongRun: -0.40560728
+    maxAlongRun: 0.4056074
+    minDepth: -0.09928438
+    maxDepth: 0
+    protrusion: 0.09928438
+    behindPivot: 0.09928438
+    belowPivot: 0.029590018
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: TowelHanger02 Variant
+    sourceFolder: 
+    guid: e25555867d7f5784f87c0b9d03edd510
+    role: 11
+    run: 0.8344913
+    minAlongRun: -0.41724566
+    maxAlongRun: 0.41724566
+    minDepth: -0.10237685
+    maxDepth: -0.000000007450581
+    protrusion: 0.10237684
+    behindPivot: 0.10237685
+    belowPivot: 0.029845797
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: TowelHanger03 Variant
+    sourceFolder: 
+    guid: 35d5bf27ef915bc4fa85478479b4c5f5
+    role: 11
+    run: 0.84291613
+    minAlongRun: -0.42145807
+    maxAlongRun: 0.42145807
+    minDepth: -0.102731526
+    maxDepth: 0.000000014901161
+    protrusion: 0.10273154
+    behindPivot: 0.102731526
+    belowPivot: 0.033562403
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: TowelHanger04 Variant
+    sourceFolder: 
+    guid: 2243f0c484c6da445b415f355f19721f
+    role: 11
+    run: 0.8415302
+    minAlongRun: -0.4207651
+    maxAlongRun: 0.4207651
+    minDepth: -0.20953974
+    maxDepth: 0.000000029802322
+    protrusion: 0.20953977
+    behindPivot: 0.20953974
+    belowPivot: 0.11381201
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: TowelHanger05 Variant
+    sourceFolder: 
+    guid: a0ed7f1e458f9dd42b777a6cdecc7c8e
+    role: 11
+    run: 0.8415308
+    minAlongRun: -0.4207654
+    maxAlongRun: 0.4207654
+    minDepth: -0.18235686
+    maxDepth: 0
+    protrusion: 0.18235686
+    behindPivot: 0.18235686
+    belowPivot: 0.089999914
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: TowelHanger06 Variant
+    sourceFolder: 
+    guid: 72cad2f1b658bba409213b2147f2531b
+    role: 11
+    run: 0.2750218
+    minAlongRun: -0.13751078
+    maxAlongRun: 0.13751101
+    minDepth: -0.07419437
+    maxDepth: 0.000000029802322
+    protrusion: 0.0741944
+    behindPivot: 0.07419437
+    belowPivot: 0.26910692
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: TowelHanger07 Variant
+    sourceFolder: 
+    guid: 36ef11f6b7b69a24ca1d9dd2fb7ade2f
+    role: 11
+    run: 0.84291613
+    minAlongRun: -0.42145807
+    maxAlongRun: 0.42145807
+    minDepth: -0.19363858
+    maxDepth: 0.000000029802322
+    protrusion: 0.19363861
+    behindPivot: 0.19363858
+    belowPivot: 0.097505175
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: WashBasin01 Variant
+    sourceFolder: 
+    guid: 1cab4b75ae064b04e9596480f94d6747
+    role: 2
+    run: 0.7407209
+    minAlongRun: -0.37036026
+    maxAlongRun: 0.37036067
+    minDepth: -0.2440363
+    maxDepth: 0.25646514
+    protrusion: 0.50050145
+    behindPivot: 0.2440363
+    belowPivot: 0.0003039986
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: WashBasin02 Variant
+    sourceFolder: 
+    guid: 4f4bfc543340f6c43b8cf6e65394e5a3
+    role: 2
+    run: 0.7016234
+    minAlongRun: -0.35081166
+    maxAlongRun: 0.35081172
+    minDepth: -0.3508115
+    maxDepth: 0.35081157
+    protrusion: 0.7016231
+    behindPivot: 0.3508115
+    belowPivot: 0.00032122433
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: WashBasin03 Variant
+    sourceFolder: 
+    guid: e3485d069b80ef840a21f63322255557
+    role: 2
+    run: 0.5923778
+    minAlongRun: -0.296189
+    maxAlongRun: 0.29618877
+    minDepth: -0.22991346
+    maxDepth: 0.28814578
+    protrusion: 0.51805925
+    behindPivot: 0.22991346
+    belowPivot: 0.00010806322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: WashBasin04 Variant
+    sourceFolder: 
+    guid: ca1f9f18a2a4f9b45aec756e857eab13
+    role: 2
+    run: 0.5700319
+    minAlongRun: -0.28501606
+    maxAlongRun: 0.28501582
+    minDepth: -0.2038093
+    maxDepth: 0.2824363
+    protrusion: 0.48624563
+    behindPivot: 0.2038093
+    belowPivot: 0.00010077655
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: WashBasin05 Variant
+    sourceFolder: 
+    guid: 54eea6e8186b19845a93ebdeb9ed5c59
+    role: 2
+    run: 0.5213928
+    minAlongRun: -0.2606962
+    maxAlongRun: 0.26069662
+    minDepth: -0.2606962
+    maxDepth: 0.32759246
+    protrusion: 0.58828866
+    behindPivot: 0.2606962
+    belowPivot: 0.0052335113
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: WashBasin06 Variant
+    sourceFolder: 
+    guid: da3b6631eb735134c8cf91e349bf836d
+    role: 2
+    run: 0.63636327
+    minAlongRun: -0.3181778
+    maxAlongRun: 0.31818548
+    minDepth: -0.37207198
+    maxDepth: 0.085220754
+    protrusion: 0.45729274
+    behindPivot: 0.37207198
+    belowPivot: 0.00036931038
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: WashBasin07 Variant
+    sourceFolder: 
+    guid: 9ba59518eef47bd49bc3597e057c6d4e
+    role: 2
+    run: 0.6274158
+    minAlongRun: -0.31370792
+    maxAlongRun: 0.31370786
+    minDepth: -0.2515665
+    maxDepth: 0.19636753
+    protrusion: 0.44793403
+    behindPivot: 0.2515665
+    belowPivot: 0.00226897
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  requiredRoles: Bathing,Sanitary
+  optionalRoles: Washing,Accessory
+  seatRole: 
+  seatAnchorRole: 
+  children:
+  - parentPrefab: BathroomVanity03
+    parentRole: 
+    prefabName: WashBasin03
+    height: 0.8
+  - parentPrefab: BathroomVanity05
+    parentRole: 
+    prefabName: WashBasin05
+    height: 0.89
+  doorBand: 0.7
+  windowBand: 0.7
+  moduleGap: 0.1
+  endInset: 0.05
+  freestandingGap: 0.05
+  wallBackGap: 0.02
+  maxAccessories: 2
+  Notes:
+  - accessory 'TissueHanger01 Variant' has mountHeight 0 and will be placed as a
+    floor-standing prop; give it its real role if that is wrong.
+  - accessory 'TowelHanger01 Variant' has mountHeight 0 and will be placed as a floor-standing
+    prop; give it its real role if that is wrong.
+  - accessory 'TowelHanger02 Variant' has mountHeight 0 and will be placed as a floor-standing
+    prop; give it its real role if that is wrong.
+  - accessory 'TowelHanger03 Variant' has mountHeight 0 and will be placed as a floor-standing
+    prop; give it its real role if that is wrong.
+  - accessory 'TowelHanger04 Variant' has mountHeight 0 and will be placed as a floor-standing
+    prop; give it its real role if that is wrong.
+  - accessory 'TowelHanger05 Variant' has mountHeight 0 and will be placed as a floor-standing
+    prop; give it its real role if that is wrong.
+  - accessory 'TowelHanger06 Variant' has mountHeight 0 and will be placed as a floor-standing
+    prop; give it its real role if that is wrong.
+  - accessory 'TowelHanger07 Variant' has mountHeight 0 and will be placed as a floor-standing
+    prop; give it its real role if that is wrong.

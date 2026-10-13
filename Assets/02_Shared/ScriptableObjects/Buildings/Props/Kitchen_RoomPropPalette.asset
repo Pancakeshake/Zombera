@@ -1,0 +1,2099 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9827f62c2423b4443af4dbdbb268c335, type: 3}
+  m_Name: Kitchen_RoomPropPalette
+  m_EditorClassIdentifier: Zombera.Editor::Zombera.Editor.RoomPropPalette
+  roomTypeName: Kitchen
+  outputFolderPattern: Assets/02_Shared/Prefabs/Prop_Placement/{room}/{size}
+  roomPropFolder: Assets/02_Shared/Prefabs/Props_Per_Room/Kitchen
+  entries:
+  - prefabName: CabinetBase_A01 Variant
+    sourceFolder: 
+    guid: 193e8f8c30eae824c89f9409669951c3
+    role: 5
+    run: 0.4207334
+    minAlongRun: -0.41822416
+    maxAlongRun: 0.0025092363
+    minDepth: -0.053166494
+    maxDepth: 0.5469594
+    protrusion: 0.6001259
+    behindPivot: 0.053166494
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_A02 Variant
+    sourceFolder: 
+    guid: b49e1f62c6286b446bbe5a7db44f70a8
+    role: 5
+    run: 0.42073345
+    minAlongRun: -0.42073345
+    maxAlongRun: 0
+    minDepth: -0.053166494
+    maxDepth: 0.5469594
+    protrusion: 0.6001259
+    behindPivot: 0.053166494
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_A03 Variant
+    sourceFolder: 
+    guid: abd86973434619542925035b6bab5f74
+    role: 5
+    run: 0.41822416
+    minAlongRun: -0.41822416
+    maxAlongRun: 0
+    minDepth: -0.04316649
+    maxDepth: 0.5469594
+    protrusion: 0.5901259
+    behindPivot: 0.04316649
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_A04 Variant
+    sourceFolder: 
+    guid: d4c3f9a0f180d034bafd060ef574f83f
+    role: 5
+    run: 0.42073345
+    minAlongRun: -0.42073345
+    maxAlongRun: 0
+    minDepth: -0.05316648
+    maxDepth: 0.5469594
+    protrusion: 0.6001259
+    behindPivot: 0.05316648
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_ACorner01 Variant
+    sourceFolder: 
+    guid: 4d6b2b9bfdeb7e04aa06f2d30ec1c69c
+    role: 5
+    run: 0.780526
+    minAlongRun: 0
+    maxAlongRun: 0.780526
+    minDepth: -0.23356661
+    maxDepth: 0.5469594
+    protrusion: 0.78052604
+    behindPivot: 0.23356661
+    belowPivot: 0.00000008940697
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_A_Sink Variant
+    sourceFolder: 
+    guid: 91d9f09f79b36fc46935785ecd612dfc
+    role: 5
+    run: 0.841467
+    minAlongRun: -0.8389578
+    maxAlongRun: 0.0025092363
+    minDepth: -0.053166494
+    maxDepth: 0.5469594
+    protrusion: 0.6001259
+    behindPivot: 0.053166494
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_B01 Variant
+    sourceFolder: 
+    guid: 67881b798abade84da821912848df182
+    role: 5
+    run: 0.4207334
+    minAlongRun: -0.41822416
+    maxAlongRun: 0.0025092363
+    minDepth: -0.04163903
+    maxDepth: 0.5469594
+    protrusion: 0.58859843
+    behindPivot: 0.04163903
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_B02 Variant
+    sourceFolder: 
+    guid: 09a2f66f127a3c748879432f90bfbe60
+    role: 5
+    run: 0.4207334
+    minAlongRun: -0.0025092512
+    maxAlongRun: 0.41822416
+    minDepth: -0.04163921
+    maxDepth: 0.5469594
+    protrusion: 0.5885986
+    behindPivot: 0.04163921
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_B03 Variant
+    sourceFolder: 
+    guid: e3350c4449536474197f69dd8a361cff
+    role: 5
+    run: 0.41822416
+    minAlongRun: -0.41822416
+    maxAlongRun: 0
+    minDepth: -0.05163893
+    maxDepth: 0.5469594
+    protrusion: 0.59859836
+    behindPivot: 0.05163893
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_B04 Variant
+    sourceFolder: 
+    guid: acec624494d19234cbd31b9270ae80a5
+    role: 5
+    run: 0.4207337
+    minAlongRun: -0.4207337
+    maxAlongRun: 0
+    minDepth: -0.05163896
+    maxDepth: 0.5469594
+    protrusion: 0.59859836
+    behindPivot: 0.05163896
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_BCorner01 Variant
+    sourceFolder: 
+    guid: 2194793ad7f181146996526f174642fe
+    role: 5
+    run: 0.780526
+    minAlongRun: 0
+    maxAlongRun: 0.780526
+    minDepth: -0.23356661
+    maxDepth: 0.5469594
+    protrusion: 0.78052604
+    behindPivot: 0.23356661
+    belowPivot: 0.00000008940697
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_B_Sink Variant
+    sourceFolder: 
+    guid: 651d29d88748f06438600c78c877571c
+    role: 5
+    run: 0.841467
+    minAlongRun: -0.8389578
+    maxAlongRun: 0.0025092363
+    minDepth: -0.04163903
+    maxDepth: 0.5469594
+    protrusion: 0.58859843
+    behindPivot: 0.04163903
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_C01 Variant
+    sourceFolder: 
+    guid: 4e2e634aa081a254fa98838c06e2dbf5
+    role: 5
+    run: 0.4207338
+    minAlongRun: -0.41822416
+    maxAlongRun: 0.0025096536
+    minDepth: -0.053083926
+    maxDepth: 0.5469594
+    protrusion: 0.6000433
+    behindPivot: 0.053083926
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_C02 Variant
+    sourceFolder: 
+    guid: 99c981b64181a0d40a70255aa259175c
+    role: 5
+    run: 0.4207338
+    minAlongRun: -0.0025096685
+    maxAlongRun: 0.41822416
+    minDepth: -0.05308391
+    maxDepth: 0.5469594
+    protrusion: 0.6000433
+    behindPivot: 0.05308391
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_C03 Variant
+    sourceFolder: 
+    guid: 774d98890fa993142971bf15cdd626f9
+    role: 5
+    run: 0.41822416
+    minAlongRun: -0.41822416
+    maxAlongRun: 0
+    minDepth: -0.053082705
+    maxDepth: 0.5469594
+    protrusion: 0.6000421
+    behindPivot: 0.053082705
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_C04 Variant
+    sourceFolder: 
+    guid: 16ad3dc559687074d866854a5ef91a55
+    role: 5
+    run: 0.42073405
+    minAlongRun: -0.4207334
+    maxAlongRun: 0.0000006556511
+    minDepth: -0.053082705
+    maxDepth: 0.5469594
+    protrusion: 0.6000421
+    behindPivot: 0.053082705
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_CCorner01 Variant
+    sourceFolder: 
+    guid: 5c39e493a986d6841b727541f182b870
+    role: 5
+    run: 0.780526
+    minAlongRun: 0
+    maxAlongRun: 0.780526
+    minDepth: -0.23356661
+    maxDepth: 0.5469594
+    protrusion: 0.78052604
+    behindPivot: 0.23356661
+    belowPivot: 0.00000008940697
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_C_Sink Variant
+    sourceFolder: 
+    guid: 66c7c8ae7aff3b644b682fe3099cad44
+    role: 5
+    run: 0.84146744
+    minAlongRun: -0.8389578
+    maxAlongRun: 0.0025096536
+    minDepth: -0.053083926
+    maxDepth: 0.5469594
+    protrusion: 0.6000433
+    behindPivot: 0.053083926
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_D01 Variant
+    sourceFolder: 
+    guid: 405ade912e5bd5b4e94f2a6060a80c67
+    role: 5
+    run: 0.42073387
+    minAlongRun: -0.41822463
+    maxAlongRun: 0.0025092363
+    minDepth: -0.049415022
+    maxDepth: 0.5469594
+    protrusion: 0.5963744
+    behindPivot: 0.049415022
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_D02 Variant
+    sourceFolder: 
+    guid: 8659073eec4f8694181bc7a86d178c42
+    role: 5
+    run: 0.42073387
+    minAlongRun: -0.0025092512
+    maxAlongRun: 0.41822463
+    minDepth: -0.04941508
+    maxDepth: 0.5469594
+    protrusion: 0.5963745
+    behindPivot: 0.04941508
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_D03 Variant
+    sourceFolder: 
+    guid: a8ad8429e4b74a6498981ac560b68e71
+    role: 5
+    run: 0.41822416
+    minAlongRun: -0.41822416
+    maxAlongRun: 0
+    minDepth: -0.04941511
+    maxDepth: 0.5469594
+    protrusion: 0.5963745
+    behindPivot: 0.04941511
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_D04 Variant
+    sourceFolder: 
+    guid: 3f084ee1e6122724598d433c5550c9ec
+    role: 5
+    run: 0.4207337
+    minAlongRun: -0.4207337
+    maxAlongRun: 0
+    minDepth: -0.04941511
+    maxDepth: 0.5469594
+    protrusion: 0.5963745
+    behindPivot: 0.04941511
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_DCorner01 Variant
+    sourceFolder: 
+    guid: d45556ddf27ac7e46bd8c131e61e22a5
+    role: 5
+    run: 0.780526
+    minAlongRun: 0
+    maxAlongRun: 0.780526
+    minDepth: -0.23356661
+    maxDepth: 0.5469594
+    protrusion: 0.78052604
+    behindPivot: 0.23356661
+    belowPivot: 0.00000008940697
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_D_Sink Variant
+    sourceFolder: 
+    guid: 766035a7195d560478249364b853f294
+    role: 5
+    run: 0.84146744
+    minAlongRun: -0.8389578
+    maxAlongRun: 0.0025096536
+    minDepth: -0.04941508
+    maxDepth: 0.5469594
+    protrusion: 0.5963745
+    behindPivot: 0.04941508
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_E01 Variant
+    sourceFolder: 
+    guid: fec02892bb3e93843861d4933d9e6abc
+    role: 5
+    run: 0.42073387
+    minAlongRun: -0.41822463
+    maxAlongRun: 0.0025092363
+    minDepth: -0.049415022
+    maxDepth: 0.5469594
+    protrusion: 0.5963744
+    behindPivot: 0.049415022
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_E02 Variant
+    sourceFolder: 
+    guid: 11bea080fddb90540a28e27fa687c49c
+    role: 5
+    run: 0.42073387
+    minAlongRun: -0.0025092512
+    maxAlongRun: 0.41822463
+    minDepth: -0.04941508
+    maxDepth: 0.5469594
+    protrusion: 0.5963745
+    behindPivot: 0.04941508
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_E03 Variant
+    sourceFolder: 
+    guid: 7aa8fe0923ae50a479438ac383c8b99a
+    role: 5
+    run: 0.41822416
+    minAlongRun: -0.41822416
+    maxAlongRun: 0
+    minDepth: -0.04941511
+    maxDepth: 0.5469594
+    protrusion: 0.5963745
+    behindPivot: 0.04941511
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_E04 Variant
+    sourceFolder: 
+    guid: a7a5b0821d065b24c80ea4f0269be552
+    role: 5
+    run: 0.42073405
+    minAlongRun: -0.4207334
+    maxAlongRun: 0.0000006556511
+    minDepth: -0.04941511
+    maxDepth: 0.5469594
+    protrusion: 0.5963745
+    behindPivot: 0.04941511
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_ECorner01 Variant
+    sourceFolder: 
+    guid: 1dab43d512453564187e35ad455f1628
+    role: 5
+    run: 0.780526
+    minAlongRun: 0
+    maxAlongRun: 0.780526
+    minDepth: -0.23356661
+    maxDepth: 0.5469594
+    protrusion: 0.78052604
+    behindPivot: 0.23356661
+    belowPivot: 0.00000008940697
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_E_Sink Variant
+    sourceFolder: 
+    guid: 4f099b94baf3921438e4e61edad71a03
+    role: 5
+    run: 0.84146744
+    minAlongRun: -0.8389578
+    maxAlongRun: 0.0025096536
+    minDepth: -0.04941508
+    maxDepth: 0.5469594
+    protrusion: 0.5963745
+    behindPivot: 0.04941508
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_F01 Variant
+    sourceFolder: 
+    guid: 2b4521fecd2412b4f881977314edf4af
+    role: 5
+    run: 0.4207338
+    minAlongRun: -0.41822416
+    maxAlongRun: 0.0025096536
+    minDepth: -0.041185617
+    maxDepth: 0.5469594
+    protrusion: 0.588145
+    behindPivot: 0.041185617
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_F02 Variant
+    sourceFolder: 
+    guid: af94a38876c0d5a4b94babd07d93c903
+    role: 5
+    run: 0.42073482
+    minAlongRun: -0.0025092512
+    maxAlongRun: 0.4182256
+    minDepth: -0.041185647
+    maxDepth: 0.5469594
+    protrusion: 0.588145
+    behindPivot: 0.041185647
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_F03 Variant
+    sourceFolder: 
+    guid: b2f83ae6db674ef44bc1760b266ab0dd
+    role: 5
+    run: 0.41822416
+    minAlongRun: -0.41822416
+    maxAlongRun: 0
+    minDepth: -0.041185617
+    maxDepth: 0.5469594
+    protrusion: 0.588145
+    behindPivot: 0.041185617
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_F04 Variant
+    sourceFolder: 
+    guid: 095784a70a73a2b4f9213aa6d1ded331
+    role: 5
+    run: 0.4207337
+    minAlongRun: -0.4207337
+    maxAlongRun: 0
+    minDepth: -0.041185617
+    maxDepth: 0.5469594
+    protrusion: 0.588145
+    behindPivot: 0.041185617
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_FCorner01 Variant
+    sourceFolder: 
+    guid: 15ace82c886d1cc4092a0d07c28d4f35
+    role: 5
+    run: 0.780526
+    minAlongRun: 0
+    maxAlongRun: 0.780526
+    minDepth: -0.23356661
+    maxDepth: 0.5469594
+    protrusion: 0.78052604
+    behindPivot: 0.23356661
+    belowPivot: 0.00000008940697
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_F_Sink Variant
+    sourceFolder: 
+    guid: 950d7c6d2e289c446bb160d922b68ce7
+    role: 5
+    run: 0.84146744
+    minAlongRun: -0.8389578
+    maxAlongRun: 0.0025096536
+    minDepth: -0.041185647
+    maxDepth: 0.5469594
+    protrusion: 0.588145
+    behindPivot: 0.041185647
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_G01 Variant
+    sourceFolder: 
+    guid: f29913c474b6e604f9524711a4d1cb6c
+    role: 5
+    run: 0.4207338
+    minAlongRun: -0.41822416
+    maxAlongRun: 0.0025096536
+    minDepth: -0.03191766
+    maxDepth: 0.5469594
+    protrusion: 0.5788771
+    behindPivot: 0.03191766
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_G02 Variant
+    sourceFolder: 
+    guid: a4e991deb56b5dc4e92faaaff471a7f1
+    role: 5
+    run: 0.4207338
+    minAlongRun: -0.0025096685
+    maxAlongRun: 0.41822416
+    minDepth: -0.03191766
+    maxDepth: 0.5469594
+    protrusion: 0.5788771
+    behindPivot: 0.03191766
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_G03 Variant
+    sourceFolder: 
+    guid: c1da2fbddb557944b8563dfe89cd979c
+    role: 5
+    run: 0.41822416
+    minAlongRun: -0.41822416
+    maxAlongRun: 0
+    minDepth: -0.030863106
+    maxDepth: 0.5469594
+    protrusion: 0.5778225
+    behindPivot: 0.030863106
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_G04 Variant
+    sourceFolder: 
+    guid: 56d320d7f3a36504c84b23b57c167737
+    role: 5
+    run: 0.4207337
+    minAlongRun: -0.4207337
+    maxAlongRun: 0
+    minDepth: -0.03191763
+    maxDepth: 0.5469594
+    protrusion: 0.57887703
+    behindPivot: 0.03191763
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_GCorner01 Variant
+    sourceFolder: 
+    guid: 61f19210ccb263c4daadb048b8c55ed1
+    role: 5
+    run: 0.780526
+    minAlongRun: 0
+    maxAlongRun: 0.780526
+    minDepth: -0.23356661
+    maxDepth: 0.5469594
+    protrusion: 0.78052604
+    behindPivot: 0.23356661
+    belowPivot: 0.00000008940697
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetBase_G_Sink Variant
+    sourceFolder: 
+    guid: b7c6dde99e9cbe844b244b2ed230900d
+    role: 5
+    run: 0.84147024
+    minAlongRun: -0.8389606
+    maxAlongRun: 0.0025096536
+    minDepth: -0.03191766
+    maxDepth: 0.5469594
+    protrusion: 0.5788771
+    behindPivot: 0.03191766
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_A05 Variant
+    sourceFolder: 
+    guid: d03e5f442adcfa7478a1d4a8e41c1646
+    role: 5
+    run: 0.42073345
+    minAlongRun: -0.41822422
+    maxAlongRun: 0.0025092363
+    minDepth: -0.05316636
+    maxDepth: 0.5469595
+    protrusion: 0.6001259
+    behindPivot: 0.05316636
+    belowPivot: 0.62962687
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_A06 Variant
+    sourceFolder: 
+    guid: cfcc7d5b9a31cde43b24adfa456f9bc2
+    role: 5
+    run: 0.42073357
+    minAlongRun: -0.0025094151
+    maxAlongRun: 0.41822416
+    minDepth: -0.05316636
+    maxDepth: 0.5469595
+    protrusion: 0.6001259
+    behindPivot: 0.05316636
+    belowPivot: 0.62962687
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_A07 Variant
+    sourceFolder: 
+    guid: 8fdb1f6ecd097504295e1a000d2e9187
+    role: 5
+    run: 0.41822416
+    minAlongRun: 0
+    maxAlongRun: 0.41822416
+    minDepth: 0
+    maxDepth: 0.54695946
+    protrusion: 0.54695946
+    behindPivot: -0
+    belowPivot: 0.62962687
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_ACorner02 Variant
+    sourceFolder: 
+    guid: 23c944a7963156340a2d0bdabb15adcf
+    role: 5
+    run: 0.780526
+    minAlongRun: 0
+    maxAlongRun: 0.780526
+    minDepth: -0.23356648
+    maxDepth: 0.5469595
+    protrusion: 0.780526
+    behindPivot: 0.23356648
+    belowPivot: 0.6296271
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_B05 Variant
+    sourceFolder: 
+    guid: 968e294569def3540bda9784a6394b50
+    role: 5
+    run: 0.4207338
+    minAlongRun: -0.41822416
+    maxAlongRun: 0.0025096536
+    minDepth: -0.041639
+    maxDepth: 0.5469595
+    protrusion: 0.5885985
+    behindPivot: 0.041639
+    belowPivot: 0.62962687
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_B06 Variant
+    sourceFolder: 
+    guid: 010c5ba80b4d33b44ab3e8a9ff6ec88a
+    role: 5
+    run: 0.4207338
+    minAlongRun: -0.0025096536
+    maxAlongRun: 0.41822416
+    minDepth: -0.04163888
+    maxDepth: 0.5469595
+    protrusion: 0.5885984
+    behindPivot: 0.04163888
+    belowPivot: 0.62962687
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_B07 Variant
+    sourceFolder: 
+    guid: 16a741663e555004189cf9a4d2609bf4
+    role: 5
+    run: 0.41822416
+    minAlongRun: 0
+    maxAlongRun: 0.41822416
+    minDepth: 0
+    maxDepth: 0.54695946
+    protrusion: 0.54695946
+    behindPivot: -0
+    belowPivot: 0.62962687
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_BCorner02 Variant
+    sourceFolder: 
+    guid: 0659f580c4023fa4eb7f2e339c1ec5d2
+    role: 5
+    run: 0.780526
+    minAlongRun: 0
+    maxAlongRun: 0.780526
+    minDepth: -0.23356648
+    maxDepth: 0.5469595
+    protrusion: 0.780526
+    behindPivot: 0.23356648
+    belowPivot: 0.6296271
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_C05 Variant
+    sourceFolder: 
+    guid: 30f43f31103665041a6554066d77daf3
+    role: 5
+    run: 0.4207338
+    minAlongRun: -0.41822416
+    maxAlongRun: 0.0025096536
+    minDepth: -0.053083807
+    maxDepth: 0.5469595
+    protrusion: 0.6000433
+    behindPivot: 0.053083807
+    belowPivot: 0.62962687
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_C06 Variant
+    sourceFolder: 
+    guid: bd9bd89c6e5821e42b1b414c479bc4c8
+    role: 5
+    run: 0.4207338
+    minAlongRun: -0.0025096536
+    maxAlongRun: 0.41822416
+    minDepth: -0.05308397
+    maxDepth: 0.5469595
+    protrusion: 0.6000435
+    behindPivot: 0.05308397
+    belowPivot: 0.62962687
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_C07 Variant
+    sourceFolder: 
+    guid: 57dfe8331bbaf3646a6eb11517c0f120
+    role: 5
+    run: 0.41822416
+    minAlongRun: 0
+    maxAlongRun: 0.41822416
+    minDepth: 0
+    maxDepth: 0.54695946
+    protrusion: 0.54695946
+    behindPivot: -0
+    belowPivot: 0.62962687
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_CCorner02 Variant
+    sourceFolder: 
+    guid: eb757994f118e6e47af1f38a608ed89d
+    role: 5
+    run: 0.780526
+    minAlongRun: 0
+    maxAlongRun: 0.780526
+    minDepth: -0.23356648
+    maxDepth: 0.5469595
+    protrusion: 0.780526
+    behindPivot: 0.23356648
+    belowPivot: 0.6296271
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_D05 Variant
+    sourceFolder: 
+    guid: a63cf8fdbea7b214eb53ce33f1298ca9
+    role: 5
+    run: 0.42073393
+    minAlongRun: -0.4182247
+    maxAlongRun: 0.0025092363
+    minDepth: -0.049414948
+    maxDepth: 0.5469595
+    protrusion: 0.59637445
+    behindPivot: 0.049414948
+    belowPivot: 0.62962687
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_D06 Variant
+    sourceFolder: 
+    guid: 0be5b6ae71a39dd4884043614fc28bf6
+    role: 5
+    run: 0.42073393
+    minAlongRun: -0.0025092512
+    maxAlongRun: 0.4182247
+    minDepth: -0.04941511
+    maxDepth: 0.5469595
+    protrusion: 0.59637463
+    behindPivot: 0.04941511
+    belowPivot: 0.62962687
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_D07 Variant
+    sourceFolder: 
+    guid: cf024c751a68c244b9daeda4bd32306f
+    role: 5
+    run: 0.41822416
+    minAlongRun: 0
+    maxAlongRun: 0.41822416
+    minDepth: 0
+    maxDepth: 0.54695946
+    protrusion: 0.54695946
+    behindPivot: -0
+    belowPivot: 0.62962687
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_DCorner02 Variant
+    sourceFolder: 
+    guid: 26b222c2ea1364546a2f83ed1873d209
+    role: 5
+    run: 0.780526
+    minAlongRun: 0
+    maxAlongRun: 0.780526
+    minDepth: -0.23356648
+    maxDepth: 0.5469595
+    protrusion: 0.780526
+    behindPivot: 0.23356648
+    belowPivot: 0.6296271
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_E05 Variant
+    sourceFolder: 
+    guid: 017186dbca75b294da001a4403443294
+    role: 5
+    run: 0.42073393
+    minAlongRun: -0.4182247
+    maxAlongRun: 0.0025092363
+    minDepth: -0.049414948
+    maxDepth: 0.5469595
+    protrusion: 0.59637445
+    behindPivot: 0.049414948
+    belowPivot: 0.62962687
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_E06 Variant
+    sourceFolder: 
+    guid: 066608c8d2486094ab62346d476d42f5
+    role: 5
+    run: 0.42073393
+    minAlongRun: -0.0025092512
+    maxAlongRun: 0.4182247
+    minDepth: -0.04941511
+    maxDepth: 0.5469595
+    protrusion: 0.59637463
+    behindPivot: 0.04941511
+    belowPivot: 0.62962687
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_E07 Variant
+    sourceFolder: 
+    guid: 8d115da3b53be3b418761679f2823d2c
+    role: 5
+    run: 0.41822416
+    minAlongRun: 0
+    maxAlongRun: 0.41822416
+    minDepth: 0
+    maxDepth: 0.54695946
+    protrusion: 0.54695946
+    behindPivot: -0
+    belowPivot: 0.62962687
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_ECorner02 Variant
+    sourceFolder: 
+    guid: 44a1aa4f081c53743bc81b46e54d44db
+    role: 5
+    run: 0.780526
+    minAlongRun: 0
+    maxAlongRun: 0.780526
+    minDepth: -0.23356648
+    maxDepth: 0.5469595
+    protrusion: 0.780526
+    behindPivot: 0.23356648
+    belowPivot: 0.6296271
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_F05 Variant
+    sourceFolder: 
+    guid: 040416ba5152e1a47bac27151d057bec
+    role: 5
+    run: 0.4207338
+    minAlongRun: -0.41822416
+    maxAlongRun: 0.0025096536
+    minDepth: -0.041185766
+    maxDepth: 0.5469595
+    protrusion: 0.58814526
+    behindPivot: 0.041185766
+    belowPivot: 0.62962687
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_F06 Variant
+    sourceFolder: 
+    guid: 13a3a48e86bc13148b9f61aeeaf56a74
+    role: 5
+    run: 0.42073488
+    minAlongRun: -0.0025092512
+    maxAlongRun: 0.41822565
+    minDepth: -0.041185766
+    maxDepth: 0.5469595
+    protrusion: 0.58814526
+    behindPivot: 0.041185766
+    belowPivot: 0.62962687
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_F07 Variant
+    sourceFolder: 
+    guid: 471e9a2a76e1f1f4a861c4d8d23625fc
+    role: 5
+    run: 0.41822416
+    minAlongRun: 0
+    maxAlongRun: 0.41822416
+    minDepth: 0
+    maxDepth: 0.54695946
+    protrusion: 0.54695946
+    behindPivot: -0
+    belowPivot: 0.62962687
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_FCorner02 Variant
+    sourceFolder: 
+    guid: e357869108efd6b46a82d94e0c410264
+    role: 5
+    run: 0.780526
+    minAlongRun: 0
+    maxAlongRun: 0.780526
+    minDepth: -0.23356648
+    maxDepth: 0.5469595
+    protrusion: 0.780526
+    behindPivot: 0.23356648
+    belowPivot: 0.6296271
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_G05 Variant
+    sourceFolder: 
+    guid: 48d8cc42468d0bc42b9d7731b8894ac4
+    role: 5
+    run: 0.4207338
+    minAlongRun: -0.41822416
+    maxAlongRun: 0.0025096536
+    minDepth: -0.031917572
+    maxDepth: 0.5469595
+    protrusion: 0.5788771
+    behindPivot: 0.031917572
+    belowPivot: 0.62962687
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_G06 Variant
+    sourceFolder: 
+    guid: ed2c5ef562a09f84992abd8f4448cb26
+    role: 5
+    run: 0.4207338
+    minAlongRun: -0.0025096536
+    maxAlongRun: 0.41822416
+    minDepth: -0.0319176
+    maxDepth: 0.5469595
+    protrusion: 0.5788771
+    behindPivot: 0.0319176
+    belowPivot: 0.62962687
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_G07 Variant
+    sourceFolder: 
+    guid: 2addd7f30216e0c4b856253744f51794
+    role: 5
+    run: 0.41822416
+    minAlongRun: 0
+    maxAlongRun: 0.41822416
+    minDepth: 0
+    maxDepth: 0.54695946
+    protrusion: 0.54695946
+    behindPivot: -0
+    belowPivot: 0.62962687
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: CabinetWall_GCorner02 Variant
+    sourceFolder: 
+    guid: 6e618ed160a1b704299f3a99ab0d9f0d
+    role: 5
+    run: 0.780526
+    minAlongRun: 0
+    maxAlongRun: 0.780526
+    minDepth: -0.23356648
+    maxDepth: 0.5469595
+    protrusion: 0.780526
+    behindPivot: 0.23356648
+    belowPivot: 0.6296271
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair21 Variant
+    sourceFolder: 
+    guid: aea26b5427103054e92520d274480ff9
+    role: 8
+    run: 0.42896634
+    minAlongRun: -0.017047524
+    maxAlongRun: 0.41191882
+    minDepth: -0.4114636
+    maxDepth: 0.021733373
+    protrusion: 0.43319696
+    behindPivot: 0.4114636
+    belowPivot: 0.00000500679
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair22 Variant
+    sourceFolder: 
+    guid: 06a4f782bf2532141a34ee9a2199964b
+    role: 8
+    run: 0.6495343
+    minAlongRun: -0.3247669
+    maxAlongRun: 0.32476738
+    minDepth: -0.21693558
+    maxDepth: 0.21693549
+    protrusion: 0.43387106
+    behindPivot: 0.21693558
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair23 Variant
+    sourceFolder: 
+    guid: ed63b08cf7c600e41b0b5ac3f2db058b
+    role: 8
+    run: 0.50399953
+    minAlongRun: -0.25199616
+    maxAlongRun: 0.25200337
+    minDepth: -0.25199988
+    maxDepth: 0.25199977
+    protrusion: 0.50399965
+    behindPivot: 0.25199988
+    belowPivot: 0.00000008940697
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair24 Variant
+    sourceFolder: 
+    guid: fcfc43770adbd9e4ab1fae8017c64261
+    role: 8
+    run: 0.43595684
+    minAlongRun: -0.21797842
+    maxAlongRun: 0.21797842
+    minDepth: -0.21960987
+    maxDepth: 0.30955696
+    protrusion: 0.5291668
+    behindPivot: 0.21960987
+    belowPivot: 0.0006328821
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair25 Variant
+    sourceFolder: 
+    guid: 1d11595a1745b764e9ebcfcbf99f9421
+    role: 8
+    run: 0.4658093
+    minAlongRun: -0.23290452
+    maxAlongRun: 0.23290476
+    minDepth: -0.17801167
+    maxDepth: 0.2554893
+    protrusion: 0.43350095
+    behindPivot: 0.17801167
+    belowPivot: 0.00000011920929
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Chair43 Variant
+    sourceFolder: 
+    guid: 8b303f9df3dde2a4e808165e221b2461
+    role: 8
+    run: 0.38887572
+    minAlongRun: -0.19443792
+    maxAlongRun: 0.1944378
+    minDepth: -0.2050704
+    maxDepth: 0.19443786
+    protrusion: 0.39950827
+    behindPivot: 0.2050704
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: GasStove01 Variant
+    sourceFolder: 
+    guid: 1db39411c35a87148978b1706fb0c69a
+    role: 6
+    run: 0.5897975
+    minAlongRun: -0.29489875
+    maxAlongRun: 0.29489875
+    minDepth: -0.166825
+    maxDepth: 0.1635966
+    protrusion: 0.3304216
+    behindPivot: 0.166825
+    belowPivot: 0.000000022351742
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: GasStove02 Variant
+    sourceFolder: 
+    guid: 2aca58831e00899468e6c56ccc02560a
+    role: 6
+    run: 0.2870423
+    minAlongRun: -0.1427212
+    maxAlongRun: 0.14432108
+    minDepth: -0.29877812
+    maxDepth: 0.2955498
+    protrusion: 0.5943279
+    behindPivot: 0.29877812
+    belowPivot: 0.000000037252903
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: GasStove03 Variant
+    sourceFolder: 
+    guid: 40754d7900172b24a85fa5ebe590d6b0
+    role: 6
+    run: 0.8461242
+    minAlongRun: -0.4230621
+    maxAlongRun: 0.4230621
+    minDepth: -0.22388272
+    maxDepth: 0.19688351
+    protrusion: 0.42076623
+    behindPivot: 0.22388272
+    belowPivot: 0.000000014901161
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: GasStove04 Variant
+    sourceFolder: 
+    guid: 05b3a90172bcc644caa7801f5da3a2ab
+    role: 6
+    run: 0.3998412
+    minAlongRun: -0.1999206
+    maxAlongRun: 0.1999206
+    minDepth: -0.22388272
+    maxDepth: 0.19688351
+    protrusion: 0.42076623
+    behindPivot: 0.22388272
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: GasStove05 Variant
+    sourceFolder: 
+    guid: 78f2faf62f89e564ea7ef840933d751a
+    role: 6
+    run: 0.7605151
+    minAlongRun: -0.38025767
+    maxAlongRun: 0.38025743
+    minDepth: -0.19146451
+    maxDepth: 0.19146451
+    protrusion: 0.38292903
+    behindPivot: 0.19146451
+    belowPivot: 0.000000022351742
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: GasStove06 Variant
+    sourceFolder: 
+    guid: c9f0d4467004cb043b28fa4fd9f6a541
+    role: 6
+    run: 0.36114523
+    minAlongRun: -0.18057282
+    maxAlongRun: 0.1805724
+    minDepth: -0.19146451
+    maxDepth: 0.19146451
+    protrusion: 0.38292903
+    behindPivot: 0.19146451
+    belowPivot: 0.000000022351742
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: GasStove07 Variant
+    sourceFolder: 
+    guid: e3460fc72d9d53645826eb54c5796460
+    role: 6
+    run: 0.6579434
+    minAlongRun: -0.32897168
+    maxAlongRun: 0.32897174
+    minDepth: -0.2916253
+    maxDepth: 0.2916253
+    protrusion: 0.5832506
+    behindPivot: 0.2916253
+    belowPivot: 0.000000057742
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: KitchenExhaust01 Variant
+    sourceFolder: 
+    guid: 8a74a68234ba33f46ab064398ba45810
+    role: 11
+    run: 0.5544631
+    minAlongRun: -0.27723175
+    maxAlongRun: 0.27723134
+    minDepth: -0.38451734
+    maxDepth: 0.000000059604645
+    protrusion: 0.3845174
+    behindPivot: 0.38451734
+    belowPivot: 0.46376315
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: KitchenExhaust02 Variant
+    sourceFolder: 
+    guid: 76fd3b1d8ba34154ba6fbacec353b7e4
+    role: 11
+    run: 0.5544631
+    minAlongRun: -0.2772315
+    maxAlongRun: 0.27723157
+    minDepth: -0.38451734
+    maxDepth: 0.000000059604645
+    protrusion: 0.3845174
+    behindPivot: 0.38451734
+    belowPivot: 0.46376315
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: KitchenExhaust03 Variant
+    sourceFolder: 
+    guid: 47b7f8c7a9faddb4daa53b281c2af2d4
+    role: 11
+    run: 0.79288214
+    minAlongRun: -0.3964411
+    maxAlongRun: 0.39644104
+    minDepth: -0.41049778
+    maxDepth: 0.000000059604645
+    protrusion: 0.41049784
+    behindPivot: 0.41049778
+    belowPivot: 0.47895378
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: KitchenExhaust04 Variant
+    sourceFolder: 
+    guid: 684f91f5153381d43b24ea2b06273a31
+    role: 11
+    run: 0.66535574
+    minAlongRun: -0.33267787
+    maxAlongRun: 0.33267787
+    minDepth: -0.38451734
+    maxDepth: 0.000000059604645
+    protrusion: 0.3845174
+    behindPivot: 0.38451734
+    belowPivot: 0.4637631
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: KitchenExhaust05 Variant
+    sourceFolder: 
+    guid: 82c9f8ec51a31c8439323952a8575071
+    role: 11
+    run: 0.6653557
+    minAlongRun: -0.33267784
+    maxAlongRun: 0.33267784
+    minDepth: -0.41049778
+    maxDepth: 0.000000029802322
+    protrusion: 0.4104978
+    behindPivot: 0.41049778
+    belowPivot: 0.27428234
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: KitchenExhaust06 Variant
+    sourceFolder: 
+    guid: 8c6e45ce7451aff469deb4739de8b521
+    role: 11
+    run: 0.6329986
+    minAlongRun: -0.3164993
+    maxAlongRun: 0.3164993
+    minDepth: -0.4447456
+    maxDepth: 0.000000059604645
+    protrusion: 0.44474566
+    behindPivot: 0.4447456
+    belowPivot: 0.46376315
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: KitchenExhaust07 Variant
+    sourceFolder: 
+    guid: d7bd36e86a51af645853f9518c2b7dfd
+    role: 11
+    run: 0.53568107
+    minAlongRun: -0.26784053
+    maxAlongRun: 0.26784053
+    minDepth: -0.2678405
+    maxDepth: 0.26784056
+    protrusion: 0.53568107
+    behindPivot: 0.2678405
+    belowPivot: 0.49413952
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: KitchenOven01 Variant
+    sourceFolder: 
+    guid: 146907243551bde44a49ba657b92ff96
+    role: 6
+    run: 0.60814804
+    minAlongRun: -0.30407402
+    maxAlongRun: 0.30407402
+    minDepth: -0.26368544
+    maxDepth: 0.17116132
+    protrusion: 0.43484676
+    behindPivot: 0.26368544
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: KitchenOven02 Variant
+    sourceFolder: 
+    guid: 052045e27dddcf145975dac03be228a3
+    role: 6
+    run: 0.6081481
+    minAlongRun: -0.30407405
+    maxAlongRun: 0.30407405
+    minDepth: -0.2636854
+    maxDepth: 0.17116135
+    protrusion: 0.43484676
+    behindPivot: 0.2636854
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: KitchenOven03 Variant
+    sourceFolder: 
+    guid: b6de0d6204e4f3f4888fc1f42c2bacc1
+    role: 6
+    run: 0.6081481
+    minAlongRun: -0.30407402
+    maxAlongRun: 0.30407408
+    minDepth: -0.25080788
+    maxDepth: 0.1855065
+    protrusion: 0.43631437
+    behindPivot: 0.25080788
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: KitchenOven04 Variant
+    sourceFolder: 
+    guid: 3ef6becf5560f0a449840b153fd818f1
+    role: 6
+    run: 0.60814834
+    minAlongRun: -0.30407393
+    maxAlongRun: 0.3040744
+    minDepth: -0.25080788
+    maxDepth: 0.1855065
+    protrusion: 0.43631437
+    behindPivot: 0.25080788
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: KitchenOven05 Variant
+    sourceFolder: 
+    guid: 6670c5f1a52137a4a9ec1f951daa7b92
+    role: 6
+    run: 0.660204
+    minAlongRun: -0.330102
+    maxAlongRun: 0.330102
+    minDepth: -0.2673239
+    maxDepth: 0.20399973
+    protrusion: 0.47132364
+    behindPivot: 0.2673239
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: KitchenOven06 Variant
+    sourceFolder: 
+    guid: b9950e498261a1a428dd758e89ec1e8a
+    role: 6
+    run: 0.660204
+    minAlongRun: -0.330102
+    maxAlongRun: 0.330102
+    minDepth: -0.2673239
+    maxDepth: 0.20399973
+    protrusion: 0.47132364
+    behindPivot: 0.2673239
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: KitchenOven07 Variant
+    sourceFolder: 
+    guid: dcfd197c8d1d6a2458ffcac08d2ccfe7
+    role: 6
+    run: 0.660204
+    minAlongRun: -0.330102
+    maxAlongRun: 0.330102
+    minDepth: -0.26402694
+    maxDepth: 0.20399973
+    protrusion: 0.46802667
+    behindPivot: 0.26402694
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: MicrowaveOven01 Variant
+    sourceFolder: 
+    guid: fb690cbc6a2a255499f8f0e1755ae20b
+    role: 6
+    run: 0.5359615
+    minAlongRun: -0.26798075
+    maxAlongRun: 0.26798075
+    minDepth: -0.22404273
+    maxDepth: 0.20110594
+    protrusion: 0.42514867
+    behindPivot: 0.22404273
+    belowPivot: 0.00033812225
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: MicrowaveOven02 Variant
+    sourceFolder: 
+    guid: 2862dde303efb374abcdca6cd004c056
+    role: 6
+    run: 0.5359616
+    minAlongRun: -0.26798084
+    maxAlongRun: 0.26798078
+    minDepth: -0.24843085
+    maxDepth: 0.20110595
+    protrusion: 0.4495368
+    behindPivot: 0.24843085
+    belowPivot: 0.00033812225
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: MicrowaveOven03 Variant
+    sourceFolder: 
+    guid: 0c3b5641f507d2541bb74bb18e9c6731
+    role: 6
+    run: 0.52485365
+    minAlongRun: -0.2624268
+    maxAlongRun: 0.26242685
+    minDepth: -0.26030892
+    maxDepth: 0.18056136
+    protrusion: 0.44087029
+    behindPivot: 0.26030892
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: MicrowaveOven04 Variant
+    sourceFolder: 
+    guid: e7a47174ce5f16348840b07ee1bad385
+    role: 6
+    run: 0.52485365
+    minAlongRun: -0.2624268
+    maxAlongRun: 0.26242685
+    minDepth: -0.24933103
+    maxDepth: 0.18056136
+    protrusion: 0.4298924
+    behindPivot: 0.24933103
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: MicrowaveOven05 Variant
+    sourceFolder: 
+    guid: e0ed7727189724a4fa33174c198a1b71
+    role: 6
+    run: 0.52485365
+    minAlongRun: -0.2624268
+    maxAlongRun: 0.26242685
+    minDepth: -0.26710814
+    maxDepth: 0.18056136
+    protrusion: 0.4476695
+    behindPivot: 0.26710814
+    belowPivot: 0.000000029802322
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: MicrowaveOven06 Variant
+    sourceFolder: 
+    guid: 056e63e337867144b9473dc38a515488
+    role: 6
+    run: 0.57222104
+    minAlongRun: -0.28611052
+    maxAlongRun: 0.28611052
+    minDepth: -0.24555992
+    maxDepth: 0.18976869
+    protrusion: 0.4353286
+    behindPivot: 0.24555992
+    belowPivot: 0.0004259497
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: MicrowaveOven07 Variant
+    sourceFolder: 
+    guid: 9f4eb757e67f04441a035b7974682053
+    role: 6
+    run: 0.57222104
+    minAlongRun: -0.28611052
+    maxAlongRun: 0.28611052
+    minDepth: -0.24759924
+    maxDepth: 0.18976867
+    protrusion: 0.43736792
+    behindPivot: 0.24759924
+    belowPivot: 0.0004259497
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Refrigerator01 Variant
+    sourceFolder: 
+    guid: ab47bd45ece1b8c429868e9ce0d15b21
+    role: 4
+    run: 0.81134504
+    minAlongRun: -0.40567255
+    maxAlongRun: 0.4056725
+    minDepth: -0.4756763
+    maxDepth: 0.38592732
+    protrusion: 0.8616036
+    behindPivot: 0.4756763
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Refrigerator02 Variant
+    sourceFolder: 
+    guid: cfe0b602a8e835949a29731998c49dfb
+    role: 4
+    run: 0.73548424
+    minAlongRun: -0.36774212
+    maxAlongRun: 0.36774212
+    minDepth: -0.4317904
+    maxDepth: 0.36774206
+    protrusion: 0.7995325
+    behindPivot: 0.4317904
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Refrigerator03 Variant
+    sourceFolder: 
+    guid: cd4199ccc375bdf448a3657265959402
+    role: 4
+    run: 0.9286855
+    minAlongRun: -0.46434268
+    maxAlongRun: 0.4643428
+    minDepth: -0.50931835
+    maxDepth: 0.4193672
+    protrusion: 0.92868555
+    behindPivot: 0.50931835
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Refrigerator04 Variant
+    sourceFolder: 
+    guid: 6bc49b54bb2ecc34b833596353cc452b
+    role: 4
+    run: 0.9286865
+    minAlongRun: -0.4643434
+    maxAlongRun: 0.4643431
+    minDepth: -0.50931835
+    maxDepth: 0.4193672
+    protrusion: 0.92868555
+    behindPivot: 0.50931835
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Refrigerator05 Variant
+    sourceFolder: 
+    guid: 49e71bf58aca5544d950e4854b787800
+    role: 4
+    run: 0.9286854
+    minAlongRun: -0.46434277
+    maxAlongRun: 0.46434265
+    minDepth: -0.57329565
+    maxDepth: 0.41936713
+    protrusion: 0.9926628
+    behindPivot: 0.57329565
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Refrigerator06 Variant
+    sourceFolder: 
+    guid: e3c9ef38d7f7c5d4aa35baeebff2b03b
+    role: 4
+    run: 0.92868626
+    minAlongRun: -0.46434313
+    maxAlongRun: 0.46434313
+    minDepth: -0.5640652
+    maxDepth: 0.4193672
+    protrusion: 0.9834324
+    behindPivot: 0.5640652
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Refrigerator07 Variant
+    sourceFolder: 
+    guid: ea17601e9d7bce34aa8d9c550b9b2627
+    role: 4
+    run: 0.800189
+    minAlongRun: -0.33096823
+    maxAlongRun: 0.4692208
+    minDepth: -0.38861102
+    maxDepth: 0.3309679
+    protrusion: 0.7195789
+    behindPivot: 0.38861102
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: SM_TrashCan Variant Variant Variant
+    sourceFolder: 
+    guid: 30c27d772847d3f4e9219b81cee410b6
+    role: 11
+    run: 0.29826015
+    minAlongRun: -0.14957443
+    maxAlongRun: 0.14868572
+    minDepth: -0.17606705
+    maxDepth: 0.20809078
+    protrusion: 0.38415784
+    behindPivot: 0.17606705
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sink01 Variant
+    sourceFolder: 
+    guid: 2c121c7a2612d7b4f9733342bad29769
+    role: 2
+    run: 0.70778334
+    minAlongRun: -0.32234475
+    maxAlongRun: 0.3854386
+    minDepth: -0.22644185
+    maxDepth: 0.22644196
+    protrusion: 0.4528838
+    behindPivot: 0.22644185
+    belowPivot: 0.7977369
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sink02 Variant
+    sourceFolder: 
+    guid: e0c25afe0995fdb49a4176c21ee41397
+    role: 2
+    run: 0.9446892
+    minAlongRun: -0.2697457
+    maxAlongRun: 0.6749435
+    minDepth: -0.22644185
+    maxDepth: 0.22644196
+    protrusion: 0.4528838
+    behindPivot: 0.22644185
+    belowPivot: 0.79773676
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sink03 Variant
+    sourceFolder: 
+    guid: d33b38a9ea568784c94b94e1a682bc56
+    role: 2
+    run: 0.6446895
+    minAlongRun: -0.32234475
+    maxAlongRun: 0.32234475
+    minDepth: -0.22644183
+    maxDepth: 0.22644192
+    protrusion: 0.45288375
+    behindPivot: 0.22644183
+    belowPivot: 0.7977369
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sink04 Variant
+    sourceFolder: 
+    guid: bc7f79a9e04ade24584f9563d13aa4d8
+    role: 2
+    run: 0.62733644
+    minAlongRun: -0.31366825
+    maxAlongRun: 0.3136682
+    minDepth: -0.19047128
+    maxDepth: 0.25093526
+    protrusion: 0.44140655
+    behindPivot: 0.19047128
+    belowPivot: 0.7977369
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sink05 Variant
+    sourceFolder: 
+    guid: 6dea87d41404f9c4b84eb194ab783b89
+    role: 2
+    run: 0.9446892
+    minAlongRun: -0.2697457
+    maxAlongRun: 0.6749435
+    minDepth: -0.22644185
+    maxDepth: 0.22644196
+    protrusion: 0.4528838
+    behindPivot: 0.22644185
+    belowPivot: 0.7977369
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sink06 Variant
+    sourceFolder: 
+    guid: d1b3a0b8d413971419edbd3d18ed5512
+    role: 2
+    run: 0.6600695
+    minAlongRun: -0.33003476
+    maxAlongRun: 0.33003476
+    minDepth: -0.19986112
+    maxDepth: 0.24945103
+    protrusion: 0.44931215
+    behindPivot: 0.19986112
+    belowPivot: 0.7969012
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Sink07 Variant
+    sourceFolder: 
+    guid: 184373899d28f9d46ad90fb7269a7bb4
+    role: 2
+    run: 0.69491863
+    minAlongRun: -0.3142147
+    maxAlongRun: 0.38070393
+    minDepth: -0.19059582
+    maxDepth: 0.22897919
+    protrusion: 0.419575
+    behindPivot: 0.19059582
+    belowPivot: 0.79683733
+    wallBacked: 1
+    freestanding: 1
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  requiredRoles: Counter,Appliance,Storage
+  optionalRoles: Washing,Seating,Accessory
+  seatRole: 
+  seatAnchorRole: 
+  children: []
+  doorBand: 0.7
+  windowBand: 0.7
+  moduleGap: 0.1
+  endInset: 0.05
+  freestandingGap: 0.05
+  wallBackGap: 0.02
+  maxAccessories: 2
+  fittedRun: 1
+  jointOverlap: -0.01
+  runDepth: 0.6
+  Notes:
+  - '''Chair21 Variant'' is marked BOTH free-standing and wall-backed; it will stand
+    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
+  - '''Chair22 Variant'' is marked BOTH free-standing and wall-backed; it will stand
+    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
+  - '''Chair23 Variant'' is marked BOTH free-standing and wall-backed; it will stand
+    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
+  - '''Chair24 Variant'' is marked BOTH free-standing and wall-backed; it will stand
+    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
+  - '''Chair25 Variant'' is marked BOTH free-standing and wall-backed; it will stand
+    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
+  - '''Chair43 Variant'' is marked BOTH free-standing and wall-backed; it will stand
+    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
+  - accessory 'KitchenExhaust01 Variant' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'KitchenExhaust02 Variant' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'KitchenExhaust03 Variant' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'KitchenExhaust04 Variant' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'KitchenExhaust05 Variant' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'KitchenExhaust06 Variant' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'KitchenExhaust07 Variant' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'SM_TrashCan Variant Variant Variant' has mountHeight 0 and will be
+    placed as a floor-standing prop; give it its real role if that is wrong.
+  - '''Sink01 Variant'' is marked BOTH free-standing and wall-backed; it will stand
+    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
+  - '''Sink02 Variant'' is marked BOTH free-standing and wall-backed; it will stand
+    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
+  - '''Sink03 Variant'' is marked BOTH free-standing and wall-backed; it will stand
+    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
+  - '''Sink04 Variant'' is marked BOTH free-standing and wall-backed; it will stand
+    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
+  - '''Sink05 Variant'' is marked BOTH free-standing and wall-backed; it will stand
+    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
+  - '''Sink06 Variant'' is marked BOTH free-standing and wall-backed; it will stand
+    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
+  - '''Sink07 Variant'' is marked BOTH free-standing and wall-backed; it will stand
+    clear of the walls and reserve no run. Clear wallBacked if that is intended.'

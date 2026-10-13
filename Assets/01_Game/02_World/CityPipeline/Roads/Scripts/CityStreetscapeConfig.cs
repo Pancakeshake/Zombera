@@ -218,7 +218,7 @@ namespace Zombera.World.Roads
 
         [Header("Lot Decoration")]
         [Tooltip("Folder containing tree and bush prefabs (root level only).")]
-        public string treePrefabFolder = "Assets/02_Shared/Prefabs/Props/Nature";
+        public string treePrefabFolder = CityLotDecorationCatalogLoader.DefaultTreeFolder;
 
         // ── Traffic Lights ───────────────────────────────────────────
 

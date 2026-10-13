@@ -14,7 +14,7 @@ namespace Zombera.Editor
     public static class BridgeKitPrefabBuildTool
     {
         private const string MeshesRoot = "Assets/02_Shared/Meshes/Roads/Bridge";
-        private const string PrefabsRoot = "Assets/02_Shared/Prefabs/Props/Road/Bridge";
+        private const string PrefabsRoot = "Assets/02_Shared/Prefabs/Props Library/Road/Bridge";
         private const string ExteriorMatPath =
             "Assets/02_Shared/Materials/Generic/Concrete/concrete_floor_worn_001.mat";
         private const string DeckMatPath =

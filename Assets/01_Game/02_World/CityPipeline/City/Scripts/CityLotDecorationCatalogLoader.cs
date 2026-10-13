@@ -27,8 +27,13 @@ namespace Zombera.World.City
 
     internal static class CityLotDecorationCatalogLoader
     {
+        /// <remarks>
+        ///     <c>Props Library/Nature</c>, not <c>Props/Nature</c>. The latter was the pre-reorganization
+        ///     path and no longer exists, so every caller that fell back to this default loaded an empty
+        ///     catalog and placed no trees at all — silently, because an empty folder is not an error here.
+        /// </remarks>
         public const string DefaultTreeFolder =
-            "Assets/02_Shared/Prefabs/Props/Nature";
+            "Assets/02_Shared/Prefabs/Props Library/Nature";
 
         public static CityLotDecorationCatalog LoadTrees(string treeFolder)
         {

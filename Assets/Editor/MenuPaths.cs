@@ -39,6 +39,7 @@ namespace Zombera.Editor
         public const string WorldCity          = World + "City/";
         public const string WorldFences        = World + "Fences/";
         public const string WorldSignage       = World + "Signage/";
+        public const string WorldProps         = World + "Props/";
 
         // ── Build sub-paths ─────────────────────────────────────────────
 

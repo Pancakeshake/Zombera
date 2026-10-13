@@ -2474,7 +2474,23 @@ namespace Zombera.Editor
 
                     // A pair the grid cannot resolve is not evidence against the span, so it falls through to
                     // the spatial test rather than being rejected here.
-                    if (derived.a >= 0 && derived.b >= 0 && !samePair) continue;
+                    if (derived.a >= 0 && derived.b >= 0 && !samePair)
+                    {
+                        // TEMPORARY DIAGNOSTIC — records the case this guard exists to catch, and the case it
+                        // might wrongly catch. A piece that the spatial test would have accepted but whose
+                        // room pair disagrees with the span's is exactly the disagreement to see.
+                        if (IsInsideAnySpan(wall.Segment.Position, span))
+                            Debug.Log("[PairGuard] piece pair=" + derived.a + "|" + derived.b
+                                      + " pos=(" + wall.Segment.Position.x.ToString("0.##") + ","
+                                      + wall.Segment.Position.z.ToString("0.##") + ")"
+                                      + " skipped against span pair=" + span.RoomA + "|" + span.RoomB
+                                      + " ord=" + span.Ordinal + " tiles=" + span.Tiles
+                                      + " regrouped=" + span.IsRegrouped
+                                      + " pos=(" + span.Position.x.ToString("0.##") + ","
+                                      + span.Position.z.ToString("0.##") + ")"
+                                      + " doorway=" + wall.IsDoorway);
+                        continue;
+                    }
                 }
 
                 if (IsInsideAnySpan(wall.Segment.Position, span)) return true;

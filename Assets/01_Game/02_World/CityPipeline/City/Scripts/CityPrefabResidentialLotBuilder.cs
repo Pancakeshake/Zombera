@@ -122,7 +122,7 @@ namespace Zombera.World.City
         ///     prefab in practice, so this only ever fired in the already-broken case.
         /// </remarks>
         private const string FencePrefabPath =
-            "Assets/02_Shared/Prefabs/Props/Fences/SM_Fence_modular_D Variant.prefab";
+            "Assets/02_Shared/Prefabs/Props Library/Fences/SM_Fence_modular_D Variant.prefab";
 #endif
 
         internal struct LotPlacement

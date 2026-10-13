@@ -256,7 +256,7 @@ namespace Zombera.Editor.SystemDev
                 "CraftingMenu", roots.Content);
 
             TryInstantiatePrefab(
-                "Assets/02_Shared/Prefabs/Props/WorkBenches/WorkbenchTable_URP Variant.prefab",
+                "Assets/02_Shared/Prefabs/Props Library/WorkBenches/WorkbenchTable_URP Variant.prefab",
                 "Workbench", roots.Content, new Vector3(0f, 0f, 4f));
         }
 
@@ -294,10 +294,10 @@ namespace Zombera.Editor.SystemDev
         private static void WireInteractionWorld(LabRoots roots)
         {
             TryInstantiatePrefab(
-                "Assets/02_Shared/Prefabs/Props/Lockers/DoorBigL_URP Variant.prefab",
+                "Assets/02_Shared/Prefabs/Props Library/Lockers/DoorBigL_URP Variant.prefab",
                 "DoorBigL", roots.Content, new Vector3(-6f, 0f, 4f));
             TryInstantiatePrefab(
-                "Assets/02_Shared/Prefabs/Props/Lockers/DoorBigR_URP Variant.prefab",
+                "Assets/02_Shared/Prefabs/Props Library/Lockers/DoorBigR_URP Variant.prefab",
                 "DoorBigR", roots.Content, new Vector3(-3f, 0f, 4f));
             TryInstantiatePrefab(
                 "Assets/02_Shared/Prefabs/Building/Building_Modular_Parts/Doorway.prefab",

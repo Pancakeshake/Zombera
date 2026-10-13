@@ -110,7 +110,7 @@ namespace Zombera.Editor
                 // This is the sole authority for floor materials — SkinSet no longer sets Floor.
                 if (table.roomFloorSkinConfig != null)
                 {
-                    changed |= ApplyRoomFloorMaterials(root, context, table.roomFloorSkinConfig);
+                    changed |= ApplyRoomFloorMaterials(root, context, table.roomFloorSkinConfig) > 0;
                     changed |= ApplyRoomInteriorWallMaterials(root, context, table.roomFloorSkinConfig);
                     changed |= ApplyRoomCeilingMaterials(root, context, table.roomFloorSkinConfig);
                 }

@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Zombera.Data;
 using Zombera.World.City;
 
 namespace Zombera.Editor
@@ -36,6 +37,11 @@ namespace Zombera.Editor
             ["Hallway"] = RoomType.Hallway,
             ["Dining"] = RoomType.Dining,
             ["Storage"] = RoomType.Storage,
+            ["Workshop"] = RoomType.Workshop,
+            ["StorageUnit"] = RoomType.StorageUnit,
+            ["JailCell"] = RoomType.JailCell,
+            ["Pharmacy"] = RoomType.Pharmacy,
+            ["Chapel"] = RoomType.Chapel,
         };
 
         /// <summary>Resolves a default room name to its type, falling back to LivingRoom for unknown names.</summary>
@@ -63,7 +69,12 @@ namespace Zombera.Editor
             [RoomType.CommercialKitchen] = new Color(0.95f, 0.45f, 0.25f, 0.55f), // deep orange
             [RoomType.ChangeRoom] = new Color(0.95f, 0.60f, 0.75f, 0.55f), // pink
             [RoomType.Office] = new Color(0.55f, 0.65f, 0.85f, 0.55f),     // blue-grey
-            [RoomType.StaffRoom] = new Color(0.45f, 0.80f, 0.85f, 0.55f)   // teal
+            [RoomType.StaffRoom] = new Color(0.45f, 0.80f, 0.85f, 0.55f),   // teal
+            [RoomType.Workshop] = new Color(0.80f, 0.62f, 0.35f, 0.55f),    // brass / sawdust
+            [RoomType.StorageUnit] = new Color(0.70f, 0.70f, 0.68f, 0.55f), // bare concrete
+            [RoomType.JailCell] = new Color(0.52f, 0.58f, 0.66f, 0.55f),    // institutional slate
+            [RoomType.Pharmacy] = new Color(0.80f, 0.90f, 0.88f, 0.55f),    // clinical white-green
+            [RoomType.Chapel] = new Color(0.88f, 0.82f, 0.62f, 0.55f)       // candlelight
         };
 
         private static Color ResolveRoomTypeColor(RoomType type)
@@ -452,6 +463,18 @@ namespace Zombera.Editor
             ///     when the active template has entries; null falls back to BuildingKitConfig defaults.
             /// </summary>
             internal RoofTypeConfig ActiveRoofType;
+
+            /// <summary>
+            ///     Every <see cref="RoomVolume"/> written this generation, collected as the labels are
+            ///     placed rather than rediscovered by a hierarchy walk.
+            /// </summary>
+            /// <remarks>
+            ///     A room emits ONE volume per cell RECTANGLE it occupies, so this is the authoritative
+            ///     per-rectangle description of the floor each room owns — unlike <c>RoomRegion</c>, whose
+            ///     rectangle is the planner's intent and is never reconciled against grid ownership. Room
+            ///     layout placement keys on this for exactly that reason.
+            /// </remarks>
+            internal readonly List<RoomVolume> RoomVolumes = new();
         }
 
         private sealed class GenerationRandom

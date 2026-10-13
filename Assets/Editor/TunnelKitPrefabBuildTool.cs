@@ -14,7 +14,7 @@ namespace Zombera.Editor
     public static class TunnelKitPrefabBuildTool
     {
         private const string MeshesRoot = "Assets/02_Shared/Meshes/Roads/Tunnel";
-        private const string PrefabsRoot = "Assets/02_Shared/Prefabs/Props/Road/Tunnel";
+        private const string PrefabsRoot = "Assets/02_Shared/Prefabs/Props Library/Road/Tunnel";
         private const string ExteriorMatPath =
             "Assets/02_Shared/Materials/Generic/Concrete/concrete_floor_worn_001.mat";
         private const string InteriorMatPath =

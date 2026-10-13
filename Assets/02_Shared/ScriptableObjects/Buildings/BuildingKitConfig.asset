@@ -29,7 +29,7 @@ MonoBehaviour:
   downpipePrefab: {fileID: 914045878260316163, guid: d54fb2b47da978640a85634f07e4d862, type: 3}
   stairPrefab: {fileID: 4903759368385787972, guid: 4b45e36bd9aae534c9c7f389a1bf24da, type: 3}
   roofPrefab: {fileID: 2834364365520677308, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
-  fuseBoxSourceFolder: Assets/02_Shared/Prefabs/Props/FuseBoxes
+  fuseBoxSourceFolder: Assets/02_Shared/Prefabs/Props Library/FuseBoxes
   exteriorDoorSourceFolder: Assets/03_ThirdParty/Free Wood Door Pack/Prefab/Wood
   interiorDoorSourceFolder: Assets/03_ThirdParty/Free Wood Door Pack/Prefab/Wood
   doorScale: {x: 0.904, y: 0.88, z: 1}
