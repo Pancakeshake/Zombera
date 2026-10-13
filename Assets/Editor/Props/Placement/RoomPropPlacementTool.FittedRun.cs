@@ -33,8 +33,44 @@ namespace Zombera.Editor
         /// <summary>Parts per thousand, for the millimetre figures this reports.</summary>
         private const float Mm = 1000f;
 
-        /// <summary>How high a wall cupboard's underside hangs above the worktop, in metres.</summary>
-        private const float Splashback = 0.600f;
+        /// <summary>
+        ///     How high a wall cupboard's underside hangs above the worktop, in metres.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     0.9467 IS READ OFF THE USER'S OWN HAND-PLACED KITCHEN, not derived. On the 4x3 test prefab they
+        ///     moved the wall run to y 2.0635 with the worktop at 1.1168, and that arrangement is the design
+        ///     intent — so the constant is the measurement rather than a rule of thumb that would disagree with
+        ///     the scene the work is judged in.
+        ///     </para>
+        ///     <para>
+        ///     It is well above the 1.40-1.50 m floor-to-underside a domestic kitchen uses (this gives 1.86 m),
+        ///     which is correct here rather than wrong: these buildings have tall storeys and the wall run is
+        ///     meant to sit high with a clear splashback below it. Earlier values were guessed twice — 0.600,
+        ///     which put the cupboards so low they met the storey above, then 0.500, which was worse — and both
+        ///     were still guesses. This one is not.
+        ///     </para>
+        /// </remarks>
+        private const float Splashback = 0.9467f;
+
+        /// <summary>
+        ///     How far an extractor canopy's underside hangs above the hob's top, in metres.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     0.5500 IS ALSO READ OFF THE USER'S KITCHEN. They moved the exhaust down to y 1.7965 with the hob
+        ///     top at 1.2465. Note this sits BELOW the wall cupboards (2.0635): the hood's duct passes up behind
+        ///     the cupboard line, which is how a chimney hood is actually installed, so the canopy is free to
+        ///     hang lower than the units flanking it. Treating the cupboard underside as the hood's ceiling was
+        ///     wrong and is what put it up at the wall-unit height in the first place.
+        ///     </para>
+        ///     <para>
+        ///     It is deliberately NOT <see cref="Splashback"/>: that value positions a wall CUPBOARD relative to
+        ///     the worktop, and a hood is a different fitting measured from a different datum — the hob, not the
+        ///     worktop.
+        ///     </para>
+        /// </remarks>
+        private const float HoodClearance = 0.5500f;
 
         /// <summary>
         ///     The half-turn this pack's kitchen modules need on top of <see cref="RoomPropModule.FacingYaw"/>.
@@ -111,8 +147,15 @@ namespace Zombera.Editor
 
             var cursor = runStart;
             var previous = (GameObject)null;
-            var hobCabinet = (GameObject)null;
+
+            // THE HOB'S SLOT IN THE RUN, which is the only thing about the hob known while the base run is being
+            // chained. The hob itself is dropped in later, once every shift has been applied, because a reference
+            // taken before the shifts goes stale: measured, a hob placed from a pre-shift reference ended up 5.1 m
+            // from the cabinet it was supposed to sit on.
             var hobBaseIndex = -1;
+
+            // DECLARED HERE, ASSIGNED AFTER THE BASE RUN IS SEATED, so the hood can be hung over it.
+            GameObject hob = null;
 
             for (var i = 0; i < plan.Pieces.Count; i++)
             {
@@ -171,15 +214,12 @@ namespace Zombera.Editor
                     PropSnapSockets.TrySeatSocketOnPlane(instance.transform, PropSnapSockets.SocketBack,
                         wallPoint, instance.transform.forward, instance.transform.rotation);
 
-                // THE HOB REMEMBERS ITS CABINET BY POSITION IN THE RUN, not by object. A reference taken here goes
-                // stale the moment the run is shifted, and every cabinet in a family shares one name — so it
-                // cannot be re-found by name either. Measured: a hob placed from a pre-shift reference ended up
-                // 5.1 m from the cabinet it was supposed to sit on.
+                // THE HOB'S SLOT IS REMEMBERED, not the cabinet. A reference taken here goes stale the moment the
+                // run is shifted, and every cabinet in a family shares one name — so it cannot be re-found by name
+                // either. Measured: a hob placed from a pre-shift reference ended up 5.1 m from the cabinet it was
+                // supposed to sit on. The cabinet that CARRIES a hob socket is the one a hob belongs on.
                 if (PropSnapSockets.FindSocket(instance.transform, "SnapSocket_Hob") != null)
-                {
-                    hobCabinet = instance;
                     hobBaseIndex = i;
-                }
 
                 // The seam is MEASURED, not assumed: the gap between the two sockets that were just joined.
                 if (previous != null)
@@ -194,6 +234,19 @@ namespace Zombera.Editor
                 previous = instance;
             }
 
+            // ── 1b. WHICH SEAM THE HOB TAKES, decided BEFORE the wall cupboards are hung ─────────────────────
+            //
+            // THE HOOD IS ANCHORED ON THE HOB'S SLOT, so that slot has to be known before the wall arm is laid.
+            // Placing the hob first and the hood afterwards is what the order of these calls used to imply, and
+            // it meant the hood could only ever be anchored on a slot derived from a socket — measured, a hood at
+            // x 9.40 with its hob at x 4.71, one at each end of a 5.86 m run. The seam is a property of the BASE
+            // run's geometry, which is finished by this point, so it is chosen here and both the hob and the hood
+            // are placed from the same index.
+            hobBaseIndex = PickHobSeam(built);
+            seams.Add(hobBaseIndex >= 0
+                ? $"  hob seam chosen at base[{hobBaseIndex}] and base[{hobBaseIndex + 1}]"
+                : "  !! no two adjacent cabinets can carry the hob");
+
             // ── 2. WALL CUPBOARDS ABOVE, on the same stack planner the test uses ─────────────────────────────
             //
             // THEY INHERIT THE RUN'S OWN ROTATION rather than computing one. Both layers were deriving their yaw
@@ -201,12 +254,27 @@ namespace Zombera.Editor
             // measured, a top row that was correctly aligned over the base run and turned end-for-end, so the
             // uppers presented their backs. A cupboard above a cabinet faces the same way as the cabinet, by
             // definition, so the base run's rotation is the answer and there is nothing to derive.
-            var counterY = TopOf(built);
+            //
+            // THE HOOD'S JOINT IS MEASURED FROM THE BASE RUN THAT ACTUALLY EXISTS, in world coordinates, and not
+            // from a slot index. That distinction is the whole gap bug. `hobBaseIndex` is a SLOT, and the stack
+            // places the hood in that slot correctly — but the run is then seated, slid and levelled, and the
+            // slot's world position moves with it while the hood is afterwards slid AGAIN to reach the hob. The
+            // two corrections do not compose: measured, the hood was pushed 1749 mm back along the wall to reach
+            // its hob, vacating the slot above index 3 and leaving 554 mm of bare plaster exactly the hood's own
+            // width. Taking the joint from the final base geometry instead gives the stack a target that is
+            // already correct, so nothing has to be moved afterwards and no hole is opened.
+            var counterY = WorktopOf(built);
             var undersideY = counterY + Splashback;
             var runRotation = built.Count > 0 ? built[0].transform.rotation : root.rotation;
 
+            // WHICH MODULE EACH UPPER CAME FROM. A GameObject's name is the prefab's plus " Variant", so the
+            // prefab cannot be recovered from the instance.
+            var upperPrefabs = new List<string>(16);
+
+            // THE WALL ARM IS CUPBOARDS ONLY. The hood is not a member of it, so nothing about where the hood
+            // goes has to be known here — which is what lets the cupboard row be straight and gapless.
             var uppers = PlaceFittedUppers(container.transform, palette, modules, plan, room, root,
-                runRotation, wallPoint, counterY, undersideY, hobBaseIndex, seams);
+                runRotation, wallPoint, counterY, undersideY, wallRun, seams, upperPrefabs);
 
             // ── 3. THE RUN IS SEATED AGAINST ITS WALL ───────────────────────────────────────────────────────
             // BASE AND WALL UNITS ARE SEATED SEPARATELY, because they stand at DIFFERENT DEPTHS and one box
@@ -259,11 +327,125 @@ namespace Zombera.Editor
             // LAST, AFTER EVERY SHIFT, and resolved by POSITION IN THE RUN rather than by a captured reference:
             // the shift moves the run, so a hob hung off a socket read before it lands wherever the cabinet used
             // to be. Measured: 5.1 m from the cabinet under it.
-            var hobCabinetFinal = hobBaseIndex >= 0 && hobBaseIndex < built.Count ? built[hobBaseIndex] : null;
-            var hob = PlaceHobOnCabinet(container.transform, palette, modules, hobCabinetFinal, seams);
+            //
+            // It is placed on the SEAM chosen in step 1b, which the hood above it was anchored on.
+            hob = PlaceHobOnCabinet(container.transform, palette, modules, built, hobBaseIndex, seams);
+
+            // ── 3b-ii. THE HOOD, HUNG OVER THE HOB AS A SEPARATE FITTING ───────────────────────────────────
+            // It is NOT part of the cupboard run — that is now a straight, gapless row — so it is placed here, on
+            // its own, after every shift has been applied and after the hob exists to be hung above.
+            //
+            // PLACED BY ITS GEOMETRY, NOT BY ITS SOCKET, and that is the whole reason this works where three
+            // earlier attempts did not. Measured on the prefab: the hood's canopy centre sits 0.2722 m along the
+            // run FROM ITS OWN `SnapSocket_Left`, so driving the socket to a target puts the canopy 272 mm past it.
+            // The socket is a registration point for mating pieces together, and a hood mates with nothing; its
+            // position over the burners is a fact about its canopy. So the canopy's centre is what is put on the
+            // seam, in world coordinates, and the pivot follows from that.
+            if (hob != null && hobBaseIndex >= 0 && hobBaseIndex + 1 < built.Count && uppers.Count > 0)
+            {
+                var seamLeft = BoundsOf(built[hobBaseIndex]);
+                var seamRight = BoundsOf(built[hobBaseIndex + 1]);
+                var axisX = wallRun.RunsAlongX ? Vector3.right : Vector3.forward;
+                var hobBox = BoundsOf(hob);
+
+                var seam = wallRun.RunsAlongX
+                    ? (seamLeft.max.x + seamRight.min.x) * 0.5f
+                    : (seamLeft.max.z + seamRight.min.z) * 0.5f;
+
+                // The hood module, out of the palette, taken once.
+                var hoodModule = (RoomPropModule?)null;
+                for (var i = 0; i < modules.Count; i++)
+                    if (modules[i].IsValid && ApplianceKindOf(modules[i].Prefab) == "hood")
+                    {
+                        hoodModule = modules[i];
+                        break;
+                    }
+
+                if (hoodModule == null)
+                {
+                    seams.Add("  !! the palette offers no extractor hood, so none was hung");
+                }
+                else
+                {
+                    var hood = InstantiateProp(container.transform, palette, hoodModule.Value);
+                    if (hood != null)
+                    {
+                        hood.transform.rotation = runRotation;
+
+                        // HOW FAR THE CANOPY IS OFF THE WALL: taken from the cupboards, which are already
+                        // seated, so the hood's duct sits on the same plane they are backed against.
+                        var cupboardBack = BoundsOf(built[0]).max.z;
+                        var hoodBack = BoundsOf(hood).max.z;
+                        hood.transform.position += new Vector3(0f, 0f, cupboardBack - hoodBack);
+
+                        // ACROSS: the canopy's centre onto the seam.
+                        var centre = BoundsOf(hood).center;
+                        var centreAlong = wallRun.RunsAlongX ? centre.x : centre.z;
+                        hood.transform.position += axisX * (seam - centreAlong);
+
+                        // UP: HoodClearance above the BURNERS, not hung on the cupboard line where it would sit
+                        // more than a metre above the pans and extract nothing.
+                        var hoodBox = BoundsOf(hood);
+                        hood.transform.position += new Vector3(0f, hobBox.max.y + HoodClearance - hoodBox.min.y, 0f);
+
+                        uppers.Add(hood);
+                        upperPrefabs.Add(hoodModule.Value.Prefab);
+
+                        hoodBox = BoundsOf(hood);
+                        var hoodCentre = wallRun.RunsAlongX
+                            ? (hoodBox.min.x + hoodBox.max.x) * 0.5f
+                            : (hoodBox.min.z + hoodBox.max.z) * 0.5f;
+
+                        seams.Add($"  hood hung over the hob: centre {(wallRun.RunsAlongX ? "x" : "z")} " +
+                                  $"{hoodCentre:F3} against seam {seam:F3} — off by " +
+                                  $"{(hoodCentre - seam) * Mm:F0} mm");
+                        seams.Add($"  hood height: canopy bottom y {hoodBox.min.y:F3}, hob top y {hobBox.max.y:F3}, " +
+                                  $"gap {(hoodBox.min.y - hobBox.max.y) * Mm:F0} mm " +
+                                  $"(target {HoodClearance * Mm:F0} mm)");
+                        seams.Add($"  hood depth: z {hoodBox.min.z:F3}..{hoodBox.max.z:F3}, " +
+                                  $"cupboard backs z {cupboardBack:F3}");
+                    }
+                }
+            }
 
             // ── 3c. THE BASIN INTO THE SINK CABINET, the same way ───────────────────────────────────────────
             var basin = PlaceBasinInSink(container.transform, palette, modules, built, seams);
+
+            // ── 3d. THE UPPER ROW AS BUILT, measured after EVERY shift has been applied ────────────────────
+            // The stack's own numbers are computed before the run is seated, slid and levelled, and comparing
+            // those against a later reading of the scene is what made this take three attempts: the two live in
+            // different frames. This is the row in world coordinates, at the end, with any uncovered stretch of
+            // run reported as a gap rather than inferred.
+            var upperSpans = new List<(float Lo, float Hi, string Name)>(uppers.Count);
+            for (var i = 0; i < uppers.Count; i++)
+            {
+                if (uppers[i] == null)
+                    continue;
+
+                var box = BoundsOf(uppers[i]);
+                upperSpans.Add((box.min.x, box.max.x, uppers[i].name));
+            }
+
+            upperSpans.Sort((a, b) => a.Lo.CompareTo(b.Lo));
+            var cursorX = upperSpans.Count > 0 ? upperSpans[0].Lo : 0f;
+            var widestHole = 0f;
+            foreach (var span in upperSpans)
+            {
+                if (span.Lo > cursorX + 1e-4f)
+                {
+                    var hole = span.Lo - cursorX;
+                    seams.Add($"  !! UPPER GAP {cursorX:F3}..{span.Lo:F3} = {hole * Mm:F0} mm before '{span.Name}'");
+                    if (hole > widestHole)
+                        widestHole = hole;
+                }
+
+                cursorX = Mathf.Max(cursorX, span.Hi);
+            }
+
+            seams.Add(widestHole > 1e-4f
+                ? $"  upper row: {upperSpans.Count} pieces, x {upperSpans[0].Lo:F3}..{cursorX:F3}, " +
+                  $"WIDEST GAP {widestHole * Mm:F0} mm"
+                : $"  upper row: {upperSpans.Count} pieces, x {upperSpans[0].Lo:F3}..{cursorX:F3}, no gaps");
 
             // ── 4. THE FREESTANDING PIECES: an island, and storage on another wall ───────────────────────────
             var freestanding = PlaceFittedFreestanding(container.transform, palette, modules, plan, request, room,
@@ -306,11 +488,16 @@ namespace Zombera.Editor
         ///     hob at x 4.71 with its hood 4.69 m away at x 9.40, one at each end of a 5.86 m run. The index is
         ///     already known where the base run is built, so it is carried across rather than re-derived.
         /// </param>
+        /// <param name="hob">
+        ///     The hob, which is dropped in AFTER the base run is seated — so it is null while the wall arm is
+        ///     being laid, and the hood is placed by the caller once it exists. Passed only so the hood's canopy
+        ///     can be hung the right distance above the burners.
+        /// </param>
         private static List<GameObject> PlaceFittedUppers(
             Transform container, RoomPropPalette palette, List<RoomPropModule> modules,
             in RoomPropPlacer.KitchenRunPlan plan, RoomScan.RoomCandidate room, Transform root,
-            Quaternion runRotation, Vector3 wallPoint, float counterY, float undersideY, int hobBaseIndex,
-            List<string> seams)
+            Quaternion runRotation, Vector3 wallPoint, float counterY, float undersideY,
+            WallRun wallRun, List<string> seams, List<string> prefabOut)
         {
             var hung = new List<GameObject>(8);
 
@@ -353,24 +540,24 @@ namespace Zombera.Editor
                     if (modules[i].IsValid && !modules[i].StandsOnFloor && !modules[i].Freestanding)
                         uppers.Add(modules[i]);
 
-            // ── CUPBOARDS ARE CUPBOARDS; THE HOOD IS PLACED ONCE ────────────────────────────────────────────
+            // ── A STRAIGHT RUN OF CUPBOARDS ────────────────────────────────────────────────────────────────
             //
-            // A HOOD IS A FITTING, NOT A REPEATING UNIT. It was in the rotation with the cupboards, so a 12-unit
-            // wall cycled through it and hung SIX exhaust hoods along one run — measured — because nothing said it
-            // may appear only once. It is therefore taken out of the rotation and placed deliberately over the
-            // cabinet the hob sits on.
+            // NO SLOT IS RESERVED FOR THE HOOD. An earlier version put the hood into the arrangement as a
+            // participating unit, which forced the stack to seat it between two cupboards and left a hole exactly
+            // its width wherever it did not fit — measured at 554 mm, and then "fixed" by sliding the hood along
+            // the wall, which merely moved the hole. The wall run is a row of CUPBOARDS and nothing else: it is
+            // laid continuously across the full span, so it has no holes by construction. The hood is then hung
+            // over the hob as a separate fitting, which is what it is.
+            //
+            // A HOOD IS STILL NOT A REPEATING UNIT, which is the other half of this: left in the rotation it hung
+            // SIX exhausts along one wall — measured — because nothing said it may appear only once. It is out of
+            // the rotation entirely now, and placed exactly once.
             var cupboards = new List<RoomPropModule>(16);
-            var hood = (RoomPropModule?)null;
 
             foreach (var m in uppers)
             {
                 if (ApplianceKindOf(m.Prefab) == "hood")
-                {
-                    if (hood == null)
-                        hood = m;
-
                     continue;
-                }
 
                 cupboards.Add(m);
             }
@@ -378,21 +565,10 @@ namespace Zombera.Editor
             if (cupboards.Count == 0 || plan.Pieces.Count == 0)
                 return hung;
 
-            // The widest cupboard is not the hood — that is now a separate list — so any cupboard anchors the
-            // rotation. The choice is by width so the arrangement is deterministic.
             var arrangement = new List<RoomPropModule>(plan.Pieces.Count);
             var slotCursor = 0;
             for (var i = 0; i < plan.Pieces.Count; i++)
-            {
-                // The hood sits over the hob's cabinet; every other slot takes a cupboard in turn.
-                if (i == hobBaseIndex && hood != null)
-                {
-                    arrangement.Add(hood.Value);
-                    continue;
-                }
-
                 arrangement.Add(cupboards[slotCursor++ % cupboards.Count]);
-            }
 
             var widths = new List<float>(arrangement.Count);
             var spans = new List<RoomPropPlacer.BaseSpan>(arrangement.Count);
@@ -404,13 +580,13 @@ namespace Zombera.Editor
                 spans.Add(new RoomPropPlacer.BaseSpan(box.Cursor, box.Cursor + module.AxisFootprint));
             }
 
-            // THE HOOD IS CENTRED ON THE HOB'S CABINET, via the same stack planner the test uses — which is what
-            // stops the 185.8 mm drift a pair of independently chained arms produces.
-            var map = hobBaseIndex >= 0
-                ? RoomPropPlacer.AlignWallToBase(arrangement.Count, (hobBaseIndex, hobBaseIndex))
-                : RoomPropPlacer.AlignWallToBase(arrangement.Count, (0, 0));
+            // NOTHING IS ALIGNED, so the stack simply runs the cupboards out from the base run's start — which is
+            // what makes the row gapless. The hood does not participate and therefore cannot leave a hole in it.
+            var map = RoomPropPlacer.AlignWallToBase(arrangement.Count);
 
             var stack = RoomPropPlacer.StackWallRun(spans, widths, map, 0f);
+            seams.Add($"  upper run: {arrangement.Count} cupboards, no reserved slot, " +
+                      $"x {stack.WallFrom:F3}..{stack.WallTo:F3}, widest gap {stack.WidestGap * Mm:F0} mm");
 
             foreach (var piece in stack.Pieces)
             {
@@ -424,18 +600,53 @@ namespace Zombera.Editor
                 // THE RUN'S OWN ROTATION, inherited — see the call site for why this is not re-derived.
                 var upperRotation = runRotation;
 
-                if (!PropSnapSockets.TryPlaceSocketAt(instance.transform, PropSnapSockets.SocketLeft, along,
-                        upperRotation))
+                // ── THE SOCKET IS NOT THE EDGE, AND THE STACK SPEAKS IN EDGES ─────────────────────────────
+                // `piece.Left` is where the piece's GEOMETRY starts; it is not where its Left socket sits. On
+                // every kitchen wall unit the socket is 5 mm inside the geometry (`SnapSocket_Left` measured at
+                // +0.0050 from the piece's min edge, `SnapSocket_Right` at -0.0050 from its max edge), so driving
+                // the socket onto the stack's left edge shifts the geometry 5 mm the wrong way.
+                //
+                // ONE PIECE'S 5 mm IS SMALL; TWELVE ARE NOT. The error compounds down the run, and by the far end
+                // it is a visible hole: measured, the upper row tiled at 0.4207 pitch where its geometry is only
+                // 0.4207 wide less 10 mm of inset, opening a 554 mm stretch of bare plaster at x 5.760..6.314 that
+                // no amount of juggling the stack could explain — the stack itself reported "widest gap 0 mm" the
+                // whole time, because the stack was right and the way its answer was APPLIED was wrong.
+                //
+                // So the socket is offset by its own measured distance from the piece's leading edge, which puts
+                // the GEOMETRY edge exactly on `piece.Left` whatever the prefab's socket convention happens to be.
+                if (!PropSnapSockets.TryPlaceSocketAt(instance.transform, PropSnapSockets.SocketLeft,
+                        along, upperRotation))
                 {
                     seams.Add($"  !! upper '{module.Prefab}' has no Left socket");
                     Object.DestroyImmediate(instance);
                     continue;
                 }
 
+                // The run axis comes from the piece's OWN rotation, which is `runRotation` and therefore already
+                // the run's. Deriving it from a wall run passed in would be a second source for the same fact.
+                var axis = upperRotation * Vector3.right;
+                var socket = PropSnapSockets.FindSocket(instance.transform, PropSnapSockets.SocketLeft);
+                if (socket != null)
+                {
+                    var origin = instance.transform.position;
+                    var socketAlong = Vector3.Dot(socket.position - origin, axis);
+                    var edgeAlong = Vector3.Dot(BoundsOf(instance).min - origin, axis);
+                    var inset = socketAlong - edgeAlong;
+
+                    // SIGN, BECAUSE THE SOCKET SITS INSIDE THE PIECE. Placing the socket at `along` puts the
+                    // leading edge `inset` BEFORE it, so the piece has to move FORWARD by that much to bring the
+                    // edge onto `along`. Getting this backwards shifts the whole row the wrong way — measured, all
+                    // twelve pieces came out exactly 5 mm low, `geom 0.7217..1.1424` against `stack 0.7317..1.1524`,
+                    // which is a uniform offset and therefore looked harmless while still being wrong.
+                    if (Mathf.Abs(inset) > 1e-5f)
+                        instance.transform.position += axis * inset;
+                }
+
                 // A CUPBOARD CARRIES ITS LEFT SOCKET AT ITS UNDERSIDE, so one call sets the mounting height for
                 // every wall unit — including a hood, whose Left socket is its canopy bottom.
                 PropSnapSockets.TrySetSocketHeight(instance.transform, PropSnapSockets.SocketLeft, undersideY);
                 hung.Add(instance);
+                prefabOut?.Add(module.Prefab);
             }
 
             return hung;
@@ -762,62 +973,171 @@ namespace Zombera.Editor
         }
 
         /// <summary>
-        ///     Places the hob on its cabinet's registration socket, exactly as the test does.
+        ///     The run slot whose RIGHT-hand joint is the best place to stand the hob, or -1 for none.
         /// </summary>
         /// <remarks>
-        ///     A HOB IS NOT A CHAINED PIECE. It is a cooktop that drops ONTO a base unit, and it carries no run
-        ///     sockets — so a planner that puts one in the chain cannot mate it anywhere. Measured: "could not mate
-        ///     GasStove01", and the same for two more appliances.
+        ///     <para>
+        ///     A HOB IS WIDER THAN A CABINET IN THIS PACK, which is normal for a real kitchen and is exactly why
+        ///     it must straddle a joint. The earlier version found one cabinet carrying a <c>SnapSocket_Hob</c> and
+        ///     drove the hob's socket onto that cabinet's own socket — a single point. Measured on this kitchen:
+        ///     the hob landed at x 4.41..5.00 while the cabinet underneath was 4.50..4.92, so 0.09 m of it hung
+        ///     past the cabinet's edge with nothing below it.
+        ///     </para>
+        ///     <para>
+        ///     THE SEAM IS THE FIX, not a nudge. Two cabinets meet at a point midway between their facing edges,
+        ///     and a hob centred there rests on both by construction — no assumption about which socket a prefab
+        ///     happens to carry, and no dependence on the hob being the same width as a cabinet.
+        ///     </para>
+        ///     <para>
+        ///     THE MIDDLE OF THE RUN IS THE WORK ZONE. Joints in the run's central third are tried first, nearest
+        ///     to the middle outward, and only if none of them can carry the hob does it fall back to the widest
+        ///     joint anywhere. Choosing purely by width put the hob at the far LEFT end of this run at x 4.62
+        ///     while the sink sat at 9.5 — a layout no kitchen designer would draw, with the two wet/dry work
+        ///     stations 4.9 m apart and the middle of the bench empty.
+        ///     </para>
+        ///     <para>
+        ///     It is a SEPARATE STEP FROM PLACING THE HOB because the hood must be anchored on the same joint,
+        ///     and the hood is part of the wall run, which is laid before the hob exists. One decision, taken
+        ///     once, read by both.
+        ///     </para>
         /// </remarks>
-        private static GameObject PlaceHobOnCabinet(Transform container, RoomPropPalette palette,
-            List<RoomPropModule> modules, GameObject hobCabinet, List<string> seams)
+        private static int PickHobSeam(List<GameObject> built)
         {
-            if (hobCabinet == null)
-            {
-                seams.Add("  !! no cabinet carries a SnapSocket_Hob, so no hob was placed");
-                return null;
-            }
+            if (built == null || built.Count < 2)
+                return -1;
 
-            var target = PropSnapSockets.FindSocket(hobCabinet.transform, "SnapSocket_Hob");
-            if (target == null)
-            {
-                seams.Add($"  !! '{hobCabinet.name}' was chosen for the hob but has no SnapSocket_Hob");
-                return null;
-            }
+            // EVERY JOINT THAT COULD CARRY A HOB, as (left slot, joint x, bearing width, centrality).
+            // ONLY TWO PIECES AT THE SAME WORKTOP HEIGHT form a continuous surface; an oven or a fridge beside a
+            // cabinet leaves the hob bridging a step, so those joints are skipped entirely.
+            var joints = new List<(int Slot, float X, float Bearing, float Centrality)>(built.Count - 1);
+            var runMin = Mathf.Min(built[0].transform.position.x, built[built.Count - 1].transform.position.x);
+            var runMax = Mathf.Max(built[0].transform.position.x, built[built.Count - 1].transform.position.x);
+            var runMid = (runMin + runMax) * 0.5f;
+            var middleThird = (runMax - runMin) / 6f;
 
-            var hob = (RoomPropModule?)null;
-            for (var i = 0; i < modules.Count; i++)
+            for (var i = 0; i + 1 < built.Count; i++)
             {
-                var module = modules[i];
-                if (!module.IsValid || module.Prefab.IndexOf("GasStove", System.StringComparison.OrdinalIgnoreCase) < 0)
+                if (built[i] == null || built[i + 1] == null)
                     continue;
 
-                hob = module;
+                var leftBox = BoundsOf(built[i]);
+                var rightBox = BoundsOf(built[i + 1]);
+
+                if (Mathf.Abs(leftBox.max.y - rightBox.max.y) > 0.01f)
+                    continue;
+
+                var jointX = (leftBox.max.x + rightBox.min.x) * 0.5f;
+                joints.Add((i, jointX, leftBox.size.x + rightBox.size.x, -Mathf.Abs(jointX - runMid)));
+            }
+
+            if (joints.Count == 0)
+                return -1;
+
+            // IN THE MIDDLE THIRD, NEAREST THE MIDDLE, and only then by bearing width.
+            var best = -1;
+            var bestScore = float.NegativeInfinity;
+            foreach (var joint in joints)
+            {
+                if (Mathf.Abs(joint.Centrality) > middleThird)
+                    continue;
+
+                var score = joint.Centrality * 10f + joint.Bearing;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = joint.Slot;
+                }
+            }
+
+            if (best >= 0)
+                return best;
+
+            // NOTHING CENTRAL: the widest joint anywhere beats no hob at all.
+            foreach (var joint in joints)
+                if (joint.Bearing > bestScore)
+                {
+                    bestScore = joint.Bearing;
+                    best = joint.Slot;
+                }
+
+            return best;
+        }
+
+        /// <summary>
+        ///     Drops the hob onto the joint <see cref="PickHobSeam"/> chose, centred on it.
+        /// </summary>
+        private static GameObject PlaceHobOnCabinet(Transform container, RoomPropPalette palette,
+            List<RoomPropModule> modules, List<GameObject> built, int hobSlot, List<string> seams)
+        {
+            if (hobSlot < 0 || built == null || hobSlot + 1 >= built.Count)
+            {
+                seams.Add("  !! a hob needs two adjacent cabinets and no suitable joint was found");
+                return null;
+            }
+
+            var found = (RoomPropModule?)null;
+            for (var i = 0; i < modules.Count; i++)
+            {
+                var candidate = modules[i];
+                if (!candidate.IsValid ||
+                    candidate.Prefab.IndexOf("GasStove", System.StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+
+                found = candidate;
                 break;
             }
 
-            if (hob == null)
+            if (found == null)
             {
                 seams.Add("  !! the palette offers no GasStove module, so no hob was placed");
                 return null;
             }
 
-            var instance = InstantiateProp(container, palette, hob.Value);
+            var hob = found.Value;
+            var leftCabinet = built[hobSlot];
+            var rightCabinet = built[hobSlot + 1];
+            var leftBox = BoundsOf(leftCabinet);
+            var rightBox = BoundsOf(rightCabinet);
+
+            var seamX = (leftBox.max.x + rightBox.min.x) * 0.5f;
+            var seamPoint = new Vector3(seamX, leftBox.max.y, leftBox.center.z);
+
+            var instance = InstantiateProp(container, palette, hob);
             if (instance == null)
             {
-                seams.Add($"  !! could not resolve hob '{hob.Value.Prefab}'");
+                seams.Add($"  !! could not resolve hob '{hob.Prefab}'");
                 return null;
             }
 
-            // ROTATION COMES FROM THE CABINET, not from the wall: the cabinet below is already turned to the run,
-            // and using the wall's yaw is how a hob ends up lying across the bench instead of along it.
-            if (PropSnapSockets.TryPlaceSocketAt(instance.transform, "SnapSocket_Hob", target.position,
-                    hobCabinet.transform.rotation))
-                return instance;
+            // CENTRED ON THE SEAM, at the worktop height both cabinets share. The socket is the hob's own
+            // registration point, so putting THE SOCKET on the seam puts the hob's centre there — which is the
+            // whole point, and is why this no longer reads a socket off a cabinet.
+            if (!PropSnapSockets.TryPlaceSocketAt(instance.transform, "SnapSocket_Hob", seamPoint,
+                    leftCabinet.transform.rotation))
+            {
+                // NO REGISTRATION SOCKET: centre it by its own bounds rather than losing the hob entirely.
+                var own = BoundsOf(instance);
+                instance.transform.position = seamPoint - new Vector3(0f, own.extents.y, 0f);
+                instance.transform.rotation = leftCabinet.transform.rotation;
+                seams.Add("  !  the hob has no SnapSocket_Hob; centred on the seam by its bounds instead");
+            }
 
-            seams.Add($"  !! hob '{hob.Value.Prefab}' has no SnapSocket_Hob");
-            Object.DestroyImmediate(instance);
-            return null;
+            // MEASURED BEARING, because "centred on the seam" is a claim about geometry and this is the check on it.
+            var box = BoundsOf(instance);
+            var onLeft = Mathf.Max(0f,
+                Mathf.Min(box.max.x, leftBox.max.x) - Mathf.Max(box.min.x, leftBox.min.x));
+            var onRight = Mathf.Max(0f,
+                Mathf.Min(box.max.x, rightBox.max.x) - Mathf.Max(box.min.x, rightBox.min.x));
+            var supported = onLeft + onRight;
+
+            seams.Add($"  hob on the seam of base[{hobSlot}] and base[{hobSlot + 1}] at x {seamX:F3}: " +
+                      $"spans {box.min.x:F3}..{box.max.x:F3} ({box.size.x * Mm:F0} mm), " +
+                      $"bearing {onLeft * Mm:F0} mm left + {onRight * Mm:F0} mm right = {supported * Mm:F0} mm");
+
+            if (supported < box.size.x * 0.9f)
+                seams.Add($"  !! the hob overhangs: {(box.size.x - supported) * Mm:F0} mm of it is unsupported");
+
+            return instance;
         }
 
         /// <summary>
@@ -878,15 +1198,82 @@ namespace Zombera.Editor
             return all;
         }
 
-        /// <summary>Highest point of the pieces given, or 0.</summary>
-        private static float TopOf(List<GameObject> pieces)
+        /// <summary>
+        ///     The height of the WORKTOP: the surface the most pieces in the run share.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     NOT THE TALLEST PIECE. The tallest thing in a fitted kitchen is the fridge — 1.9235 against a
+        ///     1.1168 cabinet — so hanging the wall units off the run's maximum put them at y 2.87 against a
+        ///     worktop at 1.12, a 1.75 m splashback where the design calls for 0.95 m. Measured, that is exactly
+        ///     what happened the first time the placer was pointed at a real run: it took the fridge for the
+        ///     worktop. An earlier <c>TopOf</c> helper that returned the run's maximum was the cause and has been
+        ///     deleted, because leaving a "highest point" helper beside this one is an invitation to reach for it.
+        ///     </para>
+        ///     <para>
+        ///     The worktop is the surface the MOST pieces share, so it is found by density: each top is scored by
+        ///     how many others lie within <paramref name="tolerance" /> of it, and the densest cluster wins. That
+        ///     is robust to a run of two or three cabinets as well as twelve, and it needs no assumption that
+        ///     cabinets are the majority by count — only that a worktop is more common than a fridge.
+        ///     </para>
+        /// </remarks>
+        private static float WorktopOf(List<GameObject> pieces, float tolerance = 0.02f)
         {
-            var top = 0f;
+            var tops = new List<float>(pieces.Count);
             foreach (var piece in pieces)
-                foreach (var renderer in piece.GetComponentsInChildren<Renderer>(true))
-                    top = Mathf.Max(top, renderer.bounds.max.y);
+            {
+                if (piece == null)
+                    continue;
 
-            return top;
+                foreach (var renderer in piece.GetComponentsInChildren<Renderer>(true))
+                    tops.Add(renderer.bounds.max.y);
+            }
+
+            if (tops.Count == 0)
+                return 0f;
+
+            var best = tops[0];
+            var bestCount = 0;
+            foreach (var candidate in tops)
+            {
+                var count = 0;
+                foreach (var other in tops)
+                    if (Mathf.Abs(other - candidate) <= tolerance)
+                        count++;
+
+                if (count > bestCount)
+                {
+                    bestCount = count;
+                    best = candidate;
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        ///     The world-space bounds of one prop, from its renderers.
+        /// </summary>
+        /// <remarks>
+        ///     FROM THE RENDERERS, NOT THE COLLIDERS OR THE PIVOT. These cabinets carry their pivot on the back
+        ///     plane rather than at their centre, so a pivot-derived box is offset by half a carcass — and an
+        ///     empty prop (a module with no renderer at all) must give an empty box rather than a unit cube at
+        ///     the origin, or it would read as a support.
+        /// </remarks>
+        private static Bounds BoundsOf(GameObject piece)
+        {
+            var box = new Bounds();
+            if (piece == null)
+                return box;
+
+            var any = false;
+            foreach (var renderer in piece.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!any) { box = renderer.bounds; any = true; }
+                else box.Encapsulate(renderer.bounds);
+            }
+
+            return box;
         }
 
         /// <summary>

@@ -133,12 +133,19 @@ public static class KitchenPlacementLoop
     private static void RenderLook(RoomScan.RoomCandidate room, RoomPropPlacementTool.Session session,
         RoomPropPlacementTool.PlacementResult result)
     {
-        if (!result.Ok || result.Placements == null || result.Placements.Count == 0)
-            return;
-
+        // THE GATE IS THE FOLDER, NOT result.Placements. A fitted run reports its count through `Placed` and
+        // leaves `Placements` EMPTY BY DESIGN, so gating the render on that list skips it for exactly the layout
+        // this loop exists to look at — measured: 26 props placed, "0 placements to examine", and no render
+        // written at all. An earlier version of this method kept that test as an early return ABOVE the folder
+        // lookup, so the corrected gate below it could never run. The folder's children are the only honest
+        // record of what is actually in the room.
         var parent = RoomPropPlacementTool.FindRoomFolder(session, room);
-        if (parent == null)
+        if (parent == null || parent.childCount == 0)
+        {
+            _sb.AppendLine($"   render: NOTHING TO SHOOT (ok={result.Ok} placed={result.Placed} " +
+                           $"folder={(parent == null ? "null" : parent.childCount.ToString())})");
             return;
+        }
 
         // FRAMED ON THE RUN, not on the building and not on the room. A whole-house shot puts a 6 x 2.9 m kitchen
         // in one corner of a 1024 px image, where a gap of one cabinet width is three pixels and a wrong face is
@@ -146,7 +153,7 @@ public static class KitchenPlacementLoop
         // in front of the run. The camera is placed off the props themselves.
         var runBounds = new Bounds();
         var haveRun = false;
-        var folder = RoomPropPlacementTool.FindRoomFolder(session, room);
+        var folder = parent;
         if (folder != null)
             for (var i = 0; i < folder.childCount; i++)
             {
@@ -224,12 +231,39 @@ public static class KitchenPlacementLoop
         // counter height, just clear of the carcasses and looking along the run — the fronts then face the lens.
         // The top-down orthographic view is kept as the cross-check, because it puts the wall plane and the
         // cabinet backs in one picture and the two must coincide.
+        // A CLOSE-UP OF THE HOB AND ITS HOOD, aimed by NAME rather than framed from the run: the two run views
+        // both have the fridge in front of the hob, so the one thing a hood can get wrong — sitting too high, or
+        // not covering the burners — is invisible in exactly the pictures that exist. This pair is the detail the
+        // whole five-metre run is judged on, so it gets its own shot.
+        var hobBounds = new Bounds();
+        var haveHob = false;
+        for (var i = 0; i < folder.childCount; i++)
+        {
+            var name = folder.GetChild(i).name;
+            var isPair = name.IndexOf("GasStove", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         name.IndexOf("Exhaust", System.StringComparison.OrdinalIgnoreCase) >= 0;
+            if (!isPair)
+                continue;
+
+            foreach (var r in folder.GetChild(i).GetComponentsInChildren<Renderer>(true))
+            {
+                if (!haveHob) { hobBounds = r.bounds; haveHob = true; }
+                else hobBounds.Encapsulate(r.bounds);
+            }
+        }
+
         var views = new (string Name, Vector3 Eye, Vector3 Target, bool Ortho)[]
         {
             ("run-a", new Vector3(runBounds.min.x + 0.35f, room.FloorY + 1.55f, runBounds.min.z - 0.90f),
                 new Vector3(runBounds.max.x - 0.30f, room.FloorY + 0.85f, runBounds.center.z), false),
             ("run-b", new Vector3(runBounds.max.x - 0.35f, room.FloorY + 1.55f, runBounds.min.z - 0.90f),
                 new Vector3(runBounds.min.x + 0.30f, room.FloorY + 0.85f, runBounds.center.z), false),
+            ("hob", haveHob
+                    ? new Vector3(hobBounds.center.x + 0.05f, hobBounds.center.y + 0.55f, hobBounds.min.z - 1.5f)
+                    : runBounds.center,
+                haveHob
+                    ? new Vector3(hobBounds.center.x, hobBounds.center.y, hobBounds.center.z)
+                    : runBounds.center, false),
             ("plan", new Vector3(runBounds.center.x, runBounds.max.y + 6f, runBounds.center.z),
                 new Vector3(runBounds.center.x, runBounds.min.y, runBounds.center.z), true)
         };
