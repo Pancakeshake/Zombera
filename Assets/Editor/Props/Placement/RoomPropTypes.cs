@@ -197,18 +197,38 @@ namespace Zombera.Editor
         /// </summary>
         /// <remarks>
         ///     <para>
-        ///     A FRONT IS A MEASUREMENT, NOT A CONVENTION, AND EVERY PREFAB HERE TURNS OUT TO FACE LOCAL -Z.
-        ///     Measured from the shape rather than from a marker part: a vanity's DRAWER face overhangs local
-        ///     -0.247, and a toilet is 0.83 m tall at the tank and 0.40 m at the bowl rim with the tall half
-        ///     (raised lid, handle, flush button) at +Z, so its bowl reaches -Z. Without the flag each of them
-        ///     is seated with its front inside the wall.
+        ///     A FRONT IS A MEASUREMENT, NOT A CONVENTION, AND IT DIFFERS PER PREFAB. It is also the one field here
+        ///     that arithmetic cannot settle, so it must be confirmed against the scene.
         ///     </para>
         ///     <para>
-        ///     A SYMMETRIC-LOOKING PART CANNOT SETTLE IT, AND READING ONE ANYWAY COST TWO ROUNDS. This flag was
-        ///     first set from a toilet's SEAT ring, whose pivot-relative offset is its HINGE end and therefore
-        ///     the opposite end from the bowl; every toilet was then placed with its bowl in the wall and the
-        ///     tank in the room, and the placement was reported as correct twice. The bounds cannot answer it
-        ///     either — a vanity spans -0.251..+0.231. Measure the TALL end or the overhanging part.
+        ///     THE FLAG DOES TWO THINGS AT ONCE, WHICH IS WHY REASONING ABOUT IT GOES WRONG. It turns the prop
+        ///     through 180 degrees — <see cref="FacingYaw" /> adds the half-turn — AND it swaps which depth extreme
+        ///     <see cref="WallSideDepth" /> names as the wall side. So the depth term changes sign with it:
+        ///     <c>distance from wall = offWall + local_z</c> at flag 0 and <c>offWall - local_z</c> at flag 1.
+        ///     </para>
+        ///     <para>
+        ///     THE CONSEQUENCE, and the fact that cost three rounds here: FOR A PROP WHOSE GEOMETRY LIES WHOLLY ON
+        ///     ONE SIDE OF ITS PIVOT, BOTH FLAGS SEAT IT CORRECTLY, at the same span from the wall, differing ONLY
+        ///     in which end of the object is against the plaster. Every wall rail is like this — the towel racks
+        ///     span local z [-0.099 .. 0.000] and their <c>MaxDepth</c> is 0. Treating one flag as "safe" and the
+        ///     other as "buries the prop" is a sign error, not a fact; on such a prop the flag is PURELY A ROTATION
+        ///     and only the eye can say which way round it goes. The two towel racks and the tissue holders in this
+        ///     pack are proof: same folder, same kind of object, and the racks need 1 where the holders need 0.
+        ///     </para>
+        ///     <para>
+        ///     FOR AN ASYMMETRIC PROP THE TWO ARE GENUINELY DIFFERENT, and the wrong one does bury geometry. A
+        ///     toilet spans <c>[-0.515 .. 0.001]</c>, so the two flags put its bowl or its tank against the wall and
+        ///     the seating distance differs by half a metre. Its front is the BOWL, at -Z, which is why this is 1 —
+        ///     established by measuring the depth profile, not by reading <c>BehindPivot</c>, which the measurer
+        ///     DERIVES from <c>MinDepth</c> and which therefore can never disagree with it.
+        ///     </para>
+        ///     <para>
+        ///     A SYMMETRIC-LOOKING PART CANNOT SETTLE IT EITHER, AND READING ONE ANYWAY COST TWO ROUNDS. The flag was
+        ///     first set from a toilet's SEAT ring, whose pivot-relative offset is its HINGE end and therefore the
+        ///     opposite end from the bowl; every toilet was then placed with its bowl in the wall and the tank in the
+        ///     room, and the placement was reported as correct twice. The bounds cannot answer it either — a vanity
+        ///     spans -0.251..+0.231. Measure the TALL end, or the BUSY end: a fixture's back is its tall, plain side
+        ///     and its front is the low, detailed one.
         ///     </para>
         /// </remarks>
         public readonly bool FrontIsNegativeZ;
@@ -424,8 +444,21 @@ namespace Zombera.Editor
         /// <summary>Index of the module in the palette, so the caller can read back the source entry.</summary>
         public readonly int ModuleIndex;
 
+        /// <summary>
+        ///     Which LOUNGE this piece belongs to, or 0 for a piece in no lounge.
+        /// </summary>
+        /// <remarks>
+        ///     A LOUNGE IS MANY PROPS AND ONE PIECE OF FURNITURE. The cushion rule dresses every seat it finds,
+        ///     and without this the only thing distinguishing one sofa's cushions from the next sofa's was the
+        ///     sofa's own position — so a modular run came out with a different cushion on every seat. Every seat
+        ///     in one lounge carries the same group, so the cushion rule can pick ONE variant for the lounge
+        ///     rather than one per seat.
+        /// </remarks>
+        public readonly int Group;
+
         public RoomPropPlacement(
-            string prefab, Vector3 pivot, float yaw, RoomPropRole role, int moduleIndex, string guid = null)
+            string prefab, Vector3 pivot, float yaw, RoomPropRole role, int moduleIndex, string guid = null,
+            int group = 0)
         {
             Prefab = prefab;
             Pivot = pivot;
@@ -433,7 +466,12 @@ namespace Zombera.Editor
             Role = role;
             ModuleIndex = moduleIndex;
             Guid = guid;
+            Group = group;
         }
+
+        /// <summary>The same placement, stamped into a lounge group.</summary>
+        public RoomPropPlacement InGroup(int group) =>
+            new(Prefab, Pivot, Yaw, Role, ModuleIndex, Guid, group);
     }
 
     /// <summary>A doorway the placer has to keep clear, in room-local space.</summary>
@@ -548,6 +586,26 @@ namespace Zombera.Editor
         /// <summary>Half-width of the zone around a doorway that must stay clear.</summary>
         public float DoorBand = 0.7f;
 
+        /// <summary>
+        ///     How deep a strip in front of a doorway is kept clear of props, in metres.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     THE UNIVERSAL DOOR GUARD, and it is deliberately small. <see cref="DoorBand" /> is the wide
+        ///     keep-clear zone on the doorway's OWN wall, which is what stops a run of furniture marching past an
+        ///     opening; this is the strip immediately IN the opening, and it applies to every wall the opening
+        ///     touches. Two walls meet at the corner a door is usually beside, so a piece standing against the
+        ///     perpendicular wall crossed the opening while being nowhere near the wall the door is in — measured on
+        ///     the 4x3's bedroom, twelve of eighty-four props stood in a doorway's band across twelve seeds.
+        ///     </para>
+        ///     <para>
+        ///     QUARTER OF A METRE, because a door frame is about 40 mm and a person needs the threshold. Anything
+        ///     wider starts removing wall the room legitimately has, which is the other half of what was asked for:
+        ///     block the doorway, do not impede the rest of the room.
+        ///     </para>
+        /// </remarks>
+        public float DoorFrontClearance = 0.25f;
+
         /// <summary>Half-width of the zone around a window that wall clutter must stay out of.</summary>
         public float WindowBand = 0.7f;
 
@@ -562,6 +620,39 @@ namespace Zombera.Editor
 
         /// <summary>Clearance between a wall-backed prop's back and the wall face.</summary>
         public float WallBackGap = 0.02f;
+
+        /// <summary>
+        ///     Roles placed at the MIDDLE of their wall run instead of against the end of it, comma separated by
+        ///     role name. Empty for none, which is every room that has not asked.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     A ROOM IS READ FROM ITS FOCAL WALL, AND A CORNER IS NOT A FOCAL POINT. The packer anchors a wall's
+        ///     fixtures at the end FARTHEST FROM THE DOORWAY, which is right for a bath and a toilet — they want
+        ///     the run's ends — and wrong for the one piece the rest of the room is arranged around. Measured on
+        ///     a 5.8 x 5.8 m lounge: the table was anchored at the end of its wall, its television went with it
+        ///     into the corner, and the lounge then arranged around a screen 0 m from a side wall had nowhere to
+        ///     go — half of it was placed outside the room on four of five room sizes.
+        ///     </para>
+        ///     <para>
+        ///     ONLY THE FIRST PLANNED MODULE IS MOVED. A centred role leads its wall and the rest of the run
+        ///     grows from it, so a table with a sideboard beside it still reads as one arrangement rather than
+        ///     two props dropped independently.
+        ///     </para>
+        /// </remarks>
+        public string CentredRoles = string.Empty;
+
+        /// <summary>
+        ///     Least distance a centred role keeps from EITHER end of its run, in metres.
+        /// </summary>
+        /// <remarks>
+        ///     THE SPACE BESIDE A TELEVISION IS THE POINT, not symmetry for its own sake. A screen wants an equal
+        ///     run either side of it to seat a lounge against, so a clearance that merely stops it touching the
+        ///     corner is not enough — 1 m is about where a chair still fits beside the screen without blocking
+        ///     it. It is a floor: a long wall still centres the piece, because the clamp only bites when the
+        ///     middle is closer to an end than this.
+        /// </remarks>
+        public float CornerClearance = 1f;
 
         /// <summary>Most accessories to place once the required roles are seated.</summary>
         public int MaxAccessories = 2;
@@ -690,14 +781,32 @@ namespace Zombera.Editor
         /// <summary>One piece the room wants, and the names that satisfy it.</summary>
         public readonly struct PreferredGroup
         {
+            /// <summary>A role that matches any module, for a group defined by name alone.</summary>
+            public static readonly RoomPropRole AnyRole = (RoomPropRole)(-1);
+
             public readonly RoomPropRole Role;
             public readonly string[] Prefixes;
 
+            /// <summary>How many of this piece the room wants — one, unless the room says otherwise.</summary>
+            public readonly int MinCount;
+            public readonly int MaxCount;
+
             public PreferredGroup(RoomPropRole role, params string[] prefixes)
+                : this(role, 1, 1, prefixes)
+            {
+            }
+
+            public PreferredGroup(RoomPropRole role, int minCount, int maxCount, params string[] prefixes)
             {
                 Role = role;
+                MinCount = minCount;
+                MaxCount = maxCount;
                 Prefixes = prefixes;
             }
+
+            /// <summary>True when a module satisfies this group.</summary>
+            public bool Matches(in RoomPropModule module) =>
+                module.IsValid && (Role == AnyRole || module.Role == Role) && Accepts(module.Prefab);
 
             /// <summary>True when a prefab name satisfies this group.</summary>
             public bool Accepts(string prefab)
@@ -723,6 +832,66 @@ namespace Zombera.Editor
             {
                 Role = role;
                 Prefix = prefix;
+            }
+        }
+
+        /// <summary>
+        ///     Pieces that stand BESIDE another placed piece rather than wherever there is room — a toilet-roll
+        ///     holder next to a toilet.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     NOT A ROLE AND NOT A PREFERRED GROUP. A preferred group guarantees a piece is in the ROOM; this
+        ///     guarantees it is in a PLACE — within <see cref="Attachment.Reach"/> of a named anchor along the
+        ///     anchor's own wall. "A tissue holder somewhere in the bathroom" is not what was asked for.
+        ///     </para>
+        ///     <para>
+        ///     IT HAS TO RUN IN THE PLACER, not at instantiation. The instantiation-time child path
+        ///     (<see cref="RoomPropChild"/>) sits a prop ON its parent and inherits the parent's pose; a piece
+        ///     beside an anchor claims its own stretch of wall, so the placer must reserve that stretch or the
+        ///     fill will put a cupboard through it.
+        ///     </para>
+        /// </remarks>
+        public readonly List<Attachment> Attachments = new();
+
+        /// <summary>One piece to stand beside another, within reach of it along the same wall.</summary>
+        public readonly struct Attachment
+        {
+            /// <summary>The role of the piece that attaches.</summary>
+            public readonly RoomPropRole Role;
+
+            /// <summary>The prefab-name prefixes that satisfy it.</summary>
+            public readonly string[] Prefixes;
+
+            /// <summary>The role of the piece it stands beside.</summary>
+            public readonly RoomPropRole AnchorRole;
+
+            /// <summary>How far it stands off the anchor, in metres.</summary>
+            public readonly float Gap;
+
+            /// <summary>How far along the wall it may look for room, in metres.</summary>
+            public readonly float Reach;
+
+            public Attachment(RoomPropRole role, string[] prefixes, RoomPropRole anchorRole, float gap, float reach)
+            {
+                Role = role;
+                Prefixes = prefixes;
+                AnchorRole = anchorRole;
+                Gap = gap;
+                Reach = reach;
+            }
+
+            /// <summary>True when a module is one of the pieces this rule attaches.</summary>
+            public bool Matches(in RoomPropModule module)
+            {
+                if (!module.IsValid || module.Role != Role || Prefixes == null)
+                    return false;
+
+                for (var i = 0; i < Prefixes.Length; i++)
+                    if (module.Prefab.StartsWith(Prefixes[i], System.StringComparison.Ordinal))
+                        return true;
+
+                return false;
             }
         }
 
@@ -811,6 +980,27 @@ namespace Zombera.Editor
         ///     as an integer in every palette.
         /// </remarks>
         public bool HasSeatGroup => SeatRole != SeatAnchorRole;
+
+        /// <summary>
+        ///     The role a LOUNGE is made of — the seating arranged as a spread facing the focus piece.
+        /// </summary>
+        /// <remarks>
+        ///     A SECOND KIND OF GROUP, AND DELIBERATELY NOT THE SEAT GROUP. The seat group arranges seats around
+        ///     the piece they belong to, in a ring, because a dining chair belongs at the table it eats at. A
+        ///     lounge is arranged the other way round: the seats are the subject, the screen is what they point
+        ///     at, and they stand well clear of it rather than tucked against it. Folding the two together would
+        ///     mean one arrangement with two mutually exclusive rules inside it.
+        /// </remarks>
+        public RoomPropRole LoungeRole;
+
+        /// <summary>The role a lounge faces, e.g. the table the television stands on.</summary>
+        public RoomPropRole LoungeFocusRole;
+
+        /// <summary>
+        ///     True when a lounge is asked for, spelled the same way as <see cref="HasSeatGroup" />: the two roles
+        ///     must DIFFER, so a room that wants no lounge leaves both at the enum's default.
+        /// </summary>
+        public bool HasLoungeGroup => LoungeRole != LoungeFocusRole;
     }
 
     /// <summary>One floor-facing child a placed prop wants: a basin on a vanity, a TV on a stand.</summary>

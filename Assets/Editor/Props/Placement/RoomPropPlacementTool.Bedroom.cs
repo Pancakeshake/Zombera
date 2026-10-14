@@ -49,29 +49,25 @@ namespace Zombera.Editor
         private const int ArchetypeSalt = 5303;
 
         /// <summary>
-        ///     Applies the bedroom rules to a room's request: the prop budget, the filler roles and the bed filter.
+        ///     Applies the bedroom rules to a room's request: which bed, which storage, and the named pieces.
         /// </summary>
         /// <remarks>
-        ///     SILENT FOR ANY ROOM THAT IS NOT CONFIGURED FOR THIS. The whole method returns unless the palette
-        ///     carries a budget AND filler roles AND the room is named a bedroom, so no other room type can be
-        ///     affected by it — which is what keeps this from being a change to how rooms in general are dressed.
+        ///     <para>
+        ///     SILENT FOR ANY ROOM THAT IS NOT A BEDROOM, which is what keeps this from being a change to how rooms
+        ///     in general are dressed. It used to ALSO require the palette to carry a budget and filler roles, and
+        ///     that second condition was doing harm rather than guarding anything: the budget and the filler roles
+        ///     were copied to the request HERE, so a palette whose room type was not a bedroom had its budget
+        ///     silently discarded. Measured: a 2.9 x 9.0 m hallway came out with 4 props against its own declared
+        ///     budget of 3. Both now travel with the request for every room — see `BuildRequest`.
+        ///     </para>
         /// </remarks>
         private static void ApplyBedroomArchetype(
             Session session, RoomScan.RoomCandidate room, RoomPropPalette palette,
             ref RoomPlacementRequest request, int seed)
         {
-            if (palette.propBudget <= 0 || palette.FillRoles.Count == 0)
-                return;
-
             if (room.RoomName == null ||
                 !room.RoomName.StartsWith("Bedroom", System.StringComparison.OrdinalIgnoreCase))
                 return;
-
-            request.PropBudget = palette.propBudget;
-
-            var fill = palette.FillRoles;
-            for (var i = 0; i < fill.Count; i++)
-                request.FillRoles.Add(fill[i]);
 
             // THE BEDSIDE PAIR IS OFFERED TO EVERY BEDROOM and needs no archetype test: the anchor is a large bed
             // by name, so a child's room given a single bed has no anchor and simply gets no pair. That is one

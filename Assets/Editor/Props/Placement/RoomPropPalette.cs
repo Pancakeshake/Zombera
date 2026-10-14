@@ -64,6 +64,17 @@ namespace Zombera.Editor
         [Tooltip("Roles optional. Placed after the required set into whatever run is left.")]
         public string optionalRoles = "Accessory";
 
+        [Tooltip("Roles placed at the MIDDLE of their wall run rather than against the end of it, comma separated " +
+                 "by role name. Use for the piece the room is ARRANGED AROUND — a table with a television on it, " +
+                 "a dining table — because a corner is not a focal point and the seating that faces it then has " +
+                 "nowhere to go. Example: Table")]
+        public string centredRoles = string.Empty;
+
+        [Tooltip("Least distance (m) a centred role keeps from EITHER end of its run. A screen wants an equal run " +
+                 "either side of it to seat a lounge against, so about 1 m is where a chair still fits beside it. " +
+                 "It is a floor, not a target: a long wall still centres the piece.")]
+        [Min(0f)] public float cornerClearance = 1f;
+
         [Tooltip("A role to FILL AS A GROUP around a placed module — chairs around a table. The count comes " +
                  "from the anchor's size, the seats go on its two long sides and face it, and one that will " +
                  "not fit is dropped rather than forced into a wall. Leave blank for a room that is just " +
@@ -75,6 +86,17 @@ namespace Zombera.Editor
 
         [Tooltip("Children a placed prop spawns — a basin on a vanity, a TV on a stand.")]
         public List<RoomPropPaletteChild> children = new();
+
+        [Tooltip("Pieces this room wants ONE OF EACH, placed before anything that chooses for it, and declined " +
+                 "freely if they will not fit. Rows separated by ';', each 'Role:Prefix|Prefix[:min-max]' — " +
+                 "'Sanitary:Toilet; Bathing:BathTub; Accessory:Towel*1-2' asks for one toilet, one bath, and one " +
+                 "to two towel rails. This is what makes a bathroom hold a bath AND a shower rather than whichever " +
+                 "of the two the Bathing role happened to pick.")]
+        public string preferredGroups = "";
+
+        [Tooltip("Pieces that stand BESIDE another placed piece rather than wherever there is room — a " +
+                 "toilet-roll holder next to a toilet. A role, not a room-wide guarantee of one.")]
+        public List<RoomPropPaletteAttachment> attachments = new();
 
         [Header("Clearances")]
         [Tooltip("Half-width (m) of the zone kept clear around a doorway. Must not exceed the prop " +
@@ -152,6 +174,104 @@ namespace Zombera.Editor
         private List<RoomPropRole> _requiredScratch;
         private List<RoomPropRole> _optionalScratch;
         private List<RoomPropRole> _fillScratch;
+
+        /// <summary>
+        ///     The named pieces this room wants, parsed from <see cref="preferredGroups"/>.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     A ROOM-SPECIFIC DEMAND, NOT A ROLE. A role says what a piece is FOR and lets the placer choose
+        ///     which; a group names the piece. That distinction is the whole reason a bathroom could be asked for
+        ///     "a bathtub, a shower, a vanity and a basin" and come out with a shower instead of a bath and no
+        ///     vanity at all — every one of those is one of two roles, and a role seats ONE module.
+        ///     </para>
+        ///     <para>
+        ///     ROWS ARE `Role:Prefix|Prefix[:min-max]`, separated by ';'. Prefixes are matched with
+        ///     <c>StartsWith</c>, which is how every other name-based rule in this pack works, so a group keeps
+        ///     matching when the folder gains a variant. A malformed row is SKIPPED rather than defaulted: a typo
+        ///     that silently asked for one wardrobe would be worse than a room without one.
+        ///     </para>
+        /// </remarks>
+        public List<RoomPlacementRequest.PreferredGroup> BuildPreferredGroups()
+        {
+            var groups = new List<RoomPlacementRequest.PreferredGroup>(4);
+            if (string.IsNullOrWhiteSpace(preferredGroups))
+                return groups;
+
+            foreach (var row in preferredGroups.Split(';'))
+            {
+                var parts = row.Trim().Split(':');
+                if (parts.Length < 2)
+                    continue;
+
+                if (!System.Enum.TryParse(parts[0].Trim(), true, out RoomPropRole role))
+                    continue;
+
+                var prefixes = parts[1].Split('|');
+                for (var i = 0; i < prefixes.Length; i++)
+                    prefixes[i] = prefixes[i].Trim();
+
+                var min = 1;
+                var max = 1;
+                if (parts.Length >= 3 && !ParseCount(parts[2], ref min, ref max))
+                    continue;
+
+                groups.Add(new RoomPlacementRequest.PreferredGroup(role, min, max, prefixes));
+            }
+
+            return groups;
+        }
+
+        /// <summary>Reads a <c>min-max</c> or <c>count</c> field. False when it is neither.</summary>
+        private static bool ParseCount(string field, ref int min, ref int max)
+        {
+            var bounds = field.Trim().Split('-');
+            if (bounds.Length == 1 && int.TryParse(bounds[0], out var one))
+            {
+                min = one;
+                max = one;
+                return true;
+            }
+
+            if (bounds.Length != 2)
+                return false;
+
+            if (!int.TryParse(bounds[0], out min) || !int.TryParse(bounds[1], out max))
+                return false;
+
+            return max >= min;
+        }
+
+        /// <summary>The attachment rules this room declares, in placer terms.</summary>
+        public List<RoomPlacementRequest.Attachment> BuildAttachments()
+        {
+            var rules = new List<RoomPlacementRequest.Attachment>(2);
+            if (attachments == null)
+                return rules;
+
+            for (var i = 0; i < attachments.Count; i++)
+            {
+                var a = attachments[i];
+                if (a == null)
+                    continue;
+
+                if (!System.Enum.TryParse(a.role, true, out RoomPropRole role) ||
+                    !System.Enum.TryParse(a.anchorRole, true, out RoomPropRole anchorRole))
+                    continue;
+
+                var prefixes = (a.prefixes ?? string.Empty).Split('|');
+                for (var p = 0; p < prefixes.Length; p++)
+                    prefixes[p] = prefixes[p].Trim();
+
+                if (prefixes.Length == 0 || prefixes[0].Length == 0)
+                    continue;
+
+                rules.Add(new RoomPlacementRequest.Attachment(
+                    role, prefixes, anchorRole, Mathf.Max(0f, a.gap), Mathf.Max(0.1f, a.reach)));
+            }
+
+            return rules;
+        }
 
         /// <summary>Required roles, parsed once per call. Empty when the field is blank or unparseable.</summary>
         public IReadOnlyList<RoomPropRole> RequiredRoles => ParseRoles(requiredRoles, ref _requiredScratch);
@@ -250,7 +370,16 @@ namespace Zombera.Editor
             return found;
         }
 
-        /// <summary>Every child rule whose parent matches, so the caller can attach basins to vanities.</summary>
+        /// <summary>
+        ///     Every child rule whose parent matches, so the caller can attach basins to vanities.
+        /// </summary>
+        /// <remarks>
+        ///     MATCHED BY PREFIX, not by exact name, which is how every other name-based rule in this pack works.
+        ///     Exact matching made a basin-on-vanity rule unwritable: there are seven vanities, so "a basin on the
+        ///     vanity" needed seven rules naming seven prefabs, and the eighth vanity added to the folder would
+        ///     silently get none. A full name is a prefix of itself, so a rule that does name one prefab still
+        ///     matches exactly that one.
+        /// </remarks>
         public List<RoomPropPaletteChild> ChildrenFor(string parentPrefab)
         {
             var found = new List<RoomPropPaletteChild>(2);
@@ -260,7 +389,10 @@ namespace Zombera.Editor
             for (var i = 0; i < children.Count; i++)
             {
                 var c = children[i];
-                if (c != null && string.Equals(c.parentPrefab, parentPrefab, System.StringComparison.Ordinal))
+                if (c == null || string.IsNullOrEmpty(c.parentPrefab))
+                    continue;
+
+                if (parentPrefab.StartsWith(c.parentPrefab, System.StringComparison.Ordinal))
                     found.Add(c);
             }
 
@@ -557,8 +689,45 @@ namespace Zombera.Editor
         [Tooltip("Prefab name of the child.")]
         public string prefabName;
 
-        [Tooltip("Height above floor level, taken from the parent's authored child height.")]
+        [Tooltip("Height above floor level, taken from the parent's authored child height. IGNORED when " +
+                 "parentSocket and childSocket are both set, because the sockets give the child a height AND " +
+                 "a facing.")]
         public float height = 0.8f;
+
+        [Tooltip("Socket on the PARENT to connect to, e.g. SnapSocket_Top. Every socket whose name STARTS " +
+                 "WITH this is used, so SnapSocket_Seat puts one child on each seat of a sofa.")]
+        public string parentSocket;
+
+        [Tooltip("Socket on the CHILD that connects, e.g. SnapSocket_Base.")]
+        public string childSocket;
+    }
+
+    /// <summary>
+    ///     A piece to stand BESIDE another placed piece, on the same wall and within reach of it.
+    /// </summary>
+    /// <remarks>
+    ///     Distinct from <see cref="RoomPropPaletteChild"/>, which sits a prop ON its parent: a basin stands on a
+    ///     vanity and takes the vanity's pose, while a toilet-roll holder stands BESIDE a toilet and claims its own
+    ///     stretch of wall. The placer has to reserve that stretch, which is why this goes through the request
+    ///     rather than being attached at instantiation.
+    /// </remarks>
+    [System.Serializable]
+    public sealed class RoomPropPaletteAttachment
+    {
+        [Tooltip("Role of the piece that attaches, e.g. Accessory.")]
+        public string role = "Accessory";
+
+        [Tooltip("Prefab-name prefix(es) that satisfy it, '|' separated. Example: Tissue")]
+        public string prefixes = "Tissue";
+
+        [Tooltip("Role of the piece it stands beside, e.g. Sanitary for a toilet.")]
+        public string anchorRole = "Sanitary";
+
+        [Tooltip("How far it stands off the anchor, in metres.")]
+        public float gap = 0.10f;
+
+        [Tooltip("How far along the wall it may look for room, in metres.")]
+        public float reach = 0.80f;
     }
 }
 #endif

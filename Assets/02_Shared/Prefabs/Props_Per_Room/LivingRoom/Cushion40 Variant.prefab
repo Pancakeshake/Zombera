@@ -1,5 +1,36 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!1 &1607699809735956539
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4728894599932037488}
+  m_Layer: 0
+  m_Name: SnapSocket_Back
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4728894599932037488
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1607699809735956539}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -0.00000023841858, y: -0.00000011920929, z: 0.0628171}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 8230431786488113477}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &6915687784994014132
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -50,10 +81,18 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8624433204296219893, guid: 8c5fd8271cd0b7a4390b77555304517c, type: 3}
       propertyPath: m_Name
-      value: Cushion40
+      value: Cushion40 Variant
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
-    m_AddedGameObjects: []
+    m_AddedGameObjects:
+    - targetCorrespondingSourceObject: {fileID: 3296964214587304689, guid: 8c5fd8271cd0b7a4390b77555304517c, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4728894599932037488}
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 8c5fd8271cd0b7a4390b77555304517c, type: 3}
+--- !u!4 &8230431786488113477 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 3296964214587304689, guid: 8c5fd8271cd0b7a4390b77555304517c, type: 3}
+  m_PrefabInstance: {fileID: 6915687784994014132}
+  m_PrefabAsset: {fileID: 0}

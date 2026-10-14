@@ -166,11 +166,66 @@ namespace Zombera.Editor
 
             for (var g = 0; g < order.Count; g++)
             {
-                if (request.PropBudget > 0 && into.Count >= request.PropBudget)
-                    return;
+                // UP TO THE GROUP'S OWN CEILING, which is 1 for everything except the handful a room may
+                // reasonably have twice. Seating one and stopping is what makes a bathroom hold ONE bath.
+                for (var n = 0; n < order[g].MaxCount; n++)
+                {
+                    if (request.PropBudget > 0 && into.Count >= request.PropBudget)
+                        return;
 
-                TryPlacePreferred(request, catalog, order[g], runs, into, ref salt);
+                    // A GROUP ALREADY SATISFIED IS NOT SEATED AGAIN. The required role set runs BEFORE this phase
+                    // and may already have placed a piece of the same kind — a bedroom's `Storage` role places a
+                    // dresser — so the named group would add a SECOND one and leave no room for the tallboy.
+                    // Measured: `dresser=2 tallboy=0` in five seeds of sixteen.
+                    if (SatisfiedIn(request, catalog, into, order[g]))
+                        break;
+
+                    if (!TryPlacePreferred(request, catalog, order[g], runs, into, ref salt))
+                        break;
+                }
             }
+        }
+
+        /// <summary>True when a group already has as many pieces standing as it asks for.</summary>
+        private static bool SatisfiedIn(
+            in RoomPlacementRequest request, IReadOnlyList<RoomPropModule> catalog,
+            List<RoomPropPlacement> placed, in RoomPlacementRequest.PreferredGroup group)
+        {
+            var count = 0;
+
+            for (var i = 0; i < placed.Count; i++)
+            {
+                var module = ModuleOf(catalog, placed[i]);
+                if (group.Matches(module))
+                    count++;
+            }
+
+            return count >= group.MaxCount;
+        }
+
+        /// <summary>
+        ///     True when the module is a NAMED piece the room has already been given.
+        /// </summary>
+        /// <remarks>
+        ///     THE FILL MUST NOT STAND A SECOND ONE. <see cref="AddPreferred" /> names the pieces a room is
+        ///     furnished from and runs before the fill; the fill then draws freely from the same roles, so a group
+        ///     that has been satisfied is exactly the thing it must not draw again. Measured on the 5.8 x 2.9 m
+        ///     bedroom: the tallboy group had been seated, the wardrobe group had not, and the fill spent the last
+        ///     slot on a SECOND TALLBOY — reported as `tallboy=2 wardrobe=0`. The room reads as a mistake, and the
+        ///     count of named pieces stops meaning anything when the fill can mint more of them.
+        /// </remarks>
+        private static bool AlreadyNamedAndSeated(
+            in RoomPlacementRequest request, IReadOnlyList<RoomPropModule> catalog,
+            List<RoomPropPlacement> placed, in RoomPropModule module)
+        {
+            for (var g = 0; g < request.PreferredGroups.Count; g++)
+            {
+                var group = request.PreferredGroups[g];
+                if (group.Matches(module) && SatisfiedIn(request, catalog, placed, group))
+                    return true;
+            }
+
+            return false;
         }
 
         /// <summary>Salt base for the preferred draws, kept clear of the fill's own.</summary>
@@ -214,9 +269,18 @@ namespace Zombera.Editor
         ///     Stands one piece satisfying a preferred group, on whichever wall has the most room for it.
         /// </summary>
         /// <remarks>
+        ///     <para>
         ///     THE ONLY DIFFERENCE FROM THE FILL IS WHICH MODULE IS ASKED FOR: a group names the piece, the fill
-        ///     draws one. It goes on the wall with the most room for the same reason the fill does — spreading is
-        ///     what makes a room read as furnished rather than as one stacked wall.
+        ///     draws one.
+        ///     </para>
+        ///     <para>
+        ///     A BARE WALL OUTBIDS A DRESSED ONE WHATEVER ITS LENGTH, and that is the whole reason this does not
+        ///     simply take the longest free stretch. A wall that has just taken a wardrobe is still the longest wall
+        ///     in the room, so measuring room alone sends the dresser to the same wall, and the tallboy after it —
+        ///     measured on the 4x3: a wardrobe, a lowboy, a chest and a tallboy shoulder to shoulder along one wall
+        ///     between x 7.17 and 8.49 while the opposite wall stood completely bare. The count is the primary key
+        ///     and the free stretch only breaks ties between walls carrying the same number of pieces.
+        ///     </para>
         /// </remarks>
         private static bool TryPlacePreferred(
             in RoomPlacementRequest request,
@@ -228,9 +292,25 @@ namespace Zombera.Editor
         {
             var best = default(RoomPropPlacement);
             var bestRoom = MinFillRun;
+            var bestOccupied = int.MaxValue;
 
             for (var i = 0; i < runs.Count; i++)
             {
+                var occupied = CountOnWall(catalog, runs[i], runs, into);
+
+                // MORE DRESSED THAN THE INCUMBENT: it cannot win on any stretch, so it is not searched.
+                if (occupied > bestOccupied)
+                    continue;
+
+                // BARER THAN THE INCUMBENT: the incumbent is dropped rather than compared against, or a 5 m
+                // stretch beside three pieces would outbid a clear 3 m wall and nothing would ever move.
+                if (occupied < bestOccupied)
+                {
+                    best = default;
+                    bestRoom = MinFillRun;
+                    bestOccupied = occupied;
+                }
+
                 var free = FreeStretchesOn(request, catalog, runs[i], runs, into);
 
                 foreach (var interval in free)
@@ -239,7 +319,7 @@ namespace Zombera.Editor
                     if (room <= bestRoom)
                         continue;
 
-                    if (!TryFitPreferred(request, catalog, group, runs[i], interval.From, room, salt,
+                    if (!TryFitPreferred(request, catalog, group, runs[i], interval.From, interval.To, salt,
                             into, out var candidate, out var width) || width <= 0f)
                         continue;
 
@@ -256,14 +336,40 @@ namespace Zombera.Editor
             return true;
         }
 
+        /// <summary>
+        ///     How many pieces already stand against one wall.
+        /// </summary>
+        /// <remarks>
+        ///     Read through the same <see cref="IsOnWall" /> test the free-stretch subtraction uses, so a piece in a
+        ///     corner is counted against the wall it is really against and not against both.
+        /// </remarks>
+        private static int CountOnWall(
+            IReadOnlyList<RoomPropModule> catalog, in WallRun run, List<WallRun> runs,
+            List<RoomPropPlacement> placed)
+        {
+            var count = 0;
+
+            for (var i = 0; i < placed.Count; i++)
+            {
+                var module = ModuleOf(catalog, placed[i]);
+                if (!module.IsValid)
+                    continue;
+
+                if (IsOnWall(FootprintOf(placed[i], module), run, runs))
+                    count++;
+            }
+
+            return count;
+        }
+
         /// <summary>Fits one module from a preferred group into a stretch, if any of its names will go.</summary>
         private static bool TryFitPreferred(
             in RoomPlacementRequest request,
             IReadOnlyList<RoomPropModule> catalog,
             in RoomPlacementRequest.PreferredGroup group,
             in WallRun run,
-            float cursor,
-            float room,
+            float from,
+            float to,
             int salt,
             List<RoomPropPlacement> placed,
             out RoomPropPlacement placement,
@@ -276,7 +382,7 @@ namespace Zombera.Editor
             // narrower one of the SAME kind rather than giving the group up.
             var matches = new List<RoomPropModule>(4);
             for (var i = 0; i < catalog.Count; i++)
-                if (catalog[i].IsValid && catalog[i].Role == group.Role && group.Accepts(catalog[i].Prefab))
+                if (group.Matches(catalog[i]))
                     matches.Add(catalog[i]);
 
             matches.Sort((a, b) =>
@@ -290,26 +396,39 @@ namespace Zombera.Editor
                 var module = matches[(salt + attempt) % matches.Count];
                 var span = module.FootprintOn(run.RunsAlongX);
 
-                if (span <= 0f || span > room + FitSlack)
+                if (span <= 0f || span > to - from + FitSlack)
                     continue;
 
-                if (module.WallBacked &&
-                    OverlapsWindow(run, cursor, cursor + span, request.Windows, request.WindowBand))
-                    continue;
+                // ALONG THE STRETCH, in module-width steps, so the piece is offered every position it could take
+                // rather than only the first. Placing at the interval's low end and giving up if that spot fails
+                // is how a room with 5.40 m of free wall declined a 0.34 m tallboy: measured, the only position
+                // ever tried was the one the window was standing in. A stretch is free space, not a parking space.
+                var last = to - span;
+                for (var at = from; at <= last + FitSlack; at += SpanStep)
+                {
+                    if (module.WallBacked &&
+                        OverlapsWindow(run, at, at + span, request.Windows, request.WindowBand))
+                        continue;
 
-                var candidate = BuildPlacement(request, module, module.Role, run,
-                    cursor - SeatedRunMin(module, run));
+                    var candidate = BuildPlacement(request, module, module.Role, run,
+                        at - SeatedRunMin(module, run));
 
-                if (ClashesWithAny(FootprintOf(candidate, module), placed, catalog))
-                    continue;
+                    if (ClashesWithAny(request, FootprintOf(candidate, module), placed, catalog))
+                        continue;
 
-                placement = candidate;
-                width = span;
-                return true;
+                    placement = candidate;
+                    width = span;
+                    return true;
+                }
             }
 
             return false;
         }
+
+        /// <summary>How far along a stretch each candidate position is tried, in metres.</summary>
+        private const float SpanStep = 0.10f;
+
+
 
         /// <summary>
         ///     The stretches of one wall still clear of its doorway and of the pieces standing against IT,
@@ -330,6 +449,13 @@ namespace Zombera.Editor
             // THE DOORWAY, because the fill visits every wall rather than one picked to be clear of doors.
             if (TryGetDoorInterval(run, request.Doorways, request.DoorBand, out var doorFrom, out var doorTo))
                 free = Subtract(free, doorFrom, doorTo);
+
+            // AND THE OPENING'S OWN NARROW STRIP, which is how a doorway in a PERPENDICULAR wall reaches this run.
+            // Subtracting it here is what makes the guard a redirect rather than a refusal: the stretches that
+            // remain are the ones the caller is offered, and the fill simply seats the piece further along.
+            if (TryGetDoorFrontInterval(run, request.Doorways, request.DoorFrontClearance,
+                    out var frontFrom, out var frontTo))
+                free = Subtract(free, frontFrom, frontTo);
 
             // EVERY PIECE ALREADY STANDING AGAINST **THIS** WALL, from any phase.
             for (var i = 0; i < placed.Count; i++)
@@ -427,14 +553,30 @@ namespace Zombera.Editor
         ///     True when a candidate footprint shares floor with anything already standing in the room.
         /// </summary>
         /// <remarks>
+        ///     <para>
         ///     THE FREE RUN IS NOT ENOUGH ON ITS OWN, and this is the check that proves it. Subtracting a wall's
         ///     free stretches keeps a row from overlapping itself ALONG that wall, but two walls MEET AT A CORNER:
         ///     a 1.9 x 2.3 m bed against the far wall reaches most of the way down the room, and a chest placed
         ///     against the perpendicular wall at that end lands inside it.
+        ///     </para>
+        ///     <para>
+        ///     IT IS ALSO WHERE THE FIXTURE CLEARANCES LIVE, so every phase gets them without having to remember:
+        ///     a piece standing in the space a person needs in front of a toilet is a clash whether it is a
+        ///     required fixture, an accessory or filler.
+        ///     </para>
         /// </remarks>
         private static bool ClashesWithAny(
-            in Rect candidate, List<RoomPropPlacement> placed, IReadOnlyList<RoomPropModule> catalog)
+            in RoomPlacementRequest request, in Rect candidate, List<RoomPropPlacement> placed,
+            IReadOnlyList<RoomPropModule> catalog)
         {
+            // A DOORWAY IS NOT A STRETCH OF ONE WALL, it is a square of floor. Every phase already subtracts the
+            // doorway from the run it sits in, which is one-dimensional and belongs to that wall alone — so the
+            // corner beside a door, on the wall that MEETS it, was never covered. Measured on the 4x3's bedroom:
+            // twelve of eighty-four props stood in a doorway's band, and the one the user could see was a wardrobe
+            // at exactly that corner. See `BlocksDoorway`.
+            if (BlocksDoorway(candidate, request.Doorways, request.DoorFrontClearance))
+                return true;
+
             for (var i = 0; i < placed.Count; i++)
             {
                 var module = ModuleOf(catalog, placed[i]);
@@ -445,7 +587,72 @@ namespace Zombera.Editor
                     return true;
             }
 
+            return StandsInFrontOfFixture(candidate, placed, catalog);
+        }
+
+        /// <summary>
+        ///     How far in front of a sanitary fixture nothing else may stand, in metres.
+        /// </summary>
+        /// <remarks>
+        ///     A TOILET IS USED BY STANDING IN FRONT OF IT, so the floor immediately ahead of one is not spare
+        ///     capacity — a cabinet there takes the fixture out of use while looking perfectly tidy. The user asked
+        ///     for this in exactly these terms: props must not place within 1 m of the front of a toilet.
+        /// </remarks>
+        private const float FixtureFrontClearance = 1.0f;
+
+        /// <summary>True when a candidate stands in the floor space a placed fixture needs in front of it.</summary>
+        /// <remarks>
+        ///     WALL CLUTTER IS EXEMPT. A towel rail or a tissue holder is mounted above the floor and a person
+        ///     walks under it; only something that occupies the floor can take the fixture out of use. Without the
+        ///     exemption the room's own accessories fought the clearance they were meant to sit beside.
+        /// </remarks>
+        private static bool StandsInFrontOfFixture(
+            in Rect candidate, List<RoomPropPlacement> placed, IReadOnlyList<RoomPropModule> catalog)
+        {
+            for (var i = 0; i < placed.Count; i++)
+            {
+                var module = ModuleOf(catalog, placed[i]);
+                if (!module.IsValid || module.Role != RoomPropRole.Sanitary)
+                    continue;
+
+                if (SharedArea(candidate, FrontZone(placed[i], module)) > ClashTolerance)
+                    return true;
+            }
+
             return false;
+        }
+
+        /// <summary>
+        ///     The rectangle a fixture needs kept clear ahead of it, in room-local XZ.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     THE DIRECTION IS THE WALL'S INWARD NORMAL, NOT THE PROP'S LOCAL +Z. A prop faces the room along its own
+        ///     +Z only when its front IS its +Z; a front-at-minus-Z prop is turned a further 180 degrees to bring its
+        ///     front round, which leaves its local +Z pointing AT THE WALL. Reading the yaw directly therefore pushed
+        ///     the keep-clear zone INTO THE PLASTER, where nothing can ever be rejected by it — measured: a bath tub
+        ///     0.00-0.09 m from the space in front of a toilet on 10 of 24 bathrooms, which is the very thing this
+        ///     rule exists to prevent.
+        ///     </para>
+        ///     <para>
+        ///     It went unnoticed because it was written while every toilet carried flag 0, where the two directions
+        ///     agree. Undoing the 180 that <see cref="RoomPropModule.FacingYaw" /> folded in is what recovers the
+        ///     wall's own normal, and that is the direction a person stands in whatever the flag says.
+        ///     </para>
+        /// </remarks>
+        private static Rect FrontZone(in RoomPropPlacement placement, in RoomPropModule module)
+        {
+            var rect = FootprintOf(placement, module);
+
+            var wallYaw = (module.FrontIsNegativeZ ? placement.Yaw - 180f : placement.Yaw) * Mathf.Deg2Rad;
+            var pushX = Mathf.Sin(wallYaw) * FixtureFrontClearance;
+            var pushZ = Mathf.Cos(wallYaw) * FixtureFrontClearance;
+
+            return Rect.MinMaxRect(
+                Mathf.Min(rect.xMin, rect.xMin + pushX),
+                Mathf.Min(rect.yMin, rect.yMin + pushZ),
+                Mathf.Max(rect.xMax, rect.xMax + pushX),
+                Mathf.Max(rect.yMax, rect.yMax + pushZ));
         }
 
         /// <summary>
@@ -482,6 +689,20 @@ namespace Zombera.Editor
                 if (!module.IsValid)
                     continue;
 
+                // A NAMED PIECE THE ROOM ALREADY HAS IS NOT DRAWN AGAIN, so the fill spends its slots on the
+                // furniture no group asked for rather than on a second copy of one that did.
+                if (AlreadyNamedAndSeated(request, catalog, placed, module))
+                    continue;
+
+                // AND THE BEDSIDE PIECE BELONGS TO THE BED, not to the room's filler. It is a storage piece by
+                // role, so the fill is entitled to it and did take it — measured `bedside=3` in a bedroom whose
+                // pair was two pieces, which makes "one or two bedside tables" untrue and reads as a third cabinet
+                // beside the bed. The pair is placed by AddBedside against the bed itself; the fill has the rest of
+                // the room to spend its budget on.
+                if (request.HasBedside &&
+                    module.Prefab.StartsWith(request.BedsidePrefix, System.StringComparison.Ordinal))
+                    continue;
+
                 var span = module.FootprintOn(run.RunsAlongX);
                 if (span <= 0f)
                     continue;
@@ -497,7 +718,7 @@ namespace Zombera.Editor
                 var candidate = BuildPlacement(request, module, module.Role, run,
                     cursor - SeatedRunMin(module, run));
 
-                if (ClashesWithAny(FootprintOf(candidate, module), placed, catalog))
+                if (ClashesWithAny(request, FootprintOf(candidate, module), placed, catalog))
                     continue;
 
                 placement = candidate;

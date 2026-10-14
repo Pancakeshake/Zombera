@@ -225,11 +225,22 @@ MonoBehaviour:
   seatRole: 
   seatAnchorRole: 
   children: []
+  preferredGroups: 
+  attachments: []
   doorBand: 0.7
   windowBand: 0.7
   moduleGap: 0.1
   endInset: 0.05
   freestandingGap: 0.05
-  wallBackGap: 0.02
+  wallBackGap: 0.002
   maxAccessories: 2
+  avoidDoorWalls: 0
+  propBudget: 0
+  fillRoles: 
+  bedsidePrefix: 
+  bedsideAnchorPrefix: 
+  fittedRun: 0
+  jointOverlap: -0.01
+  runDepth: 0.6
+  randomiseLayout: 0
   Notes: []

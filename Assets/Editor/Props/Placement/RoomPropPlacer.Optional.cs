@@ -55,6 +55,14 @@ namespace Zombera.Editor
             if (run.Length <= 0f || optionalRoles == null || optionalRoles.Count == 0)
                 return;
 
+            // THE ROOM'S BUDGET IS A CEILING ON EVERY PHASE, and this pass was the one that did not check it.
+            // `PropBudget` is documented as "counted after every phase" and the fill, the named pieces and the
+            // spread all stop at it — but the optional pass takes the room's whole accessory allowance without
+            // looking, so it could seat the piece that put a room one over. Measured: a 2.9 x 9.0 m hallway came out
+            // with 4 props against a budget of 3.
+            if (request.PropBudget > 0 && placed.Count >= request.PropBudget)
+                return;
+
             // A LIMIT OF ITS OWN, so the SAME roles can be offered to every wall a few at a time. The primary
             // wall takes the room's whole accessory allowance; each of the others takes one piece, which is what
             // spreads cupboards around a room instead of stacking them against the first wall chosen.
@@ -97,7 +105,8 @@ namespace Zombera.Editor
                     // wardrobe standing inside the bed — on a room whose every joint was otherwise clean.
                     var module = ModuleOf(catalog, placement);
 
-                    if (module.IsValid && ClashesWithAny(FootprintOf(placement, module), placed, catalog))
+                    if (module.IsValid &&
+                        ClashesWithAny(request, FootprintOf(placement, module), placed, catalog))
                         continue;
 
                     seated.Add(placement);

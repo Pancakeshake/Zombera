@@ -1,0 +1,246 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9827f62c2423b4443af4dbdbb268c335, type: 3}
+  m_Name: Hallway_RoomPropPalette
+  m_EditorClassIdentifier: Zombera.Editor::Zombera.Editor.RoomPropPalette
+  roomTypeName: Hallway
+  outputFolderPattern: Assets/02_Shared/Prefabs/Prop_Placement/{room}/{size}
+  roomPropFolder: Assets/02_Shared/Prefabs/Props_Per_Room/Hallway
+  entries:
+  - prefabName: Bookcase_112x46x235_2_Rust
+    sourceFolder: 
+    guid: abcea76a41ff6a6479a5dd1f4a239cc9
+    role: 9
+    run: 1.1220051
+    minAlongRun: -0.5610026
+    maxAlongRun: 0.5610025
+    minDepth: -0.23714432
+    maxDepth: 0.22231767
+    protrusion: 0.459462
+    behindPivot: 0.23714432
+    belowPivot: 0.00000011920929
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 1
+    enabled: 1
+  - prefabName: Bookcase_112x46x235_3_DarkRust
+    sourceFolder: 
+    guid: 98d176f0b986c4242a7015ec27b02a5a
+    role: 9
+    run: 1.1220051
+    minAlongRun: -0.5610026
+    maxAlongRun: 0.5610025
+    minDepth: -0.23714432
+    maxDepth: 0.22231767
+    protrusion: 0.459462
+    behindPivot: 0.23714432
+    belowPivot: 0.00000011920929
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 1
+    enabled: 1
+  - prefabName: Bookcase_112x46x235_Cream
+    sourceFolder: 
+    guid: 255489ea31fad524baeccb7ba9452172
+    role: 9
+    run: 1.1220051
+    minAlongRun: -0.5610026
+    maxAlongRun: 0.5610025
+    minDepth: -0.23714432
+    maxDepth: 0.22231767
+    protrusion: 0.459462
+    behindPivot: 0.23714432
+    belowPivot: 0.00000011920929
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 1
+    enabled: 1
+  - prefabName: Bookcase_Doored_113x49x235_2_Black
+    sourceFolder: 
+    guid: 3726b3d8ff777c74d9111af7ffdadfb6
+    role: 9
+    run: 1.1328045
+    minAlongRun: -0.56639713
+    maxAlongRun: 0.5664074
+    minDepth: -0.26990402
+    maxDepth: 0.2223177
+    protrusion: 0.4922217
+    behindPivot: 0.26990402
+    belowPivot: 0.00000011920929
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 1
+    enabled: 1
+  - prefabName: Bookcase_Doored_113x49x235_White
+    sourceFolder: 
+    guid: bbcb137a06bf40143a963e70fb33b6ef
+    role: 9
+    run: 1.1328045
+    minAlongRun: -0.56639713
+    maxAlongRun: 0.5664074
+    minDepth: -0.26990402
+    maxDepth: 0.2223177
+    protrusion: 0.4922217
+    behindPivot: 0.26990402
+    belowPivot: 0.00000011920929
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 1
+    enabled: 1
+  - prefabName: Dresser_157x059x106_Black
+    sourceFolder: 
+    guid: 9fd26ef34bc855a4d9a8df2cc947d31e
+    role: 4
+    run: 1.5704246
+    minAlongRun: -0.7852123
+    maxAlongRun: 0.7852123
+    minDepth: -0.29634613
+    maxDepth: 0.2963462
+    protrusion: 0.5926923
+    behindPivot: 0.29634613
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 1
+    enabled: 1
+  - prefabName: Dresser_157x059x106_White
+    sourceFolder: 
+    guid: 3b44ad196c518024a9a033dbdfdd43e2
+    role: 4
+    run: 1.5704246
+    minAlongRun: -0.7852123
+    maxAlongRun: 0.7852123
+    minDepth: -0.29634613
+    maxDepth: 0.2963462
+    protrusion: 0.5926923
+    behindPivot: 0.29634613
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 1
+    enabled: 1
+  - prefabName: Dresser_157x059x107_Rust
+    sourceFolder: 
+    guid: ca7590b12968ac64cbd2df8fa1bbcffa
+    role: 4
+    run: 1.5704246
+    minAlongRun: -0.78521264
+    maxAlongRun: 0.7852119
+    minDepth: -0.29634604
+    maxDepth: 0.29634628
+    protrusion: 0.5926923
+    behindPivot: 0.29634604
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 1
+    enabled: 1
+  - prefabName: Dresser_189x052x120_Black
+    sourceFolder: 
+    guid: 6afc3bc21bbb78a4ab1be1e69f933607
+    role: 4
+    run: 1.8931999
+    minAlongRun: -0.9465999
+    maxAlongRun: 0.9466
+    minDepth: -0.25905484
+    maxDepth: 0.2590549
+    protrusion: 0.51810974
+    behindPivot: 0.25905484
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 1
+    enabled: 1
+  - prefabName: Dresser_189x052x120_Red
+    sourceFolder: 
+    guid: 509d4f901c5681948b258fed5dff3385
+    role: 4
+    run: 1.8931999
+    minAlongRun: -0.9465999
+    maxAlongRun: 0.9466
+    minDepth: -0.25905484
+    maxDepth: 0.2590549
+    protrusion: 0.51810974
+    behindPivot: 0.25905484
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 1
+    enabled: 1
+  - prefabName: Dresser_208x057x107_Brown
+    sourceFolder: 
+    guid: c416c81cea560924bbd411e1f9f3c138
+    role: 4
+    run: 2.0825198
+    minAlongRun: -1.0412599
+    maxAlongRun: 1.0412599
+    minDepth: -0.2849603
+    maxDepth: 0.28496036
+    protrusion: 0.56992066
+    behindPivot: 0.2849603
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 1
+    enabled: 1
+  - prefabName: Dresser_208x057x107_Brown_2_Brown
+    sourceFolder: 
+    guid: 6edfc3b989044b54c856676f13512272
+    role: 4
+    run: 2.0825198
+    minAlongRun: -1.0412599
+    maxAlongRun: 1.0412599
+    minDepth: -0.2849603
+    maxDepth: 0.28496036
+    protrusion: 0.56992066
+    behindPivot: 0.2849603
+    belowPivot: 0.000000059604645
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 1
+    enabled: 1
+  requiredRoles: Casegood
+  optionalRoles: Storage
+  seatRole: 
+  seatAnchorRole: 
+  children: []
+  preferredGroups: Storage:Dresser
+  attachments: []
+  doorBand: 0.7
+  windowBand: 0.7
+  moduleGap: 0.1
+  endInset: 0.05
+  freestandingGap: 0.05
+  wallBackGap: 0.002
+  maxAccessories: 1
+  avoidDoorWalls: 0
+  propBudget: 3
+  fillRoles: 
+  bedsidePrefix: 
+  bedsideAnchorPrefix: 
+  fittedRun: 0
+  jointOverlap: -0.01
+  runDepth: 0.6
+  randomiseLayout: 0
+  Notes: []

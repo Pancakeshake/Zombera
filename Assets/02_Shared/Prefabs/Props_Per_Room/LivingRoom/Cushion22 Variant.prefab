@@ -1,5 +1,36 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!1 &7016617502126909482
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 497820340025332751}
+  m_Layer: 0
+  m_Name: SnapSocket_Back
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &497820340025332751
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7016617502126909482}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 1, z: 0, w: 0}
+  m_LocalPosition: {x: 0.000009968877, y: -0.1565476, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 5930373126876981042}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &4610505588924882229
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -10,7 +41,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 6293159321249214693, guid: 064543d3b59eecd44aba841d69f42e4f, type: 3}
       propertyPath: m_Name
-      value: Cushion22
+      value: Cushion22 Variant
       objectReference: {fileID: 0}
     - target: {fileID: 7905827905787427335, guid: 064543d3b59eecd44aba841d69f42e4f, type: 3}
       propertyPath: m_LocalPosition.x
@@ -54,6 +85,14 @@ PrefabInstance:
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
-    m_AddedGameObjects: []
+    m_AddedGameObjects:
+    - targetCorrespondingSourceObject: {fileID: 7905827905787427335, guid: 064543d3b59eecd44aba841d69f42e4f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 497820340025332751}
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 064543d3b59eecd44aba841d69f42e4f, type: 3}
+--- !u!4 &5930373126876981042 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7905827905787427335, guid: 064543d3b59eecd44aba841d69f42e4f, type: 3}
+  m_PrefabInstance: {fileID: 4610505588924882229}
+  m_PrefabAsset: {fileID: 0}

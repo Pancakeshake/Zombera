@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "com.ivanmurzak.unity.mcp": "0.93.3",
+    "com.ivanmurzak.unity.mcp": "0.93.4",
     "com.ivanmurzak.unity.mcp.animation": "1.2.32",
     "com.ivanmurzak.unity.mcp.inputsystem": "1.0.17",
     "com.ivanmurzak.unity.mcp.navigation": "1.0.17",

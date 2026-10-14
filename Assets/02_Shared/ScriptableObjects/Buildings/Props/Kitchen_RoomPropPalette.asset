@@ -2044,59 +2044,76 @@ MonoBehaviour:
   seatRole: 
   seatAnchorRole: 
   children: []
+  preferredGroups: 
+  attachments: []
   doorBand: 0.7
   windowBand: 0.7
   moduleGap: 0.1
   endInset: 0.05
   freestandingGap: 0.05
-  wallBackGap: 0.02
+  wallBackGap: 0.002
   maxAccessories: 2
+  avoidDoorWalls: 0
   propBudget: 0
   fillRoles: 
+  bedsidePrefix: 
+  bedsideAnchorPrefix: 
   fittedRun: 1
   jointOverlap: -0.01
   runDepth: 0.6
   randomiseLayout: 1
   Notes:
-  - '''Chair21 Variant'' is marked BOTH free-standing and wall-backed; it will stand
-    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
-  - '''Chair22 Variant'' is marked BOTH free-standing and wall-backed; it will stand
-    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
-  - '''Chair23 Variant'' is marked BOTH free-standing and wall-backed; it will stand
-    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
-  - '''Chair24 Variant'' is marked BOTH free-standing and wall-backed; it will stand
-    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
-  - '''Chair25 Variant'' is marked BOTH free-standing and wall-backed; it will stand
-    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
-  - '''Chair43 Variant'' is marked BOTH free-standing and wall-backed; it will stand
-    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
-  - accessory 'KitchenExhaust01 Variant' has mountHeight 0 and will be placed as
-    a floor-standing prop; give it its real role if that is wrong.
-  - accessory 'KitchenExhaust02 Variant' has mountHeight 0 and will be placed as
-    a floor-standing prop; give it its real role if that is wrong.
-  - accessory 'KitchenExhaust03 Variant' has mountHeight 0 and will be placed as
-    a floor-standing prop; give it its real role if that is wrong.
-  - accessory 'KitchenExhaust04 Variant' has mountHeight 0 and will be placed as
-    a floor-standing prop; give it its real role if that is wrong.
-  - accessory 'KitchenExhaust05 Variant' has mountHeight 0 and will be placed as
-    a floor-standing prop; give it its real role if that is wrong.
-  - accessory 'KitchenExhaust06 Variant' has mountHeight 0 and will be placed as
-    a floor-standing prop; give it its real role if that is wrong.
-  - accessory 'KitchenExhaust07 Variant' has mountHeight 0 and will be placed as
-    a floor-standing prop; give it its real role if that is wrong.
-  - accessory 'SM_TrashCan Variant Variant Variant' has mountHeight 0 and will be
+  - '''Chair_043x043x078_PaleBrown'' is marked BOTH free-standing and wall-backed;
+    it will stand clear of the walls and reserve no run. Clear wallBacked if that
+    is intended.'
+  - '''Chair_065x043x078_DarkRust'' is marked BOTH free-standing and wall-backed;
+    it will stand clear of the walls and reserve no run. Clear wallBacked if that
+    is intended.'
+  - '''Chair_050x050x077_Brown'' is marked BOTH free-standing and wall-backed; it
+    will stand clear of the walls and reserve no run. Clear wallBacked if that is
+    intended.'
+  - '''Chair_044x053x104_Charcoal'' is marked BOTH free-standing and wall-backed;
+    it will stand clear of the walls and reserve no run. Clear wallBacked if that
+    is intended.'
+  - '''Chair_047x043x110_Black'' is marked BOTH free-standing and wall-backed; it
+    will stand clear of the walls and reserve no run. Clear wallBacked if that is
+    intended.'
+  - '''Chair_039x040x078_Black'' is marked BOTH free-standing and wall-backed; it
+    will stand clear of the walls and reserve no run. Clear wallBacked if that is
+    intended.'
+  - accessory 'KitchenExhaust_055x038x046_White' has mountHeight 0 and will be placed
+    as a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'KitchenExhaust_055x038x046_White_2' has mountHeight 0 and will be
     placed as a floor-standing prop; give it its real role if that is wrong.
-  - '''Sink01 Variant'' is marked BOTH free-standing and wall-backed; it will stand
-    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
-  - '''Sink02 Variant'' is marked BOTH free-standing and wall-backed; it will stand
-    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
-  - '''Sink03 Variant'' is marked BOTH free-standing and wall-backed; it will stand
-    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
-  - '''Sink04 Variant'' is marked BOTH free-standing and wall-backed; it will stand
-    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
-  - '''Sink05 Variant'' is marked BOTH free-standing and wall-backed; it will stand
-    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
-  - '''Sink06 Variant'' is marked BOTH free-standing and wall-backed; it will stand
-    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
-  - '''Sink07 Variant'' is marked BOTH free-standing and wall-backed; it will stand
-    clear of the walls and reserve no run. Clear wallBacked if that is intended.'
+  - accessory 'KitchenExhaust_079x041x048_White' has mountHeight 0 and will be placed
+    as a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'KitchenExhaust_067x038x046_White' has mountHeight 0 and will be placed
+    as a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'KitchenExhaust_067x041x027_White' has mountHeight 0 and will be placed
+    as a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'KitchenExhaust_063x044x046_White' has mountHeight 0 and will be placed
+    as a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'KitchenExhaust_054x054x049_White' has mountHeight 0 and will be placed
+    as a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Bin_030x038x051_Grey' has mountHeight 0 and will be placed as a floor-standing
+    prop; give it its real role if that is wrong.
+  - '''Sink_071x045x108_White'' is marked BOTH free-standing and wall-backed; it
+    will stand clear of the walls and reserve no run. Clear wallBacked if that is
+    intended.'
+  - '''Sink_094x045x113_Black'' is marked BOTH free-standing and wall-backed; it
+    will stand clear of the walls and reserve no run. Clear wallBacked if that is
+    intended.'
+  - '''Sink_064x045x096_White'' is marked BOTH free-standing and wall-backed; it
+    will stand clear of the walls and reserve no run. Clear wallBacked if that is
+    intended.'
+  - '''Sink_063x044x110_White'' is marked BOTH free-standing and wall-backed; it
+    will stand clear of the walls and reserve no run. Clear wallBacked if that is
+    intended.'
+  - '''Sink_094x045x113_DarkGreen'' is marked BOTH free-standing and wall-backed;
+    it will stand clear of the walls and reserve no run. Clear wallBacked if that
+    is intended.'
+  - '''Sink_066x045x092_White'' is marked BOTH free-standing and wall-backed; it
+    will stand clear of the walls and reserve no run. Clear wallBacked if that is
+    intended.'
+  - '''Sink_069x042x112_Grey'' is marked BOTH free-standing and wall-backed; it will
+    stand clear of the walls and reserve no run. Clear wallBacked if that is intended.'

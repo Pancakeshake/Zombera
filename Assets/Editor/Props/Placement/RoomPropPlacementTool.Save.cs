@@ -128,9 +128,19 @@ namespace Zombera.Editor
 
             for (var i = 0; i < rules.Count; i++)
             {
-                var childPrefab = ResolveProp(palette, rules[i].prefabName, null);
-                if (childPrefab == null)
+                // VARIANT-AWARE, like the scene path: a rule naming a STEM dresses the whole lounge in ONE
+                // cushion rather than giving every seat the same prefab's first entry.
+                var variants = ResolveChildVariants(palette, rules[i]);
+                if (variants.Count == 0)
                     continue;
+
+                var childPrefab = variants[0];
+
+                if (HasSocketPair(rules[i]))
+                {
+                    made += InstantiateSocketChildren(parent, parent, placement, rules[i], variants);
+                    continue;
+                }
 
                 var instance = (GameObject)PrefabUtility.InstantiatePrefab(childPrefab, parent);
                 instance.transform.localPosition =

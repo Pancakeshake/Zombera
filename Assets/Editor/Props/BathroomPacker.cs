@@ -47,10 +47,15 @@ namespace Zombera.Editor
             RoomPropPlacer.IsWallBlocked(run, doorways, band);
 
         /// <summary>The longest clear stretch of this wall's run, and its bounds.</summary>
+        /// <remarks>
+        ///     The front-strip clearance is passed as 0: this is the LEGACY entry point, kept so the callers that
+        ///     already use it keep the behaviour they were written against. The placer's own path reaches the same
+        ///     function through <c>RoomPlacementRequest</c>, where the strip is set.
+        /// </remarks>
         internal static bool TryGetFreeInterval(
             in WallRun run, IReadOnlyList<RoomDoorway> doorways, float band,
             out float freeFrom, out float freeTo) =>
-            RoomPropPlacer.TryGetFreeInterval(run, doorways, band, out freeFrom, out freeTo);
+            RoomPropPlacer.TryGetFreeInterval(run, doorways, band, 0f, out freeFrom, out freeTo);
 
         /// <summary>True when a span of a wall's run overlaps any window's keep-clear zone.</summary>
         internal static bool OverlapsWindow(

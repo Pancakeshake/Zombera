@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Zombera.BuildingSystem
@@ -130,6 +131,128 @@ namespace Zombera.BuildingSystem
         ///     </para>
         /// </remarks>
         public const string SocketSink = "SnapSocket_Sink";
+
+        /// <summary>
+        ///     REGISTRATION socket on the surface a prop is STOOD ON: the middle of a table's top face. Faces UP,
+        ///     out of the surface.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     A SECOND REGISTRATION PAIR, and separate from <see cref="SocketSink" /> because the two answer
+        ///     different questions. The sink pair seats a basin into a CABINET CUTOUT — its host socket is at the
+        ///     bottom of a recess and the placement has to find that recess. This pair seats a piece onto a FLAT
+        ///     SURFACE: a television on a low table. The host side is the top face's own centre, which needs no
+        ///     cutout search at all.
+        ///     </para>
+        ///     <para>
+        ///     Like the sink pair it is seated by making the two sockets COINCIDE rather than by mating their
+        ///     forwards, so it wants <see cref="TryPlaceSocketAt" />. The forwards are still authored — up on the
+        ///     host, down on the piece that stands on it — because they make the prefab readable and because
+        ///     <see cref="TryMateTo" /> is then also correct if a caller prefers it.
+        ///     </para>
+        /// </remarks>
+        public const string SocketTop = "SnapSocket_Top";
+
+        /// <summary>
+        ///     REGISTRATION socket on the UNDERSIDE of a prop that stands on another. Faces DOWN.
+        /// </summary>
+        /// <remarks>
+        ///     THE PAIR TO <see cref="SocketTop" />. It sits at the centre of the piece's own FOOTPRINT rather
+        ///     than at its pivot, because a prop's pivot is wherever its author left it — the television's is on
+        ///     its screen plane, 33 mm off the centre of its foot — and coinciding pivots would stand it off the
+        ///     table by that much.
+        /// </remarks>
+        public const string SocketBase = "SnapSocket_Base";
+
+        /// <summary>
+        ///     A place on a seat where a CUSHION goes. Numbered from 1: <c>SnapSocket_Seat_01</c>.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     THERE IS ONE PER SEAT, WHICH IS WHY THIS ONE IS NUMBERED AND THE OTHERS ARE NOT. Every other
+        ///     socket in this class is a single point on a single piece; a three-seat sofa offers three places,
+        ///     and a placer that wants to dress it needs all of them rather than the first. Use
+        ///     <see cref="FindSocketsByPrefix" /> to collect them in order.
+        ///     </para>
+        ///     <para>
+        ///     IT SITS WHERE A CUSHION'S BACK MEETS THE SEAT — at the seat surface, on the plane the backrest
+        ///     starts from — and its <c>forward</c> points OUT of the seat, into the room. That single choice of
+        ///     direction is what makes the mate work at any yaw: a cushion's
+        ///     <see cref="SocketBack" /> points out of ITS back, so mating the two turns the cushion to face the
+        ///     room whichever way the sofa itself is turned.
+        ///     </para>
+        /// </remarks>
+        public const string SocketSeat = "SnapSocket_Seat";
+
+        /// <summary>
+        ///     Finds every socket whose name STARTS WITH <paramref name="prefix" />, in name order.
+        /// </summary>
+        /// <remarks>
+        ///     THE ORDER IS THE POINT. <c>SnapSocket_Seat_01</c> .. <c>_04</c> are numbered so that seat 1 is the
+        ///     same end of the sofa every time; collecting them by walking the hierarchy would return them in
+        ///     child order, which is whatever order the authoring tool happened to create them in and is not a
+        ///     promise the prefab keeps.
+        /// </remarks>
+        public static void FindSocketsByPrefix(Transform root, string prefix, List<Transform> into)
+        {
+            if (into == null) return;
+            into.Clear();
+            if (root == null || string.IsNullOrEmpty(prefix)) return;
+
+            Collect(root, prefix, into);
+            into.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+        }
+
+        private static void Collect(Transform node, string prefix, List<Transform> into)
+        {
+            if (node.name.StartsWith(prefix, System.StringComparison.Ordinal)) into.Add(node);
+
+            for (var i = 0; i < node.childCount; i++)
+                Collect(node.GetChild(i), prefix, into);
+        }
+
+        /// <summary>
+        ///     The pose that mates a socket onto another, as pure arithmetic on the two sockets' ROOT-LOCAL
+        ///     offsets and rotations.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     THIS IS <see cref="TryMateTo(Transform, Transform, Transform)" /> WITHOUT THE TRANSFORMS, and it
+        ///     exists because the placement code needs the answer BEFORE anything is instantiated: children are
+        ///     added to a placement list that is written as room-local poses, and a placer that has to spawn a
+        ///     child to find out where it goes cannot decide whether it fits. Same maths, same convention, no
+        ///     scene object required.
+        ///     </para>
+        ///     <para>
+        ///     The arguments are the mover's socket as an offset from its own root — which is what
+        ///     <c>moverRoot.InverseTransformPoint(socket.position)</c> returns — its rotation inside that root,
+        ///     and the target socket's pose in whatever space the answer is wanted in. Passing room-local poses
+        ///     gives a room-local answer.
+        ///     </para>
+        /// </remarks>
+        public static bool TryMate(Vector3 moverSocketOffset, Quaternion moverSocketLocalRotation,
+            Vector3 targetSocketPosition, Quaternion targetSocketRotation,
+            out Vector3 rootPosition, out Quaternion rootRotation)
+        {
+            rootPosition = Vector3.zero;
+            rootRotation = Quaternion.identity;
+
+            // The two sockets face each other, so the mover's socket ends up looking back along the target's
+            // forward.
+            var forward = -(targetSocketRotation * Vector3.forward);
+            var up = targetSocketRotation * Vector3.up;
+
+            // LookRotation is undefined when forward and up are collinear, which is exactly the case for the
+            // registration pairs above: a table's socket points straight up, so the mover's ends up pointing
+            // straight down and the target's own up is no use as a reference.
+            if (Mathf.Abs(Vector3.Dot(forward, up)) > 0.999f)
+                up = Mathf.Abs(Vector3.Dot(forward, Vector3.up)) > 0.999f ? Vector3.right : Vector3.up;
+
+            var socketRotation = Quaternion.LookRotation(forward, up);
+            rootRotation = socketRotation * Quaternion.Inverse(moverSocketLocalRotation);
+            rootPosition = targetSocketPosition - rootRotation * moverSocketOffset;
+            return true;
+        }
 
         /// <summary>
         ///     Finds a socket by name beneath <paramref name="root" />, including <paramref name="root" />

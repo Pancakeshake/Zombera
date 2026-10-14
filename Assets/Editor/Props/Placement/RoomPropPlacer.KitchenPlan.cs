@@ -272,7 +272,8 @@ namespace Zombera.Editor
             to = run.RunEnd;
             startGap = 0f;
 
-            if (!TryGetFreeInterval(run, request.Doorways, request.DoorBand, out var freeFrom, out var freeTo))
+            if (!TryGetFreeInterval(run, request.Doorways, request.DoorBand, request.DoorFrontClearance,
+                    out var freeFrom, out var freeTo))
                 return false;
 
             if (freeTo - freeFrom < MinRunLength)

@@ -218,7 +218,8 @@ namespace Zombera.Editor
             SplitBySeating(request, catalog, optionalRoles, wallOptionals, freeOptionals);
 
             var chosen = PickWall(
-                runs, request.Doorways, request.DoorBand, request.BlockedWalls, request.Seed,
+                runs, request.Doorways, request.DoorBand, request.DoorFrontClearance, request.BlockedWalls,
+                request.Seed,
                 out var freeFrom, out var freeTo, out var found);
 
             // A ROOM WHOSE FURNITURE ALL STANDS CLEAR OF THE WALLS NEEDS NO WALL, so a missing usable run is
@@ -251,6 +252,12 @@ namespace Zombera.Editor
                 // THE ROOM'S NAMED FURNITURE NEXT, before anything that chooses for it. The optional pass below
                 // spends up to `maxAccessories` slots on wall pieces of its own choosing, and the fill spends the
                 // rest; a room that has asked for a dresser and a tallboy has to be given them before either.
+                // THE PIECES THAT BELONG TO ONE ANOTHER FIRST, because they need wall that is still free and
+                // because the stretch beside an anchor is exactly what a piece that may go anywhere would
+                // otherwise take. A toilet-roll holder is not a cabinet and cannot be chosen by role alone: it has
+                // to be beside the toilet, and the anchor it needs is already down from the required set.
+                AddAttachments(request, catalog, into);
+
                 AddPreferred(request, catalog, into);
 
                 // Whatever run is left on the primary wall takes the optional WALL roles. The cursor is the far
@@ -272,6 +279,10 @@ namespace Zombera.Editor
             // to stop a wall reading as clutter, and a lounge, an island or a dining table is furniture.
             EmitFreestanding(request, catalog, freeRoles, into);
             EmitFreestanding(request, catalog, freeOptionals, into);
+
+            // A LOUNGE ARRANGES WHAT THE FREE-STANDING PASS JUST PUT DOWN, so it has to come after it — and
+            // before the seat group, which it cannot affect. See RoomPropPlacer.Lounge.
+            ArrangeLounge(request, catalog, into);
 
             // A GROUP ROLE GOES LAST, on the arrangement that is about to ship — see RoomPropPlacer.Seating.
             // It cannot move the required fixtures, so it does not belong in the anchor search, and it must come
@@ -403,6 +414,13 @@ namespace Zombera.Editor
             List<RoomPropPlacement> into)
         {
             var offset = 0f;
+
+            // A CENTRED ROLE LEADS ITS WALL FROM THE MIDDLE. Everything after it is laid out from where that
+            // lands, so an arrangement stays one arrangement — see RoomPropPlacer.Centred.cs for the rule and
+            // the room that made it necessary.
+            if (planned.Count > 0 && IsCentredRole(request, planned[0].Role))
+                offset = CentredOffset(request, chosen, planned[0].Module, freeFrom, freeTo, anchorAtStart);
+
             for (var i = 0; i < planned.Count; i++)
             {
                 var module = planned[i].Module;
@@ -477,7 +495,8 @@ namespace Zombera.Editor
         ///     </para>
         /// </remarks>
         private static WallRun PickWall(
-            List<WallRun> runs, IReadOnlyList<RoomDoorway> doorways, float doorBand, int reservedWalls,
+            List<WallRun> runs, IReadOnlyList<RoomDoorway> doorways, float doorBand, float doorFront,
+            int reservedWalls,
             int seed,
             out float freeFrom, out float freeTo, out bool found)
         {
@@ -497,7 +516,7 @@ namespace Zombera.Editor
                 if (IsWallReserved(reservedWalls, candidate.Id))
                     continue;
 
-                if (!TryGetFreeInterval(candidate, doorways, doorBand, out var from, out var to))
+                if (!TryGetFreeInterval(candidate, doorways, doorBand, doorFront, out var from, out var to))
                     continue;
 
                 var length = to - from;
@@ -526,7 +545,7 @@ namespace Zombera.Editor
                 if (IsWallReserved(reservedWalls, candidate.Id))
                     continue;
 
-                if (!TryGetFreeInterval(candidate, doorways, doorBand, out var from, out var to))
+                if (!TryGetFreeInterval(candidate, doorways, doorBand, doorFront, out var from, out var to))
                     continue;
 
                 if (to - from < bestLength - WallChoiceTolerance)
@@ -542,7 +561,7 @@ namespace Zombera.Editor
             ties.Sort((a, b) => a.Id.CompareTo(b.Id));
 
             var pick = ties[Mathf.Abs(seed) % ties.Count];
-            if (!TryGetFreeInterval(pick, doorways, doorBand, out freeFrom, out freeTo))
+            if (!TryGetFreeInterval(pick, doorways, doorBand, doorFront, out freeFrom, out freeTo))
                 return chosen;
 
             return pick;

@@ -384,7 +384,7 @@ MonoBehaviour:
     maxDepth: 0.4257272
     protrusion: 0.91873443
     behindPivot: 0.49300724
-    belowPivot: 0.0006633997
+    belowPivot: 0
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
@@ -401,7 +401,7 @@ MonoBehaviour:
     maxDepth: 0.44937468
     protrusion: 0.9423819
     behindPivot: 0.49300724
-    belowPivot: 0.0006633997
+    belowPivot: 0
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
@@ -418,7 +418,7 @@ MonoBehaviour:
     maxDepth: 0.4215728
     protrusion: 0.7481873
     behindPivot: 0.3266145
-    belowPivot: 0.0006637573
+    belowPivot: 0
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
@@ -435,7 +435,7 @@ MonoBehaviour:
     maxDepth: 0.42157286
     protrusion: 0.8838211
     behindPivot: 0.46224827
-    belowPivot: 0.0006633997
+    belowPivot: 0
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
@@ -452,7 +452,7 @@ MonoBehaviour:
     maxDepth: 0.40105307
     protrusion: 0.89053965
     behindPivot: 0.48948658
-    belowPivot: 0.0006634593
+    belowPivot: 0
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
@@ -469,7 +469,7 @@ MonoBehaviour:
     maxDepth: 0.4334072
     protrusion: 0.92289376
     behindPivot: 0.48948658
-    belowPivot: 0.0006634593
+    belowPivot: 0
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
@@ -486,7 +486,7 @@ MonoBehaviour:
     maxDepth: 0.42752564
     protrusion: 0.91573334
     behindPivot: 0.4882077
-    belowPivot: 0.0006634295
+    belowPivot: 0
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
@@ -503,7 +503,7 @@ MonoBehaviour:
     maxDepth: 0.431311
     protrusion: 0.92085594
     behindPivot: 0.48954493
-    belowPivot: 0.0006633997
+    belowPivot: 0
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
@@ -520,7 +520,7 @@ MonoBehaviour:
     maxDepth: 0.42062056
     protrusion: 0.90885603
     behindPivot: 0.48823547
-    belowPivot: 0.0006633997
+    belowPivot: 0
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
@@ -537,7 +537,7 @@ MonoBehaviour:
     maxDepth: 0.43119776
     protrusion: 0.91943324
     behindPivot: 0.48823547
-    belowPivot: 0.0006633997
+    belowPivot: 0
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
@@ -1038,14 +1038,27 @@ MonoBehaviour:
     enabled: 1
   requiredRoles: Storage
   optionalRoles: Accessory
+  centredRoles: 
+  cornerClearance: 1
   seatRole: 
   seatAnchorRole: 
   children: []
+  preferredGroups: 
+  attachments: []
   doorBand: 0.7
   windowBand: 0.7
   moduleGap: 0.1
   endInset: 0.05
   freestandingGap: 0.05
-  wallBackGap: 0.02
+  wallBackGap: 0.002
   maxAccessories: 2
+  avoidDoorWalls: 0
+  propBudget: 0
+  fillRoles: 
+  bedsidePrefix: 
+  bedsideAnchorPrefix: 
+  fittedRun: 0
+  jointOverlap: -0.01
+  runDepth: 0.6
+  randomiseLayout: 0
   Notes: []

@@ -117,7 +117,8 @@ namespace Zombera.Editor
                 if (IsWallReserved(request.BlockedWalls, run.Id))
                     continue;
 
-                if (!TryGetFreeInterval(run, request.Doorways, request.DoorBand, out var from, out var to))
+                if (!TryGetFreeInterval(run, request.Doorways, request.DoorBand, request.DoorFrontClearance,
+                        out var from, out var to))
                     continue;
 
                 if (to - from < MinRunLength)

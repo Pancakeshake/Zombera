@@ -1041,12 +1041,12 @@ MonoBehaviour:
     guid: 87e06ee95fd9fc14fa8bf75e0e08af9d
     role: 11
     run: 1.0947857
-    minAlongRun: 5.5982547
-    maxAlongRun: 6.6930404
-    minDepth: 2.4675746
-    maxDepth: 3.3568306
+    minAlongRun: -0.5473927
+    maxAlongRun: 0.5473927
+    minDepth: -0.44462803
+    maxDepth: 0.4446282
     protrusion: 0.889256
-    behindPivot: 0
+    behindPivot: 0.44462803
     belowPivot: 0
     wallBacked: 1
     freestanding: 0
@@ -1075,12 +1075,12 @@ MonoBehaviour:
     guid: bcc654df3e1f43f4b97483dce810720b
     role: 11
     run: 1.0947905
-    minAlongRun: 5.5982523
-    maxAlongRun: 6.6930428
-    minDepth: 2.4675717
-    maxDepth: 3.3568344
+    minAlongRun: -0.5473954
+    maxAlongRun: 0.5473953
+    minDepth: -0.44463137
+    maxDepth: 0.44463137
     protrusion: 0.8892627
-    behindPivot: 0
+    behindPivot: 0.44463137
     belowPivot: 0.00000011920929
     wallBacked: 1
     freestanding: 0
@@ -2005,7 +2005,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Tallboy_085x039x081_Rust_2
+  - prefabName: Tallboy_085x039x081_Rust_2_Rust
     sourceFolder: 
     guid: 4ae7ed9cb4c88a84d9826f1c0f0db116
     role: 4
@@ -2175,7 +2175,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Kids_chest_034x043x062_Black_2
+  - prefabName: Kids_chest_034x043x062_Black_2_Black
     sourceFolder: 
     guid: 50f5becfb5f385a408c417dc5aa5af79
     role: 4
@@ -2311,7 +2311,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Dresser_208x057x107_Brown_2
+  - prefabName: Dresser_208x057x107_Brown_2_Brown
     sourceFolder: 
     guid: 9d0a930fbde1b73449f71976cc6e20aa
     role: 4
@@ -2568,15 +2568,19 @@ MonoBehaviour:
     enabled: 1
   requiredRoles: Sleeping,Storage
   optionalRoles: Accessory
+  centredRoles: 
+  cornerClearance: 1
   seatRole: 
   seatAnchorRole: 
   children: []
+  preferredGroups: 
+  attachments: []
   doorBand: 0.7
   windowBand: 0.7
   moduleGap: 0.1
   endInset: 0.05
   freestandingGap: 0.05
-  wallBackGap: 0.02
+  wallBackGap: 0.002
   maxAccessories: 2
   avoidDoorWalls: 1
   propBudget: 7

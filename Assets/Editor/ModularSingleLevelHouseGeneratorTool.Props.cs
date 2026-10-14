@@ -59,6 +59,12 @@ namespace Zombera.Editor
             for (var i = 0; i < LayoutRoomTypes.Length; i++)
                 PlaceRoomLayouts(context, root, LayoutRoomTypes[i], dressedRooms);
 
+            // THE PALETTE PLACER REPLACES THE SCATTER for every room type it has a palette for. It runs after
+            // the authored layouts, which are art-directed and win, and it marks each room it takes in
+            // `dressedRooms` — the same set the scatter walk below checks, which is what stops one room being
+            // dressed by two systems. A room type with no palette is untouched and scatters as it always did.
+            PlacePaletteRooms(context, root, dressedRooms);
+
             var config = context.Settings?.RoomSettings?.PropConfig;
             if (config == null)
             {

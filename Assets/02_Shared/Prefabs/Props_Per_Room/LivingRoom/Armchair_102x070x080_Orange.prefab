@@ -1,0 +1,98 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &1450740309036423290
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4375439139029109175}
+  m_Layer: 0
+  m_Name: SnapSocket_Seat_01
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4375439139029109175
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1450740309036423290}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 1, z: 0, w: 0}
+  m_LocalPosition: {x: 0, y: 0.4691319, z: 0.07573292}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 5729150125393919235}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &9090755231122413670
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 3212956750845590032, guid: 1e0dd0c7c8200bd4282bbf49e34d78b2, type: 3}
+      propertyPath: m_Name
+      value: Sofa50 Variant
+      objectReference: {fileID: 0}
+    - target: {fileID: 3578917050907518309, guid: 1e0dd0c7c8200bd4282bbf49e34d78b2, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3578917050907518309, guid: 1e0dd0c7c8200bd4282bbf49e34d78b2, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3578917050907518309, guid: 1e0dd0c7c8200bd4282bbf49e34d78b2, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3578917050907518309, guid: 1e0dd0c7c8200bd4282bbf49e34d78b2, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3578917050907518309, guid: 1e0dd0c7c8200bd4282bbf49e34d78b2, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3578917050907518309, guid: 1e0dd0c7c8200bd4282bbf49e34d78b2, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3578917050907518309, guid: 1e0dd0c7c8200bd4282bbf49e34d78b2, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3578917050907518309, guid: 1e0dd0c7c8200bd4282bbf49e34d78b2, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3578917050907518309, guid: 1e0dd0c7c8200bd4282bbf49e34d78b2, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3578917050907518309, guid: 1e0dd0c7c8200bd4282bbf49e34d78b2, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects:
+    - targetCorrespondingSourceObject: {fileID: 3578917050907518309, guid: 1e0dd0c7c8200bd4282bbf49e34d78b2, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4375439139029109175}
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 1e0dd0c7c8200bd4282bbf49e34d78b2, type: 3}
+--- !u!4 &5729150125393919235 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 3578917050907518309, guid: 1e0dd0c7c8200bd4282bbf49e34d78b2, type: 3}
+  m_PrefabInstance: {fileID: 9090755231122413670}
+  m_PrefabAsset: {fileID: 0}

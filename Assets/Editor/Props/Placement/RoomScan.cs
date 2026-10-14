@@ -237,11 +237,96 @@ namespace Zombera.Editor
 
                 var roomLocal = new Vector2(point.x - localRect.xMin, point.y - localRect.yMin);
 
+                // ONE ENTRY PER OPENING, NOT ONE PER PART OF IT. A door kit is a frame, a leaf, a handle and a
+                // threshold, and the path test above matches all of them, so a bedroom with TWO doors reported
+                // TWELVE and called two of its four walls unusable on that basis. Everything downstream reads
+                // these as openings — the door-wall mask, the keep-clear intervals, the bed's clearance — so the
+                // count has to be a count of openings.
                 if (kind == OpeningKind.Doorway)
-                    room.Doorways.Add(new RoomDoorway(roomLocal));
+                {
+                    // AN ARCH IS AN OPENING METRES WIDE, AND ONE POINT DOES NOT RESERVE IT. AddOnce merges
+                    // parts within OpeningMerge — right for a door kit, where a frame, a leaf, a handle and a
+                    // threshold are all one hole in the wall — but an arch is built from TILES 1.5 m apart and
+                    // the band the placer reserves downstream is only about 0.7 m. So a multi-tile arch left
+                    // GAPS between its own points, and a fitted kitchen seated on a correct wall ran straight
+                    // through one. An arch gets a ROW of points across its width instead of a single point.
+                    if (IsArch(t))
+                        AddArchAcross(room.Doorways, t, root.transform, localRect);
+                    else
+                        AddOnce(room.Doorways, roomLocal, d => d.Position);
+                }
                 else
-                    room.Windows.Add(new RoomWindow(roomLocal));
+                {
+                    AddOnce(room.Windows, roomLocal, w => w.Position);
+                }
             }
+        }
+
+        /// <summary>True when an opening is an arch rather than a door.</summary>
+        private static bool IsArch(Transform t) =>
+            BuildPath(t).Contains("arch", System.StringComparison.Ordinal);
+
+        /// <summary>How far apart the points laid across one opening are, in metres.</summary>
+        /// <remarks>
+        ///     SIZED AGAINST THE BAND, NOT THE GEOMETRY. Downstream reserves roughly DoorBand either side of
+        ///     each point and the palettes set that to 0.7 m, so points 0.25 m apart leave an unbroken reserved
+        ///     span with room to spare. A finer step costs points and nothing else; a coarser one reopens the
+        ///     gap this exists to close.
+        /// </remarks>
+        private const float OpeningPointStep = 0.25f;
+
+        /// <summary>
+        ///     Adds a row of opening points across a wide opening's own width.
+        /// </summary>
+        /// <remarks>
+        ///     IT ADDS DIRECTLY rather than through <see cref="AddOnce" />, because the merge radius is 0.40 m
+        ///     and the step here is 0.25 m — routed through the merge, the whole row would collapse back into
+        ///     the single point it replaces.
+        /// </remarks>
+        private static void AddArchAcross(
+            List<RoomDoorway> into, Transform t, Transform root, in Rect localRect)
+        {
+            if (!TryGetBounds(t.gameObject, out var bounds))
+                return;
+
+            // The opening runs along whichever XZ axis is longer; the other is the wall's thickness.
+            var size = root.InverseTransformVector(bounds.size);
+            var alongX = Mathf.Abs(size.x) >= Mathf.Abs(size.z);
+            var width = Mathf.Abs(alongX ? size.x : size.z);
+            if (width <= OpeningPointStep)
+                return;
+
+            var centre = root.InverseTransformPoint(bounds.center);
+            var steps = Mathf.Max(1, Mathf.CeilToInt(width / OpeningPointStep));
+
+            for (var i = 0; i <= steps; i++)
+            {
+                var offset = Mathf.Lerp(-width * 0.5f, width * 0.5f, (float)i / steps);
+                var point = alongX
+                    ? new Vector2(centre.x + offset, centre.z)
+                    : new Vector2(centre.x, centre.z + offset);
+
+                if (!NearRoom(localRect, point, OpeningBand))
+                    continue;
+
+                into.Add(new RoomDoorway(new Vector2(point.x - localRect.xMin, point.y - localRect.yMin)));
+            }
+        }
+
+        /// <summary>How close two opening parts must be to be treated as the same opening, in metres.</summary>
+        private const float OpeningMerge = 0.40f;
+
+        /// <summary>Adds an opening unless one is already recorded at effectively the same place.</summary>
+        private static void AddOnce<T>(List<T> into, Vector2 point, System.Func<T, Vector2> positionOf)
+        {
+            for (var i = 0; i < into.Count; i++)
+                if (Vector2.Distance(positionOf(into[i]), point) <= OpeningMerge)
+                    return;
+
+            if (typeof(T) == typeof(RoomDoorway))
+                into.Add((T)(object)new RoomDoorway(point));
+            else
+                into.Add((T)(object)new RoomWindow(point));
         }
 
         private enum OpeningKind
