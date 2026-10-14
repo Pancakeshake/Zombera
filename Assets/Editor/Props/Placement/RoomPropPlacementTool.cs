@@ -255,6 +255,12 @@ namespace Zombera.Editor
             }
 
             var request = BuildRequest(room, palette, avoidDoorWall, seed);
+
+            // BEDROOM RULES GO ON THE REQUEST AFTER IT IS BUILT, because they need the SESSION: which bedroom is
+            // the master depends on the other bedrooms in the same building, and BuildRequest only ever sees one
+            // room. Silent for every room type that has not asked for them.
+            ApplyBedroomArchetype(session, room, palette, ref request, seed);
+
             var modules = palette.BuildModules();
             var placements = new List<RoomPropPlacement>(8);
 
@@ -327,6 +333,11 @@ namespace Zombera.Editor
                 // dead code: two same-size bathrooms in one generated building came out byte-identical.
                 Seed = seed,
 
+                // GATED, AND OFF UNLESS THE PALETTE ASKS. With this false the placer produces exactly what it
+                // produced before corners existed; with it true the run may turn an L or a U, and the seed picks
+                // among the shapes the room can actually carry.
+                RandomiseLayout = palette.randomiseLayout,
+
                 // A GROUP ROLE, if the palette asks for one — chairs around a table. Parsed here rather than
                 // stored as an enum on the palette so the asset keeps reading as text like requiredRoles does.
                 SeatRole = ParseRole(palette.seatRole),
@@ -344,7 +355,11 @@ namespace Zombera.Editor
             for (var i = 0; i < room.Windows.Count; i++)
                 request.Windows.Add(new RoomWindow(room.Windows[i].Position));
 
-            request.BlockedWalls = avoidDoorWall
+            // THE PALETTE CAN DEMAND IT, and then the window's toggle cannot turn it off. A persisted preference
+            // is the wrong place for a rule about a room: the tool window remembers whatever was last clicked, so
+            // a room type that needs its doorway kept clear would lose that the moment somebody unticked a box for
+            // a different room.
+            request.BlockedWalls = avoidDoorWall || palette.avoidDoorWalls
                 ? RoomPropPlacer.BuildDoorWallMask(request.Interior, request.Doorways, DoorWallTolerance)
                 : 0;
 

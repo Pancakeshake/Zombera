@@ -336,21 +336,24 @@ namespace Zombera.Editor
             if (zArm < minArmLength || xArm < minArmLength)
                 return false;
 
-            // WHICH END OF EACH WALL THE CORNER UNIT'S SPAN SITS AT.
+            // WHICH END OF EACH WALL THE CORNER UNIT'S SPAN SITS AT, AND WHICH AXIS DECIDES IT.
             //
-            // A WALL RUNS FROM ITS RunStart TO ITS RunEnd, AND A CORNER SITS AT WHICHEVER OF THOSE ITS OWN
-            // COORDINATE IS. Wall 0 is the yMin wall and BuildWallRuns lays it out from xMin to xMax with
-            // RunStart = yMin's plane; wall 2 mirrors it at yMax with RunStart = yMax's plane. So on BOTH Z walls
-            // the span is at the run START for a yMin corner and at the run END for a yMax one — the wall's index
-            // already carries which plane it is, and `topHalf` is the whole test. The X walls are the same idea
-            // with X for y: walls 1 and 3 both run from yMin to yMax, so `rightHalf` decides.
+            // THE COORDINATE THAT PLACES A CORNER ALONG A WALL IS THE ONE PERPENDICULAR TO IT, which is what an
+            // earlier version of these two lines got backwards. Every wall here runs xMin -> xMax (wall 0, the
+            // yMin wall) or xMin -> xMax (wall 2, mirrored at yMax) or yMin -> yMax (walls 1 and 3):
             //
-            // THIS ONE FLAG COST TWO CORNERS AND SAID NOTHING. With it inverted for corner (xMax, yMin), the
-            // predicate asks whether there is intact wall at the yMax end of a wall the unit is standing at the
-            // yMin end of; the span falls outside the run; IsWallSolid refuses; and the corner disappears from a
-            // room with no doorway in it at all. A refusal so quiet it looks like "this room has two corners".
-            var zSpanAtRunStart = !topHalf;
-            var xSpanAtRunStart = !rightHalf;
+            //   * A Z WALL (0, 2) RUNS ALONG X, so a corner's position on it is its **x** coordinate, and that is
+            //     xMax exactly when `rightHalf`. At RunStart therefore means !rightHalf.
+            //   * AN X WALL (1, 3) RUNS ALONG Z, so its position is the corner's **z** coordinate, yMax exactly
+            //     when `topHalf`. At RunStart means !topHalf.
+            //
+            // The two flags were swapped, which is invisible at corners (xMin,yMin) and (xMax,yMax) — both halves
+            // agree there — and wrong at the other two. `IsWallSolid` measures a span at ONE END, so choosing the
+            // wrong end does not merely mis-measure: it excuses a corner unit whose own square is standing in a
+            // DOORWAY, which is the one thing this check exists to prevent. Corners 1 and 3 were accepted with the
+            // doorway at their feet whenever the far end of the wall happened to be clear.
+            var zSpanAtRunStart = !rightHalf;
+            var xSpanAtRunStart = !topHalf;
 
             if (!IsWallSolid(zRun, request.Doorways, request.DoorBand, 0f, cornerSpan, zSpanAtRunStart))
                 return false;

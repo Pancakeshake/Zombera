@@ -16,7 +16,7 @@ MonoBehaviour:
   outputFolderPattern: Assets/02_Shared/Prefabs/Prop_Placement/{room}/{size}
   roomPropFolder: Assets/02_Shared/Prefabs/Props_Per_Room/Bedroom
   entries:
-  - prefabName: Bed01 Variant
+  - prefabName: Bed_Single_121x224x101_White
     sourceFolder: 
     guid: b918fc192fc27da41b542118b9fd1955
     role: 3
@@ -31,9 +31,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed02 Variant
+  - prefabName: Bed_Large_183x224x101_White
     sourceFolder: 
     guid: 8df73b1513ae7a047bd4753d408a75b1
     role: 3
@@ -48,9 +48,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed03 Variant
+  - prefabName: Bed_Single_121x222x104_Cream
     sourceFolder: 
     guid: bfff3fe00fda6644a96e9473cf4090b3
     role: 3
@@ -65,9 +65,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed04 Variant
+  - prefabName: Bed_Large_181x222x104_Cream
     sourceFolder: 
     guid: f49976da48bb5c3438f2e246456506ce
     role: 3
@@ -82,9 +82,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed05 Variant
+  - prefabName: Bed_Single_128x224x101_White
     sourceFolder: 
     guid: 282ad0f5ddf149642b3cbbe427425751
     role: 3
@@ -99,9 +99,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed06 Variant
+  - prefabName: Bed_Large_188x237x101_White
     sourceFolder: 
     guid: a7cf0ca4ceddad14ba604b0c1e4432f8
     role: 3
@@ -116,9 +116,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed07 Variant
+  - prefabName: Bed_Single_135x224x104_Grey
     sourceFolder: 
     guid: 7e2819261645a3444b78b384a0d5bbed
     role: 3
@@ -133,9 +133,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed08 Variant
+  - prefabName: Bed_Large_181x234x104_Grey
     sourceFolder: 
     guid: 1989ccd6696e6c04ea3454612d585a8e
     role: 3
@@ -150,9 +150,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed09 Variant
+  - prefabName: Bed_Single_139x240x70_Cream
     sourceFolder: 
     guid: e63b347122f262e45be52d359e92eddf
     role: 3
@@ -167,9 +167,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed10 Variant
+  - prefabName: Bed_Large_206x235x70_PaleTeal
     sourceFolder: 
     guid: 4f4bdc59c3239884d9d6537e68625f88
     role: 3
@@ -184,9 +184,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed11 Variant
+  - prefabName: Bed_Single_146x226x108_PaleBlue
     sourceFolder: 
     guid: a1f5139747a6cb64d863afbac77992c5
     role: 3
@@ -201,9 +201,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed12 Variant
+  - prefabName: Bed_Large_191x227x108_Blue
     sourceFolder: 
     guid: 9cdd469e601f49c47a20d63bd4eb2966
     role: 3
@@ -218,9 +218,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed13 Variant
+  - prefabName: Bed_Single_146x226x108_2_White
     sourceFolder: 
     guid: 7e99f4648fccfa643b6127b99b252cc5
     role: 3
@@ -235,9 +235,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed14 Variant
+  - prefabName: Bed_Large_178x218x108_White
     sourceFolder: 
     guid: a8fb7632b50a23044908ca09cb2b8386
     role: 3
@@ -252,9 +252,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed15 Variant
+  - prefabName: Bed_Single_150x247x123_White
     sourceFolder: 
     guid: afc836158afba454cbad00129ec4c5f9
     role: 3
@@ -269,9 +269,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed16 Variant
+  - prefabName: Bed_Large_192x242x123_White
     sourceFolder: 
     guid: e3d051ca45ab59a48a7bb7e5d1d8563f
     role: 3
@@ -286,9 +286,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed17 Variant
+  - prefabName: Bed_Single_150x247x123_2_Black
     sourceFolder: 
     guid: fa9850cfea0823f4c80c552f54769a51
     role: 3
@@ -303,9 +303,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed18 Variant
+  - prefabName: Bed_Large_192x242x123_2_Black
     sourceFolder: 
     guid: c7743c7a3e1960640ba0cb48dcc716d7
     role: 3
@@ -320,9 +320,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed19 Variant
+  - prefabName: Bed_Single_137x227x123_Grey
     sourceFolder: 
     guid: 8d182ec4265a5f14a8f1a0abf57f1f76
     role: 3
@@ -337,9 +337,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed20 Variant
+  - prefabName: Bed_Large_185x220x123_Grey
     sourceFolder: 
     guid: 61859febc5965aa4f92c1d724bec99a9
     role: 3
@@ -354,9 +354,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed21 Variant
+  - prefabName: Bed_Bunk_125x224x161_White
     sourceFolder: 
     guid: 0efbfc3fc1a10f54b8f3a2b6aa4c336a
     role: 3
@@ -371,9 +371,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed22 Variant
+  - prefabName: Bed_Bunk_125x224x161_2_White
     sourceFolder: 
     guid: f55db9f0048656d4cb70c907e11d6d06
     role: 3
@@ -388,9 +388,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed23 Variant
+  - prefabName: Bed_Bunk_125x224x161_3_White
     sourceFolder: 
     guid: 6a9f9f47ea5fdbc42908f8a00f0df9ac
     role: 3
@@ -405,9 +405,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed24 Variant
+  - prefabName: Bed_Bunk_151x224x169_Cream
     sourceFolder: 
     guid: d107ecf398e465d4194bdbac9c0bcc5a
     role: 3
@@ -422,9 +422,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed25 Variant
+  - prefabName: Bed_Bunk_151x224x169_2_Cream
     sourceFolder: 
     guid: d417bde5d7afa2a4880a43d95b2e4103
     role: 3
@@ -439,9 +439,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed26 Variant
+  - prefabName: Bed_Bunk_151x224x169_3_Cream
     sourceFolder: 
     guid: ae3fbec7ebed4734eaa66ab992419612
     role: 3
@@ -456,9 +456,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed27 Variant
+  - prefabName: Bed_Framed_226x261x233_Black
     sourceFolder: 
     guid: 4829f4b52bf9c5349ad336c5a4f2a1a2
     role: 3
@@ -473,9 +473,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed28 Variant
+  - prefabName: Bed_Framed_229x257x233_White
     sourceFolder: 
     guid: 8da3228e3422164448c0d94c042b7bb4
     role: 3
@@ -490,9 +490,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed29 Variant
+  - prefabName: Bed_Framed_231x267x233_DarkRust
     sourceFolder: 
     guid: 35e6a658791c6bd4ebdbf4548550d483
     role: 3
@@ -507,9 +507,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed30 Variant
+  - prefabName: Bed_Framed_266x262x247_PaleTeal
     sourceFolder: 
     guid: 597309745442fc54cb6d2148c29c3eea
     role: 3
@@ -524,9 +524,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed31 Variant
+  - prefabName: Bed_Framed_221x259x233_White
     sourceFolder: 
     guid: 9140be8d773bbfa47a164bda7212ee6a
     role: 3
@@ -541,9 +541,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed32 Variant
+  - prefabName: Bed_Framed_235x261x233_White
     sourceFolder: 
     guid: 07c3879d32b2d42468af30486899b43f
     role: 3
@@ -558,9 +558,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed33 Variant
+  - prefabName: Cot_139x75x82_White
     sourceFolder: 
     guid: 61e3a6983a68bd94a90b90080e53cc04
     role: 3
@@ -575,9 +575,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed34 Variant
+  - prefabName: Cot_139x75x57_Brown
     sourceFolder: 
     guid: 33883190c5ed8734ca741f12a3e68aff
     role: 3
@@ -592,9 +592,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed35 Variant
+  - prefabName: Cot_142x76x90_Brown
     sourceFolder: 
     guid: 866baf69c76a64847a97499b98cfe7aa
     role: 3
@@ -609,9 +609,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed36 Variant
+  - prefabName: Cot_139x86x99_Blue
     sourceFolder: 
     guid: 87885836df16665439e0b782bfb8906c
     role: 3
@@ -626,9 +626,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed37 Variant
+  - prefabName: Cot_131x131x82_DarkRust
     sourceFolder: 
     guid: e219da4f5ec03d34f81cadffdbc8fee6
     role: 3
@@ -643,9 +643,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed38 Variant
+  - prefabName: Cot_160x160x106_Grey
     sourceFolder: 
     guid: 57bdfa1703a9a364b968d5deebb125ac
     role: 3
@@ -660,9 +660,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed39 Variant
+  - prefabName: Bed_Makeshift_284x118x61_White
     sourceFolder: 
     guid: abb5f302d7655f84ab21eda6f1e202cf
     role: 3
@@ -677,9 +677,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed40 Variant
+  - prefabName: Bed_Makeshift_284x118x61_2_Yellow
     sourceFolder: 
     guid: b658824ee34e9ff4da1e101244cf704d
     role: 3
@@ -694,9 +694,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed41 Variant
+  - prefabName: Bed_Makeshift_288x131x61_PaleBrown
     sourceFolder: 
     guid: 372f5b23949142948b1d18da27677615
     role: 3
@@ -711,9 +711,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed42 Variant
+  - prefabName: Bed_Makeshift_288x131x61_2_Charcoal
     sourceFolder: 
     guid: 57a7828e4ae95ae4890b1e81b3c2594b
     role: 3
@@ -728,9 +728,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed43 Variant
+  - prefabName: Bed_Makeshift_282x128x65_Blue
     sourceFolder: 
     guid: 23589225d4694514e99187cefda03a16
     role: 3
@@ -745,9 +745,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed44 Variant
+  - prefabName: Bed_Makeshift_282x128x65_2_White
     sourceFolder: 
     guid: acc834164ddf63743a23fea07be282fe
     role: 3
@@ -762,9 +762,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed45 Variant
+  - prefabName: Mattress_Large_195x253x52_Grey
     sourceFolder: 
     guid: 37c498ca79209e14793d714178f9c6b6
     role: 3
@@ -779,9 +779,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed46 Variant
+  - prefabName: Mattress_Large_195x253x52_2_White
     sourceFolder: 
     guid: 99d54466331510d4a963228ba191bd58
     role: 3
@@ -796,9 +796,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed47 Variant
+  - prefabName: Mattress_Single_118x226x46_Grey
     sourceFolder: 
     guid: 81e37be3047c3a746b4be8bbe5e40f99
     role: 3
@@ -813,9 +813,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed48 Variant
+  - prefabName: Mattress_Single_118x226x46_2_Blue
     sourceFolder: 
     guid: c2e8502407c3334458e8a3ea61a3ceda
     role: 3
@@ -830,9 +830,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed49 Variant
+  - prefabName: AirBed_Single_122x227x37_Blue
     sourceFolder: 
     guid: 4d027ae204e766249ac7ad95bc989356
     role: 3
@@ -847,9 +847,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Bed50 Variant
+  - prefabName: AirBed_Large_171x227x37_Blue
     sourceFolder: 
     guid: 91196d79f75d51240bba32924ee18ca4
     role: 3
@@ -864,9 +864,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet01 Variant
+  - prefabName: Wardrobe_175x89x254_Cream
     sourceFolder: 
     guid: d8dc96a71745bce4cbcd060544c82514
     role: 11
@@ -881,9 +881,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet02 Variant
+  - prefabName: Armoire_243x89x254_Brown
     sourceFolder: 
     guid: b9db5d6ffe557494ab3010410a884203
     role: 11
@@ -898,9 +898,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet03 Variant
+  - prefabName: Wardrobe_202x89x254_DarkRust
     sourceFolder: 
     guid: 0e4d2ffa36f4f8949b8456d3c5580b5c
     role: 11
@@ -915,9 +915,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet04 Variant
+  - prefabName: Locker_130x89x254_White
     sourceFolder: 
     guid: a2668d99da89237429085c46c97d2c00
     role: 11
@@ -932,9 +932,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet05 Variant
+  - prefabName: Locker_130x89x254_2_Black
     sourceFolder: 
     guid: 6950b6bb4732ed145ac49a49d6c84de2
     role: 11
@@ -949,9 +949,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet06 Variant
+  - prefabName: Locker_130x89x254_3_Cream
     sourceFolder: 
     guid: 2702d73d943aa554c96bec9505d597a3
     role: 11
@@ -966,9 +966,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet07 Variant
+  - prefabName: Wardrobe_194x89x254_Brown
     sourceFolder: 
     guid: b4bd478995d9601479c87dd298e039e2
     role: 11
@@ -983,9 +983,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet08 Variant
+  - prefabName: Wardrobe_194x89x254_2_DarkRust
     sourceFolder: 
     guid: f3ec35ce8e81b2b459bff70b5d357c95
     role: 11
@@ -1000,9 +1000,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet09 Variant
+  - prefabName: Armoire_257x89x254_White
     sourceFolder: 
     guid: 7f0dd3e189fece04791846a50e5a773b
     role: 11
@@ -1017,9 +1017,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet10 Variant
+  - prefabName: Armoire_257x89x254_2_Black
     sourceFolder: 
     guid: dc3505646b94ee34fb8125b622a0efd1
     role: 11
@@ -1034,9 +1034,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet11 Variant
+  - prefabName: Linen_109x89x254_Cream
     sourceFolder: 
     guid: 87e06ee95fd9fc14fa8bf75e0e08af9d
     role: 11
@@ -1051,9 +1051,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet12 Variant
+  - prefabName: Linen_109x89x254_4_Brown
     sourceFolder: 
     guid: 19280128d4773874bacd633f89bac55b
     role: 11
@@ -1068,9 +1068,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet13 Variant
+  - prefabName: Linen_109x89x254_5_DarkRust
     sourceFolder: 
     guid: bcc654df3e1f43f4b97483dce810720b
     role: 11
@@ -1085,9 +1085,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet14 Variant
+  - prefabName: Linen_109x89x254_6_White
     sourceFolder: 
     guid: fc3479bb4887ddb429a00cef7f7624ed
     role: 11
@@ -1102,9 +1102,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet15 Variant
+  - prefabName: Linen_109x89x254_7_Black
     sourceFolder: 
     guid: 972febb1e9b82a6419d5d8e1e59ca959
     role: 11
@@ -1119,9 +1119,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet16 Variant
+  - prefabName: Linen_109x89x254_8_Cream
     sourceFolder: 
     guid: 4ae6fda5c2855ea45b159d96bf6f478d
     role: 11
@@ -1136,9 +1136,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet17 Variant
+  - prefabName: Linen_109x89x254_9_Brown
     sourceFolder: 
     guid: 8ca864a2d5c71e541ac7b5e59b1029aa
     role: 11
@@ -1153,9 +1153,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet18 Variant
+  - prefabName: Linen_109x89x254_10_DarkRust
     sourceFolder: 
     guid: 77b4c9e37b14fda4588e4d6fa244f3b1
     role: 11
@@ -1170,9 +1170,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet19 Variant
+  - prefabName: Linen_109x89x254_2_White
     sourceFolder: 
     guid: 460adaaf6f09c2f49b1d68a4a61bb1dc
     role: 11
@@ -1187,9 +1187,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet20 Variant
+  - prefabName: Linen_109x89x254_3_Black
     sourceFolder: 
     guid: a6b3f36970e4560459191396da1f2559
     role: 11
@@ -1204,9 +1204,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet21 Variant
+  - prefabName: Hutch_135x98x254_Cream
     sourceFolder: 
     guid: 69bf802313f9e5945bb2247ab89c0f9f
     role: 11
@@ -1221,9 +1221,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet22 Variant
+  - prefabName: Hutch_135x98x254_2_Brown
     sourceFolder: 
     guid: 69a5f5fd51e80f64eb873fdb05a9ecaa
     role: 11
@@ -1238,9 +1238,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet23 Variant
+  - prefabName: Hutch_135x98x254_3_DarkRust
     sourceFolder: 
     guid: 87f07c86591085249b429869979990dc
     role: 11
@@ -1255,9 +1255,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet24 Variant
+  - prefabName: Hutch_135x98x254_4_White
     sourceFolder: 
     guid: 2ab46892a763f33409d59bc42d1e6fc7
     role: 11
@@ -1272,9 +1272,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet25 Variant
+  - prefabName: Hutch_135x98x254_5_Black
     sourceFolder: 
     guid: 98182544d97b9b741a1c5d3b2e592ced
     role: 11
@@ -1289,9 +1289,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet26 Variant
+  - prefabName: Broom_68x98x254_Cream
     sourceFolder: 
     guid: d9eed8e55a34d464b92fee9203d37feb
     role: 11
@@ -1306,9 +1306,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet27 Variant
+  - prefabName: Broom_68x98x254_2_Brown
     sourceFolder: 
     guid: c97166ae5a8c0414db5eeafdb275c829
     role: 11
@@ -1323,9 +1323,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet28 Variant
+  - prefabName: Broom_68x98x254_3_DarkRust
     sourceFolder: 
     guid: f58076c9aab0d974ba217700a8c54787
     role: 11
@@ -1340,9 +1340,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet29 Variant
+  - prefabName: Broom_68x98x254_4_White
     sourceFolder: 
     guid: d6ff407878c182243ba6640dc8854c64
     role: 11
@@ -1357,9 +1357,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet30 Variant
+  - prefabName: Broom_68x98x254_5_Black
     sourceFolder: 
     guid: a89568d5d97517340bddcfeeddaed5f8
     role: 11
@@ -1374,9 +1374,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet31 Variant
+  - prefabName: Etagere_62x46x117_Cream
     sourceFolder: 
     guid: a997831fd7fd267478018aa1b66e7ad8
     role: 11
@@ -1391,9 +1391,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet32 Variant
+  - prefabName: Etagere_62x46x117_2_Cream
     sourceFolder: 
     guid: 66df4ae4d10f8c44d81702d1a8374b05
     role: 11
@@ -1408,9 +1408,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet33 Variant
+  - prefabName: Etagere_62x46x117_3_Cream
     sourceFolder: 
     guid: d2e155541a73e7849b905ae0db135c0e
     role: 11
@@ -1425,9 +1425,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet34 Variant
+  - prefabName: Bookcase_112x46x235_Cream
     sourceFolder: 
     guid: 8575932c5fd6bb24da1d8e446b1478fa
     role: 11
@@ -1442,9 +1442,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet35 Variant
+  - prefabName: Etagere_62x46x117_4_Brown
     sourceFolder: 
     guid: 4b10075f4482e54469b88b520773f0c4
     role: 11
@@ -1459,9 +1459,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet36 Variant
+  - prefabName: Etagere_62x46x117_5_Brown
     sourceFolder: 
     guid: f98a06de267c7984cb58650d2a4b184f
     role: 11
@@ -1476,9 +1476,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet37 Variant
+  - prefabName: Etagere_62x46x117_6_Brown
     sourceFolder: 
     guid: 7df1449d6768d7a4e9fc9ed4a7a74555
     role: 11
@@ -1493,9 +1493,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet38 Variant
+  - prefabName: Bookcase_112x46x235_2_Rust
     sourceFolder: 
     guid: e2c62929a1d03f04d95609f001eed6be
     role: 11
@@ -1510,9 +1510,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet39 Variant
+  - prefabName: Etagere_62x46x117_7_DarkRust
     sourceFolder: 
     guid: e89f988fa7617244ba097f9405bdb7e5
     role: 11
@@ -1527,9 +1527,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet40 Variant
+  - prefabName: Etagere_62x46x117_8_DarkRust
     sourceFolder: 
     guid: db2514211701a4f4baaff68c7edb9534
     role: 11
@@ -1544,9 +1544,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet41 Variant
+  - prefabName: Etagere_62x46x117_9_DarkRust
     sourceFolder: 
     guid: af0ca37f6bf230340a0a317a21e5a809
     role: 11
@@ -1561,9 +1561,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet42 Variant
+  - prefabName: Bookcase_112x46x235_3_DarkRust
     sourceFolder: 
     guid: 46810ed62e7945140b6feccb86d4a1bd
     role: 11
@@ -1578,9 +1578,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet43 Variant
+  - prefabName: Etagere_Doored_63x49x117_White
     sourceFolder: 
     guid: f525013752192ba4fad5128bd7363eef
     role: 11
@@ -1595,9 +1595,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet44 Variant
+  - prefabName: Etagere_Doored_63x49x117_2_White
     sourceFolder: 
     guid: 903ea874786ac4e4baacc2fd7b8d2d6d
     role: 11
@@ -1612,9 +1612,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet45 Variant
+  - prefabName: Etagere_Doored_63x49x117_3_White
     sourceFolder: 
     guid: beddf1f5936753b40b4093bc4d91a287
     role: 11
@@ -1629,9 +1629,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet46 Variant
+  - prefabName: Bookcase_Doored_113x49x235_White
     sourceFolder: 
     guid: 72de434a57bae5a4fb0e036ebae8921f
     role: 11
@@ -1646,9 +1646,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet47 Variant
+  - prefabName: Etagere_Doored_63x49x117_4_Black
     sourceFolder: 
     guid: bf397c0b640c70b4fb584f1af9aba168
     role: 11
@@ -1663,9 +1663,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet48 Variant
+  - prefabName: Etagere_Doored_63x49x117_5_Black
     sourceFolder: 
     guid: 2c642b7d08b7953409b570847488c35f
     role: 11
@@ -1680,9 +1680,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet49 Variant
+  - prefabName: Etagere_Doored_63x49x117_6_Black
     sourceFolder: 
     guid: a18e57e5455e1d041afb6ad0ad9092c5
     role: 11
@@ -1697,9 +1697,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Closet50 Variant
+  - prefabName: Bookcase_Doored_113x49x235_2_Black
     sourceFolder: 
     guid: be624220b346b7e4ca495d8e1e9a1d3c
     role: 11
@@ -1714,9 +1714,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer01 Variant
+  - prefabName: Chest_053x076x066_Brown
     sourceFolder: 
     guid: b56d1b51bcbac5149b280dc82f9806e6
     role: 4
@@ -1731,9 +1731,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer02 Variant
+  - prefabName: Chest_053x050x066_Brown
     sourceFolder: 
     guid: a261ecb4c5cd22740aa634df8930c5d2
     role: 4
@@ -1748,9 +1748,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer03 Variant
+  - prefabName: Chest_079x050x059_Rust
     sourceFolder: 
     guid: 1d778f25f44c97b44af2cbec78b3ccf9
     role: 4
@@ -1765,9 +1765,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer04 Variant
+  - prefabName: Chest_038x040x069_White
     sourceFolder: 
     guid: 32bc0186c6c9eec48ac8e2563dd23058
     role: 4
@@ -1782,9 +1782,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer05 Variant
+  - prefabName: Chest_049x051x069_Black
     sourceFolder: 
     guid: 7ec19e9e6ee043f40ad4ed1c9dde1ad4
     role: 4
@@ -1799,9 +1799,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer06 Variant
+  - prefabName: Lowboy_042x044x044_Gold
     sourceFolder: 
     guid: 10cbf85f7b80401448621a330ff449e4
     role: 4
@@ -1816,9 +1816,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer07 Variant
+  - prefabName: Lowboy_051x044x044_Rust
     sourceFolder: 
     guid: e77e297feede0a1408f3b5d5dbeebe71
     role: 4
@@ -1833,9 +1833,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer08 Variant
+  - prefabName: Lowboy_051x044x044_Red
     sourceFolder: 
     guid: 15121e1a6baca114484819de70472d55
     role: 4
@@ -1850,9 +1850,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer09 Variant
+  - prefabName: Lowboy_025x031x044_Brown
     sourceFolder: 
     guid: dec6b690dadcea74cb71acdebd031089
     role: 4
@@ -1867,9 +1867,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer10 Variant
+  - prefabName: Lowboy_050x031x044_Rust
     sourceFolder: 
     guid: fd772b35c6d5b82419678ff451d4cc8b
     role: 4
@@ -1884,9 +1884,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer11 Variant
+  - prefabName: Tallboy_096x044x084_Rust
     sourceFolder: 
     guid: 0f744c8805e827949a1c8acfda596568
     role: 4
@@ -1901,9 +1901,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer12 Variant
+  - prefabName: Tallboy_096x044x084_Brown
     sourceFolder: 
     guid: 601631fadbd8fff45bbd6a7eabd9f70c
     role: 4
@@ -1918,9 +1918,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer13 Variant
+  - prefabName: Tallboy_096x044x084_White
     sourceFolder: 
     guid: 83b4257a5ded11a4cb4a40c511020891
     role: 4
@@ -1935,9 +1935,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer14 Variant
+  - prefabName: Tallboy_054x044x084_Black
     sourceFolder: 
     guid: 684a5ca8ce97ea94a92dbd83c0abf30d
     role: 4
@@ -1952,9 +1952,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer15 Variant
+  - prefabName: Tallboy_085x039x081_Rust
     sourceFolder: 
     guid: c477749121a4c5f4b88f62beefcce813
     role: 4
@@ -1969,9 +1969,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer16 Variant
+  - prefabName: Tallboy_085x039x081_Brown
     sourceFolder: 
     guid: aac538d0e183167459c3cc75ffd5ccae
     role: 4
@@ -1986,9 +1986,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer17 Variant
+  - prefabName: Tallboy_085x039x081_Black
     sourceFolder: 
     guid: 31f5bca6180fc264189e2091f5db917a
     role: 4
@@ -2003,9 +2003,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer18 Variant
+  - prefabName: Tallboy_085x039x081_Rust_2
     sourceFolder: 
     guid: 4ae7ed9cb4c88a84d9826f1c0f0db116
     role: 4
@@ -2020,9 +2020,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer19 Variant
+  - prefabName: Chest_035x028x059_White
     sourceFolder: 
     guid: 457e55b0ce0e29a4dab471d02725caf8
     role: 4
@@ -2037,9 +2037,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer20 Variant
+  - prefabName: Chest_035x028x059_Black
     sourceFolder: 
     guid: 6c69ca3fd38de1a429e7d4dd34508036
     role: 4
@@ -2054,9 +2054,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer21 Variant
+  - prefabName: Kids_tallboy_034x042x076_White
     sourceFolder: 
     guid: 7c07dd3f7dacbac4fa33fcdf4c6e52e3
     role: 4
@@ -2071,9 +2071,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer22 Variant
+  - prefabName: Kids_tallboy_034x042x076_Black
     sourceFolder: 
     guid: af706593e88c2c1409f654649f000a75
     role: 4
@@ -2088,9 +2088,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer23 Variant
+  - prefabName: Kids_chest_034x042x052_Black
     sourceFolder: 
     guid: 54f8d21e683a85c40b14d3be11e0e5b0
     role: 4
@@ -2105,9 +2105,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer24 Variant
+  - prefabName: Kids_chest_034x042x057_White
     sourceFolder: 
     guid: 441b3b42a08b627469f169f6458a6990
     role: 4
@@ -2122,9 +2122,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer25 Variant
+  - prefabName: Kids_chest_034x042x057_Blue
     sourceFolder: 
     guid: 579bb21743dd0454aafb7c21448c9342
     role: 4
@@ -2139,9 +2139,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer26 Variant
+  - prefabName: Kids_chest_034x042x057_Red
     sourceFolder: 
     guid: 9003341e700470d43bec245b5cb9d6bd
     role: 4
@@ -2156,9 +2156,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer27 Variant
+  - prefabName: Kids_chest_034x043x062_Black
     sourceFolder: 
     guid: 10390b494cca7f944b7dcad2189405a2
     role: 4
@@ -2173,9 +2173,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer28 Variant
+  - prefabName: Kids_chest_034x043x062_Black_2
     sourceFolder: 
     guid: 50f5becfb5f385a408c417dc5aa5af79
     role: 4
@@ -2190,9 +2190,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer29 Variant
+  - prefabName: Tallboy_078x045x079_White
     sourceFolder: 
     guid: 50689e0e3f13a244fa4e9ffc07486c04
     role: 4
@@ -2207,9 +2207,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer30 Variant
+  - prefabName: Lowboy_078x045x040_White
     sourceFolder: 
     guid: c3e56cc7520c6da47ad522944dcaca6c
     role: 4
@@ -2224,9 +2224,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer31 Variant
+  - prefabName: Dresser_189x052x120_Black
     sourceFolder: 
     guid: e4ed79317f870b64780d355322a1d985
     role: 4
@@ -2241,9 +2241,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer32 Variant
+  - prefabName: Dresser_189x052x120_Red
     sourceFolder: 
     guid: 67895c4343c4c364597e2a4d9c94b37a
     role: 4
@@ -2258,9 +2258,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer33 Variant
+  - prefabName: Dresser_100x054x122_Rust
     sourceFolder: 
     guid: ce6a38a03fa4eee42937b5a77ae15edb
     role: 4
@@ -2275,9 +2275,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer34 Variant
+  - prefabName: Dresser_100x054x122_White
     sourceFolder: 
     guid: c8643df30553dd842878c9e536d49e9b
     role: 4
@@ -2292,9 +2292,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer35 Variant
+  - prefabName: Dresser_208x057x107_Brown
     sourceFolder: 
     guid: 59440565d1677cb45bc39499b4338d86
     role: 4
@@ -2309,9 +2309,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer36 Variant
+  - prefabName: Dresser_208x057x107_Brown_2
     sourceFolder: 
     guid: 9d0a930fbde1b73449f71976cc6e20aa
     role: 4
@@ -2326,9 +2326,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer37 Variant
+  - prefabName: Dresser_076x057x107_Brown
     sourceFolder: 
     guid: 336f690126e88504f9e458d20ec323a8
     role: 4
@@ -2343,9 +2343,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer38 Variant
+  - prefabName: Dresser_157x059x106_White
     sourceFolder: 
     guid: 545523110569b2944a1303f85227cc32
     role: 4
@@ -2360,9 +2360,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer39 Variant
+  - prefabName: Dresser_157x059x106_Black
     sourceFolder: 
     guid: f93d15937e9f7744e828df6ecb95ef85
     role: 4
@@ -2377,9 +2377,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer40 Variant
+  - prefabName: Dresser_157x059x107_Rust
     sourceFolder: 
     guid: 3181fb3922ba648428be87ce2a44895e
     role: 4
@@ -2394,9 +2394,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer41 Variant
+  - prefabName: Tallboy_047x031x088_White
     sourceFolder: 
     guid: c4e728119e4ad4b4890e31ff8aa265dc
     role: 4
@@ -2411,9 +2411,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer42 Variant
+  - prefabName: Tallboy_036x031x088_White
     sourceFolder: 
     guid: 07accf71bd10b16429c2ef8b362a3e19
     role: 4
@@ -2428,9 +2428,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer43 Variant
+  - prefabName: Tallboy_048x075x073_White
     sourceFolder: 
     guid: 46ad20fe9e7523a4983b7a9fb2a44f42
     role: 4
@@ -2445,9 +2445,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer44 Variant
+  - prefabName: Tallboy_048x040x073_White
     sourceFolder: 
     guid: cb02a47ae53408c409b18f2970ea3169
     role: 4
@@ -2462,9 +2462,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer45 Variant
+  - prefabName: Dresser_106x046x110_Grey
     sourceFolder: 
     guid: 0c5ff3af9e341374498e6a1ccd9c8fe4
     role: 4
@@ -2479,9 +2479,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer46 Variant
+  - prefabName: Dresser_037x044x110_Grey
     sourceFolder: 
     guid: b8d295568be48254b87838c2616c12b1
     role: 4
@@ -2496,9 +2496,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer47 Variant
+  - prefabName: Dresser_171x094x100_Brown
     sourceFolder: 
     guid: 61efa47826897eb4b8fdc2f2d6b70a8c
     role: 4
@@ -2513,9 +2513,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer48 Variant
+  - prefabName: Dresser_090x094x100_Brown
     sourceFolder: 
     guid: 9992785e9161eee4d9836a5e01cf06d7
     role: 4
@@ -2530,9 +2530,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer49 Variant
+  - prefabName: Dresser_037x044x108_Rust
     sourceFolder: 
     guid: 7f4d61ae4053d4e43a94167d9e8b0b2b
     role: 4
@@ -2547,9 +2547,9 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
-  - prefabName: Drawer50 Variant
+  - prefabName: Dresser_072x044x108_Rust
     sourceFolder: 
     guid: a94f3075a95ee8d4aacc28f841bdb62c
     role: 4
@@ -2564,7 +2564,7 @@ MonoBehaviour:
     wallBacked: 1
     freestanding: 0
     mountHeight: 0
-    frontIsNegativeZ: 0
+    frontIsNegativeZ: 1
     enabled: 1
   requiredRoles: Sleeping,Storage
   optionalRoles: Accessory
@@ -2578,104 +2578,113 @@ MonoBehaviour:
   freestandingGap: 0.05
   wallBackGap: 0.02
   maxAccessories: 2
+  avoidDoorWalls: 1
+  propBudget: 7
+  fillRoles: Storage
+  bedsidePrefix: Lowboy
+  bedsideAnchorPrefix: Bed_Large
+  fittedRun: 0
+  jointOverlap: -0.01
+  runDepth: 0.6
+  randomiseLayout: 0
   Notes:
-  - accessory 'Closet01' has mountHeight 0 and will be placed as a floor-standing
+  - accessory 'Wardrobe_175x89x254_Cream' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Armoire_243x89x254_Brown' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Wardrobe_202x89x254_DarkRust' has mountHeight 0 and will be placed
+    as a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Locker_130x89x254_White' has mountHeight 0 and will be placed as a
+    floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Locker_130x89x254_2_Black' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Locker_130x89x254_3_Cream' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Wardrobe_194x89x254_Brown' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Wardrobe_194x89x254_2_DarkRust' has mountHeight 0 and will be placed
+    as a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Armoire_257x89x254_White' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Armoire_257x89x254_2_Black' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Linen_109x89x254_Cream' has mountHeight 0 and will be placed as a
+    floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Linen_109x89x254_4_Brown' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Linen_109x89x254_5_DarkRust' has mountHeight 0 and will be placed
+    as a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Linen_109x89x254_6_White' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Linen_109x89x254_7_Black' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Linen_109x89x254_8_Cream' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Linen_109x89x254_9_Brown' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Linen_109x89x254_10_DarkRust' has mountHeight 0 and will be placed
+    as a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Linen_109x89x254_2_White' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Linen_109x89x254_3_Black' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Hutch_135x98x254_Cream' has mountHeight 0 and will be placed as a
+    floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Hutch_135x98x254_2_Brown' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Hutch_135x98x254_3_DarkRust' has mountHeight 0 and will be placed
+    as a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Hutch_135x98x254_4_White' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Hutch_135x98x254_5_Black' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Broom_68x98x254_Cream' has mountHeight 0 and will be placed as a floor-standing
     prop; give it its real role if that is wrong.
-  - accessory 'Closet02' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet03' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet04' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet05' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet06' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet07' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet08' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet09' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet10' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet11' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet12' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet13' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet14' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet15' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet16' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet17' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet18' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet19' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet20' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet21' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet22' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet23' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet24' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet25' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet26' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet27' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet28' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet29' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet30' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet31' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet32' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet33' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet34' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet35' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet36' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet37' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet38' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet39' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet40' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet41' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet42' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet43' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet44' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet45' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet46' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet47' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet48' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet49' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
-  - accessory 'Closet50' has mountHeight 0 and will be placed as a floor-standing
-    prop; give it its real role if that is wrong.
+  - accessory 'Broom_68x98x254_2_Brown' has mountHeight 0 and will be placed as a
+    floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Broom_68x98x254_3_DarkRust' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Broom_68x98x254_4_White' has mountHeight 0 and will be placed as a
+    floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Broom_68x98x254_5_Black' has mountHeight 0 and will be placed as a
+    floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Etagere_62x46x117_Cream' has mountHeight 0 and will be placed as a
+    floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Etagere_62x46x117_2_Cream' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Etagere_62x46x117_3_Cream' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Bookcase_112x46x235_Cream' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Etagere_62x46x117_4_Brown' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Etagere_62x46x117_5_Brown' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Etagere_62x46x117_6_Brown' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Bookcase_112x46x235_2_Rust' has mountHeight 0 and will be placed as
+    a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Etagere_62x46x117_7_DarkRust' has mountHeight 0 and will be placed
+    as a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Etagere_62x46x117_8_DarkRust' has mountHeight 0 and will be placed
+    as a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Etagere_62x46x117_9_DarkRust' has mountHeight 0 and will be placed
+    as a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Bookcase_112x46x235_3_DarkRust' has mountHeight 0 and will be placed
+    as a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Etagere_Doored_63x49x117_White' has mountHeight 0 and will be placed
+    as a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Etagere_Doored_63x49x117_2_White' has mountHeight 0 and will be placed
+    as a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Etagere_Doored_63x49x117_3_White' has mountHeight 0 and will be placed
+    as a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Bookcase_Doored_113x49x235_White' has mountHeight 0 and will be placed
+    as a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Etagere_Doored_63x49x117_4_Black' has mountHeight 0 and will be placed
+    as a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Etagere_Doored_63x49x117_5_Black' has mountHeight 0 and will be placed
+    as a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Etagere_Doored_63x49x117_6_Black' has mountHeight 0 and will be placed
+    as a floor-standing prop; give it its real role if that is wrong.
+  - accessory 'Bookcase_Doored_113x49x235_2_Black' has mountHeight 0 and will be
+    placed as a floor-standing prop; give it its real role if that is wrong.

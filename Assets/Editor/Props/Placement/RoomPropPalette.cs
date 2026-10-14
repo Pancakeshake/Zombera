@@ -99,6 +99,35 @@ namespace Zombera.Editor
         [Tooltip("Most accessories placed once the required roles are seated. More reads as clutter.")]
         [Min(0)] public int maxAccessories = 2;
 
+        [Header("Room budget")]
+        [Tooltip("Keep furniture off the walls that carry a doorway. A bedroom's door is how you get in, and a " +
+                 "wardrobe against it is the first thing anyone meets; the whole wall is reserved rather than " +
+                 "just the opening, because leaving the rest of the wall free still allows a chest hard against " +
+                 "the frame. Set here rather than only on the tool window so a ROOM TYPE can require it whatever " +
+                 "the window's toggle says.")]
+        public bool avoidDoorWalls;
+        [Tooltip("Most props this room may hold IN TOTAL, counted after every phase, or 0 for no limit. A room " +
+                 "whose required set is one module per role comes out with a token three pieces however large it " +
+                 "is; a budget is what lets a big room be furnished without letting it be packed to the walls.")]
+        [Min(0)] public int propBudget;
+
+        [Tooltip("Roles the fill phase may place REPEATEDLY, along each wall, to spend the budget once the " +
+                 "required and optional sets are down. Separate from optionalRoles, which places at most one per " +
+                 "free stretch and is capped by maxAccessories. Blank means no fill phase, which is every room " +
+                 "type that has not asked for one. Example: Storage")]
+        public string fillRoles = "";
+
+        [Header("Bedside pair")]
+        [Tooltip("A piece to stand AGAINST EACH SIDE of an anchor — a bedside table either side of a double bed. " +
+                 "Matched by prefab-name prefix. Four names in one: this one, and bedsideAnchorPrefix below. A " +
+                 "side with no room goes without rather than moving the piece somewhere else. Example: Lowboy")]
+        public string bedsidePrefix = "";
+
+        [Tooltip("The prefab-name prefix of the piece the bedside pair flanks. Only a room whose anchor is " +
+                 "present gets a pair, so a room given a single bed and this set to Bed_Large simply has none. " +
+                 "Example: Bed_Large")]
+        public string bedsideAnchorPrefix = "";
+
         [Header("Fitted run (kitchens)")]
         [Tooltip("Build ONE continuous fitted run along one wall instead of scattering the roles over several " +
                  "walls. Every Counter and Appliance goes into a single unbroken line and is chained socket to " +
@@ -114,11 +143,28 @@ namespace Zombera.Editor
         [Tooltip("Depth (m) of the fitted run, used to decide whether an island leaves room to walk past it.")]
         [Min(0f)] public float runDepth = 0.60f;
 
+        [Tooltip("RANDOMISE THE LAYOUT on every placement: which walls the run uses (a straight wall or an L " +
+                 "around a corner), the door-style colour, the cupboard mixture, and which fridge, oven, hob, " +
+                 "hood and basin are chosen. Off, every kitchen of a given size comes out the same; a seed " +
+                 "reproduces a layout that was accepted.")]
+        public bool randomiseLayout;
+
         private List<RoomPropRole> _requiredScratch;
         private List<RoomPropRole> _optionalScratch;
+        private List<RoomPropRole> _fillScratch;
 
         /// <summary>Required roles, parsed once per call. Empty when the field is blank or unparseable.</summary>
         public IReadOnlyList<RoomPropRole> RequiredRoles => ParseRoles(requiredRoles, ref _requiredScratch);
+
+        /// <summary>
+        ///     Roles the fill phase may repeat, parsed once per call.
+        /// </summary>
+        /// <remarks>
+        ///     EMPTY WHEN UNPARSEABLE RATHER THAN A DEFAULT, unlike the required set: a room type that never asked
+        ///     for a fill phase must get none, and a typo in this field silently leaving the room at its old prop
+        ///     count is far better than a typo filling it with the wrong role.
+        /// </remarks>
+        public IReadOnlyList<RoomPropRole> FillRoles => ParseRoles(fillRoles, ref _fillScratch);
 
         /// <summary>Optional roles, parsed once per call.</summary>
         public IReadOnlyList<RoomPropRole> OptionalRoles => ParseRoles(optionalRoles, ref _optionalScratch);

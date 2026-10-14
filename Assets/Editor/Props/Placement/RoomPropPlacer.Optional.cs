@@ -49,9 +49,17 @@ namespace Zombera.Editor
             float cursor,
             bool anchorAtStart,
             IReadOnlyList<RoomPropModule> catalog,
-            IReadOnlyList<RoomPropRole> optionalRoles)
+            IReadOnlyList<RoomPropRole> optionalRoles,
+            int limit = -1)
         {
             if (run.Length <= 0f || optionalRoles == null || optionalRoles.Count == 0)
+                return;
+
+            // A LIMIT OF ITS OWN, so the SAME roles can be offered to every wall a few at a time. The primary
+            // wall takes the room's whole accessory allowance; each of the others takes one piece, which is what
+            // spreads cupboards around a room instead of stacking them against the first wall chosen.
+            var cap = limit >= 0 ? limit : request.MaxAccessories;
+            if (cap <= 0)
                 return;
 
             // The required set runs from the run's start when it was anchored there, and ends at the cursor;
@@ -66,7 +74,7 @@ namespace Zombera.Editor
             var seated = new List<RoomPropPlacement>(2);
             var made = 0;
 
-            for (var r = 0; r < optionalRoles.Count && made < request.MaxAccessories; r++)
+            for (var r = 0; r < optionalRoles.Count && made < cap; r++)
             {
                 var role = optionalRoles[r];
                 var candidates = CollectRole(catalog, role);
@@ -75,11 +83,21 @@ namespace Zombera.Editor
                 // SelectCandidate relies on this order, so the comparable-size scan can stop early.
                 candidates.Sort((a, b) => b.Run.CompareTo(a.Run));
 
-                for (var i = 0; i < intervals.Count && made < request.MaxAccessories; i++)
+                for (var i = 0; i < intervals.Count && made < cap; i++)
                 {
                     if (!TrySeatInInterval(
                             request, run, intervals[i], candidates, role, Salt(r, i),
                             blockedFrom, blockedTo, out var placement))
+                        continue;
+
+                    // FITTING THE RUN IS NOT THE SAME AS FITTING THE ROOM. The interval was cut out of the
+                    // required set ON THIS WALL, so it says nothing about a fixture standing on a PERPENDICULAR
+                    // wall whose footprint reaches into this corner. Measured before this check existed: a
+                    // 1.91 x 2.27 m bed and a 2.57 x 0.89 m wardrobe sharing 2.24 x 0.86 m of floor — the
+                    // wardrobe standing inside the bed — on a room whose every joint was otherwise clean.
+                    var module = ModuleOf(catalog, placement);
+
+                    if (module.IsValid && ClashesWithAny(FootprintOf(placement, module), placed, catalog))
                         continue;
 
                     seated.Add(placement);

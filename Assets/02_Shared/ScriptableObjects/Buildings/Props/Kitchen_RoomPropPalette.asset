@@ -16,7 +16,7 @@ MonoBehaviour:
   outputFolderPattern: Assets/02_Shared/Prefabs/Prop_Placement/{room}/{size}
   roomPropFolder: Assets/02_Shared/Prefabs/Props_Per_Room/Kitchen
   entries:
-  - prefabName: CabinetBase_A01 Variant
+  - prefabName: CabinetBase_A01_042x060x092_Blue
     sourceFolder: 
     guid: 193e8f8c30eae824c89f9409669951c3
     role: 5
@@ -33,7 +33,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_A02 Variant
+  - prefabName: CabinetBase_A02_042x060x092_Blue
     sourceFolder: 
     guid: b49e1f62c6286b446bbe5a7db44f70a8
     role: 5
@@ -50,7 +50,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_A03 Variant
+  - prefabName: CabinetBase_A03_042x059x092_Blue
     sourceFolder: 
     guid: abd86973434619542925035b6bab5f74
     role: 5
@@ -67,7 +67,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_A04 Variant
+  - prefabName: CabinetBase_A04_042x060x092_Blue
     sourceFolder: 
     guid: d4c3f9a0f180d034bafd060ef574f83f
     role: 5
@@ -84,7 +84,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_ACorner01 Variant
+  - prefabName: CabinetBase_ACorner01_078x078x092_Blue
     sourceFolder: 
     guid: 4d6b2b9bfdeb7e04aa06f2d30ec1c69c
     role: 5
@@ -101,7 +101,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_A_Sink Variant
+  - prefabName: CabinetBase_A_Sink_084x060x092_Blue
     sourceFolder: 
     guid: 91d9f09f79b36fc46935785ecd612dfc
     role: 5
@@ -118,7 +118,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_B01 Variant
+  - prefabName: CabinetBase_B01_042x059x092_Brown
     sourceFolder: 
     guid: 67881b798abade84da821912848df182
     role: 5
@@ -135,7 +135,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_B02 Variant
+  - prefabName: CabinetBase_B02_042x059x092_Brown
     sourceFolder: 
     guid: 09a2f66f127a3c748879432f90bfbe60
     role: 5
@@ -152,7 +152,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_B03 Variant
+  - prefabName: CabinetBase_B03_042x060x092_Brown
     sourceFolder: 
     guid: e3350c4449536474197f69dd8a361cff
     role: 5
@@ -169,7 +169,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_B04 Variant
+  - prefabName: CabinetBase_B04_042x060x092_Brown
     sourceFolder: 
     guid: acec624494d19234cbd31b9270ae80a5
     role: 5
@@ -186,7 +186,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_BCorner01 Variant
+  - prefabName: CabinetBase_BCorner01_078x078x092_Brown
     sourceFolder: 
     guid: 2194793ad7f181146996526f174642fe
     role: 5
@@ -203,7 +203,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_B_Sink Variant
+  - prefabName: CabinetBase_B_Sink_084x059x092_Brown
     sourceFolder: 
     guid: 651d29d88748f06438600c78c877571c
     role: 5
@@ -220,7 +220,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_C01 Variant
+  - prefabName: CabinetBase_C01_042x060x092_Rust
     sourceFolder: 
     guid: 4e2e634aa081a254fa98838c06e2dbf5
     role: 5
@@ -237,7 +237,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_C02 Variant
+  - prefabName: CabinetBase_C02_042x060x092_Rust
     sourceFolder: 
     guid: 99c981b64181a0d40a70255aa259175c
     role: 5
@@ -254,7 +254,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_C03 Variant
+  - prefabName: CabinetBase_C03_042x060x092_Rust
     sourceFolder: 
     guid: 774d98890fa993142971bf15cdd626f9
     role: 5
@@ -271,7 +271,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_C04 Variant
+  - prefabName: CabinetBase_C04_042x060x092_Rust
     sourceFolder: 
     guid: 16ad3dc559687074d866854a5ef91a55
     role: 5
@@ -288,7 +288,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_CCorner01 Variant
+  - prefabName: CabinetBase_CCorner01_078x078x092_Rust
     sourceFolder: 
     guid: 5c39e493a986d6841b727541f182b870
     role: 5
@@ -305,7 +305,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_C_Sink Variant
+  - prefabName: CabinetBase_C_Sink_084x060x092_Rust
     sourceFolder: 
     guid: 66c7c8ae7aff3b644b682fe3099cad44
     role: 5
@@ -322,7 +322,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_D01 Variant
+  - prefabName: CabinetBase_D01_042x060x092_Black
     sourceFolder: 
     guid: 405ade912e5bd5b4e94f2a6060a80c67
     role: 5
@@ -339,7 +339,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_D02 Variant
+  - prefabName: CabinetBase_D02_042x060x092_Black
     sourceFolder: 
     guid: 8659073eec4f8694181bc7a86d178c42
     role: 5
@@ -356,7 +356,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_D03 Variant
+  - prefabName: CabinetBase_D03_042x060x092_Black
     sourceFolder: 
     guid: a8ad8429e4b74a6498981ac560b68e71
     role: 5
@@ -373,7 +373,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_D04 Variant
+  - prefabName: CabinetBase_D04_042x060x092_Black
     sourceFolder: 
     guid: 3f084ee1e6122724598d433c5550c9ec
     role: 5
@@ -390,7 +390,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_DCorner01 Variant
+  - prefabName: CabinetBase_DCorner01_078x078x092_Black
     sourceFolder: 
     guid: d45556ddf27ac7e46bd8c131e61e22a5
     role: 5
@@ -407,7 +407,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_D_Sink Variant
+  - prefabName: CabinetBase_D_Sink_084x060x092_Black
     sourceFolder: 
     guid: 766035a7195d560478249364b853f294
     role: 5
@@ -424,7 +424,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_E01 Variant
+  - prefabName: CabinetBase_E01_042x060x092_White
     sourceFolder: 
     guid: fec02892bb3e93843861d4933d9e6abc
     role: 5
@@ -441,7 +441,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_E02 Variant
+  - prefabName: CabinetBase_E02_042x060x092_White
     sourceFolder: 
     guid: 11bea080fddb90540a28e27fa687c49c
     role: 5
@@ -458,7 +458,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_E03 Variant
+  - prefabName: CabinetBase_E03_042x060x092_White
     sourceFolder: 
     guid: 7aa8fe0923ae50a479438ac383c8b99a
     role: 5
@@ -475,7 +475,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_E04 Variant
+  - prefabName: CabinetBase_E04_042x060x092_White
     sourceFolder: 
     guid: a7a5b0821d065b24c80ea4f0269be552
     role: 5
@@ -492,7 +492,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_ECorner01 Variant
+  - prefabName: CabinetBase_ECorner01_078x078x092_White
     sourceFolder: 
     guid: 1dab43d512453564187e35ad455f1628
     role: 5
@@ -509,7 +509,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_E_Sink Variant
+  - prefabName: CabinetBase_E_Sink_084x060x092_White
     sourceFolder: 
     guid: 4f099b94baf3921438e4e61edad71a03
     role: 5
@@ -526,7 +526,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_F01 Variant
+  - prefabName: CabinetBase_F01_042x059x092_Red
     sourceFolder: 
     guid: 2b4521fecd2412b4f881977314edf4af
     role: 5
@@ -543,7 +543,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_F02 Variant
+  - prefabName: CabinetBase_F02_042x059x092_Red
     sourceFolder: 
     guid: af94a38876c0d5a4b94babd07d93c903
     role: 5
@@ -560,7 +560,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_F03 Variant
+  - prefabName: CabinetBase_F03_042x059x092_Red
     sourceFolder: 
     guid: b2f83ae6db674ef44bc1760b266ab0dd
     role: 5
@@ -577,7 +577,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_F04 Variant
+  - prefabName: CabinetBase_F04_042x059x092_Red
     sourceFolder: 
     guid: 095784a70a73a2b4f9213aa6d1ded331
     role: 5
@@ -594,7 +594,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_FCorner01 Variant
+  - prefabName: CabinetBase_FCorner01_078x078x092_Red
     sourceFolder: 
     guid: 15ace82c886d1cc4092a0d07c28d4f35
     role: 5
@@ -611,7 +611,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_F_Sink Variant
+  - prefabName: CabinetBase_F_Sink_084x059x092_Red
     sourceFolder: 
     guid: 950d7c6d2e289c446bb160d922b68ce7
     role: 5
@@ -628,7 +628,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_G01 Variant
+  - prefabName: CabinetBase_G01_042x058x092_Brown
     sourceFolder: 
     guid: f29913c474b6e604f9524711a4d1cb6c
     role: 5
@@ -645,7 +645,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_G02 Variant
+  - prefabName: CabinetBase_G02_042x058x092_Brown
     sourceFolder: 
     guid: a4e991deb56b5dc4e92faaaff471a7f1
     role: 5
@@ -662,7 +662,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_G03 Variant
+  - prefabName: CabinetBase_G03_042x058x092_Brown
     sourceFolder: 
     guid: c1da2fbddb557944b8563dfe89cd979c
     role: 5
@@ -679,7 +679,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_G04 Variant
+  - prefabName: CabinetBase_G04_042x058x092_Brown
     sourceFolder: 
     guid: 56d320d7f3a36504c84b23b57c167737
     role: 5
@@ -696,7 +696,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_GCorner01 Variant
+  - prefabName: CabinetBase_GCorner01_078x078x092_Brown
     sourceFolder: 
     guid: 61f19210ccb263c4daadb048b8c55ed1
     role: 5
@@ -713,7 +713,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetBase_G_Sink Variant
+  - prefabName: CabinetBase_G_Sink_084x058x092_Brown
     sourceFolder: 
     guid: b7c6dde99e9cbe844b244b2ed230900d
     role: 5
@@ -730,7 +730,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_A05 Variant
+  - prefabName: CabinetWall_A05_042x060x063_Blue
     sourceFolder: 
     guid: d03e5f442adcfa7478a1d4a8e41c1646
     role: 5
@@ -747,7 +747,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_A06 Variant
+  - prefabName: CabinetWall_A06_042x060x063_Blue
     sourceFolder: 
     guid: cfcc7d5b9a31cde43b24adfa456f9bc2
     role: 5
@@ -764,7 +764,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_A07 Variant
+  - prefabName: CabinetWall_A07_042x055x063_Blue
     sourceFolder: 
     guid: 8fdb1f6ecd097504295e1a000d2e9187
     role: 5
@@ -781,7 +781,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_ACorner02 Variant
+  - prefabName: CabinetWall_ACorner02_078x078x063_Blue
     sourceFolder: 
     guid: 23c944a7963156340a2d0bdabb15adcf
     role: 5
@@ -798,7 +798,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_B05 Variant
+  - prefabName: CabinetWall_B05_042x059x063_Brown
     sourceFolder: 
     guid: 968e294569def3540bda9784a6394b50
     role: 5
@@ -815,7 +815,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_B06 Variant
+  - prefabName: CabinetWall_B06_042x059x063_Brown
     sourceFolder: 
     guid: 010c5ba80b4d33b44ab3e8a9ff6ec88a
     role: 5
@@ -832,7 +832,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_B07 Variant
+  - prefabName: CabinetWall_B07_042x055x063_Brown
     sourceFolder: 
     guid: 16a741663e555004189cf9a4d2609bf4
     role: 5
@@ -849,7 +849,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_BCorner02 Variant
+  - prefabName: CabinetWall_BCorner02_078x078x063_Brown
     sourceFolder: 
     guid: 0659f580c4023fa4eb7f2e339c1ec5d2
     role: 5
@@ -866,7 +866,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_C05 Variant
+  - prefabName: CabinetWall_C05_042x060x063_Rust
     sourceFolder: 
     guid: 30f43f31103665041a6554066d77daf3
     role: 5
@@ -883,7 +883,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_C06 Variant
+  - prefabName: CabinetWall_C06_042x060x063_Rust
     sourceFolder: 
     guid: bd9bd89c6e5821e42b1b414c479bc4c8
     role: 5
@@ -900,7 +900,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_C07 Variant
+  - prefabName: CabinetWall_C07_042x055x063_Rust
     sourceFolder: 
     guid: 57dfe8331bbaf3646a6eb11517c0f120
     role: 5
@@ -917,7 +917,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_CCorner02 Variant
+  - prefabName: CabinetWall_CCorner02_078x078x063_Rust
     sourceFolder: 
     guid: eb757994f118e6e47af1f38a608ed89d
     role: 5
@@ -934,7 +934,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_D05 Variant
+  - prefabName: CabinetWall_D05_042x060x063_Black
     sourceFolder: 
     guid: a63cf8fdbea7b214eb53ce33f1298ca9
     role: 5
@@ -951,7 +951,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_D06 Variant
+  - prefabName: CabinetWall_D06_042x060x063_Black
     sourceFolder: 
     guid: 0be5b6ae71a39dd4884043614fc28bf6
     role: 5
@@ -968,7 +968,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_D07 Variant
+  - prefabName: CabinetWall_D07_042x055x063_Black
     sourceFolder: 
     guid: cf024c751a68c244b9daeda4bd32306f
     role: 5
@@ -985,7 +985,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_DCorner02 Variant
+  - prefabName: CabinetWall_DCorner02_078x078x063_Black
     sourceFolder: 
     guid: 26b222c2ea1364546a2f83ed1873d209
     role: 5
@@ -1002,7 +1002,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_E05 Variant
+  - prefabName: CabinetWall_E05_042x060x063_White
     sourceFolder: 
     guid: 017186dbca75b294da001a4403443294
     role: 5
@@ -1019,7 +1019,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_E06 Variant
+  - prefabName: CabinetWall_E06_042x060x063_White
     sourceFolder: 
     guid: 066608c8d2486094ab62346d476d42f5
     role: 5
@@ -1036,7 +1036,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_E07 Variant
+  - prefabName: CabinetWall_E07_042x055x063_White
     sourceFolder: 
     guid: 8d115da3b53be3b418761679f2823d2c
     role: 5
@@ -1053,7 +1053,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_ECorner02 Variant
+  - prefabName: CabinetWall_ECorner02_078x078x063_White
     sourceFolder: 
     guid: 44a1aa4f081c53743bc81b46e54d44db
     role: 5
@@ -1070,7 +1070,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_F05 Variant
+  - prefabName: CabinetWall_F05_042x059x063_Red
     sourceFolder: 
     guid: 040416ba5152e1a47bac27151d057bec
     role: 5
@@ -1087,7 +1087,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_F06 Variant
+  - prefabName: CabinetWall_F06_042x059x063_Red
     sourceFolder: 
     guid: 13a3a48e86bc13148b9f61aeeaf56a74
     role: 5
@@ -1104,7 +1104,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_F07 Variant
+  - prefabName: CabinetWall_F07_042x055x063_Red
     sourceFolder: 
     guid: 471e9a2a76e1f1f4a861c4d8d23625fc
     role: 5
@@ -1121,7 +1121,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_FCorner02 Variant
+  - prefabName: CabinetWall_FCorner02_078x078x063_Red
     sourceFolder: 
     guid: e357869108efd6b46a82d94e0c410264
     role: 5
@@ -1138,7 +1138,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_G05 Variant
+  - prefabName: CabinetWall_G05_042x058x063_Brown
     sourceFolder: 
     guid: 48d8cc42468d0bc42b9d7731b8894ac4
     role: 5
@@ -1155,7 +1155,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_G06 Variant
+  - prefabName: CabinetWall_G06_042x058x063_Brown
     sourceFolder: 
     guid: ed2c5ef562a09f84992abd8f4448cb26
     role: 5
@@ -1172,7 +1172,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_G07 Variant
+  - prefabName: CabinetWall_G07_042x055x063_Brown
     sourceFolder: 
     guid: 2addd7f30216e0c4b856253744f51794
     role: 5
@@ -1189,7 +1189,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: CabinetWall_GCorner02 Variant
+  - prefabName: CabinetWall_GCorner02_078x078x063_Brown
     sourceFolder: 
     guid: 6e618ed160a1b704299f3a99ab0d9f0d
     role: 5
@@ -1206,7 +1206,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: Chair21 Variant
+  - prefabName: Chair_043x043x078_PaleBrown
     sourceFolder: 
     guid: aea26b5427103054e92520d274480ff9
     role: 8
@@ -1223,7 +1223,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: Chair22 Variant
+  - prefabName: Chair_065x043x078_DarkRust
     sourceFolder: 
     guid: 06a4f782bf2532141a34ee9a2199964b
     role: 8
@@ -1240,7 +1240,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: Chair23 Variant
+  - prefabName: Chair_050x050x077_Brown
     sourceFolder: 
     guid: ed63b08cf7c600e41b0b5ac3f2db058b
     role: 8
@@ -1257,7 +1257,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: Chair24 Variant
+  - prefabName: Chair_044x053x104_Charcoal
     sourceFolder: 
     guid: fcfc43770adbd9e4ab1fae8017c64261
     role: 8
@@ -1274,7 +1274,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: Chair25 Variant
+  - prefabName: Chair_047x043x110_Black
     sourceFolder: 
     guid: 1d11595a1745b764e9ebcfcbf99f9421
     role: 8
@@ -1291,7 +1291,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: Chair43 Variant
+  - prefabName: Chair_039x040x078_Black
     sourceFolder: 
     guid: 8b303f9df3dde2a4e808165e221b2461
     role: 8
@@ -1308,7 +1308,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: GasStove01 Variant
+  - prefabName: GasStove_059x033x013_Black
     sourceFolder: 
     guid: 1db39411c35a87148978b1706fb0c69a
     role: 6
@@ -1325,7 +1325,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: GasStove02 Variant
+  - prefabName: GasStove_029x059x013_Black
     sourceFolder: 
     guid: 2aca58831e00899468e6c56ccc02560a
     role: 6
@@ -1342,7 +1342,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: GasStove03 Variant
+  - prefabName: GasStove_085x042x014_White
     sourceFolder: 
     guid: 40754d7900172b24a85fa5ebe590d6b0
     role: 6
@@ -1359,7 +1359,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: GasStove04 Variant
+  - prefabName: GasStove_040x042x014_White
     sourceFolder: 
     guid: 05b3a90172bcc644caa7801f5da3a2ab
     role: 6
@@ -1376,7 +1376,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: GasStove05 Variant
+  - prefabName: GasStove_076x038x005_Brown
     sourceFolder: 
     guid: 78f2faf62f89e564ea7ef840933d751a
     role: 6
@@ -1393,7 +1393,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: GasStove06 Variant
+  - prefabName: GasStove_036x038x005_Brown
     sourceFolder: 
     guid: c9f0d4467004cb043b28fa4fd9f6a541
     role: 6
@@ -1410,7 +1410,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: GasStove07 Variant
+  - prefabName: GasStove_066x058x006_DarkGreen
     sourceFolder: 
     guid: e3460fc72d9d53645826eb54c5796460
     role: 6
@@ -1427,7 +1427,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: KitchenExhaust01 Variant
+  - prefabName: KitchenExhaust_055x038x046_White
     sourceFolder: 
     guid: 8a74a68234ba33f46ab064398ba45810
     role: 11
@@ -1444,7 +1444,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: KitchenExhaust02 Variant
+  - prefabName: KitchenExhaust_055x038x046_White_2
     sourceFolder: 
     guid: 76fd3b1d8ba34154ba6fbacec353b7e4
     role: 11
@@ -1461,7 +1461,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: KitchenExhaust03 Variant
+  - prefabName: KitchenExhaust_079x041x048_White
     sourceFolder: 
     guid: 47b7f8c7a9faddb4daa53b281c2af2d4
     role: 11
@@ -1478,7 +1478,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: KitchenExhaust04 Variant
+  - prefabName: KitchenExhaust_067x038x046_White
     sourceFolder: 
     guid: 684f91f5153381d43b24ea2b06273a31
     role: 11
@@ -1495,7 +1495,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: KitchenExhaust05 Variant
+  - prefabName: KitchenExhaust_067x041x027_White
     sourceFolder: 
     guid: 82c9f8ec51a31c8439323952a8575071
     role: 11
@@ -1512,7 +1512,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: KitchenExhaust06 Variant
+  - prefabName: KitchenExhaust_063x044x046_White
     sourceFolder: 
     guid: 8c6e45ce7451aff469deb4739de8b521
     role: 11
@@ -1529,7 +1529,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: KitchenExhaust07 Variant
+  - prefabName: KitchenExhaust_054x054x049_White
     sourceFolder: 
     guid: d7bd36e86a51af645853f9518c2b7dfd
     role: 11
@@ -1546,7 +1546,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: KitchenOven01 Variant
+  - prefabName: KitchenOven_061x043x070_White
     sourceFolder: 
     guid: 146907243551bde44a49ba657b92ff96
     role: 6
@@ -1563,7 +1563,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: KitchenOven02 Variant
+  - prefabName: KitchenOven_061x043x055_White
     sourceFolder: 
     guid: 052045e27dddcf145975dac03be228a3
     role: 6
@@ -1580,7 +1580,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: KitchenOven03 Variant
+  - prefabName: KitchenOven_061x044x065_Brown
     sourceFolder: 
     guid: b6de0d6204e4f3f4888fc1f42c2bacc1
     role: 6
@@ -1597,7 +1597,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: KitchenOven04 Variant
+  - prefabName: KitchenOven_061x044x052_Brown
     sourceFolder: 
     guid: 3ef6becf5560f0a449840b153fd818f1
     role: 6
@@ -1614,7 +1614,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: KitchenOven05 Variant
+  - prefabName: KitchenOven_066x047x070_White
     sourceFolder: 
     guid: 6670c5f1a52137a4a9ec1f951daa7b92
     role: 6
@@ -1631,7 +1631,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: KitchenOven06 Variant
+  - prefabName: KitchenOven_066x047x061_White
     sourceFolder: 
     guid: b9950e498261a1a428dd758e89ec1e8a
     role: 6
@@ -1648,7 +1648,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: KitchenOven07 Variant
+  - prefabName: KitchenOven_066x047x070_Black
     sourceFolder: 
     guid: dcfd197c8d1d6a2458ffcac08d2ccfe7
     role: 6
@@ -1665,7 +1665,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: MicrowaveOven01 Variant
+  - prefabName: MicrowaveOven_054x043x034_White
     sourceFolder: 
     guid: fb690cbc6a2a255499f8f0e1755ae20b
     role: 6
@@ -1682,7 +1682,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: MicrowaveOven02 Variant
+  - prefabName: MicrowaveOven_054x045x034_White
     sourceFolder: 
     guid: 2862dde303efb374abcdca6cd004c056
     role: 6
@@ -1699,7 +1699,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: MicrowaveOven03 Variant
+  - prefabName: MicrowaveOven_052x044x031_Black
     sourceFolder: 
     guid: 0c3b5641f507d2541bb74bb18e9c6731
     role: 6
@@ -1716,7 +1716,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: MicrowaveOven04 Variant
+  - prefabName: MicrowaveOven_052x043x031_White
     sourceFolder: 
     guid: e7a47174ce5f16348840b07ee1bad385
     role: 6
@@ -1733,7 +1733,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: MicrowaveOven05 Variant
+  - prefabName: MicrowaveOven_052x045x031_Brown
     sourceFolder: 
     guid: e0ed7727189724a4fa33174c198a1b71
     role: 6
@@ -1750,7 +1750,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: MicrowaveOven06 Variant
+  - prefabName: MicrowaveOven_057x044x033_DarkGreen
     sourceFolder: 
     guid: 056e63e337867144b9473dc38a515488
     role: 6
@@ -1767,7 +1767,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: MicrowaveOven07 Variant
+  - prefabName: MicrowaveOven_057x044x033_Grey
     sourceFolder: 
     guid: 9f4eb757e67f04441a035b7974682053
     role: 6
@@ -1784,7 +1784,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: Refrigerator01 Variant
+  - prefabName: Refrigerator_081x086x174_White
     sourceFolder: 
     guid: ab47bd45ece1b8c429868e9ce0d15b21
     role: 4
@@ -1801,7 +1801,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: Refrigerator02 Variant
+  - prefabName: Refrigerator_074x080x172_White
     sourceFolder: 
     guid: cfe0b602a8e835949a29731998c49dfb
     role: 4
@@ -1818,7 +1818,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: Refrigerator03 Variant
+  - prefabName: Refrigerator_093x093x185_White
     sourceFolder: 
     guid: cd4199ccc375bdf448a3657265959402
     role: 4
@@ -1835,7 +1835,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: Refrigerator04 Variant
+  - prefabName: Refrigerator_093x093x185_White_2
     sourceFolder: 
     guid: 6bc49b54bb2ecc34b833596353cc452b
     role: 4
@@ -1852,7 +1852,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: Refrigerator05 Variant
+  - prefabName: Refrigerator_093x099x185_White
     sourceFolder: 
     guid: 49e71bf58aca5544d950e4854b787800
     role: 4
@@ -1869,7 +1869,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: Refrigerator06 Variant
+  - prefabName: Refrigerator_093x098x185_White
     sourceFolder: 
     guid: e3c9ef38d7f7c5d4aa35baeebff2b03b
     role: 4
@@ -1886,7 +1886,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: Refrigerator07 Variant
+  - prefabName: Refrigerator_080x072x143_White
     sourceFolder: 
     guid: ea17601e9d7bce34aa8d9c550b9b2627
     role: 4
@@ -1903,7 +1903,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: SM_TrashCan Variant Variant Variant
+  - prefabName: Bin_030x038x051_Grey
     sourceFolder: 
     guid: 30c27d772847d3f4e9219b81cee410b6
     role: 11
@@ -1920,7 +1920,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: Sink01 Variant
+  - prefabName: Sink_071x045x108_White
     sourceFolder: 
     guid: 2c121c7a2612d7b4f9733342bad29769
     role: 2
@@ -1937,7 +1937,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: Sink02 Variant
+  - prefabName: Sink_094x045x113_Black
     sourceFolder: 
     guid: e0c25afe0995fdb49a4176c21ee41397
     role: 2
@@ -1954,7 +1954,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: Sink03 Variant
+  - prefabName: Sink_064x045x096_White
     sourceFolder: 
     guid: d33b38a9ea568784c94b94e1a682bc56
     role: 2
@@ -1971,7 +1971,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: Sink04 Variant
+  - prefabName: Sink_063x044x110_White
     sourceFolder: 
     guid: bc7f79a9e04ade24584f9563d13aa4d8
     role: 2
@@ -1988,7 +1988,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: Sink05 Variant
+  - prefabName: Sink_094x045x113_DarkGreen
     sourceFolder: 
     guid: 6dea87d41404f9c4b84eb194ab783b89
     role: 2
@@ -2005,7 +2005,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: Sink06 Variant
+  - prefabName: Sink_066x045x092_White
     sourceFolder: 
     guid: d1b3a0b8d413971419edbd3d18ed5512
     role: 2
@@ -2022,7 +2022,7 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  - prefabName: Sink07 Variant
+  - prefabName: Sink_069x042x112_Grey
     sourceFolder: 
     guid: 184373899d28f9d46ad90fb7269a7bb4
     role: 2
@@ -2051,9 +2051,12 @@ MonoBehaviour:
   freestandingGap: 0.05
   wallBackGap: 0.02
   maxAccessories: 2
+  propBudget: 0
+  fillRoles: 
   fittedRun: 1
   jointOverlap: -0.01
   runDepth: 0.6
+  randomiseLayout: 1
   Notes:
   - '''Chair21 Variant'' is marked BOTH free-standing and wall-backed; it will stand
     clear of the walls and reserve no run. Clear wallBacked if that is intended.'

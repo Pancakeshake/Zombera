@@ -197,6 +197,13 @@ namespace Zombera.Editor
                 return false;
             }
 
+            // THE ROLE FILTERS ARE APPLIED TO THE CATALOG ITSELF, ONCE, BEFORE ANY PHASE RUNS. There are three
+            // separate places that turn a role into modules — the required set's wall chooser, the optional set's
+            // role collector, and the fill's picker — and a filter checked in each of them is a filter that will
+            // eventually be forgotten in one. Narrowing the catalog here means every one of them, present and
+            // future, sees the same restricted set for free.
+            catalog = ApplyRolePrefixes(catalog, request);
+
             var runs = BuildWallRuns(request.Interior);
 
             // ONE WALL PER REQUIRED ROLE — see RoomPropPlacer.Spread.cs — for the roles that STAND AGAINST
@@ -236,12 +243,29 @@ namespace Zombera.Editor
                         out reason, out var cursor, out var primaryAnchor))
                     return false;
 
+                // BEDSIDE FIRST, because it is the only phase that needs a PLACE rather than a role. The stretch
+                // of wall beside a bed is exactly what a cupboard would otherwise take, and a bed with two
+                // tables beside it is the arrangement being asked for; a bed with a wardrobe against it is not.
+                AddBedside(request, catalog, into);
+
+                // THE ROOM'S NAMED FURNITURE NEXT, before anything that chooses for it. The optional pass below
+                // spends up to `maxAccessories` slots on wall pieces of its own choosing, and the fill spends the
+                // rest; a room that has asked for a dresser and a tallboy has to be given them before either.
+                AddPreferred(request, catalog, into);
+
                 // Whatever run is left on the primary wall takes the optional WALL roles. The cursor is the far
                 // edge of what the required set put THERE, so the optional props grow away from it rather than
                 // into it. The anchor comes back from the seating pass because it can be FLIPPED there to keep
                 // fixtures out of each other's way, and laying the accessories out from the original end would
                 // put them straight through the fixtures that flip was avoiding.
                 AddOptional(request, chosen, into, cursor, primaryAnchor, catalog, wallOptionals);
+
+                // THEN THE SAME ROLES, ONE PER WALL, ROUND THE REST OF THE ROOM. A room's accessories are what a
+                // person reads as its cupboards, and leaving them all on the wall the required set happened to
+                // pick is what makes a dressed room look like one crowded wall and three bare ones. The limit is
+                // one each so the spread cannot fill a wall with clutter, and the cap is shared with the fill's
+                // budget because a cupboard placed here is a prop the room now holds.
+                SpreadOptionals(request, catalog, wallOptionals, runs, chosen.Id, into);
             }
 
             // A FREE-STANDING PIECE IS NOT CLUTTER, so it is not counted against MaxAccessories: that cap exists
@@ -254,7 +278,109 @@ namespace Zombera.Editor
             // after the free-standing anchor so a seat is tested against the table it is being arranged around.
             FillSeatsAroundAnchor(request, catalog, into);
 
+            // THE FILL SPENDS WHAT IS LEFT OF THE ROOM'S BUDGET, after every other phase has had its say. It is
+            // last because it is the only phase that may be freely declined: putting it earlier would let filler
+            // take the run a required fixture needed.
+            AddFill(request, catalog, FillRolesOf(request), into);
+
             return true;
+        }
+
+        /// <summary>
+        ///     Offers the optional roles to every wall the required set is not on, one piece each.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     ONE PER WALL IS THE POINT. <see cref="AddOptional" /> takes the whole accessory allowance onto a
+        ///     single run, which is right when the accessories are wall clutter meant to sit with the fixtures and
+        ///     wrong when they are furniture: a room whose two wardrobes and four chests all stand against the
+        ///     wall the bath was on reads as one crowded wall and three bare ones.
+        ///     </para>
+        ///     <para>
+        ///     A WALL WITH NO REQUIRED SET IS NOT BLOCKED AT ALL, which is what makes this cheap: passing the
+        ///     run's own start as the cursor with the anchor at that end subtracts a zero-length span, so the
+        ///     whole wall is offered rather than nothing.
+        ///     </para>
+        /// </remarks>
+        private static void SpreadOptionals(
+            in RoomPlacementRequest request,
+            IReadOnlyList<RoomPropModule> catalog,
+            IReadOnlyList<RoomPropRole> optionalRoles,
+            List<WallRun> runs,
+            int primaryWallId,
+            List<RoomPropPlacement> into)
+        {
+            if (optionalRoles == null || optionalRoles.Count == 0)
+                return;
+
+            for (var i = 0; i < runs.Count; i++)
+            {
+                if (runs[i].Id == primaryWallId)
+                    continue;
+
+                // THE SAME RESERVATION THE REQUIRED SET OBEYS. Spreading must not undo the room's door avoidance:
+                // the primary wall is already chosen clear of doors, and offering the OPTIONAL roles to every other
+                // wall including the doorway one put a cupboard back against the door the rest of the placer had
+                // just been told to leave alone.
+                if (IsWallReserved(request.BlockedWalls, runs[i].Id))
+                    continue;
+
+                // The budget is a ceiling on the whole room, so it stops the spread as well as the fill.
+                if (request.PropBudget > 0 && into.Count >= request.PropBudget)
+                    return;
+
+                AddOptional(request, runs[i], into, runs[i].RunStart, true, catalog, optionalRoles, 1);
+            }
+        }
+
+        /// <summary>
+        ///     The roles the fill phase may repeat, taken from the request.
+        /// </summary>
+        /// <remarks>
+        ///     EMPTY BY DEFAULT, which is what keeps every existing room type exactly as it was: a filler role is
+        ///     only ever added by a palette that also sets a prop budget, and a budget of zero means unlimited,
+        ///     so a palette with neither is untouched by any of this.
+        /// </remarks>
+        private static IReadOnlyList<RoomPropRole> FillRolesOf(in RoomPlacementRequest request) =>
+            request.FillRoles;
+
+        /// <summary>
+        ///     Narrows the catalog for any role the request restricts by name prefix.
+        /// </summary>
+        /// <remarks>
+        ///     A ROLE THAT WOULD BE LEFT WITH NOTHING IS LEFT ALONE. If a prefix matches no module the room would
+        ///     otherwise have been dressed with, dropping every candidate turns a restricted room into an empty
+        ///     one; keeping them all instead means the room still gets a bed, just not the one that was asked for.
+        ///     The room being furnished matters more than the archetype being exact.
+        /// </remarks>
+        private static IReadOnlyList<RoomPropModule> ApplyRolePrefixes(
+            IReadOnlyList<RoomPropModule> catalog, in RoomPlacementRequest request)
+        {
+            if (request.RolePrefixes.Count == 0 && request.RoleExcludes.Count == 0)
+                return catalog;
+
+            var narrowed = new List<RoomPropModule>(catalog.Count);
+
+            for (var i = 0; i < catalog.Count; i++)
+            {
+                var module = catalog[i];
+
+                // EXCLUSIONS GO FIRST, because they are absolute: a piece the room has been told to avoid must
+                // not come back through the prefix test below.
+                if (request.IsExcluded(module.Role, module.Prefab))
+                    continue;
+
+                var prefix = request.PrefixFor(module.Role);
+
+                if (prefix == null || module.Prefab == null ||
+                    module.Prefab.StartsWith(prefix, System.StringComparison.Ordinal))
+                    narrowed.Add(module);
+            }
+
+            // Nothing at all survived: hand back the unfiltered catalog rather than an empty one. A main bedroom
+            // with a child's chest in it is a worse room than one with the right chest, but both are better than
+            // a bare floor.
+            return narrowed.Count == 0 ? catalog : narrowed;
         }
 
         /// <summary>
@@ -541,7 +667,13 @@ namespace Zombera.Editor
         /// <summary>
         ///     The index to take from <paramref name="count"/> equal candidates, from a mixed seed.
         /// </summary>
-        private static int PickIndex(int seed, int salt, int count) =>
+        /// <remarks>
+        ///     Public so callers OUTSIDE the placer draw from the same stream rather than inventing a second one.
+        ///     The bedroom archetype is the case that needed it: it decides which bed a room gets before the
+        ///     placer is ever handed the request, and a hand-rolled hash there would be a second RNG whose
+        ///     determinism promise is separate from this one's.
+        /// </remarks>
+        public static int PickIndex(int seed, int salt, int count) =>
             count <= 1 ? 0 : Mix(seed, salt) % count;
 
         /// <summary>

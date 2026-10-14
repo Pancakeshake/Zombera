@@ -566,6 +566,166 @@ namespace Zombera.Editor
         /// <summary>Most accessories to place once the required roles are seated.</summary>
         public int MaxAccessories = 2;
 
+        /// <summary>
+        ///     The most props this room may hold in total, or 0 for no limit.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     A CEILING ON THE WHOLE ROOM, counted after every phase, not a per-role quota. It is what turns a
+        ///     bedroom from three token props into a furnished room without letting a large one be packed to the
+        ///     walls: measured on the shipped prefabs, every bedroom received exactly three pieces — one bed, one
+        ///     chest and one wardrobe — because the required set places one module per role and the optional set
+        ///     is capped by <see cref="MaxAccessories" />.
+        ///     </para>
+        ///     <para>
+        ///     ZERO MEANS UNLIMITED, which keeps every palette that does not set one behaving exactly as it did
+        ///     before this existed.
+        ///     </para>
+        /// </remarks>
+        public int PropBudget;
+
+        /// <summary>
+        ///     Roles the fill phase may place REPEATEDLY to spend <see cref="PropBudget" />.
+        /// </summary>
+        /// <remarks>
+        ///     Separate from the optional roles because the two behave differently: an optional role is placed at
+        ///     most once per free stretch and is capped by <see cref="MaxAccessories" />, while a filler is placed
+        ///     as many times as the wall and the budget allow. Empty means this room type has no fill phase, which
+        ///     is every room type that has not asked for one.
+        /// </remarks>
+        public readonly List<RoomPropRole> FillRoles = new();
+
+        /// <summary>
+        ///     Per-role restrictions on WHICH module may be used, as name prefixes.
+        /// </summary>
+        /// <remarks>
+        ///     This is what makes one bedroom the main bedroom and another the kids' room: both want a bed, and the
+        ///     difference is entirely which bed. The filter is applied to the catalog ONCE before any phase runs,
+        ///     so the required set, the optional set, the fill and every module picker all see the same restricted
+        ///     set rather than each having to remember to check.
+        /// </remarks>
+        public readonly List<RolePrefix> RolePrefixes = new();
+
+        /// <summary>The name prefix the given role is restricted to, or null when it is unrestricted.</summary>
+        public string PrefixFor(RoomPropRole role)
+        {
+            for (var i = 0; i < RolePrefixes.Count; i++)
+                if (RolePrefixes[i].Role == role)
+                    return RolePrefixes[i].Prefix;
+
+            return null;
+        }
+
+        /// <summary>
+        ///     Per-role name prefixes that must NOT be used.
+        /// </summary>
+        /// <remarks>
+        ///     THE INVERSE OF <see cref="RolePrefixes" />, and it exists because an inclusion cannot express this:
+        ///     a main bedroom wants the same Storage role the other bedrooms want — forty-odd chests, lowboys and
+        ///     tallboys — MINUS the handful a child's room is furnished from. Listing the forty that remain would
+        ///     have to be rewritten every time the folder gains a prop.
+        /// </remarks>
+        public readonly List<RolePrefix> RoleExcludes = new();
+
+        /// <summary>True when a module is barred from its role by name.</summary>
+        public bool IsExcluded(RoomPropRole role, string prefab)
+        {
+            if (prefab == null)
+                return false;
+
+            for (var i = 0; i < RoleExcludes.Count; i++)
+                if (RoleExcludes[i].Role == role &&
+                    prefab.StartsWith(RoleExcludes[i].Prefix, System.StringComparison.Ordinal))
+                    return true;
+
+            return false;
+        }
+
+        /// <summary>
+        ///     A piece to stand on BOTH SIDES of an anchor — a bedside table either side of a double bed — or null
+        ///     for none.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     NOT A ROLE AND NOT A FILLER. A role says what a piece is for and lets the placer put it anywhere; a
+        ///     filler goes wherever there is room. This one has to be in a particular PLACE — touching the left
+        ///     edge of the bed and touching the right — and if either side has no room then the right answer is to
+        ///     place one, or none, rather than to seat it somewhere else in the room.
+        ///     </para>
+        ///     <para>
+        ///     Matched by name prefix because that is how every other piece of discrimination in this pack works:
+        ///     the palette stores no bed-versus-table field, and the names were rebuilt to carry exactly this.
+        ///     </para>
+        /// </remarks>
+        public string BedsidePrefix;
+
+        /// <summary>The prefab-name prefix of the piece the bedside pair flanks — a large bed.</summary>
+        public string BedsideAnchorPrefix;
+
+        /// <summary>The role the bedside pieces belong to, so the catalog can be searched for them.</summary>
+        public RoomPropRole BedsideRole = RoomPropRole.Storage;
+
+        /// <summary>True when this room wants something stood either side of its anchor.</summary>
+        public bool HasBedside => !string.IsNullOrEmpty(BedsidePrefix) &&
+                                  !string.IsNullOrEmpty(BedsideAnchorPrefix);
+
+        /// <summary>
+        ///     Pieces the room should contain one of each, placed BEFORE the general fill but DECLINED freely.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     THE MIDDLE GROUND BETWEEN A REQUIRED ROLE AND A FILLER. A required role that cannot be seated
+        ///     refuses the whole room, which is right for a bath and wrong for a bedroom's third cupboard: a
+        ///     small master bedroom with no wall left for a dresser should come out with a bed and two wardrobes,
+        ///     not empty. A filler is placed freely and so cannot GUARANTEE anything — which is the other half of
+        ///     what is wanted, since "a dresser, a tallboy and a wardrobe" is a list, not a hope.
+        ///     </para>
+        ///     <para>
+        ///     EACH GROUP IS A SET OF ACCEPTABLE NAMES, so "a wardrobe or an armoire" is one group rather than
+        ///     two that could both be seated or neither.
+        ///     </para>
+        /// </remarks>
+        public readonly List<PreferredGroup> PreferredGroups = new();
+
+        /// <summary>One piece the room wants, and the names that satisfy it.</summary>
+        public readonly struct PreferredGroup
+        {
+            public readonly RoomPropRole Role;
+            public readonly string[] Prefixes;
+
+            public PreferredGroup(RoomPropRole role, params string[] prefixes)
+            {
+                Role = role;
+                Prefixes = prefixes;
+            }
+
+            /// <summary>True when a prefab name satisfies this group.</summary>
+            public bool Accepts(string prefab)
+            {
+                if (prefab == null || Prefixes == null)
+                    return false;
+
+                for (var i = 0; i < Prefixes.Length; i++)
+                    if (prefab.StartsWith(Prefixes[i], System.StringComparison.Ordinal))
+                        return true;
+
+                return false;
+            }
+        }
+
+        /// <summary>A role restricted to modules whose prefab name starts with a prefix.</summary>
+        public readonly struct RolePrefix
+        {
+            public readonly RoomPropRole Role;
+            public readonly string Prefix;
+
+            public RolePrefix(RoomPropRole role, string prefix)
+            {
+                Role = role;
+                Prefix = prefix;
+            }
+        }
+
         /// <summary>A short label used in log lines — a room name plus floor.</summary>
         public string Label = "room";
 
@@ -598,6 +758,24 @@ namespace Zombera.Editor
         ///     </para>
         /// </remarks>
         public int Seed;
+
+        /// <summary>
+        ///     Whether the kitchen may turn a corner — an L or a U instead of a single straight run.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     OFF BY DEFAULT, AND THAT IS THE POINT. A straight run uses one wall; an L uses two and a U uses
+        ///     three, so turning this on changes how much of the room a kitchen occupies. That is a layout
+        ///     decision, not a detail, and it must not arrive underneath a tool that was already in use — see
+        ///     <c>RoomPropPlacer.KitchenShapes</c>.
+        ///     </para>
+        ///     <para>
+        ///     IT ONLY EVER WIDENS. With this off the placer produces exactly what it produced before it existed;
+        ///     with it on the corner shapes become candidates and the seed picks among them, falling back to the
+        ///     straight run in any room that cannot carry a corner.
+        ///     </para>
+        /// </remarks>
+        public bool RandomiseLayout;
 
         /// <summary>
         ///     The role to FILL AROUND a placed module — chairs around a dining table. The group is active only

@@ -164,10 +164,9 @@ namespace Zombera.Editor
 
             var runs = BuildWallRuns(request.Interior);
 
-            // ONE STYLE FOR THE WHOLE RUN. The 70 counter modules are seven families of identical geometry that
-            // differ only in door style, so laying them out in palette order builds a showroom — every third
-            // cabinet a different finish. A kitchen is one family; the family is chosen once and reported.
-            var family = PickCounterFamily(catalog);
+            // ONE STYLE FOR THE WHOLE RUN, DRAWN FROM THE SEED. The 70 counter modules are seven families of
+            // identical geometry that differ only in door finish, so the family IS the kitchen's colour.
+            var family = PickCounterFamily(catalog, request.Seed, FamilySalt);
 
             var best = -1;
             var bestCount = 0;
@@ -301,41 +300,49 @@ namespace Zombera.Editor
             // the cupboards fill the remainder, so a run too short for the essentials produces NOTHING and says
             // why, rather than a plausible row of empty cabinets.
             var counters = CollectIndices(catalog, RoomPropRole.Counter, family);
-            var appliances = CollectIndices(catalog, RoomPropRole.Appliance);
+
+            // THE MIXTURE WITHIN THE FINISH, dealt from the seed. Every plain base unit in a family measures the
+            // same 0.4207 of run, so the order changes which drawers and doors appear where and nothing about fit.
+            ShuffleFromSeed(counters, request.Seed, CupboardSalt);
 
             var order = new List<int>(16);
             var cursor = begin;
             var budget = freeTo - begin;
             var used = 0f;
 
-            // One of each MANDATORY piece: a sink cabinet, a hob, an oven and a fridge.
+            // One of each MANDATORY piece: a sink cabinet, an oven and a fridge — DRAWN FROM THE SEED.
             //
-            // THE FRIDGE IS NOT AN APPLIANCE IN THIS PALETTE — it is filed as Storage, role 4, alongside nothing
-            // else, so a required set built only from the Appliance role silently has no refrigeration in it.
-            // Measured: mandatory came out as [A_Sink, GasStove02, KitchenOven01] and the run was refused for a
-            // missing kind, which is the check working and the lookup being wrong.
-            var mandatory = new List<int>(4);
+            // THE FRIDGE IS NOT AN APPLIANCE IN THIS PALETTE — it is filed as Storage, so a required set built only
+            // from the Appliance role silently has no refrigeration in it.
+            //
+            // HOW MUCH BIGGER THAN THE NARROWEST THESE MAY BE. The essentials are laid first and the run is refused
+            // if they do not fit, so a draw that ignored the budget would turn a short wall into an empty room. The
+            // slack is what the wall has left over the smallest possible set, handed to each draw in turn and
+            // reduced by what the previous one used; a tight wall simply keeps the narrow pieces.
+            var smallSink = SmallestOfKind(catalog, RoomPropRole.Counter, "sink", family);
+            var smallOven = SmallestOfKind(catalog, RoomPropRole.Appliance, "oven");
+            var smallFridge = SmallestOfKind(catalog, RoomPropRole.Storage, "fridge");
 
-            var oneOfEach = PickOneOfEach(appliances, catalog);
-            foreach (var index in oneOfEach)
-            {
-                var kind = ApplianceKind(catalog[index].Prefab);
+            var slack = budget - EssentialSpan(catalog, smallSink, smallOven, smallFridge, jointOverlap);
 
-                // ONLY THE PIECES THAT OCCUPY RUN. The hob is placed on its cabinet by the tool, so putting it in
-                // the chain asks it to mate sockets it does not have.
-                if (StandsInRun(kind))
-                    mandatory.Add(index);
-            }
+            var oven = DrawVariant(catalog, VariantsOfKind(catalog, "oven", null, true), request.Seed, OvenSalt,
+                slack);
+            slack -= Widened(catalog, smallOven, oven);
 
-            var fridge = SmallestOfKind(catalog, RoomPropRole.Storage, "fridge");
-            if (fridge >= 0)
-                mandatory.Add(fridge);
+            var fridge = DrawVariant(catalog, VariantsOfKind(catalog, "fridge", null, true), request.Seed,
+                FridgeSalt, slack);
+
+            var mandatory = new List<int>(3);
 
             // The sink cabinet stands in for plumbing. Only one, however many the palette offers — seven sink
-            // cabinets in a row is a showroom, not a kitchen.
-            var sinkCabinet = SmallestOfKind(catalog, RoomPropRole.Counter, "sink");
-            if (sinkCabinet >= 0)
-                mandatory.Insert(0, sinkCabinet);
+            // cabinets in a row is a showroom, not a kitchen — and it is the one piece whose FINISH has to match the
+            // run, because it is a cabinet rather than an appliance.
+            if (smallSink >= 0)
+                mandatory.Add(smallSink);
+            if (oven >= 0)
+                mandatory.Add(oven);
+            if (fridge >= 0)
+                mandatory.Add(fridge);
 
             foreach (var index in mandatory)
             {
@@ -364,7 +371,7 @@ namespace Zombera.Editor
             for (var i = 0; repeats < MaxRunPieces && i < counters.Count * MaxCupboardRepeats; i++)
             {
                 var index = counters[i % counters.Count];
-                if (index == sinkCabinet)
+                if (index == smallSink)
                     continue;
 
                 var pitch = catalog[index].AxisFootprint;
@@ -431,11 +438,21 @@ namespace Zombera.Editor
         ///     The smallest module of a role whose name declares a given appliance kind, or -1.
         /// </summary>
         /// <remarks>
+        ///     <para>
         ///     SMALLEST, because a required piece has to be one the room can hold. Measured: requiring the largest
         ///     fridge made the planner refuse a 6 m wall outright, when the same wall comfortably holds the
         ///     smallest — the constraint is the room, not the palette's ordering.
+        ///     </para>
+        ///     <para>
+        ///     THE FAMILY MATTERS FOR A SINK CABINET AND FOR NOTHING ELSE. A sink is a cabinet with a cutout, so it
+        ///     comes in one door finish per family, and taking the smallest across all of them put a family-B sink in
+        ///     a family-D run — the one piece of a kitchen whose finish is most obviously wrong beside its
+        ///     neighbours. An oven or a fridge carries no family letter at all, so the filter is null for them and
+        ///     the whole palette is a candidate.
+        ///     </para>
         /// </remarks>
-        private static int SmallestOfKind(IReadOnlyList<RoomPropModule> catalog, RoomPropRole role, string kind)
+        private static int SmallestOfKind(IReadOnlyList<RoomPropModule> catalog, RoomPropRole role, string kind,
+            string family = null)
         {
             var best = -1;
 
@@ -450,6 +467,9 @@ namespace Zombera.Editor
                     continue;
 
                 if (ApplianceKind(module.Prefab) != kind)
+                    continue;
+
+                if (family != null && ModuleFamily(module.Prefab) != family)
                     continue;
 
                 if (best < 0 || module.AxisFootprint < catalog[best].AxisFootprint)
@@ -588,57 +608,182 @@ namespace Zombera.Editor
         }
 
         /// <summary>
-        ///     One module per appliance KIND, smallest first — so a run gets a hob and an oven rather than seven of
-        ///     each, and gets the COMPACT ones when the run is short.
+        ///     Every module declaring a given appliance kind, SMALLEST FIRST, optionally in one door-style family.
         /// </summary>
         /// <remarks>
         ///     <para>
-        ///     THE PACK OFFERS SEVEN OF EVERY APPLIANCE, and they are alternatives rather than a set: seven gas
-        ///     hobs at 0.287–0.846 of run, seven ovens at 0.608–0.660. The kind is read from the name because that
-        ///     is where the pack puts it — <c>GasStove03</c> and <c>GasStove05</c> differ only in size and trim.
+        ///     SORTED AND TIE-BROKEN BY NAME so the same seed always draws the same piece. The pack offers SEVEN of
+        ///     every appliance — <c>GasStove01..07</c>, <c>KitchenOven01..07</c>, <c>Refrigerator01..07</c>,
+        ///     <c>KitchenExhaust01..07</c>, <c>Sink01..07</c> — and they are alternatives rather than a set: a
+        ///     0.29 m hob and a 0.85 m hob are the same fixture at two sizes. Every kitchen used to get the same one
+        ///     of each, because the only rule anywhere was "smallest wins".
         ///     </para>
         ///     <para>
-        ///     SMALLEST FIRST, NOT PALETTE ORDER, and that is what makes the essentials fit. Taking the palette's
-        ///     first of each kind picked whatever the folder happened to list first — measured, a mandatory set
-        ///     that exceeded the wall's budget and made the planner refuse the room outright: "no wall takes a
-        ///     run". A kitchen that cannot hold the largest fridge can still hold the smallest, and which one it
-        ///     gets is a question about the room, not about the palette's ordering.
+        ///     THE KIND IS FILTERED, NOT THE ROLE, and the two are not the same thing here. A hood hangs on a wall
+        ///     and a basin drops into a cutout, so neither stands on the floor and neither is filed under the role
+        ///     its name suggests; the name is the only test that finds all five kinds. That is also why
+        ///     <paramref name="standOnFloor"/> is an argument rather than an assumption.
         ///     </para>
         /// </remarks>
-        private static List<int> PickOneOfEach(IReadOnlyList<int> indices, IReadOnlyList<RoomPropModule> catalog)
+        private static List<int> VariantsOfKind(IReadOnlyList<RoomPropModule> catalog, string kind, string family,
+            bool standOnFloor)
         {
-            var byKind = new Dictionary<string, int>(4);
-
-            foreach (var index in indices)
+            var found = new List<int>(8);
+            for (var i = 0; i < catalog.Count; i++)
             {
-                var kind = ApplianceKind(catalog[index].Prefab);
-                if (kind == null)
+                var module = catalog[i];
+                if (!module.IsValid || module.IsCornerUnit || module.StandsOnFloor != standOnFloor)
                     continue;
 
-                // Smaller wins; ties keep the first seen so the choice is deterministic.
-                if (!byKind.TryGetValue(kind, out var kept) ||
-                    catalog[index].AxisFootprint < catalog[kept].AxisFootprint)
-                    byKind[kind] = index;
+                if (ApplianceKind(module.Prefab) != kind)
+                    continue;
+
+                if (family != null && ModuleFamily(module.Prefab) != family)
+                    continue;
+
+                found.Add(i);
             }
 
-            // Ordered by kind name so the run is built the same way every time.
-            var kinds = new List<string>(byKind.Keys);
-            kinds.Sort(System.StringComparer.Ordinal);
-
-            var chosen = new List<int>(4);
-            foreach (var kind in kinds)
-                chosen.Add(byKind[kind]);
-
-            return chosen;
+            found.Sort((a, b) =>
+            {
+                var byWidth = catalog[a].AxisFootprint.CompareTo(catalog[b].AxisFootprint);
+                return byWidth != 0 ? byWidth : string.CompareOrdinal(catalog[a].Prefab, catalog[b].Prefab);
+            });
+            return found;
         }
+
+        /// <summary>One variant of a kind, drawn from the seed, or -1 when the palette offers none.</summary>
+        /// <param name="headroom">
+        ///     How much wider than the smallest variant this piece may be, in metres. The draw cannot make a kitchen
+        ///     unfittable: a room with slack for a wider fridge gets one, and a room without it gets the narrowest,
+        ///     so variety is bought with space the room actually has rather than gambled against it.
+        /// </param>
+        /// <param name="maxWidth">An absolute cap, for a piece that has to fit something other than the run.</param>
+        private static int DrawVariant(IReadOnlyList<RoomPropModule> catalog, List<int> variants, int seed,
+            int salt, float headroom = float.MaxValue, float maxWidth = float.MaxValue)
+        {
+            if (variants == null || variants.Count == 0)
+                return -1;
+
+            if (variants.Count == 1)
+                return variants[0];
+
+            var smallest = catalog[variants[0]].AxisFootprint;
+            var allowed = new List<int>(variants.Count);
+            foreach (var index in variants)
+            {
+                var width = catalog[index].AxisFootprint;
+                if (width - smallest <= headroom + Epsilon && width <= maxWidth + Epsilon)
+                    allowed.Add(index);
+            }
+
+            // SLACK SO TIGHT THAT NOTHING BUT THE SMALLEST FITS is not a failure — it is a small kitchen.
+            if (allowed.Count == 0)
+                return variants[0];
+
+            return allowed[PickIndex(seed, salt, allowed.Count)];
+        }
+
+        /// <summary>The hob to drop on a kitchen's joint, drawn from the seed, or -1.</summary>
+        /// <param name="maxWidth">
+        ///     The widest hob that can straddle the joint it is going on. A hob is wider than a cabinet and rests on
+        ///     TWO of them, so anything past about two cabinet widths overhangs into nothing.
+        /// </param>
+        public static int PickHobVariant(IReadOnlyList<RoomPropModule> catalog, int seed, float maxWidth) =>
+            DrawVariant(catalog, VariantsOfKind(catalog, "hob", null, true), seed, HobSalt, maxWidth: maxWidth);
+
+        /// <summary>The extractor hood to hang over a kitchen's hob, drawn from the seed, or -1.</summary>
+        /// <param name="maxWidth">
+        ///     The widest canopy that fits the space it hangs in. A hood is centred on the hob's joint between two
+        ///     cabinets, so a canopy much wider than the two of them runs into the cupboards either side.
+        /// </param>
+        public static int PickHoodVariant(IReadOnlyList<RoomPropModule> catalog, int seed, float maxWidth) =>
+            DrawVariant(catalog, VariantsOfKind(catalog, "hood", null, false), seed, HoodSalt,
+                maxWidth: maxWidth);
+
+        /// <summary>The basin to drop into a kitchen's sink cutout, drawn from the seed, or -1.</summary>
+        /// <param name="maxWidth">
+        ///     The cutout's own width. A basin DROPS INTO the hole, so one wider than the cabinet it is going into
+        ///     overhangs it — measured, a 0.94 m basin drawn for a 0.84 m sink cabinet stood 0.20 m outside the
+        ///     room, hanging out through the plaster beside the run's first cabinet.
+        /// </param>
+        public static int PickBasinVariant(IReadOnlyList<RoomPropModule> catalog, int seed, float maxWidth) =>
+            DrawVariant(catalog, VariantsOfKind(catalog, "sink", null, false), seed, BasinSalt,
+                maxWidth: maxWidth);
+
+        /// <summary>
+        ///     How much wider the drawn module is than the narrowest of its kind, in metres — the slack it spent.
+        /// </summary>
+        private static float Widened(IReadOnlyList<RoomPropModule> catalog, int smallest, int drawn)
+        {
+            if (smallest < 0 || drawn < 0)
+                return 0f;
+
+            return Mathf.Max(0f, catalog[drawn].AxisFootprint - catalog[smallest].AxisFootprint);
+        }
+
+        /// <summary>The run the required appliances occupy, at the widths given, joints included.</summary>
+        private static float EssentialSpan(IReadOnlyList<RoomPropModule> catalog, int sink, int oven, int fridge,
+            float jointOverlap)
+        {
+            var total = 0f;
+            var count = 0;
+
+            if (sink >= 0) { total += catalog[sink].AxisFootprint; count++; }
+            if (oven >= 0) { total += catalog[oven].AxisFootprint; count++; }
+            if (fridge >= 0) { total += catalog[fridge].AxisFootprint; count++; }
+
+            return count == 0 ? 0f : total + jointOverlap * (count - 1);
+        }
+
+        /// <summary>Reorders a family's cupboards from the seed, so a run's mixture differs between placements.</summary>
+        /// <remarks>
+        ///     THE FAMILY IS ONE FINISH; THE MIXTURE INSIDE IT IS VARIETY. Every plain base unit in a family measures
+        ///     0.4207 of run, so the order changes nothing about fit — only which drawers, doors and open units appear
+        ///     where. Laid in palette order, every kitchen of a given length had its drawers in the same place;
+        ///     shuffled, a run is dealt a different sequence each time. Fisher-Yates from <see cref="Mix"/>, which is
+        ///     this file's sanctioned seeded arithmetic and not a second random source.
+        /// </remarks>
+        private static void ShuffleFromSeed(List<int> indices, int seed, int salt)
+        {
+            if (indices == null)
+                return;
+
+            for (var i = indices.Count - 1; i > 0; i--)
+            {
+                var swap = PickIndex(seed, salt + i, i + 1);
+                (indices[i], indices[swap]) = (indices[swap], indices[i]);
+            }
+        }
+
+        /// <summary>Salts for each seeded choice, kept distinct so no two draws move together.</summary>
+        /// <remarks>
+        ///     DISTINCT AND ODD. <see cref="Mix"/> decorrelates a seed from a salt, but two choices sharing a salt
+        ///     would share an answer — the same failure this file's own note records for <c>Seed + roleIndex</c>,
+        ///     where neighbouring seeds moved two decisions together. Nothing here may reuse a value.
+        /// </remarks>
+        private const int FamilySalt = 1301;
+        private const int CupboardSalt = 1303;
+        private const int OvenSalt = 1307;
+        private const int FridgeSalt = 1319;
+        private const int BasinSalt = 1321;
+        private const int HobSalt = 1327;
+        private const int HoodSalt = 1361;
 
         /// <summary>The appliance kind a prefab name declares, or null when it declares none.</summary>
         /// <remarks>
         ///     <para>
         ///     THE NAME AFTER THE FAMILY PREFIX IS WHAT CARRIES THE KIND. These prefabs are <c>CabinetBase_A01</c>
         ///     and <c>CabinetBase_A_Sink</c>: everything before the underscore is the family and everything after
-        ///     is the piece, so testing the whole string would see "cabinet" and stop — which is how a sink cabinet
-        ///     failed to register as a sink and the required set came out with no plumbing in it.
+        ///     is the piece, so testing only the whole string would file a sink cabinet as plumbing-less — which is
+        ///     how the required set once came out with no sink in it.
+        ///     </para>
+        ///     <para>
+        ///     THE PIECE IS TESTED FIRST AND THE WHOLE NAME SECOND, and the fallback is what lets an appliance be
+        ///     named with its kind in the FIRST word. <c>GasStove_059x033x013_Black</c> has its piece as
+        ///     <c>059x033x013_Black</c>, which declares nothing; without the fallback, naming an appliance to say
+        ///     what it is would be the thing that stopped it being recognised as one. Every name that resolved
+        ///     before still resolves to the same answer, because the piece is still consulted first.
         ///     </para>
         ///     <para>
         ///     THE ORDER OF THESE TESTS IS THE REST OF THE FUNCTION. "MicrowaveOven" contains "oven", so an oven
@@ -655,10 +800,28 @@ namespace Zombera.Editor
             var piece = underscore >= 0 && underscore + 1 < prefab.Length
                 ? prefab.Substring(underscore + 1)
                 : prefab;
-            var n = piece.ToLowerInvariant();
+
+            return ApplianceKindIn(piece) ?? ApplianceKindIn(prefab);
+        }
+
+        /// <summary>
+        ///     The appliance kind a string declares, or null.
+        /// </summary>
+        /// <remarks>
+        ///     PUBLIC SO THERE IS ONLY ONE OF IT. The planner and the builder each had their own copy of this
+        ///     test and they had already drifted — one accepted "hood" as a synonym for an extractor and the other
+        ///     did not — so a piece could be planned as one kind and reported as another. The builder now calls
+        ///     this rather than restating it.
+        /// </remarks>
+        public static string ApplianceKindIn(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return null;
+
+            var n = text.ToLowerInvariant();
 
             if (n.Contains("microwave")) return "microwave";
-            if (n.Contains("exhaust")) return "hood";
+            if (n.Contains("exhaust") || n.Contains("hood")) return "hood";
             if (n.Contains("oven")) return "oven";
             if (n.Contains("stove")) return "hob";
             if (n.Contains("fridge") || n.Contains("refrigerator")) return "fridge";
@@ -668,45 +831,96 @@ namespace Zombera.Editor
         }
 
         /// <summary>
-        ///     The counter family a run should be built from: the one offering the most BASE units, among those
-        ///     that also offer a WALL unit.
+        ///     The counter family a kitchen is built from: one carrying a base run, a wall unit, a corner unit and a
+        ///     sink cabinet, DRAWN FROM THE SEED among the largest such families.
         /// </summary>
         /// <remarks>
         ///     <para>
-        ///     THE MOST UNITS WINS, because a family with three cabinets cannot fill a 5 m run and would leave it
-        ///     short for no reason a person would recognise. Ties break alphabetically so the choice is stable —
-        ///     a seed that changed the STYLE of the whole kitchen would be a strange kind of variety.
+        ///     THE DOOR STYLE IS THE MOST VISIBLE THING ABOUT A KITCHEN and it used to be a constant. The seven
+        ///     families here are otherwise identical — every plain base unit measures 0.4207 of run and 0.6001 of
+        ///     depth — so they differ only in finish, and a fixed rule meant every kitchen in the game was style A.
         ///     </para>
         ///     <para>
-        ///     A FAMILY MUST SUPPLY BOTH, OR THE KITCHEN MIXES FINISHES. The wall cupboards draw from the same
-        ///     families as the base units, so a family chosen only for its base units leaves the caller filtering
-        ///     the uppers to nothing and falling back to whatever hangs — measured, a run of family A with uppers
-        ///     cycling A, B, C and D. Requiring a wall unit in the same family is what makes ONE STYLE possible
-        ///     rather than merely likely.
+        ///     A FAMILY HAS TO SUPPLY ALL FOUR THINGS OR THE KITCHEN MIXES FINISHES. Base units alone are not
+        ///     enough: the wall cupboards draw from the same families, a cornered shape needs a corner cabinet in the
+        ///     same door, and a sink cabinet comes in one finish per family. A family missing any of them would leave
+        ///     the caller filtering part of the kitchen to nothing and falling back to whatever hangs.
+        ///     </para>
+        ///     <para>
+        ///     ONLY THE LARGEST FAMILIES ARE CANDIDATES, which is what keeps a seed from changing whether a kitchen
+        ///     is buildable. A family with three cabinets cannot dress a 5 m wall; the draw is over families that can,
+        ///     so it changes how a room looks and never whether it fits.
         ///     </para>
         /// </remarks>
-        private static string PickCounterFamily(IReadOnlyList<RoomPropModule> catalog)
+        private static string PickCounterFamily(IReadOnlyList<RoomPropModule> catalog, int seed, int salt)
         {
             var bases = new Dictionary<string, int>(8);
             var walls = new Dictionary<string, int>(8);
+            var corners = new Dictionary<string, int>(2);
+            var sinks = new Dictionary<string, int>(2);
 
             for (var i = 0; i < catalog.Count; i++)
             {
                 var module = catalog[i];
-                if (!module.IsValid || module.IsCornerUnit)
+                if (!module.IsValid)
                     continue;
 
                 var family = ModuleFamily(module.Prefab);
                 if (family == null)
                     continue;
 
-                var table = module.StandsOnFloor ? bases : walls;
+                if (module.IsCornerUnit)
+                {
+                    if (!module.StandsOnFloor)
+                        continue;
+
+                    corners.TryGetValue(family, out var c);
+                    corners[family] = c + 1;
+                    continue;
+                }
+
+                if (!module.StandsOnFloor)
+                {
+                    walls.TryGetValue(family, out var w);
+                    walls[family] = w + 1;
+                    continue;
+                }
+
+                var table = ApplianceKind(module.Prefab) == "sink" ? sinks : bases;
                 table.TryGetValue(family, out var n);
                 table[family] = n + 1;
             }
 
+            var mostBases = 0;
+            foreach (var pair in bases)
+                if (pair.Value > mostBases)
+                    mostBases = pair.Value;
+
+            var eligible = new List<string>(8);
+            foreach (var pair in bases)
+            {
+                if (!walls.ContainsKey(pair.Key) || !corners.ContainsKey(pair.Key) || !sinks.ContainsKey(pair.Key))
+                    continue;
+
+                if (pair.Value < mostBases)
+                    continue;
+
+                eligible.Add(pair.Key);
+            }
+
+            if (eligible.Count == 0)
+                return FallbackFamily(bases, walls);
+
+            eligible.Sort(System.StringComparer.Ordinal);
+            return eligible[PickIndex(seed, salt, eligible.Count)];
+        }
+
+        /// <summary>The largest family offering both a base run and a wall unit, when none offers all four.</summary>
+        private static string FallbackFamily(Dictionary<string, int> bases, Dictionary<string, int> walls)
+        {
             string best = null;
             var bestCount = 0;
+
             foreach (var pair in bases)
             {
                 // No wall unit in this family means the uppers could not match it.
@@ -714,8 +928,7 @@ namespace Zombera.Editor
                     continue;
 
                 if (pair.Value > bestCount ||
-                    (pair.Value == bestCount && best != null &&
-                     string.CompareOrdinal(pair.Key, best) < 0))
+                    (pair.Value == bestCount && best != null && string.CompareOrdinal(pair.Key, best) < 0))
                 {
                     best = pair.Key;
                     bestCount = pair.Value;
