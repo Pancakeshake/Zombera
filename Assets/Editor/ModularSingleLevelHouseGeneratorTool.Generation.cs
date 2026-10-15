@@ -14,35 +14,58 @@ namespace Zombera.Editor
 
         private static string GenerateNormalized(GeneratorSettings normalizedSettings)
         {
+            // Cleared HERE, at the top, so a run that fails part-way still shows the steps it reached rather
+            // than leaving the previous run's timings on screen to be read as this one's.
+            BeginGenerationTimings();
+
             using var randomScope = new UnityRandomStateScope();
 
             var context = CreateGenerationContext(normalizedSettings);
-            if (!TryResolvePrefabDependencies(context, out var dependencyError))
-                return FailGeneration(dependencyError);
 
-            EnsureFolderExists(context.OutputFolder);
+            using (Step("Resolve prefab dependencies"))
+            {
+                if (!TryResolvePrefabDependencies(context, out var dependencyError))
+                    return FailGeneration(dependencyError);
+            }
 
-            if (!TryComputeGenerationPlan(context, out var planningError))
-                return FailGeneration(planningError);
+            using (Step("Output folder"))
+                EnsureFolderExists(context.OutputFolder);
 
-            var assetPath = BuildHierarchyAndSavePrefab(context);
+            using (Step("Plan (rooms, walls, doors)"))
+            {
+                if (!TryComputeGenerationPlan(context, out var planningError))
+                    return FailGeneration(planningError);
+            }
+
+            // THE SKIN IS APPLIED DURING THE BUILD, not after it. See ApplySkinFromTable: the prefab is
+            // written once with its materials already set, where it used to be written, reloaded and written
+            // again — a round trip that measured 1095 ms against 21 ms of actual material work.
+            string assetPath;
+            using (Step("Build & save prefab"))
+                assetPath = BuildHierarchyAndSavePrefab(context);
+
             if (string.IsNullOrWhiteSpace(assetPath))
+            {
+                EndGenerationTimings(null);
                 return null;
+            }
 
             // The ledger can only be flushed now. Every note it carries — the interior wall plan, the arch
             // spans, the per-edge accounting — is written during PlanFloorRooms and the hierarchy build,
             // both of which run after the door cells are known. Flushing at the door step wrote a file with
             // the boundary and room rows but none of the notes, which is why several rounds were spent
             // reading a ledger that could not have shown the defect it was added to show.
-            HousePlanLedger.FinishRun();
-
-            // Apply skin from the BuildingSkinTable if one is assigned.
-            TryApplySkinFromTable(context, assetPath);
+            using (Step("Ledger"))
+                HousePlanLedger.FinishRun();
 
             // Bake a game-ready proxy prefab beside the generated building.
             if (context.Settings.GenerateProxyPrefab)
-                TryBuildProxyForBuilding(context, assetPath);
+            {
+                using (Step("Proxy prefab"))
+                    TryBuildProxyForBuilding(context, assetPath);
+            }
 
+            EndGenerationTimings(assetPath);
             return assetPath;
         }
 
@@ -50,17 +73,39 @@ namespace Zombera.Editor
         ///     If <see cref="GeneratorSettings.SkinTable"/> is assigned, picks a zone-appropriate
         ///     <see cref="SkinSet"/> and applies it to the freshly-generated prefab.
         /// </summary>
-        private static void TryApplySkinFromTable(GenerationContext context, string prefabPath)
+        /// <summary>
+        ///     Picks the zone's skin and applies it to the building WHILE IT IS STILL IN MEMORY, before it is
+        ///     saved.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     THIS USED TO RUN ON THE SAVED ASSET, and the round trip was the second largest cost in a run:
+        ///     the prefab was written, read back with <c>LoadPrefabContents</c>, reskinned, and written AGAIN.
+        ///     MEASURED on a 5x3: 80 ms to load and 1015 ms to re-save, against 21 ms to change the materials
+        ///     themselves. The material work is the cheap part; the two serialisations of a large hierarchy
+        ///     around it were the cost.
+        ///     </para>
+        ///     <para>
+        ///     THE RESULT IS THE SAME HIERARCHY EITHER WAY. Reskinning walks renderers, and the room-material
+        ///     passes below walk the same renderers, so neither cares whether the objects they are handed came
+        ///     from a prefab load or from the build that produced them. The only thing the load added was a
+        ///     prefab-instance link the save immediately re-established.
+        ///     </para>
+        /// </remarks>
+        /// <returns>True when the skin changed anything.</returns>
+        private static bool ApplySkinFromTable(GenerationContext context, GameObject root)
         {
             var table = context.Settings?.SkinTable;
-            if (table == null || string.IsNullOrWhiteSpace(prefabPath))
+            if (table == null)
             {
-                if (table == null && !string.IsNullOrWhiteSpace(prefabPath))
-                    Debug.Log(
-                        "[ModularSingleLevelHouseGeneratorTool] No SkinTable assigned — prefab will use default kit materials. " +
-                        "Assign a BuildingSkinTable in the generator's Lot Type section to auto-apply materials.");
-                return;
+                Debug.Log(
+                    "[ModularSingleLevelHouseGeneratorTool] No SkinTable assigned — prefab will use default kit materials. " +
+                    "Assign a BuildingSkinTable in the generator's Lot Type section to auto-apply materials.");
+                return false;
             }
+
+            if (root == null)
+                return false;
 
             var zoneName = context.BuildingCategory.ToString();
             Debug.Log(
@@ -85,7 +130,7 @@ namespace Zombera.Editor
                     $"[ModularSingleLevelHouseGeneratorTool] No skin found for zone '{zoneName}' in SkinTable. " +
                     $"{(table.fallback != null ? $"Fallback '{table.fallback.name}' available but zone match failed." : "No fallback configured either.")} " +
                     "Prefab left with kit materials.");
-                return;
+                return false;
             }
 
             Debug.Log(
@@ -97,41 +142,28 @@ namespace Zombera.Editor
                 $"WallExterior={(skin.WallExterior != null ? skin.WallExterior.name : "NULL")}, " +
                 $"Default={(skin.Default != null ? skin.Default.name : "NULL")}");
 
-            var root = PrefabUtility.LoadPrefabContents(prefabPath);
-            try
+            var changed = BuildingSkinReskinTool.ReskinRoot(root, skin);
+
+            // Per-room floor materials (if configured on the table).
+            // This is the sole authority for floor materials — SkinSet no longer sets Floor.
+            if (table.roomFloorSkinConfig != null)
             {
-                var renderers = root.GetComponentsInChildren<Renderer>(true);
-                Debug.Log(
-                    $"[ModularSingleLevelHouseGeneratorTool] Loaded prefab '{prefabPath}': found {renderers.Length} renderer(s).");
-
-                var changed = BuildingSkinReskinTool.ReskinRoot(root, skin);
-
-                // Per-room floor materials (if configured on the table).
-                // This is the sole authority for floor materials — SkinSet no longer sets Floor.
-                if (table.roomFloorSkinConfig != null)
+                using (Step("Skin: room materials"))
                 {
                     changed |= ApplyRoomFloorMaterials(root, context, table.roomFloorSkinConfig) > 0;
                     changed |= ApplyRoomInteriorWallMaterials(root, context, table.roomFloorSkinConfig);
                     changed |= ApplyRoomCeilingMaterials(root, context, table.roomFloorSkinConfig);
                 }
+            }
 
-                if (changed)
-                {
-                    PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
-                    Debug.Log(
-                        $"[ModularSingleLevelHouseGeneratorTool] Applied skin '{skin.Name}' (zone: {zoneName}) to '{prefabPath}'.");
-                }
-                else
-                {
-                    Debug.LogWarning(
-                        $"[ModularSingleLevelHouseGeneratorTool] ReskinRoot returned false — no renderers matched or materials unchanged. " +
-                        $"Check that kit prefabs have Renderer components and that SkinSet materials are assigned.");
-                }
-            }
-            finally
-            {
-                PrefabUtility.UnloadPrefabContents(root);
-            }
+            if (changed)
+                Debug.Log($"[ModularSingleLevelHouseGeneratorTool] Applied skin '{skin.Name}' (zone: {zoneName}).");
+            else
+                Debug.LogWarning(
+                    "[ModularSingleLevelHouseGeneratorTool] ReskinRoot returned false — no renderers matched or materials unchanged. " +
+                    "Check that kit prefabs have Renderer components and that SkinSet materials are assigned.");
+
+            return changed;
         }
 
         private static GenerationContext CreateGenerationContext(GeneratorSettings normalizedSettings)

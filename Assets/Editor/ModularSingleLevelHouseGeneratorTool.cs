@@ -293,6 +293,12 @@ namespace Zombera.Editor
 
         private Vector2 _dataScroll;
 
+        /// <summary>
+        ///     Scroll position for the generation step list, kept apart from <see cref="_dataScroll" /> so the
+        ///     two panels scroll independently.
+        /// </summary>
+        private Vector2 _timingsScroll;
+
         // Foldout state — kit and manual generation are collapsed by default
         private bool _showLotType = true;
         private bool _showKit;
@@ -1594,10 +1600,17 @@ namespace Zombera.Editor
             var generateLabel = _bulkGenerateCount > 1
                 ? $"Generate {_bulkGenerateCount} prefabs"
                 : "Generate prefab";
-            if (!GUILayout.Button(generateLabel, GUILayout.Height(32f)))
-                return;
 
-            RunBulkGenerate(_bulkGenerateCount);
+            // THE READOUT IS DRAWN AFTER THE RUN, not before it. Generation is synchronous inside this call,
+            // so anything drawn ahead of the button would show the PREVIOUS run's numbers on the frame that
+            // the new ones were produced — the one frame the reader is looking at.
+            if (GUILayout.Button(generateLabel, GUILayout.Height(32f)))
+            {
+                ModularSingleLevelHouseGeneratorTool.NoteBulkCount(_bulkGenerateCount);
+                RunBulkGenerate(_bulkGenerateCount);
+            }
+
+            ModularSingleLevelHouseGeneratorTool.DrawGenerationTimings(ref _timingsScroll);
         }
 
         private void RunBulkGenerate(int count)
@@ -1625,6 +1638,10 @@ namespace Zombera.Editor
             EditorUtility.ClearProgressBar();
             Debug.Log(
                 $"[ModularSingleLevelHouseGeneratorTool] Bulk generation complete: {generated}/{count} prefab(s) created.");
+
+            // The step bars were drawn before this run started, so the window has to come back for the
+            // numbers that this run just produced.
+            Repaint();
         }
 
         // ── Helpers ───────────────────────────────────────────────

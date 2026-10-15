@@ -73,30 +73,46 @@ namespace Zombera.Editor
 
             try
             {
-                PlaceFoundationsAndFloors(context, floorLevelParents);
-                PlaceStairs(context, stairsParent.transform);
-                PlacePerimeterWalls(context, externalWallsParent.transform, stairsParent.transform);
-                PlaceFuseBox(context, externalWallsParent.transform);
-                PlacePlannedRoomContent(context, root.transform, internalWallsParent.transform);
-                PlaceInteriorProps(context, root.transform);
+                using (Step("Foundations & floors"))
+                    PlaceFoundationsAndFloors(context, floorLevelParents);
+
+                using (Step("Stairs"))
+                    PlaceStairs(context, stairsParent.transform);
+
+                using (Step("Perimeter walls"))
+                    PlacePerimeterWalls(context, externalWallsParent.transform, stairsParent.transform);
+
+                using (Step("Fuse box"))
+                    PlaceFuseBox(context, externalWallsParent.transform);
+
+                using (Step("Room content (interior walls)"))
+                    PlacePlannedRoomContent(context, root.transform, internalWallsParent.transform);
+
+                using (Step("Interior props"))
+                    PlaceInteriorProps(context, root.transform);
 
                 // Authoritative door-facing stamp — placement uses this instead of
                 // guessing which StairSocket is the front door.
-                StampMainDoorAnchor(root, context.Plan);
+                using (Step("Main door anchor"))
+                    StampMainDoorAnchor(root, context.Plan);
 
                 // Ceilings always close the interior volume (with stairwell cutouts).
                 // Only the exterior roof assembly, parapet, and guttering are skip-controlled.
-                PlaceRoomCeilings(context, ceilingLevelParents);
+                using (Step("Room ceilings"))
+                    PlaceRoomCeilings(context, ceilingLevelParents);
 
                 if (!context.Settings.SkipRoofAndCeiling)
                 {
-                    PlaceParapetWalls(context, externalWallsParent.transform);
+                    using (Step("Parapet walls"))
+                        PlaceParapetWalls(context, externalWallsParent.transform);
 
                     // Roofs: top cap + step-back roofs at each shrink level
-                    PlaceSkyscraperRoofs(context, roofParent.transform);
+                    using (Step("Roofs"))
+                        PlaceSkyscraperRoofs(context, roofParent.transform);
 
                     // Guttering and downpipes along roof eaves
-                    PlaceGuttering(context, roofParent.transform);
+                    using (Step("Guttering"))
+                        PlaceGuttering(context, roofParent.transform);
                 }
                 else
                 {
@@ -108,21 +124,88 @@ namespace Zombera.Editor
                 // the hierarchy they have just written.
                 ApplyInteriorGroupVisibility(context, root, ceilingsParent, roofParent);
 
-                // Save the prefab first so the main asset exists,
-                // then attach cloned meshes as sub-assets and re-save.
-                PrefabUtility.SaveAsPrefabAsset(root, context.AssetPath);
-                foreach (var mesh in _bakedMeshes)
+                using (Step("Save prefab"))
                 {
-                    mesh.hideFlags = HideFlags.None;
-                    AssetDatabase.AddObjectToAsset(mesh, context.AssetPath);
+                    // THE SKIN GOES ON BEFORE THE FIRST WRITE. It used to run after the save, on the loaded
+                    // asset, which meant writing the whole hierarchy, reading it back and writing it again —
+                    // 1095 ms of serialisation around 21 ms of material changes.
+                    using (Step("Skin materials"))
+                        ApplySkinFromTable(context, root);
+
+                    // THE ASSET IS CREATED EMPTY FIRST, SO THE FULL WRITE HAPPENS ONCE.
+                    //
+                    // The build needs the baked meshes and materials to be SUB-ASSETS of the prefab, and
+                    // AddObjectToAsset cannot target an asset that does not exist yet. The obvious order —
+                    // write the building, add the sub-assets, write it again — therefore pays for TWO full
+                    // serialisations of the hierarchy, and removing the second was measured to leave every
+                    // RoomVis MeshFilter NULL: SaveAssetIfDirty does not write references to objects added
+                    // after the write it follows.
+                    //
+                    // Creating the asset from an empty root makes the sub-assets available BEFORE the only write
+                    // that matters, so the references are written in the same pass as the building. It is NOT
+                    // free — measured 563 ms, most of it the import of the new asset — so a building with
+                    // nothing to bake skips it and writes once, which is exactly what it did before.
+                    var hasBaked = _bakedMeshes.Count > 0 || _bakedMaterials.Count > 0;
+
+                    // ONE IMPORT FOR THE WHOLE SEQUENCE, NOT ONE PER WRITE.
+                    //
+                    // Writing the placeholder, attaching the baked meshes and materials, and writing the real
+                    // prefab are four asset-database operations in a row, and each one was paying its own
+                    // import: measured 514 ms for the placeholder and 754 ms for the full write, against
+                    // ~380 ms of actual geometry building for the entire house. StartAssetEditing defers the
+                    // imports so the sequence is imported once, when StopAssetEditing runs.
+                    //
+                    // EVERYTHING THAT READS AN ASSET BACK IS OUTSIDE THE BLOCK. While imports are deferred the
+                    // database can still be reporting the pre-write state, so LoadAssetAtPath on the asset this
+                    // block just wrote — and the Selection ping below — must happen after the flush, not in it.
+                    AssetDatabase.StartAssetEditing();
+                    try
+                    {
+                        if (hasBaked)
+                            using (Step("  · create asset"))
+                            {
+                                var placeholder = new GameObject("__PendingPre_Save");
+                                try
+                                {
+                                    PrefabUtility.SaveAsPrefabAsset(placeholder, context.AssetPath);
+                                }
+                                finally
+                                {
+                                    UnityEngine.Object.DestroyImmediate(placeholder);
+                                }
+                            }
+
+                        using (Step("  · add baked meshes"))
+                            foreach (var mesh in _bakedMeshes)
+                            {
+                                mesh.hideFlags = HideFlags.None;
+                                AssetDatabase.AddObjectToAsset(mesh, context.AssetPath);
+                            }
+
+                        using (Step("  · add baked materials"))
+                            foreach (var mat in _bakedMaterials)
+                            {
+                                mat.hideFlags = HideFlags.None;
+                                AssetDatabase.AddObjectToAsset(mat, context.AssetPath);
+                            }
+
+                        using (Step("  · save asset"))
+                            PrefabUtility.SaveAsPrefabAsset(root, context.AssetPath);
+                    }
+                    finally
+                    {
+                        using (Step("  · flush imports"))
+                            AssetDatabase.StopAssetEditing();
+                    }
+
+                    using (Step("  · save asset (dirty)"))
+                    {
+                        var saved = AssetDatabase.LoadAssetAtPath<GameObject>(context.AssetPath);
+                        if (saved != null)
+                            AssetDatabase.SaveAssetIfDirty(saved);
+                    }
                 }
-                foreach (var mat in _bakedMaterials)
-                {
-                    mat.hideFlags = HideFlags.None;
-                    AssetDatabase.AddObjectToAsset(mat, context.AssetPath);
-                }
-                PrefabUtility.SaveAsPrefabAsset(root, context.AssetPath);
-                AssetDatabase.SaveAssets();
+
                 Selection.activeObject = AssetDatabase.LoadAssetAtPath<GameObject>(context.AssetPath);
                 EditorGUIUtility.PingObject(Selection.activeObject);
 

@@ -130,14 +130,16 @@ namespace Zombera.Editor
             }
 
             var meshAssetPath = proxyPrefabPath[..^".prefab".Length] + ProxyMeshAssetSuffix;
-            DeleteExistingProxyAssets(proxyPrefabPath, meshAssetPath);
+            using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: delete old"))
+                DeleteExistingProxyAssets(proxyPrefabPath, meshAssetPath);
 
             GameObject sourceRoot = null;
             GameObject proxyRoot = null;
 
             try
             {
-                sourceRoot = PrefabUtility.LoadPrefabContents(sourcePrefabPath);
+                using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: load source"))
+                    sourceRoot = PrefabUtility.LoadPrefabContents(sourcePrefabPath);
                 if (sourceRoot == null)
                 {
                     failureReason = "Could not load prefab contents: " + sourcePrefabPath;
@@ -145,44 +147,83 @@ namespace Zombera.Editor
                 }
 
                 if (enableGpuInstancingOnSourceMaterials)
-                    EnableGpuInstancingOnMaterials(sourceRoot);
+                    using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: gpu instancing"))
+                        EnableGpuInstancingOnMaterials(sourceRoot);
 
-                proxyRoot = Object.Instantiate(sourceRoot);
-                proxyRoot.name = proxyName;
+                using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: instantiate"))
+                {
+                    proxyRoot = Object.Instantiate(sourceRoot);
+                    proxyRoot.name = proxyName;
+                }
 
                 // StairSockets survive the visual-only strip so door-path
                 // generation still finds path origins on proxy prefabs.
                 var stairSockets = new List<Vector3>();
-                CollectStairSocketPositions(proxyRoot.transform, stairSockets);
+                using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: collect sockets"))
+                    CollectStairSocketPositions(proxyRoot.transform, stairSockets);
 
-                StripToVisualHierarchy(proxyRoot.transform);
+                using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: strip to visual"))
+                    StripToVisualHierarchy(proxyRoot.transform);
 
-                if (!GeometryHelper.TryCollapseMeshRenderersSplit(proxyRoot, meshAssetPath,
-                        ResolveInteriorClassifier(proxyRoot.transform), out var combineFailure))
+                // ONE IMPORT FOR BOTH PROXY ASSETS, NOT ONE EACH.
+                //
+                // The collapse writes a mesh asset and the save below writes the proxy prefab, and each was
+                // paying its own import — the same doubling that made the building's own prefab write cost
+                // 1298 ms until its sequence was batched down to 838. Deferring the imports here lets both
+                // assets be imported together when StopAssetEditing runs.
+                //
+                // SAFE TO DEFER BECAUSE NOTHING IN BETWEEN READS AN ASSET BACK. The combine, the cull LOD, the
+                // sockets, the collider strip and the shell blocker all work on the in-memory proxy, and the
+                // old proxy assets were deleted BEFORE this point, so WriteMeshAsset's own delete finds
+                // nothing and CreateAsset cannot collide with a file still pending deletion.
+                AssetDatabase.StartAssetEditing();
+                try
                 {
-                    failureReason = combineFailure;
-                    return false;
+                    using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: collapse meshes"))
+                    {
+                        if (!GeometryHelper.TryCollapseMeshRenderersSplit(proxyRoot, meshAssetPath,
+                                ResolveInteriorClassifier(proxyRoot.transform), out var combineFailure))
+                        {
+                            failureReason = combineFailure;
+                            return false;
+                        }
+                    }
+
+                    using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: interior cull LOD"))
+                        AddInteriorCullLod(proxyRoot, InteriorCullMeters);
+
+                    using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: recreate sockets"))
+                        RecreateStairSockets(proxyRoot.transform, stairSockets);
+
+                    using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: remove colliders"))
+                        RemoveAllColliders(proxyRoot);
+
+                    // The shell IS the building's collision and its bake shape - see
+                    // StreamedCityProxyGeometryHelper.ShellBlocker.cs. Without it a unit walks through every wall,
+                    // because the bake collects blockers by layer and this proxy had nothing on that layer.
+                    using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: shell blocker"))
+                    {
+                        if (!GeometryHelper.EnsureProxyShellBlocker(proxyRoot, out var blockerFailure))
+                        {
+                            failureReason = blockerFailure;
+                            return false;
+                        }
+                    }
+
+                    using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: save"))
+                    {
+                        PrefabUtility.SaveAsPrefabAsset(proxyRoot, proxyPrefabPath, out var saveOk);
+                        if (!saveOk)
+                        {
+                            failureReason = "SaveAsPrefabAsset failed for " + proxyPrefabPath;
+                            return false;
+                        }
+                    }
                 }
-
-                AddInteriorCullLod(proxyRoot, InteriorCullMeters);
-
-                RecreateStairSockets(proxyRoot.transform, stairSockets);
-                RemoveAllColliders(proxyRoot);
-
-                // The shell IS the building's collision and its bake shape - see
-                // StreamedCityProxyGeometryHelper.ShellBlocker.cs. Without it a unit walks through every wall,
-                // because the bake collects blockers by layer and this proxy had nothing on that layer.
-                if (!GeometryHelper.EnsureProxyShellBlocker(proxyRoot, out var blockerFailure))
+                finally
                 {
-                    failureReason = blockerFailure;
-                    return false;
-                }
-
-                PrefabUtility.SaveAsPrefabAsset(proxyRoot, proxyPrefabPath, out var saveOk);
-                if (!saveOk)
-                {
-                    failureReason = "SaveAsPrefabAsset failed for " + proxyPrefabPath;
-                    return false;
+                    using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: flush imports"))
+                        AssetDatabase.StopAssetEditing();
                 }
 
                 return true;
@@ -416,3 +457,5 @@ namespace Zombera.Editor
     }
 }
 #endif
+
+

@@ -70,18 +70,26 @@ namespace Zombera.Editor
             List<ProxyOutput> outputs;
             if (isInteriorNode == null)
             {
-                var grouped = BuildMeshCombineGroups(proxyRoot.transform);
+                Dictionary<Material, List<CombineInstance>> grouped;
+                using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: group renderers"))
+                    grouped = BuildMeshCombineGroups(proxyRoot.transform);
+
                 if (grouped.Count == 0)
                 {
                     failureReason = "No combineable MeshRenderer/MeshFilter pairs were found for proxy generation.";
                     return false;
                 }
 
-                outputs = BuildPerMaterialOutputs(MergePerMaterial(grouped, "ProxyMesh_"));
+                using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: combine per material"))
+                    outputs = BuildPerMaterialOutputs(MergePerMaterial(grouped, "ProxyMesh_"));
             }
             else
             {
-                BuildClassifiedCombineGroups(proxyRoot.transform, isInteriorNode, out var shellGroups, out var interiorGroups);
+                Dictionary<Material, List<CombineInstance>> shellGroups;
+                Dictionary<Material, List<CombineInstance>> interiorGroups;
+                using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: group renderers"))
+                    BuildClassifiedCombineGroups(proxyRoot.transform, isInteriorNode, out shellGroups, out interiorGroups);
+
                 if (shellGroups.Count == 0 && interiorGroups.Count == 0)
                 {
                     failureReason = "No combineable MeshRenderer/MeshFilter pairs were found for proxy generation.";
@@ -89,20 +97,26 @@ namespace Zombera.Editor
                 }
 
                 outputs = new List<ProxyOutput>(2);
-                var shellParts = MergePerMaterial(shellGroups, "ProxyMesh_Shell_");
-                if (shellParts.Count > 0)
+                using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: combine shell"))
                 {
-                    var shell = BuildBucket("ProxyMesh_Shell", shellParts);
-                    if (shell.HasValue)
-                        outputs.Add(shell.Value);
+                    var shellParts = MergePerMaterial(shellGroups, "ProxyMesh_Shell_");
+                    if (shellParts.Count > 0)
+                    {
+                        var shell = BuildBucket("ProxyMesh_Shell", shellParts);
+                        if (shell.HasValue)
+                            outputs.Add(shell.Value);
+                    }
                 }
 
-                var interiorParts = MergePerMaterial(interiorGroups, "ProxyMesh_Interior_");
-                if (interiorParts.Count > 0)
+                using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: combine interior"))
                 {
-                    var interior = BuildBucket("ProxyMesh_Interior", interiorParts);
-                    if (interior.HasValue)
-                        outputs.Add(interior.Value);
+                    var interiorParts = MergePerMaterial(interiorGroups, "ProxyMesh_Interior_");
+                    if (interiorParts.Count > 0)
+                    {
+                        var interior = BuildBucket("ProxyMesh_Interior", interiorParts);
+                        if (interior.HasValue)
+                            outputs.Add(interior.Value);
+                    }
                 }
             }
 
@@ -112,9 +126,15 @@ namespace Zombera.Editor
                 return false;
             }
 
-            WriteMeshAsset(outputMeshAssetPath, outputs);
-            DestroyAllChildren(proxyRoot.transform);
-            SpawnOutputs(proxyRoot, outputs);
+            using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: write mesh asset"))
+                WriteMeshAsset(outputMeshAssetPath, outputs);
+
+            using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: respawn renderers"))
+            {
+                DestroyAllChildren(proxyRoot.transform);
+                SpawnOutputs(proxyRoot, outputs);
+            }
+
             return true;
         }
 
@@ -239,15 +259,34 @@ namespace Zombera.Editor
 
         private static void WriteMeshAsset(string outputMeshAssetPath, List<ProxyOutput> outputs)
         {
-            var existingMeshAsset = AssetDatabase.LoadAssetAtPath<Object>(outputMeshAssetPath);
-            if (existingMeshAsset != null)
-                AssetDatabase.DeleteAsset(outputMeshAssetPath);
+            using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: mesh delete old"))
+            {
+                var existingMeshAsset = AssetDatabase.LoadAssetAtPath<Object>(outputMeshAssetPath);
+                if (existingMeshAsset != null)
+                    AssetDatabase.DeleteAsset(outputMeshAssetPath);
+            }
 
-            AssetDatabase.CreateAsset(outputs[0].Mesh, outputMeshAssetPath);
-            for (var i = 1; i < outputs.Count; i++)
-                AssetDatabase.AddObjectToAsset(outputs[i].Mesh, outputMeshAssetPath);
+            using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: mesh create asset"))
+                AssetDatabase.CreateAsset(outputs[0].Mesh, outputMeshAssetPath);
 
-            AssetDatabase.ImportAsset(outputMeshAssetPath, ImportAssetOptions.ForceUpdate);
+            using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: mesh add sub-assets"))
+                for (var i = 1; i < outputs.Count; i++)
+                    AssetDatabase.AddObjectToAsset(outputs[i].Mesh, outputMeshAssetPath);
+
+            using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: mesh persist"))
+            {
+                // FORCEUPDATE IS CHEAPER THAN SAVING, WHICH IS THE OPPOSITE OF WHAT IT LOOKS LIKE.
+                //
+                // It reads as redundant — CreateAsset has just created and imported the file, and DeleteAsset
+                // already made Unity notice the change — so it was replaced with SaveAssetIfDirty on the mesh
+                // objects. MEASURED: that cost 1416 ms for this method against 1267 ms with ForceUpdate, because
+                // CreateAsset's import has already happened either way and the save is work ON TOP of it,
+                // whereas ForceUpdate only re-runs the importer over a file Unity just read.
+                //
+                // The real cost here is CreateAsset at 828 ms — writing an 82,000-vertex, 26-submesh mesh into
+                // an asset. Reordering cannot avoid it; only writing less mesh would.
+                AssetDatabase.ImportAsset(outputMeshAssetPath, ImportAssetOptions.ForceUpdate);
+            }
         }
 
         private void SpawnOutputs(GameObject proxyRoot, List<ProxyOutput> outputs)
