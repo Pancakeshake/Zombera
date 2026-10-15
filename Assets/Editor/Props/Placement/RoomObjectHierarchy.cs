@@ -49,18 +49,26 @@ namespace Zombera.Editor
         public const string RootName = "RoomLayouts";
 
         /// <summary>
-        ///     The folder name for one room instance, e.g. <c>Bathroom_L0_X9</c>.
+        ///     The folder name for one room instance, e.g. <c>Bathroom_L0_X9_Z6</c>.
         /// </summary>
         /// <remarks>
-        ///     Floor index plus the room's own centre X, because a building can hold several rooms of one
-        ///     type on one floor. The X is rounded to whole metres so float noise from the generator cannot
-        ///     produce two different names for one room, and X alone is enough because two rooms of one type
-        ///     on one floor never sit at the same X.
+        ///     <para>
+        ///     FLOOR PLUS THE ROOM'S OWN CENTRE, rounded to whole metres so float noise from the generator
+        ///     cannot produce two different names for one room.
+        ///     </para>
+        ///     <para>
+        ///     X ALONE IS NOT ENOUGH, and this said it was for a long time — "two rooms of one type on one
+        ///     floor never sit at the same X". MEASURED on a 15-floor building: 350 rooms resolve to 133
+        ///     names, so 217 of them would share a folder. That is not cosmetic: ReplaceContainer calls
+        ///     ClearPlaced before it places, so two rooms sharing a folder DELETE EACH OTHER'S FURNITURE and
+        ///     the last one to run wins. Z costs nothing and makes the name unique for any layout the
+        ///     generator can produce, because two rooms cannot occupy the same cell.
+        ///     </para>
         /// </remarks>
         public static string RoomFolderName(string roomTypeName, int floorIndex, Vector3 roomCentre)
         {
             var type = string.IsNullOrEmpty(roomTypeName) ? "Room" : roomTypeName;
-            return $"{type}_L{floorIndex}_X{Mathf.RoundToInt(roomCentre.x)}";
+            return $"{type}_L{floorIndex}_X{Mathf.RoundToInt(roomCentre.x)}_Z{Mathf.RoundToInt(roomCentre.z)}";
         }
 
         /// <summary>

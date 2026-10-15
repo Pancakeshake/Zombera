@@ -910,6 +910,35 @@ namespace Zombera.Editor
         public int BlockedWalls;
 
         /// <summary>
+        ///     Per wall id, the stretch of its run that is really WALL, as (from, to) in room-local along-wall
+        ///     coordinates. Null means every side is solid, which is the case for a rectangular room.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     A SIDE OF THE RECTANGLE IS NOT ALWAYS A WALL. The placer's model is one rectangle with four
+        ///     solid sides, but a room whose cells are not a rectangle is dressed as its LARGEST rectangle —
+        ///     and along the seam with the arm that was left out, the rectangle's edge is OPEN FLOOR. Measured
+        ///     on a three-tile L: the chosen 1x2 arm's +X side runs the full 6 m, but only the half beyond the
+        ///     other arm is wall; the first 3 m is the opening into it. Emitting the whole side as wall seats
+        ///     furniture across that opening, which is the reported "placing against a wall that is not there".
+        ///     </para>
+        ///     <para>
+        ///     DERIVED FROM THE ROOM'S OWN RECTANGLES, NOT FROM GEOMETRY. Every rectangle of one room is a
+        ///     <see cref="Zombera.Data.RoomVolume"/> on the SAME GameObject, so the room's true extent is
+        ///     arithmetic on rectangles the prefab already carries. An earlier attempt inferred coverage by
+        ///     measuring renderer bounds instead, and it was wrong often enough to refuse three of six rooms;
+        ///     this cannot be, because a seam between two rectangles of one room is interior to that room by
+        ///     construction and no wall is ever built along it.
+        ///     </para>
+        ///     <para>
+        ///     A ZERO-LENGTH SPAN IS A SIDE THAT DOES NOT EXIST, and it needs no new machinery downstream:
+        ///     <c>PickWall</c> already rejects a run shorter than a metre, so an absent side simply stops being
+        ///     a candidate, and every free-interval calculation already works from <c>RunStart</c>/<c>RunEnd</c>.
+        ///     </para>
+        /// </remarks>
+        public Vector2[] WallSolid;
+
+        /// <summary>
         ///     Seed for the choices the placer is free to make — which wall carries the fixtures, and which
         ///     of several fitting pieces is used.
         /// </summary>

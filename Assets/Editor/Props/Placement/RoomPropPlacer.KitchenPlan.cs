@@ -141,6 +141,34 @@ namespace Zombera.Editor
         /// </remarks>
         private static readonly RoomPropRole[] RunRoles = { RoomPropRole.Counter, RoomPropRole.Appliance };
 
+        /// <summary>Salt for choosing between walls that hold the same amount of kitchen.</summary>
+        private const int WallChoiceSalt = 8123;
+
+        /// <summary>One wall's laid run, kept whole so the choice between equals can happen after the fact.</summary>
+        private readonly struct WallCandidate
+        {
+            /// <summary>Index into the wall runs — what <c>runs[...]</c> and the storage pass use.</summary>
+            internal readonly int Index;
+
+            /// <summary>The wall's own id, which is what the plan reports.</summary>
+            internal readonly int Id;
+
+            internal readonly List<KitchenRunPiece> Pieces;
+            internal readonly float From;
+            internal readonly float To;
+            internal readonly float Gap;
+
+            internal WallCandidate(int index, int id, List<KitchenRunPiece> pieces, float from, float to, float gap)
+            {
+                Index = index;
+                Id = id;
+                Pieces = pieces;
+                From = from;
+                To = to;
+                Gap = gap;
+            }
+        }
+
         /// <summary>
         ///     Plans one fitted run, its storage, and an island when the room has space for one.
         /// </summary>
@@ -162,20 +190,21 @@ namespace Zombera.Editor
                 return new KitchenRunPlan(-1, 0f, 0f, empty, free, -1, 0f, 0f, 0f, false, null,
                     "no modules in the palette");
 
-            var runs = BuildWallRuns(request.Interior);
+            var runs = BuildWallRuns(request);
 
             // ONE STYLE FOR THE WHOLE RUN, DRAWN FROM THE SEED. The 70 counter modules are seven families of
             // identical geometry that differ only in door finish, so the family IS the kitchen's colour.
             var family = PickCounterFamily(catalog, request.Seed, FamilySalt);
 
-            var best = -1;
-            var bestCount = 0;
-            var bestPieces = empty;
-            var bestFrom = 0f;
-            var bestTo = 0f;
-            var bestGap = 0f;
+            // ── EVERY WALL THAT TAKES A RUN, THEN ONE OF THE BEST ────────────────────────────────────────────
+            // A TIE USED TO GO TO THE FIRST WALL, ALWAYS. `pieces.Count <= bestCount` kept whichever wall came
+            // first in id order whenever two held the same amount of kitchen — and on a room whose remaining
+            // walls are mostly archways and doorways, ties are the common case rather than the exception. That
+            // is the whole of "it always places in this same corner": the count was choosing the SET of walls
+            // worth using and the order was silently choosing the winner. The count still decides which walls
+            // are equal; the SEED decides among equals, so one seed can put the run on the other arm.
+            var candidates = new List<WallCandidate>(4);
 
-            // ── PICK THE WALL THAT HOLDS THE MOST KITCHEN ────────────────────────────────────────────────────
             for (var w = 0; w < runs.Count; w++)
             {
                 if (IsWallReserved(request.BlockedWalls, runs[w].Id))
@@ -185,20 +214,30 @@ namespace Zombera.Editor
                         out var to, out var gap))
                     continue;
 
-                if (pieces.Count <= bestCount)
-                    continue;
-
-                best = runs[w].Id;
-                bestCount = pieces.Count;
-                bestPieces = pieces;
-                bestFrom = from;
-                bestTo = to;
-                bestGap = gap;
+                candidates.Add(new WallCandidate(w, runs[w].Id, pieces, from, to, gap));
             }
 
-            if (best < 0)
+            if (candidates.Count == 0)
                 return new KitchenRunPlan(-1, 0f, 0f, empty, free, -1, 0f, 0f, 0f, false, null,
                     $"no wall takes a run: {runs.Count} wall(s), {request.BlockedWalls} reserved by doorways");
+
+            var most = 0;
+            for (var i = 0; i < candidates.Count; i++)
+                most = Mathf.Max(most, candidates[i].Pieces.Count);
+
+            var tied = new List<WallCandidate>(4);
+            for (var i = 0; i < candidates.Count; i++)
+                if (candidates[i].Pieces.Count == most)
+                    tied.Add(candidates[i]);
+
+            var pick = tied[PickIndex(request.Seed, WallChoiceSalt, tied.Count)];
+
+            var best = pick.Index;
+            var bestPieces = pick.Pieces;
+            var bestFrom = pick.From;
+            var bestTo = pick.To;
+            var bestGap = pick.Gap;
+            var bestId = pick.Id;
 
             var wall = runs[best];
 
@@ -212,7 +251,7 @@ namespace Zombera.Editor
 
             for (var w = 0; w < runs.Count; w++)
             {
-                if (runs[w].Id == best || IsWallReserved(request.BlockedWalls, runs[w].Id))
+                if (runs[w].Id == bestId || IsWallReserved(request.BlockedWalls, runs[w].Id))
                     continue;
 
                 if (runs[w].Length < MinRunLength || runs[w].Length <= storageLength)

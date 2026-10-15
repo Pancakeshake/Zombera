@@ -337,9 +337,9 @@ namespace Zombera.Editor
                 _avoidDoorWall);
 
             _autoSave = EditorGUILayout.Toggle(
-                new GUIContent("Auto-save layout to prefab", "Write a layout prefab as soon as the placer " +
-                                                             "runs. Uses the placer's result, so it can " +
-                                                             "never capture a half-finished hand edit."),
+                new GUIContent("Auto-save layout to prefab", "Save the staged building back onto its own " +
+                                                             "prefab as soon as the placer runs. Writes the " +
+                                                             "WHOLE HOUSE — see 'Save Current Prop Layout'."),
                 _autoSave);
 
             // THE SEED IS THE ONLY WAY BACK TO A ROOM YOU LIKED. Every place draws a fresh one otherwise,
@@ -358,12 +358,6 @@ namespace Zombera.Editor
                     _seed = _lastSeed;
             }
 
-            using (new EditorGUI.DisabledScope(!_autoSave))
-                _overwrite = EditorGUILayout.Toggle(
-                    new GUIContent("Overwrite existing", "Replace a layout prefab of the same name instead " +
-                                                         "of writing a numbered one beside it."),
-                    _overwrite);
-
             var hideRoof = EditorGUILayout.Toggle(
                 new GUIContent("Hide roof & ceiling", "Hide the staged building's roof and ceiling, so a " +
                                                       "top-down plan view shows the rooms instead of the " +
@@ -380,26 +374,10 @@ namespace Zombera.Editor
             if (EditorGUI.EndChangeCheck())
                 SaveOptions();
 
-            var folder = _palette == null || _room == null
-                ? "(stage a prefab and pick a palette)"
-                : _palette.ResolveOutputFolder(_room.CellsX, _room.CellsZ, false);
-
-            EditorGUILayout.LabelField("Output folder", folder, EditorStyles.miniLabel);
-
-            if (_palette != null && _room != null)
-            {
-                var suggestion = RoomPropPlacementTool.DefaultLayoutName(_room, folder);
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    EditorGUILayout.LabelField("File name", GUILayout.Width(70f));
-                    _layoutName = EditorGUILayout.TextField(
-                        string.IsNullOrEmpty(_layoutName) ? suggestion : _layoutName);
-
-                    if (GUILayout.Button("Auto", GUILayout.Width(48f)))
-                        _layoutName = suggestion;
-                }
-            }
-
+            // THE OUTPUT FOLDER, FILE NAME AND OVERWRITE CONTROLS ARE GONE WITH THE PER-ROOM LAYOUT PATH.
+            // Saving now writes the whole staged building back onto the prefab it came from, so there is no
+            // folder to choose and no file to name — leaving three controls that silently did nothing would
+            // have been worse than removing them.
             EndSection();
         }
 

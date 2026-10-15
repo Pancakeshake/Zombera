@@ -83,7 +83,7 @@ namespace Zombera.Editor
             // path — but the fill visits EVERY wall by design, so without this check it walked straight past the
             // reservation and dressed the doorway wall the rest of the placer had been told to leave alone.
             var runs = new List<WallRun>(4);
-            var all = BuildWallRuns(request.Interior);
+            var all = BuildWallRuns(request);
             for (var i = 0; i < all.Count; i++)
                 if (!IsWallReserved(request.BlockedWalls, all[i].Id))
                     runs.Add(all[i]);
@@ -153,7 +153,7 @@ namespace Zombera.Editor
 
             // The same reservation the fill and the optional pass obey.
             var runs = new List<WallRun>(4);
-            var all = BuildWallRuns(request.Interior);
+            var all = BuildWallRuns(request);
             for (var i = 0; i < all.Count; i++)
                 if (!IsWallReserved(request.BlockedWalls, all[i].Id))
                     runs.Add(all[i]);

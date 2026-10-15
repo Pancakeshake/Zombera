@@ -69,7 +69,7 @@ namespace Zombera.Editor
 
             var container = ReplaceContainer(session, room);
             var root = session.Root.transform;
-            var runs = RoomPropPlacer.BuildWallRuns(request.Interior);
+            var runs = RoomPropPlacer.BuildWallRuns(request);
             var seams = new List<string>(64);
 
             var built = new List<GameObject>(32);
@@ -219,7 +219,7 @@ namespace Zombera.Editor
                 return false;
 
             var arm = plan.Arms[best];
-            var runs = RoomPropPlacer.BuildWallRuns(request.Interior);
+            var runs = RoomPropPlacer.BuildWallRuns(request);
             var wallRun = WallRunById(runs, arm.WallId);
             if (wallRun.Id != arm.WallId)
                 return false;

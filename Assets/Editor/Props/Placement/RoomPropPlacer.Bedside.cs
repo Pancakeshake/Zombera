@@ -88,7 +88,7 @@ namespace Zombera.Editor
             if (candidates.Count == 0)
                 return;
 
-            var runs = BuildWallRuns(request.Interior);
+            var runs = BuildWallRuns(request);
             var home = HostWallOf(anchorModule, runs, into[anchorIndex]);
             if (home.Id < 0)
                 return;

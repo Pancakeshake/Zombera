@@ -69,6 +69,16 @@ namespace Zombera.Editor
             /// </summary>
             public float[] WallInsets;
 
+            /// <summary>
+            ///     Per wall id, the stretch of the run that is really wall, as (from, to) in ROOM-LOCAL
+            ///     along-wall coordinates — or null when the room is a plain rectangle and every side is solid.
+            /// </summary>
+            /// <remarks>
+            ///     Set for a room whose cells are not a rectangle. See
+            ///     <see cref="RoomPlacementRequest.WallSolid"/> for the measurement and the reasoning.
+            /// </remarks>
+            public Vector2[] WallSolid;
+
             /// <summary>Building-local Y of the room's floor.</summary>
             public float FloorY;
 
@@ -106,23 +116,69 @@ namespace Zombera.Editor
         /// </summary>
         /// <param name="root">The staged building instance.</param>
         /// <param name="cellSize">Generator cell size, used to round a footprint up to whole cells.</param>
+        /// <remarks>
+        ///     THE BUILDING'S RENDERERS ARE GATHERED ONCE, not once per room. The wall probe reads every
+        ///     renderer twelve times — four walls times three samples — so probing per room pays a full
+        ///     <c>GetComponentsInChildren</c> per room for an answer that cannot change while the scan runs:
+        ///     this method only reads, and nothing is parented into the building until a caller dresses a room
+        ///     afterwards. The result is identical either way.
+        /// </remarks>
         public static List<RoomCandidate> FindRooms(GameObject root, float cellSize)
         {
             var rooms = new List<RoomCandidate>(8);
             if (root == null)
                 return rooms;
 
+            var walls = RoomWallProbe.Begin(root.transform);
             var volumes = root.GetComponentsInChildren<RoomVolume>(true);
             var unprobed = 0;
             var unwalled = 0;
+
+            // ONE ROOM, ONE CANDIDATE. PlaceRoomLabel writes ONE GAMEOBJECT PER ROOM carrying ONE RoomVolume
+            // PER RECTANGLE, because a room whose cell run is not a plain rectangle is decomposed so that two
+            // rooms never claim the same floor cells — an L arrives as several volumes on the same object.
+            // Scanning every volume therefore reported ONE ROOM AS TWO, which is what the room list was showing.
+            //
+            // THE ROOM'S OWN GAMEOBJECT IS THE IDENTITY, and that is the only key that gets both cases right.
+            // This used to key on "{roomName}#{floorIndex}", which the generator's label name also carries —
+            // but the label name is `{room.Name}_L{floor}`, so it is the SAME for every room of a type on a
+            // floor. MEASURED over ten buildings: 1407 rooms collapsed into 257 keys, 75 of those keys merging
+            // two or more genuinely different rooms, and only the largest of each was ever furnished. An
+            // L-shaped room's own rectangles share the object, so grouping on it merges exactly those and
+            // nothing else.
+            //
+            // THE LARGEST RECTANGLE IS THE ROOM. The placer's whole model is one rectangle plus its openings,
+            // so handing it the L's bounding box would invent a wall across the missing corner and seat props
+            // against a wall that is not there. Dressing the larger arm and leaving the smaller one bare is
+            // the lesser error, and it is a visible one rather than a silent one. The seam with the arm that
+            // was left out is still emitted as wall — closing that needs the room's other rectangles, which
+            // are now reachable through this key.
+            var byRoom = new Dictionary<GameObject, RoomVolume>(8);
+            var bestArea = new Dictionary<GameObject, float>(8);
+
             for (var i = 0; i < volumes.Length; i++)
             {
                 var volume = volumes[i];
-                if (volume == null)
+                if (volume == null || !RoomLayoutFitter.TryResolveRoomRect(volume, out var rect, out _))
                     continue;
 
+                var key = volume.gameObject;
+                var area = rect.width * rect.height;
+                if (bestArea.TryGetValue(key, out var best) && best >= area)
+                    continue;
+
+                bestArea[key] = area;
+                byRoom[key] = volume;
+            }
+
+            foreach (var pair in byRoom)
+            {
+                var volume = pair.Value;
                 if (!RoomLayoutFitter.TryResolveRoomRect(volume, out var interior, out var floorY))
                     continue;
+
+                // WHICH SIDES OF THIS RECTANGLE ARE REALLY WALL, from the room's own other rectangles.
+                var authoredChosen = interior;
 
                 // THE BOUNDS ARE A FLOOR PLAN, NOT THE FINISHED SURFACES. Two of the four walls in the 5x5
                 // stand 0.1 m inside their bound (measured), so a prop seated off the bound is buried in the
@@ -130,7 +186,7 @@ namespace Zombera.Editor
                 // placer receives mean what it says. See RoomWallProbe.
                 var insets = new float[RoomWallProbe.WallCount];
                 var authored = interior;
-                interior = RoomWallProbe.ResolveInterior(root.transform, interior, floorY, insets,
+                interior = walls.ResolveInterior(interior, floorY, insets,
                     out var wallsMeasured);
                 if (wallsMeasured == 0)
                     unwalled++;
@@ -147,6 +203,11 @@ namespace Zombera.Editor
                     RoomName = volume.roomName,
                     Interior = interior,
                     WallInsets = wallsMeasured > 0 ? insets : null,
+
+                    // FROM THE RECTANGLES, against the AUTHORED one for the edges and the MEASURED one for the
+                    // intervals: the seam is a property of the room's cells, which the measured rect has
+                    // already been pulled in from.
+                    WallSolid = SolidSpansFor(authoredChosen, interior, pair.Key, volumes),
                     FloorY = floorY,
 
                     // FROM THE AUTHORED RECT, not the measured one. This is the key a saved layout is filed
@@ -208,6 +269,143 @@ namespace Zombera.Editor
         /// <summary>
         ///     Records the doorway and window kit pieces near a room's walls, in the room's local space.
         /// </summary>
+        /// <summary>Two rectangles count as the same one below this separation, in metres.</summary>
+        private const float SameRectSlack = 0.01f;
+
+        /// <summary>How close two rectangles' edges must be to count as a shared side, in metres.</summary>
+        private const float EdgeSlack = 0.01f;
+
+        /// <summary>
+        ///     Per wall id, the stretch of a room's chosen rectangle that is really WALL — its run minus any
+        ///     stretch shared with another rectangle of the SAME room.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     THE SEAM WITH THE ARM THAT WAS LEFT OUT IS NOT A WALL. A room whose cells are not a rectangle
+        ///     is decomposed into several rectangles, all of them <c>RoomVolume</c>s on ONE GameObject, and
+        ///     only the largest is dressed. Where the chosen rectangle meets a sibling the edge is interior to
+        ///     the room, so the generator builds nothing along it — seat a run there and it stands in the
+        ///     opening, which is the reported "placing against a wall that is not there".
+        ///     </para>
+        ///     <para>
+        ///     MEASURED on a three-tile L — a 2x2 with one tile missing. The chosen 1x2 arm's <c>+X</c> side
+        ///     is 6.00 m long and the sibling arm abuts its first 3.00 m, so half that side is opening. The
+        ///     placer was offered the whole 6.00 m.
+        ///     </para>
+        ///     <para>
+        ///     ARITHMETIC ON THE ROOM'S OWN RECTANGLES, not a measurement of geometry. An earlier attempt
+        ///     inferred coverage by reading renderer bounds, and it was wrong often enough to refuse three of
+        ///     six rooms; a seam between two rectangles of one room cannot be anything but open, because two
+        ///     rooms never claim the same cell and no wall is ever built inside one room.
+        ///     </para>
+        /// </remarks>
+        /// <returns>
+        ///     Null when the room is a single rectangle, which is the common case and leaves every side solid.
+        /// </returns>
+        private static Vector2[] SolidSpansFor(Rect chosen, Rect measured, GameObject room, RoomVolume[] volumes)
+        {
+            var open = new List<Vector2>[RoomWallProbe.WallCount];
+            var shared = false;
+
+            for (var i = 0; i < volumes.Length; i++)
+            {
+                var other = volumes[i];
+                if (other == null || other.gameObject != room)
+                    continue;
+
+                if (!RoomLayoutFitter.TryResolveRoomRect(other, out var sib, out _))
+                    continue;
+
+                if (SameRect(sib, chosen))
+                    continue;
+
+                // A SHARED X EDGE OPENS A ±X WALL; a shared Z edge opens a ±Z one.
+                //
+                // THE EDGES ARE TESTED AGAINST THE AUTHORED RECT AND THE INTERVAL IS MEASURED FROM THE
+                // MEASURED ONE. The sibling rectangles share the volumes' own frame, so only they can say
+                // whether two edges coincide; the runs the placer clips are built from the MEASURED rectangle,
+                // which the wall probe has pulled in by up to 0.1 m a side. Measuring the interval from the
+                // authored corner would slide every seam by that inset — small, but it would move the opening
+                // off the geometry it exists to describe.
+                shared |= Open(open, 3, sib.xMax, chosen.xMin, sib.yMin - measured.yMin, sib.yMax - measured.yMin);
+                shared |= Open(open, 1, sib.xMin, chosen.xMax, sib.yMin - measured.yMin, sib.yMax - measured.yMin);
+                shared |= Open(open, 0, sib.yMax, chosen.yMin, sib.xMin - measured.xMin, sib.xMax - measured.xMin);
+                shared |= Open(open, 2, sib.yMin, chosen.yMax, sib.xMin - measured.xMin, sib.xMax - measured.xMin);
+            }
+
+            if (!shared)
+                return null;
+
+            var spans = new Vector2[RoomWallProbe.WallCount];
+            for (var id = 0; id < spans.Length; id++)
+            {
+                var runEnd = id == 0 || id == 2 ? measured.width : measured.height;
+                spans[id] = LongestSolid(open[id], runEnd);
+            }
+
+            return spans;
+        }
+
+        /// <summary>Records an opening on one wall when two edges coincide. False when they do not.</summary>
+        private static bool Open(
+            List<Vector2>[] open, int wallId, float edgeA, float edgeB, float from, float to)
+        {
+            if (Mathf.Abs(edgeA - edgeB) > EdgeSlack)
+                return false;
+
+            open[wallId] ??= new List<Vector2>(2);
+            open[wallId].Add(new Vector2(from, to));
+            return true;
+        }
+
+        /// <summary>The longest stretch of <c>0..runEnd</c> that no opening covers.</summary>
+        /// <remarks>
+        ///     THE LONGEST STRETCH, NOT THE TOTAL. A side broken by an opening in its middle has as much wall
+        ///     as one broken at its end, but only the second can carry an unbroken run — and a run is what the
+        ///     placer seats. A fully open run comes back zero length, which every phase downstream already
+        ///     reads as "not a candidate".
+        /// </remarks>
+        private static Vector2 LongestSolid(List<Vector2> open, float runEnd)
+        {
+            if (open == null || open.Count == 0)
+                return new Vector2(0f, runEnd);
+
+            open.Sort((a, b) => a.x.CompareTo(b.x));
+
+            var bestFrom = 0f;
+            var bestTo = 0f;
+            var cursor = 0f;
+
+            for (var i = 0; i < open.Count; i++)
+            {
+                var from = Mathf.Clamp(open[i].x, 0f, runEnd);
+                var to = Mathf.Clamp(open[i].y, 0f, runEnd);
+
+                if (from - cursor > bestTo - bestFrom)
+                {
+                    bestFrom = cursor;
+                    bestTo = from;
+                }
+
+                cursor = Mathf.Max(cursor, to);
+            }
+
+            if (runEnd - cursor > bestTo - bestFrom)
+            {
+                bestFrom = cursor;
+                bestTo = runEnd;
+            }
+
+            return new Vector2(bestFrom, bestTo);
+        }
+
+        /// <summary>True when two rectangles describe the same span.</summary>
+        private static bool SameRect(in Rect a, in Rect b) =>
+            Mathf.Abs(a.xMin - b.xMin) <= SameRectSlack &&
+            Mathf.Abs(a.yMin - b.yMin) <= SameRectSlack &&
+            Mathf.Abs(a.width - b.width) <= SameRectSlack &&
+            Mathf.Abs(a.height - b.height) <= SameRectSlack;
+
         private static void CollectOpenings(GameObject root, RoomCandidate room)
         {
             var localRect = room.Interior;
@@ -244,16 +442,7 @@ namespace Zombera.Editor
                 // count has to be a count of openings.
                 if (kind == OpeningKind.Doorway)
                 {
-                    // AN ARCH IS AN OPENING METRES WIDE, AND ONE POINT DOES NOT RESERVE IT. AddOnce merges
-                    // parts within OpeningMerge — right for a door kit, where a frame, a leaf, a handle and a
-                    // threshold are all one hole in the wall — but an arch is built from TILES 1.5 m apart and
-                    // the band the placer reserves downstream is only about 0.7 m. So a multi-tile arch left
-                    // GAPS between its own points, and a fitted kitchen seated on a correct wall ran straight
-                    // through one. An arch gets a ROW of points across its width instead of a single point.
-                    if (IsArch(t))
-                        AddArchAcross(room.Doorways, t, root.transform, localRect);
-                    else
-                        AddOnce(room.Doorways, roomLocal, d => d.Position);
+                    AddOnce(room.Doorways, roomLocal, d => d.Position);
                 }
                 else
                 {
@@ -262,58 +451,22 @@ namespace Zombera.Editor
             }
         }
 
-        /// <summary>True when an opening is an arch rather than a door.</summary>
-        private static bool IsArch(Transform t) =>
-            BuildPath(t).Contains("arch", System.StringComparison.Ordinal);
-
-        /// <summary>How far apart the points laid across one opening are, in metres.</summary>
-        /// <remarks>
-        ///     SIZED AGAINST THE BAND, NOT THE GEOMETRY. Downstream reserves roughly DoorBand either side of
-        ///     each point and the palettes set that to 0.7 m, so points 0.25 m apart leave an unbroken reserved
-        ///     span with room to spare. A finer step costs points and nothing else; a coarser one reopens the
-        ///     gap this exists to close.
-        /// </remarks>
-        private const float OpeningPointStep = 0.25f;
-
-        /// <summary>
-        ///     Adds a row of opening points across a wide opening's own width.
-        /// </summary>
-        /// <remarks>
-        ///     IT ADDS DIRECTLY rather than through <see cref="AddOnce" />, because the merge radius is 0.40 m
-        ///     and the step here is 0.25 m — routed through the merge, the whole row would collapse back into
-        ///     the single point it replaces.
-        /// </remarks>
-        private static void AddArchAcross(
-            List<RoomDoorway> into, Transform t, Transform root, in Rect localRect)
-        {
-            if (!TryGetBounds(t.gameObject, out var bounds))
-                return;
-
-            // The opening runs along whichever XZ axis is longer; the other is the wall's thickness.
-            var size = root.InverseTransformVector(bounds.size);
-            var alongX = Mathf.Abs(size.x) >= Mathf.Abs(size.z);
-            var width = Mathf.Abs(alongX ? size.x : size.z);
-            if (width <= OpeningPointStep)
-                return;
-
-            var centre = root.InverseTransformPoint(bounds.center);
-            var steps = Mathf.Max(1, Mathf.CeilToInt(width / OpeningPointStep));
-
-            for (var i = 0; i <= steps; i++)
-            {
-                var offset = Mathf.Lerp(-width * 0.5f, width * 0.5f, (float)i / steps);
-                var point = alongX
-                    ? new Vector2(centre.x + offset, centre.z)
-                    : new Vector2(centre.x, centre.z + offset);
-
-                if (!NearRoom(localRect, point, OpeningBand))
-                    continue;
-
-                into.Add(new RoomDoorway(new Vector2(point.x - localRect.xMin, point.y - localRect.yMin)));
-            }
-        }
-
         /// <summary>How close two opening parts must be to be treated as the same opening, in metres.</summary>
+        /// <remarks>
+        ///     AN ARCHWAY IS NOT A DOOR AND THIS FILE DOES NOT YET MODEL THE DIFFERENCE. A door is a POINT with
+        ///     a band either side, which is what <see cref="AddOnce" /> and DoorBand give. An archway is a SPAN:
+        ///     it has to be reserved across its whole width, and no arrangement of points expresses that —
+        ///     points spaced to overlap are indistinguishable from a wall once a wall is also wide, which is
+        ///     exactly the trap a width test fell into here.
+        ///     An earlier attempt laid a row of points across anything whose path contained "arch". That both
+        ///     over-counted ordinary walls (measured: 166 "doorways" in one 5.9 x 11.8 m room, and a hallway
+        ///     that could carry furniture placed none because every wall read as blocked) and, once a width
+        ///     guard was added, silently DROPPED any arch span wider than the guard — an opening reserving
+        ///     nothing, which is worse than reserving too little because it is invisible.
+        ///     THE FIX IS A WIDTH ON THE OPENING, not a denser point cloud: RoomDoorway carries a position and
+        ///     nothing else, so the placer cannot distinguish a 0.9 m door from a 4.5 m arch. Until it can, an
+        ///     arch is reserved as one point and a run may cross its outer thirds.
+        /// </remarks>
         private const float OpeningMerge = 0.40f;
 
         /// <summary>Adds an opening unless one is already recorded at effectively the same place.</summary>

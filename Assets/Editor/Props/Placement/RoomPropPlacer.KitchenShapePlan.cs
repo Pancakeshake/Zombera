@@ -303,7 +303,7 @@ namespace Zombera.Editor
                 return false;
             }
 
-            var runs = BuildWallRuns(request.Interior);
+            var runs = BuildWallRuns(request);
             var sink = SmallestOfKind(catalog, RoomPropRole.Counter, "sink", family);
             var arms = new List<ShapedArmPlan>(shape.Arms.Count);
             var pieced = 0;

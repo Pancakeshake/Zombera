@@ -24,7 +24,27 @@ namespace Zombera.Editor
     {
         private static void ApplyLivingRoomArchetype(RoomScan.RoomCandidate room, ref RoomPlacementRequest request)
         {
-            if (!IsLivingRoom(room.RoomName))
+            if (room == null)
+                return;
+
+            ApplyLivingRoomArchetype(room.RoomName, ref request);
+        }
+
+        /// <summary>
+        ///     The same rule, keyed on the room's NAME rather than on a scanned candidate, so the building
+        ///     generator can apply it too.
+        /// </summary>
+        /// <remarks>
+        ///     THE GENERATOR PATH WAS MISSING THIS ENTIRELY, and it is the difference between a furnished living
+        ///     room and a bare one. <c>ArrangeLounge</c> returns immediately unless LoungeRole differs from
+        ///     LoungeFocusRole, so a request built without these two roles carries NO LOUNGE GROUP and never
+        ///     draws a spread or an assembled shape at all — the room got its tables and its accessories and
+        ///     nothing to sit on. It is a room-name gate and needs nothing but the name, which is why it can be
+        ///     shared rather than duplicated.
+        /// </remarks>
+        internal static void ApplyLivingRoomArchetype(string roomName, ref RoomPlacementRequest request)
+        {
+            if (!IsLivingRoom(roomName))
                 return;
 
             request.LoungeRole = RoomPropRole.Seating;

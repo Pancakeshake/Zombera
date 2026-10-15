@@ -28,7 +28,9 @@ namespace Zombera.Editor
     ///     where a room-local one was wanted, and a doorway converted twice landed 12 m outside its room.
     ///     <see cref="RoomPropPlacer" /> works in ROOM-LOCAL space with the origin at the room's own corner.
     ///     The rect and the openings are converted together, because they have to be in the same frame as each
-    ///     other, and converted back on the way out.
+    ///     other, and converted back on the way out. None of that arithmetic lives here any more: it is
+    ///     <see cref="RoomScan" />'s and <see cref="RoomPropPlacementTool" />'s, and this file only decides
+    ///     WHICH rooms get dressed and by WHICH palette.
     ///     </para>
     /// </remarks>
     public static partial class ModularSingleLevelHouseGeneratorTool
@@ -44,58 +46,98 @@ namespace Zombera.Editor
         private static readonly Dictionary<string, RoomPropPalette> _paletteByRoomType =
             new(System.StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>Prefabs by name for the palettes in play, so a bulk generation loads each one once.</summary>
-        private static readonly Dictionary<string, GameObject> _palettePrefabs = new();
-
         /// <summary>
         ///     Dresses every room whose type has a palette, and marks those rooms as taken.
         /// </summary>
         /// <returns>How many props were instantiated.</returns>
+        /// <remarks>
+        ///     <para>
+        ///     THE GENERATOR AND THE PLACEMENT PANEL RUN THE SAME CODE, NOT TWO IMPLEMENTATIONS OF IT.
+        ///     The rooms are read with <see cref="RoomScan.FindRooms" /> and each one is dressed through
+        ///     <see cref="RoomPropPlacementTool.Place" /> — the panel's own candidate builder and its own entry
+        ///     point. The branch on <c>palette.fittedRun</c> lives inside <c>Place</c> and is deliberately not
+        ///     repeated here.
+        ///     </para>
+        ///     <para>
+        ///     IT USED TO BE A PARALLEL IMPLEMENTATION, and every field it restated was a chance to drift.
+        ///     Measured against the panel it had drifted seven ways at once:
+        ///     <list type="bullet">
+        ///     <item><description>it planned against the volume's BOUNDS, not the measured wall faces, so a
+        ///     kitchen stood up to a decimetre inside the plaster on every wall that is not flush;</description></item>
+        ///     <item><description>it never called <c>ApplyBedroomArchetype</c>, so a generated building had NO
+        ///     main bedroom and every bedroom drew its bed from all fifty — a cot in the master was the
+        ///     documented symptom of exactly that rule being absent;</description></item>
+        ///     <item><description>it never spawned CHILD props, so no vanity had a basin and no seat had a
+        ///     cushion;</description></item>
+        ///     <item><description>it resolved prefabs by NAME across the whole project rather than by GUID and
+        ///     source folder, which is ambiguous for a prop that exists in two sets;</description></item>
+        ///     <item><description>it built its door-wall mask at <c>palette.doorBand</c> where the panel uses
+        ///     <c>DoorWallTolerance</c>;</description></item>
+        ///     <item><description>it collected openings by walking the generator's own plan lists rather than
+        ///     the built geometry, at a different band and without the panel's de-duplication;</description></item>
+        ///     <item><description>it added the floor origin a SECOND time, which <c>RoomVolume</c> had already
+        ///     applied — see <c>PlaceRoomVolume</c>, whose bounds carry <c>ctx.OriginOffset</c>. On a
+        ///     multi-storey building that offset every scatter prop by a whole storey.</description></item>
+        ///     </list>
+        ///     </para>
+        ///     <para>
+        ///     THE ROOMS COME FROM <c>RoomScan</c> FOR THE SAME REASON. That is what yields ONE candidate per
+        ///     room — grouped by name and floor, keeping the LARGEST rectangle — where walking
+        ///     <c>context.RoomVolumes</c> dressed every rectangle of an L-shaped room separately and so
+        ///     invented a room that does not exist. It is also what applies <see cref="RoomWallProbe" /> and
+        ///     <see cref="RoomFloorProbe" />, so a generated room and a staged one are described by identical
+        ///     rectangles.
+        ///     </para>
+        ///     <para>
+        ///     THE PALETTE'S OWN <c>avoidDoorWalls</c> IS STILL HONOURED, through <c>BuildRequest</c>. The
+        ///     panel's extra checkbox is a per-session override persisted in EditorPrefs; a batch generator has
+        ///     no session to override, and inventing one here would make a generated building depend on which
+        ///     box was last ticked by hand.
+        ///     </para>
+        /// </remarks>
         private static int PlacePaletteRooms(
             GenerationContext context, Transform root, HashSet<string> dressedRooms)
         {
-            var volumes = context.RoomVolumes;
-            if (volumes == null || volumes.Count == 0)
+            if (context.RoomVolumes == null || context.RoomVolumes.Count == 0)
                 return 0;
 
             LoadPalettes();
             if (_paletteByRoomType.Count == 0)
                 return 0;
 
+            // ONE SESSION FOR THE WHOLE BUILDING, which is what the panel has: the bedroom archetype asks which
+            // bedroom is the LARGEST, and that is a question about every room in the building rather than about
+            // the one being dressed. A per-room session answers it "none", and every bedroom then comes out a
+            // child's room.
+            var session = new RoomPropPlacementTool.Session { Root = root.gameObject };
+            session.Rooms.AddRange(RoomScan.FindRooms(root.gameObject, CellSize));
+
             var made = 0;
-            for (var i = 0; i < volumes.Count; i++)
+            for (var i = 0; i < session.Rooms.Count; i++)
             {
-                var volume = volumes[i];
-                if (volume == null || string.IsNullOrEmpty(volume.roomName))
+                var candidate = session.Rooms[i];
+                if (candidate == null || string.IsNullOrEmpty(candidate.RoomName))
                     continue;
 
-                var key = RoomKey(volume.roomName, volume.floorIndex, RoomCentreOf(volume));
+                // THE SAME KEY THE SCATTER WALK USES, DERIVED THE SAME WAY: the centre of the room's ACTUAL
+                // cells in the ownership grid. Not the volume's own centre — for a room whose cells are not a
+                // rectangle the volume is only its largest part, and not the RoomRegion's rectangle either,
+                // which is the planner's unreconciled intent. All three disagree; only the grid is the truth
+                // both paths can see.
+                var key = DressedRoomKey(context, candidate);
+
                 if (dressedRooms.Contains(key))
                     continue;
 
-                if (!_paletteByRoomType.TryGetValue(volume.roomName, out var palette))
+                if (!_paletteByRoomType.TryGetValue(candidate.RoomName, out var palette))
                     continue;
 
-                // A FITTED-RUN PALETTE IS NOT THIS PASS'S TO DRESS. RoomPropPlacementTool.Place branches to
-                // PlaceFittedRun BEFORE it reaches the placer, because a kitchen is ONE OBJECT — a chained,
-                // socket-to-socket run — where the scatter path hands each required role its own wall. This
-                // pass calls the placer directly, so a fittedRun palette dressed as loose props is exactly
-                // what it produced: a kitchen of six separate items. Skipped rather than dressed wrongly, and
-                // skipped BEFORE the room is marked, so the generator's own kitchen route still gets it.
-                if (palette.fittedRun)
-                    continue;
+                var seed = context.Random.RangeExclusive(0, PaletteSeedRange);
+                var result = RoomPropPlacementTool.Place(session, candidate, palette, false, seed);
+                made += result.Placed;
 
-                if (!RoomLayoutFitter.TryResolveRoomRect(volume, out var interior, out var floorY))
-                    continue;
-
-                floorY = RoomFloorProbe.ResolveFloorY(root, interior, floorY, out _);
-
-                var placements = TryPackOneRoom(context, volume, interior, floorY, palette);
-                if (placements == null)
-                    continue;
-
-                var target = new PackTarget(volume.floorIndex, floorY, RoomCentreOf(volume), placements);
-                made += InstantiatePaletteRoom(context, root, target, interior, volume.roomName);
+                if (!result.Ok)
+                    Debug.LogWarning($"[RoomProps] {candidate.Label} left EMPTY: {result.Reason}.");
 
                 // MARKED DRESSED EVEN WHEN NOTHING STOOD UP, so the scatter does not then fill a room the
                 // palette was asked to furnish and could not — the two systems would otherwise disagree about
@@ -110,211 +152,45 @@ namespace Zombera.Editor
         }
 
         /// <summary>
-        ///     Packs one room from its palette, in ROOM-LOCAL space. Null means the room was left bare.
-        /// </summary>
-        private static List<RoomPropPlacement> TryPackOneRoom(
-            GenerationContext context, RoomVolume volume, in Rect interior, float floorY,
-            RoomPropPalette palette)
-        {
-            var modules = palette.BuildModules();
-            if (modules.Count == 0)
-                return null;
-
-            // THE RECT AND THE OPENINGS ARE CONVERTED TOGETHER. They arrive in one shared frame — OpeningsNear
-            // compares them against the rect — so subtracting the rect's own corner is what puts both into the
-            // room-local frame the placer works in, and done to only one of them the doorways land outside.
-            var doorways = new List<RoomDoorway>(8);
-            foreach (var d in OpeningsNear(CollectInteriorDoorwaysFor(context, volume.floorIndex), interior))
-                doorways.Add(new RoomDoorway(new Vector2(d.x - interior.xMin, d.z - interior.yMin)));
-
-            var windows = new List<RoomWindow>(8);
-            foreach (var w in OpeningsNear(CollectWindowsFor(context, volume.floorIndex), interior))
-                windows.Add(new RoomWindow(new Vector2(w.x - interior.xMin, w.z - interior.yMin)));
-
-            // ARCHES ARE OPENINGS TOO, and until they were here the placer had no idea they existed: its whole
-            // world model is the room rectangle, its doorways and its windows. An open-plan divider is neither,
-            // so a kitchen run or a bookcase was free to be seated straight across one — measured, seen in the
-            // scene. They are handed over as doorways because that is the mechanism that RESERVES A WALL, and
-            // an arch wants exactly what a doorway wants: the wall it sits in kept clear.
-            foreach (var a in CollectArchOpenings(context, volume.floorIndex, interior))
-                doorways.Add(new RoomDoorway(new Vector2(a.x - interior.xMin, a.z - interior.yMin)));
-
-            var seed = context.Random.RangeExclusive(0, PaletteSeedRange);
-            var request = BuildPaletteRequest(palette, volume, interior, floorY, doorways, windows, seed);
-
-            var placements = new List<RoomPropPlacement>(16);
-            if (RoomPropPlacer.TryPack(request, modules, palette.RequiredRoles, palette.OptionalRoles,
-                    placements, out var reason))
-                return placements.Count > 0 ? placements : null;
-
-            Debug.LogWarning($"[RoomProps] Room '{volume.roomName}' L{volume.floorIndex} " +
-                             $"({interior.width:F1}x{interior.height:F1} m) left EMPTY: {reason}.");
-            return null;
-        }
-
-        /// <summary>
-        ///     The placer's request for one generated room, in the room-local frame the placer works in.
+        ///     The key a dressed room is registered under, taken from the room's cells in the ownership grid.
         /// </summary>
         /// <remarks>
-        ///     IT MIRRORS <c>RoomPropPlacementTool.BuildRequest</c> FIELD FOR FIELD. That one takes a
-        ///     <c>RoomScan.RoomCandidate</c> from a staged room prefab, which a generated building does not
-        ///     have; everything else about the request is the palette's own settings and must not drift from
-        ///     the panel's, or the same room would dress differently generated than by hand.
+        ///     THE PALETTE PASS FILES A VOLUME; THE SCATTER WALKS A REGION; NEITHER IS THE ROOM. The volume is
+        ///     the largest rectangle of the room's cells, and the region is the rectangle the planner intended
+        ///     before contested cells were handed to their first claimant. MEASURED on one bathroom: the region
+        ///     claimed x[4..5] z[1..2] while the volume covers x[4..4] z[0..1], whole cells apart on both axes.
+        ///     This finds the room INDEX behind the volume by reading the grid at the volume's own centre —
+        ///     which is inside a cell that room owns — and then keys on the cell bounds, exactly as
+        ///     <c>IsAlreadyDressed</c> does.
         /// </remarks>
-        private static RoomPlacementRequest BuildPaletteRequest(
-            RoomPropPalette palette, RoomVolume volume, in Rect interior, float floorY,
-            List<RoomDoorway> doorways, List<RoomWindow> windows, int seed)
+        /// <returns>The cell-derived key, or the volume-centre key when the grid cannot answer.</returns>
+        private static string DressedRoomKey(GenerationContext context, RoomScan.RoomCandidate candidate)
         {
-            var request = new RoomPlacementRequest
-            {
-                Interior = new Rect(0f, 0f, interior.width, interior.height),
-                FloorY = floorY,
-                DoorBand = palette.doorBand,
-                WindowBand = palette.windowBand,
-                ModuleGap = palette.moduleGap,
-                EndInset = palette.endInset,
-                FreestandingGap = palette.freestandingGap,
-                WallBackGap = palette.wallBackGap,
-                MaxAccessories = palette.maxAccessories,
-                Label = volume.roomName,
-                Seed = seed,
-                RandomiseLayout = palette.randomiseLayout,
-
-                // A GROUP ROLE, if the palette asks for one — chairs around a table. Parsed here rather than
-                // stored as an enum on the palette so the asset keeps reading as text like requiredRoles does.
-                SeatRole = ParseRole(palette.seatRole),
-                SeatAnchorRole = ParseRole(palette.seatAnchorRole),
-
-                // THE FOCAL WALL. A role named here goes in the middle of its run rather than at the end of it,
-                // because the seating is aimed at it and a corner leaves the seating nowhere to stand.
-                CentredRoles = palette.centredRoles,
-                CornerClearance = palette.cornerClearance,
-
-                PropBudget = palette.propBudget,
-                BedsidePrefix = palette.bedsidePrefix,
-                BedsideAnchorPrefix = palette.bedsideAnchorPrefix,
-            };
-
-            request.Doorways.AddRange(doorways);
-            request.Windows.AddRange(windows);
-
-            // A PALETTE CAN DEMAND THE DOORWAY WALL BE KEPT CLEAR, and then no session toggle can turn it off.
-            request.BlockedWalls = palette.avoidDoorWalls
-                ? RoomPropPlacer.BuildDoorWallMask(request.Interior, request.Doorways, palette.doorBand)
-                : 0;
-
-            var fill = palette.FillRoles;
-            for (var i = 0; i < fill.Count; i++)
-                request.FillRoles.Add(fill[i]);
-
-            var preferred = palette.BuildPreferredGroups();
-            for (var i = 0; i < preferred.Count; i++)
-                request.PreferredGroups.Add(preferred[i]);
-
-            var attachments = palette.BuildAttachments();
-            for (var i = 0; i < attachments.Count; i++)
-                request.Attachments.Add(attachments[i]);
-
-            return request;
-        }
-
-        /// <summary>An empty role token means "no group", which the request expresses as role == role.</summary>
-        private static RoomPropRole ParseRole(string token) =>
-            !string.IsNullOrWhiteSpace(token) &&
-            System.Enum.TryParse<RoomPropRole>(token.Trim(), true, out var role)
-                ? role
-                : default;
-
-        /// <summary>
-        ///     Every arch tile on a floor that lies in this room, in the same frame as the room's openings.
-        /// </summary>
-        /// <remarks>
-        ///     ONE POINT PER TILE, not one per span. An arch is an opening metres wide — a three-tile divider is
-        ///     4.5 m — and the band the placer reserves around a single point would leave all but the middle of
-        ///     it unprotected. The step is the same expression <c>CoveredCellEdges</c> uses to walk a span, so
-        ///     the tiles counted here are the tiles the arch kit actually built.
-        /// </remarks>
-        private static List<Vector3> CollectArchOpenings(
-            GenerationContext context, int floorIndex, in Rect interior)
-        {
-            var found = new List<Vector3>(8);
-
+            var volume = candidate.Volume;
+            var level = volume?.floorIndex ?? 0;
             var plans = context.Plan?.FloorRoomPlans;
-            if (plans == null || floorIndex < 0 || floorIndex >= plans.Count)
-                return found;
 
-            var spans = plans[floorIndex].ArchSpans;
-            if (spans == null || spans.Count == 0)
-                return found;
-
-            var origin = GetFloorOriginOffset(context, floorIndex);
-            var tiles = new List<Vector3>(16);
-
-            foreach (var span in spans)
+            if (volume != null && plans != null && level >= 0 && level < plans.Count)
             {
-                var along = AxisOf(span.Rotation) == WallRunAxis.AlongZ
-                    ? new Vector3(0f, 0f, 1f)
-                    : new Vector3(1f, 0f, 0f);
+                var plan = plans[level];
+                var origin = GetFloorOriginOffset(context, level);
+                var centreOfVolume = (volume.boundsMin + volume.boundsMax) * 0.5f;
 
-                // POINTS EVERY 0.25 m, NOT ONE PER TILE. The band the placer reserves either side of a point
-                // is about 0.7 m and tiles are 1.5 m apart, so one point per tile left gaps between them and a
-                // run could thread through the middle of the opening. The row has to be denser than the band.
-                // IT IS CENTRED ON THE SPAN'S MIDDLE: Position is the FIRST tile's centre, not the span's.
-                var centre = span.Position + along * CellSize * ((span.Tiles - 1) * 0.5f);
-                var width = span.Tiles * CellSize;
-                var steps = Mathf.Max(1, Mathf.CeilToInt(width / 0.25f));
+                var index = RoomIndexAtCell(plan.RoomAt, plan.FloorPlanWidth, plan.FloorPlanDepth,
+                    centreOfVolume - origin);
 
-                for (var i = 0; i <= steps; i++)
-                {
-                    var offset = Mathf.Lerp(-width * 0.5f, width * 0.5f, (float)i / steps);
-                    tiles.Add(centre + along * offset + origin);
-                }
+                if (index >= 0)
+                    return RoomKey(candidate.RoomName, level,
+                        RoomCentreOfCells(plan.RoomAt, plan.FloorPlanWidth, plan.FloorPlanDepth, index) + origin);
             }
 
-            found.AddRange(OpeningsNear(tiles, interior));
-            return found;
-        }
-
-        /// <summary>Instantiates one room's packed props under its own room folder.</summary>
-        private static int InstantiatePaletteRoom(
-            GenerationContext context, Transform root, in PackTarget room, in Rect interior, string typeName)
-        {
-            var container = RoomObjectHierarchy.EnsureRoomFolder(
-                root, typeName, room.FloorIndex, room.RoomCentre);
-
-            if (container == null)
-                return 0;
-
-            var origin = GetFloorOriginOffset(context, room.FloorIndex);
-            var made = 0;
-
-            foreach (var p in room.Placements)
-            {
-                var prefab = ResolvePalettePrefab(p.Prefab);
-                if (prefab == null)
-                    continue;
-
-                // ROOM-LOCAL BACK TO THE ROOM'S OWN FRAME, then the floor origin, exactly as
-                // InstantiatePackedRoom does it — that "+ origin" is what a multi-storey building needs.
-                var local = new Vector3(
-                    interior.xMin + p.Pivot.x, room.FloorY + p.Pivot.y, interior.yMin + p.Pivot.z) + origin;
-
-                var instance = UnityEngine.Object.Instantiate(
-                    prefab, root.TransformPoint(local), root.rotation * Quaternion.Euler(0f, p.Yaw, 0f),
-                    container);
-
-                instance.name = p.Prefab;
-                made++;
-            }
-
-            return made;
+            return RoomKey(candidate.RoomName, level, RoomCentreOf(volume));
         }
 
         /// <summary>Loads every palette once and indexes it by the room type it names.</summary>
         private static void LoadPalettes()
         {
             _paletteByRoomType.Clear();
-            _palettePrefabs.Clear();
 
             foreach (var guid in AssetDatabase.FindAssets("t:RoomPropPalette"))
             {
@@ -330,33 +206,7 @@ namespace Zombera.Editor
                     _paletteByRoomType.Add(palette.roomTypeName, palette);
             }
         }
-
-        /// <summary>The prefab a placement names, loaded once per generation.</summary>
-        private static GameObject ResolvePalettePrefab(string prefabName)
-        {
-            if (string.IsNullOrEmpty(prefabName))
-                return null;
-
-            if (_palettePrefabs.TryGetValue(prefabName, out var cached))
-                return cached;
-
-            GameObject found = null;
-            foreach (var guid in AssetDatabase.FindAssets($"{prefabName} t:Prefab"))
-            {
-                var path = AssetDatabase.GUIDToAssetPath(guid);
-                if (System.IO.Path.GetFileNameWithoutExtension(path) != prefabName)
-                    continue;
-
-                found = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-                break;
-            }
-
-            if (found == null)
-                Debug.LogWarning($"[RoomProps] Missing prop prefab '{prefabName}'.");
-
-            _palettePrefabs[prefabName] = found;
-            return found;
-        }
     }
 }
 #endif
+

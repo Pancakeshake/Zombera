@@ -351,6 +351,11 @@ namespace Zombera.Editor
                 // because the seating is aimed at it and a corner leaves the seating nowhere to stand.
                 CentredRoles = palette.centredRoles,
                 CornerClearance = palette.cornerClearance,
+
+                // WHICH SIDES ARE REALLY WALL. Null for a rectangular room, which keeps all four solid;
+                // otherwise each run is clipped to what the room's own rectangles say, and a side that is
+                // entirely seam with the room's other arm comes back zero-length and stops being a candidate.
+                WallSolid = room.WallSolid,
             };
 
             // THE OPENINGS ARE ALREADY ROOM-LOCAL, so the rect is the only thing converted. Measured: the 5x5

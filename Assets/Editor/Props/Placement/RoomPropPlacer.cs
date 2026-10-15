@@ -76,24 +76,64 @@ namespace Zombera.Editor
         ///     <c>Atan2(x, y)</c> rather than <c>Atan2(y, x)</c> deliberately: with yaw 90, +Z maps to +X,
         ///     so a normal of (+1, 0) needs yaw 90 and the first argument must be the X component.
         ///     </para>
+        ///     <para>
+        ///     EVERY SIDE IS EMITTED AT FULL LENGTH BY THE RECTANGLE OVERLOAD, WHICH IS NOT ALWAYS TRUE OF THE
+        ///     BUILDING. A room whose cells are not a rectangle is dressed as its largest rectangle, and along
+        ///     the seam with the arm that was left out its edge is open floor. The
+        ///     <see cref="RoomPlacementRequest" /> overload clips each run to the stretch that is really wall;
+        ///     prefer it wherever a request is available.
+        ///     </para>
         /// </remarks>
-        public static List<WallRun> BuildWallRuns(in Rect interior)
+        public static List<WallRun> BuildWallRuns(in Rect interior) => BuildWallRuns(interior, null);
+
+        /// <summary>
+        ///     The room's wall runs, each clipped to the stretch of it that is really wall.
+        /// </summary>
+        /// <remarks>
+        ///     See <see cref="RoomPlacementRequest.WallSolid"/>. A side with no solid stretch comes back ZERO
+        ///     LENGTH, which is how the rest of the placer already spells "not a candidate" — <c>PickWall</c>
+        ///     rejects anything under a metre.
+        /// </remarks>
+        public static List<WallRun> BuildWallRuns(in RoomPlacementRequest request) =>
+            BuildWallRuns(request.Interior, request.WallSolid);
+
+        /// <summary>Every wall as a run, clipped to the solid spans when the room is not a plain rectangle.</summary>
+        public static List<WallRun> BuildWallRuns(in Rect interior, Vector2[] solid)
         {
             return new List<WallRun>(4)
             {
                 // -Z wall: runs along X, inward is +Z.
-                new WallRun(0, InwardYaw(new Vector2(0f, 1f)), interior.yMin,
-                    interior.xMin, interior.xMax, new Vector2(0f, 1f)),
+                Wall(0, InwardYaw(new Vector2(0f, 1f)), interior.yMin,
+                    interior.xMin, interior.xMax, new Vector2(0f, 1f), solid),
                 // +X wall: runs along Z, inward is -X.
-                new WallRun(1, InwardYaw(new Vector2(-1f, 0f)), interior.xMax,
-                    interior.yMin, interior.yMax, new Vector2(-1f, 0f)),
+                Wall(1, InwardYaw(new Vector2(-1f, 0f)), interior.xMax,
+                    interior.yMin, interior.yMax, new Vector2(-1f, 0f), solid),
                 // +Z wall: runs along X, inward is -Z.
-                new WallRun(2, InwardYaw(new Vector2(0f, -1f)), interior.yMax,
-                    interior.xMin, interior.xMax, new Vector2(0f, -1f)),
+                Wall(2, InwardYaw(new Vector2(0f, -1f)), interior.yMax,
+                    interior.xMin, interior.xMax, new Vector2(0f, -1f), solid),
                 // -X wall: runs along Z, inward is +X.
-                new WallRun(3, InwardYaw(new Vector2(1f, 0f)), interior.xMin,
-                    interior.yMin, interior.yMax, new Vector2(1f, 0f)),
+                Wall(3, InwardYaw(new Vector2(1f, 0f)), interior.xMin,
+                    interior.yMin, interior.yMax, new Vector2(1f, 0f), solid),
             };
+        }
+
+        /// <summary>One wall, clipped to its solid span. A null span array keeps the whole side.</summary>
+        private static WallRun Wall(
+            int id, float yaw, float wallCoord, float runStart, float runEnd, Vector2 inward, Vector2[] solid)
+        {
+            if (solid == null || id >= solid.Length)
+                return new WallRun(id, yaw, wallCoord, runStart, runEnd, inward);
+
+            var span = solid[id];
+
+            // NO SOLID STRETCH AT ALL: a zero-length run, which every downstream phase already discards.
+            if (span.y <= span.x)
+                return new WallRun(id, yaw, wallCoord, runStart, runStart, inward);
+
+            // Clipped to the side as well as to the span, so a span that overhangs the rectangle cannot
+            // lengthen the run it belongs to.
+            return new WallRun(id, yaw, wallCoord,
+                Mathf.Max(runStart, span.x), Mathf.Min(runEnd, span.y), inward);
         }
 
         /// <summary>
@@ -204,7 +244,7 @@ namespace Zombera.Editor
             // future, sees the same restricted set for free.
             catalog = ApplyRolePrefixes(catalog, request);
 
-            var runs = BuildWallRuns(request.Interior);
+            var runs = BuildWallRuns(request);
 
             // ONE WALL PER REQUIRED ROLE — see RoomPropPlacer.Spread.cs — for the roles that STAND AGAINST
             // WALLS. The roles that stand clear of them are planned off the wall entirely, and reserve no run:

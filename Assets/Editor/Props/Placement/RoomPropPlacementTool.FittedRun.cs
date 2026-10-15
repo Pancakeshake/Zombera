@@ -153,7 +153,7 @@ namespace Zombera.Editor
             var worstSeam = 0f;
 
             // ── 1. THE BASE RUN, chained exactly as the test chains it ───────────────────────────────────────
-            var wallRun = RoomPropPlacer.BuildWallRuns(request.Interior)[plan.WallId];
+            var wallRun = RoomPropPlacer.BuildWallRuns(request)[plan.WallId];
             var root = session.Root.transform;
             var wallPoint = room.ToWorld(root, PointOnWall(plan.WallId, 0f, plan.WallCoord));
             var runStart = room.ToWorld(root, PointOnWall(plan.WallId, plan.RunFrom, plan.WallCoord));
@@ -645,7 +645,7 @@ namespace Zombera.Editor
                 }
                 else if (storageWallId >= 0)
                 {
-                    var storage = RoomPropPlacer.BuildWallRuns(request.Interior)[storageWallId];
+                    var storage = RoomPropPlacer.BuildWallRuns(request)[storageWallId];
                     var along = storage.RunStart + module.AxisFootprint * 0.5f +
                                 RoomPropPlacer.DefaultEndInset;
                     world = room.ToWorld(root, PointOnWall(storageWallId, along, storage.WallCoord));

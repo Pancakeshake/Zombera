@@ -277,7 +277,7 @@ namespace Zombera.Editor
             in RoomPlacementRequest request, float cornerSpan = DefaultCornerSpan,
             float minArmLength = DefaultMinArmLength)
         {
-            var runs = BuildWallRuns(request.Interior);
+            var runs = BuildWallRuns(request);
             var found = new List<PlannedCorner>(4);
 
             for (var corner = 0; corner < 4; corner++)

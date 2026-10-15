@@ -99,9 +99,12 @@ namespace Zombera.Editor
                 var originOffset = GetFloorOriginOffset(context, levelIdx);
                 var doorPositions = CollectDoorPositions(context, levelIdx, originOffset);
 
-                foreach (var room in floorPlan.Rooms)
-                    PlacePropsInRoom(context, config, propsRoot, floorPlan, room, levelIdx, originOffset,
-                        doorPositions, dressedRooms);
+                // A ROOM'S INDEX IS ITS KEY INTO THE GRID, and both furnishing paths need it: the scatter to
+                // ask whether this room was dressed, and the palette pass to answer. Rooms[ri] is what
+                // BuildRoomAtGrid wrote, so the index and the grid agree by construction.
+                for (var ri = 0; ri < floorPlan.Rooms.Count; ri++)
+                    PlacePropsInRoom(context, config, propsRoot, floorPlan, floorPlan.Rooms[ri], ri, levelIdx,
+                        originOffset, doorPositions, dressedRooms);
             }
 
             // Remove the container if nothing was placed.
@@ -130,6 +133,7 @@ namespace Zombera.Editor
             GameObject propsRoot,
             FloorRoomPlan floorPlan,
             RoomRegion room,
+            int roomIndex,
             int levelIdx,
             Vector3 originOffset,
             RoomDoorPositions doorPositions,
@@ -138,9 +142,10 @@ namespace Zombera.Editor
             // A room that took an authored layout is FINISHED. Scattering into it as well is how a kitchen
             // ends up with loose props inside its cabinets, so the skip is the correctness mechanism rather
             // than an optimisation.
-            if (IsAlreadyDressed(dressedRooms, room, levelIdx, originOffset))
+            if (IsAlreadyDressed(dressedRooms, room, roomIndex, floorPlan.RoomAt,
+                    floorPlan.FloorPlanWidth, floorPlan.FloorPlanDepth, levelIdx, originOffset))
             {
-                Debug.Log($"[Props] Room '{room.Name}' ({room.RoomType}) skipped: an authored layout dressed it.");
+                Debug.Log($"[Props] Room '{room.Name}' ({room.RoomType}) skipped: the palette pass dressed it.");
                 return;
             }
 
@@ -255,19 +260,105 @@ namespace Zombera.Editor
         // ── Phase 2 & 3: Standalone props ──────────────────────────────────
 
         /// <summary>
+        ///     The centre of a room's ACTUAL CELLS, in the same terms <c>PlaceRoomVolume</c> writes volumes in.
+        /// </summary>
+        /// <remarks>
+        ///     Taken from the cell-ownership grid, not from a <c>RoomRegion</c> rectangle. The two disagree:
+        ///     a region keeps the rectangle the planner INTENDED, and <c>BuildRoomAtGrid</c> gives each
+        ///     contested cell to the first room claiming it, so a room that lost one holds a rectangle
+        ///     describing cells it does not own. MEASURED on one bathroom: region x[4..5] z[1..2] against a
+        ///     volume covering x[4..4] z[0..1].
+        /// </remarks>
+        private static Vector3 RoomCentreOfCells(int[,] roomAt, int gridW, int gridD, int roomIndex)
+        {
+            if (roomAt == null || roomAt.GetLength(0) != gridW || roomAt.GetLength(1) != gridD)
+                return Vector3.zero;
+
+            var ix0 = int.MaxValue;
+            var ix1 = int.MinValue;
+            var iz0 = int.MaxValue;
+            var iz1 = int.MinValue;
+
+            for (var ix = 0; ix < gridW; ix++)
+                for (var iz = 0; iz < gridD; iz++)
+                {
+                    if (roomAt[ix, iz] != roomIndex)
+                        continue;
+
+                    if (ix < ix0) ix0 = ix;
+                    if (ix > ix1) ix1 = ix;
+                    if (iz < iz0) iz0 = iz;
+                    if (iz > iz1) iz1 = iz;
+                }
+
+            if (ix0 > ix1 || iz0 > iz1)
+                return Vector3.zero;
+
+            // The half-cell term keeps its sign on BOTH ends, which is what makes a run of N cells span
+            // exactly N cells — the same expression PlaceRoomVolume uses.
+            return new Vector3(
+                (ix0 + ix1 + 1) * 0.5f * CellSize - CellSize * 0.5f,
+                0f,
+                (iz0 + iz1 + 1) * 0.5f * CellSize - CellSize * 0.5f);
+        }
+
+        /// <summary>
+        ///     The room that owns the cell a building-local point falls in, or -1 when none does.
+        /// </summary>
+        /// <remarks>
+        ///     This is how the palette pass finds the room index behind a <c>RoomVolume</c>: a volume's centre
+        ///     is inside a cell that room owns, so the grid answers with the room that the volume is a
+        ///     rectangle OF. Both furnishing paths then key on the same cell-derived centre.
+        /// </remarks>
+        private static int RoomIndexAtCell(int[,] roomAt, int gridW, int gridD, Vector3 buildingLocal)
+        {
+            if (roomAt == null || roomAt.GetLength(0) != gridW || roomAt.GetLength(1) != gridD)
+                return -1;
+
+            var ix = CellIndexFromPieceCoordinate(buildingLocal.x);
+            var iz = CellIndexFromPieceCoordinate(buildingLocal.z);
+
+            if (ix < 0 || ix >= gridW || iz < 0 || iz >= gridD)
+                return -1;
+
+            return roomAt[ix, iz];
+        }
+
+        /// <summary>
         ///     True when an authored layout already furnished this room, so the scatter path must leave it
         ///     alone.
         /// </summary>
         /// <remarks>
+        ///     <para>
         ///     THE TWO PATHS NAME A ROOM DIFFERENTLY AND STILL HAVE TO AGREE. The layout path walks
         ///     <c>RoomVolume</c> bounds, which are already in the building's local space; the scatter path
         ///     walks <c>RoomRegion</c> CELL indices, which are not, and adds the floor origin offset
-        ///     separately. Deriving the centre here the same way <c>TryComputeRoomBounds</c> does — cell
-        ///     centre plus origin offset — is what makes the two keys the same string for the same room
-        ///     rather than two names one room can hide behind.
+        ///     separately.
+        ///     </para>
+        ///     <para>
+        ///     THE CELL RECTANGLE THIS KEYS ON IS THE ONE IN THE GRID. <c>RoomRegion.Ix0..Ix1</c> is the
+        ///     planner's INTENT and is never reconciled with the ownership grid, so a room that lost a
+        ///     contested cell still holds a rectangle describing cells it does not own. MEASURED: one
+        ///     bathroom's region claimed x[4..5] z[1..2] while the volume the layout path filed covers
+        ///     x[4..4] z[0..1] — whole cells out on BOTH axes, so no offset could reconcile them. Both paths
+        ///     now take the room's cell bounds from <c>roomAt</c> and agree by construction.
+        ///     </para>
+        ///     <para>
+        ///     MEASURED CONSEQUENCE, which is what this fixes: a bathroom came out dressed TWICE — eight
+        ///     fixtures under <c>RoomLayouts/Bathroom/…</c> from the palette pass and, because the skip failed,
+        ///     a further prop under the scatter's own <c>InteriorProps</c> object. The scatter's configured
+        ///     room type 3 IS Bathroom, so it was the one type that showed.
+        ///     </para>
+        ///     <para>
+        ///     <c>TryComputeRoomBounds</c>, the scatter path's OWN bounds, uses <c>ix1 * Cell</c> for its far
+        ///     edge and is one cell short — <c>PlaceRoomVolume</c> documents that same expression as the defect
+        ///     it fixed. Latent while every room type has a palette, but the same mistake and worth correcting
+        ///     before the scatter is relied on again.
+        ///     </para>
         /// </remarks>
         private static bool IsAlreadyDressed(
-            HashSet<string> dressedRooms, in RoomRegion room, int levelIdx, Vector3 originOffset)
+            HashSet<string> dressedRooms, in RoomRegion room, int roomIndex, int[,] roomAt,
+            int gridW, int gridD, int levelIdx, Vector3 originOffset)
         {
             if (dressedRooms == null || dressedRooms.Count == 0)
                 return false;
@@ -276,11 +367,7 @@ namespace Zombera.Editor
             if (string.IsNullOrEmpty(typeName))
                 return false;
 
-            var centre = new Vector3(
-                (room.Ix0 + room.Ix1) * 0.5f * CellSize - CellSize * 0.5f,
-                0f,
-                (room.Iz0 + room.Iz1) * 0.5f * CellSize - CellSize * 0.5f) + originOffset;
-
+            var centre = RoomCentreOfCells(roomAt, gridW, gridD, roomIndex) + originOffset;
             return dressedRooms.Contains(RoomKey(typeName, levelIdx, centre));
         }
 

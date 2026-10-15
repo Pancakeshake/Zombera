@@ -56,6 +56,45 @@ namespace Zombera.Editor
         }
 
         /// <summary>
+        ///     Saves the WHOLE staged building back onto the prefab it was staged from.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     THIS REPLACES PER-ROOM LAYOUT PREFABS. A generated building IS the unit that gets placed in the
+        ///     world, so its furniture belongs in it. A layout written to a separate asset under
+        ///     <c>Prop_Placement/&lt;Room&gt;/&lt;size&gt;</c> dresses whatever room of that size is stamped
+        ///     later — a different thing from dressing the house that was just laid out, and one that quietly
+        ///     couples two unrelated buildings through a shared asset.
+        ///     </para>
+        ///     <para>
+        ///     IT SAVES THE STAGED ROOT AS IT STANDS, so a hand edit is captured exactly as made, which is
+        ///     what a "save current layout" button has to mean. See <see cref="SavePlacementToPrefab" /> for
+        ///     the per-room variant this supersedes.
+        ///     </para>
+        /// </remarks>
+        public static string SaveStageToSourcePrefab(Session session)
+        {
+            if (session?.Root == null)
+                return "nothing staged to save";
+
+            if (string.IsNullOrEmpty(session.PrefabPath))
+                return "the staged building has no source prefab to save to";
+
+            PrefabUtility.SaveAsPrefabAsset(session.Root, session.PrefabPath);
+            AssetDatabase.SaveAssets();
+
+            // Read back rather than trusting the call: SaveAsPrefabAsset reports failure by returning null in
+            // some paths and by doing nothing in others, and a "Saved" message that is wrong is worse than an
+            // error.
+            var written = AssetDatabase.LoadAssetAtPath<GameObject>(session.PrefabPath);
+            if (written == null)
+                return $"save failed — nothing at {session.PrefabPath}";
+
+            var rooms = session.Rooms?.Count ?? 0;
+            return $"Saved {session.Root.name} ({rooms} room(s)) to {session.PrefabPath}";
+        }
+
+        /// <summary>
         ///     Re-runs the placer for a room and writes the result straight to a layout prefab, without
         ///     disturbing the scene.
         /// </summary>

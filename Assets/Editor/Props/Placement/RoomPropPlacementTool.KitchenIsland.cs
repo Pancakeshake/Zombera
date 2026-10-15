@@ -60,7 +60,7 @@ namespace Zombera.Editor
             // THE ROOM-LOCAL FRAME IS THE REQUEST'S, not the room candidate's: `Interior` there is absolute, and a
             // wall run built from it comes out at the wrong coordinates on every prefab whose kitchen is not at the
             // building origin.
-            var runs = RoomPropPlacer.BuildWallRuns(request.Interior);
+            var runs = RoomPropPlacer.BuildWallRuns(request);
             var wallRun = WallRunById(runs, island.WallId);
             if (wallRun.Id != island.WallId)
             {

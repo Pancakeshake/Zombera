@@ -14,6 +14,7 @@ using UnityEditor;
 using UnityEngine;
 using Zombera.Data;
 using Zombera.Editor;
+using Zombera.World.City;
 
 public static class VerifyPaletteRooms
 {
@@ -21,22 +22,58 @@ public static class VerifyPaletteRooms
 
     public static string Run()
     {
+        // THE SCRIPTABLE OBJECTS THE TOOL'S OWN BUTTON USES. Hand-building GeneratorSettings produced a
+        // DIFFERENT BUILDING: with ArchetypeLibrary null no template applies, so the room mix has no LivingRoom
+        // and open plan never runs — which is what made two seeds look like the generator had no living rooms
+        // at all. This is the same setup VerifyBathroomLayoutRun uses.
+        var roomSettings = AssetDatabase.LoadAssetAtPath<RoomSettings>(
+            "Assets/02_Shared/ScriptableObjects/Buildings/Rooms/RoomSettings.asset");
+        var library = AssetDatabase.LoadAssetAtPath<BuildingArchetypeLibrary>(
+            "Assets/02_Shared/ScriptableObjects/Buildings/Building_Types/BuildingArchetypeLibrary.asset");
+        var kit = AssetDatabase.LoadAssetAtPath<BuildingKitConfig>(
+            "Assets/02_Shared/ScriptableObjects/Buildings/BuildingKitConfig.asset");
+
+        // THE SKIN TABLE IS THE PAINTS, and the floor-visual flag is the coloured room overlays — both are
+        // tool overrides on the window, and a run without them builds the right shape in the wrong clothes.
+        // Leaving them out here is why a generated test building had bare walls and no room visuals.
+        var skins = AssetDatabase.LoadAssetAtPath<BuildingSkinTable>(
+            "Assets/02_Shared/ScriptableObjects/Buildings/Skins/BuildingSkinTable.asset");
+
+        if (roomSettings == null || library == null || kit == null || skins == null)
+            return "the generator's own RoomSettings / ArchetypeLibrary / BuildingKitConfig / " +
+                   "BuildingSkinTable did not load";
+
         var settings = new GeneratorSettings
         {
-            KitFolder = ModularSingleLevelHouseGeneratorTool.DefaultKitFolder,
+            KitConfig = kit,
+            RoomSettings = roomSettings,
+            ArchetypeLibrary = library,
+            SkinTable = skins,
+            BuildingCategoryOverride = CityDistrictType.Residential,
+            SelectedTemplateIndex = 0,
+            UseManualGeneration = true,
             OutputFolder = OutputFolder,
             FloorCount = 1,
             GroundDoorCount = 2,
-            MinRoomsPerFloor = 3,
-            MaxRoomsPerFloor = 5,
-            MinCells = 4,
-            MaxCells = 6,
+            MinRoomsPerFloor = 5,
+            MaxRoomsPerFloor = 7,
+            MinCells = 6,
+            MaxCells = 7,
             UseFixedRandomSeed = true,
-            RandomSeed = 20260814,
+            RandomSeed = 90210,
             WindowChance = 0.25f,
-            StairPrefabFileName = "Building_Stair.prefab",
-            UpperFloorPrefabFileName = string.Empty,
-            RoofPrefabPath = string.Empty,
+
+            // FALSE BUILDS THE ROOF AND CEILINGS. True skips everything above the top floor's walls, which is
+            // not the shape a modular building ships in.
+            SkipRoofAndCeiling = false,
+
+            // THE TOOL'S WINDOW HAS THIS TICKED, so a run without it is not the building the button makes.
+            CreateRoomFloorVisuals = true,
+
+            // "Hide roof & ceilings" — SWITCHES THE GROUPS OFF IN THE SAVED PREFAB, so the interior shell is
+            // visible without them. Hidden, not removed: everything stays in the prefab. Also ticked in the
+            // window, and the third of the overrides a faithful run has to carry.
+            HideInteriorRoofAndCeilingGroups = true,
         };
 
         // A FOLDER SITTING ON DISK BUT NOT IN THE ASSETDATABASE IS THE TRAP HERE: the generator's own

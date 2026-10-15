@@ -39,7 +39,7 @@ namespace Zombera.Editor
             if (request.Attachments.Count == 0 || into == null || into.Count == 0)
                 return;
 
-            var runs = BuildWallRuns(request.Interior);
+            var runs = BuildWallRuns(request);
 
             for (var a = 0; a < request.Attachments.Count; a++)
             {

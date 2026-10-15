@@ -156,16 +156,19 @@ namespace Zombera.Editor
             in RoomPlacementRequest request, float pitch, float jointOverlap)
         {
             var shapes = new List<PlannedKitchen>(3);
-            var runs = BuildWallRuns(request.Interior);
+            var runs = BuildWallRuns(request);
             var need = EssentialRunLength(pitch, jointOverlap);
 
-            // ── STRAIGHT: always available on the longest wall that has any free run at all ────────────────
+            // ── STRAIGHT: ONE FOR EVERY WALL THAT CAN TAKE ONE, not only the longest ──────────────────────
             //
-            // It is the fallback and it is never refused, because a single wall with room for one cabinet is
-            // still a kitchen and this file must not be the reason a room comes out empty.
-            var straight = PlanStraight(request, runs, pitch, jointOverlap);
-            if (straight.HasValue)
-                shapes.Add(straight.Value);
+            // It is still the fallback and it is still never refused — a single wall with room for one cabinet
+            // is a kitchen, and this file must not be the reason a room comes out empty. But offering only the
+            // single longest arm meant that on a room with three usable runs the kitchen could only ever be a
+            // straight on the longest of them: measured against a hand-drawn sketch of the 5x6 kitchen, of its
+            // four sensible sections (5.20 m, 3.55 m, 3.11 m, 2.33 m) exactly ONE was a straight candidate, and
+            // a straight on the east wall — the wall both of the sketch's Ls hinge on — was not a candidate at
+            // all. The seed now has the whole set to choose from.
+            shapes.AddRange(PlanStraights(request, runs, pitch, jointOverlap));
 
             // ── L AND U NEED A CORNER, and a corner needs continuous wall on both of its faces ────────────
             var corners = FindFittedCorners(request);
@@ -219,109 +222,93 @@ namespace Zombera.Editor
         /// <summary>Salt for the shape draw, kept clear of the roles' own salts.</summary>
         private const int ShapeSalt = 977;
 
-        /// <summary>The longest door-free stretch of any wall, as a straight run.</summary>
+        /// <summary>
+        ///     A straight candidate for EVERY wall that can carry one, in wall order.
+        /// </summary>
         /// <remarks>
-        ///     <para>
-        ///     NEVER RETURNS NOTHING WHEN THE ROOM HAS ROOM. There are two preferences here, tried in order, and
-        ///     the later ones exist because an earlier version came back empty for a real kitchen:
-        ///     </para>
-        ///     <list type="number">
-        ///         <item>a wall <c>BlockedWalls</c> does not reserve, with a stretch no doorway touches;</item>
-        ///         <item>any wall at all, still with a stretch no doorway touches;</item>
-        ///         <item>a run that merely fits BETWEEN two doorways, when no wall in the room is doorway-free.</item>
-        ///     </list>
-        ///     <para>
-        ///     WHY A RESERVED WALL IS ONLY A PREFERENCE. <see cref="RoomPlacementRequest.BlockedWalls"/> marks
-        ///     walls that carry a doorway, to keep traffic clear — but the doorways are ALREADY honoured by the
-        ///     intervals above, which is the stronger guarantee, so treating the mask as absolute can only ever
-        ///     refuse a wall that is provably usable. Measured on <c>Residential_1_Bedroom_4x6_2</c>: a
-        ///     5.90 x 5.90 m kitchen with 29 doorways reserves all four walls, and a planner that skipped every
-        ///     one of them offered no shape at all and would have left the kitchen empty — not because the room
-        ///     had no space, but because it had doors on all four sides.
-        ///     </para>
+        ///     A WALL IS OFFERED ONCE. The preference cascade runs per wall, so a wall contributes its single
+        ///     best interval rather than every interval it happens to have — four walls give at most four
+        ///     straights, and a room whose walls are mostly openings gives fewer.
         /// </remarks>
-        private static PlannedKitchen? PlanStraight(
+        private static List<PlannedKitchen> PlanStraights(
             in RoomPlacementRequest request, List<WallRun> runs, float pitch, float jointOverlap)
         {
+            var shapes = new List<PlannedKitchen>(4);
             var need = EssentialRunLength(pitch, jointOverlap);
-
-            var chosen = BestStraightArm(request, runs, pitch, reserveRespected: true, doorFreeOnly: true)
-                         ?? BestStraightArm(request, runs, pitch, reserveRespected: false, doorFreeOnly: true)
-                         ?? BestStraightArm(request, runs, pitch, reserveRespected: true, doorFreeOnly: false)
-                         ?? BestStraightArm(request, runs, pitch, reserveRespected: false, doorFreeOnly: false);
-
-            if (!chosen.HasValue)
-                return null;
-
-            var best = chosen.Value;
-            var arms = new List<PlannedArm>(1)
-            {
-                new PlannedArm(best.WallId, best.From, best.To, true),
-            };
-
-            var note = $"straight on wall {best.WallId}: {best.To - best.From:F2} m " +
-                       $"(from {best.From:F2} to {best.To:F2}, needs {need:F2} m)" +
-                       (best.DoorFree ? string.Empty : ", BETWEEN two doorways — no wall here is doorway-free");
-
-            return new PlannedKitchen(LayoutKind.Straight, default, arms, note);
-        }
-
-        /// <summary>
-        ///     The longest run any wall can offer under one combination of the two preferences.
-        /// </summary>
-        private static (int WallId, float From, float To, bool DoorFree)? BestStraightArm(
-            in RoomPlacementRequest request, List<WallRun> runs, float pitch, bool reserveRespected,
-            bool doorFreeOnly)
-        {
-            var bestWall = -1;
-            var bestLength = 0f;
-            var bestFrom = 0f;
-            var bestTo = 0f;
 
             for (var i = 0; i < runs.Count; i++)
             {
-                if (reserveRespected && IsWallReserved(request.BlockedWalls, runs[i].Id))
+                var run = runs[i];
+
+                var chosen = BestStraightArmOn(request, run, pitch, reserveRespected: true, doorFreeOnly: true)
+                             ?? BestStraightArmOn(request, run, pitch, reserveRespected: false, doorFreeOnly: true)
+                             ?? BestStraightArmOn(request, run, pitch, reserveRespected: true, doorFreeOnly: false)
+                             ?? BestStraightArmOn(request, run, pitch, reserveRespected: false, doorFreeOnly: false);
+
+                if (!chosen.HasValue)
                     continue;
 
-                if (doorFreeOnly)
+                var arms = new List<PlannedArm>(1)
                 {
-                    // BOTH ENDS ARE ASKED, because a wall whose only door is at one end has a perfectly good run
-                    // at the other, and asking about one end alone would throw that wall away.
-                    for (var end = 0; end < 2; end++)
-                    {
-                        if (!TryFreeIntervalFromEnd(runs[i], request.Doorways, request.DoorBand, end == 0,
-                                out var from, out var to))
-                            continue;
+                    new PlannedArm(run.Id, chosen.Value.From, chosen.Value.To, true),
+                };
 
-                        if (to - from > bestLength && to - from >= pitch)
-                        {
-                            bestLength = to - from;
-                            bestWall = runs[i].Id;
-                            bestFrom = from;
-                            bestTo = to;
-                        }
-                    }
+                var note = $"straight on wall {run.Id}: {chosen.Value.To - chosen.Value.From:F2} m " +
+                           $"(from {chosen.Value.From:F2} to {chosen.Value.To:F2}, needs {need:F2} m)";
 
-                    continue;
-                }
-
-                if (!TryLongestIntervalBetweenDoors(runs[i], request.Doorways, request.DoorBand,
-                        out var lo, out var hi))
-                    continue;
-
-                if (hi - lo > bestLength && hi - lo >= pitch)
-                {
-                    bestLength = hi - lo;
-                    bestWall = runs[i].Id;
-                    bestFrom = lo;
-                    bestTo = hi;
-                }
+                shapes.Add(new PlannedKitchen(LayoutKind.Straight, default, arms, note));
             }
 
-            if (bestWall < 0)
+            return shapes;
+        }
+
+        /// <summary>
+        ///     The best straight run on ONE wall, or null when that wall cannot carry one.
+        /// </summary>
+        /// <remarks>
+        ///     THE PER-WALL FORM OF THE OLD BestStraightArm, which scanned all four and kept the longest. The
+        ///     two preference tests are unchanged and still applied in the same order, so a wall that is offered
+        ///     here is offered on exactly the terms the old code would have judged it by.
+        /// </remarks>
+        private static (float From, float To)? BestStraightArmOn(
+            in RoomPlacementRequest request, in WallRun run, float pitch, bool reserveRespected, bool doorFreeOnly)
+        {
+            // A RESERVED WALL IS ONLY A PREFERENCE — see PlanStraights' caller. The mask marks a wall carrying a
+            // doorway, but the doorways are already honoured by the intervals, which is the stronger guarantee.
+            if (reserveRespected && IsWallReserved(request.BlockedWalls, run.Id))
                 return null;
 
-            return (bestWall, bestFrom, bestTo, doorFreeOnly);
+            var bestFrom = 0f;
+            var bestTo = 0f;
+            var bestLength = 0f;
+
+            if (doorFreeOnly)
+            {
+                // BOTH ENDS ARE ASKED, because a wall whose only door is at one end has a perfectly good run at
+                // the other, and asking about one end alone would throw that wall away.
+                for (var end = 0; end < 2; end++)
+                {
+                    if (!TryFreeIntervalFromEnd(run, request.Doorways, request.DoorBand, end == 0,
+                            out var from, out var to))
+                        continue;
+
+                    if (to - from > bestLength && to - from >= pitch)
+                    {
+                        bestLength = to - from;
+                        bestFrom = from;
+                        bestTo = to;
+                    }
+                }
+            }
+            else if (TryLongestIntervalBetweenDoors(run, request.Doorways, request.DoorBand, out var lo, out var hi) &&
+                     hi - lo > bestLength && hi - lo >= pitch)
+            {
+                bestFrom = lo;
+                bestTo = hi;
+                bestLength = hi - lo;
+            }
+
+            return bestLength > 0f ? (bestFrom, bestTo) : null;
         }
 
         /// <summary>

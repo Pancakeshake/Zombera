@@ -97,9 +97,68 @@ namespace Zombera.Editor
         ///     The returned rectangle is what the placer must treat as the room: its edges ARE the wall faces,
         ///     so the existing clearance arithmetic seats props against plaster rather than against a bound
         ///     that may be a decimetre outside it.
+        ///     <para>
+        ///     Measures ONE room and gathers the hierarchy for it. A caller dressing many rooms in one
+        ///     building should hold a <see cref="Batch"/> and call <see cref="Batch.ResolveInterior"/>
+        ///     instead; this overload stays for the panel and the tests, which measure one room at a time.
+        ///     </para>
         /// </remarks>
         public static Rect ResolveInterior(
             Transform root, in Rect authored, float floorY, float[] insets, out int wallsMeasured)
+        {
+            CollectRenderers(root, s_Renderers);
+            return Probe(root, authored, floorY, insets, out wallsMeasured, s_Renderers);
+        }
+
+        /// <summary>
+        ///     One building's renderers, gathered ONCE and reused for every room in it.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     WHY THIS EXISTS. <see cref="ResolveInterior"/> walks the whole hierarchy and then reads every
+        ///     renderer twelve times — four walls times three samples — so calling it per room costs one
+        ///     <c>GetComponentsInChildren</c> and <c>12 x renderers</c> visits PER ROOM. That is affordable
+        ///     for the placement panel, which measures one staged building once, and it is not affordable for
+        ///     the building generator, which measures a whole town's worth of rooms in one pass.
+        ///     </para>
+        ///     <para>
+        ///     COLLECTING EARLY IS ALSO MORE CORRECT, not just cheaper. The gather happens before any room is
+        ///     dressed, so no prop the palette places can be in the list to begin with — and props placed by
+        ///     an earlier path are excluded anyway by <see cref="IsPlacedProp"/>. Measuring per room would
+        ///     instead read a list that has been growing underneath it.
+        ///     </para>
+        /// </remarks>
+        public sealed class Batch
+        {
+            private readonly Transform _root;
+            private readonly List<Renderer> _renderers;
+
+            internal Batch(Transform root, List<Renderer> renderers)
+            {
+                _root = root;
+                _renderers = renderers;
+            }
+
+            /// <summary>The room's finished interior, measured against the batch's renderers.</summary>
+            public Rect ResolveInterior(in Rect authored, float floorY, float[] insets, out int wallsMeasured) =>
+                Probe(_root, authored, floorY, insets, out wallsMeasured, _renderers);
+        }
+
+        /// <summary>
+        ///     Gathers a building's renderers once, for measuring every room in it.
+        /// </summary>
+        /// <param name="root">The building root. Null yields a batch that measures nothing.</param>
+        public static Batch Begin(Transform root)
+        {
+            var renderers = new List<Renderer>(2048);
+            CollectRenderers(root, renderers);
+            return new Batch(root, renderers);
+        }
+
+        /// <summary>The measuring itself, against a renderer list the caller already owns.</summary>
+        private static Rect Probe(
+            Transform root, in Rect authored, float floorY, float[] insets, out int wallsMeasured,
+            List<Renderer> renderers)
         {
             wallsMeasured = 0;
             Clear(insets);
@@ -107,12 +166,10 @@ namespace Zombera.Editor
             if (root == null)
                 return authored;
 
-            CollectRenderers(root);
-
             var found = new float[WallCount];
             for (var id = 0; id < WallCount; id++)
             {
-                var inset = MeasureWall(root, authored, floorY, id);
+                var inset = MeasureWall(root, authored, floorY, id, renderers);
                 if (inset < 0f)
                     continue;
 
@@ -154,7 +211,8 @@ namespace Zombera.Editor
         /// <summary>
         ///     How far inside its bound one wall's innermost face sits, or -1 when that wall was not measured.
         /// </summary>
-        private static float MeasureWall(Transform root, in Rect interior, float floorY, int wallId)
+        private static float MeasureWall(Transform root, in Rect interior, float floorY, int wallId,
+            List<Renderer> renderers)
         {
             WallGeometry(interior, wallId, out var inward, out var runStart, out var runEnd);
 
@@ -173,7 +231,7 @@ namespace Zombera.Editor
                 var worldInward = root.TransformDirection(new Vector3(inward.x, 0f, inward.y)).normalized;
                 var worldRun = new Vector3(-worldInward.z, 0f, worldInward.x);
 
-                if (TryFindFace(plane, worldInward, worldRun, out var face))
+                if (TryFindFace(plane, worldInward, worldRun, renderers, out var face))
                     samples[count++] = face;
             }
 
@@ -193,15 +251,16 @@ namespace Zombera.Editor
         ///     bound — measured, that rejected all four walls of the 5x5 bathroom and silently fell back to
         ///     the bounds, i.e. the exact bug this class exists to fix, with no symptom except the insets.
         /// </remarks>
-        private static bool TryFindFace(Vector3 plane, Vector3 inward, Vector3 run, out float face)
+        private static bool TryFindFace(
+            Vector3 plane, Vector3 inward, Vector3 run, List<Renderer> renderers, out float face)
         {
             // Starts at "no face", so the loop only ever has to improve on it.
             face = float.MaxValue;
             var any = false;
 
-            for (var i = 0; i < s_Renderers.Count; i++)
+            for (var i = 0; i < renderers.Count; i++)
             {
-                var bounds = s_Renderers[i].bounds;
+                var bounds = renderers[i].bounds;
                 if (bounds.size.y < MinTallness)
                     continue;
 
@@ -283,9 +342,12 @@ namespace Zombera.Editor
             };
         }
 
-        private static void CollectRenderers(Transform root)
+        private static void CollectRenderers(Transform root, List<Renderer> into)
         {
-            s_Renderers.Clear();
+            into.Clear();
+
+            if (root == null)
+                return;
 
             var all = root.GetComponentsInChildren<Renderer>(true);
             for (var i = 0; i < all.Length; i++)
@@ -297,7 +359,7 @@ namespace Zombera.Editor
                 if (IsPlacedProp(r.transform))
                     continue;
 
-                s_Renderers.Add(r);
+                into.Add(r);
             }
         }
 
@@ -340,3 +402,4 @@ namespace Zombera.Editor
     }
 }
 #endif
+

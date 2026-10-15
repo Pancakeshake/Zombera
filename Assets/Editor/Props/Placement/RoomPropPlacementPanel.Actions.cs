@@ -87,7 +87,6 @@ namespace Zombera.Editor
 
             _roomIndex = index;
             _room = _session.Rooms[index];
-            _layoutName = string.Empty;
 
             // Auto-pick only when the palette is for a DIFFERENT room type. Overriding a deliberate choice
             // because the user clicked a different room of the same type would be hostile.
@@ -178,27 +177,29 @@ namespace Zombera.Editor
                 _palette = palette;
                 dressed++;
                 total += result.Placed;
-
                 seeds.Add(seed);
-                if (!_autoSave)
-                    continue;
+            }
 
-                // THE SEED GOES WITH IT. Re-planning inside the save would write a layout nobody has looked
-                // at, which is what a random seed makes likely rather than merely possible.
-                var folder = palette.ResolveOutputFolder(room.CellsX, room.CellsZ, true);
-
-                // A user-typed name describes ONE arrangement, so it is only used when one room is dressed;
-                // otherwise each room is named from its own footprint.
-                var name = rooms.Count == 1 && !string.IsNullOrEmpty(_layoutName)
-                    ? _layoutName
-                    : RoomPropPlacementTool.DefaultLayoutName(room, folder);
-
-                var saved = RoomPropPlacementTool.BuildLayoutPrefab(
-                    _session, room, palette, folder, name, _overwrite, seed);
-                if (saved.StartsWith("Saved", System.StringComparison.Ordinal))
-                    continue;
-
-                problems.Add($"{room.Label}: {saved}");
+            // AUTO-SAVE WRITES THE WHOLE HOUSE, ONCE, AFTER EVERY ROOM IS DRESSED. It used to run inside the
+            // loop and write one LAYOUT PREFAB PER ROOM. A generated building is the unit that gets placed in
+            // the world, so its furniture belongs in IT — a per-room asset under Prop_Placement/<Room>/<size>
+            // dresses whatever room of that size is stamped later, coupling two unrelated buildings through a
+            // shared asset. Saving after the loop is also the only point at which the whole house exists.
+            if (_autoSave && dressed > 0)
+            {
+                // The roof and ceiling are hidden for plan-view editing and that state lives on the objects, so
+                // they are restored for the save and re-hidden after — see SaveCurrent.
+                RoomPropPlacementTool.ShowRoofAndCeiling();
+                try
+                {
+                    var auto = RoomPropPlacementTool.SaveStageToSourcePrefab(_session);
+                    if (!auto.StartsWith("Saved", System.StringComparison.Ordinal))
+                        problems.Add($"auto-save: {auto}");
+                }
+                finally
+                {
+                    ApplyRoofVisibility();
+                }
             }
 
             var message = dressed == rooms.Count
@@ -234,19 +235,29 @@ namespace Zombera.Editor
 
         private void SaveCurrent()
         {
-            var folder = _palette.ResolveOutputFolder(_room.CellsX, _room.CellsZ, true);
-            var name = string.IsNullOrEmpty(_layoutName)
-                ? RoomPropPlacementTool.DefaultLayoutName(_room, folder)
-                : _layoutName;
+            if (!HasSession)
+                return;
 
-            // Marked hand-adjusted because this path writes what is IN THE SCENE, which after any manual
-            // move is no longer reproducible from the palette.
-            var saved = RoomPropPlacementTool.SavePlacementToPrefab(
-                _session, _room, _palette, folder, name, handAdjusted: true, overwrite: _overwrite);
+            // THE WHOLE HOUSE, ONTO THE PREFAB BEING EDITED. A generated building is the unit that gets placed
+            // in the world, so its furniture belongs inside it rather than in a per-room layout asset that a
+            // later stamp would share between unrelated buildings.
+            //
+            // THE ROOF AND CEILING ARE HIDDEN FOR PLAN-VIEW EDITING, and that hidden state lives on the objects
+            // themselves — saving with them hidden would bake "roof off" into the building prefab and into every
+            // instance placed afterwards. Restored for the save, re-hidden immediately after.
+            RoomPropPlacementTool.ShowRoofAndCeiling();
+            try
+            {
+                var saved = RoomPropPlacementTool.SaveStageToSourcePrefab(_session);
 
-            SetResult(saved, saved.StartsWith("Saved", System.StringComparison.Ordinal)
-                ? MessageType.Info
-                : MessageType.Warning);
+                SetResult(saved, saved.StartsWith("Saved", System.StringComparison.Ordinal)
+                    ? MessageType.Info
+                    : MessageType.Warning);
+            }
+            finally
+            {
+                ApplyRoofVisibility();
+            }
         }
 
         private void CreatePalette()

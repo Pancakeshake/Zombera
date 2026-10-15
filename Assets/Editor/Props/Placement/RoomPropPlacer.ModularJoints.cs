@@ -146,7 +146,7 @@ namespace Zombera.Editor
         {
             wall = default;
 
-            var runs = BuildWallRuns(request.Interior);
+            var runs = BuildWallRuns(request);
             var best = float.MaxValue;
 
             for (var i = 0; i < runs.Count; i++)

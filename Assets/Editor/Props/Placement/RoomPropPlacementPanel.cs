@@ -54,10 +54,8 @@ namespace Zombera.Editor
         private RoomScan.RoomCandidate _room;
 
         private int _roomIndex = -1;
-        private string _layoutName = string.Empty;
         private bool _avoidDoorWall;
         private bool _autoSave;
-        private bool _overwrite;
         private bool _showRooms = true;
         private bool _showPalette = true;
         private bool _showOptions = true;
@@ -175,7 +173,10 @@ namespace Zombera.Editor
                 {
                     _avoidDoorWall = parts[0] == "1";
                     _autoSave = parts[1] == "1";
-                    _overwrite = parts[2] == "1";
+
+                    // parts[2] was "overwrite existing", dropped with the per-room layout path. The slot is
+                    // DELIBERATELY LEFT IN PLACE rather than removed: hideRoof and seed follow it, and
+                    // renumbering would read every existing preference file one field out of step.
                 }
 
                 if (parts.Length >= 4)
@@ -218,7 +219,11 @@ namespace Zombera.Editor
         {
             EditorPrefs.SetString(OptionsKey,
                 (_avoidDoorWall ? "1" : "0") + "|" + (_autoSave ? "1" : "0") + "|" +
-                (_overwrite ? "1" : "0") + "|" + (_hideRoof ? "1" : "0") + "|" + _seed);
+
+                // THE THIRD SLOT IS RESERVED, not dropped. It held "overwrite existing" before the per-room
+                // layout path went away; hideRoof and seed follow it, so removing the slot would shift both and
+                // read every existing preference file one field out of step.
+                "0|" + (_hideRoof ? "1" : "0") + "|" + _seed);
         }
 
         /// <summary>Draws the whole workbench. The host supplies the scroll position it wants.</summary>
