@@ -33,14 +33,14 @@ unity-mcp-cli run-tool timeline-clip-set-timing --input '{
   "clipIndex": 0,
   "trackName": "string_value",
   "trackIndex": 0,
-  "start": "string_value",
-  "duration": "string_value",
-  "clipIn": "string_value",
-  "blendInDuration": "string_value",
-  "blendOutDuration": "string_value",
-  "easeInDuration": "string_value",
-  "easeOutDuration": "string_value",
-  "timeScale": "string_value"
+  "start": 0,
+  "duration": 0,
+  "clipIn": 0,
+  "blendInDuration": 0,
+  "blendOutDuration": 0,
+  "easeInDuration": 0,
+  "easeOutDuration": 0,
+  "timeScale": 0
 }'
 ```
 
@@ -70,14 +70,14 @@ Read the /unity-initial-setup skill for detailed installation instructions.
 | `clipIndex` | `integer` | Yes | Zero-based index of the clip on its track. |
 | `trackName` | `string` | No | Name of the track holding the clip. Takes precedence over trackIndex. |
 | `trackIndex` | `integer` | No | Zero-based root-track index, used when trackName is null/empty. |
-| `start` | `any` | No | Optional new start time in seconds. |
-| `duration` | `any` | No | Optional new duration in seconds. |
-| `clipIn` | `any` | No | Optional clip-in (trim offset into the source asset) in seconds. |
-| `blendInDuration` | `any` | No | Optional blend-in (crossfade) duration in seconds. |
-| `blendOutDuration` | `any` | No | Optional blend-out (crossfade) duration in seconds. |
-| `easeInDuration` | `any` | No | Optional ease-in (fade) duration in seconds. |
-| `easeOutDuration` | `any` | No | Optional ease-out (fade) duration in seconds. |
-| `timeScale` | `any` | No | Optional playback time scale of the clip. |
+| `start` | `number` | No | Optional new start time in seconds. |
+| `duration` | `number` | No | Optional new duration in seconds. |
+| `clipIn` | `number` | No | Optional clip-in (trim offset into the source asset) in seconds. |
+| `blendInDuration` | `number` | No | Optional blend-in (crossfade) duration in seconds. |
+| `blendOutDuration` | `number` | No | Optional blend-out (crossfade) duration in seconds. |
+| `easeInDuration` | `number` | No | Optional ease-in (fade) duration in seconds. |
+| `easeOutDuration` | `number` | No | Optional ease-out (fade) duration in seconds. |
+| `timeScale` | `number` | No | Optional playback time scale of the clip. |
 
 ### Input JSON Schema
 
@@ -98,32 +98,27 @@ Read the /unity-initial-setup skill for detailed installation instructions.
       "type": "integer"
     },
     "start": {
-      "$ref": "#/$defs/System.Double"
+      "type": "number"
     },
     "duration": {
-      "$ref": "#/$defs/System.Double"
+      "type": "number"
     },
     "clipIn": {
-      "$ref": "#/$defs/System.Double"
+      "type": "number"
     },
     "blendInDuration": {
-      "$ref": "#/$defs/System.Double"
+      "type": "number"
     },
     "blendOutDuration": {
-      "$ref": "#/$defs/System.Double"
+      "type": "number"
     },
     "easeInDuration": {
-      "$ref": "#/$defs/System.Double"
+      "type": "number"
     },
     "easeOutDuration": {
-      "$ref": "#/$defs/System.Double"
+      "type": "number"
     },
     "timeScale": {
-      "$ref": "#/$defs/System.Double"
-    }
-  },
-  "$defs": {
-    "System.Double": {
       "type": "number"
     }
   },
@@ -136,85 +131,5 @@ Read the /unity-initial-setup skill for detailed installation instructions.
 
 ## Output
 
-### Output JSON Schema
-
-```json
-{
-  "type": "object",
-  "properties": {
-    "result": {
-      "$ref": "#/$defs/com.IvanMurzak.Unity.MCP.Editor.API.Tool_Timeline-ClipTimingResponse"
-    }
-  },
-  "$defs": {
-    "com.IvanMurzak.Unity.MCP.Editor.API.Tool_Timeline-ClipTimingResponse": {
-      "type": "object",
-      "properties": {
-        "assetPath": {
-          "type": "string",
-          "description": "Project path of the TimelineAsset."
-        },
-        "trackName": {
-          "type": "string",
-          "description": "Name of the track holding the clip."
-        },
-        "clipIndex": {
-          "type": "integer",
-          "description": "Index of the clip on its track."
-        },
-        "displayName": {
-          "type": "string",
-          "description": "Display name of the clip."
-        },
-        "start": {
-          "type": "number",
-          "description": "Resulting start time in seconds."
-        },
-        "duration": {
-          "type": "number",
-          "description": "Resulting duration in seconds."
-        },
-        "end": {
-          "type": "number",
-          "description": "Resulting end time in seconds."
-        },
-        "clipIn": {
-          "type": "number",
-          "description": "Resulting clip-in (trim) in seconds."
-        },
-        "blendInDuration": {
-          "type": "number",
-          "description": "Resulting blend-in duration in seconds."
-        },
-        "blendOutDuration": {
-          "type": "number",
-          "description": "Resulting blend-out duration in seconds."
-        },
-        "timeScale": {
-          "type": "number",
-          "description": "Resulting time scale of the clip."
-        },
-        "success": {
-          "type": "boolean",
-          "description": "Whether the operation succeeded."
-        }
-      },
-      "required": [
-        "clipIndex",
-        "start",
-        "duration",
-        "end",
-        "clipIn",
-        "blendInDuration",
-        "blendOutDuration",
-        "timeScale",
-        "success"
-      ]
-    }
-  },
-  "required": [
-    "result"
-  ]
-}
-```
+This tool does not return structured output.
 

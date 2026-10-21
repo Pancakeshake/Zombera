@@ -1,0 +1,383 @@
+{
+  "resolved": {
+    "Hips": {
+      "name": "root.x",
+      "parent": "c_root.x",
+      "deform": true,
+      "len": 0.1616,
+      "head": [
+        -0.001,
+        0.0173,
+        0.158
+      ],
+      "tail": [
+        -0.001,
+        0.0173,
+        -0.0036
+      ],
+      "weight_mass": 207.63
+    },
+    "Spine": {
+      "name": "spine_01.x",
+      "parent": "c_spine_01.x",
+      "deform": true,
+      "len": 0.1618,
+      "head": [
+        -0.001,
+        0.0217,
+        0.158
+      ],
+      "tail": [
+        -0.001,
+        0.0193,
+        0.3198
+      ],
+      "weight_mass": 14.22
+    },
+    "Chest": {
+      "name": "spine_02.x",
+      "parent": "c_spine_02.x",
+      "deform": true,
+      "len": 0.1618,
+      "head": [
+        -0.001,
+        0.0193,
+        0.3198
+      ],
+      "tail": [
+        -0.001,
+        0.017,
+        0.4815
+      ],
+      "weight_mass": 20.76
+    },
+    "UpperChest": {
+      "name": "spine_03.x",
+      "parent": "c_spine_03.x",
+      "deform": true,
+      "len": 0.161,
+      "head": [
+        -0.001,
+        0.017,
+        0.4815
+      ],
+      "tail": [
+        -0.001,
+        0.0214,
+        0.6425
+      ],
+      "weight_mass": 22.58
+    },
+    "Neck": {
+      "name": "neck.x",
+      "parent": "c_neck.x",
+      "deform": true,
+      "len": 0.0927,
+      "head": [
+        -0.001,
+        0.0214,
+        0.6425
+      ],
+      "tail": [
+        -0.001,
+        0.0048,
+        0.7337
+      ],
+      "weight_mass": 8.26
+    },
+    "Head": {
+      "name": "head.x",
+      "parent": "c_head.x",
+      "deform": true,
+      "len": 0.2128,
+      "head": [
+        -0.001,
+        0.0048,
+        0.7337
+      ],
+      "tail": [
+        -0.001,
+        0.0048,
+        0.9466
+      ],
+      "weight_mass": 86.84
+    },
+    "LeftShoulder": {
+      "name": "shoulder.l",
+      "parent": "c_shoulder.l",
+      "deform": true,
+      "len": 0.4737,
+      "head": [
+        0.1579,
+        0.0628,
+        0.518
+      ],
+      "tail": [
+        0.6317,
+        0.0628,
+        0.518
+      ],
+      "weight_mass": 64.75
+    },
+    "LeftUpperArm": {
+      "name": "arm_stretch.l",
+      "parent": "c_traj",
+      "deform": true,
+      "len": 0.039,
+      "head": [
+        0.6704,
+        0.0585,
+        0.5172
+      ],
+      "tail": [
+        0.7091,
+        0.0542,
+        0.5164
+      ],
+      "weight_mass": 3.47
+    },
+    "LeftLowerArm": {
+      "name": "forearm_stretch.l",
+      "parent": "c_traj",
+      "deform": true,
+      "len": 0.0629,
+      "head": [
+        0.7091,
+        0.0542,
+        0.5164
+      ],
+      "tail": [
+        0.7706,
+        0.0415,
+        0.513
+      ],
+      "weight_mass": 12.1
+    },
+    "LeftHand": {
+      "name": "hand.l",
+      "parent": "forearm.l",
+      "deform": true,
+      "len": 0.0304,
+      "head": [
+        0.832,
+        0.0288,
+        0.5096
+      ],
+      "tail": [
+        0.8552,
+        0.0386,
+        0.4925
+      ],
+      "weight_mass": 0.0
+    },
+    "RightShoulder": {
+      "name": "shoulder.r",
+      "parent": "c_shoulder.r",
+      "deform": true,
+      "len": 0.4737,
+      "head": [
+        -0.1579,
+        0.0628,
+        0.518
+      ],
+      "tail": [
+        -0.6317,
+        0.0628,
+        0.518
+      ],
+      "weight_mass": 65.47
+    },
+    "RightUpperArm": {
+      "name": "arm_stretch.r",
+      "parent": "c_traj",
+      "deform": true,
+      "len": 0.039,
+      "head": [
+        -0.6704,
+        0.0585,
+        0.5172
+      ],
+      "tail": [
+        -0.7091,
+        0.0542,
+        0.5164
+      ],
+      "weight_mass": 1.01
+    },
+    "RightLowerArm": {
+      "name": "forearm_stretch.r",
+      "parent": "c_traj",
+      "deform": true,
+      "len": 0.0629,
+      "head": [
+        -0.7091,
+        0.0542,
+        0.5164
+      ],
+      "tail": [
+        -0.7706,
+        0.0415,
+        0.513
+      ],
+      "weight_mass": 14.34
+    },
+    "RightHand": {
+      "name": "hand.r",
+      "parent": "forearm.r",
+      "deform": true,
+      "len": 0.0304,
+      "head": [
+        -0.832,
+        0.0288,
+        0.5096
+      ],
+      "tail": [
+        -0.8552,
+        0.0386,
+        0.4925
+      ],
+      "weight_mass": 0.0
+    },
+    "LeftUpperLeg": {
+      "name": "thigh_stretch.l",
+      "parent": "c_traj",
+      "deform": true,
+      "len": 0.1707,
+      "head": [
+        0.0608,
+        0.0096,
+        -0.3322
+      ],
+      "tail": [
+        0.1005,
+        0.0019,
+        -0.4981
+      ],
+      "weight_mass": 37.96
+    },
+    "LeftLowerLeg": {
+      "name": "leg_stretch.l",
+      "parent": "c_traj",
+      "deform": true,
+      "len": 0.1977,
+      "head": [
+        0.1005,
+        0.0019,
+        -0.4981
+      ],
+      "tail": [
+        0.1527,
+        0.0198,
+        -0.6879
+      ],
+      "weight_mass": 25.02
+    },
+    "LeftFoot": {
+      "name": "foot.l",
+      "parent": "leg_fk.l",
+      "deform": true,
+      "len": 0.14,
+      "head": [
+        0.2049,
+        0.0377,
+        -0.8778
+      ],
+      "tail": [
+        0.1856,
+        -0.0899,
+        -0.932
+      ],
+      "weight_mass": 45.34
+    },
+    "LeftToes": {
+      "name": "toes_01.l",
+      "parent": "foot.l",
+      "deform": true,
+      "len": 0.0587,
+      "head": [
+        0.1856,
+        -0.0899,
+        -0.932
+      ],
+      "tail": [
+        0.1773,
+        -0.1446,
+        -0.9516
+      ],
+      "weight_mass": 16.98
+    },
+    "RightUpperLeg": {
+      "name": "thigh_stretch.r",
+      "parent": "c_traj",
+      "deform": true,
+      "len": 0.1707,
+      "head": [
+        -0.0608,
+        0.0096,
+        -0.3322
+      ],
+      "tail": [
+        -0.1005,
+        0.0019,
+        -0.4981
+      ],
+      "weight_mass": 37.22
+    },
+    "RightLowerLeg": {
+      "name": "leg_stretch.r",
+      "parent": "c_traj",
+      "deform": true,
+      "len": 0.1977,
+      "head": [
+        -0.1005,
+        0.0019,
+        -0.4981
+      ],
+      "tail": [
+        -0.1527,
+        0.0198,
+        -0.6879
+      ],
+      "weight_mass": 24.96
+    },
+    "RightFoot": {
+      "name": "foot.r",
+      "parent": "leg_fk.r",
+      "deform": true,
+      "len": 0.14,
+      "head": [
+        -0.2049,
+        0.0377,
+        -0.8778
+      ],
+      "tail": [
+        -0.1856,
+        -0.0899,
+        -0.932
+      ],
+      "weight_mass": 45.14
+    },
+    "RightToes": {
+      "name": "toes_01.r",
+      "parent": "foot.r",
+      "deform": true,
+      "len": 0.0587,
+      "head": [
+        -0.1856,
+        -0.0899,
+        -0.932
+      ],
+      "tail": [
+        -0.1773,
+        -0.1446,
+        -0.9516
+      ],
+      "weight_mass": 17.14
+    }
+  },
+  "unresolved": [],
+  "slots_without_weight": [
+    "LeftHand",
+    "RightHand"
+  ]
+}

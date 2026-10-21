@@ -425,6 +425,8 @@ namespace Zombera.Editor.PlayTest
                     enabledCameras++;
             }
 
+            WriteTypeHistogram();
+
             return new PlayTestCensusBlock
             {
                 renderers = renderers.Length,
@@ -446,6 +448,124 @@ namespace Zombera.Editor.PlayTest
 
         private static int Count<T>() where T : UnityEngine.Object =>
             UnityEngine.Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
+
+        /// <summary>
+        ///     Writes a component-type histogram of the joined world to artifacts/diag/scene-type-census.txt.
+        /// </summary>
+        /// <remarks>
+        ///     WHY IT RIDES ON THE CENSUS. The world's blocking load is Unity scene integration, which runs every
+        ///     component's Awake/OnEnable with no frame in between - no timer can see inside it. What CAN be
+        ///     measured is what the scene is made of: a load that got ~10x worse per object usually means one
+        ///     component type exploded in count and does real work in Awake. Doing it here costs nothing extra,
+        ///     because the census already runs once at join and is already documented as never being per-frame.
+        /// </remarks>
+        private static void WriteTypeHistogram()
+        {
+            try
+            {
+                var report = new System.Text.StringBuilder(8192);
+
+                var behaviours = UnityEngine.Object.FindObjectsByType<MonoBehaviour>(
+                    FindObjectsInactive.Include, FindObjectsSortMode.None);
+
+                report.AppendLine("MonoBehaviours total=" + behaviours.Length);
+
+                var counts = new System.Collections.Generic.Dictionary<string, int>(512);
+                var disabledCounts = new System.Collections.Generic.Dictionary<string, int>(512);
+
+                for (var i = 0; i < behaviours.Length; i++)
+                {
+                    var behaviour = behaviours[i];
+                    if (behaviour == null) continue;
+
+                    var typeName = behaviour.GetType().Name;
+                    counts.TryGetValue(typeName, out var count);
+                    counts[typeName] = count + 1;
+
+                    if (behaviour.enabled) continue;
+                    disabledCounts.TryGetValue(typeName, out var off);
+                    disabledCounts[typeName] = off + 1;
+                }
+
+                var ordered = new System.Collections.Generic.List<
+                    System.Collections.Generic.KeyValuePair<string, int>>(counts);
+                ordered.Sort((left, right) => right.Value.CompareTo(left.Value));
+
+                report.AppendLine("distinct types=" + ordered.Count);
+                report.AppendLine();
+                report.AppendLine("=== top 30 types by count ===");
+
+                var limit = Mathf.Min(30, ordered.Count);
+                for (var i = 0; i < limit; i++)
+                {
+                    var pair = ordered[i];
+                    disabledCounts.TryGetValue(pair.Key, out var off);
+                    report.Append("  ").Append(pair.Value.ToString().PadLeft(8)).Append("  ").Append(pair.Key);
+                    if (off > 0) report.Append("   (disabled=").Append(off).Append(')');
+                    report.AppendLine();
+                }
+
+                AppendInteriorPropsMass(report);
+                WriteDiagFile(report.ToString());
+            }
+            catch (System.Exception exception)
+            {
+                Debug.LogWarning("[PlayTestFrameSampler] type histogram failed: " + exception.Message);
+            }
+        }
+
+        /// <summary>
+        ///     Quantifies the interior-prop mass directly, because that is the hypothesis being tested: if most
+        ///     of the scene's renderers hang under an 'InteriorProps' root, deferring them is the whole fix.
+        /// </summary>
+        private static void AppendInteriorPropsMass(System.Text.StringBuilder report)
+        {
+            var transforms = UnityEngine.Object.FindObjectsByType<Transform>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+
+            var propRoots = 0;
+            var propRenderers = 0;
+            var propColliders = 0;
+            var otherRenderers = 0;
+
+            for (var i = 0; i < transforms.Length; i++)
+            {
+                var transform = transforms[i];
+                if (transform == null) continue;
+
+                var isPropRoot = transform.name.IndexOf("InteriorProps", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!isPropRoot)
+                {
+                    var rendererHere = transform.GetComponent<Renderer>();
+                    if (rendererHere != null) otherRenderers++;
+                    continue;
+                }
+
+                propRoots++;
+                propRenderers += transform.GetComponentsInChildren<Renderer>(true).Length;
+                propColliders += transform.GetComponentsInChildren<Collider>(true).Length;
+            }
+
+            report.AppendLine();
+            report.AppendLine("=== interior props ===");
+            report.AppendLine("propRoots named 'InteriorProps'=" + propRoots);
+            report.AppendLine("renderers under them=" + propRenderers);
+            report.AppendLine("colliders under them=" + propColliders);
+            report.AppendLine("renderers elsewhere=" + otherRenderers);
+        }
+
+        private static void WriteDiagFile(string text)
+        {
+            var root = System.IO.Directory.GetParent(Application.dataPath);
+            var basePath = root != null ? root.FullName : Application.dataPath;
+            var path = System.IO.Path.Combine(basePath, "artifacts", "diag", "scene-type-census.txt");
+            var directory = System.IO.Path.GetDirectoryName(path);
+
+            if (directory != null)
+                System.IO.Directory.CreateDirectory(directory);
+
+            System.IO.File.WriteAllText(path, text, new System.Text.UTF8Encoding(false));
+        }
 
         private static string DescribeGameState()
         {

@@ -198,7 +198,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6941427194300355941, guid: b3d1518368a120846ae0f460c0309af0, type: 3}
       propertyPath: m_Name
-      value: CabinetWall_D07 Variant
+      value: CabinetWall_D07_042x055x063_Black
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -215,8 +215,40 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 3783722852838443250, guid: b3d1518368a120846ae0f460c0309af0, type: 3}
       insertIndex: -1
       addedObject: {fileID: 7154590520212658635}
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6941427194300355941, guid: b3d1518368a120846ae0f460c0309af0, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3777303578426730465}
   m_SourcePrefab: {fileID: 100100000, guid: b3d1518368a120846ae0f460c0309af0, type: 3}
+--- !u!1 &1721654251565735529 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6941427194300355941, guid: b3d1518368a120846ae0f460c0309af0, type: 3}
+  m_PrefabInstance: {fileID: 8624512214262319884}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &3777303578426730465
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1721654251565735529}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.20911217, y: -0.31481355, z: 0.27347988}
+  m_Size: 0.6296272
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.018175773
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 3370864748741713523}
+  m_Enabled: 1
+--- !u!23 &3370864748741713523 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 6446862781965489535, guid: b3d1518368a120846ae0f460c0309af0, type: 3}
+  m_PrefabInstance: {fileID: 8624512214262319884}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &4841958702370587646 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 3783722852838443250, guid: b3d1518368a120846ae0f460c0309af0, type: 3}

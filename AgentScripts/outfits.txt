@@ -1,0 +1,11 @@
+﻿# item|wardrobeSlot|sourceRace|exportFbx|textureDir
+White_Shirt_M|Chest|HumanMale|A:\Zombera\master-shirt-export\outfits\White_Shirt_M\White_Shirt_M.fbx|A:\Zombera\master-shirt-export\outfits\White_Shirt_M\textures
+Camo_Pants_M|Legs|HumanMale|A:\Zombera\master-shirt-export\outfits\Camo_Pants_M\Camo_Pants_M.fbx|A:\Zombera\master-shirt-export\outfits\Camo_Pants_M\textures
+Camo_Boots_M|Feet|HumanMale|A:\Zombera\master-shirt-export\outfits\Camo_Boots_M\Camo_Boots_M.fbx|A:\Zombera\master-shirt-export\outfits\Camo_Boots_M\textures
+Camo_Hat_M|Helmet|HumanMale|A:\Zombera\master-shirt-export\outfits\Camo_Hat_M\Camo_Hat_M.fbx|A:\Zombera\master-shirt-export\outfits\Camo_Hat_M\textures
+Backpack_M|Cape|HumanMale|A:\Zombera\master-shirt-export\outfits\Backpack_M\Backpack_M.fbx|A:\Zombera\master-shirt-export\outfits\Backpack_M\textures
+White_Shirt_F|Chest|HumanFemale|A:\Zombera\master-shirt-export\outfits\White_Shirt_F\White_Shirt_F.fbx|A:\Zombera\master-shirt-export\outfits\White_Shirt_F\textures
+Camo_Pants_F|Legs|HumanFemale|A:\Zombera\master-shirt-export\outfits\Camo_Pants_F\Camo_Pants_F.fbx|A:\Zombera\master-shirt-export\outfits\Camo_Pants_F\textures
+Camo_Boots_F|Feet|HumanFemale|A:\Zombera\master-shirt-export\outfits\Camo_Boots_F\Camo_Boots_F.fbx|A:\Zombera\master-shirt-export\outfits\Camo_Boots_F\textures
+Camo_Hat_F|Helmet|HumanFemale|A:\Zombera\master-shirt-export\outfits\Camo_Hat_F\Camo_Hat_F.fbx|A:\Zombera\master-shirt-export\outfits\Camo_Hat_F\textures
+Backpack_F|Cape|HumanFemale|A:\Zombera\master-shirt-export\outfits\Backpack_F\Backpack_F.fbx|A:\Zombera\master-shirt-export\outfits\Backpack_F\textures

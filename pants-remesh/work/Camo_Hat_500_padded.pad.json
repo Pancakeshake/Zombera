@@ -1,0 +1,29 @@
+{
+  "coverage_before": 0.4772,
+  "reach_needed": 641,
+  "reach_used": 1600,
+  "reach_by_image": {
+    "Camo_Hat_basecolor_2048.png": 641,
+    "Camo_Hat_roughness_2048.png": 641,
+    "Camo_Hat_normal_2048.png": 645,
+    "Camo_Hat_metallic_2048.png": 644
+  },
+  "padded": {
+    "Camo_Hat_basecolor_2048.png": 1774153,
+    "Camo_Hat_roughness_2048.png": 1774150,
+    "Camo_Hat_normal_2048.png": 1868156,
+    "Camo_Hat_metallic_2048.png": 3402791
+  },
+  "saved": {
+    "Camo_Hat_basecolor_2048.png": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Hat_basecolor_2048.png",
+    "Camo_Hat_roughness_2048.png": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Hat_roughness_2048.png",
+    "Camo_Hat_normal_2048.png": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Hat_normal_2048.png",
+    "Camo_Hat_metallic_2048.png": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Hat_metallic_2048.png"
+  },
+  "verify": {
+    "image": "Camo_Hat_basecolor_2048.png",
+    "p05": 0.1307,
+    "p50": 0.4105
+  },
+  "ok": true
+}

@@ -46,8 +46,13 @@ namespace Zombera.Testing
         [SerializeField] [Min(0)] private int zombieCount = 6;
         [SerializeField] [Min(1f)] private float zombieRingRadius = 16f;
 
-        [Tooltip("Optional zombie type applied to spawned zombies. Left null, the prefab's own defaults apply.")]
+        [Tooltip("Single zombie type applied to every spawned zombie. Used when the scene has no ZombieManager " +
+                 "type list, or when single-type spawning is forced below. Left null, the prefab's own defaults apply.")]
         [SerializeField] private ZombieType zombieType;
+
+        [Tooltip("Spawn N copies of the single Zombie Type. Left OFF, the population spreads across every type " +
+                 "the scene's ZombieManager is configured with, so all variants are visible in one run.")]
+        [SerializeField] private bool spawnSingleZombieTypeOnly;
 
         [Header("Timing")]
         [Tooltip("How long to keep waiting for a player before giving up and spawning nothing. Generous on " +
@@ -62,6 +67,9 @@ namespace Zombera.Testing
 
         /// <summary>Squad members spawned by <see cref="SpawnSquad"/>, so dev-mode protection can reach them.</summary>
         private readonly List<Unit> _spawnedSquadMembers = new(8);
+
+        /// <summary>Scratch buffer for the zombie types one population spawn spreads across.</summary>
+        private readonly List<ZombieType> _spawnTypeBuffer = new(16);
 
         private void Start()
         {
@@ -364,27 +372,94 @@ namespace Zombera.Testing
         {
             if (zombieCount <= 0) return;
 
-            if (zombiePrefab == null)
+            var spawner = EnsureZombieSpawner();
+            var spawnTypes = ResolveZombieSpawnTypes();
+
+            if (spawnTypes.Count == 0 && zombiePrefab == null)
             {
                 Debug.LogWarning(
-                    "[TestScenePopulationBootstrap] Zombie Count is above zero but no Zombie Prefab is assigned.",
-                    this);
+                    "[TestScenePopulationBootstrap] Zombie Count is above zero but neither a Zombie Prefab nor any " +
+                    "configured zombie type is available.", this);
                 return;
             }
 
-            var spawner = EnsureZombieSpawner();
+            var spread = !spawnSingleZombieTypeOnly && spawnTypes.Count > 1;
+            var targetCount = spread ? Mathf.Max(zombieCount, spawnTypes.Count) : zombieCount;
             var origin = player.transform.position;
             var spawned = 0;
 
-            for (var i = 0; i < zombieCount; i++)
+            for (var i = 0; i < targetCount; i++)
             {
-                var position = origin + ResolveRingOffset(i, zombieCount, zombieRingRadius);
-                if (spawner.SpawnZombie(zombieType, position) != null) spawned++;
+                var position = origin + ResolveRingOffset(i, targetCount, zombieRingRadius);
+                var type = spawnTypes.Count > 0 ? spawnTypes[i % spawnTypes.Count] : null;
+
+                if (spawner.SpawnZombie(type, position) != null) spawned++;
             }
 
-            LogInfo(spawned > 0
-                ? $"Spawned {spawned}/{zombieCount} zombie(s) on a {zombieRingRadius:0.#}m ring."
-                : "ZombieSpawner returned null for every request; check the zombie prefab wiring.");
+            if (spawned <= 0)
+            {
+                LogInfo("ZombieSpawner returned null for every request; check the zombie prefab wiring.");
+                return;
+            }
+
+            var coverage = DescribeSpawnCoverage(spawnTypes, spread, targetCount);
+            LogInfo($"Spawned {spawned}/{targetCount} zombie(s) on a {zombieRingRadius:0.#}m ring across {coverage}.");
+        }
+
+        private string DescribeSpawnCoverage(List<ZombieType> spawnTypes, bool spread, int targetCount)
+        {
+            if (!spread)
+                return spawnTypes.Count > 0
+                    ? $"the single type '{DescribeTypes(spawnTypes)}'"
+                    : "the prefab default type";
+
+            var raisedNote = targetCount != zombieCount
+                ? $" (Zombie Count {zombieCount} raised to {targetCount})"
+                : string.Empty;
+
+            return $"{spawnTypes.Count} type(s) [{DescribeTypes(spawnTypes)}]{raisedNote}";
+        }
+
+        /// <summary>
+        ///     Types to spread the population across: every type the scene's <see cref="ZombieManager" /> is
+        ///     configured with, falling back to the single <see cref="zombieType" /> field.
+        /// </summary>
+        /// <remarks>
+        ///     THE MANAGER IS THE AUTHORITATIVE LIST. Its weighted ambient types are what the world actually
+        ///     rolls during play, so spreading across them is what makes a test population representative -
+        ///     and it needs no per-scene wiring here. Scenes without a manager keep the previous behaviour.
+        /// </remarks>
+        private List<ZombieType> ResolveZombieSpawnTypes()
+        {
+            _spawnTypeBuffer.Clear();
+
+            if (!spawnSingleZombieTypeOnly)
+            {
+                var manager = FindFirstObjectByType<ZombieManager>();
+                if (manager != null && manager.CollectConfiguredZombieTypes(_spawnTypeBuffer) > 0)
+                    return _spawnTypeBuffer;
+            }
+
+            _spawnTypeBuffer.Clear();
+            if (zombieType != null) _spawnTypeBuffer.Add(zombieType);
+            return _spawnTypeBuffer;
+        }
+
+        private static string DescribeTypes(List<ZombieType> types)
+        {
+            var builder = new System.Text.StringBuilder();
+
+            for (var i = 0; i < types.Count; i++)
+            {
+                if (i > 0) builder.Append(", ");
+
+                var entry = types[i];
+                if (entry == null) continue;
+
+                builder.Append(string.IsNullOrWhiteSpace(entry.displayName) ? entry.name : entry.displayName);
+            }
+
+            return builder.ToString();
         }
 
         private ZombieSpawner EnsureZombieSpawner()
@@ -392,7 +467,9 @@ namespace Zombera.Testing
             var spawner = FindFirstObjectByType<ZombieSpawner>();
             if (spawner == null) spawner = gameObject.AddComponent<ZombieSpawner>();
 
-            spawner.SetZombiePrefab(zombiePrefab);
+            // Only ever narrows the pool's default prefab. Assigning null here would wipe a default the
+            // spawner already had, which now matters: types carry their own prefabs.
+            if (zombiePrefab != null) spawner.SetZombiePrefab(zombiePrefab);
             return spawner;
         }
 

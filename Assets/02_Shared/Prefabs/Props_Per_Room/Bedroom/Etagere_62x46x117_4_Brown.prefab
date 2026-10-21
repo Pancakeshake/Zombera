@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2775110453075073948, guid: 18ab8441bc004f446b0bd6479a1f8431, type: 3}
       propertyPath: m_Name
-      value: Etagere_62x46x117_4
+      value: Etagere_62x46x117_4_Brown
       objectReference: {fileID: 0}
     - target: {fileID: 5163225777949019987, guid: 18ab8441bc004f446b0bd6479a1f8431, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,37 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2775110453075073948, guid: 18ab8441bc004f446b0bd6479a1f8431, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2274669121711198433}
   m_SourcePrefab: {fileID: 100100000, guid: 18ab8441bc004f446b0bd6479a1f8431, type: 3}
+--- !u!1 &2908653291565911265 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2775110453075073948, guid: 18ab8441bc004f446b0bd6479a1f8431, type: 3}
+  m_PrefabInstance: {fileID: 1071487838225028989}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &2274669121711198433
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2908653291565911265}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.000000059604645, y: 0.5870346, z: -0.0074135363}
+  m_Size: 1.1740694
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.033892464
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 6339492343211584774}
+  m_Enabled: 1
+--- !u!23 &6339492343211584774 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 6423494477698218619, guid: 18ab8441bc004f446b0bd6479a1f8431, type: 3}
+  m_PrefabInstance: {fileID: 1071487838225028989}
+  m_PrefabAsset: {fileID: 0}

@@ -1,0 +1,27 @@
+{
+  "baseline": 0.14991432943483862,
+  "all_muted": 2.7486483373786085e-07,
+  "causal": [
+    {
+      "bone": "hand.l",
+      "index": 2,
+      "type": "COPY_LOCATION",
+      "name": "locIK",
+      "dev_when_enabled": 0.074414,
+      "contribution": 0.074414,
+      "on_deform_bone": true
+    },
+    {
+      "bone": "forearm.l",
+      "index": 2,
+      "type": "STRETCH_TO",
+      "name": "Stretch To",
+      "dev_when_enabled": 0.072471,
+      "contribution": 0.07247,
+      "on_deform_bone": false
+    }
+  ],
+  "dev_with_only_causal_enabled": 0.07247069017181157,
+  "total_constraints": 262,
+  "constraints_on_deform_bones": 93
+}

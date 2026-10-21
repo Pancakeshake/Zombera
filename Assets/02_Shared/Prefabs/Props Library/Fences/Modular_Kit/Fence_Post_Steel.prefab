@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 8195184473207381413}
   - component: {fileID: 2861675662057336096}
   - component: {fileID: 3745213274825312078}
+  - component: {fileID: 8549584919021977160}
   m_Layer: 7
   m_Name: Fence_Post_Steel
   m_TagString: Untagged
@@ -73,6 +74,25 @@ MonoBehaviour:
   onDestroyed:
     m_PersistentCalls:
       m_Calls: []
+--- !u!205 &8549584919021977160
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5320310848404994895}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0, y: 0.9249998, z: -0.00000011175871}
+  m_Size: 1.8499995
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.021361955
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 8392588304168215785}
+  m_Enabled: 1
 --- !u!1001 &7186024514846324845
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -141,5 +161,10 @@ PrefabInstance:
 --- !u!4 &7220213877388386182 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 58ef6becbf5575b41afc96b8846b2cda, type: 3}
+  m_PrefabInstance: {fileID: 7186024514846324845}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &8392588304168215785 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: -7511558181221131132, guid: 58ef6becbf5575b41afc96b8846b2cda, type: 3}
   m_PrefabInstance: {fileID: 7186024514846324845}
   m_PrefabAsset: {fileID: 0}

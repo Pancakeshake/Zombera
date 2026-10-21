@@ -88,6 +88,8 @@ namespace Zombera.Editor
                 var slotFolder = context.ItemFolder + "/" + UmaContentPipelineRegistry.UmaSubfolderName(context.ItemName);
                 UmaFolderUtility.EnsureFolder(slotFolder);
 
+                var keepList = new List<string>();
+
                 var parameters = new SlotBuilderParameters
                 {
                     slotMesh = renderer,
@@ -97,9 +99,9 @@ namespace Zombera.Editor
                     assetFolder = string.Empty,
                     assetName = context.ItemName,
                     slotName = context.ItemName,
-                    // See the file header - true breaks dressing with a KeyNotFoundException.
+                    // See the file header - true breaks dressing with a KeyNotFoundException (it skips bone 0).
                     keepAllBones = false,
-                    keepList = new List<string>(),
+                    keepList = keepList,
                     // MUST BE "Global", not "Root". This becomes UMAMeshData.RootBoneName, the bone whose
                     // rest space the mesh-local vertices are expressed in, and it has to name the same node
                     // UMA's own content names. Measured: all 9 slots of the HumanMale base recipe
@@ -271,10 +273,66 @@ namespace Zombera.Editor
             }
 
             data.bindPoses = poses;
+
+            // ---- ALIGN THE SLOT'S OWN SKELETON DESCRIPTION AS WELL, and this is the field that actually broke
+            // the shirt. Bindposes alone are NOT sufficient.
+            //
+            // UMA builds its runtime bones from `umaBones` - the serialised UMATransform[] of LOCAL rest
+            // transforms - so a slot whose values came from a DCC's bind does not describe the skeleton its mesh
+            // was skinned against. The bindposes can be perfect and the garment still tears, because the bones
+            // end up in the wrong places.
+            //
+            // MEASURED, both slots compared against the race TPose: UMA's own stock MaleHoodie slot matches on
+            // bone POSITION to 0.00000 m with 43 of 51 bones exact; the produced Shirt_White slot was out by up to
+            // 1.04672 m with exactly 1 of 35 exact. It rendered as spikes at the shoulders with the torso bare,
+            // while passing every other check - 21 bones all in the body vocabulary, weight indices 0..20 in
+            // range, normalised weights, mesh at chest height, merged with no duplicate bones.
+            //
+            // It is the same argument this stage already makes one field over: a garment is bound to the RACE
+            // skeleton, not to whatever bind the DCC happened to emit.
+            var restAligned = 0;
+            var restUnmatched = 0;
+            var worstRestBefore = 0f;
+
+            var bones = data.umaBones;
+            if (bones != null)
+            {
+                for (var i = 0; i < bones.Length; i++)
+                {
+                    var bone = bones[i];
+                    if (bone == null || string.IsNullOrEmpty(bone.name))
+                        continue;
+
+                    var boneHash = UMAUtils.StringToHash(bone.name);
+                    if (!source.RestPoseByBoneHash.TryGetValue(boneHash, out var rest))
+                    {
+                        restUnmatched++;
+                        continue;
+                    }
+
+                    var before = Vector3.Distance(bone.position, rest.Position);
+                    if (before > worstRestBefore)
+                        worstRestBefore = before;
+
+                    bone.position = rest.Position;
+                    bone.rotation = rest.Rotation;
+                    bone.scale = rest.Scale;
+                    restAligned++;
+                }
+            }
+
             EditorUtility.SetDirty(slot);
             AssetDatabase.SaveAssets();
 
             context.Line("aligned to " + context.SourceRace + ": " + aligned + " bone(s), unknownBone=" + unknown);
+            context.Line("skeleton rest pose aligned: " + restAligned + " bone(s), unmatched=" + restUnmatched +
+                         ", worstPositionDeltaBefore=" + worstRestBefore.ToString("F6") + " m");
+
+            if (restAligned == 0)
+            {
+                context.Line("WARNING the slot's umaBones could not be aligned (race TPose empty or names " +
+                             "unmatched); the garment may bind to a skeleton the mesh was not skinned against.");
+            }
             context.Line("worstBindPoseDelta before=" + worstBefore.ToString("F6") +
                          " after=" + worstAfter.ToString("F6") + " (UMA tolerance 1e-4)");
 

@@ -33,9 +33,15 @@ namespace Zombera.World.Roads
             public readonly float CrossingTopOffset;
             public readonly float CrossingLengthMultiplier;
 
+            /// <summary>
+            ///     Whether driveway crossings are allowed to dish the band. Carried here rather than read
+            ///     from the settings at the call site so the settings only have to reach this file once.
+            /// </summary>
+            public readonly bool CrossingsEnabled;
+
             private BandBuildParams(float districtInset, float bandWidth, float roadHalf, float lift,
                 float bevelWidth, float outerEdgeDrop, float uvTile, float baseDepth, float sampleLift,
-                float crossingTopOffset, float crossingLengthMultiplier)
+                float crossingTopOffset, float crossingLengthMultiplier, bool crossingsEnabled)
             {
                 DistrictInset = districtInset;
                 BandWidth = bandWidth;
@@ -48,6 +54,7 @@ namespace Zombera.World.Roads
                 SampleLiftMeters = sampleLift;
                 CrossingTopOffset = crossingTopOffset;
                 CrossingLengthMultiplier = crossingLengthMultiplier;
+                CrossingsEnabled = crossingsEnabled;
             }
 
             /// <param name="sampleLiftMeters">
@@ -80,7 +87,8 @@ namespace Zombera.World.Roads
                     settings.proceduralSidewalkBaseDepthMeters,
                     sampleLiftMeters,
                     settings.proceduralSidewalkDrivewayTopOffsetMeters,
-                    Mathf.Max(1f, settings.proceduralSidewalkDrivewayLengthMultiplier));
+                    Mathf.Max(1f, settings.proceduralSidewalkDrivewayLengthMultiplier),
+                    settings.proceduralSidewalkDrivewayCrossingsEnabled);
             }
         }
 

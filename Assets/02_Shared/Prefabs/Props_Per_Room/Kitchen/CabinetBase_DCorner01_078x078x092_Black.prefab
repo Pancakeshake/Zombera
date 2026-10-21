@@ -267,7 +267,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7885998646175782296, guid: 94f364f06a7deb94b997c72903331e97, type: 3}
       propertyPath: m_Name
-      value: CabinetBase_DCorner01 Variant
+      value: CabinetBase_DCorner01_078x078x092_Black
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -293,8 +293,40 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 6696358711083839226, guid: 94f364f06a7deb94b997c72903331e97, type: 3}
       insertIndex: -1
       addedObject: {fileID: 642179506247294570}
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 7885998646175782296, guid: 94f364f06a7deb94b997c72903331e97, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3576003830008455397}
   m_SourcePrefab: {fileID: 100100000, guid: 94f364f06a7deb94b997c72903331e97, type: 3}
+--- !u!23 &4875205959093505723 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8738088308234093399, guid: 94f364f06a7deb94b997c72903331e97, type: 3}
+  m_PrefabInstance: {fileID: 4245725635452554732}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &6312754772322523252 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 7885998646175782296, guid: 94f364f06a7deb94b997c72903331e97, type: 3}
+  m_PrefabInstance: {fileID: 4245725635452554732}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &3576003830008455397
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6312754772322523252}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.39026317, y: 0.45841485, z: 0.15669638}
+  m_Size: 0.91683006
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.026466604
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 4875205959093505723}
+  m_Enabled: 1
 --- !u!4 &7351535115015938838 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 6696358711083839226, guid: 94f364f06a7deb94b997c72903331e97, type: 3}

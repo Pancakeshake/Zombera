@@ -1,0 +1,100 @@
+00:01.953  blend            | Read blend: "A:\Zombera\artifacts\pipeline\Nurse_baked.blend"
+[arpskel] Blender 5.1.0 (GUI mode required by ARP)
+Add-on not loaded: "auto_rig_pro", cause: No module named 'auto_rig_pro'
+Extensions: writing cache failed ([Errno 13] Permission denied: 'C:\\Users\\codyc\\AppData\\Roaming\\Blender Foundation\\Blender\\5.1\\extensions\\.cache\\compat.dat').
+Cannot read ARP prefs
+Update armature presets...
+[arpskel] add-on enabled: bl_ext.user_default.auto_rig_pro
+[arpskel] opened file: A:\Zombera\artifacts\pipeline\Nurse_baked.blend (19 objects)
+[arpskel] target 'Nurse' verts=1111 uv=['UVMap'] mats=['Nurse_baked']
+FBX version: 7400
+[arpskel] skeleton 'Armature' bones=24  object scale=(1.0, 1.0, 1.0)  pose-vs-rest deviation=0.000000
+[arpskel] resolved 12/12 marker roles from the skeleton
+[arpskel] source mesh 'char1' verts=3587 used for the fit reference
+[arpskel] fit scale=1.117864  target mesh z -0.9538..0.9466  height=1.9004
+[arpskel] marker positions (fitted into the retopo mesh's space):
+[arpskel]    chin       pos=(  0.0170, -0.0037,  0.5812)  heightFrac=0.81
+[arpskel]    elbow      pos=(  0.4557,  0.0660,  0.4965)  heightFrac=0.76
+[arpskel]    foot       pos=(  0.1933,  0.0677, -0.8195)  heightFrac=0.07
+[arpskel]    foot_tip   pos=(  0.1970, -0.1915, -0.9147)  heightFrac=0.02
+[arpskel]    hand       pos=(  0.7058,  0.0497,  0.4884)  heightFrac=0.76
+[arpskel]    hand_tip   pos=(  0.9536,  0.0215,  0.4626)  heightFrac=0.75
+[arpskel]    head_tip   pos=(  0.0170, -0.0339,  0.9489)  heightFrac=1.00
+[arpskel]    knee       pos=(  0.1523,  0.0248, -0.4161)  heightFrac=0.28
+[arpskel]    neck       pos=(  0.0170, -0.0037,  0.5812)  heightFrac=0.81
+[arpskel]    root       pos=(  0.0170, -0.0472,  0.1505)  heightFrac=0.58
+[arpskel]    shoulder   pos=(  0.1974,  0.0252,  0.5416)  heightFrac=0.79
+[arpskel]    thigh      pos=(  0.1134, -0.0328,  0.0372)  heightFrac=0.52
+[arpskel] elbow check: 0.0334 from the shoulder-hand axis, t=0.51, 17 mesh verts within 0.09
+Warning: No mesh data to join
+Info: Removed 2 vertices
+[arpskel] STEP_OK   id.get_selected_objects    -> {'FINISHED'}
+[arpskel] detect target 'body_temp' verts=1109
+[arpskel] markers created: ['root', 'neck', 'chin', 'head_tip', 'shoulder', 'elbow', 'hand', 'hand_tip', 'thigh', 'knee', 'foot', 'foot_tip']
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_hand_ik.l"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_hand_ik.r"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_arms_pole.l"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_hand_fk.r"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_forearm_fk.r"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_arm_fk.r"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_arm_ik.r"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_arms_pole.r"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_hand_fk.l"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_forearm_fk.l"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_arm_ik.l"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_arm_fk.l"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_foot_fk.l"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_foot_roll_cursor.l"].custom_shape_scale[0]
+00:13.516  anim.driver      | WARNING Invalid driver - pose.bones["arm_pole_line.r"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_foot_01.l"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_leg_pole.l"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_toes_ik.l"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_leg_fk.l"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_thigh_fk.l"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_toes_fk.l"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_thigh_ik.l"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_foot_fk.r"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_foot_ik.r"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["arm_pole_line.l"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_foot_roll_cursor.r"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_foot_01.r"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_toes_ik.r"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_leg_pole.r"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_leg_fk.r"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_thigh_fk.r"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_toes_fk.r"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_thigh_ik.r"].custom_shape_scale[0]
+00:13.516  anim.driver      | WARNING Invalid driver - pose.bones["leg_pole_line.l"].custom_shape_scale[0]
+00:13.516  anim.driver      | WARNING Invalid driver - pose.bones["leg_pole_line.r"].custom_shape_scale[0]
+00:13.500  anim.driver      | WARNING Invalid driver - pose.bones["c_foot_ik.l"].custom_shape_scale[0]
+Set default settings...
+
+Auto-Detecting... 
+
+
+[Left arm detection...]
+    Find wrist...
+
+    Could not find wrist front, marker out of mesh
+--Execute finally instructions...
+  Error during detection, delete markers...
+Error: No markers found
+  restore collecs...
+Error during detection? True
+[arpskel] STEP_OK   id.go_detect               -> {'FINISHED'}
+[arpskel] armatures after detect: [('Armature', 24), ('rig', 339)]
+[arpskel] ARP limb chain after detection:
+[arpskel]    shoulder.l     MISSING
+[arpskel]    arm.l          MISSING
+[arpskel]    forearm.l      MISSING
+[arpskel]    hand.l         MISSING
+[arpskel]    thigh.l        MISSING
+[arpskel]    leg.l          MISSING
+[arpskel]    foot.l         MISSING
+[arpskel] --seed-only: stopping before match/bind
+00:13.797  image.write      | ERROR OpenImageIO write failed: Could not open file "C:\Users\codyc\.thumbnails\large\blender_63136_f0e0951c3c9eb9c105442d7a06a18999.png.png"
+Info: Saved as "arp-seed-test.blend"
+[arpskel] saved A:\Zombera\AgentScripts\arp-seed-test.blend
+[arpskel] report: A:\Zombera\AgentScripts\arp-seed-test.json
+[arpskel] DONE_ARPSKEL ok=None
+00:14.125  blend            | Saved session recovery to "C:\Users\codyc\AppData\Local\Temp\dsh-12Tuk3\quit.blend"

@@ -50,10 +50,54 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4010534239175325724, guid: 34f0997e321e356488ec2f0a21f6a65e, type: 3}
       propertyPath: m_Name
-      value: BathroomVanity02 Variant
+      value: BathroomVanity_078x049x080_Brown
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 4010534239175325724, guid: 34f0997e321e356488ec2f0a21f6a65e, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2661878294603810126}
   m_SourcePrefab: {fileID: 100100000, guid: 34f0997e321e356488ec2f0a21f6a65e, type: 3}
+--- !u!23 &909766806176416552 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 292704259481622062, guid: 34f0997e321e356488ec2f0a21f6a65e, type: 3}
+  m_PrefabInstance: {fileID: 625931002404082950}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &2561044941475850201 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 3109005604590039775, guid: 34f0997e321e356488ec2f0a21f6a65e, type: 3}
+  m_PrefabInstance: {fileID: 625931002404082950}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &2908505786823521010 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 2374195748473120756, guid: 34f0997e321e356488ec2f0a21f6a65e, type: 3}
+  m_PrefabInstance: {fileID: 625931002404082950}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &4541747502761979162 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4010534239175325724, guid: 34f0997e321e356488ec2f0a21f6a65e, type: 3}
+  m_PrefabInstance: {fileID: 625931002404082950}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &2661878294603810126
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4541747502761979162}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.00000017881393, y: 0.39946324, z: -0.014157519}
+  m_Size: 0.7989265
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.02306302
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 2908505786823521010}
+    - renderer: {fileID: 2561044941475850201}
+    - renderer: {fileID: 909766806176416552}
+  m_Enabled: 1

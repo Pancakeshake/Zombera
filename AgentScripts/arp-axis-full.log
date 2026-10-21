@@ -1,0 +1,297 @@
+00:01.859  blend            | Read blend: "A:\Zombera\artifacts\pipeline\Nurse_baked.blend"
+[arpskel] Blender 5.1.0 (GUI mode required by ARP)
+Add-on not loaded: "auto_rig_pro", cause: No module named 'auto_rig_pro'
+Extensions: writing cache failed ([Errno 13] Permission denied: 'C:\\Users\\codyc\\AppData\\Roaming\\Blender Foundation\\Blender\\5.1\\extensions\\.cache\\compat.dat').
+Cannot read ARP prefs
+Update armature presets...
+[arpskel] add-on enabled: bl_ext.user_default.auto_rig_pro
+[arpskel] opened file: A:\Zombera\artifacts\pipeline\Nurse_baked.blend (19 objects)
+[arpskel] target 'Nurse' verts=1111 uv=['UVMap'] mats=['Nurse_baked']
+[arpskel] cleared armature modifiers=[] (UVs and materials untouched)
+[arpskel] axis roles {'height': 'Z', 'width': 'X', 'depth': 'Y'}   height=1.9004   body centre W=-0.0010
+[arpskel] marker positions (in ARP's detection space):
+[arpskel]    chin       pos=( -0.0010, -0.0386,  0.7185)  heightFrac=0.88
+[arpskel]    elbow      pos=(  0.7099,  0.0447,  0.5348)  heightFrac=0.78
+[arpskel]    foot       pos=(  0.2049, -0.0252, -0.8778)  heightFrac=0.04
+[arpskel]    foot_tip   pos=( -0.0010,  0.1058, -0.8893)  heightFrac=0.03
+[arpskel]    hand       pos=(  0.8320,  0.0288,  0.5096)  heightFrac=0.77
+[arpskel]    hand_tip   pos=(  0.9451,  0.0151,  0.5048)  heightFrac=0.77
+[arpskel]    head_tip   pos=( -0.0010, -0.0006,  0.9466)  heightFrac=1.00
+[arpskel]    knee       pos=(  0.0897,  0.0697, -0.4996)  heightFrac=0.24
+[arpskel]    neck       pos=( -0.0010, -0.0006,  0.6425)  heightFrac=0.84
+[arpskel]    root       pos=( -0.0010,  0.0149, -0.0036)  heightFrac=0.50
+[arpskel]    shoulder   pos=(  0.6317,  0.0530,  0.5180)  heightFrac=0.77
+[arpskel]    thigh      pos=(  0.0211,  0.0295, -0.1664)  heightFrac=0.41
+[arpskel] elbow: mesh snap (mid-arm), 0.0201 from the shoulder-hand axis (t=0.39), 18 mesh verts within 0.09
+[arpskel]        arm axis length=0.2020  computed midpoint=[0.7318, 0.0409, 0.5138]
+Warning: No mesh data to join
+Info: Removed 2 vertices
+[arpskel] STEP_OK   id.get_selected_objects    -> {'FINISHED'}
+[arpskel] detect target 'body_temp' verts=1109
+[arpskel] markers created: ['root', 'neck', 'chin', 'head_tip', 'shoulder', 'hand', 'hand_tip', 'elbow', 'foot', 'foot_tip', 'thigh', 'knee']
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_arms_pole.l"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_forearm_fk.l"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_hand_ik.l"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_arm_fk.l"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_arm_ik.l"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_hand_fk.l"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_hand_fk.r"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_hand_ik.r"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_toes_fk.r"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_arm_ik.r"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_arms_pole.r"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_arm_fk.r"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_foot_roll_cursor.l"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_foot_fk.l"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_foot_ik.l"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_toes_ik.l"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_foot_01.l"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_leg_pole.l"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_leg_fk.l"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_thigh_fk.l"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_toes_fk.l"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_thigh_ik.l"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_foot_fk.r"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_foot_ik.r"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_foot_roll_cursor.r"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["arm_pole_line.l"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_foot_01.r"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_toes_ik.r"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_leg_pole.r"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_leg_fk.r"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_thigh_fk.r"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_forearm_fk.r"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["c_thigh_ik.r"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["leg_pole_line.l"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["leg_pole_line.r"].custom_shape_scale[0]
+00:12.921  anim.driver      | WARNING Invalid driver - pose.bones["arm_pole_line.r"].custom_shape_scale[0]
+Set default settings...
+
+Auto-Detecting... 
+
+
+[Left arm detection...]
+    Find wrist...
+
+    Find arms...
+
+Elbow Angle: 7.264633597455167
+    Find fingers...
+
+    Detecting fingers .l ...
+
+    Generating particles...
+
+    [Trial: 1 ]
+    Centering particles...
+Centered. Remove invalids...
+Removed. Remove doubles...
+Info: Removed 200 vertices
+Removed.
+
+    Look for the thumb...
+
+    Look for the thumb...
+
+    Look for the thumb...
+
+    Look for the thumb...
+
+    Look for the thumb...
+
+    Look for the thumb...
+    Fingers .l have been fully detected
+
+[Left foot detection...]
+    Find foot boundaries...
+    Find toes...
+    Find ankle...
+
+Find root position...
+
+  front-back...
+  sides...
+  select
+  get boundaries
+  Verts 0%  Verts 0%  Verts 1%  Verts 1%  Verts 2%  Verts 2%  Verts 3%  Verts 3%  Verts 4%  Verts 4%  Verts 5%  Verts 5%  Verts 6%  Verts 6%  Verts 6%  Verts 7%  Verts 7%  Verts 8%  Verts 8%  Verts 9%  Verts 9%  Verts 10%  Verts 10%  Verts 11%  Verts 11%  Verts 12%  Verts 12%  Verts 13%  Verts 13%  Verts 14%  Verts 14%  Verts 15%  Verts 15%  Verts 16%  Verts 16%  Verts 17%  Verts 17%  Verts 18%  Verts 18%  Verts 19%  Verts 19%  Verts 20%  Verts 20%  Verts 21%  Verts 21%  Verts 22%  Verts 22%  Verts 23%  Verts 23%  Verts 24%  Verts 24%  Verts 25%  Verts 25%  Verts 26%  Verts 26%  Verts 27%  Verts 27%  Verts 28%  Verts 28%  Verts 29%  Verts 29%  Verts 30%  Verts 30%  Verts 31%  Verts 31%  Verts 32%  Verts 32%  Verts 33%  Verts 33%  Verts 34%  Verts 34%  Verts 35%  Verts 35%  Verts 36%  Verts 36%  Verts 37%  Verts 37%  Verts 38%  Verts 38%  Verts 39%  Verts 39%  Verts 40%  Verts 40%  Verts 41%  Verts 41%  Verts 42%  Verts 42%  Verts 43%  Verts 43%  Verts 44%  Verts 44%  Verts 45%  Verts 45%  Verts 46%  Verts 46%  Verts 47%  Verts 47%  Verts 48%  Verts 48%  Verts 49%  Verts 49%  Verts 50%  Verts 50%  Verts 51%  Verts 51%  Verts 52%  Verts 52%  Verts 53%  Verts 53%  Verts 54%  Verts 54%  Verts 55%  Verts 55%  Verts 56%  Verts 56%  Verts 57%  Verts 57%  Verts 58%  Verts 58%  Verts 59%  Verts 59%  Verts 60%  Verts 60%  Verts 61%  Verts 61%  Verts 62%  Verts 62%  Verts 63%  Verts 63%  Verts 64%  Verts 64%  Verts 65%  Verts 65%  Verts 66%  Verts 66%  Verts 67%  Verts 67%  Verts 68%  Verts 68%  Verts 69%  Verts 69%  Verts 70%  Verts 70%  Verts 71%  Verts 71%  Verts 72%  Verts 72%  Verts 73%  Verts 73%  Verts 74%  Verts 74%  Verts 75%  Verts 75%  Verts 76%  Verts 76%  Verts 77%  Verts 77%  Verts 78%  Verts 78%  Verts 79%  Verts 79%  Verts 80%  Verts 80%  Verts 81%  Verts 81%  Verts 82%  Verts 82%  Verts 83%  Verts 83%  Verts 84%  Verts 84%  Verts 85%  Verts 85%  Verts 86%  Verts 86%  Verts 87%  Verts 87%  Verts 88%  Verts 88%  Verts 89%  Verts 89%  Verts 90%  Verts 90%  Verts 91%  Verts 91%  Verts 92%  Verts 92%  Verts 93%  Verts 93%  Verts 94%  Verts 94%  Verts 95%  Verts 95%  Verts 96%  Verts 96%  Verts 97%  Verts 97%  Verts 98%  Verts 98%  Verts 98%  Verts 97%  Verts 97%  Verts 98%  Verts 98%  Verts 99%  Verts 99%  Verts 0%  Verts 0%  Verts 0%  Verts 1%  Verts 1%  Verts 2%  Verts 2%  Verts 3%  Verts 3%  Verts 4%  Verts 4%  Verts 5%  Verts 5%  Verts 6%  Verts 6%  Verts 7%  Verts 7%  Verts 8%  Verts 8%  Verts 9%  Verts 9%  Verts 10%  Verts 10%  Verts 11%  Verts 11%  Verts 12%  Verts 12%  Verts 13%  Verts 13%  Verts 14%  Verts 14%  Verts 15%  Verts 15%  Verts 16%  Verts 16%  Verts 16%  Verts 17%  Verts 17%  Verts 18%  Verts 18%  Verts 19%  Verts 19%  Verts 20%  Verts 20%  Verts 21%  Verts 21%  Verts 22%  Verts 22%  Verts 23%  Verts 23%  Verts 24%  Verts 24%  Verts 25%  Verts 25%  Verts 26%  Verts 26%  Verts 27%  Verts 27%  Verts 28%  Verts 28%  Verts 29%  Verts 29%  Verts 30%  Verts 30%  Verts 31%  Verts 31%  Verts 32%  Verts 32%  Verts 33%  Verts 33%  Verts 33%  Verts 34%  Verts 34%  Verts 35%  Verts 35%  Verts 36%  Verts 36%  Verts 37%  Verts 37%  Verts 38%  Verts 38%  Verts 39%  Verts 39%  Verts 40%  Verts 40%  Verts 41%  Verts 41%  Verts 42%  Verts 42%  Verts 43%  Verts 43%  Verts 44%  Verts 44%  Verts 45%  Verts 45%  Verts 46%  Verts 46%  Verts 47%  Verts 47%  Verts 48%  Verts 48%  Verts 49%  Verts 49%  Verts 50%  Verts 50%  Verts 50%  Verts 51%  Verts 51%  Verts 52%  Verts 52%  Verts 53%  Verts 53%  Verts 54%  Verts 54%  Verts 55%  Verts 55%  Verts 56%  Verts 56%  Verts 57%  Verts 57%  Verts 58%  Verts 58%  Verts 59%  Verts 59%  Verts 60%  Verts 60%  Verts 61%  Verts 61%  Verts 62%  Verts 62%  Verts 63%  Verts 63%  Verts 64%  Verts 64%  Verts 65%  Verts 65%  Verts 66%  Verts 66%  Verts 66%  Verts 67%  Verts 67%  Verts 68%  Verts 68%  Verts 69%  Verts 69%  Verts 70%  Verts 70%  Verts 71%  Verts 71%  Verts 72%  Verts 72%  Verts 73%  Verts 73%  Verts 74%  Verts 74%  Verts 75%  Verts 75%  Verts 76%  Verts 76%  Verts 77%  Verts 77%  Verts 78%  Verts 78%  Verts 79%  Verts 79%  Verts 80%  Verts 80%  Verts 81%  Verts 81%  Verts 82%  Verts 82%  Verts 83%  Verts 83%  Verts 83%  Verts 84%  Verts 84%  Verts 85%  Verts 85%  Verts 86%  Verts 86%  Verts 87%  Verts 87%  Verts 88%  Verts 88%  Verts 89%  Verts 89%  Verts 90%  Verts 90%  Verts 91%  Verts 91%  Verts 92%  Verts 92%  Verts 93%  Verts 93%  Verts 94%  Verts 94%  Verts 95%  Verts 95%  Verts 96%  Verts 96%  Verts 97%  Verts 97%  Verts 98%  Verts 98%  Verts 99%  Verts 99%  Verts 0%  Verts 0%  Verts 0%  Verts 1%  Verts 1%  Verts 2%  Verts 2%  Verts 3%  Verts 3%  Verts 4%  Verts 4%  Verts 5%  Verts 5%  Verts 6%  Verts 6%  Verts 7%  Verts 7%  Verts 8%  Verts 8%  Verts 9%  Verts 9%  Verts 10%  Verts 10%  Verts 11%  Verts 11%  Verts 12%  Verts 12%  Verts 13%  Verts 13%  Verts 14%  Verts 14%  Verts 15%  Verts 15%  Verts 16%  Verts 16%  Verts 16%  Verts 17%  Verts 17%  Verts 18%  Verts 18%  Verts 19%  Verts 19%  Verts 20%  Verts 20%  Verts 21%  Verts 21%  Verts 22%  Verts 22%  Verts 23%  Verts 23%  Verts 24%  Verts 24%  Verts 25%  Verts 25%  Verts 26%  Verts 26%  Verts 27%  Verts 27%  Verts 28%  Verts 28%  Verts 29%  Verts 29%  Verts 30%  Verts 30%  Verts 31%  Verts 31%  Verts 32%  Verts 32%  Verts 33%  Verts 33%  Verts 33%  Verts 34%  Verts 34%  Verts 35%  Verts 35%  Verts 36%  Verts 36%  Verts 37%  Verts 37%  Verts 38%  Verts 38%  Verts 39%  Verts 39%  Verts 40%  Verts 40%  Verts 41%  Verts 41%  Verts 42%  Verts 42%  Verts 43%  Verts 43%  Verts 44%  Verts 44%  Verts 45%  Verts 45%  Verts 46%  Verts 46%  Verts 47%  Verts 47%  Verts 48%  Verts 48%  Verts 49%  Verts 49%  Verts 50%  Verts 50%  Verts 50%  Verts 51%  Verts 51%  Verts 52%  Verts 52%  Verts 53%  Verts 53%  Verts 54%  Verts 54%  Verts 55%  Verts 55%  Verts 56%  Verts 56%  Verts 57%  Verts 57%  Verts 58%  Verts 58%  Verts 59%  Verts 59%  Verts 60%  Verts 60%  Verts 61%  Verts 61%  Verts 62%  Verts 62%  Verts 63%  Verts 63%  Verts 64%  Verts 64%  Verts 65%  Verts 65%  Verts 66%  Verts 66%  Verts 66%  Verts 67%  Verts 67%  Verts 68%  Verts 68%  Verts 69%  Verts 69%  Verts 70%  Verts 70%  Verts 71%  Verts 71%  Verts 72%  Verts 72%  Verts 73%  Verts 73%  Verts 74%  Verts 74%  Verts 75%  Verts 75%  Verts 76%  Verts 76%  Verts 77%  Verts 77%  Verts 78%  Verts 78%  Verts 79%  Verts 79%  Verts 80%  Verts 80%  Verts 81%  Verts 81%  Verts 82%  Verts 82%  Verts 83%  Verts 83%  Verts 83%  Verts 84%  Verts 84%  Verts 85%  Verts 85%  Verts 86%  Verts 86%  Verts 87%  Verts 87%  Verts 88%  Verts 88%  Verts 89%  Verts 89%  Verts 90%  Verts 90%  Verts 91%  Verts 91%  Verts 92%  Verts 92%  Verts 93%  Verts 93%  Verts 94%  Verts 94%  Verts 95%  Verts 95%  Verts 96%  Verts 96%  Verts 97%  Verts 97%  Verts 98%  Verts 98%  Verts 99%  Verts 99%
+[Left leg detection...]
+
+Find neck...
+
+Find spine 01...
+
+Find breast...
+
+
+Matching the reference bones...
+    Applying the facial if any...
+    arp_chin_pos_vec <Vector (-0.0010, -0.1049, 0.7185)>
+
+    matching feet .l ...
+    matching legs .l ...
+    The knee is pointing backward, change that...
+    Old: 0.04452617093920708
+    IK correc angle: 128.3566988076798
+    New: 0.001511119306087494
+
+    matching spine...
+
+    matching arms .l ...
+    matching fingers .l ...
+Set fingers: .l
+Set cns influence 0.67 c_ring1_base.l
+Set cns influence 0.33 c_middle1_base.l
+Remove Fingers IK...
+Fingers IK removed.
+Set fingers: .r
+Set cns influence 0.67 c_ring1_base.r
+Set cns influence 0.33 c_middle1_base.r
+Remove Fingers IK...
+Fingers IK removed.
+
+Setting facial...
+  Remove skull bones
+  Facial bones deleted.
+Facial set.
+
+    matching end.
+Smart set spine...
+Set spine. Count: 4
+  No bone selected
+side .x
+Setup bones...
+Delete ouf of range...
+Create...
+Nurbs length: 0.6255786593885894
+Set pose data...
+Remove spine master...
+Reverse...
+Parent...
+Set reverse Pose data...
+Remove stretchy constraints...
+Remove constrained bones...
+Set picker spine
+Count current spine bones...
+Picker spine set.
+set_spine() complete
+No reference neck bone selected: pinky3_ref.l
+--Execute finally instructions...
+Error during detection? False
+[arpskel] STEP_OK   id.go_detect               -> {'FINISHED'}
+[arpskel] armatures after detect: [('rig', 348)]
+[arpskel] ARP limb chain after detection:
+[arpskel]    root.x       head=( 0.0000,-0.0012, 1.1001) tail=(-0.0000,-0.0012, 0.9257) len=0.1744
+[arpskel]    spine_01.x   head=(-0.0010, 0.0184, 0.1579) tail=(-0.0010, 0.0194, 0.3194) len=0.1615
+[arpskel]    shoulder.l   head=( 0.0403, 0.0178, 1.3796) tail=( 0.1357, 0.0152, 1.3798) len=0.0954
+[arpskel]    arm.l        head=( 0.1357, 0.0152, 1.3798) tail=( 0.3547, 0.0393, 1.2945) len=0.2363
+[arpskel]    forearm.l    head=( 0.3547, 0.0393, 1.2945) tail=( 0.5738, 0.0148, 1.2107) len=0.2359
+[arpskel]    hand.l       head=( 0.5738, 0.0148, 1.2107) tail=( 0.6313, 0.0151, 1.2110) len=0.0574
+[arpskel]    thigh.l      head=( 0.0998, 0.0095, 0.9666) tail=( 0.1744,-0.0160, 0.5453) len=0.4286
+[arpskel]    leg.l        head=( 0.1744,-0.0160, 0.5453) tail=( 0.2482, 0.0140, 0.0614) len=0.4905
+[arpskel]    foot.l       head=( 0.2482, 0.0140, 0.0614) tail=( 0.2482,-0.0773, 0.0187) len=0.1009
+[arpskel] arm-height check: hand z=1.2107  forearm mid z=1.2526  delta=0.0419
+
+ Aligning arm bones...
+
+  [ .r ]
+  [ .l ]
+  Deleted 0 drivers
+  [ .r ]
+  [ .l ]
+  Align roll [.r]
+  Align roll [.l]
+  Set secondary controllers [.r]
+  Set secondary controllers [.l]
+  Align fingers... .r
+  Setup fingers rotations...
+  Align fingers... .l
+  Setup fingers rotations...
+
+ Align leg bones...
+
+  [ .l ]
+  [ .r ]
+  Clean drivers...
+  Deleted 0 drivers
+  Set roll... .l
+  Set roll... .r
+  Align feet... .l
+  Align feet... .r
+  Align toes... .l
+  Align toes... .r
+  Toes fingers... .l
+  Toes fingers... .r
+  Set shape...
+  Foot roll, c_thigh_b... .l
+  Foot roll, c_thigh_b... .r
+  Set secondary controllers [.l]
+  Set secondary controllers [.r]
+
+ Aligning spine bones [.x]...
+root_ref.x
+
+ Aligning heads
+
+Head [.x]
+c_neck_name c_neck.x
+c_neck c_neck.x
+ Set neck parent...
+
+ Aligning facial...
+  Cheeks...
+  Nose...
+  Chins...
+  Align eyespec target...
+  Align eyebrows... .l
+  Align eyebrows... .r
+  Set sub necks...
+  Set pose settings...
+  end _align_arm_limbs()
+
+ Aligning ears
+Set transform constraints values...
+Update Arm weights... .r
+
+Update Arm weights... .l
+
+Update Leg weights... .l
+
+Update Leg weights... .r
+
+Found 0 duplicated drivers
+Info: Rig Done
+[arpskel] STEP_OK   arp.match_to_rig           -> {'FINISHED'}
+[arpskel] after match: [('rig', 344)] (deform=68)
+Unbinding...
+Unbound.
+Binding...
+Bind prepare...
+Eyeballs object(s) not found, eyeball skinning skipped
+Setup virtual jaw...
+  set real chin pos
+Split...
+  Skinning object part: 1/5                                           Skinning object part: 2/5                                           Skinning object part: 3/5                                           Skinning object part: 4/5                                           Skinning object part: 5/5                                         
+
+  Improve skinning...
+  hips: True
+  heels: True
+  remove temp vgroups...
+  improve jaw weights... .x
+  cleaning head weights... .x
+  smoothing neck weights....x
+  Unselect...
+Finalize...
+Bound in 0.6 seconds.
+Restore rig data...
+Info: Bound in 0.6 seconds
+[arpskel] STEP_OK   arp.bind_to_rig            -> {'FINISHED'}
+[arpskel] after bind: 'Nurse' groups=68 weighted=1111/1111 uv=['UVMap'] mats=['Nurse_baked']
+[arpskel] REST deviation = 0.000003 m  (0.000% of height 1.9004)  over 0/1111 verts
+[arpskel] BOUND 'Nurse' -> 'rig' bones=344 groups=68 weighted=1111/1111
+00:18.953  image.write      | ERROR OpenImageIO write failed: Could not open file "C:\Users\codyc\.thumbnails\large\blender_39700_a99b167f8fff77d58d11351932ad3726.png.png"
+Info: Saved as "arp-axis-full.blend"
+[arpskel] saved A:\Zombera\AgentScripts\arp-axis-full.blend
+[arpskel] report: A:\Zombera\AgentScripts\arp-axis-full.json
+[arpskel] DONE_ARPSKEL ok=True
+00:19.203  blend            | Saved session recovery to "C:\Users\codyc\AppData\Local\Temp\dsh-12Tuk3\quit.blend"
+

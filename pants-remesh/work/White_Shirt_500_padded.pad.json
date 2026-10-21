@@ -1,0 +1,29 @@
+{
+  "coverage_before": 0.433,
+  "reach_needed": 493,
+  "reach_used": 1600,
+  "reach_by_image": {
+    "White_Shirt_basecolor_2048.png": 493,
+    "White_Shirt_roughness_2048.png": 493,
+    "White_Shirt_normal_2048.png": 495,
+    "White_Shirt_metallic_2048.png": 497
+  },
+  "padded": {
+    "White_Shirt_basecolor_2048.png": 2080110,
+    "White_Shirt_roughness_2048.png": 2080110,
+    "White_Shirt_normal_2048.png": 2241968,
+    "White_Shirt_metallic_2048.png": 3578248
+  },
+  "saved": {
+    "White_Shirt_basecolor_2048.png": "A:\\Zombera\\pants-remesh\\textures-q500\\White_Shirt_basecolor_2048.png",
+    "White_Shirt_roughness_2048.png": "A:\\Zombera\\pants-remesh\\textures-q500\\White_Shirt_roughness_2048.png",
+    "White_Shirt_normal_2048.png": "A:\\Zombera\\pants-remesh\\textures-q500\\White_Shirt_normal_2048.png",
+    "White_Shirt_metallic_2048.png": "A:\\Zombera\\pants-remesh\\textures-q500\\White_Shirt_metallic_2048.png"
+  },
+  "verify": {
+    "image": "White_Shirt_basecolor_2048.png",
+    "p05": 0.2941,
+    "p50": 0.8915
+  },
+  "ok": true
+}

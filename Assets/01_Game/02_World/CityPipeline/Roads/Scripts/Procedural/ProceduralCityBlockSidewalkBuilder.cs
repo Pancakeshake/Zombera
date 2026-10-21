@@ -33,29 +33,100 @@ namespace Zombera.World.Roads
             IReadOnlyList<SidewalkDrivewayCrossing> drivewayCrossings = null,
             float sampleLiftMeters = 0f)
         {
-            if (SuppressForIsolation)
-                return 0;
-            if (networkRoot == null || blocks == null || blocks.Count == 0 || settings == null || resolveHeight == null)
-                return 0;
-            if (!settings.spawnProceduralSidewalkMeshes)
+            return BuildBySite(
+                networkRoot, blocks, roads, settings, resolveHeight, null, accumulator, drivewayCrossings,
+                sampleLiftMeters);
+        }
+
+        /// <summary>
+        ///     Per-city build: every block is appended under the city in <paramref name="siteKeys" />, so
+        ///     combine mode produces one sidewalk mesh per city rather than one for the world.
+        /// </summary>
+        /// <remarks>
+        ///     <paramref name="siteKeys" /> must be parallel to <paramref name="blocks" /> — index i is the
+        ///     city of block i. Null, or a null entry, appends that block to the city-less layer, which is
+        ///     what <see cref="Build" /> relies on.
+        /// </remarks>
+        public static int BuildBySite(
+            Transform networkRoot,
+            IReadOnlyList<CityNamedArea> blocks,
+            IReadOnlyList<RoadPolyline> roads,
+            RoadNetworkSettings settings,
+            Func<Vector2, float> resolveHeight,
+            IReadOnlyList<ProceduralSiteKey> siteKeys,
+            ProceduralLayerMeshAccumulator accumulator,
+            IReadOnlyList<SidewalkDrivewayCrossing> drivewayCrossings,
+            float sampleLiftMeters)
+        {
+            if (!TryResolveBuildInputs(networkRoot, blocks, settings, out var sidewalkRoot, out var material))
                 return 0;
 
-            var material = ResolveSidewalkMaterial(settings);
+            var band = BandBuildParams.FromSettings(settings, sampleLiftMeters);
+            return BuildInto(
+                sidewalkRoot, blocks, roads, material, resolveHeight, accumulator, in band,
+                drivewayCrossings, siteKeys);
+        }
+
+        /// <summary>
+        ///     Resolves the sidewalk folder and material, returning false when either the settings forbid
+        ///     sidewalk meshes or the material cannot be resolved. Shared by both entry points so the
+        ///     "material missing" warning is emitted exactly once per build.
+        /// </summary>
+        private static bool TryResolveBuildInputs(
+            Transform networkRoot,
+            IReadOnlyList<CityNamedArea> blocks,
+            RoadNetworkSettings settings,
+            out Transform sidewalkRoot,
+            out Material material)
+        {
+            sidewalkRoot = null;
+            material = null;
+
+            if (SuppressForIsolation)
+                return false;
+            if (networkRoot == null || blocks == null || blocks.Count == 0 || settings == null)
+                return false;
+            if (!settings.spawnProceduralSidewalkMeshes)
+                return false;
+
+            material = ResolveSidewalkMaterial(settings);
             if (material == null)
             {
                 Debug.LogWarning(
                     "[ProceduralCityBlockSidewalkBuilder] Sidewalk material missing — skipping block sidewalks.",
                     networkRoot);
-                return 0;
+                return false;
             }
 
-            var sidewalkRoot = EnsureChildFolder(networkRoot, ProceduralRoadNetworkNames.Sidewalks);
-            var band = BandBuildParams.FromSettings(settings, sampleLiftMeters);
+            sidewalkRoot = EnsureChildFolder(networkRoot, ProceduralRoadNetworkNames.Sidewalks);
+            return true;
+        }
+
+        /// <summary>
+        ///     The <c>Sidewalks</c> folder, created if absent. Both sidewalk builders hang their output off
+        ///     it, and so does <c>CitySidewalkSitePartitioner</c>, which needs it before either runs.
+        /// </summary>
+        public static Transform EnsureSidewalkRoot(Transform networkRoot) =>
+            networkRoot != null ? EnsureChildFolder(networkRoot, ProceduralRoadNetworkNames.Sidewalks) : null;
+
+        private static int BuildInto(
+            Transform sidewalkRoot,
+            IReadOnlyList<CityNamedArea> blocks,
+            IReadOnlyList<RoadPolyline> roads,
+            Material material,
+            Func<Vector2, float> resolveHeight,
+            ProceduralLayerMeshAccumulator accumulator,
+            in BandBuildParams band,
+            IReadOnlyList<SidewalkDrivewayCrossing> drivewayCrossings,
+            IReadOnlyList<ProceduralSiteKey> siteKeys)
+        {
+            if (resolveHeight == null)
+                return 0;
 
             // Driveway crossings - each one dishes the band down across the driveway so a vehicle has no
             // step to climb between the carriageway and the lot. Off, or with none collected, every band
             // is built flat exactly as before.
-            var crossings = settings.proceduralSidewalkDrivewayCrossingsEnabled ? drivewayCrossings : null;
+            var crossings = band.CrossingsEnabled ? drivewayCrossings : null;
             if (crossings != null && crossings.Count == 0)
                 crossings = null;
 
@@ -77,12 +148,26 @@ namespace Zombera.World.Roads
                     continue;
 
                 var emitted = PlaceBlockRing(
-                    sidewalkRoot, block, roads, material, resolveHeight, accumulator, in band, crossings);
+                    sidewalkRoot, block, roads, material, resolveHeight, accumulator, in band, crossings,
+                    ResolveSiteKey(siteKeys, i));
                 placed += emitted;
                 if (emitted > 0)
                     LastBlocksPlaced++;
             }
 
+            LogBandSummary(blocks, band.BandWidth);
+            return placed;
+        }
+
+        private static ProceduralSiteKey ResolveSiteKey(IReadOnlyList<ProceduralSiteKey> siteKeys, int index)
+        {
+            if (siteKeys == null || index < 0 || index >= siteKeys.Count)
+                return default;
+            return siteKeys[index];
+        }
+
+        private static void LogBandSummary(IReadOnlyList<CityNamedArea> blocks, float bandWidth)
+        {
             // Diagnostic, deliberately kept. "The outer ring is not the inner ring offset by the band width"
             // and "the band pinches at the bend" are different faults with different fixes, and neither is
             // visible from a vertex count. bandMin, bandMax and bandNominal should all read the same number;
@@ -113,9 +198,7 @@ namespace Zombera.World.Roads
             // Also to a FILE. Debug.Log is the natural channel but the MCP console cache can be locked by a
             // stray process and then silently returns history with GAPS - the [SidewalkBand] line was lost
             // that way once already, and a missing line reads as "the builder never ran".
-            WriteDiagnosticFile(summary, blocks, band.BandWidth);
-
-            return placed;
+            WriteDiagnosticFile(summary, blocks, bandWidth);
         }
 
         private static void WriteDiagnosticFile(string summary, IReadOnlyList<CityNamedArea> blocks,
@@ -173,7 +256,8 @@ namespace Zombera.World.Roads
             Func<Vector2, float> resolveHeight,
             ProceduralLayerMeshAccumulator accumulator,
             in BandBuildParams band,
-            IReadOnlyList<SidewalkDrivewayCrossing> crossings)
+            IReadOnlyList<SidewalkDrivewayCrossing> crossings,
+            ProceduralSiteKey siteKey)
         {
             if (!TryBuildBandRings(block, band.BandWidth, out var outerRing, out var innerRing))
                 return 0;
@@ -209,13 +293,13 @@ namespace Zombera.World.Roads
                 for (var i = 0; i < outerSpans.Count; i++)
                     clipped += FlushRun(
                         parent, block.id, BuildRingRun(outerSpans[i]), BuildRingRun(innerSpans[i]), material,
-                        resolveHeight, accumulator, in band, blockCrossings);
+                        resolveHeight, accumulator, in band, blockCrossings, siteKey);
                 return clipped;
             }
 
             return FlushRun(
                 parent, block.id, outerRun, innerRun, material, resolveHeight, accumulator, in band,
-                blockCrossings);
+                blockCrossings, siteKey);
         }
 
         private static int FlushRun(
@@ -227,7 +311,8 @@ namespace Zombera.World.Roads
             Func<Vector2, float> resolveHeight,
             ProceduralLayerMeshAccumulator accumulator,
             in BandBuildParams band,
-            IReadOnlyList<SidewalkDrivewayCrossing> crossings)
+            IReadOnlyList<SidewalkDrivewayCrossing> crossings,
+            ProceduralSiteKey siteKey)
         {
             if (outerRun.Count < 2 || innerRun.Count < 2)
                 return 0;
@@ -253,7 +338,8 @@ namespace Zombera.World.Roads
                 $"Sidewalk_Block_{blockId}",
                 mesh,
                 material,
-                accumulator)
+                accumulator,
+                siteKey)
                 ? 1
                 : 0;
         }

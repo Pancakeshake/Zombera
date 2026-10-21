@@ -53,6 +53,8 @@ namespace Zombera.World.City
             /// <summary>World-XZ footprints of buildings already placed in this area pass.</summary>
             public List<Rect> PlacedFootprints;
             public IGeneratedBuildingStateSink StateSink;
+            /// <summary>Carries <c>sizeChoiceCount</c> - see TryPlaceSingleLot.</summary>
+            public CityNamedAreaBuildingLayoutSettings Settings;
         }
 
         private readonly struct DistrictLotPlacementContext
@@ -282,6 +284,26 @@ namespace Zombera.World.City
                     groundY, roadMeshes);
         }
 
+        /// <summary>
+        ///     Places one building into one lot, choosing among the candidates that FIT.
+        ///
+        ///     THE CHOICE USED TO BE DETERMINISTIC AND ALWAYS THE BIGGEST. Callers pass candidates sorted by
+        ///     footprint area descending (SortCandidatesByFootprintDesc) and this loop started at index 0
+        ///     every time, so the first candidate that fitted won - i.e. the largest one. Residential lots are
+        ///     16-32 m against buildings of 9x12 to 18x15 m, so the biggest almost always fits and every lot
+        ///     was given it. The other 29 prefabs in the residential set were effectively unused.
+        ///
+        ///     Now the order is shuffled with the Rng that is ALREADY threaded through this call, which makes
+        ///     the first-fit pick uniform over the candidates that fit: every size the lot can hold is now
+        ///     equally likely, which is what "use any size" means.
+        ///
+        ///     `sizeChoiceCount` keeps the old behaviour available: a non-zero value shuffles only the N
+        ///     largest, so the large end still dominates and lots fill more completely. 0 (the default) uses
+        ///     the full range.
+        ///
+        ///     Note this consumes Rng values the pass did not previously consume, so the same seed produces a
+        ///     different layout than before. That is inherent - the choice IS the randomness.
+        /// </summary>
         public static bool TryPlaceSingleLot(SingleLotArgs a)
         {
             var lotRect = ExtractLotRect(a.LotTransform);
@@ -294,15 +316,40 @@ namespace Zombera.World.City
                 lotRect, a.BlockBounds, a.GroundY, a.Setback, streetFace,
                 ExtractLotPolygonWorld(a.LotTransform));
 
-            for (var ci = 0; ci < a.Candidates.Count; ci++)
+            var order = BuildCandidateOrder(a);
+            for (var step = 0; step < order.Length; step++)
             {
                 if (TryPlaceCandidate(new DistrictLotPlacementRequest(
-                        a.Candidates[ci], lotContext, a.LotTransform, a.Parent, a.Rng,
+                        a.Candidates[order[step]], lotContext, a.LotTransform, a.Parent, a.Rng,
                         a.UseProxy, a.PlacedFootprints, a.StateSink, 0)))
                     return true;
             }
 
             return false;
+        }
+
+        /// <summary>
+        ///     A shuffled index order over the candidates, or over just the N largest when
+        ///     <c>sizeChoiceCount</c> is non-zero. Fisher-Yates, so the following first-fit pass picks
+        ///     uniformly rather than favouring whichever candidate happens to sit near the front.
+        /// </summary>
+        private static int[] BuildCandidateOrder(SingleLotArgs a)
+        {
+            var count = a.Candidates.Count;
+            var window = a.Settings.sizeChoiceCount > 0
+                ? Mathf.Min(a.Settings.sizeChoiceCount, count)
+                : count;
+
+            var order = new int[window];
+            for (var i = 0; i < window; i++) { order[i] = i; }
+
+            for (var i = window - 1; i > 0; i--)
+            {
+                var j = a.Rng.Next(i + 1);
+                (order[i], order[j]) = (order[j], order[i]);
+            }
+
+            return order;
         }
 
         /// <summary>
@@ -383,7 +430,9 @@ namespace Zombera.World.City
             var groundY = a.AreaTransform.position.y;
             var lotContainer = new GameObject(PlacedBuildingsContainerName);
             lotContainer.transform.SetParent(a.AreaTransform, false);
-            Undo.RegisterCreatedObjectUndo(lotContainer, "Place District Buildings");
+            // The container carries the undo record for every building placed into it; registering each
+            // building as well is what flooded the undo stack (see CityGeneratedUndo).
+            CityGeneratedUndo.RegisterRoot(lotContainer, "Place District Buildings");
 
             return PlaceLotsInContainer(a, blockBounds, setback, candidates, lotContainer.transform, groundY);
         }

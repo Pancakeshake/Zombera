@@ -92,7 +92,7 @@ namespace Zombera.World.City
                         GroundY = groundY, Setback = setback, Candidates = candidates,
                         Parent = lotContainer, Rng = a.Rng, UseProxy = a.UseProxy,
                         RoadMeshes = a.RoadMeshes, PlacedFootprints = placedFootprints,
-                        StateSink = a.StateSink
+                        StateSink = a.StateSink, Settings = a.Settings
                     }))
                 {
                     placed++;

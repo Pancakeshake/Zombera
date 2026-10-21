@@ -30,6 +30,25 @@ namespace Zombera.World.Regions
         [SerializeField] private Vector2Int gridSize = new(4, 4);
         [SerializeField] private float regionSizeMeters = 220f;
         [SerializeField] private Vector3 regionGridOrigin;
+
+        /// <summary>
+        ///     When on, <see cref="AnchorRegionGrid" /> replaces <see cref="regionGridOrigin" /> with an origin
+        ///     derived from the player's position the first time a real player position is available.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THIS EXISTS. <see cref="regionGridOrigin" /> was read here and assigned NOWHERE, so the grid was
+        ///     pinned to whatever the scene authored - (0,0,0), spanning 0-880 m - while the player spawns around
+        ///     (9760, 31, 7990). Every region was therefore ~12 km away and judged Abstract, which meant no
+        ///     materialisation ever happened and "near the player" was not a predicate the layer system could
+        ///     express. A hard-coded world coordinate would be wrong for every session; the player position is the
+        ///     one input that survives a reseed, a new game and a loaded save.
+        ///     <para>
+        ///         Turned OFF, the grid falls back to the serialized <c>regionGridOrigin</c> - which is still the
+        ///         authored value and still settable in the Inspector, so nothing about the old behaviour is lost.
+        ///     </para>
+        /// </remarks>
+        [SerializeField] private bool anchorGridToPlayerOnSessionStart = true;
+
         [SerializeField] private List<Region> regions = new();
 
         [Header("Runtime Conversion")] [SerializeField]
@@ -42,7 +61,29 @@ namespace Zombera.World.Regions
 
         private readonly Dictionary<ZombieController, float> _baselineBrainTicks = new();
 
+        private bool _gridAnchored;
+
         public IReadOnlyList<Region> Regions => regions;
+
+        /// <summary>
+        ///     Binds the two materialisers this manager drives.
+        /// </summary>
+        /// <remarks>
+        ///     THIS EXISTS BECAUSE THE FIELDS ARE PRIVATE <c>[SerializeField]</c> AND CANNOT BE WIRED FROM
+        ///     RUNTIME CODE. <c>SerializedObject</c> is editor-only, so a runtime provisioner has no way to
+        ///     fill them - which is exactly why <see cref="WorldRuntimeProvisioner" /> deliberately skipped
+        ///     creating this component: created alone via <c>AddComponent</c>, both references stay null and
+        ///     every hop below is null-conditional, so the whole region path silently does nothing.
+        ///     <para>
+        ///     The hazard was never creating this component at runtime; it was creating it ALONE. Created
+        ///     together with its dependencies and bound here, it is safe.
+        ///     </para>
+        /// </remarks>
+        public void BindMaterializers(RegionZombieMaterializer zombieMaterializer, SurvivorSpawner survivors)
+        {
+            zombieSpawner = zombieMaterializer;
+            survivorSpawner = survivors;
+        }
 
         private void OnDrawGizmosSelected()
         {
@@ -60,6 +101,70 @@ namespace Zombera.World.Regions
             if (!autoGenerateRegionGrid || regions.Count > 0) return;
 
             GenerateRegionGrid();
+        }
+
+        /// <summary>
+        ///     Places the whole grid so the player stands at the CENTRE of one region, then regenerates it there.
+        /// </summary>
+        /// <returns>True only on the call that actually anchored, so a repeat call is free and silent.</returns>
+        /// <remarks>
+        ///     CALLED ONCE PER SESSION, FROM <c>WorldSimulationManager.RefreshSimulationLayers</c> - the point in the
+        ///     tick where the player position is known and where the order is enforced: anchor, then seed the
+        ///     abstract simulation, then convert regions.
+        ///     <see cref="WorldSimulationManager.InitializeSimulation" /> runs during the world load, before the
+        ///     player exists, so its tracked transform is normally null; the first
+        ///     <c>RefreshSimulationLayers</c> is the earliest moment this can be anchored. The latch makes every
+        ///     later call a single bool compare - the refresh runs four times a second from the chunk-streaming
+        ///     tick, not per frame, and it does not regenerate anything after the first one.
+        ///     <para>
+        ///         WHY THE PLAYER LANDS ON A CENTRE RATHER THAN THE GRID SIMPLY COVERING THEM.
+        ///         <c>WorldSimulationLayerUtility.GetLayer</c> compares the distance from the player to each region's
+        ///         CENTRE against 80 m (Full) and 250 m (Reduced). A 220 m cell's centre can be up to 155.6 m from a
+        ///         player standing inside it, so a grid merely centred on the player would put their OWN cell in the
+        ///         Reduced band, and a grid snapped to a world lattice would do the same roughly half the time. The
+        ///         only origin for which "Full" means "the cell you are standing in" is one that puts a centre under
+        ///         the player. The cost is that region identity follows the player rather than the world; that is
+        ///         the trade, and making the layer predicate mean something is worth it.
+        ///     </para>
+        /// </remarks>
+        public bool AnchorRegionGrid(Vector3 playerPosition)
+        {
+            if (!autoGenerateRegionGrid || !anchorGridToPlayerOnSessionStart || _gridAnchored) return false;
+
+            _gridAnchored = true;
+
+            var authored = regionGridOrigin;
+            regionGridOrigin = ComputeAnchoredGridOrigin(playerPosition);
+            GenerateRegionGrid();
+
+            Debug.Log("[RegionManager] Region grid anchored to the player: origin " + authored + " -> " +
+                      regionGridOrigin + "; grid " + gridSize.x + "x" + gridSize.y + " of " + regionSizeMeters +
+                      " m cells, player at " + playerPosition + ".", this);
+
+            return true;
+        }
+
+        /// <summary>
+        ///     The origin that puts <paramref name="playerPosition" /> at the centre of the middle region.
+        /// </summary>
+        /// <remarks>
+        ///     <see cref="GenerateRegionGrid" /> centres region (x,y) at <c>origin + (x + 0.5, 0, y + 0.5) *
+        ///     regionSizeMeters</c>, so solving for centre index <c>gridSize / 2</c> gives this. The player's Y is
+        ///     carried into the origin on purpose: region <c>bounds</c> are 120 m tall and every abstract seed and
+        ///     runtime spawn uses <c>bounds.center.y</c>, so anchoring at the player's altitude at least puts that
+        ///     plane at the height the player is actually at instead of at 0. It is still NOT a terrain or NavMesh
+        ///     projection - spawned entities can and do sit off the ground, which is a separate, known defect.
+        /// </remarks>
+        private Vector3 ComputeAnchoredGridOrigin(Vector3 playerPosition)
+        {
+            var size = Mathf.Max(1f, regionSizeMeters);
+            var centreX = Mathf.Max(1, gridSize.x) / 2;
+            var centreY = Mathf.Max(1, gridSize.y) / 2;
+
+            return new Vector3(
+                playerPosition.x - (centreX + 0.5f) * size,
+                playerPosition.y,
+                playerPosition.z - (centreY + 0.5f) * size);
         }
 
         public void RefreshRegionLayers(Vector3 playerPosition, float fullRange, float reducedRange)

@@ -50,10 +50,48 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7739311411683267154, guid: 936b695c6baa18142b21b3e8833b8519, type: 3}
       propertyPath: m_Name
-      value: Broom_68x98x254_3
+      value: Broom_68x98x254_3_DarkRust
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 7739311411683267154, guid: 936b695c6baa18142b21b3e8833b8519, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2713909840342259586}
   m_SourcePrefab: {fileID: 100100000, guid: 936b695c6baa18142b21b3e8833b8519, type: 3}
+--- !u!23 &1124436497675252209 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 111318471486567015, guid: 936b695c6baa18142b21b3e8833b8519, type: 3}
+  m_PrefabInstance: {fileID: 1013792081494115222}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &5805878879799864748 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 6810311879226191418, guid: 936b695c6baa18142b21b3e8833b8519, type: 3}
+  m_PrefabInstance: {fileID: 1013792081494115222}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &7311092891371016644 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 7739311411683267154, guid: 936b695c6baa18142b21b3e8833b8519, type: 3}
+  m_PrefabInstance: {fileID: 1013792081494115222}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &2713909840342259586
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7311092891371016644}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.33846977, y: 1.2719947, z: -0.04752019}
+  m_Size: 2.5439918
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.07343872
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 5805878879799864748}
+    - renderer: {fileID: 1124436497675252209}
+  m_Enabled: 1

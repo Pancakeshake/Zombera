@@ -50,10 +50,48 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5923774827053907383, guid: b45adcd97e88a6e48b78ca2b07b9241f, type: 3}
       propertyPath: m_Name
-      value: Etagere_Doored_63x49x117_3
+      value: Etagere_Doored_63x49x117_3_White
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 5923774827053907383, guid: b45adcd97e88a6e48b78ca2b07b9241f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7890783623893031187}
   m_SourcePrefab: {fileID: 100100000, guid: b45adcd97e88a6e48b78ca2b07b9241f, type: 3}
+--- !u!23 &458413448632742796 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8734045336542903522, guid: b45adcd97e88a6e48b78ca2b07b9241f, type: 3}
+  m_PrefabInstance: {fileID: 9180890683484917614}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &2155547551536315595 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 7098544362799707045, guid: b45adcd97e88a6e48b78ca2b07b9241f, type: 3}
+  m_PrefabInstance: {fileID: 9180890683484917614}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &3268604797887787737 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5923774827053907383, guid: b45adcd97e88a6e48b78ca2b07b9241f, type: 3}
+  m_PrefabInstance: {fileID: 9180890683484917614}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &7890783623893031187
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3268604797887787737}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.002561152, y: 0.58679336, z: -0.02379337}
+  m_Size: 1.1745518
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.033906393
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 2155547551536315595}
+    - renderer: {fileID: 458413448632742796}
+  m_Enabled: 1

@@ -1,0 +1,5 @@
+DEBUG:BlenderGIS-master.core.checkdeps:GDAL Python binding unavailable
+DEBUG:BlenderGIS-master.core.checkdeps:PyProj unavailable
+DEBUG:BlenderGIS-master.core.checkdeps:Pillow unavailable
+DEBUG:BlenderGIS-master.core.checkdeps:ImageIO Freeimage plugin available
+basecolor is still 58.0% black after padding - refusing to export

@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2507369420637271361, guid: 8280c7998c9ec154bb94aea042218629, type: 3}
       propertyPath: m_Name
-      value: Bookcase_Doored_113x49x235_2
+      value: Bookcase_Doored_113x49x235_2_Black
       objectReference: {fileID: 0}
     - target: {fileID: 4703032005998008998, guid: 8280c7998c9ec154bb94aea042218629, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,49 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2507369420637271361, guid: 8280c7998c9ec154bb94aea042218629, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1809519932232589894}
   m_SourcePrefab: {fileID: 100100000, guid: 8280c7998c9ec154bb94aea042218629, type: 3}
+--- !u!23 &6107199187785400712 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 319108249445382686, guid: 8280c7998c9ec154bb94aea042218629, type: 3}
+  m_PrefabInstance: {fileID: 5813181811304856470}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &7586668212352750616 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 4171969903229595534, guid: 8280c7998c9ec154bb94aea042218629, type: 3}
+  m_PrefabInstance: {fileID: 5813181811304856470}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &7859888625252382158 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 4449412401856204376, guid: 8280c7998c9ec154bb94aea042218629, type: 3}
+  m_PrefabInstance: {fileID: 5813181811304856470}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &8243668946336911063 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2507369420637271361, guid: 8280c7998c9ec154bb94aea042218629, type: 3}
+  m_PrefabInstance: {fileID: 5813181811304856470}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &1809519932232589894
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8243668946336911063}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.0000051259995, y: 1.177034, z: -0.0237934}
+  m_Size: 2.354068
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.06795609
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 6107199187785400712}
+    - renderer: {fileID: 7586668212352750616}
+    - renderer: {fileID: 7859888625252382158}
+  m_Enabled: 1

@@ -79,10 +79,13 @@ namespace Zombera.World.City
             var piecesPlaced = 0;
             var watch = System.Diagnostics.Stopwatch.StartNew();
 
+            BeginFenceProxyBake();
+
             for (var a = 0; a < areasRoot.childCount; a++)
                 fencesPlaced += PlaceFencesForArea(
                     areasRoot.GetChild(a), config, placedEdges, ref piecesPlaced);
 
+            EndFenceProxyBake();
             watch.Stop();
             Debug.Log(
                 "[CityPrefabResidentialLotBuilder] Fences placed on " + fencesPlaced +
@@ -127,8 +130,14 @@ namespace Zombera.World.City
             // this branch sits before the SupportsDistrictLots gate rather than inside it.
             // See CityPrefabResidentialLotBuilder.PerimeterFences.cs.
             if (IsPerimeterFencedDistrict(marker.DistrictType))
-                return PlaceDistrictPerimeterFence(
+            {
+                var fenced = PlaceDistrictPerimeterFence(
                     areaTransform, marker, config, placedEdges, ref piecesPlaced);
+                // Baked per area, right after the pieces are placed: the generator is the only
+                // place that knows the container is complete.
+                BakeFenceProxy(areaTransform);
+                return fenced;
+            }
 
             if (!SupportsDistrictLots(marker.DistrictType))
                 return 0;
@@ -169,6 +178,7 @@ namespace Zombera.World.City
                 if (pieces > 0) placed++;
             }
 
+            BakeFenceProxy(areaTransform);
             return placed;
         }
 
@@ -182,7 +192,8 @@ namespace Zombera.World.City
         {
             var fenceRoot = new GameObject("Fences");
             fenceRoot.transform.SetParent(areaTransform, false);
-            Undo.RegisterCreatedObjectUndo(fenceRoot, "Create Fence Container");
+            // The container carries the undo record for every fence piece placed into it.
+            CityGeneratedUndo.RegisterRoot(fenceRoot, "Create Fence Container");
             return fenceRoot.transform;
         }
 

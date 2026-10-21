@@ -50,7 +50,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6056858980406124548, guid: 08facff90d5f67d4ead0900a7783acfb, type: 3}
       propertyPath: m_Name
-      value: TissueHanger04 Variant
+      value: TissueHanger_028x014x008_Black
       objectReference: {fileID: 0}
     - target: {fileID: 8483951145764543170, guid: 08facff90d5f67d4ead0900a7783acfb, type: 3}
       propertyPath: m_LocalPosition.x
@@ -67,5 +67,37 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6056858980406124548, guid: 08facff90d5f67d4ead0900a7783acfb, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5350469543059742381}
   m_SourcePrefab: {fileID: 100100000, guid: 08facff90d5f67d4ead0900a7783acfb, type: 3}
+--- !u!1 &3686303574245360062 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6056858980406124548, guid: 08facff90d5f67d4ead0900a7783acfb, type: 3}
+  m_PrefabInstance: {fileID: 7432673001609896378}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &5350469543059742381
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3686303574245360062}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.09461106, y: -0.0080000125, z: -0.04136151}
+  m_Size: 0.28367594
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.008189019
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 4938938254827140060}
+  m_Enabled: 1
+--- !u!23 &4938938254827140060 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 2570581889372328550, guid: 08facff90d5f67d4ead0900a7783acfb, type: 3}
+  m_PrefabInstance: {fileID: 7432673001609896378}
+  m_PrefabAsset: {fileID: 0}

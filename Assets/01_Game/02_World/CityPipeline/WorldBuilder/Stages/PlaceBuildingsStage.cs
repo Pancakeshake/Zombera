@@ -18,9 +18,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             var builder = CityBuilderStageUtility.RequireBuilder(context, Descriptor.Id);
             var hasStateSink = WorldStateStageCaptureUtility.TryGetActiveStage(
                 context, Descriptor.Id, out var stage);
+            var previousRecordUndo = builder.RecordGeneratedContentUndo;
 
             try
             {
+                // Mirrors BuildEasyRoadsMeshesStage: a pipeline run records no editor undo for generated
+                // content. Placing ~4,500 furnished buildings cannot be made undoable inside Unity's undo
+                // budget - a container's record is serialized with its children - and the run's Reset stage
+                // owns restoration, so recording it only produces
+                // "Action caused undo stack overflow. Some undo information may have been lost."
+                builder.RecordGeneratedContentUndo = context.Options != null && context.Options.RecordTerrainUndo;
                 if (hasStateSink)
                     builder.BindGeneratedBuildingStateSink(stage);
                 builder.LotTerrainQuery = context.WorldBuilder?.TerrainQuery;
@@ -35,6 +42,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             }
             finally
             {
+                builder.RecordGeneratedContentUndo = previousRecordUndo;
                 builder.LotTerrainQuery = null;
                 builder.LotRequireWaterGate = false;
                 builder.LotMaxReclaimDepthMeters = 0f;

@@ -23,7 +23,7 @@ namespace Zombera.World.Simulation
     ///     Abstract distant simulation for zombie hordes.
     ///     Keeps horde data alive while regions are not fully materialized.
     /// </summary>
-    public sealed class HordeManager : MonoBehaviour
+    public sealed partial class HordeManager : MonoBehaviour
     {
         [Header("Seeding")] [SerializeField] private bool autoSeedFromRegions = true;
 
@@ -35,6 +35,39 @@ namespace Zombera.World.Simulation
 
         [SerializeField] [Range(0f, 1f)] private float attritionFactor = 0.05f;
         [SerializeField] [Range(0f, 2f)] private float growthFactor = 0.1f;
+
+        /// <summary>
+        ///     Hard ceiling on the ABSTRACT zombie population of a single region.
+        /// </summary>
+        /// <remarks>
+        ///     WHY 120, and why it is not the number the materialiser already has.
+        ///     <list type="bullet">
+        ///         <item>
+        ///             The seed range is 1-3 hordes of 6-24 members (<see cref="initialHordesPerRegion" />,
+        ///             <see cref="initialHordePopulation" />), so the largest a region can START at is 72. 120 is
+        ///             1.67x that, so no region begins clamped - the ceiling binds through simulation, never by
+        ///             truncating the seed, which would have made the fix look like it worked on tick 0.
+        ///         </item>
+        ///         <item>
+        ///             A region is <c>220 m</c> square (<c>RegionManager.regionSizeMeters</c>) = 48,400 m2, so 120
+        ///             is one abstract zombie per ~403 m2. Dense, but a plausible distant-simulation density for a
+        ///             district, and 2.7x the seed mean so the growth model still has room to act.
+        ///         </item>
+        ///         <item>
+        ///             It keeps the whole 4x4 grid under 1,920 abstract zombies - a number the abstract path can
+        ///             carry with no entity cost, because abstract hordes are plain objects.
+        ///         </item>
+        ///         <item>
+        ///             IT IS DELIBERATELY NOT <c>RegionZombieMaterializer.maxRuntimeZombiesPerRegion</c> (64).
+        ///             That is the ENTITY budget for one materialised region; this is the population the abstract
+        ///             simulation may hold. Collapsing the two would mean a region can never model more zombies
+        ///             than it can simultaneously render, which is the opposite of what a distant simulation is
+        ///             for. The materialiser stays the sole owner of how many become real.
+        ///         </item>
+        ///     </list>
+        /// </remarks>
+        [Header("Limits")] [SerializeField] [Min(1)]
+        private int maxPopulationPerRegion = 120;
 
         [Header("Debug")] [SerializeField] private bool drawHordeGizmos = true;
 
@@ -106,6 +139,32 @@ namespace Zombera.World.Simulation
                 if (horde.population <= 0) _hordes.RemoveAt(i);
             }
 
+            EnforceRegionCeilings(regions);
+            SyncHordesToRegions(regions);
+        }
+
+        /// <summary>
+        ///     Seeds hordes from the region list ONCE and projects them back onto the regions, without stepping.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THIS IS PUBLIC. Region conversion reads <c>region.zombieHordes</c> / <c>region.zombiePopulation</c>,
+        ///     and a region can be converted on the chunk-streaming tick (0.25 s) long before the first simulation
+        ///     tick (10 s) reaches <see cref="SimulateHordes" />. Converting before the hordes exist materialises
+        ///     whatever the bare grid seed said and then latches <c>RuntimeMaterialized</c>.
+        ///     <para>
+        ///         THE SYNC IS NOT OPTIONAL. <see cref="EnsureSeeded" /> fills this manager's private <c>_hordes</c>
+        ///         list; the REGION list is only repopulated by <see cref="SyncHordesToRegions" />, which normally
+        ///         runs at the end of a simulated tick. Seeding without syncing leaves the regions empty and looks
+        ///         exactly like not seeding at all - which is what the first attempt at this measured.
+        ///     </para>
+        ///     Both halves guard on <c>_seeded</c> / are idempotent, so calling this and then simulating never seeds
+        ///     twice.
+        /// </remarks>
+        public void EnsureSeededForRegions(IReadOnlyList<Region> regions)
+        {
+            if (regions == null || regions.Count == 0) return;
+
+            EnsureSeeded(regions);
             SyncHordesToRegions(regions);
         }
 
@@ -208,13 +267,64 @@ namespace Zombera.World.Simulation
 
         private void SimulateSingleHorde(ZombieHorde horde, Region region, float deltaTime)
         {
-            var growth = region.dangerLevel * growthFactor * deltaTime;
-            var attrition = Mathf.Max(0f, (1f - region.dangerLevel) * attritionFactor * deltaTime);
+            ApplyPopulationStep(horde, region, deltaTime);
+            DriftHorde(horde, region, deltaTime);
+        }
 
-            var growthCount = Mathf.RoundToInt(growth * Mathf.Max(1, horde.population));
-            var attritionCount = Mathf.RoundToInt(attrition * Mathf.Max(1, horde.population));
-            horde.population = Mathf.Max(0, horde.population + growthCount - attritionCount);
+        /// <summary>
+        ///     Applies ONE logistic population step, damped by the region's remaining headroom under
+        ///     <see cref="maxPopulationPerRegion" />.
+        /// </summary>
+        /// <remarks>
+        ///     WHAT WAS HERE, AND WHY IT COULD NOT STOP. The previous body was
+        ///     <c>population += RoundToInt(growth * population) - RoundToInt(attrition * population)</c> with
+        ///     <c>growth = dangerLevel * growthFactor * deltaTime</c>. The caller passes <c>deltaTime</c> as the
+        ///     10 s simulation interval and <c>growthFactor</c> is 0.1, so <c>growth</c> evaluates to exactly
+        ///     <c>dangerLevel</c> - up to 1.0, i.e. ONE EXTRA FULL POPULATION PER TICK. And <c>dangerLevel</c> is
+        ///     itself derived from this population: <c>RegionManager.UpdateRegionStatsFromSimulation</c> computes
+        ///     <c>zombies / (zombies + survivors)</c>, which is exactly 1.0 for any region holding zombies and no
+        ///     survivors. The loop therefore fed itself - danger 1.0 -> attrition 0 -> growth +100% -> danger 1.0 -
+        ///     and the Phase 1 run measured 8-34 becoming 410 in a couple of ticks. That expression has no fixed
+        ///     point, so no clamp bolted onto a consumer could have stabilised it: the growth LAW was wrong.
+        ///     <para>
+        ///         THE REPLACEMENT. Net rate = growth - attrition as a fraction of population per tick, with the
+        ///         POSITIVE part multiplied by the remaining headroom <c>1 - regionTotal / ceiling</c>. That factor
+        ///         is exactly 0 at the ceiling, so the step is 0 there and the population is a FIXED POINT of the
+        ///         tick: running the tick again with unchanged inputs cannot move it. Attrition is deliberately
+        ///         NOT damped - a horde in a safe region should still die off however empty that region is.
+        ///     </para>
+        ///     <para>
+        ///         WHY THE POSITIVE RATE IS CLAMPED TO 1, and why headroom is also an explicit bound below. The
+        ///         step is discrete, so a rate above 1 overshoots the ceiling and a rate of 2 or more leaves the
+        ///         population circling it in a 2-cycle (the classic logistic-map instability), which at a distance
+        ///         reads exactly like "still inflating". And a region holds one to three hordes, each of which
+        ///         steps against the total, so a per-horde damped rate is not by itself a proof about their sum.
+        ///         Clamping the rate keeps the approach monotone; clamping the step to the headroom is what makes
+        ///         the ceiling an INVARIANT rather than a tendency.
+        ///     </para>
+        /// </remarks>
+        private void ApplyPopulationStep(ZombieHorde horde, Region region, float deltaTime)
+        {
+            var ceiling = Mathf.Max(1, maxPopulationPerRegion);
+            var regionTotal = CountPopulationInRegion(region.regionId);
+            var headroom = ceiling - regionTotal;
 
+            if (headroom <= 0) return;
+
+            var netRate = (region.dangerLevel * growthFactor - (1f - region.dangerLevel) * attritionFactor) *
+                          Mathf.Max(0f, deltaTime);
+
+            var growthRate = Mathf.Clamp(netRate * (1f - (float)regionTotal / ceiling), 0f, 1f);
+            var attritionRate = Mathf.Max(0f, -netRate);
+
+            var step = Mathf.RoundToInt(growthRate * horde.population) -
+                       Mathf.RoundToInt(attritionRate * horde.population);
+
+            horde.population += Mathf.Clamp(step, -horde.population, headroom);
+        }
+
+        private static void DriftHorde(ZombieHorde horde, Region region, float deltaTime)
+        {
             var drift = Random.insideUnitCircle;
             var driftDistance = Mathf.Lerp(2f, 10f, horde.aggression) * Mathf.Max(0.1f, deltaTime * 0.2f);
             var nextPosition = horde.worldPosition + new Vector3(drift.x, 0f, drift.y) * driftDistance;
@@ -225,7 +335,7 @@ namespace Zombera.World.Simulation
         private void AttemptMigration(ZombieHorde horde, Region currentRegion, IReadOnlyList<Region> regions,
             bool logFromCaller)
         {
-            var target = FindMigrationTarget(currentRegion, regions);
+            var target = FindMigrationTarget(horde, currentRegion, regions);
 
             if (target == null) return;
 
@@ -238,8 +348,22 @@ namespace Zombera.World.Simulation
                     this);
         }
 
-        private static Region FindMigrationTarget(Region currentRegion, IReadOnlyList<Region> regions)
+        /// <summary>
+        ///     Picks a neighbouring region that has enough headroom to ABSORB this horde.
+        /// </summary>
+        /// <remarks>
+        ///     THE HEADROOM TEST BELONGS TO THE CEILING, NOT TO A SECOND CLAMP. Without it a horde migrates into a
+        ///     region that is already full and <see cref="EnforceRegionCeilings" /> then deletes the overflow. That
+        ///     is correct as an invariant but wrong as conservation: measured over 14 driven ticks it destroyed up
+        ///     to a hundred zombies in one tick and left regions flipping 120 -> 0 between ticks. Refusing the move
+        ///     instead keeps every member where it was, so the ceiling binds WITHOUT annihilating anything, and the
+        ///     only thing a full neighbourhood costs is that a horde stays put.
+        /// </remarks>
+        private Region FindMigrationTarget(ZombieHorde horde, Region currentRegion, IReadOnlyList<Region> regions)
         {
+            var ceiling = Mathf.Max(1, maxPopulationPerRegion);
+            var migrating = Mathf.Max(0, horde.population);
+
             Region best = null;
             var bestScore = float.NegativeInfinity;
 
@@ -253,6 +377,8 @@ namespace Zombera.World.Simulation
                 var maxNeighborDistance = Mathf.Max(currentRegion.bounds.size.x, currentRegion.bounds.size.z) * 1.6f;
 
                 if (centerDistance > maxNeighborDistance) continue;
+
+                if (CountPopulationInRegion(candidate.regionId) + migrating > ceiling) continue;
 
                 var score = candidate.dangerLevel - centerDistance * 0.0015f;
 
@@ -354,15 +480,5 @@ namespace Zombera.World.Simulation
         {
             return logHordeEvents || logFromCaller;
         }
-    }
-
-    [Serializable]
-    public sealed class ZombieHorde
-    {
-        public int hordeId;
-        public string regionId;
-        [Min(0)] public int population = 10;
-        [Range(0f, 1f)] public float aggression = 0.6f;
-        public Vector3 worldPosition;
     }
 }

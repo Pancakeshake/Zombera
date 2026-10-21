@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 1425442591605182322, guid: e41fbb9cdd2c61e4994bcdfa909bc9a6, type: 3}
       propertyPath: m_Name
-      value: SM_BoxesPack01 Variant Variant
+      value: SM_BoxesPack01 Variant Variant Variant
       objectReference: {fileID: 0}
     - target: {fileID: 1766502665013335496, guid: e41fbb9cdd2c61e4994bcdfa909bc9a6, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,43 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 1425442591605182322, guid: e41fbb9cdd2c61e4994bcdfa909bc9a6, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6628447531000718976}
   m_SourcePrefab: {fileID: 100100000, guid: e41fbb9cdd2c61e4994bcdfa909bc9a6, type: 3}
+--- !u!23 &1995089507511771934 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 6918824674484219803, guid: e41fbb9cdd2c61e4994bcdfa909bc9a6, type: 3}
+  m_PrefabInstance: {fileID: 8911323165386329221}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &5695189607351372793 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 3792595976789886844, guid: e41fbb9cdd2c61e4994bcdfa909bc9a6, type: 3}
+  m_PrefabInstance: {fileID: 8911323165386329221}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &7521945174463284215 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1425442591605182322, guid: e41fbb9cdd2c61e4994bcdfa909bc9a6, type: 3}
+  m_PrefabInstance: {fileID: 8911323165386329221}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &6628447531000718976
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7521945174463284215}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.00000059604645, y: 0.7489169, z: -0.0085962415}
+  m_Size: 1.6182408
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.04671459
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 5695189607351372793}
+    - renderer: {fileID: 1995089507511771934}
+  m_Enabled: 1

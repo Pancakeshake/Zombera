@@ -1,0 +1,85 @@
+{
+  "source": {
+    "bones": 344,
+    "deform_bones": 68,
+    "vertex_groups": 68,
+    "weighted_verts": 1111,
+    "verts": 1111
+  },
+  "image_darkness": {
+    "Nurse_basecolor_2048.png": {
+      "p50": 0.234,
+      "black_frac": 0.1101
+    },
+    "Nurse_emission_2048.png": {
+      "p50": 0.0039,
+      "black_frac": 1.0
+    },
+    "Nurse_normal_2048.png": {
+      "p50": 0.668,
+      "black_frac": 0.0
+    },
+    "Nurse_roughness_2048.png": {
+      "p50": 0.5373,
+      "black_frac": 0.0969
+    }
+  },
+  "padded_swapped": 4,
+  "padded_missing": [],
+  "settings_applied": {
+    "arp_export_rig_type": "HUMANOID",
+    "arp_engine_type": "UNITY",
+    "arp_export_twist": "False",
+    "arp_twist_fac": "0.5",
+    "arp_bake_anim": "False",
+    "arp_units_x100": "False",
+    "arp_ue_root_motion": "False",
+    "arp_keep_bend_bones": "False",
+    "arp_full_facial": "False",
+    "arp_apply_mods": "True",
+    "arp_export_noparent": "False",
+    "arp_ge_sel_only": "False",
+    "arp_export_tex": "False"
+  },
+  "settings_skipped": [],
+  "operator_properties": [
+    "check_existing",
+    "filepath",
+    "filter_glob",
+    "quick_export"
+  ],
+  "operator_result": "{'FINISHED'}",
+  "export": {
+    "path": "A:\\Zombera\\AgentScripts\\arp-export\\Nurse_arp_final.fbx",
+    "bytes": 215596
+  },
+  "reimport": {
+    "bones": 52,
+    "deform_bones": 52,
+    "vertex_groups": 25,
+    "weighted_verts": 1111,
+    "verts": 1111,
+    "armature": "root",
+    "mesh": "Nurse",
+    "humanoid_resolved": 22,
+    "humanoid_missing": [],
+    "humanoid_unweighted": [],
+    "humanoid_broken_parents": [],
+    "uv_layers": [
+      "UVMap"
+    ],
+    "materials": [
+      "Nurse_baked"
+    ]
+  },
+  "checks": {
+    "has_mesh": true,
+    "has_uv": true,
+    "has_weights": true,
+    "humanoid_slots_complete": true,
+    "humanoid_slots_weighted": true,
+    "humanoid_parents_intact": true,
+    "hierarchy_resolves": true
+  },
+  "ok": true
+}

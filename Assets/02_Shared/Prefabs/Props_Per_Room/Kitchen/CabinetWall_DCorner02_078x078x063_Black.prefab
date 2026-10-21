@@ -227,7 +227,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 318562131144460756, guid: 85a2c0b3024206546a7db58ece4e8a72, type: 3}
       propertyPath: m_Name
-      value: CabinetWall_DCorner02 Variant
+      value: CabinetWall_DCorner02_078x078x063_Black
       objectReference: {fileID: 0}
     - target: {fileID: 8474082644269721641, guid: 85a2c0b3024206546a7db58ece4e8a72, type: 3}
       propertyPath: m_LocalPosition.x
@@ -293,8 +293,40 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 8474082644269721641, guid: 85a2c0b3024206546a7db58ece4e8a72, type: 3}
       insertIndex: -1
       addedObject: {fileID: 4032854065156331082}
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 318562131144460756, guid: 85a2c0b3024206546a7db58ece4e8a72, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 9124416030617908265}
   m_SourcePrefab: {fileID: 100100000, guid: 85a2c0b3024206546a7db58ece4e8a72, type: 3}
+--- !u!1 &105133225266755321 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 318562131144460756, guid: 85a2c0b3024206546a7db58ece4e8a72, type: 3}
+  m_PrefabInstance: {fileID: 368803200466976557}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &9124416030617908265
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 105133225266755321}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.39026317, y: -0.3148137, z: 0.15669662}
+  m_Size: 0.78052634
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.022531856
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 1226124767585372983}
+  m_Enabled: 1
+--- !u!23 &1226124767585372983 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 1448559790386082842, guid: 85a2c0b3024206546a7db58ece4e8a72, type: 3}
+  m_PrefabInstance: {fileID: 368803200466976557}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &8108658333598324484 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 8474082644269721641, guid: 85a2c0b3024206546a7db58ece4e8a72, type: 3}

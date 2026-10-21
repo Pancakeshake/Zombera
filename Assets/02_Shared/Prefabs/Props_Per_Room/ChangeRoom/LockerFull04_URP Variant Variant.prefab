@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 353972632429864254, guid: 20d33744ec4f57846bfea407659d0593, type: 3}
       propertyPath: m_Name
-      value: LockerFull04_URP Variant
+      value: LockerFull04_URP Variant Variant
       objectReference: {fileID: 0}
     - target: {fileID: 1126533875196067716, guid: 20d33744ec4f57846bfea407659d0593, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,37 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 353972632429864254, guid: 20d33744ec4f57846bfea407659d0593, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 403589435007524519}
   m_SourcePrefab: {fileID: 100100000, guid: 20d33744ec4f57846bfea407659d0593, type: 3}
+--- !u!1 &7404387364837069912 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 353972632429864254, guid: 20d33744ec4f57846bfea407659d0593, type: 3}
+  m_PrefabInstance: {fileID: 7072968291537400166}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &403589435007524519
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7404387364837069912}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.000000059604645, y: 0.9499993, z: 0.30570382}
+  m_Size: 1.8999985
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.054848235
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 9061620013096416653}
+  m_Enabled: 1
+--- !u!23 &9061620013096416653 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 2299488158131061995, guid: 20d33744ec4f57846bfea407659d0593, type: 3}
+  m_PrefabInstance: {fileID: 7072968291537400166}
+  m_PrefabAsset: {fileID: 0}

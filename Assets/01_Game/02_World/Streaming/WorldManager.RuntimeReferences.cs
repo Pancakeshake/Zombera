@@ -39,6 +39,16 @@ namespace Zombera.World
             EnsureStreamedCityBuilderProvisioned();
             EnsureWorldBuildingMaterializerConfigured();
 
+            // CLOSES A CIRCULAR DEPENDENCY. ResolveSpawnDependencyReferences is the ONLY thing that assigns
+            // navMeshTileService, and it was reachable only from IsCharacterSpawnDependencyStageReady - while
+            // HasMissingRuntimeReferences() REQUIRES navMeshTileService to be bound. So this method, which exists
+            // to fix missing references, could never satisfy the predicate that asked it to run: the retry loop
+            // was unsatisfiable by construction. Measured 2026-10-17: the scene held TWO enabled
+            // StreamingNavMeshTileService components and the field stayed NULL for the whole session, logging
+            // "still missing navMeshTileService" every 2 s. It must run AFTER the bridge above, because the
+            // preferred instance is the one collocated with tileStreamBridge.
+            ResolveSpawnDependencyReferences();
+
             EnsureMapStateServiceProvisioned();
             EnsureMapMarkerManagerProvisioned();
             EnsureWorkManagerProvisioned();
@@ -95,16 +105,108 @@ namespace Zombera.World
             mapStateService.Configure(chunkLoader, regionSystem, fogTextureBuilder);
         }
 
+        /// <summary>
+        ///     Re-resolves the runtime references when something is missing, at most
+        ///     <see cref="MaxReferenceResolveAttempts" /> times per session.
+        /// </summary>
+        /// <remarks>
+        ///     BOUNDED ON PURPOSE, because a single resolve is expensive and retrying it is not free.
+        ///     <see cref="ResolveRuntimeReferences" /> ends in roughly 25 <c>ResolveReference</c> calls, and
+        ///     each of those falls back to a whole-scene <c>FindFirstObjectByType</c> when it is unresolved.
+        ///     Measured 2026-10-17 on the production world (286,695 renderers, 186,772 colliders): one call
+        ///     cost 1,020-2,417 ms, and because ONE reference stayed missing the guard below fired forever -
+        ///     104 calls, 110,449 ms of the world load, plus a recurring ~1.7 s stall every 2 s in play.
+        ///     A reference that has not appeared after a few attempts is not going to appear, so the honest
+        ///     answer is to stop searching and NAME it; retrying only burns the frame.
+        /// </remarks>
         private void ResolveRuntimeReferencesIfNeeded(bool force = false)
         {
             if (!force)
             {
                 if (Time.unscaledTime < _nextReferenceResolveAt) return;
-                if (!HasMissingRuntimeReferences()) return;
+
+                if (!HasMissingRuntimeReferences())
+                {
+                    // Complete again (a new session, or the missing component was provisioned): re-arm.
+                    _referenceResolveAttempts = 0;
+                    _loggedUnresolvedRuntimeReferences = false;
+                    return;
+                }
+
+                if (_referenceResolveAttempts >= MaxReferenceResolveAttempts)
+                {
+                    LogUnresolvedRuntimeReferencesOnce();
+                    return;
+                }
+
+                _referenceResolveAttempts++;
             }
 
             ResolveRuntimeReferences();
-            _nextReferenceResolveAt = Time.unscaledTime + 2f;
+            _nextReferenceResolveAt = Time.unscaledTime + ReferenceResolveRetrySeconds;
+        }
+
+        /// <summary>Attempts allowed per session before the rescan gives up. Each one costs seconds.</summary>
+        private const int MaxReferenceResolveAttempts = 3;
+
+        /// <summary>Delay between attempts, long enough for a component provisioned a frame later to exist.</summary>
+        private const float ReferenceResolveRetrySeconds = 2f;
+
+        private int _referenceResolveAttempts;
+        private bool _loggedUnresolvedRuntimeReferences;
+
+        /// <summary>
+        ///     Reports the unresolved references once, so the stall turns into a named cause instead of
+        ///     being inferred from a profile.
+        /// </summary>
+        private void LogUnresolvedRuntimeReferencesOnce()
+        {
+            if (_loggedUnresolvedRuntimeReferences) return;
+            _loggedUnresolvedRuntimeReferences = true;
+
+            Debug.LogWarning(
+                "[WorldManager] Stopped re-resolving runtime references after " + MaxReferenceResolveAttempts +
+                " attempt(s); still missing " + DescribeMissingRuntimeReferences() + ". Each resolve searches " +
+                "the whole scene once per unresolved reference, so retrying costs seconds per attempt. " +
+                "Assign or provision the missing component rather than relying on the rescan.", this);
+        }
+
+        /// <summary>Comma-separated names of the references that are still unresolved.</summary>
+        private string DescribeMissingRuntimeReferences()
+        {
+            var builder = new System.Text.StringBuilder(128);
+
+            AppendIfMissing(builder, "chunkLoader", chunkLoader == null);
+            AppendIfMissing(builder, "chunkGenerator", chunkGenerator == null);
+            AppendIfMissing(builder, "chunkCache", chunkCache == null);
+            AppendIfMissing(builder, "regionSystem", regionSystem == null);
+            AppendIfMissing(builder, "mapStateService", mapStateService == null);
+            AppendIfMissing(builder, "mapSpawner", mapSpawner == null);
+            AppendIfMissing(builder, "lootSpawner", lootSpawner == null);
+            AppendIfMissing(builder, "worldEventSystem", worldEventSystem == null);
+            AppendIfMissing(builder, "worldSimulationManager", worldSimulationManager == null);
+            AppendIfMissing(builder, "tileStreamBridge", useProceduralStreamingWorld && tileStreamBridge == null);
+            AppendIfMissing(builder, "proceduralRoadSystem",
+                useProceduralStreamingWorld && proceduralRoadSystem == null);
+            AppendIfMissing(builder, "streamedCityBuilder",
+                useProceduralStreamingWorld && enableStreamedCityBuilder && streamedCityBuilder == null);
+            AppendIfMissing(builder, "easyRoadsRoadBridge",
+                useProceduralStreamingWorld && enableEasyRoadsRoadBridge && easyRoadsRoadBridge == null);
+            AppendIfMissing(builder, "roadGameplayService",
+                useProceduralStreamingWorld && useSingleRoadGameplayStackObject && roadGameplayService == null);
+            AppendIfMissing(builder, "navMeshTileService",
+                useProceduralStreamingWorld && HasMissingNavMeshTileService());
+            AppendIfMissing(builder, "zombieManager", zombieManager == null);
+
+            return builder.Length == 0 ? "none" : builder.ToString();
+        }
+
+        private static void AppendIfMissing(System.Text.StringBuilder builder, string name, bool missing)
+        {
+            if (!missing) return;
+
+            if (builder.Length > 0) builder.Append(", ");
+            builder.Append(name);
         }
 
         private bool HasMissingRuntimeReferences()

@@ -1,0 +1,160 @@
+Extensions: writing cache failed ([Errno 13] Permission denied: 'C:\\Users\\codyc\\AppData\\Roaming\\Blender Foundation\\Blender\\5.1\\extensions\\.cache\\compat.dat').
+Cannot read ARP prefs
+Update armature presets...
+register_class(...):
+Info: Registering panel class: 'ARP_PT_RigProps', bl_idname 'ARP_PT_RigProps' has been registered before, unregistering previous
+register_class(...):
+Info: Registering panel class: 'ARP_PT_RigProps_LayerSets', bl_idname 'ARP_PT_RigProps_LayerSets' has been registered before, unregistering previous
+register_class(...):
+Info: Registering panel class: 'ARP_PT_BoneCustomProps', bl_idname 'ARP_PT_BoneCustomProps' has been registered before, unregistering previous
+register_class(...):
+Info: Registering panel class: 'ARP_PT_RigProps_Settings', bl_idname 'ARP_PT_RigProps_Settings' has been registered before, unregistering previous
+register_class(...):
+Info: Registering panel class: 'ARP_PT_RigProps_SetPickerCam', bl_idname 'ARP_PT_RigProps_SetPickerCam' has been registered before, unregistering previous
+register_class(...):
+Info: Registering panel class: 'ARP_PT_RigProps_Utils', bl_idname 'ARP_PT_RigProps_Utils' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_snap_head', bl_idname 'arp.snap_head' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_snap_head_bake', bl_idname 'pose.arp_bake_head_lock' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_set_picker_camera_func', bl_idname 'id.set_picker_camera_func' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_toggle_multi', bl_idname 'id.toggle_multi' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_snap_pole', bl_idname 'pose.arp_snap_pole' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_bake_pole', bl_idname 'pose.arp_bake_pole' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_arm_bake_fk_to_ik', bl_idname 'pose.arp_bake_arm_fk_to_ik' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_arm_fk_to_ik', bl_idname 'pose.arp_arm_fk_to_ik_' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_arm_bake_ik_to_fk', bl_idname 'pose.arp_bake_arm_ik_to_fk' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_arm_ik_to_fk', bl_idname 'pose.arp_arm_ik_to_fk_' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_switch_snap', bl_idname 'pose.arp_switch_snap' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_leg_fk_to_ik', bl_idname 'pose.arp_leg_fk_to_ik_' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_leg_bake_fk_to_ik', bl_idname 'pose.arp_bake_leg_fk_to_ik' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_leg_ik_to_fk', bl_idname 'pose.arp_leg_ik_to_fk_' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_leg_bake_ik_to_fk', bl_idname 'pose.arp_bake_leg_ik_to_fk' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_snap_pin', bl_idname 'pose.arp_snap_pin' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_snap_limb_lock', bl_idname 'pose.arp_snap_limb_lock' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_bake_limb_lock', bl_idname 'pose.arp_bake_limb_lock' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_toes_set_all', bl_idname 'pose.arp_toes_set_all' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_reset_script', bl_idname 'arp.reset_pose' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_free_parent_ik_fingers', bl_idname 'arp.free_lock_ik_fingers' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_switch_all_fingers', bl_idname 'arp.switch_all_fingers' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_switch_snap_root_tip_all', bl_idname 'arp.switch_snap_root_tip_all' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_switch_snap_root_tip', bl_idname 'arp.switch_snap_root_tip' has been registered before, unregistering previous
+register_class(...):
+Info: Registering uilist class: 'ARP_UL_layers_sets_list', bl_idname 'ARP_UL_layers_sets_list' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_add', bl_idname 'arp.layers_sets_add' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_remove', bl_idname 'arp.layers_sets_remove' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_move', bl_idname 'arp.layers_sets_move' has been registered before, unregistering previous
+register_class(...):
+Info: Registering menu class: 'ARP_MT_layers_sets_menu', bl_idname 'ARP_MT_layers_sets_menu' has been registered before, unregistering previous
+register_class(...):
+Info: Registering menu class: 'ARP_MT_layers_sets_menu_import', bl_idname 'ARP_MT_layers_sets_menu_import' has been registered before, unregistering previous
+register_class(...):
+Info: Registering menu class: 'ARP_MT_layers_sets_menu_export', bl_idname 'ARP_MT_layers_sets_menu_export' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_set_import', bl_idname 'arp.layers_set_import' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_set_import_preset', bl_idname 'arp.layers_set_import_preset' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_set_export', bl_idname 'arp.layers_set_export' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_set_export_preset', bl_idname 'arp.layers_set_export_preset' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_all_toggle', bl_idname 'arp.layers_sets_all_toggle' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_add_defaults', bl_idname 'arp.layers_add_defaults' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_PT_layers_sets_edit', bl_idname 'arp.layers_sets_edit' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_add_object', bl_idname 'arp.layers_sets_add_object' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_add_collection', bl_idname 'arp.layers_sets_add_collection' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_remove_collection', bl_idname 'arp.delete_bone_collec' has been registered before, unregistering previous
+00:02.422  blend            | Read blend: "A:\Zombera\AgentScripts\arp-axis-full.blend"
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_clear_objects', bl_idname 'arp.layers_sets_clear_objects' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_add_bones', bl_idname 'arp.layers_sets_add_bones' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_remove_bones', bl_idname 'arp.layers_sets_remove_bones' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_rotation_mode_convert', bl_idname 'arp.convert_rot_mode' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_property_pin', bl_idname 'arp.property_pin' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_childof_switcher', bl_idname 'arp.childof_switcher' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_childof_keyer', bl_idname 'arp.childof_keyer' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_snap_reversed_spine', bl_idname 'pose.arp_snap_reversed_spine' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_spline_bake_fk_to_ik', bl_idname 'pose.arp_bake_spline_fk_to_ik' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_spline_bake_ik_to_fk', bl_idname 'pose.arp_bake_spline_ik_to_fk' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_extract_root_motion', bl_idname 'arp.extract_root_motion' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_clear_root_motion', bl_idname 'arp.clear_root_motion' has been registered before, unregistering previous
+Server thread started
+BlenderMCP server started on localhost:9876
+BlenderMCP addon registered
+[arp-exp] Auto-Rig Pro available (operator + scene properties present)
+[arp-exp] opened A:\Zombera\AgentScripts\arp-axis-full.blend
+[arp-exp] source rig bones=344 deform=68  mesh groups=68 weighted=1111/1111
+[arp-exp] source Humanoid slots resolved: 0/21
+[arp-exp] source   Hips           MISSING
+[arp-exp] source   Spine          MISSING
+[arp-exp] source   Chest          MISSING
+[arp-exp] source   Neck           MISSING
+[arp-exp] source   Head           MISSING
+[arp-exp] source   LeftUpperArm   MISSING
+[arp-exp] source   LeftLowerArm   MISSING
+[arp-exp] source   LeftHand       MISSING
+[arp-exp] source   LeftUpperLeg   MISSING
+[arp-exp] source   LeftLowerLeg   MISSING
+[arp-exp] source   LeftFoot       MISSING
+[arp-exp] source MISSING slots: ['Hips', 'Spine', 'Chest', 'Neck', 'Head', 'LeftShoulder', 'LeftUpperArm', 'LeftLowerArm', 'LeftHand', 'RightShoulder', 'RightUpperArm', 'RightLowerArm', 'RightHand', 'LeftUpperLeg', 'LeftLowerLeg', 'LeftFoot', 'LeftToes', 'RightUpperLeg', 'RightLowerLeg', 'RightFoot', 'RightToes']
+[arp-exp] ARP settings applied: {'arp_export_rig_type': 'HUMANOID', 'arp_engine_type': 'UNITY', 'arp_export_twist': False, 'arp_twist_fac': 0.5, 'arp_bake_anim': False, 'arp_units_x100': False, 'arp_ue_root_motion': False, 'arp_keep_bend_bones': False, 'arp_full_facial': False, 'arp_apply_mods': True, 'arp_export_noparent': False, 'arp_ge_sel_only': False, 'arp_export_tex': False}
+[arp-exp] WARNING settings not present on this ARP build: ['arp_export_format']
+[arp-exp] arp.export operator properties: []
+[arp-exp] calling arp.export -> A:\Zombera\AgentScripts\arp-export\Nurse_arp.fbx (active='rig' selected=['rig', 'Nurse'])
+[arp-exp] FATAL
+Traceback (most recent call last):
+  File "A:\Zombera\scripts\blender\arp_export_unity.py", line 312, in main
+    run(opts, STATE["report"])
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "A:\Zombera\scripts\blender\arp_export_unity.py", line 276, in run
+    result = bpy.ops.arp.export(filepath=opts.output)
+TypeError: Converting py args to operator properties:: keyword "filepath" unrecognized
+
+[arp-exp] report: A:\Zombera\AgentScripts\arp-export\report.json
+00:02.844  blend            | Saved session recovery to "C:\Users\codyc\AppData\Local\Temp\dsh-12Tuk3\quit.blend"
+Error accepting connection: [WinError 10038] An operation was attempted on something that is not a socket
+Server thread stopped
+BlenderMCP server stopped
+BlenderMCP addon unregistered

@@ -50,10 +50,42 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4342603324481901895, guid: afd0e7ec7a8de044fb974171d58eb8d8, type: 3}
       propertyPath: m_Name
-      value: Ladder03Unfolded_URP Variant
+      value: Ladder03Unfolded_URP Variant Variant
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 4342603324481901895, guid: afd0e7ec7a8de044fb974171d58eb8d8, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2783413954445381780}
   m_SourcePrefab: {fileID: 100100000, guid: afd0e7ec7a8de044fb974171d58eb8d8, type: 3}
+--- !u!1 &3140155435003872135 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4342603324481901895, guid: afd0e7ec7a8de044fb974171d58eb8d8, type: 3}
+  m_PrefabInstance: {fileID: 1715893500719371968}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &2783413954445381780
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3140155435003872135}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0, y: 0.49933246, z: -0.00004208088}
+  m_Size: 0.9986649
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.028828973
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 3500685366762185298}
+  m_Enabled: 1
+--- !u!23 &3500685366762185298 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 2829662198945756306, guid: afd0e7ec7a8de044fb974171d58eb8d8, type: 3}
+  m_PrefabInstance: {fileID: 1715893500719371968}
+  m_PrefabAsset: {fileID: 0}

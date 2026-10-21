@@ -109,9 +109,7 @@ namespace Zombera.World.Roads
                 var instance = UnityEngine.Object.Instantiate(
                     prefab, position, Quaternion.Euler(0f, yaw, 0f), container);
                 instance.name = $"ParkedCar_S{areaIndex}_{s}";
-#if UNITY_EDITOR
-                UnityEditor.Undo.RegisterCreatedObjectUndo(instance, "Place Parked Car");
-#endif
+                CityGeneratedUndo.RegisterChild(instance, "Place Parked Car");
                 placed++;
             }
 

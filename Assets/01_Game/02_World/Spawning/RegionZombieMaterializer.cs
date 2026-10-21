@@ -31,6 +31,20 @@ namespace Zombera.World.Spawning
 
         [Header("Debug")] [SerializeField] private bool logSpawnActions;
 
+        /// <summary>
+        ///     Binds the prefab used when no pooled <c>runtimeZombieSpawner</c> is available.
+        /// </summary>
+        /// <remarks>
+        ///     WITHOUT THIS THE MATERIALIZER IS SILENTLY INERT. <see cref="SpawnSingle" /> returns null when the
+        ///     pool spawner is unbound AND the fallback prefab is null, and nothing logs. The field is a private
+        ///     <c>[SerializeField]</c>, so runtime provisioning needs this entry point - the same reason
+        ///     <see cref="RegionManager.BindMaterializers" /> and <c>SurvivorSpawner.BindPrefab</c> exist.
+        /// </remarks>
+        public void BindFallbackPrefab(ZombieController prefab)
+        {
+            if (prefab != null) zombiePrefabFallback = prefab;
+        }
+
         public void SpawnForRegion(Region region, int desiredPopulation, List<ZombieController> runtimeBuffer)
         {
             if (region == null || runtimeBuffer == null) return;

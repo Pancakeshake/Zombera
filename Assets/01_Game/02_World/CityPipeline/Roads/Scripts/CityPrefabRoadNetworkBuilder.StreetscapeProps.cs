@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 using Zombera.World.City;
 #if UNITY_EDITOR
@@ -65,9 +65,9 @@ namespace Zombera.World.Roads
                 return;
             }
 
-#if UNITY_EDITOR
-            UnityEditor.Undo.RegisterCreatedObjectUndo(footpathsContainer.gameObject, "Generate Footpaths");
-#endif
+            // Cleared above on every pass, so this container owns the undo record for every strip built into
+            // it (see CityGeneratedUndo).
+            CityGeneratedUndo.RegisterRoot(footpathsContainer.gameObject, "Generate Footpaths");
 
             var totalStrips = CityDistrictEdgeFootpathBuilder.Build(
                 footpathsContainer, areasRoot, settings, ResolveGroundHeight);
@@ -279,6 +279,9 @@ namespace Zombera.World.Roads
 
             var go = new GameObject("Road Lamps");
             go.transform.SetParent(networkRoot, false);
+            // ClearStreetLampsInternal runs first on every pass, so this container is always fresh and
+            // can own the undo record for every lamp placed into it.
+            CityGeneratedUndo.RegisterRoot(go, "Create Road Lamps Container");
             return go.transform;
         }
     }

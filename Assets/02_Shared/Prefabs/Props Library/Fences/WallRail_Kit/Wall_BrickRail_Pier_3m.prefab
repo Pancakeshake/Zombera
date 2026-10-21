@@ -73,6 +73,7 @@ GameObject:
   - component: {fileID: 7337285812804850468}
   - component: {fileID: 7083661074150876067}
   - component: {fileID: 3251133455873300499}
+  - component: {fileID: 5179290779827377102}
   m_Layer: 7
   m_Name: Wall_BrickRail_Pier_3m
   m_TagString: Untagged
@@ -137,6 +138,25 @@ MonoBehaviour:
   onDestroyed:
     m_PersistentCalls:
       m_Calls: []
+--- !u!205 &5179290779827377102
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6785070473911971682}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0, y: 0.8999997, z: -0.00000011920929}
+  m_Size: 3
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.034641016
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 7717173625748038160}
+  m_Enabled: 1
 --- !u!1001 &8996359339960385172
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -210,6 +230,11 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 633d5d16aecd36a429f0034c86aac7bc, type: 3}
+--- !u!23 &7717173625748038160 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: -7511558181221131132, guid: 633d5d16aecd36a429f0034c86aac7bc, type: 3}
+  m_PrefabInstance: {fileID: 8996359339960385172}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &8886662384125892991 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 633d5d16aecd36a429f0034c86aac7bc, type: 3}

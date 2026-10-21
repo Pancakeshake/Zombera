@@ -161,3 +161,8 @@ Packages/**/Samples~/
 # Ensure entire third-party tree stays local (metas optional)
 Assets/03_ThirdParty/
 
+
+# Python bytecode. The Blender addon in scripts/complete-asset/addon is junctioned into Blender's addons
+# directory, so Blender writes __pycache__ back into the repo on every load.
+__pycache__/
+*.pyc

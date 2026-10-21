@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2155570419049317262, guid: 44ab6cf1db8d9f745aa57ca233f80b69, type: 3}
       propertyPath: m_Name
-      value: BathTub01 Variant
+      value: BathTub_132x061x047_White
       objectReference: {fileID: 0}
     - target: {fileID: 3280871120654131276, guid: 44ab6cf1db8d9f745aa57ca233f80b69, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,37 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2155570419049317262, guid: 44ab6cf1db8d9f745aa57ca233f80b69, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3626150370924702702}
   m_SourcePrefab: {fileID: 100100000, guid: 44ab6cf1db8d9f745aa57ca233f80b69, type: 3}
+--- !u!1 &2254459602191020448 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2155570419049317262, guid: 44ab6cf1db8d9f745aa57ca233f80b69, type: 3}
+  m_PrefabInstance: {fileID: 190115388918739502}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &3626150370924702702
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2254459602191020448}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0, y: 0.23414831, z: -0.0000002682209}
+  m_Size: 1.3217065
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.038154382
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 4248473312303762207}
+  m_Enabled: 1
+--- !u!23 &4248473312303762207 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 4059703725827160369, guid: 44ab6cf1db8d9f745aa57ca233f80b69, type: 3}
+  m_PrefabInstance: {fileID: 190115388918739502}
+  m_PrefabAsset: {fileID: 0}

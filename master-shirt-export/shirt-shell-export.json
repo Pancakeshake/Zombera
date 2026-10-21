@@ -1,0 +1,229 @@
+{
+  "source_blend": "C:\\Users\\codyc\\OneDrive\\Desktop\\GameDev\\Blender_Game_Assets\\Master\\Master_with_UMA.blend",
+  "align_body": {
+    "json": "A:\\Zombera\\master-shirt-export\\uma-body.json",
+    "residual_m": 0.00476,
+    "axes": [
+      0,
+      1,
+      2
+    ],
+    "signs": [
+      -1,
+      -1,
+      1
+    ],
+    "offset": [
+      -0.01614,
+      -0.05429,
+      -0.00288
+    ]
+  },
+  "modifiers_applied": [],
+  "rigid": {
+    "bone": "Spine1Adjust",
+    "vertices": 1239
+  },
+  "source": {
+    "mesh": "BackPack_Retopo.001",
+    "vertices": 1239,
+    "polygons": 1130,
+    "uv_layers": [
+      "UVMap"
+    ],
+    "materials": [
+      "BackPack_baked"
+    ],
+    "vertex_groups": 102,
+    "armature": "Hips",
+    "armature_bones": 153,
+    "armature_scale": [
+      0.01,
+      0.01,
+      0.01
+    ],
+    "bounds": [
+      [
+        -0.2095,
+        0.0507,
+        1.2457
+      ],
+      [
+        0.147,
+        0.4206,
+        1.754
+      ]
+    ],
+    "world_size_m": [
+      0.3565,
+      0.3699,
+      0.5083
+    ]
+  },
+  "fit_before": {
+    "samples": 1239,
+    "min_m": -0.0425,
+    "p05_m": 0.0029,
+    "median_m": 0.1467,
+    "p95_m": 0.2842,
+    "max_m": 0.3052,
+    "fraction_inside": 0.0468
+  },
+  "uv": {
+    "created": false,
+    "layers": [
+      "UVMap"
+    ]
+  },
+  "mesh_bake": {
+    "worst_drift_m": 0.0
+  },
+  "after_bake": {
+    "bounds": [
+      [
+        -0.2095,
+        0.0507,
+        1.2457
+      ],
+      [
+        0.147,
+        0.4206,
+        1.754
+      ]
+    ]
+  },
+  "fit_after": {
+    "samples": 1239,
+    "min_m": -0.0425,
+    "p05_m": 0.0029,
+    "median_m": 0.1467,
+    "p95_m": 0.2842,
+    "max_m": 0.3052,
+    "fraction_inside": 0.0468
+  },
+  "fit_after_split": {
+    "high_y": {
+      "samples": 1239,
+      "median_m": 0.1467,
+      "fraction_inside": 0.0468
+    }
+  },
+  "normals_before": {
+    "vertices": 1239,
+    "inward": 505,
+    "fraction_inward": 0.4076
+  },
+  "frame_to_slot": {
+    "min": [
+      -0.1632,
+      -0.4749,
+      1.2486
+    ],
+    "max": [
+      0.1933,
+      -0.105,
+      1.7569
+    ]
+  },
+  "fit_placed": {
+    "samples": 1239,
+    "min_m": -0.0425,
+    "p05_m": 0.0029,
+    "median_m": 0.1466,
+    "p95_m": 0.2857,
+    "max_m": 0.3052,
+    "fraction_inside": 0.0468
+  },
+  "expect_size_m": [
+    0.3565,
+    0.3699,
+    0.5083
+  ],
+  "armature_bake": {
+    "baked_scale": [
+      0.01,
+      0.01,
+      0.01
+    ],
+    "worst_bone_shift_m": 0.0
+  },
+  "wrappers": {
+    "synthesised": true,
+    "bones": 158,
+    "reparented": [
+      "LowerBack",
+      "LeftUpLeg",
+      "RightUpLeg"
+    ]
+  },
+  "written": {
+    "path": "A:\\Zombera\\master-shirt-export\\Backpack.fbx",
+    "bytes": 404668,
+    "mb": 0.39
+  },
+  "textures": [
+    "C:\\Users\\codyc\\AppData\\Local\\Temp\\dsh-1CQDjp\\uma-text\\Backpack\\BackPack_basecolor_2048.png",
+    "C:\\Users\\codyc\\AppData\\Local\\Temp\\dsh-1CQDjp\\uma-text\\Backpack\\BackPack_roughness_2048.png",
+    "C:\\Users\\codyc\\AppData\\Local\\Temp\\dsh-1CQDjp\\uma-text\\Backpack\\BackPack_normal_2048.png",
+    "C:\\Users\\codyc\\AppData\\Local\\Temp\\dsh-1CQDjp\\uma-text\\Backpack\\BackPack_emission_2048.png",
+    "C:\\Users\\codyc\\AppData\\Local\\Temp\\dsh-1CQDjp\\uma-text\\Backpack\\BackPack_metallic_2048.png"
+  ],
+  "verify": {
+    "objects": [
+      "BackPack_Retopo.001",
+      "Hips"
+    ],
+    "armature": "Hips",
+    "bones": 158,
+    "wrapper_chain_ok": true,
+    "wrapper_missing": [],
+    "required_bones_present": 12,
+    "required_missing": [],
+    "mesh": "BackPack_Retopo.001",
+    "vertices": 1239,
+    "polygons": 1130,
+    "vertex_groups": 1,
+    "uv_layers": [
+      "UVMap"
+    ],
+    "world_size_m": [
+      0.3565,
+      0.3699,
+      0.5083
+    ],
+    "bounds": [
+      [
+        -0.1632,
+        -0.4749,
+        1.2486
+      ],
+      [
+        0.1933,
+        -0.105,
+        1.7569
+      ]
+    ],
+    "weighted_verts": 1239,
+    "influences_per_vertex": {
+      "1": 1239
+    },
+    "parent": "Hips",
+    "size_delta_m": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "problems": [],
+    "ok": true
+  },
+  "checks": {
+    "has_uv": true,
+    "all_verts_weighted": true,
+    "wrapper_chain": true,
+    "required_bones": true,
+    "armature_present": true,
+    "size_preserved": true,
+    "max_four_influences": true
+  },
+  "ok": true
+}

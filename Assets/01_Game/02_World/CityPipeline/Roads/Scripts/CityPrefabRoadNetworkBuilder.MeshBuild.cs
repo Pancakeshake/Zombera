@@ -186,6 +186,12 @@ namespace Zombera.World.Roads
         ///         so any road-mesh query made against the first build returns the same answer against the
         ///         second. <c>crossings</c> being null keeps the first build byte-for-byte what it was.
         ///     </para>
+        ///     <para>
+        ///         THE PARTITION IS INSIDE <see cref="CitySidewalkSitePartitioner"/>, not here, and that is
+        ///         deliberate: this method is the ONLY place the bands are laid, so routing both the flat
+        ///         build and the crossings rebuild through it is what keeps the two passes partitioned
+        ///         identically. Combining the meshes here instead would re-merge what this method split.
+        ///     </para>
         /// </remarks>
         private int BuildSidewalkBands(
             Transform networkRoot,
@@ -196,20 +202,9 @@ namespace Zombera.World.Roads
             ProceduralLayerMeshAccumulator accumulator,
             IReadOnlyList<SidewalkDrivewayCrossing> crossings)
         {
-            if (blocks == null || blocks.Count == 0)
-                return 0;
-
-            var strips = ProceduralCityBlockSidewalkBuilder.Build(
+            return CitySidewalkSitePartitioner.Build(
                 networkRoot, blocks, roadList, settings, sampleHeight, accumulator, crossings,
                 RoadStackSampleLiftMeters);
-
-            // The perimeter ring has no lots fronting it, so no crossing ever reaches it - it is built
-            // without crossings rather than filtered, which keeps its road-facing caps untouched. It does
-            // need the sample lift, because its highway-cut ends taper to the terrain.
-            strips += CityPerimeterSidewalkBuilder.Build(
-                networkRoot, blocks, roadList, settings, sampleHeight, accumulator,
-                RoadStackSampleLiftMeters);
-            return strips;
         }
     }
 }

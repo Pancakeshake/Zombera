@@ -1,0 +1,83 @@
+{
+  "source": {
+    "object": "Nurse",
+    "vertices": 1111,
+    "polygons": 1108,
+    "uv_layers": [
+      "UVMap"
+    ],
+    "materials": [
+      "Nurse_baked"
+    ],
+    "quad_percent": 98.74,
+    "uv_range": {
+      "u": [
+        0.0017,
+        0.9983
+      ],
+      "v": [
+        0.0017,
+        0.897
+      ]
+    },
+    "bounds": [
+      [
+        -0.8844,
+        -0.159,
+        -0.9538
+      ],
+      [
+        0.8823,
+        0.1641,
+        0.9466
+      ]
+    ]
+  },
+  "export": {
+    "path": "A:\\Zombera\\AgentScripts\\arp-axis-full.fbx",
+    "bytes": 830348
+  },
+  "reimport": {
+    "object": "Nurse",
+    "vertices": 1111,
+    "polygons": 1108,
+    "uv_layers": [
+      "UVMap"
+    ],
+    "materials": [
+      "Nurse_baked"
+    ],
+    "quad_percent": 98.74,
+    "uv_range": {
+      "u": [
+        0.0017,
+        0.9983
+      ],
+      "v": [
+        0.0017,
+        0.897
+      ]
+    },
+    "bounds": [
+      [
+        -0.8844,
+        -0.159,
+        -0.9538
+      ],
+      [
+        0.8823,
+        0.1641,
+        0.9466
+      ]
+    ]
+  },
+  "checks": {
+    "vertices_match": true,
+    "polygons_match": true,
+    "has_uv": true,
+    "has_material": true,
+    "has_armature": true,
+    "has_weights": true
+  },
+  "ok": true
+}

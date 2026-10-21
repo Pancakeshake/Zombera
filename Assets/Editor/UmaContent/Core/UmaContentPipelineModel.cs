@@ -29,6 +29,13 @@ namespace Zombera.Editor
         // Weapon family
         BuildWeaponItem,
 
+        // Fitted-garment family (Meshy mesh -> decimate -> fit -> transfer weights -> slot)
+        PrepMeshSource,
+        DecimateMesh,
+        FitToBody,
+        TransferWeights,
+        BuildFittedSlot,
+
         // Both families
         IconCapture,
         Register,
@@ -39,7 +46,28 @@ namespace Zombera.Editor
     public enum UmaContentKind
     {
         Clothing,
-        Weapon
+        Weapon,
+
+        /// <summary>
+        ///     A garment that arrives as a BARE MESH - no armature, no weights, arbitrary scale. Runs
+        ///     decimate -> fit -> transfer weights before the shared item stages, and never runs the
+        ///     clothing branch's <c>BuildSlot</c>/<c>AlignBindPoses</c>: the fitted slot writes the race's
+        ///     bind poses by construction, so there is nothing left to align.
+        /// </summary>
+        FittedGarment
+    }
+
+    /// <summary>How strictly a fitted garment must match the body surface.</summary>
+    public enum UmaFitQuality
+    {
+        /// <summary>Reject a fit whose residual is above tolerance. The default for ordinary worn garments.</summary>
+        Strict,
+
+        /// <summary>
+        ///     Accept a looser residual, for garments that legitimately stand well off the body - backpacks and
+        ///     capes - where a tight residual is neither achievable nor wanted.
+        /// </summary>
+        Relaxed
     }
 
     /// <summary>Canonical description of one stage: what it is, what must precede it, what it writes.</summary>
@@ -113,6 +141,38 @@ namespace Zombera.Editor
         public Color TintColour { get; set; } = Color.white;
 
         /// <summary>
+        ///     Inbox FBX holding the bare mesh for a <see cref="UmaContentKind.FittedGarment" /> run. Distinct
+        ///     from the clothing pipeline's inbox path because this mesh is expected to have NO armature, and
+        ///     conflating the two is what would let a rigged garment slip down the wrong branch.
+        /// </summary>
+        public string MeshSourcePath { get; set; }
+
+        /// <summary>
+        ///     Target triangle count after decimation. Zero keeps the mesh as authored - only sensible for a
+        ///     mesh that is already at budget.
+        /// </summary>
+        public int TriangleBudget { get; set; }
+
+        /// <summary>
+        ///     Metres the fitted garment should stand off the body. NaN means "use the per-slot default", which
+        ///     is the normal case: clearance is a property of what the garment is, not of the run.
+        /// </summary>
+        public float ClearanceMetres { get; set; } = float.NaN;
+
+        /// <summary>How strictly the fitted garment must match the body surface.</summary>
+        public UmaFitQuality FitQuality { get; set; } = UmaFitQuality.Strict;
+
+        /// <summary>Human-readable fit measurements, accumulated by the fit and transfer stages.</summary>
+        public string FitReport { get; set; }
+
+        /// <summary>
+        ///     The analytic verdict on the fitted geometry, measured by <see cref="UmaFitAcceptance" /> in the fit
+        ///     stage and enforced by the verify stage. Held here rather than re-measured there because the body
+        ///     reference, surface query and clearance that produced it are all in scope in exactly one stage.
+        /// </summary>
+        public UmaFitAcceptance.Result FitAcceptance { get; set; }
+
+        /// <summary>
         ///     The race the mesh was AUTHORED against - the body it was fitted to, and therefore the only
         ///     skeleton its bindposes can match.
         ///     <para>
@@ -144,6 +204,23 @@ namespace Zombera.Editor
 
         /// <summary>Project-relative path of the imported model FBX inside the item folder.</summary>
         public string ModelAssetPath { get; set; }
+
+        /// <summary>
+        ///     The mesh carried between the fitted-garment stages: imported, then decimated, then fitted, then
+        ///     weighted. Held on the context because each of those stages transforms it in memory and none of them
+        ///     should have to re-derive it from an asset.
+        /// </summary>
+        public UnityEngine.Mesh WorkMesh { get; set; }
+
+        /// <summary>Project-relative asset path of <see cref="WorkMesh" />, once a stage has persisted it.</summary>
+        public string WorkMeshAssetPath { get; set; }
+
+        /// <summary>
+        ///     Skin weights sampled from the body for <see cref="WorkMesh" />. Held here rather than written into the
+        ///     mesh because the garment has no bone list of its own until the slot exists, and the slot's list is
+        ///     derived from the race skeleton - which speaks bone HASHES, the vocabulary this also uses.
+        /// </summary>
+        public Zombera.Editor.UmaWeightSet Weights { get; set; }
 
         // ---- artifacts, set by the stage that produces them and consumed by later stages.
         // Fully qualified because this file deliberately carries no UMA/Gameplay usings.

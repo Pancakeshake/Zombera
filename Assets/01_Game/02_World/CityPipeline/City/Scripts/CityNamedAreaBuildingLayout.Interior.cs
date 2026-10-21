@@ -243,7 +243,13 @@ namespace Zombera.World.City
                 indices.Add(i);
 
             indices.Sort((a, b) => fitWidths[b].CompareTo(fitWidths[a]));
-            var chosen = indices[ctx.Rng.Next(Mathf.Min(3, indices.Count))];
+            // WIDEST FIRST, then pick inside a window. The window used to be a hardcoded 3, so every lot
+            // chose between the three largest buildings that fit and the size range never appeared. The
+            // window is now a setting, and 0 means "every candidate that fits" - see sizeChoiceCount.
+            var window = ctx.Settings.sizeChoiceCount > 0
+                ? Mathf.Min(ctx.Settings.sizeChoiceCount, indices.Count)
+                : indices.Count;
+            var chosen = indices[ctx.Rng.Next(window)];
             localWidth = fitWidths[chosen];
             localDepth = fitDepths[chosen];
             return fits[chosen];

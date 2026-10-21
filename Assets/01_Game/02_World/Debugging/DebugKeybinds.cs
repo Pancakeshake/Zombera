@@ -24,6 +24,7 @@ namespace Zombera.Debugging.DebugTools
     ///     - F6: toggle god mode
     ///     - F7: spawn zombie horde
     ///     - F9: advance world simulation
+    ///     - F10: spawn one of every configured zombie type
     /// </summary>
     public sealed class DebugKeybinds : MonoBehaviour, IDebugTool
     {
@@ -35,6 +36,7 @@ namespace Zombera.Debugging.DebugTools
         [SerializeField] private KeyCode spawnSurvivorKey = KeyCode.F5;
         [SerializeField] private KeyCode toggleGodModeKey = KeyCode.F6;
         [SerializeField] private KeyCode spawnHordeKey = KeyCode.F7;
+        [SerializeField] private KeyCode spawnEveryZombieTypeKey = KeyCode.F10;
         [SerializeField] private KeyCode advanceWorldSimulationKey = KeyCode.F9;
 
         [Header("Tool References")] [SerializeField]
@@ -76,6 +78,8 @@ namespace Zombera.Debugging.DebugTools
             if (WasKeyPressedThisFrame(toggleGodModeKey)) DebugManager.Instance?.ToggleGodMode();
 
             if (WasKeyPressedThisFrame(spawnHordeKey)) spawnDebugTools?.SpawnZombieHorde();
+
+            if (WasKeyPressedThisFrame(spawnEveryZombieTypeKey)) spawnDebugTools?.SpawnEveryZombieType();
 
             if (WasKeyPressedThisFrame(advanceWorldSimulationKey)) worldDebugTools?.AdvanceWorldSimulation();
         }
@@ -191,6 +195,7 @@ namespace Zombera.Debugging.DebugTools
         SpawnSurvivor,
         ToggleGodMode,
         SpawnHorde,
+        SpawnEveryZombieType,
         AdvanceWorldSimulation
     }
     // ReSharper restore UnusedMember.Global

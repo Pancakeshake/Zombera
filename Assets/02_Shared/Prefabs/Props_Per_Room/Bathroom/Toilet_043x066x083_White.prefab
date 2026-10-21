@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 6478588963192547534, guid: 25d07b129ffc5af4e9e67982a0587e4b, type: 3}
       propertyPath: m_Name
-      value: Toilet03 Variant
+      value: Toilet_043x066x083_White
       objectReference: {fileID: 0}
     - target: {fileID: 8560365607914072205, guid: 25d07b129ffc5af4e9e67982a0587e4b, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,55 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6478588963192547534, guid: 25d07b129ffc5af4e9e67982a0587e4b, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2825547725510475070}
   m_SourcePrefab: {fileID: 100100000, guid: 25d07b129ffc5af4e9e67982a0587e4b, type: 3}
+--- !u!23 &547375228017306210 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 5076221595120375818, guid: 25d07b129ffc5af4e9e67982a0587e4b, type: 3}
+  m_PrefabInstance: {fileID: 4749879769359774312}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &557649132851467705 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 5068762440056596433, guid: 25d07b129ffc5af4e9e67982a0587e4b, type: 3}
+  m_PrefabInstance: {fileID: 4749879769359774312}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &1730055354493655718 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6478588963192547534, guid: 25d07b129ffc5af4e9e67982a0587e4b, type: 3}
+  m_PrefabInstance: {fileID: 4749879769359774312}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &2825547725510475070
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1730055354493655718}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.00023555756, y: 0.4159156, z: -0.050120145}
+  m_Size: 0.83183134
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.024012903
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 4292945491267469833}
+    - renderer: {fileID: 547375228017306210}
+    - renderer: {fileID: 6746377153482579893}
+    - renderer: {fileID: 557649132851467705}
+  m_Enabled: 1
+--- !u!23 &4292945491267469833 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8825205161440587873, guid: 25d07b129ffc5af4e9e67982a0587e4b, type: 3}
+  m_PrefabInstance: {fileID: 4749879769359774312}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &6746377153482579893 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 2050549865387339229, guid: 25d07b129ffc5af4e9e67982a0587e4b, type: 3}
+  m_PrefabInstance: {fileID: 4749879769359774312}
+  m_PrefabAsset: {fileID: 0}

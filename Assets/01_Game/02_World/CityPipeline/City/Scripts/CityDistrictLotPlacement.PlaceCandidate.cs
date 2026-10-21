@@ -179,7 +179,7 @@ namespace Zombera.World.City
             float footprintW,
             float footprintD)
         {
-            Undo.RegisterCreatedObjectUndo(instance, "Place District Building");
+            CityGeneratedUndo.RegisterChild(instance, "Place District Building");
             var facing = instance.AddComponent<CityBuildingStreetFacingMarker>();
             facing.streetFace = streetFace;
             RecordPlacedBuildingAnchor(instance, facing, placeResult, footprintW, footprintD, placedBounds);
@@ -269,7 +269,7 @@ namespace Zombera.World.City
 
         private static bool DestroyFailedStateBuilding(GameObject instance)
         {
-            Undo.DestroyObjectImmediate(instance);
+            CityGeneratedUndo.DestroyGenerated(instance);
             return false;
         }
 #endif

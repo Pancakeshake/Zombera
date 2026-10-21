@@ -1,0 +1,230 @@
+{
+  "source_blend": "C:\\Users\\codyc\\OneDrive\\Desktop\\GameDev\\Blender_Game_Assets\\Master\\Master_with_UMA.blend",
+  "align_body": {
+    "json": "A:\\Zombera\\master-shirt-export\\uma-body-female.json",
+    "residual_m": 0.00614,
+    "axes": [
+      0,
+      1,
+      2
+    ],
+    "signs": [
+      -1,
+      -1,
+      1
+    ],
+    "offset": [
+      1.78385,
+      -0.06926,
+      -0.00784
+    ]
+  },
+  "source": {
+    "mesh": "Backpack_F_Straps",
+    "vertices": 666,
+    "polygons": 563,
+    "uv_layers": [
+      "UVMap"
+    ],
+    "materials": [
+      "Backpack_baked"
+    ],
+    "vertex_groups": 13,
+    "armature": "Hips_Female",
+    "armature_bones": 153,
+    "armature_scale": [
+      0.01,
+      0.01,
+      0.01
+    ],
+    "bounds": [
+      [
+        1.574,
+        -0.2097,
+        1.2548
+      ],
+      [
+        1.9858,
+        0.0841,
+        1.754
+      ]
+    ],
+    "world_size_m": [
+      0.4118,
+      0.2938,
+      0.4992
+    ]
+  },
+  "fit_before": {
+    "samples": 666,
+    "min_m": -0.097,
+    "p05_m": -0.0735,
+    "median_m": 0.0319,
+    "p95_m": 0.0672,
+    "max_m": 0.098,
+    "fraction_inside": 0.1832
+  },
+  "uv": {
+    "created": false,
+    "layers": [
+      "UVMap"
+    ]
+  },
+  "mesh_bake": {
+    "worst_drift_m": 0.0
+  },
+  "after_bake": {
+    "bounds": [
+      [
+        1.574,
+        -0.2097,
+        1.2548
+      ],
+      [
+        1.9858,
+        0.0841,
+        1.754
+      ]
+    ]
+  },
+  "fit_after": {
+    "samples": 666,
+    "min_m": -0.097,
+    "p05_m": -0.0735,
+    "median_m": 0.0319,
+    "p95_m": 0.0672,
+    "max_m": 0.098,
+    "fraction_inside": 0.1832
+  },
+  "fit_after_split": {
+    "low_y": {
+      "samples": 222,
+      "median_m": 0.0301,
+      "fraction_inside": 0.3423
+    },
+    "high_y": {
+      "samples": 444,
+      "median_m": 0.0326,
+      "fraction_inside": 0.1036
+    }
+  },
+  "normals_before": {
+    "vertices": 666,
+    "inward": 315,
+    "fraction_inward": 0.473
+  },
+  "frame_to_slot": {
+    "min": [
+      -0.202,
+      -0.1534,
+      1.2627
+    ],
+    "max": [
+      0.2099,
+      0.1405,
+      1.7618
+    ]
+  },
+  "fit_placed": {
+    "samples": 666,
+    "min_m": -0.097,
+    "p05_m": -0.0735,
+    "median_m": 0.0319,
+    "p95_m": 0.0673,
+    "max_m": 0.098,
+    "fraction_inside": 0.1832
+  },
+  "expect_size_m": [
+    0.4119,
+    0.2939,
+    0.4991
+  ],
+  "armature_bake": {
+    "baked_scale": [
+      0.01,
+      0.01,
+      0.01
+    ],
+    "worst_bone_shift_m": 0.0
+  },
+  "wrappers": {
+    "synthesised": true,
+    "bones": 158,
+    "reparented": [
+      "LowerBack",
+      "LeftUpLeg",
+      "RightUpLeg"
+    ]
+  },
+  "written": {
+    "path": "A:\\Zombera\\master-shirt-export\\outfits\\Backpack_Straps_F\\Backpack_Straps_F.fbx",
+    "bytes": 366492,
+    "mb": 0.35
+  },
+  "textures": [
+    "A:\\Zombera\\master-shirt-export\\outfits\\Backpack_Straps_F\\textures\\Backpack_basecolor_2048.png",
+    "A:\\Zombera\\master-shirt-export\\outfits\\Backpack_Straps_F\\textures\\Backpack_roughness_2048.png",
+    "A:\\Zombera\\master-shirt-export\\outfits\\Backpack_Straps_F\\textures\\Backpack_normal_2048.png",
+    "A:\\Zombera\\master-shirt-export\\outfits\\Backpack_Straps_F\\textures\\Backpack_metallic_2048.png"
+  ],
+  "verify": {
+    "objects": [
+      "Backpack_F_Straps",
+      "Hips_Female"
+    ],
+    "armature": "Hips_Female",
+    "bones": 158,
+    "wrapper_chain_ok": true,
+    "wrapper_missing": [],
+    "required_bones_present": 12,
+    "required_missing": [],
+    "mesh": "Backpack_F_Straps",
+    "vertices": 666,
+    "polygons": 563,
+    "vertex_groups": 11,
+    "uv_layers": [
+      "UVMap"
+    ],
+    "world_size_m": [
+      0.4119,
+      0.2939,
+      0.4991
+    ],
+    "bounds": [
+      [
+        -0.202,
+        -0.1534,
+        1.2627
+      ],
+      [
+        0.2099,
+        0.1405,
+        1.7618
+      ]
+    ],
+    "weighted_verts": 666,
+    "influences_per_vertex": {
+      "2": 228,
+      "3": 274,
+      "4": 164
+    },
+    "parent": "Hips_Female",
+    "size_delta_m": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "problems": [],
+    "ok": true
+  },
+  "checks": {
+    "has_uv": true,
+    "all_verts_weighted": true,
+    "wrapper_chain": true,
+    "required_bones": true,
+    "armature_present": true,
+    "size_preserved": true,
+    "max_four_influences": true
+  },
+  "ok": true
+}

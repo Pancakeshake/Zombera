@@ -101,10 +101,83 @@ namespace Zombera.Editor
 
             context.ModelAssetPath = relativeTarget;
             context.Line("imported " + relativeTarget);
+
+            // ------------------------------------------------------------------ unit-scale guard
+            //
+            // USE-FILE-SCALE IS DECIDED ABOVE BY WHAT CONSUMES THE MESH, BUT THAT ASSUMES THE FILE IS
+            // METRE-VALUED, AND NOT EVERY SOURCE IS. Blender exports here are configured to emit metres, which
+            // is why `useFileScale = false` is right for them. Unity's own ModelExporter does not: it writes
+            // centimetres (UnitScaleFactor 100), so an FBX produced by Unity re-imports 100x too large.
+            //
+            // MEASURED, on the control fixture rebuilt from UMA's own stock MaleHoodie slot
+            // (AgentScripts/ExportSlotAsFbx.cs): the mesh arrived at 134.14 x 46.21 x 78.27 m instead of
+            // 1.3414 x 0.4621 x 0.7827, and UmaAlignBindPosesStage reported `worstPositionDeltaBefore=103.62 m`
+            // against a race skeleton 1.9 m tall. The item then builds and passes Verify while being 100x wrong,
+            // which is the worst kind of failure: every count and every bone name is correct.
+            //
+            // Rather than trust the source, measure the result and correct it once. 10 m is far above any
+            // garment or weapon this project makes and far below a 100x error, so there is no ambiguity.
+            SwapFileScaleIfOversized(importer, context);
+
             context.Line("importer: animationType=Generic importAnimation=false isReadable=true " +
                          "useFileScale=" + importer.useFileScale +
                          (keepFileScale ? " (weapon: node scale carries the size)" : " (garment: mesh-local stays in metres)") +
                          " fileScale=" + importer.fileScale.ToString("F4"));
+        }
+
+        /// <summary>
+        ///     Re-imports with file scale ENABLED when the model arrives absurdly large, which is the signature of
+        ///     a centimetre-valued FBX read as metres. Reports what it did so the correction is never silent.
+        /// </summary>
+        private static void SwapFileScaleIfOversized(ModelImporter importer, UmaContentContext context)
+        {
+            if (importer.useFileScale)
+            {
+                return;
+            }
+
+            var size = LargestDimension(context.ModelAssetPath);
+            if (size <= 0f || size <= OversizedModelMetres)
+            {
+                return;
+            }
+
+            importer.useFileScale = true;
+            importer.SaveAndReimport();
+
+            var corrected = LargestDimension(context.ModelAssetPath);
+            context.Line("unit guard: model measured " + size.ToString("F2")
+                         + " m across, which is " + (size / Mathf.Max(1e-4f, corrected)).ToString("F0")
+                         + "x too large - the file is centimetre-valued, so useFileScale was enabled"
+                         + " (now " + corrected.ToString("F4") + " m)");
+        }
+
+        /// <summary>A dimension above this cannot be a garment or a handheld item in this project.</summary>
+        private const float OversizedModelMetres = 10f;
+
+        private static float LargestDimension(string modelAssetPath)
+        {
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(modelAssetPath);
+            if (model == null)
+            {
+                return 0f;
+            }
+
+            var skin = model.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            if (skin != null && skin.sharedMesh != null)
+            {
+                var size = skin.sharedMesh.bounds.size;
+                return Mathf.Max(size.x, Mathf.Max(size.y, size.z));
+            }
+
+            var filter = model.GetComponentInChildren<MeshFilter>(true);
+            if (filter != null && filter.sharedMesh != null)
+            {
+                var size = filter.sharedMesh.bounds.size;
+                return Mathf.Max(size.x, Mathf.Max(size.y, size.z));
+            }
+
+            return 0f;
         }
     }
 
@@ -203,14 +276,40 @@ namespace Zombera.Editor
                          weighted + "/" + mesh.vertexCount + " vertices weighted");
         }
 
+        /// <summary>
+        ///     True when the rig exposes <paramref name="boneName"/> in the skin's bone array OR anywhere in the
+        ///     transform hierarchy.
+        ///     <para>
+        ///     THE HIERARCHY MATTERS, and requiring the skin alone made this stage reject UMA's own content.
+        ///     Measured against UMA's stock MaleHoodie - the one garment in this project known to render correctly
+        ///     - rebuilt as a valid rigged FBX from its own slot: `required bones in SKIN = 0/12`, while all twelve
+        ///     are present in its 158-node hierarchy. UMA skins that hoodie to 31 `*Adjust` bones and keeps Hips /
+        ///     LowerBack / Spine / Spine1 / Neck / Head / shoulders / arms / UpLegs as plain transforms, so the
+        ///     old check FAILED that garment with "rig is missing 12 required UMA bone(s)". A garment binds to the
+        ///     RACE skeleton by bone name hash, not by what the skin happens to list.
+        ///     </para>
+        ///     <para>
+        ///     Accepting the hierarchy also means an export can ship only the bones its weights actually use.
+        ///     Forcing 21 unweighted chain bones into every skin purely to satisfy this check is what used to make
+        ///     UMASlotProcessingUtil.CreateSlotData's bone reduction unavoidable for our items.
+        ///     </para>
+        /// </summary>
         private static bool HasBone(SkinnedMeshRenderer renderer, string boneName)
         {
             var bones = renderer.bones;
-            if (bones == null) return false;
-
-            for (var i = 0; i < bones.Length; i++)
+            if (bones != null)
             {
-                if (bones[i] != null && bones[i].name == boneName)
+                for (var i = 0; i < bones.Length; i++)
+                {
+                    if (bones[i] != null && bones[i].name == boneName)
+                        return true;
+                }
+            }
+
+            var transforms = renderer.transform.root.GetComponentsInChildren<Transform>(true);
+            for (var i = 0; i < transforms.Length; i++)
+            {
+                if (transforms[i] != null && transforms[i].name == boneName)
                     return true;
             }
 
@@ -249,8 +348,13 @@ namespace Zombera.Editor
         {
             context.Section("EnsureFolderLayout");
 
+            // FittedGarment IS A GARMENT FAMILY. "Not Clothing" must not be read as "Weapon": that binary test
+            // sent the fitted branch down the weapon path and failed it with "weapon category 'Chest' is not a
+            // WeaponCategory" before it had imported anything.
+            var isGarment = context.Kind != UmaContentKind.Weapon;
+
             // Validate the category before creating anything under it.
-            if (context.Kind == UmaContentKind.Clothing)
+            if (isGarment)
             {
                 if (!UmaContentPipelineRegistry.IsWardrobeSlotOnAllRaces(context.Category, out var reason))
                 {
@@ -266,7 +370,7 @@ namespace Zombera.Editor
                 return;
             }
 
-            context.ItemFolder = context.Kind == UmaContentKind.Clothing
+            context.ItemFolder = isGarment
                 ? UmaContentPipelineRegistry.ClothingItemFolder(context.Category, context.ItemName)
                 : UmaContentPipelineRegistry.WeaponItemFolder(context.Category, context.ItemName);
 
@@ -276,7 +380,7 @@ namespace Zombera.Editor
             for (var i = 0; i < subfolders.Length; i++)
                 UmaFolderUtility.EnsureFolder(context.ItemFolder + "/" + subfolders[i]);
 
-            if (context.Kind == UmaContentKind.Clothing)
+            if (isGarment)
             {
                 UmaFolderUtility.EnsureFolder(
                     context.ItemFolder + "/" + UmaContentPipelineRegistry.UmaSubfolderName(context.ItemName));

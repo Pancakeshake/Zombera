@@ -1,0 +1,110 @@
+=== clothes source remesh: quads=500 garments=Backpack,Camo_boots,Camo_Hat,Camo_Pants,White_Shirt ===
+    source: C:\Users\codyc\OneDrive\Desktop\GameDev\Blender_Game_Assets\Master\Master_with_UMA.blend
+--- Backpack
+      EXTRACT verts=566 polys=832 dims=(0.5522, 0.6533, 0.9521)
+      EXTRACT material 'Material_0.007' samples 'Image_0.009' (2048x2048, packed=True)
+      EXTRACT material 'Material_0.007' samples 'Image_1.009' (2048x2048, packed=True)
+      EXTRACT material 'Material_0.007' samples 'Image_2.009' (2048x2048, packed=True)
+      [qr-cli] imported 'Backpack' verts=2163 polys=2006 materials=['Material_0.002']
+      [qr-cli] DONE phase=done ok=True elapsed=1.1s
+      CENTRE_DELTA (0.0, 0.0041, 0.0002)  (must be ~0 for a bake to line up)
+      SMART_PROJECT done; uv layer='UVMap' loops=7908
+      SKIP emission: 'Emission Color' is not linked
+      BAKED_CHANNELS ['basecolor', 'roughness', 'normal', 'metallic']
+      [gain] brightness ratio atlas/source: p50=0.968  mean=0.950
+      [gain] gain to apply to the atlas    : 1.0523
+      [pad]   Backpack_basecolor_2048.png        islands 90.4%  empty-reach needed 105 texels
+      [pad]   Backpack_roughness_2048.png        islands 90.4%  empty-reach needed 105 texels
+      [pad]   Backpack_normal_2048.png           islands 86.3%  empty-reach needed 111 texels
+      [pad]   Backpack_metallic_2048.png         islands 20.2%  empty-reach needed 107 texels
+      [pad]   VERIFY Backpack_basecolor_2048.png on disk: lum p05=0.063 p50=0.082 p95=0.125
+      [pad] DONE_PAD
+      GEOM|verts=2163|polys=2006|tris=3896|quads=1890|ngons=0|quad_pct=94.2%
+      DISK_ATLASES
+      Backpack_basecolor_2048.png        2048x2048  lum p05=0.0627 p50=0.0826 p95=0.1255  black=0.00%  4.64 MB
+      Backpack_normal_2048.png           2048x2048  lum p05=0.2291 p50=0.5185 p95=0.7905  black=0.00%  3.96 MB
+      Backpack_roughness_2048.png        2048x2048  lum p05=0.5176 p50=0.7843 p95=0.8118  black=0.00%  2.04 MB
+      Backpack_metallic_2048.png         2048x2048  lum p05=0.0039 p50=0.0039 p95=0.0118  black=0.00%  0.64 MB
+      [Backpack] proof renders: 12 (expected 12)
+--- Camo_boots
+      EXTRACT verts=264 polys=484 dims=(0.2114, 0.9531, 0.4277)
+      EXTRACT material 'Material_0.009' samples 'Image_0.011' (2048x2048, packed=True)
+      EXTRACT material 'Material_0.009' samples 'Image_1.011' (2048x2048, packed=True)
+      EXTRACT material 'Material_0.009' samples 'Image_2.010' (2048x2048, packed=True)
+      [qr-cli] imported 'Camo_boots' verts=606 polys=588 materials=['Material_0.002']
+      [qr-cli] DONE phase=done ok=True elapsed=1.1s
+  [Camo_boots] BAKE FAILED - no output
+      blender.exe : meshes are not co-located (delta 0.3650); bake would be misaligned
+      + FullyQualifiedErrorId : NativeCommandError
+  [Camo_boots] SKIP verify - no padded blend
+  [Camo_boots] SKIP proof - missing source or padded blend
+--- Camo_Hat
+      EXTRACT verts=260 polys=520 dims=(0.5913, 0.9619, 0.4731)
+      EXTRACT material 'Material_0.011' samples 'Image_0.012' (2048x2048, packed=True)
+      EXTRACT material 'Material_0.011' samples 'Image_1.012' (2048x2048, packed=True)
+      EXTRACT material 'Material_0.011' samples 'Image_2.011' (2048x2048, packed=True)
+      [qr-cli] imported 'Camo_Hat' verts=478 polys=478 materials=['Material_0.002']
+      [qr-cli] DONE phase=done ok=True elapsed=1.1s
+  [Camo_Hat] BAKE FAILED - no output
+      blender.exe : mesh sizes differ by >5% on Z (0.4373 vs 0.4731); bake would be stretched
+      + FullyQualifiedErrorId : NativeCommandError
+  [Camo_Hat] SKIP verify - no padded blend
+  [Camo_Hat] SKIP proof - missing source or padded blend
+--- Camo_Pants
+      EXTRACT verts=290 polys=504 dims=(0.4429, 0.2876, 0.9517)
+      EXTRACT material 'Material_0.008' samples 'Image_0.008' (2048x2048, packed=True)
+      EXTRACT material 'Material_0.008' samples 'Image_1.008' (2048x2048, packed=True)
+      EXTRACT material 'Material_0.008' samples 'Image_2.008' (2048x2048, packed=True)
+      [qr-cli] imported 'Camo_Pants' verts=507 polys=484 materials=['Material_0.002']
+      [qr-cli] DONE phase=done ok=True elapsed=1.1s
+      CENTRE_DELTA (0.0, 0.0004, -0.0005)  (must be ~0 for a bake to line up)
+      SMART_PROJECT done; uv layer='UVMap' loops=1924
+      SKIP emission: 'Emission Color' is not linked
+      BAKED_CHANNELS ['basecolor', 'roughness', 'normal', 'metallic']
+      [gain] brightness ratio atlas/source: p50=1.012  mean=0.997
+      [gain] gain to apply to the atlas    : 1.0026
+      [pad]   Camo_Pants_basecolor_2048.png      islands 49.4%  empty-reach needed 795 texels
+      [pad]   Camo_Pants_roughness_2048.png      islands 49.4%  empty-reach needed 795 texels
+      [pad]   Camo_Pants_normal_2048.png         islands 47.3%  empty-reach needed 794 texels
+      [pad]   Camo_Pants_metallic_2048.png       islands 9.2%  empty-reach needed 802 texels
+      [pad]   VERIFY Camo_Pants_basecolor_2048.png on disk: lum p05=0.055 p50=0.205 p95=0.331
+      [pad] DONE_PAD
+      GEOM|verts=507|polys=484|tris=956|quads=472|ngons=0|quad_pct=97.5%
+      DISK_ATLASES
+      Camo_Pants_basecolor_2048.png      2048x2048  lum p05=0.0585 p50=0.2212 p95=0.3536  black=0.00%  3.25 MB
+      Camo_Pants_normal_2048.png         2048x2048  lum p05=0.3675 p50=0.5395 p95=0.7365  black=0.00%  2.25 MB
+      Camo_Pants_roughness_2048.png      2048x2048  lum p05=0.1098 p50=0.7569 p95=0.7843  black=0.00%  1.11 MB
+      Camo_Pants_metallic_2048.png       2048x2048  lum p05=0.0039 p50=0.0039 p95=0.0039  black=0.00%  0.18 MB
+      [Camo_Pants] proof renders: 12 (expected 12)
+--- White_Shirt
+      EXTRACT verts=263 polys=453 dims=(0.9536, 0.3726, 0.7803)
+      EXTRACT material 'Material_0.012' samples 'Image_0.013' (2048x2048, packed=True)
+      EXTRACT material 'Material_0.012' samples 'Image_1.013' (2048x2048, packed=True)
+      EXTRACT material 'Material_0.012' samples 'Image_2.012' (2048x2048, packed=True)
+      [qr-cli] imported 'White_Shirt' verts=481 polys=438 materials=['Material_0.002']
+      [qr-cli] DONE phase=done ok=True elapsed=1.1s
+      CENTRE_DELTA (0.0, -0.0016, -0.0008)  (must be ~0 for a bake to line up)
+      SMART_PROJECT done; uv layer='UVMap' loops=1750
+      SKIP emission: 'Emission Color' is not linked
+      BAKED_CHANNELS ['basecolor', 'roughness', 'normal', 'metallic']
+      [gain] brightness ratio atlas/source: p50=0.982  mean=0.986
+      [gain] gain to apply to the atlas    : 1.0146
+      [pad]   White_Shirt_basecolor_2048.png     islands 50.4%  empty-reach needed 493 texels
+      [pad]   White_Shirt_roughness_2048.png     islands 50.4%  empty-reach needed 493 texels
+      [pad]   White_Shirt_normal_2048.png        islands 46.5%  empty-reach needed 495 texels
+      [pad]   White_Shirt_metallic_2048.png      islands 14.7%  empty-reach needed 497 texels
+      [pad]   VERIFY White_Shirt_basecolor_2048.png on disk: lum p05=0.294 p50=0.892 p95=0.899
+      [pad] DONE_PAD
+      GEOM|verts=481|polys=438|tris=874|quads=436|ngons=0|quad_pct=99.5%
+      DISK_ATLASES
+      White_Shirt_basecolor_2048.png     2048x2048  lum p05=0.2916 p50=0.8846 p95=0.8908  black=0.00%  2.17 MB
+      White_Shirt_normal_2048.png        2048x2048  lum p05=0.4321 p50=0.5279 p95=0.6114  black=0.00%  1.61 MB
+      White_Shirt_roughness_2048.png     2048x2048  lum p05=0.1804 p50=0.5373 p95=0.5412  black=0.00%  0.83 MB
+      White_Shirt_metallic_2048.png      2048x2048  lum p05=0.0039 p50=0.0039 p95=0.0039  black=0.00%  0.16 MB
+      [White_Shirt] proof renders: 12 (expected 12)
+=== summary ===
+  Backpack     remesh=True   baked=True   padded=True   proofs=12
+  Camo_boots   remesh=True   baked=False  padded=False  proofs=0
+  Camo_Hat     remesh=True   baked=False  padded=False  proofs=0
+  Camo_Pants   remesh=True   baked=True   padded=True   proofs=12
+  White_Shirt  remesh=True   baked=True   padded=True   proofs=12

@@ -98,55 +98,5 @@ Read the /unity-initial-setup skill for detailed installation instructions.
 
 ## Output
 
-### Output JSON Schema
-
-```json
-{
-  "type": "object",
-  "properties": {
-    "result": {
-      "$ref": "#/$defs/com.IvanMurzak.Unity.MCP.Editor.API.Tool_Timeline-MarkerAddResponse"
-    }
-  },
-  "$defs": {
-    "com.IvanMurzak.Unity.MCP.Editor.API.Tool_Timeline-MarkerAddResponse": {
-      "type": "object",
-      "properties": {
-        "assetPath": {
-          "type": "string",
-          "description": "Project path of the TimelineAsset."
-        },
-        "holderTrackName": {
-          "type": "string",
-          "description": "Name of the track (or marker track) the marker was placed on."
-        },
-        "markerType": {
-          "type": "string",
-          "description": "Type name of the created marker."
-        },
-        "time": {
-          "type": "number",
-          "description": "Marker time in seconds."
-        },
-        "markerCountOnHolder": {
-          "type": "integer",
-          "description": "Number of markers on the holding track after adding."
-        },
-        "success": {
-          "type": "boolean",
-          "description": "Whether the operation succeeded."
-        }
-      },
-      "required": [
-        "time",
-        "markerCountOnHolder",
-        "success"
-      ]
-    }
-  },
-  "required": [
-    "result"
-  ]
-}
-```
+This tool does not return structured output.
 

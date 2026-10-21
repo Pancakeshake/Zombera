@@ -50,10 +50,48 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6403297910441918922, guid: aeaa8ba81859bae40a03dfc2abeaef03, type: 3}
       propertyPath: m_Name
-      value: SM_BoxesPack03 Variant Variant
+      value: SM_BoxesPack03 Variant Variant Variant
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6403297910441918922, guid: aeaa8ba81859bae40a03dfc2abeaef03, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1077154914251066973}
   m_SourcePrefab: {fileID: 100100000, guid: aeaa8ba81859bae40a03dfc2abeaef03, type: 3}
+--- !u!23 &1919992954829585340 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8747616982797973261, guid: aeaa8ba81859bae40a03dfc2abeaef03, type: 3}
+  m_PrefabInstance: {fileID: 7188000263528402097}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &2710809944657702211 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 5070581970127118834, guid: aeaa8ba81859bae40a03dfc2abeaef03, type: 3}
+  m_PrefabInstance: {fileID: 7188000263528402097}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &4259839695055359355 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6403297910441918922, guid: aeaa8ba81859bae40a03dfc2abeaef03, type: 3}
+  m_PrefabInstance: {fileID: 7188000263528402097}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &1077154914251066973
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4259839695055359355}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.00000047683716, y: 0.8434866, z: -0.013259411}
+  m_Size: 1.6869735
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.04869873
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 1919992954829585340}
+    - renderer: {fileID: 2710809944657702211}
+  m_Enabled: 1

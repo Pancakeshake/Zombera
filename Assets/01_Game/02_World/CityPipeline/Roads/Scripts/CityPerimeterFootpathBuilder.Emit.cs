@@ -96,9 +96,7 @@ namespace Zombera.World.Roads
 
             var go = new GameObject(objectName);
             go.transform.SetParent(footpathsParent, false);
-#if UNITY_EDITOR
-            UnityEditor.Undo.RegisterCreatedObjectUndo(go, "Create Perimeter Footpath");
-#endif
+            CityGeneratedUndo.RegisterChild(go, "Create Perimeter Footpath");
             var mf = go.AddComponent<MeshFilter>();
             var mr = go.AddComponent<MeshRenderer>();
             mf.sharedMesh = mesh;

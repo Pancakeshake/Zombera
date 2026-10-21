@@ -88,9 +88,7 @@ namespace Zombera.World.Roads
                 var instance = UnityEngine.Object.Instantiate(
                     CityPlacerPrefabResolver.UtilityPole, world, candidates[i].Facing, container);
                 instance.name = "UtilityPole_B" + i;
-#if UNITY_EDITOR
-                UnityEditor.Undo.RegisterCreatedObjectUndo(instance, "Place Utility Pole");
-#endif
+                CityGeneratedUndo.RegisterChild(instance, "Place Utility Pole");
                 poleTops.Add(world + Vector3.up * WireTopOffsetMeters);
                 placed++;
             }
@@ -148,9 +146,7 @@ namespace Zombera.World.Roads
                     ? CityPlacerPrefabResolver.PowerLineWireMaterial
                     : new Material(Shader.Find("Sprites/Default"));
                 lr.useWorldSpace = true;
-#if UNITY_EDITOR
-                UnityEditor.Undo.RegisterCreatedObjectUndo(wireGo, "Create Power Wire");
-#endif
+                CityGeneratedUndo.RegisterChild(wireGo, "Create Power Wire");
             }
         }
 
@@ -179,9 +175,9 @@ namespace Zombera.World.Roads
 
             var go = new GameObject(ContainerName);
             go.transform.SetParent(networkRoot, false);
-#if UNITY_EDITOR
-            UnityEditor.Undo.RegisterCreatedObjectUndo(go, "Create Power Lines Container");
-#endif
+            // Clear() destroys the previous container before every pass, so this one owns the undo record
+            // for every pole and wire placed into it (and into its child containers).
+            CityGeneratedUndo.RegisterRoot(go, "Create Power Lines Container");
             return go.transform;
         }
 
@@ -193,9 +189,8 @@ namespace Zombera.World.Roads
 
             var go = new GameObject(childName);
             go.transform.SetParent(parent, false);
-#if UNITY_EDITOR
-            UnityEditor.Undo.RegisterCreatedObjectUndo(go, "Create " + childName);
-#endif
+            // Covered by the registered container above it, so this needs no record of its own.
+            CityGeneratedUndo.RegisterChild(go, "Create " + childName);
             return go.transform;
         }
 

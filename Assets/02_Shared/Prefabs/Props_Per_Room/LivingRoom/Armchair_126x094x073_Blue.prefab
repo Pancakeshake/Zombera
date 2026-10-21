@@ -81,7 +81,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8011732977654968499, guid: 03422070596cad442a2f100cbcdcd576, type: 3}
       propertyPath: m_Name
-      value: Sofa12 Variant
+      value: Armchair_126x094x073_Blue
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -89,8 +89,40 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 6590298011826543252, guid: 03422070596cad442a2f100cbcdcd576, type: 3}
       insertIndex: -1
       addedObject: {fileID: 3474951055738017142}
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 8011732977654968499, guid: 03422070596cad442a2f100cbcdcd576, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3294130561432288861}
   m_SourcePrefab: {fileID: 100100000, guid: 03422070596cad442a2f100cbcdcd576, type: 3}
+--- !u!1 &6517268810479940682 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8011732977654968499, guid: 03422070596cad442a2f100cbcdcd576, type: 3}
+  m_PrefabInstance: {fileID: 3845680207403648249}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &3294130561432288861
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6517268810479940682}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.000016152859, y: 0.3653369, z: 0.108629346}
+  m_Size: 1.2558671
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.03625376
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 6827643857759295114}
+  m_Enabled: 1
+--- !u!23 &6827643857759295114 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 7754688590836486771, guid: 03422070596cad442a2f100cbcdcd576, type: 3}
+  m_PrefabInstance: {fileID: 3845680207403648249}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &7938694791387799149 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 6590298011826543252, guid: 03422070596cad442a2f100cbcdcd576, type: 3}

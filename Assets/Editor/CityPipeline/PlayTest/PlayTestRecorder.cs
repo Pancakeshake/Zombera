@@ -40,7 +40,43 @@ namespace Zombera.Editor.PlayTest
         ///     Wall-clock ceiling on a run. A load that never joins must not leave the editor in play mode
         ///     forever, and a bounded job is a rule of this project (AGENTS.md section 9, rule 3).
         /// </summary>
-        private const double MaxPlaySeconds = 180d;
+        /// <remarks>
+        ///     Raised from 180 s on 2026-10-17, and made overridable, because the ceiling was shorter than the
+        ///     thing it was measuring: World.unity integrates in 390-400 s (measured over three consecutive
+        ///     loads), so EVERY run recorded "TIMED OUT before joining the world" no matter how healthy it was.
+        ///     A ceiling that fires before the signal it waits for turns a slow load into a permanent false
+        ///     failure, which is exactly how it was read. Call <see cref="SetMaxPlaySeconds" /> to tune it for a
+        ///     single investigation without editing this file again.
+        /// </remarks>
+        private const double DefaultMaxPlaySeconds = 900d;
+
+        /// <summary>
+        ///     SessionState override for the ceiling, so a value chosen for one investigation survives the
+        ///     domain reload that play mode itself causes.
+        /// </summary>
+        private const string MaxPlaySecondsKey = "Zombera.PlayTest.MaxPlaySeconds";
+
+        /// <summary>Sets the wall-clock ceiling for subsequent runs. Returns the value now in force.</summary>
+        public static string SetMaxPlaySeconds(double seconds)
+        {
+            if (seconds <= 0d)
+            {
+                SessionState.EraseFloat(MaxPlaySecondsKey);
+                return "maxPlaySeconds reset to default " + DefaultMaxPlaySeconds.ToString(CultureInfo.InvariantCulture);
+            }
+
+            SessionState.SetFloat(MaxPlaySecondsKey, (float)seconds);
+            return "maxPlaySeconds=" + seconds.ToString(CultureInfo.InvariantCulture);
+        }
+
+        private static double EffectiveMaxPlaySeconds
+        {
+            get
+            {
+                var stored = SessionState.GetFloat(MaxPlaySecondsKey, 0f);
+                return stored > 0f ? stored : DefaultMaxPlaySeconds;
+            }
+        }
 
         /// <summary>How many top messages the report keeps.</summary>
         private const int TopMessageCount = 30;
@@ -365,7 +401,7 @@ namespace Zombera.Editor.PlayTest
             _overrideValue = SessionState.GetBool(PlayTestHarness.OverrideValueKey, false);
 
             _playStart = EditorApplication.timeSinceStartup;
-            _deadline = _playStart + MaxPlaySeconds;
+            _deadline = _playStart + EffectiveMaxPlaySeconds;
             _playStartedUtc = UtcNow();
             _joinedMs = -1L;
             _overlayHiddenMs = -1L;

@@ -133,9 +133,7 @@ namespace Zombera.World.Roads
                 var world = new Vector3(pos.x, resolveHeight(pos), pos.y);
                 var instance = UnityEngine.Object.Instantiate(prefab, world, facing, parent);
                 instance.name = $"Lamp_A{areaId}_e{edgeIndex}_{lampIndex++}";
-#if UNITY_EDITOR
-                UnityEditor.Undo.RegisterCreatedObjectUndo(instance, "Place Street Lamp");
-#endif
+                CityGeneratedUndo.RegisterChild(instance, "Place Street Lamp");
                 placed++;
             }
 

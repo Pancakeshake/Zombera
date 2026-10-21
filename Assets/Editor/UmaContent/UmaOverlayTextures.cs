@@ -111,6 +111,168 @@ namespace Zombera.Editor
             return textures;
         }
 
+        /// <summary>
+        ///     Copies the TEXTURES THAT SHIP WITH THE SOURCE MESH into <c>&lt;item&gt;/Material/</c> under the names
+        ///     <see cref="FindAuthored" /> matches, so a mesh that arrives with a real albedo never falls back to a
+        ///     generated flat.
+        ///     <para>
+        ///     MEASURED FAILURE THIS FIXES: the Meshy T-shirt shipped a 2.7 MB albedo, a 2.0 MB normal and a 600 KB
+        ///     roughness map beside its FBX, and the pipeline ignored all three - the overlay ended up with three 4x4
+        ///     placeholder textures (78 bytes each), so every render of the garment read as blank pale fabric no matter
+        ///     what the fitter did. The resolver was behaving as designed; nothing had ever put the authored textures
+        ///     where it looks for them.
+        ///     </para>
+        ///     <para>
+        ///     Classification is by file-name suffix, because that is the only reliable signal an export gives:
+        ///     <c>_normal</c> is the normal map, <c>_metallic</c> the metallic/gloss channel, and any remaining PNG that
+        ///     is not <c>_roughness</c> (which UMA's metallic-gloss channel cannot use - it wants smoothness) is treated
+        ///     as the albedo. Ties are resolved in sorted order so the result is deterministic.
+        ///     </para>
+        /// </summary>
+        public static List<string> ImportSourceTextures(UmaContentContext context)
+        {
+            var notes = new List<string>();
+
+            // WHERE THE TEXTURES ACTUALLY SIT. `MeshSourcePath` is the INBOX file for a clothing build, and
+            // it is EMPTY for that flow - measured: with the maps sitting in both the inbox and the item's
+            // Model folder, this method still returned immediately and printed no note at all, not even the
+            // "none found" one, and the overlay fell back to generated flats. So when the source path is
+            // absent, fall back to <ItemFolder>/Model, which is where Ingest puts the mesh and is therefore
+            // the folder a garment's maps most plausibly live beside.
+            var sourcePath = context.MeshSourcePath;
+            string folder;
+            if (!string.IsNullOrEmpty(sourcePath))
+            {
+                folder = Path.GetDirectoryName(UmaFolderUtility.ToAbsolute(sourcePath));
+            }
+            else
+            {
+                folder = UmaFolderUtility.ToAbsolute(context.ItemFolder + "/Model");
+            }
+
+            if (folder == null || !Directory.Exists(folder))
+                return notes;
+
+            var candidates = Directory.GetFiles(folder, "*.png", SearchOption.TopDirectoryOnly);
+            Array.Sort(candidates, StringComparer.OrdinalIgnoreCase);
+
+            string albedo = null;
+            string normal = null;
+            string metallic = null;
+            string roughness = null;
+
+            for (var i = 0; i < candidates.Length; i++)
+            {
+                var name = Path.GetFileNameWithoutExtension(candidates[i]).ToLowerInvariant();
+
+                // CONTAINS, NOT EndsWith. Baked map sets name their files `<Asset>_normal_2048.png`, so a
+                // suffix test never matched them: measured on the camo pants, the albedo was found and
+                // imported while the normal and metallic fell through to generated flats. A substring test
+                // accepts both conventions, and the albedo pick below relies on the same exclusions.
+                if (name.Contains("_normal")) { normal ??= candidates[i]; continue; }
+                if (name.Contains("_metallic")) { metallic ??= candidates[i]; continue; }
+                if (name.Contains("_roughness")) { roughness ??= candidates[i]; continue; }
+                if (name.Contains("_emission")) continue;
+
+                albedo ??= candidates[i];
+            }
+
+            var materialFolder = context.ItemFolder + "/Material";
+            UmaFolderUtility.EnsureFolder(materialFolder);
+
+            Copy(albedo, materialFolder + "/Base_Map.png", Kind.Albedo, "albedo", notes);
+            Copy(normal, materialFolder + "/Normal.png", Kind.Normal, "normal", notes);
+
+            // SMOOTHNESS IS A FLAT 0.1, BY REQUEST. UMA's metallic-gloss channel is packed as
+            // R=metallic, A=smoothness. Two earlier attempts are recorded here because both were wrong in
+            // different ways: feeding a Blender `_metallic` map straight in made garments render as glossy
+            // plastic (a paint material has metallic ~0, and those values were being read as smoothness),
+            // and inverting the `_roughness` map fixed that but left the gloss varying per texel.
+            //
+            // A constant is what matte cloth wants anyway, and it is cheap: the inversion it replaces
+            // decoded and re-encoded 4.2 million pixels per item. An authored roughness map is now
+            // OVERRIDDEN, and the note below says so rather than leaving it to be discovered.
+            WriteFlatSmoothness(materialFolder + "/Metallic.png", notes);
+            if (!string.IsNullOrEmpty(roughness) || !string.IsNullOrEmpty(metallic))
+            {
+                notes.Add("  source textures: roughness/metallic map present but NOT used - smoothness is"
+                          + " the flat " + SmoothnessLevel.ToString("F2") + " this project exports with");
+            }
+
+            if (notes.Count == 0)
+                notes.Add("  source textures: none found in '" + folder +
+                          "'; generated flats will be used");
+
+            return notes;
+        }
+
+        /// <summary>
+        ///     Smoothness written into the metallic-gloss channel, as a FLAT value on every export.
+        ///     <para>
+        ///     A constant, not a map, on request: 0.1 reads as matte cloth. It replaces the roughness-derived
+        ///     value this used to compute, so an authored `_roughness` map is now deliberately overridden -
+        ///     and the build log says so, because silently discarding supplied work is worse than using a
+        ///     flat number.
+        ///     </para>
+        /// </summary>
+        public const float SmoothnessLevel = 0.1f;
+
+        /// <summary>
+        ///     Write `<Material>/Metallic.png` as a flat metallic-gloss map: R=metallic 0, A=smoothness.
+        ///     <para>
+        ///     FOUR BY FOUR IS ENOUGH. This is a constant, so the texture only exists because the channel
+        ///     needs an asset rather than a float; a 4x4 costs nothing and cannot alias, whereas the 2048
+        ///     roughness inversion it replaces was decoding and re-encoding 4.2 million pixels per item.
+        ///     </para>
+        /// </summary>
+        private static void WriteFlatSmoothness(string destination, List<string> notes)
+        {
+            Texture2D flat = null;
+            try
+            {
+                flat = new Texture2D(4, 4, TextureFormat.RGBA32, false);
+                var pixels = new Color[16];
+                for (var i = 0; i < pixels.Length; i++)
+                    pixels[i] = new Color(0f, 0f, 0f, SmoothnessLevel);
+                flat.SetPixels(pixels);
+                flat.Apply();
+
+                var destinationPath = UmaFolderUtility.ToAbsolute(destination);
+                File.WriteAllBytes(destinationPath, flat.EncodeToPNG());
+                AssetDatabase.ImportAsset(destination, ImportAssetOptions.ForceSynchronousImport);
+                ConfigureImporter(destination, Kind.Metallic);
+
+                notes.Add("  source textures: smoothness = FLAT " + SmoothnessLevel.ToString("F2")
+                          + " (metallic 0; any authored roughness map is overridden by design)");
+            }
+            catch (Exception exception)
+            {
+                notes.Add("  source textures: flat smoothness FAILED - " + exception.Message);
+            }
+            finally
+            {
+                if (flat != null) UnityEngine.Object.DestroyImmediate(flat);
+            }
+        }
+
+        private static void Copy(string source, string destination, Kind kind, string label, List<string> notes)
+        {
+            if (string.IsNullOrEmpty(source)) return;
+
+            try
+            {
+                File.Copy(source, UmaFolderUtility.ToAbsolute(destination), true);
+                AssetDatabase.ImportAsset(destination, ImportAssetOptions.ForceSynchronousImport);
+                ConfigureImporter(destination, kind);
+                notes.Add("  source textures: " + label + " <- " + Path.GetFileName(source));
+            }
+            catch (Exception exception)
+            {
+                notes.Add("  source textures: " + label + " FAILED (" + exception.GetType().Name + ": " +
+                          exception.Message + ")");
+            }
+        }
+
         private static Kind KindOf(UMAMaterial.MaterialChannel channel)
         {
             if (channel.channelType == UMAMaterial.ChannelType.NormalMap ||

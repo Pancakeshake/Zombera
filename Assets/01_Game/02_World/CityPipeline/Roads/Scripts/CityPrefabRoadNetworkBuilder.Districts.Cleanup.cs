@@ -279,9 +279,8 @@ namespace Zombera.World.Roads
             var container = new GameObject(AreasContainerName);
             container.transform.SetParent(transform, false);
 
-#if UNITY_EDITOR
-            Undo.RegisterCreatedObjectUndo(container, "Create City Named Areas");
-#endif
+            // One record for the container; the areas built into it below need none of their own.
+            CityGeneratedUndo.RegisterRoot(container, "Create City Named Areas");
 
             for (var i = 0; i < areas.Count; i++)
             {
@@ -294,9 +293,7 @@ namespace Zombera.World.Roads
                 var marker = go.AddComponent<CityNamedAreaMarker>();
                 marker.Apply(area);
 
-#if UNITY_EDITOR
-                Undo.RegisterCreatedObjectUndo(go, "Create Named Area");
-#endif
+                CityGeneratedUndo.RegisterChild(go, "Create Named Area");
             }
 
             // Apply the current show/hide toggle to freshly-created fills.

@@ -50,10 +50,48 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6755095821884314885, guid: 1398d45d9ef93774ba37f98c37b91e6c, type: 3}
       propertyPath: m_Name
-      value: Broom_68x98x254_5
+      value: Broom_68x98x254_5_Black
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6755095821884314885, guid: 1398d45d9ef93774ba37f98c37b91e6c, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5548401734547384161}
   m_SourcePrefab: {fileID: 100100000, guid: 1398d45d9ef93774ba37f98c37b91e6c, type: 3}
+--- !u!23 &970293701688147362 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 570759208891710549, guid: 1398d45d9ef93774ba37f98c37b91e6c, type: 3}
+  m_PrefabInstance: {fileID: 764647127592616439}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &6278714278456169714 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6755095821884314885, guid: 1398d45d9ef93774ba37f98c37b91e6c, type: 3}
+  m_PrefabInstance: {fileID: 764647127592616439}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &5548401734547384161
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6278714278456169714}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.33846977, y: 1.2719947, z: -0.04752019}
+  m_Size: 2.5439918
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.07343872
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 970293701688147362}
+    - renderer: {fileID: 7869378027495319257}
+  m_Enabled: 1
+--- !u!23 &7869378027495319257 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 7469562057595103022, guid: 1398d45d9ef93774ba37f98c37b91e6c, type: 3}
+  m_PrefabInstance: {fileID: 764647127592616439}
+  m_PrefabAsset: {fileID: 0}

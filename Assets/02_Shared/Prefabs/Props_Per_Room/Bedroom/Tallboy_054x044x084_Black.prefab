@@ -50,10 +50,60 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6127625861670847019, guid: e85300fd662ca5d469aa2b7b9fb5ff08, type: 3}
       propertyPath: m_Name
-      value: Drawer14 Variant_Black
+      value: Tallboy_054x044x084_Black
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6127625861670847019, guid: e85300fd662ca5d469aa2b7b9fb5ff08, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8334469428377734958}
   m_SourcePrefab: {fileID: 100100000, guid: e85300fd662ca5d469aa2b7b9fb5ff08, type: 3}
+--- !u!1 &2237356511243826134 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6127625861670847019, guid: e85300fd662ca5d469aa2b7b9fb5ff08, type: 3}
+  m_PrefabInstance: {fileID: 5333700832610955773}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &8334469428377734958
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2237356511243826134}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.0000005364418, y: 0.42123166, z: -0.0019453019}
+  m_Size: 0.84246343
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.024319826
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 4157764391210933310}
+    - renderer: {fileID: 2975097192533614260}
+    - renderer: {fileID: 6672017171654190362}
+    - renderer: {fileID: 4894636273162102489}
+  m_Enabled: 1
+--- !u!23 &2975097192533614260 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 7155295701331701577, guid: e85300fd662ca5d469aa2b7b9fb5ff08, type: 3}
+  m_PrefabInstance: {fileID: 5333700832610955773}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &4157764391210933310 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8337926572885306819, guid: e85300fd662ca5d469aa2b7b9fb5ff08, type: 3}
+  m_PrefabInstance: {fileID: 5333700832610955773}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &4894636273162102489 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 713857254443095844, guid: e85300fd662ca5d469aa2b7b9fb5ff08, type: 3}
+  m_PrefabInstance: {fileID: 5333700832610955773}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &6672017171654190362 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 1626600877961385191, guid: e85300fd662ca5d469aa2b7b9fb5ff08, type: 3}
+  m_PrefabInstance: {fileID: 5333700832610955773}
+  m_PrefabAsset: {fileID: 0}

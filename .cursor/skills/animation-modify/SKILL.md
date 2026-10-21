@@ -60,8 +60,8 @@ Read the /unity-initial-setup skill for detailed installation instructions.
 
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
-| `animRef` | `any` | Yes | Reference to the AnimationClip asset to modify. |
-| `modifications` | `any` | Yes | Array of modifications to apply to the clip. |
+| `animRef` | `string` | Yes | Reference to the AnimationClip asset to modify. RQL: AssetObjectRef |
+| `modifications` | `string` | Yes | Array of modifications to apply to the clip. RQL: [AnimationModification] |
 
 ### Input JSON Schema
 
@@ -70,173 +70,10 @@ Read the /unity-initial-setup skill for detailed installation instructions.
   "type": "object",
   "properties": {
     "animRef": {
-      "$ref": "#/$defs/AIGD.AssetObjectRef"
-    },
-    "modifications": {
-      "$ref": "#/$defs/com.IvanMurzak.Unity.MCP.Animation.AnimationModification-1"
-    }
-  },
-  "$defs": {
-    "System.Type": {
       "type": "string"
     },
-    "AIGD.AssetObjectRef": {
-      "type": "object",
-      "properties": {
-        "instanceID": {
-          "type": "integer",
-          "description": "instanceID of the UnityEngine.Object. If this is '0' and 'assetPath' and 'assetGuid' is not provided, empty or null, then it will be used as 'null'."
-        },
-        "assetType": {
-          "$ref": "#/$defs/System.Type",
-          "description": "Type of the asset."
-        },
-        "assetPath": {
-          "type": "string",
-          "description": "Path to the asset within the project. Starts with 'Assets/'"
-        },
-        "assetGuid": {
-          "type": "string",
-          "description": "Unique identifier for the asset."
-        }
-      },
-      "required": [
-        "instanceID"
-      ],
-      "description": "Reference to UnityEngine.Object asset instance. It could be Material, ScriptableObject, Prefab, and any other Asset. Anything located in the Assets and Packages folders."
-    },
-    "com.IvanMurzak.Unity.MCP.Animation.AnimationModification": {
-      "type": "object",
-      "properties": {
-        "type": {
-          "type": "string",
-          "enum": [
-            "SetCurve",
-            "RemoveCurve",
-            "ClearCurves",
-            "SetFrameRate",
-            "SetWrapMode",
-            "SetLegacy",
-            "AddEvent",
-            "ClearEvents"
-          ],
-          "description": "Modification type. Properties below are used conditionally based on this value."
-        },
-        "relativePath": {
-          "type": "string",
-          "description": "Path to target GameObject relative to the root (empty for root). Used by: SetCurve, RemoveCurve."
-        },
-        "componentType": {
-          "type": "string",
-          "description": "Component type name (e.g., 'Transform', 'SpriteRenderer'). Required for: SetCurve, RemoveCurve."
-        },
-        "propertyName": {
-          "type": "string",
-          "description": "Property to animate (e.g., 'localPosition.x', 'm_LocalScale.y'). Required for: SetCurve, RemoveCurve."
-        },
-        "keyframes": {
-          "$ref": "#/$defs/com.IvanMurzak.Unity.MCP.Animation.AnimationKeyframe-1",
-          "description": "Keyframes for the curve. Required for: SetCurve."
-        },
-        "frameRate": {
-          "type": "number",
-          "description": "Frames per second. Required for: SetFrameRate."
-        },
-        "wrapMode": {
-          "type": "string",
-          "enum": [
-            "Default",
-            "Clamp",
-            "Clamp",
-            "Loop",
-            "PingPong",
-            "ClampForever"
-          ],
-          "description": "How animation behaves at boundaries. Required for: SetWrapMode."
-        },
-        "legacy": {
-          "type": "boolean",
-          "description": "Use legacy animation system. Required for: SetLegacy."
-        },
-        "time": {
-          "type": "number",
-          "description": "Event trigger time in seconds. Required for: AddEvent."
-        },
-        "functionName": {
-          "type": "string",
-          "description": "Function to invoke. Required for: AddEvent."
-        },
-        "stringParameter": {
-          "type": "string",
-          "description": "String parameter passed to the function. Optional for: AddEvent."
-        },
-        "floatParameter": {
-          "type": "number",
-          "description": "Float parameter passed to the function. Optional for: AddEvent."
-        },
-        "intParameter": {
-          "type": "integer",
-          "description": "Integer parameter passed to the function. Optional for: AddEvent."
-        }
-      },
-      "required": [
-        "type"
-      ]
-    },
-    "com.IvanMurzak.Unity.MCP.Animation.AnimationKeyframe-1": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/com.IvanMurzak.Unity.MCP.Animation.AnimationKeyframe"
-      }
-    },
-    "com.IvanMurzak.Unity.MCP.Animation.AnimationKeyframe": {
-      "type": "object",
-      "properties": {
-        "time": {
-          "type": "number",
-          "description": "Time in seconds."
-        },
-        "value": {
-          "type": "number",
-          "description": "Value at this keyframe."
-        },
-        "inTangent": {
-          "type": "number",
-          "description": "Incoming tangent (slope). Default: 0."
-        },
-        "outTangent": {
-          "type": "number",
-          "description": "Outgoing tangent (slope). Default: 0."
-        },
-        "weightedMode": {
-          "type": "string",
-          "enum": [
-            "None",
-            "In",
-            "Out",
-            "Both"
-          ],
-          "description": "Weighted mode: None (0), In (1), Out (2), Both (3). Default: None."
-        },
-        "inWeight": {
-          "type": "number",
-          "description": "Incoming weight. Default: 0.33."
-        },
-        "outWeight": {
-          "type": "number",
-          "description": "Outgoing weight. Default: 0.33."
-        }
-      },
-      "required": [
-        "time",
-        "value"
-      ]
-    },
-    "com.IvanMurzak.Unity.MCP.Animation.AnimationModification-1": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/com.IvanMurzak.Unity.MCP.Animation.AnimationModification"
-      }
+    "modifications": {
+      "type": "string"
     }
   },
   "required": [
@@ -248,55 +85,5 @@ Read the /unity-initial-setup skill for detailed installation instructions.
 
 ## Output
 
-### Output JSON Schema
-
-```json
-{
-  "type": "object",
-  "properties": {
-    "result": {
-      "$ref": "#/$defs/com.IvanMurzak.Unity.MCP.Animation.AnimationTools-ModifyAnimationResponse"
-    }
-  },
-  "$defs": {
-    "com.IvanMurzak.Unity.MCP.Animation.AnimationTools-ModifyAnimationInfo": {
-      "type": "object",
-      "properties": {
-        "path": {
-          "type": "string"
-        },
-        "instanceId": {
-          "type": "integer"
-        },
-        "name": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "instanceId"
-      ]
-    },
-    "System.Collections.Generic.List(System.String)": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "com.IvanMurzak.Unity.MCP.Animation.AnimationTools-ModifyAnimationResponse": {
-      "type": "object",
-      "properties": {
-        "modifiedAsset": {
-          "$ref": "#/$defs/com.IvanMurzak.Unity.MCP.Animation.AnimationTools-ModifyAnimationInfo"
-        },
-        "errors": {
-          "$ref": "#/$defs/System.Collections.Generic.List(System.String)"
-        }
-      }
-    }
-  },
-  "required": [
-    "result"
-  ]
-}
-```
+This tool does not return structured output.
 

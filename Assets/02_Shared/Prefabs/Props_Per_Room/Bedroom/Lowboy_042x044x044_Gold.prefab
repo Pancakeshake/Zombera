@@ -50,10 +50,54 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8078337555127442428, guid: 88f87bf2ebf55ee4388d499ea5d7ae86, type: 3}
       propertyPath: m_Name
-      value: Drawer06 Variant_Gold
+      value: Lowboy_042x044x044_Gold
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 8078337555127442428, guid: 88f87bf2ebf55ee4388d499ea5d7ae86, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7136152539082766703}
   m_SourcePrefab: {fileID: 100100000, guid: 88f87bf2ebf55ee4388d499ea5d7ae86, type: 3}
+--- !u!23 &16070619980081192 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 4882176431716799706, guid: 88f87bf2ebf55ee4388d499ea5d7ae86, type: 3}
+  m_PrefabInstance: {fileID: 4898194275037625586}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &1397714662304171149 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 5808605209815349375, guid: 88f87bf2ebf55ee4388d499ea5d7ae86, type: 3}
+  m_PrefabInstance: {fileID: 4898194275037625586}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &2527522037113879816 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 6983515509519860218, guid: 88f87bf2ebf55ee4388d499ea5d7ae86, type: 3}
+  m_PrefabInstance: {fileID: 4898194275037625586}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &3739646344028595982 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8078337555127442428, guid: 88f87bf2ebf55ee4388d499ea5d7ae86, type: 3}
+  m_PrefabInstance: {fileID: 4898194275037625586}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &7136152539082766703
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3739646344028595982}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0, y: 0.22225967, z: -0.014990196}
+  m_Size: 0.44451946
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.012832171
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 2527522037113879816}
+    - renderer: {fileID: 16070619980081192}
+    - renderer: {fileID: 1397714662304171149}
+  m_Enabled: 1

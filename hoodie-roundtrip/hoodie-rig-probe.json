@@ -1,0 +1,1120 @@
+{
+  "objects": [
+    "cam|CAMERA|parent=-",
+    "fill|LIGHT|parent=-",
+    "Global|EMPTY|parent=MaleHoodie_Skinned",
+    "Hips|EMPTY|parent=Position",
+    "hoodie_blue|MESH|parent=-",
+    "key|LIGHT|parent=-",
+    "LeftCheek|EMPTY|parent=LowerBack",
+    "LeftCheekAdjust|EMPTY|parent=LeftCheek",
+    "LeftEar|EMPTY|parent=LowerBack",
+    "LeftEarAdjust|EMPTY|parent=LeftEar",
+    "LeftEye|EMPTY|parent=LowerBack",
+    "LeftEyeAdjust|EMPTY|parent=LeftEye",
+    "LeftEyebrowLow|EMPTY|parent=LowerBack",
+    "LeftEyebrowLowAdjust|EMPTY|parent=LeftEyebrowLow",
+    "LeftEyebrowMiddle|EMPTY|parent=LowerBack",
+    "LeftEyebrowMiddleAdjust|EMPTY|parent=LeftEyebrowMiddle",
+    "LeftEyebrowUp|EMPTY|parent=LowerBack",
+    "LeftEyebrowUpAdjust|EMPTY|parent=LeftEyebrowUp",
+    "LeftEyeGlobe|EMPTY|parent=LeftEye",
+    "LeftFoot|EMPTY|parent=LeftLeg",
+    "LeftHandFinger01_01|EMPTY|parent=LowerBack",
+    "LeftHandFinger01_02|EMPTY|parent=LeftHandFinger01_01",
+    "LeftHandFinger01_03|EMPTY|parent=LeftHandFinger01_02",
+    "LeftHandFinger02_01|EMPTY|parent=LowerBack",
+    "LeftHandFinger02_02|EMPTY|parent=LeftHandFinger02_01",
+    "LeftHandFinger02_03|EMPTY|parent=LeftHandFinger02_02",
+    "LeftHandFinger03_01|EMPTY|parent=LowerBack",
+    "LeftHandFinger03_02|EMPTY|parent=LeftHandFinger03_01",
+    "LeftHandFinger03_03|EMPTY|parent=LeftHandFinger03_02",
+    "LeftHandFinger04_01|EMPTY|parent=LowerBack",
+    "LeftHandFinger04_02|EMPTY|parent=LeftHandFinger04_01",
+    "LeftHandFinger04_03|EMPTY|parent=LeftHandFinger04_02",
+    "LeftHandFinger05_02|EMPTY|parent=LowerBack",
+    "LeftHandFinger05_03|EMPTY|parent=LeftHandFinger05_02",
+    "LeftLeg|EMPTY|parent=LeftUpLeg",
+    "LeftLegAdjust|EMPTY|parent=LeftLeg",
+    "LeftLips|EMPTY|parent=LowerBack",
+    "LeftLipsAdjust|EMPTY|parent=LeftLips",
+    "LeftLipsInferior|EMPTY|parent=LowerBack",
+    "LeftLipsInferiorAdjust|EMPTY|parent=LeftLipsInferior",
+    "LeftLipsSuperiorMiddle|EMPTY|parent=LowerBack",
+    "LeftLipsSuperiorMiddleAdjust|EMPTY|parent=LeftLipsSuperiorMiddle",
+    "LeftLowCheek|EMPTY|parent=LowerBack",
+    "LeftLowCheekAdjust|EMPTY|parent=LeftLowCheek",
+    "LeftLowerLid|EMPTY|parent=LeftEye",
+    "LeftLowerLidAdjust|EMPTY|parent=LeftLowerLid",
+    "LeftNose|EMPTY|parent=LowerBack",
+    "LeftNoseAdjust|EMPTY|parent=LeftNose",
+    "LeftToeBase|EMPTY|parent=LeftFoot",
+    "LeftUpLeg|ARMATURE|parent=Hips",
+    "LeftUpperLid|EMPTY|parent=LeftEye",
+    "LeftUpperLidAdjust|EMPTY|parent=LeftUpperLid",
+    "LipsInferior|EMPTY|parent=LowerBack",
+    "LipsInferiorAdjust|EMPTY|parent=LipsInferior",
+    "LipsSuperior|EMPTY|parent=LowerBack",
+    "LipsSuperiorAdjust|EMPTY|parent=LipsSuperior",
+    "LowerBack|ARMATURE|parent=Hips",
+    "MaleHoodie_Skinned|EMPTY|parent=-",
+    "NoseBase|EMPTY|parent=LowerBack",
+    "NoseBaseAdjust|EMPTY|parent=NoseBase",
+    "NoseMiddle|EMPTY|parent=LowerBack",
+    "NoseMiddleAdjust|EMPTY|parent=NoseMiddle",
+    "NoseTop|EMPTY|parent=LowerBack",
+    "NoseTopAdjust|EMPTY|parent=NoseTop",
+    "Position|EMPTY|parent=Global",
+    "RightCheek|EMPTY|parent=LowerBack",
+    "RightCheekAdjust|EMPTY|parent=RightCheek",
+    "RightEar|EMPTY|parent=LowerBack",
+    "RightEarAdjust|EMPTY|parent=RightEar",
+    "RightEye|EMPTY|parent=LowerBack",
+    "RightEyeAdjust|EMPTY|parent=RightEye",
+    "RightEyebrowLow|EMPTY|parent=LowerBack",
+    "RightEyebrowLowAdjust|EMPTY|parent=RightEyebrowLow",
+    "RightEyebrowMiddle|EMPTY|parent=LowerBack",
+    "RightEyebrowMiddleAdjust|EMPTY|parent=RightEyebrowMiddle",
+    "RightEyebrowUp|EMPTY|parent=LowerBack",
+    "RightEyebrowUpAdjust|EMPTY|parent=RightEyebrowUp",
+    "RightEyeGlobe|EMPTY|parent=RightEye",
+    "RightFoot|EMPTY|parent=RightLeg",
+    "RightHandFinger01_01|EMPTY|parent=LowerBack",
+    "RightHandFinger01_02|EMPTY|parent=RightHandFinger01_01",
+    "RightHandFinger01_03|EMPTY|parent=RightHandFinger01_02",
+    "RightHandFinger02_01|EMPTY|parent=LowerBack",
+    "RightHandFinger02_02|EMPTY|parent=RightHandFinger02_01",
+    "RightHandFinger02_03|EMPTY|parent=RightHandFinger02_02",
+    "RightHandFinger03_01|EMPTY|parent=LowerBack",
+    "RightHandFinger03_02|EMPTY|parent=RightHandFinger03_01",
+    "RightHandFinger03_03|EMPTY|parent=RightHandFinger03_02",
+    "RightHandFinger04_01|EMPTY|parent=LowerBack",
+    "RightHandFinger04_02|EMPTY|parent=RightHandFinger04_01",
+    "RightHandFinger04_03|EMPTY|parent=RightHandFinger04_02",
+    "RightHandFinger05_02|EMPTY|parent=LowerBack",
+    "RightHandFinger05_03|EMPTY|parent=RightHandFinger05_02",
+    "RightLeg|EMPTY|parent=RightUpLeg",
+    "RightLegAdjust|EMPTY|parent=RightLeg",
+    "RightLips|EMPTY|parent=LowerBack",
+    "RightLipsAdjust|EMPTY|parent=RightLips",
+    "RightLipsInferior|EMPTY|parent=LowerBack",
+    "RightLipsInferiorAdjust|EMPTY|parent=RightLipsInferior",
+    "RightLipsSuperiorMiddle|EMPTY|parent=LowerBack",
+    "RightLipsSuperiorMiddleAdjust|EMPTY|parent=RightLipsSuperiorMiddle",
+    "RightLowCheek|EMPTY|parent=LowerBack",
+    "RightLowCheekAdjust|EMPTY|parent=RightLowCheek",
+    "RightLowerLid|EMPTY|parent=RightEye",
+    "RightLowerLidAdjust|EMPTY|parent=RightLowerLid",
+    "RightNose|EMPTY|parent=LowerBack",
+    "RightNoseAdjust|EMPTY|parent=RightNose",
+    "RightToeBase|EMPTY|parent=RightFoot",
+    "RightUpLeg|ARMATURE|parent=Hips",
+    "RightUpperLid|EMPTY|parent=RightEye",
+    "RightUpperLidAdjust|EMPTY|parent=RightUpperLid",
+    "Tongue01|EMPTY|parent=LowerBack",
+    "Tongue02|EMPTY|parent=Tongue01",
+    "UpperLips|EMPTY|parent=LowerBack",
+    "UpperLipsAdjust|EMPTY|parent=UpperLips"
+  ],
+  "counts": {
+    "mesh": 1,
+    "armature": 3,
+    "empty": 108
+  },
+  "armatures": [
+    {
+      "name": "LeftUpLeg",
+      "matrix_world": [
+        [
+          0.0011729025281965733,
+          0.00992369931191206,
+          0.00038206635508686304,
+          1.1461106538772583
+        ],
+        [
+          0.00011896404612343758,
+          0.00037065474316477776,
+          -0.009992488659918308,
+          0.03303545340895653
+        ],
+        [
+          -0.009930266067385674,
+          0.0011765676317736506,
+          -7.458210166078061e-05,
+          1.0305817127227783
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "scale": [
+        0.010000001639127731,
+        0.010000075213611126,
+        0.010000068694353104
+      ],
+      "rotation_euler": [
+        1.6341012716293335,
+        1.452629566192627,
+        0.10108137130737305
+      ],
+      "translation": [
+        1.1461106538772583,
+        0.03303545340895653,
+        1.0305817127227783
+      ],
+      "is_hidden": false,
+      "bone_count": 2,
+      "deform_bones": 2,
+      "bones": [
+        {
+          "name": "LeftGluteus",
+          "parent": null,
+          "use_deform": true,
+          "head_world": [
+            1.14611,
+            0.03304,
+            1.03058
+          ],
+          "tail_world": [
+            1.15605,
+            0.03197,
+            1.03057
+          ]
+        },
+        {
+          "name": "LeftUpLegAdjust",
+          "parent": null,
+          "use_deform": true,
+          "head_world": [
+            1.15878,
+            0.03433,
+            0.92334
+          ],
+          "tail_world": [
+            1.16865,
+            0.03537,
+            0.92452
+          ]
+        }
+      ]
+    },
+    {
+      "name": "LowerBack",
+      "matrix_world": [
+        [
+          3.4797540138242766e-05,
+          -0.009942672215402126,
+          -0.0010686840396374464,
+          1.0363810062408447
+        ],
+        [
+          0.00019162730313837528,
+          0.0010691576171666384,
+          -0.009940831921994686,
+          0.03801986575126648
+        ],
+        [
+          0.009998100809752941,
+          1.4112757526163477e-05,
+          0.00019424916536081582,
+          1.1019434928894043
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "scale": [
+        0.009999996982514858,
+        0.010000001639127731,
+        0.009999997913837433
+      ],
+      "rotation_euler": [
+        0.07252540439367294,
+        -1.5513190031051636,
+        1.3911640644073486
+      ],
+      "translation": [
+        1.0363810062408447,
+        0.03801986575126648,
+        1.1019434928894043
+      ],
+      "is_hidden": false,
+      "bone_count": 42,
+      "deform_bones": 42,
+      "bones": [
+        {
+          "name": "LowerBackAdjust",
+          "parent": null,
+          "use_deform": true,
+          "head_world": [
+            1.03657,
+            0.03905,
+            1.1556
+          ],
+          "tail_world": [
+            1.03669,
+            0.03972,
+            1.19056
+          ]
+        },
+        {
+          "name": "LowerBackBelly",
+          "parent": "LowerBackAdjust",
+          "use_deform": true,
+          "head_world": [
+            1.03669,
+            0.03972,
+            1.19056
+          ],
+          "tail_world": [
+            1.03681,
+            0.04039,
+            1.22552
+          ]
+        },
+        {
+          "name": "Spine",
+          "parent": null,
+          "use_deform": true,
+          "head_world": [
+            1.03707,
+            0.04184,
+            1.29466
+          ],
+          "tail_world": [
+            1.03949,
+            0.06295,
+            1.40324
+          ]
+        },
+        {
+          "name": "Spine1",
+          "parent": "Spine",
+          "use_deform": true,
+          "head_world": [
+            1.04109,
+            0.07693,
+            1.47499
+          ],
+          "tail_world": [
+            1.04084,
+            0.07259,
+            1.62693
+          ]
+        },
+        {
+          "name": "LeftOuterBreast",
+          "parent": "Spine1",
+          "use_deform": true,
+          "head_world": [
+            1.09349,
+            -0.0458,
+            1.51528
+          ],
+          "tail_world": [
+            1.10712,
+            -0.10264,
+            1.51288
+          ]
+        },
+        {
+          "name": "LeftInnerBreast",
+          "parent": "LeftOuterBreast",
+          "use_deform": true,
+          "head_world": [
+            1.10712,
+            -0.10264,
+            1.51288
+          ],
+          "tail_world": [
+            1.12116,
+            -0.15936,
+            1.51571
+          ]
+        },
+        {
+          "name": "LeftShoulder",
+          "parent": "Spine1",
+          "use_deform": true,
+          "head_world": [
+            1.09322,
+            0.06253,
+            1.6645
+          ],
+          "tail_world": [
+            1.17768,
+            0.06316,
+            1.63871
+          ]
+        },
+        {
+          "name": "LeftArm",
+          "parent": "LeftShoulder",
+          "use_deform": true,
+          "head_world": [
+            1.24795,
+            0.06366,
+            1.61732
+          ],
+          "tail_world": [
+            1.37161,
+            0.08026,
+            1.49643
+          ]
+        },
+        {
+          "name": "LeftArmAdjust",
+          "parent": "LeftArm",
+          "use_deform": true,
+          "head_world": [
+            1.29741,
+            0.0703,
+            1.56896
+          ],
+          "tail_world": [
+            1.42107,
+            0.08689,
+            1.44807
+          ]
+        },
+        {
+          "name": "LeftForeArm",
+          "parent": "LeftArm",
+          "use_deform": true,
+          "head_world": [
+            1.4458,
+            0.09021,
+            1.42389
+          ],
+          "tail_world": [
+            1.56311,
+            0.06995,
+            1.32944
+          ]
+        },
+        {
+          "name": "LeftForeArmAdjust",
+          "parent": "LeftForeArm",
+          "use_deform": true,
+          "head_world": [
+            1.47287,
+            0.08553,
+            1.4021
+          ],
+          "tail_world": [
+            1.59019,
+            0.06527,
+            1.30765
+          ]
+        },
+        {
+          "name": "LeftForeArmTwist",
+          "parent": "LeftForeArm",
+          "use_deform": true,
+          "head_world": [
+            1.55409,
+            0.07151,
+            1.33671
+          ],
+          "tail_world": [
+            1.58116,
+            0.06683,
+            1.31491
+          ]
+        },
+        {
+          "name": "LeftForeArmTwistAdjust",
+          "parent": "LeftForeArmTwist",
+          "use_deform": true,
+          "head_world": [
+            1.58116,
+            0.06683,
+            1.31491
+          ],
+          "tail_world": [
+            1.60824,
+            0.06215,
+            1.29312
+          ]
+        },
+        {
+          "name": "LeftHand",
+          "parent": "LeftForeArm",
+          "use_deform": true,
+          "head_world": [
+            1.66238,
+            0.0528,
+            1.24953
+          ],
+          "tail_world": [
+            1.65333,
+            -0.00453,
+            1.25335
+          ]
+        },
+        {
+          "name": "LeftHandFinger05_01",
+          "parent": "LeftHand",
+          "use_deform": true,
+          "head_world": [
+            1.67648,
+            0.00651,
+            1.21725
+          ],
+          "tail_world": [
+            1.61925,
+            0.01444,
+            1.21046
+          ]
+        },
+        {
+          "name": "LeftShoulderAdjust",
+          "parent": "LeftShoulder",
+          "use_deform": true,
+          "head_world": [
+            1.13188,
+            0.06282,
+            1.65269
+          ],
+          "tail_world": [
+            1.21634,
+            0.06345,
+            1.62691
+          ]
+        },
+        {
+          "name": "LeftTrapezius",
+          "parent": "LeftShoulder",
+          "use_deform": true,
+          "head_world": [
+            1.13784,
+            0.09723,
+            1.6917
+          ],
+          "tail_world": [
+            1.22564,
+            0.08779,
+            1.69157
+          ]
+        },
+        {
+          "name": "Neck",
+          "parent": "Spine1",
+          "use_deform": true,
+          "head_world": [
+            1.04077,
+            0.0713,
+            1.67201
+          ],
+          "tail_world": [
+            1.03933,
+            0.05699,
+            1.7394
+          ]
+        },
+        {
+          "name": "Head",
+          "parent": "Neck",
+          "use_deform": true,
+          "head_world": [
+            1.03863,
+            0.05007,
+            1.77201
+          ],
+          "tail_world": [
+            1.03843,
+            0.04742,
+            1.83267
+          ]
+        },
+        {
+          "name": "HeadAdjust",
+          "parent": "Head",
+          "use_deform": true,
+          "head_world": [
+            1.03846,
+            0.0478,
+            1.82391
+          ],
+          "tail_world": [
+            1.03826,
+            0.04515,
+            1.88457
+          ]
+        },
+        {
+          "name": "Mandible",
+          "parent": "Head",
+          "use_deform": true,
+          "head_world": [
+            1.03284,
+            -0.00514,
+            1.8138
+          ],
+          "tail_world": [
+            1.0286,
+            -0.04424,
+            1.78838
+          ]
+        },
+        {
+          "name": "LeftLowMaxilar",
+          "parent": "Mandible",
+          "use_deform": true,
+          "head_world": [
+            1.08882,
+            -0.02107,
+            1.77461
+          ],
+          "tail_world": [
+            1.0889,
+            -0.02113,
+            1.77459
+          ]
+        },
+        {
+          "name": "LeftLowMaxilarAdjust",
+          "parent": "LeftLowMaxilar",
+          "use_deform": true,
+          "head_world": [
+            1.08882,
+            -0.02108,
+            1.77461
+          ],
+          "tail_world": [
+            1.0889,
+            -0.02113,
+            1.77459
+          ]
+        },
+        {
+          "name": "MandibleAdjust",
+          "parent": "Mandible",
+          "use_deform": true,
+          "head_world": [
+            1.03285,
+            -0.00514,
+            1.8138
+          ],
+          "tail_world": [
+            1.0286,
+            -0.04424,
+            1.78838
+          ]
+        },
+        {
+          "name": "RightLowMaxilar",
+          "parent": "Mandible",
+          "use_deform": true,
+          "head_world": [
+            0.97447,
+            -0.00878,
+            1.77477
+          ],
+          "tail_world": [
+            0.9745,
+            -0.00887,
+            1.77474
+          ]
+        },
+        {
+          "name": "RightLowMaxilarAdjust",
+          "parent": "RightLowMaxilar",
+          "use_deform": true,
+          "head_world": [
+            0.97447,
+            -0.00878,
+            1.77477
+          ],
+          "tail_world": [
+            0.9745,
+            -0.00887,
+            1.77474
+          ]
+        },
+        {
+          "name": "NeckAdjust",
+          "parent": "Neck",
+          "use_deform": true,
+          "head_world": [
+            1.04003,
+            0.06392,
+            1.70678
+          ],
+          "tail_world": [
+            1.03858,
+            0.04961,
+            1.77417
+          ]
+        },
+        {
+          "name": "RightOuterBreast",
+          "parent": "Spine1",
+          "use_deform": true,
+          "head_world": [
+            0.96392,
+            -0.03187,
+            1.51546
+          ],
+          "tail_world": [
+            0.93851,
+            -0.08451,
+            1.51312
+          ]
+        },
+        {
+          "name": "RightInnerBreast",
+          "parent": "RightOuterBreast",
+          "use_deform": true,
+          "head_world": [
+            0.93851,
+            -0.08451,
+            1.51312
+          ],
+          "tail_world": [
+            0.91273,
+            -0.13695,
+            1.51601
+          ]
+        },
+        {
+          "name": "RightShoulder",
+          "parent": "Spine1",
+          "use_deform": true,
+          "head_world": [
+            0.98763,
+            0.07388,
+            1.66465
+          ],
+          "tail_world": [
+            0.90517,
+            0.09247,
+            1.6391
+          ]
+        },
+        {
+          "name": "RightArm",
+          "parent": "RightShoulder",
+          "use_deform": true,
+          "head_world": [
+            0.83655,
+            0.1079,
+            1.61791
+          ],
+          "tail_world": [
+            0.71891,
+            0.15044,
+            1.49735
+          ]
+        },
+        {
+          "name": "RightArmAdjust",
+          "parent": "RightArm",
+          "use_deform": true,
+          "head_world": [
+            0.78949,
+            0.12492,
+            1.56969
+          ],
+          "tail_world": [
+            0.67185,
+            0.16746,
+            1.44913
+          ]
+        },
+        {
+          "name": "RightForeArm",
+          "parent": "RightArm",
+          "use_deform": true,
+          "head_world": [
+            0.64832,
+            0.17596,
+            1.42502
+          ],
+          "tail_world": [
+            0.52912,
+            0.18113,
+            1.33091
+          ]
+        },
+        {
+          "name": "RightForeArmAdjust",
+          "parent": "RightForeArm",
+          "use_deform": true,
+          "head_world": [
+            0.62082,
+            0.17716,
+            1.40331
+          ],
+          "tail_world": [
+            0.50161,
+            0.18233,
+            1.30919
+          ]
+        },
+        {
+          "name": "RightForeArmTwist",
+          "parent": "RightForeArm",
+          "use_deform": true,
+          "head_world": [
+            0.53829,
+            0.18074,
+            1.33815
+          ],
+          "tail_world": [
+            0.51078,
+            0.18193,
+            1.31643
+          ]
+        },
+        {
+          "name": "RightForeArmTwistAdjust",
+          "parent": "RightForeArmTwist",
+          "use_deform": true,
+          "head_world": [
+            0.51078,
+            0.18193,
+            1.31643
+          ],
+          "tail_world": [
+            0.48327,
+            0.18312,
+            1.29472
+          ]
+        },
+        {
+          "name": "RightHand",
+          "parent": "RightForeArm",
+          "use_deform": true,
+          "head_world": [
+            0.42825,
+            0.18551,
+            1.25128
+          ],
+          "tail_world": [
+            0.42491,
+            0.12756,
+            1.25509
+          ]
+        },
+        {
+          "name": "RightHandFinger05_01",
+          "parent": "RightHand",
+          "use_deform": true,
+          "head_world": [
+            0.40455,
+            0.14328,
+            1.21905
+          ],
+          "tail_world": [
+            0.46213,
+            0.13887,
+            1.2121
+          ]
+        },
+        {
+          "name": "RightShoulderAdjust",
+          "parent": "RightShoulder",
+          "use_deform": true,
+          "head_world": [
+            0.94988,
+            0.08239,
+            1.65295
+          ],
+          "tail_world": [
+            0.86742,
+            0.10097,
+            1.6274
+          ]
+        },
+        {
+          "name": "RightTrapezius",
+          "parent": "RightShoulder",
+          "use_deform": true,
+          "head_world": [
+            0.95149,
+            0.11727,
+            1.69196
+          ],
+          "tail_world": [
+            0.86369,
+            0.12671,
+            1.69209
+          ]
+        },
+        {
+          "name": "Spine1Adjust",
+          "parent": "Spine1",
+          "use_deform": true,
+          "head_world": [
+            1.04103,
+            0.07573,
+            1.51695
+          ],
+          "tail_world": [
+            1.04077,
+            0.07139,
+            1.66889
+          ]
+        },
+        {
+          "name": "SpineAdjust",
+          "parent": "Spine",
+          "use_deform": true,
+          "head_world": [
+            1.0379,
+            0.04909,
+            1.33146
+          ],
+          "tail_world": [
+            1.04032,
+            0.07021,
+            1.44003
+          ]
+        }
+      ]
+    },
+    {
+      "name": "RightUpLeg",
+      "matrix_world": [
+        [
+          -0.0011485912837088108,
+          0.009614675305783749,
+          -0.002498001791536808,
+          0.9279004335403442
+        ],
+        [
+          0.00036875801743008196,
+          -0.0024716448970139027,
+          -0.009682775475084782,
+          0.05650026351213455
+        ],
+        [
+          -0.009926971979439259,
+          -0.0012042720336467028,
+          -7.065781392157078e-05,
+          1.0308915376663208
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "scale": [
+        0.010000000707805157,
+        0.01000006403774023,
+        0.010000057518482208
+      ],
+      "rotation_euler": [
+        1.512190818786621,
+        1.6917243003845215,
+        -0.3106573224067688
+      ],
+      "translation": [
+        0.9279004335403442,
+        0.05650026351213455,
+        1.0308915376663208
+      ],
+      "is_hidden": false,
+      "bone_count": 2,
+      "deform_bones": 2,
+      "bones": [
+        {
+          "name": "RightGluteus",
+          "parent": null,
+          "use_deform": true,
+          "head_world": [
+            0.9279,
+            0.0565,
+            1.03089
+          ],
+          "tail_world": [
+            0.93784,
+            0.05543,
+            1.03088
+          ]
+        },
+        {
+          "name": "RightUpLegAdjust",
+          "parent": null,
+          "use_deform": true,
+          "head_world": [
+            0.9155,
+            0.06049,
+            0.92369
+          ],
+          "tail_world": [
+            0.92493,
+            0.05738,
+            0.92248
+          ]
+        }
+      ]
+    }
+  ],
+  "meshes": [
+    {
+      "name": "hoodie_blue",
+      "verts": 2893,
+      "polys": 5710,
+      "uv_layers": [
+        "UVSet0"
+      ],
+      "scale": [
+        0.009999998845160007,
+        0.010000001639127731,
+        0.009999999776482582
+      ],
+      "parent": null,
+      "parent_type": "OBJECT",
+      "modifiers": [
+        [
+          "LeftUpLeg",
+          "ARMATURE",
+          "LeftUpLeg"
+        ],
+        [
+          "LowerBack",
+          "ARMATURE",
+          "LowerBack"
+        ],
+        [
+          "RightUpLeg",
+          "ARMATURE",
+          "RightUpLeg"
+        ]
+      ],
+      "vertex_group_count": 31,
+      "groups_with_weight": 31,
+      "weight_links_total": 8385,
+      "weighted_verts": 2893,
+      "max_influences": 4,
+      "group_usage": {
+        "Spine1Adjust": 1346,
+        "LowerBackAdjust": 849,
+        "SpineAdjust": 795,
+        "RightShoulderAdjust": 506,
+        "LeftShoulderAdjust": 504,
+        "LeftArmAdjust": 380,
+        "LowerBackBelly": 380,
+        "RightArmAdjust": 369,
+        "RightGluteus": 324,
+        "LeftGluteus": 322,
+        "LeftForeArmAdjust": 246,
+        "RightForeArmAdjust": 245,
+        "RightTrapezius": 240,
+        "LeftTrapezius": 238,
+        "NeckAdjust": 233,
+        "RightUpLegAdjust": 209,
+        "LeftUpLegAdjust": 197,
+        "RightForeArmTwistAdjust": 169,
+        "LeftForeArmTwistAdjust": 154,
+        "HeadAdjust": 135,
+        "LeftOuterBreast": 126,
+        "RightOuterBreast": 117,
+        "RightHand": 65,
+        "LeftInnerBreast": 57,
+        "LeftHand": 55,
+        "RightInnerBreast": 54,
+        "MandibleAdjust": 20,
+        "RightHandFinger05_01": 17,
+        "LeftHandFinger05_01": 15,
+        "LeftLowMaxilarAdjust": 10,
+        "RightLowMaxilarAdjust": 8
+      },
+      "world_bounds_min": [
+        0.37393,
+        -0.18836,
+        1.00104
+      ],
+      "world_bounds_max": [
+        1.70745,
+        0.27254,
+        1.78373
+      ]
+    }
+  ],
+  "required": {
+    "present_as_bone": [
+      "Spine",
+      "Spine1",
+      "Neck",
+      "Head",
+      "LeftShoulder",
+      "LeftArm",
+      "RightShoulder",
+      "RightArm"
+    ],
+    "missing_as_bone": [
+      "Hips",
+      "LowerBack",
+      "LeftUpLeg",
+      "RightUpLeg"
+    ],
+    "present_as_armature_object": [
+      "LowerBack",
+      "LeftUpLeg",
+      "RightUpLeg"
+    ],
+    "present_as_empty": [
+      "Hips"
+    ],
+    "has_Root_bone": false,
+    "all_bone_names": [
+      "Head",
+      "HeadAdjust",
+      "LeftArm",
+      "LeftArmAdjust",
+      "LeftForeArm",
+      "LeftForeArmAdjust",
+      "LeftForeArmTwist",
+      "LeftForeArmTwistAdjust",
+      "LeftGluteus",
+      "LeftHand",
+      "LeftHandFinger05_01",
+      "LeftInnerBreast",
+      "LeftLowMaxilar",
+      "LeftLowMaxilarAdjust",
+      "LeftOuterBreast",
+      "LeftShoulder",
+      "LeftShoulderAdjust",
+      "LeftTrapezius",
+      "LeftUpLegAdjust",
+      "LowerBackAdjust",
+      "LowerBackBelly",
+      "Mandible",
+      "MandibleAdjust",
+      "Neck",
+      "NeckAdjust",
+      "RightArm",
+      "RightArmAdjust",
+      "RightForeArm",
+      "RightForeArmAdjust",
+      "RightForeArmTwist",
+      "RightForeArmTwistAdjust",
+      "RightGluteus",
+      "RightHand",
+      "RightHandFinger05_01",
+      "RightInnerBreast",
+      "RightLowMaxilar",
+      "RightLowMaxilarAdjust",
+      "RightOuterBreast",
+      "RightShoulder",
+      "RightShoulderAdjust",
+      "RightTrapezius",
+      "RightUpLegAdjust",
+      "Spine",
+      "Spine1",
+      "Spine1Adjust",
+      "SpineAdjust"
+    ]
+  }
+}

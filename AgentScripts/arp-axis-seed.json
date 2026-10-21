@@ -1,0 +1,240 @@
+{
+  "target": {
+    "object": "Nurse",
+    "verts": 1111,
+    "uv_layers": [
+      "UVMap"
+    ],
+    "materials": [
+      "Nurse_baked"
+    ]
+  },
+  "axis_roles": {
+    "height": "Z",
+    "width": "X",
+    "depth": "Y"
+  },
+  "markers": {
+    "root": [
+      -0.001,
+      0.0149,
+      -0.0036
+    ],
+    "neck": [
+      -0.001,
+      -0.0006,
+      0.6425
+    ],
+    "chin": [
+      -0.001,
+      -0.0386,
+      0.7185
+    ],
+    "head_tip": [
+      -0.001,
+      -0.0006,
+      0.9466
+    ],
+    "shoulder": [
+      0.6317,
+      0.053,
+      0.518
+    ],
+    "hand": [
+      0.832,
+      0.0288,
+      0.5096
+    ],
+    "hand_tip": [
+      0.9451,
+      0.0151,
+      0.5048
+    ],
+    "elbow": [
+      0.832,
+      0.0288,
+      0.5096
+    ],
+    "foot": [
+      0.2049,
+      -0.0252,
+      -0.8778
+    ],
+    "foot_tip": [
+      -0.001,
+      0.1058,
+      -0.8893
+    ],
+    "thigh": [
+      0.0211,
+      0.0295,
+      -0.1664
+    ],
+    "knee": [
+      0.0897,
+      0.0697,
+      -0.4996
+    ]
+  },
+  "elbow_check": {
+    "elbow_off_axis": 0.0,
+    "elbow_t": 1.0,
+    "elbow_axis_source": "mesh nearest on arm axis",
+    "arm_axis_len": 0.202,
+    "elbow_neighbours_within_0_09": 27
+  },
+  "steps": [
+    {
+      "step": "id.get_selected_objects",
+      "ok": true,
+      "result": "{'FINISHED'}"
+    },
+    {
+      "step": "id.go_detect",
+      "ok": true,
+      "result": "{'FINISHED'}"
+    }
+  ],
+  "detect_target": "body_temp",
+  "markers_created": [
+    "root",
+    "neck",
+    "chin",
+    "head_tip",
+    "shoulder",
+    "hand",
+    "hand_tip",
+    "elbow",
+    "foot",
+    "foot_tip",
+    "thigh",
+    "knee"
+  ],
+  "armatures_after_detect": [
+    [
+      "rig",
+      348
+    ]
+  ],
+  "limb_chain": {
+    "root.x": {
+      "head": [
+        0.0,
+        -0.0012,
+        1.1001
+      ],
+      "tail": [
+        -0.0,
+        -0.0012,
+        0.9257
+      ],
+      "len": 0.1744
+    },
+    "spine_01.x": {
+      "head": [
+        -0.001,
+        0.0184,
+        0.1579
+      ],
+      "tail": [
+        -0.001,
+        0.0194,
+        0.3194
+      ],
+      "len": 0.1615
+    },
+    "shoulder.l": {
+      "head": [
+        0.0403,
+        0.0178,
+        1.3796
+      ],
+      "tail": [
+        0.1357,
+        0.0152,
+        1.3798
+      ],
+      "len": 0.0954
+    },
+    "arm.l": {
+      "head": [
+        0.1357,
+        0.0152,
+        1.3798
+      ],
+      "tail": [
+        0.3547,
+        0.0393,
+        1.2945
+      ],
+      "len": 0.2363
+    },
+    "forearm.l": {
+      "head": [
+        0.3547,
+        0.0393,
+        1.2945
+      ],
+      "tail": [
+        0.5738,
+        0.0148,
+        1.2107
+      ],
+      "len": 0.2359
+    },
+    "hand.l": {
+      "head": [
+        0.5738,
+        0.0148,
+        1.2107
+      ],
+      "tail": [
+        0.6313,
+        0.0151,
+        1.211
+      ],
+      "len": 0.0574
+    },
+    "thigh.l": {
+      "head": [
+        0.0998,
+        0.0095,
+        0.9666
+      ],
+      "tail": [
+        0.1744,
+        -0.016,
+        0.5453
+      ],
+      "len": 0.4286
+    },
+    "leg.l": {
+      "head": [
+        0.1744,
+        -0.016,
+        0.5453
+      ],
+      "tail": [
+        0.2482,
+        0.014,
+        0.0614
+      ],
+      "len": 0.4905
+    },
+    "foot.l": {
+      "head": [
+        0.2482,
+        0.014,
+        0.0614
+      ],
+      "tail": [
+        0.2482,
+        -0.0773,
+        0.0187
+      ],
+      "len": 0.1009
+    }
+  },
+  "arm_height_delta": 0.0419,
+  "ok": true
+}

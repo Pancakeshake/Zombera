@@ -50,10 +50,42 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3483578367520013844, guid: c8d95f0c0a8b2b842825cbe98c223ad1, type: 3}
       propertyPath: m_Name
-      value: Bookcase_112x46x235
+      value: Bookcase_112x46x235_Cream
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 3483578367520013844, guid: c8d95f0c0a8b2b842825cbe98c223ad1, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6309451429223333518}
   m_SourcePrefab: {fileID: 100100000, guid: c8d95f0c0a8b2b842825cbe98c223ad1, type: 3}
+--- !u!23 &4433910575234484059 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8711922849387882299, guid: c8d95f0c0a8b2b842825cbe98c223ad1, type: 3}
+  m_PrefabInstance: {fileID: 5003109415024107616}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &8446137784912010868 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 3483578367520013844, guid: c8d95f0c0a8b2b842825cbe98c223ad1, type: 3}
+  m_PrefabInstance: {fileID: 5003109415024107616}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &6309451429223333518
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8446137784912010868}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.000000059604645, y: 1.177034, z: -0.007413566}
+  m_Size: 2.354068
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.06795609
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 4433910575234484059}
+  m_Enabled: 1

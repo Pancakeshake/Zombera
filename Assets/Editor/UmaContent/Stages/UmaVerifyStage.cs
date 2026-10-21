@@ -108,12 +108,51 @@ namespace Zombera.Editor
                                  "bones nothing else used.");
                 }
 
+                if (!VerifyFittedGeometry(context)) return;
+
                 context.Line("PASS: merged onto the existing skeleton with no duplicate bones.");
             }
             finally
             {
                 Object.DestroyImmediate(tempRoot);
             }
+        }
+
+        /// <summary>
+        ///     Enforces the analytic verdict the fit stage measured, and is the reason <see cref="UmaFitQuality" />
+        ///     exists. Strict fails the run - a garment with cloth inside the body, a chord through it, or a hole in
+        ///     it is not shippable whatever its vertex count says. Relaxed only reports, because a cape or a backpack
+        ///     is meant to stand off the body and the same geometry is correct there.
+        ///     <para>
+        ///     This replaces a colour threshold over a render, which stopped meaning anything once the overlay carried
+        ///     the authored albedo: warm-white fabric reads as skin. See UmaFitAcceptance for the measurements and the
+        ///     runs that motivated each one.
+        ///     </para>
+        /// </summary>
+        private static bool VerifyFittedGeometry(UmaContentContext context)
+        {
+            var acceptance = context.FitAcceptance;
+
+            // A clothing or weapon run has nothing fitted to judge; only the fitted-garment branch measures this.
+            if (acceptance == null) return true;
+
+            if (acceptance.Acceptable)
+            {
+                context.Line("PASS: fitted geometry is inside every limit (penetration, chords, folds, stretch, coverage).");
+                return true;
+            }
+
+            for (var i = 0; i < acceptance.Failures.Count; i++)
+                context.Line((context.FitQuality == UmaFitQuality.Relaxed ? "WARN: " : "PROBLEM: ") +
+                             acceptance.Failures[i]);
+
+            if (context.FitQuality == UmaFitQuality.Relaxed)
+                return true;
+
+            context.Fail("the fitted garment fails " + acceptance.Failures.Count +
+                         " geometric check(s). The measurements are in the FitToBody section above; " +
+                         "UmaFitQuality.Relaxed downgrades this to a warning for garments meant to stand off the body.");
+            return false;
         }
 
         /// <summary>

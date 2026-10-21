@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 495236851696348341, guid: bb07f41d1e5ca9f4591be2c2e8650e3f, type: 3}
       propertyPath: m_Name
-      value: Etagere_62x46x117_8
+      value: Etagere_62x46x117_8_DarkRust
       objectReference: {fileID: 0}
     - target: {fileID: 1826175274995016867, guid: bb07f41d1e5ca9f4591be2c2e8650e3f, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,37 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 495236851696348341, guid: bb07f41d1e5ca9f4591be2c2e8650e3f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5921841033333293413}
   m_SourcePrefab: {fileID: 100100000, guid: bb07f41d1e5ca9f4591be2c2e8650e3f, type: 3}
+--- !u!23 &6595543558395747965 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 2704652812176166182, guid: bb07f41d1e5ca9f4591be2c2e8650e3f, type: 3}
+  m_PrefabInstance: {fileID: 9079477356364485467}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &8709864673694318574 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 495236851696348341, guid: bb07f41d1e5ca9f4591be2c2e8650e3f, type: 3}
+  m_PrefabInstance: {fileID: 9079477356364485467}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &5921841033333293413
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8709864673694318574}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.000000059604645, y: 0.5870345, z: -0.0074135363}
+  m_Size: 1.1740695
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.033892468
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 6595543558395747965}
+  m_Enabled: 1

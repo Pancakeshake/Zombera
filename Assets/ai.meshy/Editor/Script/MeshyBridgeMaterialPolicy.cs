@@ -61,6 +61,10 @@ internal sealed class MeshyBridgeMaterialPolicy
 					Shader newShader = ResolvePipelineShader(pipeline);
 					if (newShader != null) material.shader = newShader;
 
+					// Must run before the fill-empty checks below: the copied material can already carry
+					// textures the model never had (see ClearForeignTextureBindings).
+					ClearForeignTextureBindings(material, modelDir);
+
 					string shaderName = material.shader.name;
 					bool isURP = shaderName.Contains("Universal Render Pipeline", StringComparison.Ordinal);
 					bool isHDRP = shaderName.Contains("HDRP", StringComparison.Ordinal);
@@ -179,6 +183,54 @@ internal sealed class MeshyBridgeMaterialPolicy
 			textureImporter.textureType = TextureImporterType.NormalMap;
 			textureImporter.SaveAndReimport();
 			MeshyBridgeDiagnostics.LogInfo("texture-bind", "Fixed texture type to Normal Map for: " + texture.name);
+		}
+	}
+
+	/// <summary>
+	/// Texture slots the importer can pre-populate, and that the policy is expected to own.
+	/// </summary>
+	static readonly string[] TexturePropertyNames =
+	{
+		"_BaseMap", "_MainTex", "_BaseColorMap",
+		"_BumpMap", "_NormalMap",
+		"_MetallicGlossMap", "_MetallicMap", "_MaskMap",
+		"_OcclusionMap", "_EmissionMap", "_EmissiveColorMap", "_DetailMap"
+	};
+
+	/// <summary>
+	/// Drops texture slots bound to an asset OUTSIDE the model's own folder.
+	///
+	/// Unity's model importer resolves an FBX's embedded texture names against the whole project, not
+	/// against the model's folder. Meshy exports name their maps generically ("Image_0", "Image_2"), so any
+	/// other asset with that name is a candidate. Measured here: an imported white T-shirt inherited the
+	/// CIVILIAN ZOMBIE's albedo (Image_0.jpg) and a CROSSBOW's normal map (Image_2.jpg), because those
+	/// filenames exist for eleven other assets in this project — and because the fill-empty checks below
+	/// skip slots that are already populated, the wrong bindings were then saved into the .mat asset.
+	///
+	/// Clearing them here re-opens those slots so the folder search binds the model's own maps.
+	/// </summary>
+	static void ClearForeignTextureBindings(Material material, string modelDir)
+	{
+		if (string.IsNullOrEmpty(modelDir)) return;
+
+		string normalizedModelDir = modelDir.Replace('\\', '/').TrimEnd('/') + "/";
+
+		foreach (string propertyName in TexturePropertyNames)
+		{
+			if (!material.HasProperty(propertyName)) continue;
+
+			Texture texture = material.GetTexture(propertyName);
+			if (texture == null) continue;
+
+			string texturePath = AssetDatabase.GetAssetPath(texture);
+			if (string.IsNullOrEmpty(texturePath)) continue;
+
+			if (texturePath.Replace('\\', '/').StartsWith(normalizedModelDir, StringComparison.OrdinalIgnoreCase))
+				continue;
+
+			material.SetTexture(propertyName, null);
+			MeshyBridgeDiagnostics.LogWarning("texture-bind",
+				"Dropped " + propertyName + " on " + material.name + " — it was bound outside the model folder (" + texturePath + ")");
 		}
 	}
 

@@ -50,10 +50,42 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3341786622980751248, guid: ae0eee140f2b27444b2b39fa53e334e9, type: 3}
       propertyPath: m_Name
-      value: Wardrobe_202x89x254
+      value: Wardrobe_202x89x254_DarkRust
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 3341786622980751248, guid: ae0eee140f2b27444b2b39fa53e334e9, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8459136560741640192}
   m_SourcePrefab: {fileID: 100100000, guid: ae0eee140f2b27444b2b39fa53e334e9, type: 3}
+--- !u!23 &5448513083631255169 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 3963668662624703560, guid: ae0eee140f2b27444b2b39fa53e334e9, type: 3}
+  m_PrefabInstance: {fileID: 8979269931828734665}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &5979847196207748441 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 3341786622980751248, guid: ae0eee140f2b27444b2b39fa53e334e9, type: 3}
+  m_PrefabInstance: {fileID: 8979269931828734665}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &8459136560741640192
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5979847196207748441}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.00000047683716, y: 1.2719952, z: 0}
+  m_Size: 2.5439909
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.07343869
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 5448513083631255169}
+  m_Enabled: 1

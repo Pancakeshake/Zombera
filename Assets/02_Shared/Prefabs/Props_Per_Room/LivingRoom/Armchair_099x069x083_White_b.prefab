@@ -72,7 +72,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 1922648014395426141, guid: 745d379c87c10924cae53e6d5c985ead, type: 3}
       propertyPath: m_Name
-      value: Sofa20 Variant
+      value: Armchair_099x069x083_White_b
       objectReference: {fileID: 0}
     - target: {fileID: 6531197979013685086, guid: 745d379c87c10924cae53e6d5c985ead, type: 3}
       propertyPath: m_LocalPosition.x
@@ -123,10 +123,42 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 6531197979013685086, guid: 745d379c87c10924cae53e6d5c985ead, type: 3}
       insertIndex: -1
       addedObject: {fileID: 5992760916756426198}
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 1922648014395426141, guid: 745d379c87c10924cae53e6d5c985ead, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3272964312680945333}
   m_SourcePrefab: {fileID: 100100000, guid: 745d379c87c10924cae53e6d5c985ead, type: 3}
 --- !u!4 &854570895239015573 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 6531197979013685086, guid: 745d379c87c10924cae53e6d5c985ead, type: 3}
   m_PrefabInstance: {fileID: 5872538087825339339}
   m_PrefabAsset: {fileID: 0}
+--- !u!23 &2074889361549104577 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 5599116348519671306, guid: 745d379c87c10924cae53e6d5c985ead, type: 3}
+  m_PrefabInstance: {fileID: 5872538087825339339}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &5463407756157499030 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1922648014395426141, guid: 745d379c87c10924cae53e6d5c985ead, type: 3}
+  m_PrefabInstance: {fileID: 5872538087825339339}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &3272964312680945333
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5463407756157499030}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.000000029802322, y: 0.41409686, z: 0.0021983385}
+  m_Size: 0.9893196
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.028559199
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 2074889361549104577}
+  m_Enabled: 1

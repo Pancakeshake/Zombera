@@ -1,0 +1,38 @@
+{
+  "blend": "C:\\Users\\codyc\\OneDrive\\Desktop\\GameDev\\Blender_Game_Assets\\Master\\Master_with_UMA.blend",
+  "body": "UMA_Human_Male",
+  "garment_file": "A:\\Zombera\\master-shirt-export\\Shirt_Shell.fbx",
+  "forward": [
+    0.2146,
+    -0.73,
+    0.6489
+  ],
+  "in_master": {
+    "n": 4794,
+    "min": -0.0089,
+    "p05": -0.0033,
+    "median": 0.0015,
+    "p95": 0.0081,
+    "max": 0.0107,
+    "fraction_inside": 0.2295
+  },
+  "master_mean_normal": [
+    0.0777,
+    0.431,
+    0.899
+  ],
+  "exported": {
+    "n": 15802,
+    "min": -0.0367,
+    "p05": 0.0227,
+    "median": 0.1127,
+    "p95": 0.1806,
+    "max": 0.2441,
+    "fraction_inside": 0.0141
+  },
+  "median_drift_m": 0.1112,
+  "suggested_translation_m": [
+    -0.1127,
+    "along the local outward normal; sign per-axis needs the mean normal above"
+  ]
+}

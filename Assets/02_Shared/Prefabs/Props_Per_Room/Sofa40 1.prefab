@@ -9,6 +9,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 8419898849165475952}
+  - component: {fileID: 3506065639427777113}
   m_Layer: 0
   m_Name: Sofa40 1
   m_TagString: Untagged
@@ -32,6 +33,25 @@ Transform:
   - {fileID: 3374496196156269093}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!205 &3506065639427777113
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 715096391607979044}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.4075027, y: 0.35017955, z: 0.40657166}
+  m_Size: 0.82040894
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.023683166
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 2863398445414221679}
+  m_Enabled: 1
 --- !u!1 &2290253573070794671
 GameObject:
   m_ObjectHideFlags: 0
@@ -93,6 +113,8 @@ MeshRenderer:
   m_RayTracingAccelStructBuildFlagsOverride: 0
   m_RayTracingAccelStructBuildFlags: 1
   m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
@@ -114,7 +136,9 @@ MeshRenderer:
   m_AutoUVMaxDistance: 0.5
   m_AutoUVMaxAngle: 89
   m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: 0
   m_SortingLayer: 0
   m_SortingOrder: 0
+  m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}

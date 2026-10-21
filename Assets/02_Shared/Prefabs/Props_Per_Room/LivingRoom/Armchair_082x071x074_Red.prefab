@@ -81,7 +81,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5255697680048738454, guid: 74114ce2835a7194fb242cbfe3556893, type: 3}
       propertyPath: m_Name
-      value: Sofa28 Variant
+      value: Armchair_082x071x074_Red
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -89,8 +89,40 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 4557296049843587687, guid: 74114ce2835a7194fb242cbfe3556893, type: 3}
       insertIndex: -1
       addedObject: {fileID: 6725748981433160638}
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 5255697680048738454, guid: 74114ce2835a7194fb242cbfe3556893, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1637956524845286698}
   m_SourcePrefab: {fileID: 100100000, guid: 74114ce2835a7194fb242cbfe3556893, type: 3}
+--- !u!1 &1206492917760847558 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5255697680048738454, guid: 74114ce2835a7194fb242cbfe3556893, type: 3}
+  m_PrefabInstance: {fileID: 6364061104272752208}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &1637956524845286698
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1206492917760847558}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.0000308156, y: 0.3473698, z: 0.07345235}
+  m_Size: 0.8205159
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.023686253
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 4328262225919843783}
+  m_Enabled: 1
+--- !u!23 &4328262225919843783 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 7223980875019395991, guid: 74114ce2835a7194fb242cbfe3556893, type: 3}
+  m_PrefabInstance: {fileID: 6364061104272752208}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &7453293863998420023 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 4557296049843587687, guid: 74114ce2835a7194fb242cbfe3556893, type: 3}

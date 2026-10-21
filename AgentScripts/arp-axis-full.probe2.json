@@ -1,0 +1,91 @@
+{
+  "mesh": {
+    "name": "Nurse",
+    "verts": 1111,
+    "uv_layers": [
+      "UVMap"
+    ],
+    "parent": "rig"
+  },
+  "rig": {
+    "name": "rig",
+    "bones": 344
+  },
+  "rest_deviation": 3e-06,
+  "rest_moved_count": 0,
+  "rest_offenders": [],
+  "rest_offender_bones": [],
+  "pose_tests": {
+    "root": {
+      "bone": "c_root.x",
+      "degrees": 30.0,
+      "moved": 756,
+      "worst": 0.1845
+    },
+    "spine": {
+      "bone": "c_spine_02.x",
+      "degrees": 30.0,
+      "moved": 368,
+      "worst": 0.3414
+    },
+    "arm_ik_l": {
+      "bone": "c_arm_ik.l",
+      "degrees": 60.0,
+      "moved": 0,
+      "worst": 0.0
+    },
+    "arm_fk_l": {
+      "bone": "c_forearm_fk.l",
+      "degrees": 60.0,
+      "moved": 0,
+      "worst": 0.0
+    },
+    "arm_ik_r": {
+      "bone": "c_arm_ik.r",
+      "degrees": 60.0,
+      "moved": 0,
+      "worst": 0.0
+    },
+    "leg_ik_l": {
+      "skipped": true,
+      "candidates": [
+        "c_foot_ik.l",
+        "foot_ik.l",
+        "c_leg_ik.l"
+      ]
+    },
+    "leg_fk_l": {
+      "bone": "c_thigh_fk.l",
+      "degrees": 50.0,
+      "moved": 0,
+      "worst": 0.0
+    },
+    "leg_ik_r": {
+      "skipped": true,
+      "candidates": [
+        "c_foot_ik.r",
+        "foot_ik.r",
+        "c_leg_ik.r"
+      ]
+    }
+  },
+  "side_mass": {
+    "left": 360.0,
+    "right": 356.6,
+    "ratio": 1.009,
+    "unlabelled": 360.3
+  },
+  "limb_layout": {
+    "hand_z": 0.4852,
+    "foot_z": -0.9049,
+    "collapsed": false
+  },
+  "checks": {
+    "rest_at_identity": true,
+    "side_balanced": true,
+    "limbs_separated": true,
+    "at_least_one_control_deforms": true,
+    "no_movement_beyond_reach": true
+  },
+  "ok": true
+}

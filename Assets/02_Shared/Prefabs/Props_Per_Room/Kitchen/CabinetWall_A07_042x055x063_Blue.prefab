@@ -198,7 +198,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1459342167165491759, guid: fb58be9ce6e4cce45a8af956f9b53dd4, type: 3}
       propertyPath: m_Name
-      value: CabinetWall_A07 Variant
+      value: CabinetWall_A07_042x055x063_Blue
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -215,8 +215,40 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1041023055323151881, guid: fb58be9ce6e4cce45a8af956f9b53dd4, type: 3}
       insertIndex: -1
       addedObject: {fileID: 5371466156917335099}
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 1459342167165491759, guid: fb58be9ce6e4cce45a8af956f9b53dd4, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 825358813662212861}
   m_SourcePrefab: {fileID: 100100000, guid: fb58be9ce6e4cce45a8af956f9b53dd4, type: 3}
+--- !u!1 &604795388040235173 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1459342167165491759, guid: fb58be9ce6e4cce45a8af956f9b53dd4, type: 3}
+  m_PrefabInstance: {fileID: 2027804880068612746}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &825358813662212861
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 604795388040235173}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.20911217, y: -0.31481355, z: 0.27347988}
+  m_Size: 0.6296272
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.018175773
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 1223266320355616145}
+  m_Enabled: 1
+--- !u!23 &1223266320355616145 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 927143353818412827, guid: fb58be9ce6e4cce45a8af956f9b53dd4, type: 3}
+  m_PrefabInstance: {fileID: 2027804880068612746}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &1321315281293552771 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 1041023055323151881, guid: fb58be9ce6e4cce45a8af956f9b53dd4, type: 3}

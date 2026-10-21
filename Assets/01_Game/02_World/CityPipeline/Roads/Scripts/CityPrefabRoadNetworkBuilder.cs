@@ -51,6 +51,21 @@ namespace Zombera.World.Roads
         /// </summary>
         internal static bool SuppressEditorDestroyUndo { get; set; }
 
+        /// <summary>
+        ///     When false, placing city content registers no editor undo at all - neither the containers it
+        ///     creates nor the objects it removes first. A pipeline run sets this false, because the run's
+        ///     Reset stage owns restoring the world and 47 stages each collapse their own undo group, so a
+        ///     single Ctrl+Z could never restore a coherent world anyway.
+        /// </summary>
+        /// <remarks>
+        ///     Inspector / context-menu runs leave it true and keep full undo. See
+        ///     <see cref="CityGeneratedUndo" /> for why recording generated content is what overflows the
+        ///     undo stack: measured on a 4,497-building city, even one record per container (4,482
+        ///     per-building records skipped) still crossed Unity's cap, because a container's record is
+        ///     serialized together with the children it owns.
+        /// </remarks>
+        public bool RecordGeneratedContentUndo { get; set; } = true;
+
         public bool RecordTerrainUndo
         {
             get => _recordTerrainUndo;

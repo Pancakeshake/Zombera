@@ -114,9 +114,7 @@ namespace Zombera.World.Roads
                         var go = new GameObject(
                             $"DistrictFootpath_{marker.AreaId}_{e}_{s}");
                         go.transform.SetParent(footpathsParent, false);
-#if UNITY_EDITOR
-                        UnityEditor.Undo.RegisterCreatedObjectUndo(go, "Create District Footpath");
-#endif
+                        CityGeneratedUndo.RegisterChild(go, "Create District Footpath");
                         var mf = go.AddComponent<MeshFilter>();
                         var mr = go.AddComponent<MeshRenderer>();
                         mf.sharedMesh = mesh;

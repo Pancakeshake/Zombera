@@ -12,34 +12,37 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e8ccdf31a89611e44b3d2a5046512f13, type: 3}
   m_Name: CityAreaRuntimeConfig
   m_EditorClassIdentifier: Zombera.World::Zombera.World.City.CityAreaRuntimeConfig
+  biomeConfig: {fileID: 0}
+  buildingPlacementConfig: {fileID: 0}
   layout:
+    randomizeCityExtents: 0
+    randomizeBlockSpacing: 1
+    generateStreetGrid: 1
+    generateArterialRing: 1
+    clipLocalStreetsToArterialRing: 1
+    generateHighwayExits: 0
     centerXZ: {x: 500, y: 500}
     footprintShape: 0
     cityRadiusMeters: 280
     streetSpacingMeters: 80
-    randomizeCityExtents: 0
     cityHalfWidthMinMeters: 400
     cityHalfWidthMaxMeters: 400
     cityHalfDepthMinMeters: 400
     cityHalfDepthMaxMeters: 400
-    randomizeBlockSpacing: 1
     blockSpacingMinMeters: 55
     blockSpacingMaxMeters: 95
     blockSpacingJitter: 0.22
-    generateStreetGrid: 1
-    generateArterialRing: 1
-    clipLocalStreetsToArterialRing: 1
     arterialCornerRadiusMeters: 0
     arterialRingRadiusNormalized: 0.72
     arterialRingWobbleMeters: 0
-    generateHighwayExits: 0
     highwayExitCount: 4
+    guaranteedHighwayExitCount: 0
     highwayExitAngleOffsetRadians: 0
     highwayExitStartNormalized: 0.55
     highwayExitEndNormalized: 1
     layoutSeed: 0
   roadNetworkSettings: {fileID: 11400000, guid: c7475783b26f2d24bace80fa498c2307, type: 2}
-  buildingCatalog: {fileID: 11400000, guid: 9bcfb91feeb2dad44a15786f37b63fe6, type: 2}
+  buildingCatalog: {fileID: 11400000, guid: 20178908d123a5643bddca9a032edc08, type: 2}
   buildingLayoutSettings:
     gridCellMeters: 3
     streetSetbackMeters: 7
@@ -50,6 +53,7 @@ MonoBehaviour:
     rowSpacingMeters: 3
     fillInterior: 1
     placePerimeterRows: 1
+    sizeChoiceCount: 0
   useProxyPrefabs: 1
   terrainFlattenPaddingMeters: 0.35
   terrainFlattenBlendMeters: 3

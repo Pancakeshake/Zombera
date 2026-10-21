@@ -1,0 +1,5 @@
+00:01.891  blend            | Read blend: "A:\Zombera\AgentScripts\arp-axis-full.blend"
+Add-on not loaded: "auto_rig_pro", cause: No module named 'auto_rig_pro'
+Extensions: writing cache failed ([Errno 13] Permission denied: 'C:\\Users\\codyc\\AppData\\Roaming\\Blender Foundation\\Blender\\5.1\\extensions\\.cache\\compat.dat').
+Cannot read ARP prefs
+Update armature presets...

@@ -100,10 +100,14 @@ MonoBehaviour:
   alternatePowerLineSides: 1
   powerLineWireWidthMeters: 0.05
   parkedCarPrefabs:
-  - {fileID: 5619978512992951091, guid: 8e605fe459bf6114a887ff1132aff39d, type: 3}
-  - {fileID: 6337827000909536520, guid: 0e9c7e984f838b54186defab985b130a, type: 3}
+  - {fileID: 5859971204442060451, guid: a266a6afa40daac4fb0d1abc547f29e1, type: 3}
+  - {fileID: 2034957457776823729, guid: 7099eb391165d8049908bf405c944cf8, type: 3}
+  - {fileID: 1189458354840884799, guid: 57c5faf7a65944d41bb2e753766c83ca, type: 3}
+  - {fileID: 1217668276763555139, guid: 5cde34c66b857544c802378e9d2a556a, type: 3}
+  - {fileID: 2494229698633446063, guid: 435ac0e3682893b44b5dc12032ba0d38, type: 3}
   spawnParkedCars: 1
   parkedCarLotChance: 0.2
+  parkedCarStallChance: 0.55
   parkedCarSpacingMeters: 12
   parkedCarShoulderOffsetMeters: 0.8
   parkedCarLocalDensity: 0.7

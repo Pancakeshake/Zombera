@@ -26,7 +26,7 @@ RenderSettings:
   m_AmbientIntensity: 0.8050667
   m_AmbientMode: 0
   m_SubtractiveShadowColor: {r: 0.42, g: 0.478, b: 0.627, a: 1}
-  m_SkyboxMaterial: {fileID: 1778385600}
+  m_SkyboxMaterial: {fileID: 1229665926}
   m_HaloStrength: 0.5
   m_FlareStrength: 1
   m_FlareFadeSpeed: 3
@@ -2698,6 +2698,99 @@ Transform:
   - {fileID: 1906926301}
   m_Father: {fileID: 1120247747}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &944654985
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 944654989}
+  - component: {fileID: 944654988}
+  - component: {fileID: 944654987}
+  - component: {fileID: 944654986}
+  m_Layer: 0
+  m_Name: RuntimeWorldSystems
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &944654986
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 944654985}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ea7fa65a214cd72488bd5f23a96e3983, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.World::Zombera.World.Regions.RegionManager
+  autoGenerateRegionGrid: 1
+  gridSize: {x: 4, y: 4}
+  regionSizeMeters: 220
+  regionGridOrigin: {x: 0, y: 0, z: 0}
+  anchorGridToPlayerOnSessionStart: 1
+  regions: []
+  zombieSpawner: {fileID: 944654988}
+  survivorSpawner: {fileID: 944654987}
+  reducedLayerBrainTickInterval: 1
+  drawRegionBoundaries: 1
+--- !u!114 &944654987
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 944654985}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 77b3c0720b3b86f40852d73f98ad90cf, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.World::Zombera.World.Spawning.SurvivorSpawner
+  survivorPrefab: {fileID: 7776713429054656089, guid: 291664e921c321544b92bf4e441faffc, type: 3}
+  runtimeParent: {fileID: 0}
+  usePooling: 1
+  initialPoolSize: 16
+  maxRuntimeSurvivorsPerRegion: 48
+  randomizeVisualVariantsOnSpawn: 1
+  logSpawnActions: 0
+--- !u!114 &944654988
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 944654985}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 315e080bbd99608459b43d480d29ccc7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.World::Zombera.World.Spawning.RegionZombieMaterializer
+  runtimeZombieSpawner: {fileID: 0}
+  defaultZombieType: {fileID: 0}
+  zombiePrefabFallback: {fileID: -7476503458472808582, guid: 159d3a1ccfbc58d4fa06369335a4efa7, type: 3}
+  runtimeParent: {fileID: 0}
+  maxRuntimeZombiesPerRegion: 64
+  logSpawnActions: 0
+--- !u!4 &944654989
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 944654985}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &949658478
 GameObject:
   m_ObjectHideFlags: 0
@@ -3485,6 +3578,54 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1413994381}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!21 &1229665926
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Enviro/Skybox
+  m_Shader: {fileID: 4800000, guid: 34fee0a1b19b20b45aea7483b5f757da, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _GalaxyTex:
+        m_Texture: {fileID: 8900000, guid: 5734983fc81450b4187c3cfa5985edef, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MoonGlowTex:
+        m_Texture: {fileID: 2800000, guid: 6838e0810da4e49488b5d9a6ee76eb07, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MoonTex:
+        m_Texture: {fileID: 2800000, guid: c6fd9f694390e0245b6dca5812065950, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _StarsTex:
+        m_Texture: {fileID: 8900000, guid: b5a7175da0f133b4d951c19c9c2cebfc, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SunTex:
+        m_Texture: {fileID: 2800000, guid: c95bed5306e94f24ba5802d841607ac7, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats: []
+    m_Colors: []
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
 --- !u!1 &1260161814
 GameObject:
   m_ObjectHideFlags: 0
@@ -4730,54 +4871,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 159479624}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!21 &1778385600
-Material:
-  serializedVersion: 8
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_Name: Enviro/Skybox
-  m_Shader: {fileID: 4800000, guid: 34fee0a1b19b20b45aea7483b5f757da, type: 3}
-  m_Parent: {fileID: 0}
-  m_ModifiedSerializedProperties: 0
-  m_ValidKeywords: []
-  m_InvalidKeywords: []
-  m_LightmapFlags: 4
-  m_EnableInstancingVariants: 0
-  m_DoubleSidedGI: 0
-  m_CustomRenderQueue: -1
-  stringTagMap: {}
-  disabledShaderPasses: []
-  m_LockedProperties: 
-  m_SavedProperties:
-    serializedVersion: 3
-    m_TexEnvs:
-    - _GalaxyTex:
-        m_Texture: {fileID: 8900000, guid: 5734983fc81450b4187c3cfa5985edef, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _MoonGlowTex:
-        m_Texture: {fileID: 2800000, guid: 6838e0810da4e49488b5d9a6ee76eb07, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _MoonTex:
-        m_Texture: {fileID: 2800000, guid: c6fd9f694390e0245b6dca5812065950, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _StarsTex:
-        m_Texture: {fileID: 8900000, guid: b5a7175da0f133b4d951c19c9c2cebfc, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _SunTex:
-        m_Texture: {fileID: 2800000, guid: c95bed5306e94f24ba5802d841607ac7, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    m_Ints: []
-    m_Floats: []
-    m_Colors: []
-  m_BuildTextureStacks: []
-  m_AllowLocking: 1
 --- !u!1 &1778537670
 GameObject:
   m_ObjectHideFlags: 0
@@ -9207,6 +9300,15 @@ MonoBehaviour:
   headshotFieldOfView: 22
   generationTimeoutSeconds: 4
   logGenerationWarnings: 1
+  fullBodyFieldOfView: 32
+  fullBodyVerticalCenterBias: 0
+  fullBodyVerticalPadding: 0.04
+  fullBodyHorizontalPadding: 0.08
+  fullBodyMinDistance: 1
+  fullBodyMaxDistance: 8
+  fullBodyDistanceOffset: 0.05
+  fullBodyTopPadding: 0.06
+  fullBodyBottomPadding: 0.02
 --- !u!114 &3199232613570033056
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -9230,6 +9332,15 @@ MonoBehaviour:
   headshotFieldOfView: 22
   generationTimeoutSeconds: 4
   logGenerationWarnings: 1
+  fullBodyFieldOfView: 32
+  fullBodyVerticalCenterBias: 0
+  fullBodyVerticalPadding: 0.04
+  fullBodyHorizontalPadding: 0.08
+  fullBodyMinDistance: 1
+  fullBodyMaxDistance: 8
+  fullBodyDistanceOffset: 0.05
+  fullBodyTopPadding: 0.06
+  fullBodyBottomPadding: 0.02
 --- !u!1 &3204748649384801526
 GameObject:
   m_ObjectHideFlags: 0
@@ -10653,7 +10764,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bcffb0a198605474c8a4d1c67c1515fe, type: 3}
   m_Name: 
   m_EditorClassIdentifier: UMA_Core::UMA.CharacterSystem.DynamicCharacterAvatar
-  context: {fileID: 0}
+  context: {fileID: 1219896361252523382}
   umaData: {fileID: 7731903321763073469}
   defaultRendererAsset: {fileID: 0}
   umaRecipe: {fileID: 0}
@@ -10774,7 +10885,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bcffb0a198605474c8a4d1c67c1515fe, type: 3}
   m_Name: 
   m_EditorClassIdentifier: UMA_Core::UMA.CharacterSystem.DynamicCharacterAvatar
-  context: {fileID: 0}
+  context: {fileID: 1219896361252523382}
   umaData: {fileID: 7731903321780693282}
   defaultRendererAsset: {fileID: 0}
   umaRecipe: {fileID: 0}
@@ -12003,7 +12114,6 @@ GameObject:
   m_Component:
   - component: {fileID: 4719206092784957441}
   - component: {fileID: 1776637041679535691}
-  - component: {fileID: 6419662121507612242}
   - component: {fileID: 7984231391724224076}
   m_Layer: 0
   m_Name: ZombieManager
@@ -12733,24 +12843,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 2716205267009602003}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &6419662121507612242
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5668184055252754415}
-  m_Enabled: 0
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 315e080bbd99608459b43d480d29ccc7, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Zombera.World.Spawning.ZombieSpawner
-  runtimeZombieSpawner: {fileID: 0}
-  defaultZombieType: {fileID: 0}
-  zombiePrefabFallback: {fileID: -7476503458472808582, guid: 159d3a1ccfbc58d4fa06369335a4efa7, type: 3}
-  runtimeParent: {fileID: 0}
-  maxRuntimeZombiesPerRegion: 64
-  logSpawnActions: 0
 --- !u!20 &6429291229219845762
 Camera:
   m_ObjectHideFlags: 0
@@ -13505,7 +13597,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bcffb0a198605474c8a4d1c67c1515fe, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  context: {fileID: 0}
+  context: {fileID: 1219896361252523382}
   umaData: {fileID: 957147937742186211}
   defaultRendererAsset: {fileID: 0}
   umaRecipe: {fileID: 11400000, guid: e9c4ce3b586a9884f83db0fb2581ddfe, type: 2}
@@ -14463,8 +14555,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Zombera.AI.ZombieSpawner
   zombiePrefab: {fileID: -7476503458472808582, guid: 159d3a1ccfbc58d4fa06369335a4efa7, type: 3}
+  zombieTypePrefabOverrides: []
   poolParent: {fileID: 0}
   autoInitializeOnSpawn: 1
+  applyZombieTypeTuning: 1
+  logTypeResolution: 1
 --- !u!4 &7989774195330068515
 Transform:
   m_ObjectHideFlags: 0
@@ -15865,3 +15960,5 @@ SceneRoots:
   - {fileID: 5872375269466950007}
   - {fileID: 1211328271}
   - {fileID: 1885656387}
+  - {fileID: 643879809}
+  - {fileID: 944654989}

@@ -50,10 +50,42 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7113089054329222144, guid: 8fe768523bc48fa41ab8fa758abf41f1, type: 3}
       propertyPath: m_Name
-      value: Chair25 Variant
+      value: Chair_047x043x110_Black
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 7113089054329222144, guid: 8fe768523bc48fa41ab8fa758abf41f1, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2008937598547565356}
   m_SourcePrefab: {fileID: 100100000, guid: 8fe768523bc48fa41ab8fa758abf41f1, type: 3}
+--- !u!1 &5220084710637193209 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 7113089054329222144, guid: 8fe768523bc48fa41ab8fa758abf41f1, type: 3}
+  m_PrefabInstance: {fileID: 3082630029762982905}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &2008937598547565356
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5220084710637193209}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.00000011920929, y: 0.5509179, z: 0.038738802}
+  m_Size: 1.1018361
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.03180727
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 5803966115003726833}
+  m_Enabled: 1
+--- !u!23 &5803966115003726833 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8812532661106640904, guid: 8fe768523bc48fa41ab8fa758abf41f1, type: 3}
+  m_PrefabInstance: {fileID: 3082630029762982905}
+  m_PrefabAsset: {fileID: 0}

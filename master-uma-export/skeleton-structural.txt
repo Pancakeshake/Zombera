@@ -1,0 +1,53 @@
+==========================================================================================
+STRUCTURAL vs HELPER BONE AGREEMENT - UMA male source vs female source
+==========================================================================================
+
+  shared bones        : 153
+  structural bones    : 21
+  helper/face/finger  : 132
+
+--- A. FREE-SCALE FIT OVER THE 21 STRUCTURAL BONES ---
+  solved scale        : 101.135175
+  det(R)              : +1.00000000
+  residual (male-local units, 1 unit = 1 cm): median=3.4202  p95=4.3779  max=4.3779
+
+--- B. SCALE PINNED AT 100.0000 (the measured unit ratio: both bodies are 199.4 cm tall) ---
+  residual over structural bones : median=3.1839  p95=4.7271  max=4.7271  (cm)
+  worst 10 structural bones:
+    RightArm         residual=  4.73 cm
+    LeftArm          residual=  4.73 cm
+    RightForeArm     residual=  4.31 cm
+    LeftForeArm      residual=  4.31 cm
+    LeftHand         residual=  3.98 cm
+    RightHand        residual=  3.98 cm
+    RightUpLeg       residual=  3.46 cm
+    LeftUpLeg        residual=  3.46 cm
+    LowerBack        residual=  3.39 cm
+    LeftLeg          residual=  3.18 cm
+
+--- C. ALL 153 BONES UNDER THE STRUCTURAL, SCALE-100 FIT (helpers included) ---
+  residual over all bones : median=1.4293  p95=4.6740  max=5.5148  (cm)
+  structural subset : median=3.6946  max=4.5862  (cm)
+  helper subset     : median=1.2828  max=5.5148  (cm)
+  10 worst helper bones:
+    RightInnerBreast     residual=  5.51 cm
+    LeftInnerBreast      residual=  5.51 cm
+    RightHandFinger05_03 residual=  4.97 cm
+    LeftHandFinger05_03  residual=  4.97 cm
+    RightHandFinger04_03 residual=  4.85 cm
+    LeftHandFinger04_03  residual=  4.85 cm
+    RightHandFinger03_03 residual=  4.69 cm
+    LeftHandFinger03_03  residual=  4.69 cm
+    RightHandFinger05_02 residual=  4.66 cm
+    LeftHandFinger05_02  residual=  4.66 cm
+
+--- D. THE MESH UNDER THE SCALE-100 STRUCTURAL FIT ---
+  female mesh extent after fitting: [-69.36 -17.71  -0.44] .. [ 77.35  17.22 199.14]  (male-local cm)
+  male   mesh extent (= master's space): [-78.   -19.65   0.23] .. [ 78.    19.26 199.6 ]  (male-local cm)
+  male   mesh size : [156.    38.91 199.38] units (cm)
+  female mesh size : [146.7   34.93 199.58] units (cm)
+  size difference  : [-9.3  -3.99  0.2 ] cm
+
+--- VERDICT ---
+  structural bone agreement at scale 100 : median 3.69 cm, worst 4.59 cm
+  one shared skeleton is NOT SOUND (worst 4.6 cm at a joint)

@@ -1,0 +1,6 @@
+Shirt_Shell|Chest|A:\Zombera\master-shirt-export\Shirt_Shell.fbx|C:\Users\codyc\AppData\Local\Temp\dsh-1CQDjp\uma-text\Shirt_Shell
+Pants_Shell|Legs|A:\Zombera\master-shirt-export\Pants_Shell.fbx|C:\Users\codyc\AppData\Local\Temp\dsh-1CQDjp\uma-text\Pants_Shell
+Boots|Feet|A:\Zombera\master-shirt-export\Boots.fbx|C:\Users\codyc\AppData\Local\Temp\dsh-1CQDjp\uma-text\Boots
+Camo_Hat|Helmet|A:\Zombera\master-shirt-export\Camo_Hat.fbx|C:\Users\codyc\AppData\Local\Temp\dsh-1CQDjp\uma-text\Camo_Hat
+Backpack|Cape|A:\Zombera\master-shirt-export\Backpack.fbx|C:\Users\codyc\AppData\Local\Temp\dsh-1CQDjp\uma-text\Backpack
+Straps|Shoulders|A:\Zombera\master-shirt-export\Straps.fbx|C:\Users\codyc\AppData\Local\Temp\dsh-1CQDjp\uma-text\Straps

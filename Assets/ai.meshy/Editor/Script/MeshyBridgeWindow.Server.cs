@@ -15,9 +15,11 @@ public partial class MeshyBridgeWindow
 	{
 		if (!servicesInitialized || transportServer == null) return;
 
-		if (!transportServer.IsRunning && !IsRunning) return;
+		// No early-out on IsRunning: a listener that is bound but not running is exactly the state
+		// that leaks the port, so it must always be closed.
+		if (transportServer.IsRunning)
+			MeshyBridgeDiagnostics.LogInfo("server", "Stopping server");
 
-		MeshyBridgeDiagnostics.LogInfo("server", "Stopping server");
 		transportServer.Stop(blocking);
 	}
 

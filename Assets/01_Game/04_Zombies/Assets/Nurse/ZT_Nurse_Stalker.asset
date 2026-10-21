@@ -11,13 +11,14 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 54bffb31d514dca4f8e849468b9e4623, type: 3}
   m_Name: ZT_Nurse_Stalker
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   zombieTypeId: zombie.nurse.stalker
   displayName: Nurse Stalker
   baseHealth: 55
   moveSpeed: 1.75
   attackDamage: 7
   defaultAiTickInterval: 0.34
+  prefab: {fileID: 3540468754247532070, guid: f77fae4aafacc574cafd10a2b24f1515, type: 3}
   perceptionRadius: 18
   aggressionMultiplier: 1.25
   hordeAffinity: 0.85

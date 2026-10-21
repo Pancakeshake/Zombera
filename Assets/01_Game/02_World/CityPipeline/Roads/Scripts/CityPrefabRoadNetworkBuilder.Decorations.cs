@@ -27,9 +27,32 @@ namespace Zombera.World.Roads
         public void PlaceTrees()
         {
 #if UNITY_EDITOR
+            // Same policy as PlaceBuildingsInAreas: this pass also creates one container per LOT, so a
+            // pipeline run must not record them either (see RecordGeneratedContentUndo).
+            var previousSuppressDestroy = SuppressEditorDestroyUndo;
+            SuppressEditorDestroyUndo = !RecordGeneratedContentUndo;
+            CityGeneratedUndo.SuppressRecords = !RecordGeneratedContentUndo;
+
             Undo.IncrementCurrentGroup();
             var undoGroup = Undo.GetCurrentGroup();
 
+            try
+            {
+                PlaceTreesCore();
+            }
+            finally
+            {
+                CityGeneratedUndo.SuppressRecords = false;
+                SuppressEditorDestroyUndo = previousSuppressDestroy;
+            }
+
+            Undo.CollapseUndoOperations(undoGroup);
+#endif
+        }
+
+#if UNITY_EDITOR
+        private void PlaceTreesCore()
+        {
             var areasRoot = transform.Find(CityNamedAreasContainerName);
             if (areasRoot == null)
             {
@@ -70,10 +93,8 @@ namespace Zombera.World.Roads
             }
 
             Debug.Log("[CityPrefabRoadNetworkBuilder] Placed trees=" + placed + " (seed=" + wrapperSeed + ").", this);
-
-            Undo.CollapseUndoOperations(undoGroup);
-#endif
         }
+#endif
 
         public void ClearTrees()
         {

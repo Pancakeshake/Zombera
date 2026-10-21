@@ -1,0 +1,16 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0556f71fee90f0c408c986310326d0b0, type: 3}
+  m_Name: RegionRuntimeCatalog
+  m_EditorClassIdentifier: Zombera.World::Zombera.World.Regions.RegionRuntimeCatalog
+  survivorPrefab: {fileID: 7776713429054656089, guid: 291664e921c321544b92bf4e441faffc, type: 3}
+  zombiePrefab: {fileID: -7476503458472808582, guid: 159d3a1ccfbc58d4fa06369335a4efa7, type: 3}

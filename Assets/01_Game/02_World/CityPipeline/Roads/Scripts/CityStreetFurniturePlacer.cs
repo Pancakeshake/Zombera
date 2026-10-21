@@ -179,9 +179,7 @@ namespace Zombera.World.Roads
                 var pos = new Vector3(point.x, resolveHeight(point), point.y);
                 var instance = UnityEngine.Object.Instantiate(prefab, pos, Quaternion.Euler(0f, yaw, 0f), parent);
                 instance.name = label + "_" + placed;
-#if UNITY_EDITOR
-                UnityEditor.Undo.RegisterCreatedObjectUndo(instance, "Place Street Furniture");
-#endif
+                CityGeneratedUndo.RegisterChild(instance, "Place Street Furniture");
                 records.Add(new PlacementRecord(point, settings.minSeparationMeters));
                 placed++;
             }
@@ -251,9 +249,9 @@ namespace Zombera.World.Roads
 
             var go = new GameObject(ContainerName);
             go.transform.SetParent(networkRoot, false);
-#if UNITY_EDITOR
-            UnityEditor.Undo.RegisterCreatedObjectUndo(go, "Create Street Furniture Container");
-#endif
+            // Clear() destroys the previous container before every pass, so this one owns the undo record
+            // for every prop placed into it.
+            CityGeneratedUndo.RegisterRoot(go, "Create Street Furniture Container");
             return go.transform;
         }
     }

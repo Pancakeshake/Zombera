@@ -1,4 +1,4 @@
-#if UNITY_EDITOR
+﻿#if UNITY_EDITOR
 // ItemPipelineWindow.Gui.cs
 // Layout only. Every method here reads cached fields and paints them; nothing scans, runs or writes.
 //
@@ -223,8 +223,24 @@ namespace Zombera.Editor
         /// </summary>
         private void DrawScan()
         {
-            EditorGUILayout.LabelField("Scan", EditorStyles.miniBoldLabel);
+            // A FOLDOUT, CLOSED BY DEFAULT. The scan text is evidence, not a control: it was a permanent 60 px text block
+            // between the run controls and the timing bars, which pushed the bars - the thing this page is actually read
+            // for - below the fold on a small window. Its header carries the one line worth seeing without opening it.
+            _showScan = EditorGUILayout.Foldout(_showScan, ScanHeader(), true);
+            if (!_showScan) return;
+
+            EditorGUI.indentLevel++;
             EditorGUILayout.TextArea(_scanReport ?? string.Empty, GUILayout.MinHeight(60f));
+            EditorGUI.indentLevel--;
+        }
+
+        /// <summary>First line of the scan report, so the foldout says what happened without being opened.</summary>
+        private string ScanHeader()
+        {
+            if (string.IsNullOrEmpty(_scanReport)) return "Scan — not scanned yet";
+
+            var firstLine = _scanReport.Split('\n')[0].Trim();
+            return "Scan — " + (firstLine.Length > 90 ? firstLine.Substring(0, 90) + "…" : firstLine);
         }
 
         private void DrawLastReport()

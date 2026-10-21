@@ -119,14 +119,20 @@ MonoBehaviour:
   spawnProceduralSidewalkMeshes: 1
   kerbWidthMeters: 0.4
   proceduralSidewalkWidthMeters: 2
+  proceduralSidewalkExtraWidthMeters: 0.1
   proceduralSidewalkLiftMeters: 0.2
   proceduralSidewalkBevelWidthMeters: 0.3
+  proceduralSidewalkEndBevelMeters: 2.5
+  proceduralSidewalkBaseDepthMeters: -0.04
   proceduralSidewalkOuterEdgeDropMeters: 0.04
+  proceduralSidewalkDrivewayCrossingsEnabled: 1
+  proceduralSidewalkDrivewayTopOffsetMeters: 0.02
+  proceduralSidewalkDrivewayLengthMultiplier: 3
   roadSurfaceLiftMeters: 0.08
   roadGroundClearanceMeters: 0.05
   roadUvWorldUnitsPerTile: 4
   kerbMaterial: {fileID: 0}
-  sidewalkMaterial: {fileID: 2100000, guid: 17173c703df40324ab1de89d2d37633e, type: 2}
+  sidewalkMaterial: {fileID: 2100000, guid: 986f83d8870076f47b270ea1078f9036, type: 2}
   highwayMeshSegmentLengthMeters: 1.25
   combineProceduralMeshesPerLayer: 1
   tileBorderContinuityMarginMeters: 12

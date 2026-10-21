@@ -44,6 +44,13 @@ namespace Zombera.World
         public MonoBehaviour[] PieceScripts;
         public GameObject Proxy;
 
+        /// <summary>
+        ///     True when <see cref="Proxy" /> is an object the fence generator baked into the
+        ///     scene, false when this component merged it at runtime. A baked proxy belongs to the
+        ///     scene and must survive <c>ReleaseProxies</c>; a runtime one is ours to destroy.
+        /// </summary>
+        public bool ProxyIsBaked;
+
         /// <summary>World-space bounds of the REAL pieces, used for the distance test.</summary>
         public Bounds WorldBounds;
 
@@ -120,10 +127,21 @@ namespace Zombera.World
             // silently proxied one panel per lot and left the other 1,171 fully detailed.
             //
             // The container itself carries no renderer, so a single subtree call is exactly the
-            // piece set and needs no filtering.
+            // piece set and needs no filtering - EXCEPT for the merged proxy, which the city
+            // pipeline now bakes into that same subtree. It is a child named FenceProxy holding
+            // one renderer, one collider and no scripts; without the filter below it would come
+            // back as a piece, and the group would merge the proxy into a proxy of itself.
             container.GetComponentsInChildren(true, renderers);
             container.GetComponentsInChildren(true, colliders);
             container.GetComponentsInChildren(true, scripts);
+
+            var proxy = container.Find(FenceProxyNaming.ProxyObjectName);
+            if (proxy != null)
+            {
+                RemoveUnder(renderers, proxy);
+                RemoveUnder(colliders, proxy);
+                RemoveUnder(scripts, proxy);
+            }
 
             if (renderers.Count == 0) return null;
 
@@ -142,6 +160,25 @@ namespace Zombera.World
             var bounds = renderers[0].bounds;
             for (var i = 1; i < renderers.Count; i++) bounds.Encapsulate(renderers[i].bounds);
             return bounds;
+        }
+
+        /// <summary>
+        ///     Drops every element whose transform sits under <paramref name="root" />, in place
+        ///     and without allocating - one write index, no LINQ, because this runs over a
+        ///     container's whole subtree.
+        /// </summary>
+        private static void RemoveUnder<T>(List<T> items, Transform root) where T : Component
+        {
+            var write = 0;
+            for (var i = 0; i < items.Count; i++)
+            {
+                var item = items[i];
+                if (item == null) continue;
+                if (item.transform.IsChildOf(root)) continue;
+                items[write++] = item;
+            }
+
+            if (write < items.Count) items.RemoveRange(write, items.Count - write);
         }
     }
 }

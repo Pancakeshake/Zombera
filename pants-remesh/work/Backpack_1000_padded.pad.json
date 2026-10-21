@@ -1,0 +1,29 @@
+{
+  "coverage_before": 0.6269,
+  "reach_needed": 120,
+  "reach_used": 1600,
+  "reach_by_image": {
+    "Backpack_basecolor_2048.png": 120,
+    "Backpack_roughness_2048.png": 120,
+    "Backpack_normal_2048.png": 122,
+    "Backpack_metallic_2048.png": 128
+  },
+  "padded": {
+    "Backpack_basecolor_2048.png": 488476,
+    "Backpack_roughness_2048.png": 488195,
+    "Backpack_normal_2048.png": 659209,
+    "Backpack_metallic_2048.png": 3367316
+  },
+  "saved": {
+    "Backpack_basecolor_2048.png": "A:\\Zombera\\pants-remesh\\textures-q1000\\Backpack_basecolor_2048.png",
+    "Backpack_roughness_2048.png": "A:\\Zombera\\pants-remesh\\textures-q1000\\Backpack_roughness_2048.png",
+    "Backpack_normal_2048.png": "A:\\Zombera\\pants-remesh\\textures-q1000\\Backpack_normal_2048.png",
+    "Backpack_metallic_2048.png": "A:\\Zombera\\pants-remesh\\textures-q1000\\Backpack_metallic_2048.png"
+  },
+  "verify": {
+    "image": "Backpack_basecolor_2048.png",
+    "p05": 0.0601,
+    "p50": 0.0824
+  },
+  "ok": true
+}

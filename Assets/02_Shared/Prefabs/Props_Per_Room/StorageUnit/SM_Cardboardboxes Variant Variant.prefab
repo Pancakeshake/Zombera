@@ -50,10 +50,42 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1700670582349336559, guid: fd5f664b1621b8b47a7f62e804094ffe, type: 3}
       propertyPath: m_Name
-      value: SM_Cardboardboxes Variant
+      value: SM_Cardboardboxes Variant Variant
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 1700670582349336559, guid: fd5f664b1621b8b47a7f62e804094ffe, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5279759916076931607}
   m_SourcePrefab: {fileID: 100100000, guid: fd5f664b1621b8b47a7f62e804094ffe, type: 3}
+--- !u!23 &392758954489879177 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 1700670582349336464, guid: fd5f664b1621b8b47a7f62e804094ffe, type: 3}
+  m_PrefabInstance: {fileID: 1363080862079030553}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &392758954489879286 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1700670582349336559, guid: fd5f664b1621b8b47a7f62e804094ffe, type: 3}
+  m_PrefabInstance: {fileID: 1363080862079030553}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &5279759916076931607
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 392758954489879286}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.015540123, y: 0.47949848, z: -0.15128142}
+  m_Size: 2.161881
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.06240813
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 392758954489879177}
+  m_Enabled: 1

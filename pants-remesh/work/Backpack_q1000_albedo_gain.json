@@ -1,0 +1,9 @@
+{
+  "atlas": "A:\\Zombera\\pants-remesh\\bake-q1000\\Backpack_basecolor_2048.png",
+  "source_image": "Image_0.009",
+  "atlas_p50": 0.0797385647892952,
+  "atlas_mean": 0.08484793170637661,
+  "source_p50": 0.08235294371843338,
+  "source_mean": 0.08911493725141217,
+  "gain": 1.05029
+}

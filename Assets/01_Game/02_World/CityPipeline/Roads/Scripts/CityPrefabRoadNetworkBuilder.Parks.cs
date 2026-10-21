@@ -59,7 +59,7 @@ namespace Zombera.World.Roads
                 ClearParkContent(area);
                 var contentRoot = new GameObject(ParkContentContainerName);
                 contentRoot.transform.SetParent(area, false);
-                Undo.RegisterCreatedObjectUndo(contentRoot, "Create Park Content");
+                CityGeneratedUndo.RegisterRoot(contentRoot, "Create Park Content");
 
                 built += ScatterTrees(contentRoot.transform, marker, catalog, settings, rng);
                 built += ScatterBenches(contentRoot.transform, marker, benchPrefab, settings, rng);
@@ -119,9 +119,7 @@ namespace Zombera.World.Roads
                 instance.transform.localScale = Vector3.one *
                     Mathf.Lerp(settings.treeScaleMin, settings.treeScaleMax, (float)rng.NextDouble());
                 instance.name = "ParkTree_" + placed;
-#if UNITY_EDITOR
-                Undo.RegisterCreatedObjectUndo(instance, "Place Park Tree");
-#endif
+                CityGeneratedUndo.RegisterChild(instance, "Place Park Tree");
                 placed++;
             }
 
@@ -145,9 +143,7 @@ namespace Zombera.World.Roads
                 var pos = new Vector3(x, 0f, z);
                 var instance = Instantiate(benchPrefab, pos, Quaternion.Euler(0f, (float)(rng.NextDouble() * 360.0), 0f), parent);
                 instance.name = "ParkBench_" + i;
-#if UNITY_EDITOR
-                Undo.RegisterCreatedObjectUndo(instance, "Place Park Bench");
-#endif
+                CityGeneratedUndo.RegisterChild(instance, "Place Park Bench");
             }
 
             return count > 0 ? 1 : 0;

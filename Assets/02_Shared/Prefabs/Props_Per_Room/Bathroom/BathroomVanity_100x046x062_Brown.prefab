@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 5359677707842023922, guid: af480e9db557e1d4ca4f6f6a991c860c, type: 3}
       propertyPath: m_Name
-      value: BathroomVanity06 Variant
+      value: BathroomVanity_100x046x062_Brown
       objectReference: {fileID: 0}
     - target: {fileID: 9116052351428629858, guid: af480e9db557e1d4ca4f6f6a991c860c, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,37 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 5359677707842023922, guid: af480e9db557e1d4ca4f6f6a991c860c, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7268471937306720095}
   m_SourcePrefab: {fileID: 100100000, guid: af480e9db557e1d4ca4f6f6a991c860c, type: 3}
+--- !u!1 &798426040788569684 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5359677707842023922, guid: af480e9db557e1d4ca4f6f6a991c860c, type: 3}
+  m_PrefabInstance: {fileID: 4716942517845573542}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &7268471937306720095
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 798426040788569684}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.00000011920929, y: 0.31045353, z: -0.000000029802322}
+  m_Size: 1.0045247
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.028998131
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 3241602411038200646}
+  m_Enabled: 1
+--- !u!23 &3241602411038200646 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 7892996009887034592, guid: af480e9db557e1d4ca4f6f6a991c860c, type: 3}
+  m_PrefabInstance: {fileID: 4716942517845573542}
+  m_PrefabAsset: {fileID: 0}

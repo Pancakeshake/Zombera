@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 9026488735473159749}
   - component: {fileID: 1606707822616782895}
   - component: {fileID: 4982511747226177569}
+  - component: {fileID: 6901595113043776297}
   m_Layer: 7
   m_Name: Fence_Panel_Chainlink_4m
   m_TagString: Untagged
@@ -75,6 +76,25 @@ MonoBehaviour:
   onDestroyed:
     m_PersistentCalls:
       m_Calls: []
+--- !u!205 &6901595113043776297
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2544649934297146880}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0, y: 0.9249998, z: -0.00000011175871}
+  m_Size: 4
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.046188023
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 6036850585055014874}
+  m_Enabled: 1
 --- !u!1 &3298271564988164947
 GameObject:
   m_ObjectHideFlags: 0
@@ -209,5 +229,10 @@ PrefabInstance:
 --- !u!4 &4867299673935697077 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 7491cf76af3550743b060405d0835247, type: 3}
+  m_PrefabInstance: {fileID: 4901788032055817054}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &6036850585055014874 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: -7511558181221131132, guid: 7491cf76af3550743b060405d0835247, type: 3}
   m_PrefabInstance: {fileID: 4901788032055817054}
   m_PrefabAsset: {fileID: 0}

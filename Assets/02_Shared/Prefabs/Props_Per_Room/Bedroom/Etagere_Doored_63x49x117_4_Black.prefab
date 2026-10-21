@@ -50,10 +50,48 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6626231140295393069, guid: e52c2b5624a72ea4698e6b731b5902c7, type: 3}
       propertyPath: m_Name
-      value: Etagere_Doored_63x49x117_4
+      value: Etagere_Doored_63x49x117_4_Black
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6626231140295393069, guid: e52c2b5624a72ea4698e6b731b5902c7, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8861162431493072038}
   m_SourcePrefab: {fileID: 100100000, guid: e52c2b5624a72ea4698e6b731b5902c7, type: 3}
+--- !u!23 &472243633332529284 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 377474778214602886, guid: e52c2b5624a72ea4698e6b731b5902c7, type: 3}
+  m_PrefabInstance: {fileID: 265906281009590274}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &4521581952346003651 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 4399826134082627777, guid: e52c2b5624a72ea4698e6b731b5902c7, type: 3}
+  m_PrefabInstance: {fileID: 265906281009590274}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &6360677274608406319 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6626231140295393069, guid: e52c2b5624a72ea4698e6b731b5902c7, type: 3}
+  m_PrefabInstance: {fileID: 265906281009590274}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &8861162431493072038
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6360677274608406319}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.002561152, y: 0.58679336, z: -0.02379337}
+  m_Size: 1.1745518
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.033906393
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 472243633332529284}
+    - renderer: {fileID: 4521581952346003651}
+  m_Enabled: 1

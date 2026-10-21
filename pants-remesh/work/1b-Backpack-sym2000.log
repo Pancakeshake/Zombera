@@ -1,0 +1,30 @@
+[qr-cli] Blender 5.1.0 (GUI mode - required by the engine)
+[qr-cli] add-on enabled: quad_remesher_1_4
+[qr-cli] input  : A:\Zombera\pants-remesh\work\Backpack_source.blend
+[qr-cli] output : A:\Zombera\pants-remesh\work\Backpack_sym2000.blend
+00:02.235  blend            | Read blend: "A:\Zombera\pants-remesh\work\Backpack_source.blend"
+[qr-cli] loaded (objects=1)
+[qr-cli] target : 'Backpack' verts=566 polys=832
+[qr-cli] kept pre-remesh copy as 'Backpack_source'
+[qr-cli] settings: {'target_count': 2000, 'adaptive_size': 50.0, 'adapt_quad_count': False, 'symmetry': 'X'}
+[qr-cli] watching C:\Users\codyc\AppData\Local\Temp\Exoside\QuadRemesher\Blender\progress.txt
+[qr-cli] selected inside override: ['Backpack'] (active=Backpack)
+
+FBX export starting... 'C:/Users/codyc/AppData/Local/Temp/Exoside/QuadRemesher/Blender/inputMesh.fbx'
+export finished in 0.0077 sec.
+[qr-cli] qremesher.remesh() -> {'RUNNING_MODAL'}
+[qr-cli] progress=0.9504 (0.050)
+00:03.203  operator         | Remeshing Succeded !
+FBX version: 7400
+[qr-cli] progress=2.0
+[qr-cli] engine reported success; importing C:\Users\codyc\AppData\Local\Temp\Exoside\QuadRemesher\Blender\retopo.fbx
+FBX version: 7400
+[qr-cli] imported 'Backpack' verts=3206 polys=3028 materials=['Material_0.002']
+[qr-cli] removed 1 duplicate object(s) from the add-on: ['Retopo_Backpack']
+Info: Saved as "Backpack_sym2000.blend"
+[qr-cli] wrote A:\Zombera\pants-remesh\work\Backpack_sym2000.blend
+[qr-cli] report: A:\Zombera\pants-remesh\work\Backpack_sym2000.qr.json
+[qr-cli] DONE phase=done ok=True elapsed=1.1s
+00:03.344  blend            | Saved session recovery to "C:\Users\codyc\AppData\Local\Temp\quit.blend"
+
+Blender quit

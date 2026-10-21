@@ -62,10 +62,48 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8730877630595790858, guid: 30deeb94d1bf8a64da6be5ddd6d03a84, type: 3}
       propertyPath: m_Name
-      value: TissueHanger05 Variant
+      value: TissueHanger_018x024x017_White_b
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 8730877630595790858, guid: 30deeb94d1bf8a64da6be5ddd6d03a84, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1847197449662793605}
   m_SourcePrefab: {fileID: 100100000, guid: 30deeb94d1bf8a64da6be5ddd6d03a84, type: 3}
+--- !u!23 &473438904221808971 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 4082869429352424163, guid: 30deeb94d1bf8a64da6be5ddd6d03a84, type: 3}
+  m_PrefabInstance: {fileID: 4483538152893963176}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &1139531109105373228 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 3596361455057521540, guid: 30deeb94d1bf8a64da6be5ddd6d03a84, type: 3}
+  m_PrefabInstance: {fileID: 4483538152893963176}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &5121424847200002978 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8730877630595790858, guid: 30deeb94d1bf8a64da6be5ddd6d03a84, type: 3}
+  m_PrefabInstance: {fileID: 4483538152893963176}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &1847197449662793605
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5121424847200002978}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.09460971, y: 0.039297715, z: 0.0077095106}
+  m_Size: 0.24272154
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.0070067677
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 473438904221808971}
+    - renderer: {fileID: 1139531109105373228}
+  m_Enabled: 1

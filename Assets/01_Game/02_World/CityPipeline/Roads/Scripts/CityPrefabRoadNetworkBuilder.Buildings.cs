@@ -46,9 +46,35 @@ namespace Zombera.World.Roads
         public void PlaceBuildingsInAreas()
         {
 #if UNITY_EDITOR
+            // A pipeline run records no undo for generated content (see RecordGeneratedContentUndo): the
+            // run's Reset stage owns restoration, and the records a 4,500-building pass needs are what
+            // overflow the undo stack. Both halves are switched - the placements (CityGeneratedUndo) and
+            // the clears of the previous pass's output (SuppressEditorDestroyUndo) - and both are restored
+            // below, so an inspector run keeps full undo.
+            var previousSuppressDestroy = SuppressEditorDestroyUndo;
+            SuppressEditorDestroyUndo = !RecordGeneratedContentUndo;
+            CityGeneratedUndo.SuppressRecords = !RecordGeneratedContentUndo;
+
             Undo.IncrementCurrentGroup();
             var undoGroup = Undo.GetCurrentGroup();
 
+            try
+            {
+                PlaceBuildingsCore();
+            }
+            finally
+            {
+                CityGeneratedUndo.SuppressRecords = false;
+                SuppressEditorDestroyUndo = previousSuppressDestroy;
+            }
+
+            Undo.CollapseUndoOperations(undoGroup);
+#endif
+        }
+
+#if UNITY_EDITOR
+        private void PlaceBuildingsCore()
+        {
             var areasRoot = transform.Find(CityNamedAreasContainerName);
             if (areasRoot == null)
             {
@@ -77,6 +103,7 @@ namespace Zombera.World.Roads
             // seeded from its own region-derived seed so every town gets a stable,
             // independent building layout. Single-city mode keeps the template seed.
             var placeWatch = System.Diagnostics.Stopwatch.StartNew();
+            CityGeneratedUndo.ResetCounters();
             int placedCount;
             string seedLabel;
             if (RegionModeActive)
@@ -99,13 +126,10 @@ namespace Zombera.World.Roads
 
             Debug.Log(
                 "[CityPrefabRoadNetworkBuilder] Placed buildings=" + placedCount +
-                " in " + placeWatch.ElapsedMilliseconds + "ms (seed=" + seedLabel + ").", this);
-
-            Undo.CollapseUndoOperations(undoGroup);
-#endif
+                " in " + placeWatch.ElapsedMilliseconds + "ms (seed=" + seedLabel + ", " +
+                CityGeneratedUndo.DescribeCounters() + ").", this);
         }
 
-#if UNITY_EDITOR
         private static List<Transform> CollectAreaTransforms(Transform areasRoot)
         {
             var transforms = new List<Transform>(areasRoot.childCount);
@@ -267,7 +291,9 @@ namespace Zombera.World.Roads
             var placed = 0;
             var container = new GameObject(PlacedBuildingsContainerName);
             container.transform.SetParent(areaTransform, false);
-            Undo.RegisterCreatedObjectUndo(container, "Place District Buildings");
+            // One undo record for the whole area: the buildings placed into this container below are
+            // deliberately NOT registered individually (see CityGeneratedUndo).
+            CityGeneratedUndo.RegisterRoot(container, "Place District Buildings");
 
             for (var p = 0; p < placements.Count; p++)
             {
@@ -288,11 +314,7 @@ namespace Zombera.World.Roads
                     CityPipelineFailureMarkers.Add(
                         new Vector3(placement.WorldPosition.x, groundY, placement.WorldPosition.y),
                         "Building rejected: does not fit outline");
-#if UNITY_EDITOR
-                    Undo.DestroyObjectImmediate(instance);
-#else
-                    Object.Destroy(instance);
-#endif
+                    CityGeneratedUndo.DestroyGenerated(instance);
                     continue;
                 }
 
@@ -365,11 +387,7 @@ namespace Zombera.World.Roads
 
         private static bool DestroyFailedStateBuilding(GameObject instance)
         {
-#if UNITY_EDITOR
-            Undo.DestroyObjectImmediate(instance);
-#else
-            Object.Destroy(instance);
-#endif
+            CityGeneratedUndo.DestroyGenerated(instance);
             return false;
         }
 

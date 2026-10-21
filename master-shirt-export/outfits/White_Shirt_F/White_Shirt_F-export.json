@@ -1,0 +1,231 @@
+{
+  "source_blend": "C:\\Users\\codyc\\OneDrive\\Desktop\\GameDev\\Blender_Game_Assets\\Master\\Master_with_UMA.blend",
+  "align_body": {
+    "json": "A:\\Zombera\\master-shirt-export\\uma-body-female.json",
+    "residual_m": 0.00614,
+    "axes": [
+      0,
+      1,
+      2
+    ],
+    "signs": [
+      -1,
+      -1,
+      1
+    ],
+    "offset": [
+      1.78385,
+      -0.06926,
+      -0.00784
+    ]
+  },
+  "source": {
+    "mesh": "White_Shirt_F",
+    "vertices": 481,
+    "polygons": 438,
+    "uv_layers": [
+      "UVMap"
+    ],
+    "materials": [
+      "White_Shirt_baked"
+    ],
+    "vertex_groups": 20,
+    "armature": "Hips_Female",
+    "armature_bones": 153,
+    "armature_scale": [
+      0.01,
+      0.01,
+      0.01
+    ],
+    "bounds": [
+      [
+        1.437,
+        -0.23,
+        1.086
+      ],
+      [
+        2.1456,
+        0.1245,
+        1.7347
+      ]
+    ],
+    "world_size_m": [
+      0.7086,
+      0.3545,
+      0.6487
+    ]
+  },
+  "fit_before": {
+    "samples": 481,
+    "min_m": -0.0353,
+    "p05_m": 0.0085,
+    "median_m": 0.0297,
+    "p95_m": 0.0457,
+    "max_m": 0.0578,
+    "fraction_inside": 0.0249
+  },
+  "uv": {
+    "created": false,
+    "layers": [
+      "UVMap"
+    ]
+  },
+  "mesh_bake": {
+    "worst_drift_m": 0.0
+  },
+  "after_bake": {
+    "bounds": [
+      [
+        1.437,
+        -0.23,
+        1.086
+      ],
+      [
+        2.1456,
+        0.1245,
+        1.7347
+      ]
+    ]
+  },
+  "fit_after": {
+    "samples": 481,
+    "min_m": -0.0353,
+    "p05_m": 0.0085,
+    "median_m": 0.0297,
+    "p95_m": 0.0457,
+    "max_m": 0.0578,
+    "fraction_inside": 0.0249
+  },
+  "fit_after_split": {
+    "low_y": {
+      "samples": 128,
+      "median_m": 0.0329,
+      "fraction_inside": 0.0547
+    },
+    "high_y": {
+      "samples": 353,
+      "median_m": 0.029,
+      "fraction_inside": 0.0142
+    }
+  },
+  "normals_before": {
+    "vertices": 481,
+    "inward": 23,
+    "fraction_inward": 0.0478
+  },
+  "frame_to_slot": {
+    "min": [
+      -0.3617,
+      -0.1938,
+      1.0938
+    ],
+    "max": [
+      0.3469,
+      0.1608,
+      1.7425
+    ]
+  },
+  "fit_placed": {
+    "samples": 481,
+    "min_m": -0.0353,
+    "p05_m": 0.0089,
+    "median_m": 0.0297,
+    "p95_m": 0.0461,
+    "max_m": 0.0578,
+    "fraction_inside": 0.0249
+  },
+  "expect_size_m": [
+    0.7086,
+    0.3546,
+    0.6487
+  ],
+  "armature_bake": {
+    "baked_scale": [
+      0.01,
+      0.01,
+      0.01
+    ],
+    "worst_bone_shift_m": 0.0
+  },
+  "wrappers": {
+    "synthesised": true,
+    "bones": 158,
+    "reparented": [
+      "LowerBack",
+      "LeftUpLeg",
+      "RightUpLeg"
+    ]
+  },
+  "written": {
+    "path": "A:\\Zombera\\master-shirt-export\\outfits\\White_Shirt_F\\White_Shirt_F.fbx",
+    "bytes": 357836,
+    "mb": 0.34
+  },
+  "textures": [
+    "A:\\Zombera\\master-shirt-export\\outfits\\White_Shirt_F\\textures\\White_Shirt_basecolor_2048.png",
+    "A:\\Zombera\\master-shirt-export\\outfits\\White_Shirt_F\\textures\\White_Shirt_roughness_2048.png",
+    "A:\\Zombera\\master-shirt-export\\outfits\\White_Shirt_F\\textures\\White_Shirt_normal_2048.png",
+    "A:\\Zombera\\master-shirt-export\\outfits\\White_Shirt_F\\textures\\White_Shirt_metallic_2048.png"
+  ],
+  "verify": {
+    "objects": [
+      "Hips_Female",
+      "White_Shirt_F"
+    ],
+    "armature": "Hips_Female",
+    "bones": 158,
+    "wrapper_chain_ok": true,
+    "wrapper_missing": [],
+    "required_bones_present": 12,
+    "required_missing": [],
+    "mesh": "White_Shirt_F",
+    "vertices": 481,
+    "polygons": 438,
+    "vertex_groups": 20,
+    "uv_layers": [
+      "UVMap"
+    ],
+    "world_size_m": [
+      0.7086,
+      0.3546,
+      0.6487
+    ],
+    "bounds": [
+      [
+        -0.3617,
+        -0.1938,
+        1.0938
+      ],
+      [
+        0.3469,
+        0.1608,
+        1.7425
+      ]
+    ],
+    "weighted_verts": 481,
+    "influences_per_vertex": {
+      "1": 61,
+      "2": 59,
+      "3": 139,
+      "4": 222
+    },
+    "parent": "Hips_Female",
+    "size_delta_m": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "problems": [],
+    "ok": true
+  },
+  "checks": {
+    "has_uv": true,
+    "all_verts_weighted": true,
+    "wrapper_chain": true,
+    "required_bones": true,
+    "armature_present": true,
+    "size_preserved": true,
+    "max_four_influences": true
+  },
+  "ok": true
+}

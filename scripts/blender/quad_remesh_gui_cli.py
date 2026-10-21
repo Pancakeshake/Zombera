@@ -40,6 +40,24 @@ HOW --quads ACTUALLY BEHAVES - MEASURED, all at --quads 5000:
 So `--quads` is a soft hint unless `--exact` is passed. Comparison run A/B against the default at
 8000: 16,774 polys. Pass `--exact` whenever the count matters.
 
+--symmetry IS IN THE FBX's FRAME, NOT THE MODEL'S - MEASURED, AND IT SILENTLY RUINS THE MESH.
+The UMA body enters this pipeline with a -95.93 deg rotation about Y in its object matrix, so in the
+FBX's local frame **X is the body's HEIGHT** and Y is its left-right (arm-span) axis. Passing
+`--symmetry X` therefore asks the engine to mirror the model TOP-TO-BOTTOM, and it obliges: the result
+was a mesh with a foot at each end and no torso, 47% of its 11,737 vertices more than 1 cm from the
+input surface and 0.399 m out at worst. Nothing errors - the run reports ok=True.
+
+Measured on the same input, distance from every result vertex to the input surface:
+
+    --symmetry X      median 0.0025   p90 0.228   max 0.399   over 1 cm: 5474/11737
+    --symmetry none   median 0.00018  p90 0.0013  max 0.0087  over 1 cm: 0/11902
+    --symmetry Y      median 0.00017  p90 0.0013  max 0.0087  over 1 cm: 0/12132   <- correct axis
+
+Use `--symmetry Y` for this body (it keeps the mesh symmetric, which garments want), or `none`. The
+axis to pick is the MODEL's left-right axis as expressed in the FBX, which is NOT necessarily X.
+Always verify a remesh by surface distance rather than by eye: `AgentScripts/compare_meshes.py` does
+exactly this, and it is what caught the above.
+
 Usage:
 
     blender --factory-startup --python quad_remesh_gui_cli.py -- ^
@@ -107,6 +125,12 @@ def parse_args():
     parser.add_argument("--exact", action="store_true")
     parser.add_argument("--timeout", type=float, default=1800.0)
     parser.add_argument("--keep-source", action="store_true")
+    parser.add_argument("--keep-small", type=float, default=2.0,
+                        help="keep loose pieces smaller than this PERCENT of the surface out of the "
+                             "remesh and join them back as authored (0 = remesh everything)")
+    parser.add_argument("--use-vertex-color", action="store_true",
+                        help="let a vertex-colour attribute vary the local quad density (see "
+                             "scripts/complete-asset/density_paint.py for the encoding)")
     parser.add_argument("--fix-materials", action="store_true",
                         help="re-project UVs from the pre-remesh mesh and adopt its material "
                              "(requires --keep-source)")
@@ -195,11 +219,167 @@ def pick_object(name):
 
 
 def select_only(obj):
-    for o in bpy.context.view_layer.objects:
-        o.select_set(False)
+    """Leave exactly one object selected, and say so if that could not be achieved.
+
+    THE DESELECT HAS TO WALK `bpy.data.objects`, NOT THE VIEW LAYER. It used to iterate
+    `bpy.context.view_layer.objects`, which misses anything the current context does not enumerate - and
+    the object that actually broke this was the `--keep-source` copy, which is created SELECTED. Measured,
+    immediately before a failing remesh:
+
+        selected inside override: ['Frying_Pan', 'Frying_Pan_source'] (active=Frying_Pan)
+
+    The copy was in the scene and selected, the deselect loop never touched it, and the operator's guard
+    is `len(context.selected_objects) != 1` - so it refused with "You must select one and only one
+    object." from a file whose single target object was perfectly selectable. Selection state is global to
+    the object in Blender, so deselecting every object in `bpy.data` is both correct and sufficient.
+    """
+    for other in bpy.data.objects:
+        try:
+            other.select_set(False)
+        except RuntimeError:
+            # Objects not in the current view layer refuse; that is fine, they cannot be in
+            # context.selected_objects either.
+            pass
     obj.hide_select = False
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
+
+    selected = [o for o in bpy.context.selected_objects if o is not None]
+    if len(selected) != 1:
+        log("WARNING select_only left %d selected: %s" % (len(selected), [o.name for o in selected]))
+    return selected
+
+
+def loose_pieces(mesh):
+    """Every connected piece of the mesh, as lists of face indices, plus its surface area."""
+    import bmesh
+
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.faces.ensure_lookup_table()
+    seen = set()
+    pieces = []
+    for face in bm.faces:
+        if face.index in seen:
+            continue
+        stack, piece = [face], []
+        seen.add(face.index)
+        while stack:
+            current = stack.pop()
+            piece.append(current.index)
+            for edge in current.edges:
+                for other in edge.link_faces:
+                    if other.index not in seen:
+                        seen.add(other.index)
+                        stack.append(other)
+        pieces.append((piece, sum(f.calc_area() for f in (bm.faces[i] for i in piece))))
+    bm.free()
+    return pieces
+
+
+def split_small_pieces(target, percent):
+    """Take the pieces too small for the quad budget OUT of the remesh and keep them as authored.
+
+    WHY. A remesh target is a face count, so it is spent by surface area, and the engine DROPS loose pieces
+    that are too small to resolve rather than giving them a face or two. Measured on the SWAT armour at a
+    1500-quad budget: the authored mesh has 15 pieces and the remesh came back with 11. The four that went
+    were the radio body (0.0241 m2), a cable piece (0.0201), the antenna (0.0045) and the radio's knob
+    (0.0010) - 2.1% of the surface between them - and the shell came back with 1,106 of the 1,540 faces, so
+    the budget was not the reason. The survivors were all above 2.2% of the surface and the casualties all
+    below 1.0%, which is the gap the threshold is set in.
+
+    The render is what made it obvious: the authored radio, its antenna and the collar's inner folds are
+    simply absent from the remesh, and the bake then smears the radio's dark albedo across whatever quad
+    covers the chest behind it - which reads as a dark spot, not as missing geometry.
+    """
+    pieces = loose_pieces(target.data)
+    if not pieces:
+        return None
+    total = sum(area for _piece, area in pieces)
+    if total <= 0.0:
+        return None
+    threshold = total * percent / 100.0
+    small = [piece for piece, area in pieces if area < threshold]
+    small_faces = [index for piece in small for index in piece]
+
+    widths = sorted(area / total * 100.0 for _piece, area in pieces)
+    log("pieces=%d areas_pct=%s" % (len(pieces), ", ".join("%.2f" % w for w in widths)))
+    if not small_faces or len(small_faces) >= len(target.data.polygons):
+        log("keep-small: nothing to keep (threshold %.4f m2 = %.2f%% of %.4f m2)"
+            % (threshold, percent, total))
+        return None
+
+    kept = target.copy()
+    kept.data = target.data.copy()
+    kept.name = "%s_small" % target.name
+    for coll in target.users_collection:
+        coll.objects.link(kept)
+    kept.hide_render = True
+
+    import bmesh
+
+    wanted = set(small_faces)
+    body = bmesh.new()
+    body.from_mesh(kept.data)
+    body.faces.ensure_lookup_table()
+    # Delete the faces that are staying in the remesh, so this copy holds ONLY the kept pieces. Deleting
+    # `small_faces` here instead leaves the shell and remeshes the props - which is what ran first, and it
+    # reported itself honestly ("167 faces, 719 left in the remesh target") only because the counts are
+    # printed: 719 faces of shell went through a 1500-quad budget while the radio sat untouched.
+    bmesh.ops.delete(body, geom=[face for face in body.faces if face.index not in wanted],
+                     context="FACES")
+    body.to_mesh(kept.data)
+    body.free()
+    kept.data.update()
+    if len(kept.data.polygons) != len(small_faces):
+        raise RuntimeError("keep-small: the kept copy holds %d faces, expected the %d small ones"
+                           % (len(kept.data.polygons), len(small_faces)))
+
+    # No material slots on the kept piece: it is joined back into the remesh result, which already carries
+    # the source's slots, and a second slot would make the bake's material lookup ambiguous.
+    kept.data.materials.clear()
+
+    rest = bmesh.new()
+    rest.from_mesh(target.data)
+    rest.faces.ensure_lookup_table()
+    bmesh.ops.delete(rest, geom=[rest.faces[i] for i in small_faces], context="FACES")
+    rest.to_mesh(target.data)
+    rest.free()
+    target.data.update()
+
+    STATE["kept_small"] = kept.name
+    log("keep-small: %d piece(s) under %.2f%% kept as authored: %d faces, %d left in the remesh target"
+        % (len(small), percent, len(small_faces), len(target.data.polygons)))
+    return kept
+
+
+def join_small_pieces(result):
+    """Put the kept pieces back onto the remesh result, as one object."""
+    name = STATE.get("kept_small")
+    if not name:
+        return
+    kept = bpy.data.objects.get(name)
+    if kept is None:
+        log("keep-small: %r vanished before the join" % name)
+        return
+    before = len(result.data.polygons)
+
+    # smart_project in the bake stage needs exactly one UV layer, and two objects arriving with different
+    # layer names would leave two after the join. Both sets of UVs are about to be discarded anyway.
+    for obj in (result, kept):
+        while obj.data.uv_layers:
+            obj.data.uv_layers.remove(obj.data.uv_layers[0])
+        obj.data.uv_layers.new(name="UVMap")
+
+    select_only(result)
+    kept.select_set(True)
+    bpy.context.view_layer.objects.active = result
+    bpy.ops.object.join()
+
+    joined = len(result.data.polygons) - before
+    STATE["report"]["kept_small"] = {"pieces_object": name, "faces": joined}
+    log("keep-small: joined %d authored faces back into %r (%d polys)"
+        % (joined, result.name, len(result.data.polygons)))
 
 
 def read_progress():
@@ -261,6 +441,9 @@ def begin():
         src.hide_render = True
         log("kept pre-remesh copy as %r" % src.name)
 
+    if opts.keep_small > 0.0:
+        split_small_pieces(target, opts.keep_small)
+
     scn = bpy.context.scene
     scn.qremesher.target_count = opts.quads
     scn.qremesher.adaptive_size = opts.adaptive
@@ -268,6 +451,17 @@ def begin():
     scn.qremesher.use_materials = True
     scn.qremesher.use_normals = True
     scn.qremesher.autodetect_hard_edges = True
+    # Local density from a vertex-colour attribute. The add-on's tooltip documents the encoding: red
+    # multiplies local density by up to 4, cyan divides it by up to 4, white is neutral - so the map can
+    # take budget AWAY from areas that are already right and give it to the areas that are not.
+    scn.qremesher.use_vertex_color = bool(opts.use_vertex_color)
+    if opts.use_vertex_color:
+        layer = next((layer.name for layer in target.data.color_attributes), None)
+        if layer is None:
+            raise RuntimeError("--use-vertex-color but %r carries no colour attribute; run "
+                               "scripts/complete-asset/density_paint.py on it first" % target.name)
+        log("vertex colour density from attribute %r (%d verts, domain %s)"
+            % (layer, len(target.data.vertices), target.data.color_attributes[layer].domain))
     sym = (opts.symmetry or "none").upper()
     scn.qremesher.symmetry_x = "X" in sym
     scn.qremesher.symmetry_y = "Y" in sym
@@ -276,6 +470,7 @@ def begin():
     STATE["report"]["settings"] = {
         "target_count": opts.quads, "adaptive_size": opts.adaptive,
         "adapt_quad_count": not opts.exact, "symmetry": sym,
+        "use_vertex_color": bool(opts.use_vertex_color),
     }
     log("settings: %s" % STATE["report"]["settings"])
 
@@ -292,9 +487,36 @@ def begin():
             pass
     log("watching %s" % STATE["progress_path"])
 
-    select_only(target)
-    with ui_context():
-        result = bpy.ops.qremesher.remesh()
+    # SELECTION MUST HAPPEN INSIDE THE OVERRIDE. This is the bug that made every weapon retopo fail with
+    # "You must select one and only one object" while the file's object was demonstrably selectable.
+    #
+    # `begin()` runs from a Blender TIMER callback, and a timer callback has no window context - reading
+    # `bpy.context.selected_objects` there raises `AttributeError: 'Context' object has no attribute
+    # 'selected_objects'` outright. `bpy.context.view_layer` does resolve there, but it is not the same
+    # view layer the operator ends up reading: `ui_context()` overrides `window`, and the operator's guard
+    # is `len(context.selected_objects) != 1` evaluated under that override. Selecting outside and
+    # inspecting inside therefore looks at two different things, and the selection made outside is
+    # invisible to the guard.
+    #
+    # The earlier code selected outside the override and got away with it only while the object happened
+    # to arrive already selected from the file - which is why the same stage worked for the Nurse and for
+    # an FBX-imported source and failed for an appended one.
+    try:
+        with ui_context():
+            select_only(target)
+            log("selected inside override: %s (active=%s)"
+                % ([o.name for o in bpy.context.selected_objects if o is not None],
+                   getattr(bpy.context.view_layer.objects.active, "name", None)))
+            result = bpy.ops.qremesher.remesh()
+    except Exception as exc:  # noqa: BLE001
+        # FAIL FAST. Without this the exception escapes `begin`, the poll timer is never registered, and
+        # the GUI Blender sits until `--timeout` (30 minutes by default) with no further output. Measured:
+        # a run died here and then hung, which reads as a slow engine rather than an immediate failure.
+        STATE["report"]["error"] = "qremesher.remesh() raised: %s: %s" % (type(exc).__name__, exc)
+        STATE["phase"] = "error"
+        log("REMESH FAILED: %s: %s" % (type(exc).__name__, exc))
+        finish()
+        return
     log("qremesher.remesh() -> %s" % (result,))
 
     STATE["phase"] = "polling"
@@ -395,6 +617,7 @@ def import_retopo():
            STATE["report"]["after"]["materials"]))
 
     remove_engine_duplicates(result)
+    join_small_pieces(result)
 
 
 def remove_engine_duplicates(result):

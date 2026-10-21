@@ -1,0 +1,673 @@
+{
+  "mesh": {
+    "name": "Nurse",
+    "verts": 1111,
+    "uv_layers": [
+      "UVMap"
+    ],
+    "parent": "rig"
+  },
+  "rig": {
+    "name": "rig",
+    "bones": 344
+  },
+  "rest_deviation": 0.149914,
+  "rest_moved_count": 62,
+  "rest_offenders": [
+    {
+      "vert": 1027,
+      "dev": 0.14991,
+      "rest": [
+        0.7751,
+        0.0775,
+        0.507
+      ],
+      "groups": [
+        [
+          "forearm_twist.l",
+          0.55
+        ],
+        [
+          "hand.l",
+          0.156
+        ],
+        [
+          "shoulder.l",
+          0.097
+        ],
+        [
+          "c_arm_twist_offset.l",
+          0.067
+        ]
+      ]
+    },
+    {
+      "vert": 473,
+      "dev": 0.14341,
+      "rest": [
+        -0.7772,
+        0.0775,
+        0.507
+      ],
+      "groups": [
+        [
+          "forearm_twist.r",
+          0.506
+        ],
+        [
+          "hand.r",
+          0.184
+        ],
+        [
+          "shoulder.r",
+          0.082
+        ],
+        [
+          "c_arm_twist_offset.r",
+          0.076
+        ]
+      ]
+    },
+    {
+      "vert": 1029,
+      "dev": 0.13117,
+      "rest": [
+        0.7695,
+        0.0754,
+        0.4855
+      ],
+      "groups": [
+        [
+          "forearm_twist.l",
+          0.435
+        ],
+        [
+          "hand.l",
+          0.219
+        ],
+        [
+          "shoulder.l",
+          0.111
+        ],
+        [
+          "forearm_stretch.l",
+          0.063
+        ]
+      ]
+    },
+    {
+      "vert": 1023,
+      "dev": 0.12355,
+      "rest": [
+        0.7803,
+        0.056,
+        0.5206
+      ],
+      "groups": [
+        [
+          "forearm_twist.l",
+          0.618
+        ],
+        [
+          "hand.l",
+          0.141
+        ],
+        [
+          "shoulder.l",
+          0.08
+        ],
+        [
+          "c_arm_twist_offset.l",
+          0.069
+        ]
+      ]
+    },
+    {
+      "vert": 474,
+      "dev": 0.12078,
+      "rest": [
+        -0.7111,
+        0.0744,
+        0.4998
+      ],
+      "groups": [
+        [
+          "shoulder.r",
+          0.376
+        ],
+        [
+          "c_arm_twist_offset.r",
+          0.281
+        ],
+        [
+          "forearm_twist.r",
+          0.145
+        ],
+        [
+          "hand.r",
+          0.089
+        ]
+      ]
+    },
+    {
+      "vert": 469,
+      "dev": 0.11768,
+      "rest": [
+        -0.7823,
+        0.056,
+        0.5206
+      ],
+      "groups": [
+        [
+          "forearm_twist.r",
+          0.582
+        ],
+        [
+          "hand.r",
+          0.144
+        ],
+        [
+          "c_arm_twist_offset.r",
+          0.075
+        ],
+        [
+          "shoulder.r",
+          0.067
+        ]
+      ]
+    },
+    {
+      "vert": 475,
+      "dev": 0.11472,
+      "rest": [
+        -0.7716,
+        0.0754,
+        0.4855
+      ],
+      "groups": [
+        [
+          "forearm_twist.r",
+          0.341
+        ],
+        [
+          "hand.r",
+          0.312
+        ],
+        [
+          "shoulder.r",
+          0.094
+        ],
+        [
+          "c_arm_twist_offset.r",
+          0.071
+        ]
+      ]
+    },
+    {
+      "vert": 1028,
+      "dev": 0.10621,
+      "rest": [
+        0.709,
+        0.0744,
+        0.4998
+      ],
+      "groups": [
+        [
+          "shoulder.l",
+          0.447
+        ],
+        [
+          "c_arm_twist_offset.l",
+          0.222
+        ],
+        [
+          "forearm_twist.l",
+          0.161
+        ],
+        [
+          "hand.l",
+          0.075
+        ]
+      ]
+    },
+    {
+      "vert": 274,
+      "dev": 0.10433,
+      "rest": [
+        -0.7099,
+        0.06,
+        0.4919
+      ],
+      "groups": [
+        [
+          "shoulder.r",
+          0.384
+        ],
+        [
+          "c_arm_twist_offset.r",
+          0.256
+        ],
+        [
+          "forearm_twist.r",
+          0.142
+        ],
+        [
+          "hand.r",
+          0.095
+        ]
+      ]
+    },
+    {
+      "vert": 749,
+      "dev": 0.09645,
+      "rest": [
+        0.7686,
+        -0.0146,
+        0.4619
+      ],
+      "groups": [
+        [
+          "forearm_twist.l",
+          0.43
+        ],
+        [
+          "hand.l",
+          0.126
+        ],
+        [
+          "shoulder.l",
+          0.109
+        ],
+        [
+          "forearm_stretch.l",
+          0.086
+        ]
+      ]
+    },
+    {
+      "vert": 648,
+      "dev": 0.09525,
+      "rest": [
+        0.7725,
+        -0.0228,
+        0.4671
+      ],
+      "groups": [
+        [
+          "forearm_twist.l",
+          0.456
+        ],
+        [
+          "hand.l",
+          0.122
+        ],
+        [
+          "shoulder.l",
+          0.1
+        ],
+        [
+          "forearm_stretch.l",
+          0.079
+        ]
+      ]
+    },
+    {
+      "vert": 275,
+      "dev": 0.09293,
+      "rest": [
+        -0.7065,
+        0.0417,
+        0.4906
+      ],
+      "groups": [
+        [
+          "shoulder.r",
+          0.379
+        ],
+        [
+          "c_arm_twist_offset.r",
+          0.258
+        ],
+        [
+          "forearm_twist.r",
+          0.148
+        ],
+        [
+          "hand.r",
+          0.085
+        ]
+      ]
+    },
+    {
+      "vert": 838,
+      "dev": 0.08769,
+      "rest": [
+        0.7078,
+        0.06,
+        0.4919
+      ],
+      "groups": [
+        [
+          "shoulder.l",
+          0.47
+        ],
+        [
+          "c_arm_twist_offset.l",
+          0.188
+        ],
+        [
+          "forearm_twist.l",
+          0.155
+        ],
+        [
+          "hand.l",
+          0.082
+        ]
+      ]
+    },
+    {
+      "vert": 276,
+      "dev": 0.08758,
+      "rest": [
+        -0.7034,
+        0.0279,
+        0.4948
+      ],
+      "groups": [
+        [
+          "shoulder.r",
+          0.361
+        ],
+        [
+          "c_arm_twist_offset.r",
+          0.279
+        ],
+        [
+          "forearm_twist.r",
+          0.155
+        ],
+        [
+          "hand.r",
+          0.076
+        ]
+      ]
+    },
+    {
+      "vert": 261,
+      "dev": 0.08747,
+      "rest": [
+        -0.8172,
+        0.0727,
+        0.4792
+      ],
+      "groups": [
+        [
+          "forearm_twist.r",
+          0.542
+        ],
+        [
+          "pinky1.r",
+          0.166
+        ],
+        [
+          "hand.r",
+          0.143
+        ],
+        [
+          "forearm_stretch.r",
+          0.064
+        ]
+      ]
+    },
+    {
+      "vert": 613,
+      "dev": 0.08747,
+      "rest": [
+        0.7782,
+        -0.0043,
+        0.4645
+      ],
+      "groups": [
+        [
+          "forearm_twist.l",
+          0.426
+        ],
+        [
+          "hand.l",
+          0.137
+        ],
+        [
+          "shoulder.l",
+          0.102
+        ],
+        [
+          "forearm_stretch.l",
+          0.078
+        ]
+      ]
+    },
+    {
+      "vert": 644,
+      "dev": 0.08709,
+      "rest": [
+        0.757,
+        0.0185,
+        0.4736
+      ],
+      "groups": [
+        [
+          "forearm_twist.l",
+          0.346
+        ],
+        [
+          "hand.l",
+          0.171
+        ],
+        [
+          "shoulder.l",
+          0.14
+        ],
+        [
+          "c_middle1_base.l",
+          0.094
+        ]
+      ]
+    },
+    {
+      "vert": 741,
+      "dev": 0.08692,
+      "rest": [
+        0.7866,
+        -0.0122,
+        0.471
+      ],
+      "groups": [
+        [
+          "forearm_twist.l",
+          0.464
+        ],
+        [
+          "hand.l",
+          0.13
+        ],
+        [
+          "shoulder.l",
+          0.083
+        ],
+        [
+          "forearm_stretch.l",
+          0.069
+        ]
+      ]
+    },
+    {
+      "vert": 1024,
+      "dev": 0.0828,
+      "rest": [
+        0.7818,
+        0.0316,
+        0.5253
+      ],
+      "groups": [
+        [
+          "forearm_twist.l",
+          0.6
+        ],
+        [
+          "hand.l",
+          0.19
+        ],
+        [
+          "shoulder.l",
+          0.066
+        ],
+        [
+          "c_arm_twist_offset.l",
+          0.063
+        ]
+      ]
+    },
+    {
+      "vert": 470,
+      "dev": 0.08224,
+      "rest": [
+        -0.7838,
+        0.0316,
+        0.5253
+      ],
+      "groups": [
+        [
+          "forearm_twist.r",
+          0.544
+        ],
+        [
+          "hand.r",
+          0.186
+        ],
+        [
+          "c_arm_twist_offset.r",
+          0.07
+        ],
+        [
+          "c_thumb3.r",
+          0.069
+        ]
+      ]
+    }
+  ],
+  "rest_offender_bones": [
+    [
+      "forearm_twist.l",
+      11
+    ],
+    [
+      "hand.l",
+      11
+    ],
+    [
+      "shoulder.l",
+      11
+    ],
+    [
+      "forearm_twist.r",
+      9
+    ],
+    [
+      "hand.r",
+      9
+    ],
+    [
+      "c_arm_twist_offset.r",
+      8
+    ],
+    [
+      "shoulder.r",
+      7
+    ],
+    [
+      "c_arm_twist_offset.l",
+      5
+    ],
+    [
+      "forearm_stretch.l",
+      5
+    ],
+    [
+      "pinky1.r",
+      1
+    ]
+  ],
+  "pose_tests": {
+    "root": {
+      "bone": "c_root.x",
+      "degrees": 30.0,
+      "moved": 756,
+      "worst": 0.1845
+    },
+    "spine": {
+      "bone": "c_spine_02.x",
+      "degrees": 30.0,
+      "moved": 343,
+      "worst": 0.39
+    },
+    "arm_ik_l": {
+      "bone": "c_arm_ik.l",
+      "degrees": 60.0,
+      "moved": 0,
+      "worst": 0.0
+    },
+    "arm_fk_l": {
+      "bone": "c_forearm_fk.l",
+      "degrees": 60.0,
+      "moved": 0,
+      "worst": 0.0
+    },
+    "arm_ik_r": {
+      "bone": "c_arm_ik.r",
+      "degrees": 60.0,
+      "moved": 0,
+      "worst": 0.0
+    },
+    "leg_ik_l": {
+      "skipped": true,
+      "candidates": [
+        "c_foot_ik.l",
+        "foot_ik.l",
+        "c_leg_ik.l"
+      ]
+    },
+    "leg_fk_l": {
+      "bone": "c_thigh_fk.l",
+      "degrees": 50.0,
+      "moved": 0,
+      "worst": 0.0
+    },
+    "leg_ik_r": {
+      "skipped": true,
+      "candidates": [
+        "c_foot_ik.r",
+        "foot_ik.r",
+        "c_leg_ik.r"
+      ]
+    }
+  },
+  "side_mass": {
+    "left": 358.4,
+    "right": 354.2,
+    "ratio": 1.012,
+    "unlabelled": 356.9
+  },
+  "limb_layout": {
+    "hand_z": 0.4954,
+    "foot_z": -0.9049,
+    "collapsed": false
+  },
+  "checks": {
+    "rest_at_identity": false,
+    "side_balanced": true,
+    "limbs_separated": true,
+    "at_least_one_control_deforms": true,
+    "no_movement_beyond_reach": true
+  },
+  "ok": false
+}

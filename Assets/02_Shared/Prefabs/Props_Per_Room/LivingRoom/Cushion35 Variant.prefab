@@ -89,8 +89,40 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 3296599004389173172, guid: a921f77d94da81a478e7700b7b1469fd, type: 3}
       insertIndex: -1
       addedObject: {fileID: 5001576526037398117}
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 7811554586052750377, guid: a921f77d94da81a478e7700b7b1469fd, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5711074986313712256}
   m_SourcePrefab: {fileID: 100100000, guid: a921f77d94da81a478e7700b7b1469fd, type: 3}
+--- !u!1 &1340175169867846387 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 7811554586052750377, guid: a921f77d94da81a478e7700b7b1469fd, type: 3}
+  m_PrefabInstance: {fileID: 9147221739992448730}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &5711074986313712256
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1340175169867846387}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.00000011920929, y: 0.00000025331974, z: 0.03867781}
+  m_Size: 0.3039999
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.008775721
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 3837932997291013711}
+  m_Enabled: 1
+--- !u!23 &3837932997291013711 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 5454534314697754773, guid: a921f77d94da81a478e7700b7b1469fd, type: 3}
+  m_PrefabInstance: {fileID: 9147221739992448730}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &6002923238059874670 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 3296599004389173172, guid: a921f77d94da81a478e7700b7b1469fd, type: 3}

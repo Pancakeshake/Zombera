@@ -50,10 +50,42 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5408184580071292693, guid: b8b767a2ba97dca40823d5f8cf2510b8, type: 3}
       propertyPath: m_Name
-      value: Stepladder02_URP Variant
+      value: Stepladder02_URP Variant Variant
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 5408184580071292693, guid: b8b767a2ba97dca40823d5f8cf2510b8, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3001995266608016480}
   m_SourcePrefab: {fileID: 100100000, guid: b8b767a2ba97dca40823d5f8cf2510b8, type: 3}
+--- !u!1 &666298711521358678 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5408184580071292693, guid: b8b767a2ba97dca40823d5f8cf2510b8, type: 3}
+  m_PrefabInstance: {fileID: 4770033409976372291}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &3001995266608016480
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 666298711521358678}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0, y: 0.35032946, z: 0}
+  m_Size: 0.717414
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.02070996
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 1315006380182622851}
+  m_Enabled: 1
+--- !u!23 &1315006380182622851 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 5768345076326162112, guid: b8b767a2ba97dca40823d5f8cf2510b8, type: 3}
+  m_PrefabInstance: {fileID: 4770033409976372291}
+  m_PrefabAsset: {fileID: 0}

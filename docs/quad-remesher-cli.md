@@ -201,7 +201,7 @@ Consequences, all deliberate:
 ```powershell
 $blender = "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe"
 & $blender --factory-startup --python scripts\blender\quad_remesh_gui_cli.py -- `
-    --input  D:\Downloads\Master.blend `
+    --input  C:\Users\codyc\OneDrive\Desktop\GameDev\Blender_Game_Assets\Master\Master.blend `
     --object Nurse `
     --output artifacts\qr-cli\nurse-retopo.blend `
     --quads  8000 --symmetry X

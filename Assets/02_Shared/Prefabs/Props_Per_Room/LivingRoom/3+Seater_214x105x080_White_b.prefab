@@ -143,7 +143,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3189598773880711506, guid: 73b8db2019487674a8d9d014cbaaae90, type: 3}
       propertyPath: m_Name
-      value: Sofa08 Variant
+      value: 3+Seater_214x105x080_White_b
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -157,10 +157,42 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 2698630446322983236, guid: 73b8db2019487674a8d9d014cbaaae90, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2612525580205003137}
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 3189598773880711506, guid: 73b8db2019487674a8d9d014cbaaae90, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5804903488297308976}
   m_SourcePrefab: {fileID: 100100000, guid: 73b8db2019487674a8d9d014cbaaae90, type: 3}
 --- !u!4 &1570646765811318454 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 2698630446322983236, guid: 73b8db2019487674a8d9d014cbaaae90, type: 3}
+  m_PrefabInstance: {fileID: 3512659269422817266}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &2088759630275573408 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 3189598773880711506, guid: 73b8db2019487674a8d9d014cbaaae90, type: 3}
+  m_PrefabInstance: {fileID: 3512659269422817266}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &5804903488297308976
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2088759630275573408}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.00000023841858, y: 0.40174353, z: -0.013568044}
+  m_Size: 2.1414628
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.061818708
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 4039535453701363447}
+  m_Enabled: 1
+--- !u!23 &4039535453701363447 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 626045329893574917, guid: 73b8db2019487674a8d9d014cbaaae90, type: 3}
   m_PrefabInstance: {fileID: 3512659269422817266}
   m_PrefabAsset: {fileID: 0}

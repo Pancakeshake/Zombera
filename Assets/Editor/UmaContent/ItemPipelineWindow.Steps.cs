@@ -1,19 +1,26 @@
 #if UNITY_EDITOR
 // ItemPipelineWindow.Steps.cs
-// The step view: one collapsible section per stage family, with a duration and a failure count per step.
+// The step view: one bar per stage, in the style of the modular house generator's generation timings.
 //
-// MODELLED ON THE WORLD BUILDER HUB (CityPipelineRunnerWindow.DrawStepSections). The hub groups its steps
-// by dependency band because its registry declares sections; this registry does not, so the section is
-// DERIVED from UmaContentPipelineRegistry.IsApplicable - a stage both families use is "Shared", one only
-// clothing uses is "Clothing", and so on. That keeps the grouping honest without adding a field the runner
-// would then have to maintain.
+// WHY BARS, AND WHY THIS SHAPE. The previous view was three foldout sections of label columns - name | ms | ok/failed -
+// which reads as a table with no scale: every row looked equally important whether it took 8 ms or 52 seconds, and the
+// one question a timing view exists to answer ("where did the run go?") was left to be worked out by comparing numbers.
+// UmaFitToBodyStage measured 52 041 ms of a 76 000 ms run, so the distribution is extremely lopsided and a table hides
+// exactly that.
 //
-// THE STAGE LIST IS NEVER HARD-CODED HERE. It comes from UmaContentPipelineRegistry.Stages, and the
-// durations come from the summary the batch writes, so a stage added to the registry appears here without
-// this file changing.
+// The shape is copied deliberately from ModularSingleLevelHouseGeneratorTool.DrawGenerationTimings, because that view
+// already solved the three problems this one has:
+//   1. the bar is scaled to the SUM OF THE STEPS, not the wall clock, so it always fills the width even when a stage is
+//      not reached - the wall-clock figure is a separate line;
+//   2. the label lives INSIDE the bar (`EditorGUI.ProgressBar(rect, share, text)`), so there are no columns to keep
+//      aligned and nothing can be pushed off the right edge by a long stage name;
+//   3. the list scrolls with MaxHeight rather than a fixed height, so a short run shows everything with no scrollbar.
+//
+// ONE DELIBERATE DIFFERENCE: the bars are ordered by DURATION, longest first, not by execution order. The generator's
+// steps are all a similar size, so its order is fine; here one stage is ~70% of the run and sorting puts it at the top
+// where it is read. Execution order is still available, deliberately, in the "Stage order" foldout below.
 
 using System.Collections.Generic;
-using System.Text;
 using UnityEditor;
 using UnityEngine;
 
@@ -21,183 +28,161 @@ namespace Zombera.Editor
 {
     public sealed partial class ItemPipelineWindow
     {
-        private const string SharedSection = "Shared";
-        private const string ClothingSection = "Clothing";
-        private const string WeaponSection = "Weapon";
-
         /// <summary>
-        ///     Which section a stage belongs in, derived from the registry's own applicability rule rather
-        ///     than from a hand-written list that could drift from it.
+        ///     Tallest the bar list may get before it scrolls. Twelve stages at 19 px plus a margin fits, so the common
+        ///     case never needs a scrollbar; a longer registry scrolls instead of pushing the summary off the page.
         /// </summary>
-        private static string SectionFor(UmaContentStageId id)
-        {
-            var clothing = UmaContentPipelineRegistry.IsApplicable(id, UmaContentKind.Clothing);
-            var weapon = UmaContentPipelineRegistry.IsApplicable(id, UmaContentKind.Weapon);
+        private const float BarsMaxHeight = 244f;
 
-            if (clothing && weapon)
-                return SharedSection;
+        /// <summary>Height of one bar row. 16 px is the generator's bar height; 3 px of it is the gap.</summary>
+        private const float BarRowHeight = 19f;
 
-            return clothing ? ClothingSection : WeaponSection;
-        }
+        /// <summary>Red enough to read as a failure against the default progress-bar blue, without hiding the label.</summary>
+        private static readonly Color FailedTint = new(1f, 0.45f, 0.45f);
+
+        /// <summary>Dim for a stage the last run never reached.</summary>
+        private static readonly Color NotRunTint = new(1f, 1f, 1f, 0.55f);
 
         private ItemPipelineBatch.StageStep FindStep(UmaContentStageId id)
         {
             for (var i = 0; i < _steps.Count; i++)
-            {
                 if (_steps[i].Stage == id)
                     return _steps[i];
-            }
 
             return null;
         }
 
-        /// <summary>Total ms for one section, and how many of its stages reported a failure.</summary>
-        private void SectionTotals(string section, out long milliseconds, out int failed, out int total)
-        {
-            milliseconds = 0;
-            failed = 0;
-            total = 0;
-
-            var descriptors = UmaContentPipelineRegistry.Stages;
-            for (var i = 0; i < descriptors.Count; i++)
-            {
-                if (SectionFor(descriptors[i].Id) != section)
-                    continue;
-
-                total++;
-                var step = FindStep(descriptors[i].Id);
-                if (step == null)
-                    continue;
-
-                milliseconds += step.Milliseconds;
-                failed += step.Failed;
-            }
-        }
-
-        /// <summary>The step view. Shows the resolved pipeline even before a run, so the plan is visible.</summary>
+        /// <summary>
+        ///     The step view. Before a run it says so and stops - a dry run executes nothing, so there are no durations to
+        ///     draw, and an empty bar list would look like a bug rather than an absence of data.
+        /// </summary>
         private void DrawSteps()
         {
             var hasRun = _steps.Count > 0;
-            var header = hasRun
-                ? "Steps — durations from the last live run"
-                : "Steps — registry order (no live run yet)";
 
-            EditorGUILayout.LabelField(header, EditorStyles.boldLabel);
+            EditorGUILayout.LabelField(hasRun ? "Stage timings — last run" : "Stage timings", EditorStyles.boldLabel);
 
             if (!hasRun)
             {
                 EditorGUILayout.LabelField(
-                    "A live run records a duration and a failure count per stage; a dry run executes nothing "
-                    + "and so leaves these empty.", EditorStyles.wordWrappedMiniLabel);
+                    "No live run yet. A dry run resolves the closures and executes nothing, so it records no durations.",
+                    EditorStyles.wordWrappedMiniLabel);
+                return;
             }
 
-            _scrollSteps = EditorGUILayout.BeginScrollView(_scrollSteps, GUILayout.Height(240f));
-            DrawStepSection(SharedSection);
-            DrawStepSection(ClothingSection);
-            DrawStepSection(WeaponSection);
+            var sum = 0d;
+            for (var i = 0; i < _steps.Count; i++)
+                sum += _steps[i].Milliseconds;
+
+            if (sum <= 0d)
+            {
+                EditorGUILayout.LabelField("Every stage reported 0 ms.", EditorStyles.miniLabel);
+                return;
+            }
+
+            var rows = BuildBarRows();
+            _scrollSteps = EditorGUILayout.BeginScrollView(_scrollSteps, GUILayout.MaxHeight(BarsMaxHeight));
+
+            for (var i = 0; i < rows.Count; i++)
+                DrawStageBar(rows[i], sum);
+
             EditorGUILayout.EndScrollView();
 
-            if (hasRun)
-            {
-                long total = 0;
-                for (var i = 0; i < _steps.Count; i++)
-                    total += _steps[i].Milliseconds;
-
-                EditorGUILayout.LabelField(
-                    "total across stages: " + total + " ms   (summed over every item; one batch run executes "
-                    + "each stage once per item)", EditorStyles.miniLabel);
-            }
+            DrawStageTotals(rows, sum);
         }
 
-        private void DrawStepSection(string section)
+        /// <summary>One bar: the stage's share of the step total, with its own numbers inside the bar.</summary>
+        private static void DrawStageBar(BarRow row, double sum)
         {
-            long milliseconds;
-            int failed;
-            int total;
-            SectionTotals(section, out milliseconds, out failed, out total);
+            var descriptor = row.Descriptor;
+            var step = row.Step;
+            var share = step == null ? 0f : Mathf.Clamp01((float)(step.Milliseconds / sum));
+            var rect = GUILayoutUtility.GetRect(1f, BarRowHeight);
 
-            if (total == 0)
-                return;
+            var previous = GUI.color;
+            if (step == null) GUI.color = NotRunTint;
+            else if (step.Failed > 0) GUI.color = FailedTint;
 
-            var collapsed = _collapsedSections.Contains(section);
-            var label = new StringBuilder(section).Append("  (").Append(total).Append(" stage(s)");
+            EditorGUI.ProgressBar(rect, share, BarLabel(descriptor, step, share));
 
-            if (milliseconds > 0)
-                label.Append(", ").Append(milliseconds).Append(" ms");
-            if (failed > 0)
-                label.Append(", ").Append(failed).Append(" FAILED");
-
-            label.Append(')');
-
-            var expanded = EditorGUILayout.BeginFoldoutHeaderGroup(!collapsed, label.ToString());
-            if (expanded == collapsed)
-            {
-                if (expanded)
-                    _collapsedSections.Remove(section);
-                else
-                    _collapsedSections.Add(section);
-            }
-
-            if (expanded)
-            {
-                EditorGUI.indentLevel++;
-                DrawSectionSteps(section);
-                EditorGUI.indentLevel--;
-            }
-
-            EditorGUILayout.EndFoldoutHeaderGroup();
+            GUI.color = previous;
         }
 
-        private void DrawSectionSteps(string section)
+        private static string BarLabel(UmaContentStageDescriptor descriptor, ItemPipelineBatch.StageStep step, float share)
+        {
+            if (step == null) return descriptor.DisplayName + "   (not run)";
+
+            var text = descriptor.DisplayName + "   " + step.Milliseconds + " ms   " +
+                       (share * 100f).ToString("F0") + "%";
+
+            if (step.Failed > 0) text += "   FAILED " + step.Failed;
+            return text;
+        }
+
+        /// <summary>
+        ///     The lines worth reading at a glance, kept OUTSIDE the scroll for the same reason the generator keeps its
+        ///     wall clock there: inside, they are the first thing a long stage list pushes out of sight.
+        /// </summary>
+        private void DrawStageTotals(List<BarRow> rows, double sum)
+        {
+            var ran = 0;
+            var failed = 0;
+            for (var i = 0; i < rows.Count; i++)
+            {
+                if (rows[i].Step == null) continue;
+                ran++;
+                if (rows[i].Step.Failed > 0) failed++;
+            }
+
+            var line = "total " + sum.ToString("F0") + " ms across " + ran + " stage(s)";
+            if (failed > 0) line += "   —   " + failed + " FAILED";
+
+            EditorGUILayout.LabelField(line, EditorStyles.miniBoldLabel);
+
+            if (ran < rows.Count)
+                EditorGUILayout.LabelField(
+                    (rows.Count - ran) + " stage(s) not reached; the run is the plan, not the registry.",
+                    EditorStyles.miniLabel);
+        }
+
+        /// <summary>One row of the bar list: a stage descriptor and whatever the last run recorded for it.</summary>
+        private readonly struct BarRow
+        {
+            public BarRow(UmaContentStageDescriptor descriptor, ItemPipelineBatch.StageStep step)
+            {
+                Descriptor = descriptor;
+                Step = step;
+            }
+
+            public UmaContentStageDescriptor Descriptor { get; }
+            public ItemPipelineBatch.StageStep Step { get; }
+        }
+
+        /// <summary>
+        ///     Registry order, re-sorted so the longest stage is first and stages that did not run are last. Built per
+        ///     frame: it is a dozen structs, and caching it would mean invalidating on every reload for no gain.
+        /// </summary>
+        private List<BarRow> BuildBarRows()
         {
             var descriptors = UmaContentPipelineRegistry.Stages;
-            for (var i = 0; i < descriptors.Count; i++)
-            {
-                var descriptor = descriptors[i];
-                if (SectionFor(descriptor.Id) != section)
-                    continue;
+            var rows = new List<BarRow>(descriptors.Count);
 
-                DrawStepRow(descriptor, FindStep(descriptor.Id));
-            }
+            for (var i = 0; i < descriptors.Count; i++)
+                rows.Add(new BarRow(descriptors[i], FindStep(descriptors[i].Id)));
+
+            rows.Sort(CompareBars);
+            return rows;
         }
 
-        private void DrawStepRow(UmaContentStageDescriptor descriptor, ItemPipelineBatch.StageStep step)
+        private static int CompareBars(BarRow left, BarRow right)
         {
-            // The NUMBER columns are reserved and the NAME takes whatever is left. Without this the long
-            // stage names ("Validate rig (bones, weights, single armature)") claim their full width and push
-            // the durations off the right edge - and the duration is the one figure this view exists for.
-            // 28 px covers the section indent, which currentViewWidth does not subtract.
-            const float NumbersWidth = 230f;
-            var nameWidth = Mathf.Max(110f, EditorGUIUtility.currentViewWidth - NumbersWidth - 28f);
+            // Not-run stages sink to the bottom whichever way the sort is going, so a missing stage is never mistaken for
+            // a fast one.
+            if (left.Step == null && right.Step == null) return 0;
+            if (left.Step == null) return 1;
+            if (right.Step == null) return -1;
 
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                var previous = GUI.color;
-
-                if (step != null && step.Failed > 0)
-                    GUI.color = new Color(1f, 0.45f, 0.45f);
-                else if (step != null)
-                    GUI.color = new Color(0.40f, 0.85f, 0.40f);
-
-                EditorGUILayout.LabelField(descriptor.DisplayName, EditorStyles.miniLabel,
-                    GUILayout.Width(nameWidth));
-                GUI.color = previous;
-
-                if (step == null)
-                {
-                    EditorGUILayout.LabelField("not run", EditorStyles.miniLabel, GUILayout.Width(80f));
-                    return;
-                }
-
-                EditorGUILayout.LabelField(step.Milliseconds + " ms", EditorStyles.miniLabel,
-                    GUILayout.Width(80f));
-                EditorGUILayout.LabelField(
-                    "ok=" + step.Ok + (step.Failed > 0 ? "  failed=" + step.Failed : string.Empty),
-                    EditorStyles.miniLabel, GUILayout.Width(140f));
-            }
-
-            if (step != null && !string.IsNullOrEmpty(step.FirstError))
-                EditorGUILayout.LabelField("      " + step.FirstError, EditorStyles.wordWrappedMiniLabel);
+            return right.Step.Milliseconds.CompareTo(left.Step.Milliseconds);
         }
 
         private void DrawStageOrder()

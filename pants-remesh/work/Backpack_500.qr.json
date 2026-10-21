@@ -1,0 +1,34 @@
+{
+  "before": {
+    "object": "Backpack",
+    "verts": 566,
+    "polys": 832,
+    "uv_layers": [
+      "UVMap"
+    ],
+    "materials": [
+      "Material_0.007"
+    ]
+  },
+  "settings": {
+    "target_count": 500,
+    "adaptive_size": 50.0,
+    "adapt_quad_count": false,
+    "symmetry": "X"
+  },
+  "after": {
+    "object": "Backpack",
+    "verts": 2163,
+    "polys": 2006,
+    "uv_layers": [],
+    "materials": [
+      "Material_0.002"
+    ]
+  },
+  "removed_engine_duplicates": [
+    "Retopo_Backpack"
+  ],
+  "phase": "done",
+  "elapsed_s": 1.1,
+  "ok": true
+}

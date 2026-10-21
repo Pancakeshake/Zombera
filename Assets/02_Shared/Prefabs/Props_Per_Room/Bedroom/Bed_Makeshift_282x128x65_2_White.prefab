@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 71865681816345888, guid: 2ca217a285a2189498634439258602c3, type: 3}
       propertyPath: m_Name
-      value: Bed_Makeshift_282x128x65_2
+      value: Bed_Makeshift_282x128x65_2_White
       objectReference: {fileID: 0}
     - target: {fileID: 7406116148217870330, guid: 2ca217a285a2189498634439258602c3, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,43 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 71865681816345888, guid: 2ca217a285a2189498634439258602c3, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 530490333425373834}
   m_SourcePrefab: {fileID: 100100000, guid: 2ca217a285a2189498634439258602c3, type: 3}
+--- !u!23 &198968705663672524 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 399363364936017051, guid: 2ca217a285a2189498634439258602c3, type: 3}
+  m_PrefabInstance: {fileID: 524724497556718679}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &556022284819896695 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 71865681816345888, guid: 2ca217a285a2189498634439258602c3, type: 3}
+  m_PrefabInstance: {fileID: 524724497556718679}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &530490333425373834
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 556022284819896695}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0, y: 0.32303783, z: 0.000000059604645}
+  m_Size: 2.8197153
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.08139817
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 2911042269437243039}
+    - renderer: {fileID: 198968705663672524}
+  m_Enabled: 1
+--- !u!23 &2911042269437243039 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 3399702751182351048, guid: 2ca217a285a2189498634439258602c3, type: 3}
+  m_PrefabInstance: {fileID: 524724497556718679}
+  m_PrefabAsset: {fileID: 0}

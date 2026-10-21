@@ -1,0 +1,264 @@
+<#
+.SYNOPSIS
+    Run the established Quad Remesher -> re-UV -> bake -> pad chain over a set of source garments
+    pulled out of the master .blend.
+
+.DESCRIPTION
+    This is `run_clothes_retopo.ps1` decoupled from `D:\Downloads\Clothes.blend`: the garments now live
+    in a `Clothes Source` collection inside `Master_with_UMA.blend`, and that file is 305 MB of
+    hand-organised content. Each garment is EXTRACTED to its own small working file before anything
+    touches it, so no stage ever opens the master for writing.
+
+    Per garment:
+
+        extract -> 1 remesh (Quad Remesher) -> 2 re-UV + bake -> 2b gain + pad -> proof render
+
+    STAGE 1 NEEDS A LIVE GUI HOST AND NETWORK. The Quad Remesher engine reports
+    `Cannot connect to internet. Working in TRIAL mode requires an internet connection.` when the
+    licence check cannot reach the network, and `HostApp com failed` without a live Blender window.
+    It is therefore launched with Start-Process and no `--background`. Everything after it is pure
+    headless CPU work.
+
+    A garment that fails is recorded and the loop moves on - one bad source must not cost the batch.
+
+.PARAMETER Garments
+    Object names as they appear in the master's `Clothes Source` collection.
+
+.PARAMETER Quads
+    Stage 1 target quad count, used with --exact.
+
+.EXAMPLE
+    powershell -File AgentScripts\run_clothes_source_remesh.ps1 -Quads 500
+#>
+[CmdletBinding()]
+param(
+    [string[]]$Garments = @("Backpack", "Camo_boots", "Camo_Hat", "Camo_Pants", "White_Shirt"),
+    [int]$Quads = 500,
+    [string]$Source = "C:\Users\codyc\OneDrive\Desktop\GameDev\Blender_Game_Assets\Master\Master_with_UMA.blend",
+    [string]$Root = "A:\Zombera\pants-remesh",
+    [string[]]$Stages = @("extract", "1", "2", "2b", "verify", "proof"),
+    # Read the remesh input from work\<garment>_density.blend instead of work\<garment>_source.blend, and
+    # let that file's vertex-colour attribute vary the local quad density. Paint it with
+    # scripts/complete-asset/density_paint.py first. Measured on the SWAT armour: painting only the collar
+    # at 4x took it from 78 faces to 608 for +194 faces on the whole garment, with the shell untouched.
+    [switch]$DensityMap,
+    [string]$Blender = "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe"
+)
+
+# NOT "Stop": Blender writes DeprecationWarnings to stderr on a healthy run, and PowerShell turns a
+# native command's stderr into a terminating error. Failures are detected explicitly, by exit status
+# and by the expected output existing.
+$ErrorActionPreference = "Continue"
+
+$work = Join-Path $Root "work"
+$bake = Join-Path $Root "bake-q$Quads"
+$tex = Join-Path $Root "textures-q$Quads"
+$proof = Join-Path $Root "final-proof-q$Quads"
+$scripts = "A:\Zombera\scripts\blender"
+$agent = "A:\Zombera\AgentScripts"
+$summary = New-Object System.Collections.Generic.List[string]
+
+foreach ($d in @($work, $bake, $tex, $proof)) {
+    if (-not (Test-Path $d)) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
+}
+
+function Say($text) {
+    Write-Host $text
+    $script:summary.Add($text)
+}
+
+function Log-Tail($path, $pattern, $count = 6) {
+    if (-not (Test-Path $path)) { return @() }
+    return @(Select-String -Path $path -Pattern $pattern -ErrorAction SilentlyContinue |
+             Select-Object -Last $count | ForEach-Object { $_.Line.Trim() })
+}
+
+if (-not (Test-Path $Blender)) { throw "Blender not found: $Blender" }
+if (-not (Test-Path $Source)) { throw "master blend not found: $Source" }
+
+# --------------------------------------------------------------------------- extract
+
+function Invoke-Extract($g) {
+    $out = Join-Path $work "${g}_source.blend"
+    $log = Join-Path $work "0-extract-$g.log"
+    & $Blender --background --factory-startup --python (Join-Path $scripts "extract-weapon-source.py") -- `
+        --blend $Source --object $g --rename-to $g --output $out *> $log
+    if (-not (Test-Path $out)) {
+        Say "  [$g] EXTRACT FAILED"
+        Log-Tail $log "EXTRACT|Error|Traceback" 5 | ForEach-Object { Say "      $_" }
+        return $false
+    }
+    Log-Tail $log "EXTRACT verts=|EXTRACT material" 4 | ForEach-Object { Say "      $_" }
+    return $true
+}
+
+# --------------------------------------------------------------------------- stage 1
+
+function Invoke-Remesh($g) {
+    $src = Join-Path $work "${g}_source.blend"
+    $out = Join-Path $work "${g}_$Quads.blend"
+    $log = Join-Path $work "1-retopo-$g.log"
+    $extra = @()
+
+    if ($DensityMap) {
+        $painted = Join-Path $work "${g}_density.blend"
+        if (Test-Path $painted) {
+            $src = $painted
+            $extra += "--use-vertex-color"
+        } else {
+            Say "  [$g] SKIP density map - no $painted (paint it with density_paint.py first)"
+            return $false
+        }
+    }
+
+    if (-not (Test-Path $src)) {
+        Say "  [$g] SKIP remesh - no extracted source (run -Stages extract)"
+        return $false
+    }
+    if (Test-Path $out) { Remove-Item $out -Force }
+
+    # GUI host: the engine needs a live Blender window, so this cannot use &.
+    $argList = @(
+        "--factory-startup", "--python", (Join-Path $scripts "quad_remesh_gui_cli.py"), "--",
+        "--input", $src, "--object", $g, "--output", $out,
+        "--quads", "$Quads", "--exact", "--symmetry", "X", "--keep-source", "--timeout", "900") + $extra
+    $p = Start-Process -FilePath $Blender -PassThru -RedirectStandardOutput $log `
+        -RedirectStandardError "$log.err" -ArgumentList $argList
+    $null = $p.WaitForExit(1200000)
+
+    if (-not (Test-Path $out)) {
+        Say "  [$g] REMESH FAILED - no output"
+        Log-Tail $log "engine error|ProgressValueFloat|DONE phase|Error" 4 | ForEach-Object { Say "      $_" }
+        return $false
+    }
+    Log-Tail $log "imported '|DONE phase" 2 | ForEach-Object { Say "      $_" }
+    return $true
+}
+
+# --------------------------------------------------------------------------- stage 2
+
+function Invoke-Bake($g) {
+    $retopo = Join-Path $work "${g}_$Quads.blend"
+    $baked = Join-Path $bake "${g}_baked.blend"
+    $log = Join-Path $work "2-bake-$g.log"
+
+    if (-not (Test-Path $retopo)) {
+        Say "  [$g] SKIP bake - no remesh output"
+        return $false
+    }
+    & $Blender --background --factory-startup --python (Join-Path $scripts "qr_bake_textures.py") -- `
+        $retopo $g "${g}_source" $bake 2048 16 *> $log
+
+    if (-not (Test-Path $baked)) {
+        Say "  [$g] BAKE FAILED - no output"
+        Log-Tail $log "not co-located|mesh sizes differ|Traceback|Error" 6 | ForEach-Object { Say "      $_" }
+        return $false
+    }
+    if (-not ((Get-Content $log -Raw) -match "DONE_BAKE")) {
+        Say "  [$g] BAKE did not report DONE_BAKE"
+        Log-Tail $log "Traceback|Error" 6 | ForEach-Object { Say "      $_" }
+        return $false
+    }
+    Log-Tail $log "CENTRE_DELTA|SMART_PROJECT|BAKED_CHANNELS|SKIP " 5 | ForEach-Object { Say "      $_" }
+    return $true
+}
+
+# --------------------------------------------------------------------------- stage 2b
+
+function Invoke-Pad($g) {
+    $baked = Join-Path $bake "${g}_baked.blend"
+    $padOut = Join-Path $work "${g}_${Quads}_padded.blend"
+    $atlas = Join-Path $bake "${g}_basecolor_2048.png"
+    $gainJson = Join-Path $work "${g}_albedo_gain.json"
+    $gainLog = Join-Path $work "2b0-gain-$g.log"
+    $padLog = Join-Path $work "2b-pad-$g.log"
+
+    if (-not (Test-Path $baked)) {
+        Say "  [$g] SKIP padding - no baked blend"
+        return $false
+    }
+
+    # Measured per asset, never hard-coded: a textured bake can land well below the source's
+    # brightness, and applying the correction BEFORE the flood fill stops the padding inheriting a
+    # dark halo from it.
+    $gain = 1.0
+    & $Blender --background --factory-startup --python (Join-Path $scripts "measure_albedo_gain.py") -- `
+        --blend $baked --target $g --source "${g}_source" --atlas $atlas --report $gainJson *> $gainLog
+    if ((Test-Path $gainJson) -and ((Get-Content $gainJson -Raw) -match '"gain"')) {
+        $gain = [double]((Get-Content $gainJson -Raw | ConvertFrom-Json).gain)
+        Log-Tail $gainLog "brightness ratio|gain to apply" 2 | ForEach-Object { Say "      $_" }
+    } else {
+        Say "      [$g] WARNING: gain unmeasurable; padding at 1.0"
+    }
+
+    # `reach` is a CAP, not a budget - the script uses max(requested, needed), so a generous value can
+    # only stop it refusing.
+    & $Blender --background --factory-startup --python (Join-Path $scripts "pad_baked_textures.py") -- `
+        --mesh $baked --output $padOut --object $g --reach 1600 --gain $gain --padded-dir $tex *> $padLog
+
+    if ((Get-Content $padLog -Raw) -match "padding reach too small") {
+        Say "  [$g] PAD refused - reach too small"
+        Log-Tail $padLog "reach" 4 | ForEach-Object { Say "      $_" }
+        return $false
+    }
+    Log-Tail $padLog "coverage before|empty-reach needed|VERIFY|DONE_PAD|NO ISLANDS" 6 |
+        ForEach-Object { Say "      $_" }
+    return (Test-Path $padOut)
+}
+
+# --------------------------------------------------------------------------- verify + proof
+
+function Invoke-Verify($g) {
+    $padOut = Join-Path $work "${g}_${Quads}_padded.blend"
+    $log = Join-Path $work "3-verify-$g.log"
+    if (-not (Test-Path $padOut)) { Say "  [$g] SKIP verify - no padded blend"; return $false }
+    $pngs = @("basecolor", "normal", "roughness", "metallic" | ForEach-Object { Join-Path $tex "${g}_${_}_2048.png" })
+    & $Blender --background --factory-startup --python (Join-Path $agent "verify_pants_result.py") -- `
+        $padOut $g @pngs *> $log
+    Log-Tail $log "GEOM\||DISK_ATLASES|  ${g}|MISSING" 8 | ForEach-Object { Say "      $_" }
+    return ((Get-Content $log -Raw) -match "VERIFY_DONE")
+}
+
+function Invoke-Proof($g) {
+    $src = Join-Path $work "${g}_source.blend"
+    $padOut = Join-Path $work "${g}_${Quads}_padded.blend"
+    $outDir = Join-Path $proof $g
+    $log = Join-Path $work "4-render-$g.log"
+    if (-not (Test-Path $src) -or -not (Test-Path $padOut)) {
+        Say "  [$g] SKIP proof - missing source or padded blend"
+        return $false
+    }
+    & $Blender --background --factory-startup --python (Join-Path $scripts "render-retopo-compare.py") -- `
+        --source $src --source-object $g --retopo $padOut --retopo-object $g --out $outDir --res 900 *> $log
+    $count = (Get-ChildItem $outDir -Filter *.png -ErrorAction SilentlyContinue | Measure-Object).Count
+    Say "      [$g] proof renders: $count (expected 12)"
+    return ($count -ge 12)
+}
+
+# --------------------------------------------------------------------------- run
+
+Say "=== clothes source remesh: quads=$Quads garments=$($Garments -join ',') ==="
+Say "    source: $Source"
+
+foreach ($g in $Garments) {
+    Say "--- $g"
+    $ok = $true
+    if ($Stages -contains "extract") { $ok = Invoke-Extract $g }
+    if ($ok -and $Stages -contains "1") { $ok = Invoke-Remesh $g }
+    if ($ok -and $Stages -contains "2") { $ok = Invoke-Bake $g }
+    if ($ok -and $Stages -contains "2b") { $null = Invoke-Pad $g }
+    if ($Stages -contains "verify") { $null = Invoke-Verify $g }
+    if ($Stages -contains "proof") { $null = Invoke-Proof $g }
+}
+
+Say "=== summary ==="
+foreach ($g in $Garments) {
+    $retopo = Join-Path $work "${g}_$Quads.blend"
+    $baked = Join-Path $bake "${g}_baked.blend"
+    $padded = Join-Path $work "${g}_${Quads}_padded.blend"
+    $renders = (Get-ChildItem (Join-Path $proof $g) -Filter *.png -ErrorAction SilentlyContinue | Measure-Object).Count
+    Say ("  {0,-12} remesh={1,-6} baked={2,-6} padded={3,-6} proofs={4}" -f $g,
+        (Test-Path $retopo), (Test-Path $baked), (Test-Path $padded), $renders)
+}
+$summary | Set-Content (Join-Path $Root "last-batch.txt")
+Say "DONE_CLOTHES_SOURCE_REMESH"

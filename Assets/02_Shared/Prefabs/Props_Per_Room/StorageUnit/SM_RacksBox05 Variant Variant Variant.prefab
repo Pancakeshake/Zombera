@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 6224917878966611924, guid: e51949862ed3a894fb118813702f3eb3, type: 3}
       propertyPath: m_Name
-      value: SM_RacksBox05 Variant Variant
+      value: SM_RacksBox05 Variant Variant Variant
       objectReference: {fileID: 0}
     - target: {fileID: 6712766397001774446, guid: e51949862ed3a894fb118813702f3eb3, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,37 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6224917878966611924, guid: e51949862ed3a894fb118813702f3eb3, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1514811470493725259}
   m_SourcePrefab: {fileID: 100100000, guid: e51949862ed3a894fb118813702f3eb3, type: 3}
+--- !u!23 &2797803670355105509 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 5576482888572456449, guid: e51949862ed3a894fb118813702f3eb3, type: 3}
+  m_PrefabInstance: {fileID: 7759823349717080292}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &4454965948862134064 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6224917878966611924, guid: e51949862ed3a894fb118813702f3eb3, type: 3}
+  m_PrefabInstance: {fileID: 7759823349717080292}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &1514811470493725259
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4454965948862134064}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0, y: 0.2090221, z: 0}
+  m_Size: 0.46558782
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.013440363
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 2797803670355105509}
+  m_Enabled: 1

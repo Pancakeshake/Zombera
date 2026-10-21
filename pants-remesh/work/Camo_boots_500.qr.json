@@ -1,0 +1,34 @@
+{
+  "before": {
+    "object": "Camo_boots",
+    "verts": 264,
+    "polys": 484,
+    "uv_layers": [
+      "UVMap"
+    ],
+    "materials": [
+      "Material_0.009"
+    ]
+  },
+  "settings": {
+    "target_count": 500,
+    "adaptive_size": 50.0,
+    "adapt_quad_count": false,
+    "symmetry": "X"
+  },
+  "after": {
+    "object": "Camo_boots",
+    "verts": 606,
+    "polys": 588,
+    "uv_layers": [],
+    "materials": [
+      "Material_0.002"
+    ]
+  },
+  "removed_engine_duplicates": [
+    "Retopo_Camo_boots"
+  ],
+  "phase": "done",
+  "elapsed_s": 1.1,
+  "ok": true
+}

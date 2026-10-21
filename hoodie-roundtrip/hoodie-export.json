@@ -1,0 +1,254 @@
+{
+  "output": "A:\\Zombera\\hoodie-roundtrip\\MaleHoodie_RT.fbx",
+  "source": {
+    "mesh": "hoodie_blue",
+    "verts": 2893,
+    "vertex_groups": 31
+  },
+  "placement": {
+    "shared_bones": 46,
+    "translation": [
+      -1.02482,
+      -0.16708,
+      -0.00993
+    ],
+    "rotation": [
+      [
+        0.9943,
+        -0.1069,
+        -0.0014
+      ],
+      [
+        0.1069,
+        0.9939,
+        0.0286
+      ],
+      [
+        -0.0017,
+        -0.0286,
+        0.9996
+      ]
+    ],
+    "residual_median_m": 0.0,
+    "residual_worst_m": 1e-05,
+    "implied_scale": 1.0,
+    "mesh_centre_before": [
+      1.0407,
+      0.0421,
+      1.3924
+    ],
+    "mesh_centre_after": [
+      -0.003,
+      0.0238,
+      1.3805
+    ],
+    "mesh_bounds_after_yaw_min": [
+      -0.6677,
+      -0.2621,
+      0.9934
+    ],
+    "mesh_bounds_after_yaw_max": [
+      0.6737,
+      0.2145,
+      1.7676
+    ]
+  },
+  "skeleton": {
+    "bones": 52,
+    "kept_of": 156,
+    "created_count": 6,
+    "created": [
+      "Global",
+      "Position",
+      "Hips",
+      "LeftUpLeg",
+      "LowerBack",
+      "RightUpLeg"
+    ],
+    "dropped_count": 104,
+    "dropped": [
+      "LeftCheek",
+      "LeftCheekAdjust",
+      "LeftEar",
+      "LeftEarAdjust",
+      "LeftEye",
+      "LeftEyeAdjust",
+      "LeftEyeGlobe",
+      "LeftEyebrowLow",
+      "LeftEyebrowLowAdjust",
+      "LeftEyebrowMiddle",
+      "LeftEyebrowMiddleAdjust",
+      "LeftEyebrowUp",
+      "LeftEyebrowUpAdjust",
+      "LeftFoot",
+      "LeftHandFinger01_01",
+      "LeftHandFinger01_02",
+      "LeftHandFinger01_03",
+      "LeftHandFinger02_01",
+      "LeftHandFinger02_02",
+      "LeftHandFinger02_03",
+      "LeftHandFinger03_01",
+      "LeftHandFinger03_02",
+      "LeftHandFinger03_03",
+      "LeftHandFinger04_01",
+      "LeftHandFinger04_02",
+      "LeftHandFinger04_03",
+      "LeftHandFinger05_02",
+      "LeftHandFinger05_03",
+      "LeftLeg",
+      "LeftLegAdjust",
+      "LeftLips",
+      "LeftLipsAdjust",
+      "LeftLipsInferior",
+      "LeftLipsInferiorAdjust",
+      "LeftLipsSuperiorMiddle",
+      "LeftLipsSuperiorMiddleAdjust",
+      "LeftLowCheek",
+      "LeftLowCheekAdjust",
+      "LeftLowerLid",
+      "LeftLowerLidAdjust",
+      "LeftNose",
+      "LeftNoseAdjust",
+      "LeftToeBase",
+      "LeftUpperLid",
+      "LeftUpperLidAdjust",
+      "LipsInferior",
+      "LipsInferiorAdjust",
+      "LipsSuperior",
+      "LipsSuperiorAdjust",
+      "NoseBase",
+      "NoseBaseAdjust",
+      "NoseMiddle",
+      "NoseMiddleAdjust",
+      "NoseTop",
+      "NoseTopAdjust",
+      "RightCheek",
+      "RightCheekAdjust",
+      "RightEar",
+      "RightEarAdjust",
+      "RightEye",
+      "RightEyeAdjust",
+      "RightEyeGlobe",
+      "RightEyebrowLow",
+      "RightEyebrowLowAdjust",
+      "RightEyebrowMiddle",
+      "RightEyebrowMiddleAdjust",
+      "RightEyebrowUp",
+      "RightEyebrowUpAdjust",
+      "RightFoot",
+      "RightHandFinger01_01",
+      "RightHandFinger01_02",
+      "RightHandFinger01_03",
+      "RightHandFinger02_01",
+      "RightHandFinger02_02",
+      "RightHandFinger02_03",
+      "RightHandFinger03_01",
+      "RightHandFinger03_02",
+      "RightHandFinger03_03",
+      "RightHandFinger04_01",
+      "RightHandFinger04_02",
+      "RightHandFinger04_03",
+      "RightHandFinger05_02",
+      "RightHandFinger05_03",
+      "RightLeg",
+      "RightLegAdjust",
+      "RightLips",
+      "RightLipsAdjust",
+      "RightLipsInferior",
+      "RightLipsInferiorAdjust",
+      "RightLipsSuperiorMiddle",
+      "RightLipsSuperiorMiddleAdjust",
+      "RightLowCheek",
+      "RightLowCheekAdjust",
+      "RightLowerLid",
+      "RightLowerLidAdjust",
+      "RightNose",
+      "RightNoseAdjust",
+      "RightToeBase",
+      "RightUpperLid",
+      "RightUpperLidAdjust",
+      "Tongue01",
+      "Tongue02",
+      "UpperLips",
+      "UpperLipsAdjust"
+    ],
+    "snapped_count": 46,
+    "worst_snap_m": 1.05258,
+    "deform_bones": 31,
+    "roots": [
+      "Global"
+    ],
+    "required_present": 12,
+    "required_missing": []
+  },
+  "clearance": {
+    "metres": 0.0,
+    "moved": 0
+  },
+  "verification": {
+    "file_bytes": 347452,
+    "mesh_verts": 2893,
+    "mesh_polys": 5710,
+    "uv_layers": [
+      "UVSet0"
+    ],
+    "object_scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "weighted_verts": 2893,
+    "weight_fraction": 1.0,
+    "max_influences": 4,
+    "vertex_groups": 31,
+    "bounds_min": [
+      -0.66771,
+      -0.2621,
+      0.9934
+    ],
+    "bounds_max": [
+      0.67371,
+      0.21452,
+      1.76765
+    ],
+    "size": [
+      1.34142,
+      0.47661,
+      0.77425
+    ],
+    "bones": 52,
+    "required_present": 12,
+    "required_missing": [],
+    "bone_placement": {
+      "matched": 52,
+      "median_error_m": 0.0,
+      "worst_error_m": 0.0,
+      "worst_bone": "Spine1Adjust",
+      "best_error_m": 0.0
+    },
+    "problems": [],
+    "ok": true
+  },
+  "log": [
+    "race rest pose: 158 nodes, 31 skin bones (from uma-hoodie-restpose.json)",
+    "source: mesh 'hoodie_blue' 2893 verts, 31 groups, 3 armatures, 111 other objects",
+    "baked mesh transform into vertices: object identity, worst drift 0.000000 m (scale was [0.01, 0.01, 0.01])",
+    "baked armature 'LeftUpLeg' transform into bone data: scale was [0.01, 0.01, 0.01], worst bone world shift 0.000000 m",
+    "baked armature 'LowerBack' transform into bone data: scale was [0.01, 0.01, 0.01], worst bone world shift 0.000000 m",
+    "baked armature 'RightUpLeg' transform into bone data: scale was [0.01, 0.01, 0.01], worst bone world shift 0.000000 m",
+    "joined 3 armatures into 'LeftUpLeg' (46 bones)",
+    "armature modifiers: removed ['LowerBack', 'RightUpLeg'], live now ['LeftUpLeg']",
+    "solved mesh placement from 46 shared bones: residual median 0.0000 m, worst 0.0000 m, implied scale 1.0000",
+    "  translation = (-1.0248, -0.1671, -0.0099) m",
+    "  rotation    = [[0.994, -0.107, -0.001], [0.107, 0.994, 0.029], [-0.002, -0.029, 1.0]]",
+    "mesh moved: centre [1.0407, 0.0421, 1.3924] -> [-0.003, 0.0238, 1.3805]",
+    "yawed mesh 180 deg about Z (det +1 rotation): bounds [-0.6677, -0.2621, 0.9934] .. [0.6737, 0.2145, 1.7676]",
+    "rebuilt skeleton: kept 52 of 156 nodes (6 created, 46 snapped, 104 outside the skin chain dropped)",
+    "  dropped e.g. ['LeftCheek', 'LeftCheekAdjust', 'LeftEar', 'LeftEarAdjust', 'LeftEye', 'LeftEyeAdjust', 'LeftEyeGlobe', 'LeftEyebrowLow']",
+    "  worst snap 1.05258 m, deform bones 31, roots ['Global']",
+    "  required UMA bones present: 12/12, missing []",
+    "dropped 111 non-export objects (111 empties + camera/lights)",
+    "clearance: none requested, garment left on the body surface",
+    "exported A:\\Zombera\\hoodie-roundtrip\\MaleHoodie_RT.fbx (347452 bytes)"
+  ]
+}

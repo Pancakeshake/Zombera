@@ -91,7 +91,7 @@ namespace Zombera.Editor
                 return;
             }
 
-            var proxyBySourceName = LoadProxyMap(DefaultPrefabFolder + "/Proxies");
+            var proxyBySourceName = LoadProxyMapForBuildings();
             var guids = AssetDatabase.FindAssets("t:Prefab", new[] { DefaultPrefabFolder });
             var entries = catalog.Entries;
             entries.Clear();
@@ -142,9 +142,61 @@ namespace Zombera.Editor
             EditorUtility.SetDirty(catalog);
             AssetDatabase.SaveAssets();
 
+            var wired = 0;
+            for (var i = 0; i < entries.Count; i++)
+                if (entries[i]?.proxyPrefab != null)
+                    wired++;
+
             Debug.Log(
-                $"[StreamedCityBuilderQuickTool] Rebuilt catalog with {entries.Count} prefab entries from '{DefaultPrefabFolder}'.",
+                $"[StreamedCityBuilderQuickTool] Rebuilt catalog with {entries.Count} prefab entries " +
+                $"({wired} wired to a proxy) from '{DefaultPrefabFolder}'.",
                 catalog);
+
+            // A zero here is not a cosmetic asset problem: placement reads
+            // usesProxy = entry.proxyPrefab != null, so an unwired catalog builds the world out of FULL
+            // destructible prefabs and every building-simulation component in them is paid for at load.
+            if (wired == 0 && entries.Count > 0)
+            {
+                Debug.LogWarning(
+                    "[StreamedCityBuilderQuickTool] NO catalog entry got a proxy. World placement will " +
+                    "instantiate full destructible buildings and the load will carry every building-simulation " +
+                    "component in the scene. Expected proxies under '" + DefaultProxyPrefabFolder +
+                    "' (proxy baker output) or '" + DefaultPrefabFolder + "/Proxies' (legacy layout).", catalog);
+            }
+        }
+
+        /// <summary>Folder the building proxy baker writes to.</summary>
+        /// <remarks>
+        ///     TAKEN FROM THE BAKER ITSELF, not written out again. The bug this replaced was a duplicated path
+        ///     drifting from the one actually written to - the builder read
+        ///     '&lt;building folder&gt;/Proxies', which did not exist, while the baker wrote to
+        ///     'Assets/02_Shared/Proxies/Buildings_Complete'. Nothing failed; the map was simply empty, every
+        ///     entry.proxyPrefab stayed null, and the world was built from full destructible prefabs. Referring to
+        ///     the baker's own constant means the two cannot disagree again.
+        /// </remarks>
+        private const string DefaultProxyPrefabFolder =
+            ModularSingleLevelHouseGeneratorTool.DefaultProxyOutputFolder;
+
+        /// <summary>Proxy prefabs for this catalog's buildings, keyed by source building name.</summary>
+        /// <remarks>
+        ///     IT LOOKS IN TWO PLACES BECAUSE THE PROXIES AND THE BUILDINGS LIVE APART. The proxy baker writes to
+        ///     <c>Assets/02_Shared/Proxies/Buildings_Complete</c>, while an older layout nested a <c>Proxies</c>
+        ///     folder INSIDE the building folder. This used to read only the nested one - measured 2026-10-17:
+        ///     that folder did not exist, so the map came back empty, EVERY <c>entry.proxyPrefab</c> stayed null,
+        ///     and placement evaluated <c>usesProxy</c> as false for every building. The world was then built from
+        ///     full destructible prefabs: 94,763 StructureHealth, 82,899 BuildingSocket, ~56,000 condition
+        ///     components, and a world load that blocks ~390 s in Unity's Integration phase.
+        ///     The wiring code was never missing; it was reading a folder nothing writes to.
+        /// </remarks>
+        private static System.Collections.Generic.Dictionary<string, GameObject> LoadProxyMapForBuildings()
+        {
+            var map = LoadProxyMap(DefaultPrefabFolder + "/Proxies");
+
+            var canonical = LoadProxyMap(DefaultProxyPrefabFolder);
+            foreach (var pair in canonical)
+                map[pair.Key] = pair.Value;
+
+            return map;
         }
 
         private static System.Collections.Generic.Dictionary<string, GameObject> LoadProxyMap(string proxyFolder)

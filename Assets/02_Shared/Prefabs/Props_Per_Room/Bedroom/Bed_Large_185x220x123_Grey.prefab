@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 4321599801401173435, guid: 3bb334b1ad3381248888db31242e94ae, type: 3}
       propertyPath: m_Name
-      value: Bed_Large_185x220x123
+      value: Bed_Large_185x220x123_Grey
       objectReference: {fileID: 0}
     - target: {fileID: 6696613010386947272, guid: 3bb334b1ad3381248888db31242e94ae, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,85 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 4321599801401173435, guid: 3bb334b1ad3381248888db31242e94ae, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7479027565102931364}
   m_SourcePrefab: {fileID: 100100000, guid: 3bb334b1ad3381248888db31242e94ae, type: 3}
+--- !u!23 &189897687982833190 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 5022569092550345186, guid: 3bb334b1ad3381248888db31242e94ae, type: 3}
+  m_PrefabInstance: {fileID: 5120901784028823492}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &1266499924318323069 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 6233716301806583481, guid: 3bb334b1ad3381248888db31242e94ae, type: 3}
+  m_PrefabInstance: {fileID: 5120901784028823492}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &1871980125203519857 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 6839706741449123509, guid: 3bb334b1ad3381248888db31242e94ae, type: 3}
+  m_PrefabInstance: {fileID: 5120901784028823492}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &3424830139528843583 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 7536327401745723131, guid: 3bb334b1ad3381248888db31242e94ae, type: 3}
+  m_PrefabInstance: {fileID: 5120901784028823492}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &3719693861725336994 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8398677664439028326, guid: 3bb334b1ad3381248888db31242e94ae, type: 3}
+  m_PrefabInstance: {fileID: 5120901784028823492}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &4537362856514689021 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8783965890680956985, guid: 3bb334b1ad3381248888db31242e94ae, type: 3}
+  m_PrefabInstance: {fileID: 5120901784028823492}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &5353224275728966430 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 962468600686386394, guid: 3bb334b1ad3381248888db31242e94ae, type: 3}
+  m_PrefabInstance: {fileID: 5120901784028823492}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &8468403350380651422 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 3644774327894219866, guid: 3bb334b1ad3381248888db31242e94ae, type: 3}
+  m_PrefabInstance: {fileID: 5120901784028823492}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &8764732859560884629 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 4518112164357228113, guid: 3bb334b1ad3381248888db31242e94ae, type: 3}
+  m_PrefabInstance: {fileID: 5120901784028823492}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &9000568191001942655 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4321599801401173435, guid: 3bb334b1ad3381248888db31242e94ae, type: 3}
+  m_PrefabInstance: {fileID: 5120901784028823492}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &7479027565102931364
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9000568191001942655}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.0111423135, y: 0.61521393, z: -0.05698061}
+  m_Size: 2.200244
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.063515574
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 1266499924318323069}
+    - renderer: {fileID: 8764732859560884629}
+    - renderer: {fileID: 3719693861725336994}
+    - renderer: {fileID: 3424830139528843583}
+    - renderer: {fileID: 8468403350380651422}
+    - renderer: {fileID: 189897687982833190}
+    - renderer: {fileID: 1871980125203519857}
+    - renderer: {fileID: 4537362856514689021}
+    - renderer: {fileID: 5353224275728966430}
+  m_Enabled: 1

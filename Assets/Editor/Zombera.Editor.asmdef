@@ -23,7 +23,8 @@
     "Unity.AI.Navigation",
     "Unity.Pipeline.Attributes",
     "Unity.ProBuilder",
-    "Unity.Splines"
+    "Unity.Splines",
+    "Whinarn.UnityMeshSimplifier.Runtime"
   ],
   "includePlatforms": [
     "Editor"

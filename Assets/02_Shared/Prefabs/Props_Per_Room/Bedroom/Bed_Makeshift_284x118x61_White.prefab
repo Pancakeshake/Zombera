@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 1595236515553765446, guid: b66e15674a67aa747a9999adbbaae0d0, type: 3}
       propertyPath: m_Name
-      value: Bed_Makeshift_284x118x61
+      value: Bed_Makeshift_284x118x61_White
       objectReference: {fileID: 0}
     - target: {fileID: 6569719684379854221, guid: b66e15674a67aa747a9999adbbaae0d0, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,37 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 1595236515553765446, guid: b66e15674a67aa747a9999adbbaae0d0, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8504023758996478097}
   m_SourcePrefab: {fileID: 100100000, guid: b66e15674a67aa747a9999adbbaae0d0, type: 3}
+--- !u!1 &1538088099613044906 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1595236515553765446, guid: b66e15674a67aa747a9999adbbaae0d0, type: 3}
+  m_PrefabInstance: {fileID: 250805004093397228}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &8504023758996478097
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1538088099613044906}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.0016502142, y: 0.30457336, z: 0.000000059604645}
+  m_Size: 2.8413775
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.0820235
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 6330345022453260534}
+  m_Enabled: 1
+--- !u!23 &6330345022453260534 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 6098699150476294170, guid: b66e15674a67aa747a9999adbbaae0d0, type: 3}
+  m_PrefabInstance: {fileID: 250805004093397228}
+  m_PrefabAsset: {fileID: 0}

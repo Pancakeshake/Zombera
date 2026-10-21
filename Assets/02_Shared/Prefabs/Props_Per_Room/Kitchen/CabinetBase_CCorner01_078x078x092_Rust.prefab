@@ -267,7 +267,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7072884926435297915, guid: 1e857d2bff9a97a4f95589e83aadfd4a, type: 3}
       propertyPath: m_Name
-      value: CabinetBase_CCorner01 Variant
+      value: CabinetBase_CCorner01_078x078x092_Rust
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -293,10 +293,42 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 99102839850313792, guid: 1e857d2bff9a97a4f95589e83aadfd4a, type: 3}
       insertIndex: -1
       addedObject: {fileID: 7042382218576503456}
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 7072884926435297915, guid: 1e857d2bff9a97a4f95589e83aadfd4a, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6794008546880191017}
   m_SourcePrefab: {fileID: 100100000, guid: 1e857d2bff9a97a4f95589e83aadfd4a, type: 3}
 --- !u!4 &3655223823422033188 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 99102839850313792, guid: 1e857d2bff9a97a4f95589e83aadfd4a, type: 3}
   m_PrefabInstance: {fileID: 3736267171850823012}
   m_PrefabAsset: {fileID: 0}
+--- !u!23 &3783012491066984375 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 551153169736327891, guid: 1e857d2bff9a97a4f95589e83aadfd4a, type: 3}
+  m_PrefabInstance: {fileID: 3736267171850823012}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &5908173434545450783 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 7072884926435297915, guid: 1e857d2bff9a97a4f95589e83aadfd4a, type: 3}
+  m_PrefabInstance: {fileID: 3736267171850823012}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &6794008546880191017
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5908173434545450783}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.39026317, y: 0.45841485, z: 0.15669638}
+  m_Size: 0.91683006
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.026466604
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 3783012491066984375}
+  m_Enabled: 1

@@ -124,9 +124,7 @@ namespace Zombera.World.Roads
                 CityPlacerPrefabResolver.StreetSign, pos, cardinal, parent);
             instance.name = "StreetSign_" + nameIndex++;
             ApplyLabel(instance, label);
-#if UNITY_EDITOR
-            UnityEditor.Undo.RegisterCreatedObjectUndo(instance, "Place Street Sign");
-#endif
+            CityGeneratedUndo.RegisterChild(instance, "Place Street Sign");
             return 1;
         }
 
@@ -177,9 +175,7 @@ namespace Zombera.World.Roads
                 CityPlacerPrefabResolver.StreetSign, pos, cardinal, parent);
             instance.name = "StreetSign_" + nameIndex++;
             ApplyLabel(instance, label);
-#if UNITY_EDITOR
-            UnityEditor.Undo.RegisterCreatedObjectUndo(instance, "Place Street Sign");
-#endif
+            CityGeneratedUndo.RegisterChild(instance, "Place Street Sign");
             return 1;
         }
 
@@ -288,9 +284,9 @@ namespace Zombera.World.Roads
 
             var go = new GameObject(ContainerName);
             go.transform.SetParent(networkRoot, false);
-#if UNITY_EDITOR
-            UnityEditor.Undo.RegisterCreatedObjectUndo(go, "Create Street Signs Container");
-#endif
+            // Clear() destroys the old container before every pass, so this one owns the undo record for
+            // every sign placed into it.
+            CityGeneratedUndo.RegisterRoot(go, "Create Street Signs Container");
             return go.transform;
         }
     }

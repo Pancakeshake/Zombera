@@ -50,10 +50,48 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3480678962260531815, guid: 8ade422e2ce65364e947e32864cb5328, type: 3}
       propertyPath: m_Name
-      value: Etagere_Doored_63x49x117_2
+      value: Etagere_Doored_63x49x117_2_White
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 3480678962260531815, guid: 8ade422e2ce65364e947e32864cb5328, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6871101896904186462}
   m_SourcePrefab: {fileID: 100100000, guid: 8ade422e2ce65364e947e32864cb5328, type: 3}
+--- !u!23 &6661078699979879742 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 37103791318681911, guid: 8ade422e2ce65364e947e32864cb5328, type: 3}
+  m_PrefabInstance: {fileID: 6697756971537693705}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &7835961439495956078 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 3480678962260531815, guid: 8ade422e2ce65364e947e32864cb5328, type: 3}
+  m_PrefabInstance: {fileID: 6697756971537693705}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &6871101896904186462
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7835961439495956078}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.002561152, y: 0.58679336, z: -0.023792773}
+  m_Size: 1.1745518
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.033906393
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 9029158496175777299}
+    - renderer: {fileID: 6661078699979879742}
+  m_Enabled: 1
+--- !u!23 &9029158496175777299 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 2431158382022335002, guid: 8ade422e2ce65364e947e32864cb5328, type: 3}
+  m_PrefabInstance: {fileID: 6697756971537693705}
+  m_PrefabAsset: {fileID: 0}

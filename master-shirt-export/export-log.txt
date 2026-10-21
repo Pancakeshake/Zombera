@@ -1,0 +1,34 @@
+﻿[shirt-shell] opening C:\Users\codyc\OneDrive\Desktop\GameDev\Blender_Game_Assets\Master\Master_with_UMA.blend
+00:00.532  blend            | Read blend: "C:\Users\codyc\OneDrive\Desktop\GameDev\Blender_Game_Assets\Master\Master_with_UMA.blend"
+[shirt-shell] source 'Shirt_Shell' verts=4794 polys=4800 uv=[] scale=0.0100 size=[0.6346, 0.3793, 0.7729]
+[shirt-shell] signed fit BEFORE (garment -> body surface): {'samples': 4794, 'min_m': -0.0089, 'p05_m': -0.0033, 'median_m': 0.0015, 'p95_m': 0.0081, 'max_m': 0.0107, 'fraction_inside': 0.2295}
+[shirt-shell] projected UVs: u [0.0082, 0.9678] v [0.0082, 0.9918], 100.0% of loops inside [0,1]
+[shirt-shell] baked mesh transform into vertices: object now identity, vertices are WORLD coordinates, worst drift 0.000000 m
+[shirt-shell] bounds after bake: [[-0.3334, -0.2332, 0.9711], [0.3012, 0.1461, 1.744]] (source was [[-0.3334, -0.2332, 0.9711], [0.3012, 0.1461, 1.744]])
+[shirt-shell] signed fit AFTER  (garment -> body surface): {'samples': 4794, 'min_m': -0.0089, 'p05_m': -0.0033, 'median_m': 0.0015, 'p95_m': 0.0081, 'max_m': 0.0107, 'fraction_inside': 0.2295}
+[shirt-shell] normal directions vs body (50% inward is NORMAL for a two-walled shell): {'vertices': 4794, 'inward': 2415, 'fraction_inward': 0.5038}
+[shirt-shell] displaced 0.0180 m along the BODY normals for garment clearance (4794 of 4794 verts)
+[shirt-shell] signed fit CLEARED (garment -> body surface): {'samples': 4794, 'min_m': -0.0125, 'p05_m': 0.0137, 'median_m': 0.0191, 'p95_m': 0.0261, 'max_m': 0.0281, 'fraction_inside': 0.0144}
+[shirt-shell] detached armature from parent node chain, world transform preserved
+[shirt-shell] baked armature transform into bone data: scale was (0.0100, 0.0100, 0.0100), worst bone world shift 0.000000 m
+[shirt-shell] synthesised wrapper chain Uma_HumanMale -> Root -> Global -> Position -> Hips (Hips at pelvis (-0.0161, -0.0566, 1.0256)); reparented ['LowerBack', 'LeftUpLeg', 'RightUpLeg']; bones=158
+
+FBX export starting... 'A:\\Zombera\\master-shirt-export\\Shirt_Shell.fbx'
+export finished in 0.0854 sec.
+[shirt-shell] wrote A:\Zombera\master-shirt-export\Shirt_Shell.fbx (0.66 MB)
+FBX version: 7400
+[shirt-shell] re-import: {"bones": 158, "world_size_m": [0.6646, 0.4152, 0.7854], "size_delta_m": [0.0, 0.0, 0.0], "uv_layers": ["UVMap"], "weighted_verts": 4794}
+[shirt-shell]   check has_uv               OK
+[shirt-shell]   check all_verts_weighted   OK
+[shirt-shell]   check wrapper_chain        OK
+[shirt-shell]   check required_bones       OK
+[shirt-shell]   check armature_present     OK
+[shirt-shell]   check size_preserved       OK
+[shirt-shell]   check max_four_influences  OK
+[shirt-shell]   check sits_on_body         OK
+[shirt-shell]   check not_inside_body      OK
+[shirt-shell] DONE ok=True
+[shirt-shell] report: A:\Zombera\master-shirt-export\shirt-shell-export.json
+Blender 5.1.0 (hash adfe2921d5f3 built 2026-03-17 01:37:32)
+
+Blender quit

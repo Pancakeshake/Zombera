@@ -221,20 +221,71 @@ namespace Zombera.Editor
             if (stackRoot == null)
                 return false;
 
-            if (stackRoot.GetComponentInChildren<Zombera.World.StreamingNavMeshTileService>(true) != null)
-                return false;
+            var existing = stackRoot.GetComponentInChildren<Zombera.World.StreamingNavMeshTileService>(true);
+            if (existing != null)
+            {
+                // Existing provider: make sure it is NOT also trying to drive the runtime NavMesh. Normalising here
+                // means re-running the provisioner heals a scene that was built before this rule existed, instead of
+                // leaving two runtime drivers in place until someone notices.
+                return DisableRuntimeDriving(existing);
+            }
 
             var go = new GameObject(NavMeshServiceChildName);
             Undo.RegisterCreatedObjectUndo(go, "Create Streaming NavMesh Tile Service");
             go.transform.SetParent(stackRoot, false);
-            Undo.AddComponent<Zombera.World.StreamingNavMeshTileService>(go);
+            var created = Undo.AddComponent<Zombera.World.StreamingNavMeshTileService>(go);
+
+            // BAKE ONLY. This component exists so the build can write the NavMesh cache; the runtime loads those
+            // cached tiles through the service authored on the WorldManager. Left at its default (true) it also
+            // claims to drive the runtime NavMesh, which puts TWO drivers in the scene and makes the runtime pick
+            // arbitrary - the same failure that once baked 0 of 144 tiles.
+            DisableRuntimeDriving(created);
+
             Debug.Log(
                 "[WorldBuilderStackProvisioner] Provisioned a " + NavMeshServiceChildName +
                 " so QueueNavMesh can bake the NavMesh during the build instead of waiting for a runtime " +
-                "provider that is not present in this scene.",
+                "provider that is not present in this scene. Runtime driving is OFF on it: the WorldManager's " +
+                "service is the single loader.",
                 go);
             return true;
         }
+
+        /// <summary>Clears the bake provider's runtime-driving flag. Returns true when it changed anything.</summary>
+        /// <remarks>
+        ///     Set through <c>SerializedObject</c> rather than a property because <c>driveRuntimeNavMesh</c> is a
+        ///     private serialized field, and the runtime class must not expose a public setter just so editor
+        ///     tooling can reach it. Undo is not suppressed: a flag flip is cheap and worth being reversible.
+        /// </remarks>
+        private static bool DisableRuntimeDriving(Zombera.World.StreamingNavMeshTileService service)
+        {
+            if (service == null)
+                return false;
+
+            var serialized = new SerializedObject(service);
+            var property = serialized.FindProperty(DriveRuntimeNavMeshFieldName);
+            if (property == null)
+            {
+                Debug.LogWarning(
+                    "[WorldBuilderStackProvisioner] Could not find '" + DriveRuntimeNavMeshFieldName +
+                    "' on StreamingNavMeshTileService; the bake provider may still claim to drive the runtime " +
+                    "NavMesh. A renamed field is the likely cause.", service);
+                return false;
+            }
+
+            if (!property.boolValue)
+                return false;
+
+            property.boolValue = false;
+            serialized.ApplyModifiedProperties();
+            Debug.Log(
+                "[WorldBuilderStackProvisioner] Turned runtime NavMesh driving OFF on the bake provider '" +
+                service.name + "'. The WorldManager's service is the single runtime loader; the bake provider's " +
+                "only job is to write the cache during the build.", service);
+            return true;
+        }
+
+        /// <summary>Serialized field on StreamingNavMeshTileService that gates runtime driving.</summary>
+        private const string DriveRuntimeNavMeshFieldName = "driveRuntimeNavMesh";
 
         /// <summary>
         ///     Ensures the stack carries a course source wired to the authored-course ASSET. Returns true when it

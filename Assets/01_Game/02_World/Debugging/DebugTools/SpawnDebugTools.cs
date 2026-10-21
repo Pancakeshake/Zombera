@@ -1,5 +1,6 @@
 #region
 
+using System.Collections.Generic;
 using UnityEngine;
 using Zombera.AI;
 using Zombera.Data;
@@ -41,6 +42,8 @@ namespace Zombera.Debugging.DebugTools
         [SerializeField] private float hordeSpawnRadius = 8f;
         [SerializeField] private int defaultHordeSize = 10;
 
+        private readonly List<ZombieType> _configuredZombieTypes = new(16);
+
         private void OnEnable()
         {
             AutoWireRuntimeReferences();
@@ -65,7 +68,50 @@ namespace Zombera.Debugging.DebugTools
             if (!IsToolEnabled) return;
 
             var spawnPosition = ResolveOffsetPosition(1.5f);
-            SpawnZombieAt(spawnPosition, true);
+            SpawnZombieOfType(debugZombieType, spawnPosition, true);
+        }
+
+        /// <summary>
+        ///     Spawns one zombie of every type the scene's <see cref="ZombieManager" /> is configured with, on a
+        ///     ring around the spawn origin, so all variants can be compared side by side.
+        /// </summary>
+        /// <remarks>
+        ///     The point is to prove the TYPE-to-prefab wiring, not the spawn budget: ambient spawning rolls a
+        ///     weighted type per wave, so a mis-wired variant can take minutes to show up on its own.
+        /// </remarks>
+        public void SpawnEveryZombieType()
+        {
+            if (!IsToolEnabled) return;
+
+            AutoWireRuntimeReferences();
+
+            _configuredZombieTypes.Clear();
+            var collected = zombieManager != null
+                ? zombieManager.CollectConfiguredZombieTypes(_configuredZombieTypes)
+                : 0;
+
+            if (collected <= 0)
+            {
+                DebugLogger.LogWarning(LogCategory.World,
+                    "SpawnEveryZombieType() found no configured zombie types on ZombieManager", this);
+                return;
+            }
+
+            var center = ResolveSpawnOrigin();
+            var spawned = 0;
+            var count = _configuredZombieTypes.Count;
+
+            for (var i = 0; i < count; i++)
+            {
+                var angle = Mathf.PI * 2f * i / count;
+                var ringRadius = Mathf.Max(1f, hordeSpawnRadius);
+                var spawnPosition = center + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * ringRadius;
+
+                if (SpawnZombieOfType(_configuredZombieTypes[i], spawnPosition, false)) spawned++;
+            }
+
+            DebugLogger.Log(LogCategory.World,
+                $"SpawnEveryZombieType() completed: {spawned}/{count} spawned", this);
         }
 
         public void SpawnSurvivor()
@@ -139,23 +185,23 @@ namespace Zombera.Debugging.DebugTools
                 var offset = Random.insideUnitCircle * Mathf.Max(0.1f, hordeSpawnRadius);
                 var spawnPosition = center + new Vector3(offset.x, 0f, offset.y);
 
-                if (SpawnZombieAt(spawnPosition, false)) successCount++;
+                if (SpawnZombieOfType(debugZombieType, spawnPosition, false)) successCount++;
             }
 
             DebugLogger.Log(LogCategory.World, $"SpawnZombieHorde({hordeCount}) completed: {successCount} spawned",
                 this);
         }
 
-        private bool SpawnZombieAt(Vector3 spawnPosition, bool logOutcome)
+        private bool SpawnZombieOfType(ZombieType zombieType, Vector3 spawnPosition, bool logOutcome)
         {
             AutoWireRuntimeReferences();
 
             ZombieController zombie = null;
 
-            if (zombieManager != null) zombie = zombieManager.SpawnZombie(debugZombieType, spawnPosition);
+            if (zombieManager != null) zombie = zombieManager.SpawnZombie(zombieType, spawnPosition);
 
             if (zombie == null && zombieSpawner != null)
-                zombie = zombieSpawner.SpawnZombie(debugZombieType, spawnPosition);
+                zombie = zombieSpawner.SpawnZombie(zombieType, spawnPosition);
 
             if (zombie == null && zombiePrefab != null)
             {

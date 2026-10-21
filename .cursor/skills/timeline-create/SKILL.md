@@ -85,50 +85,5 @@ Read the /unity-initial-setup skill for detailed installation instructions.
 
 ## Output
 
-### Output JSON Schema
-
-```json
-{
-  "type": "object",
-  "properties": {
-    "result": {
-      "$ref": "#/$defs/com.IvanMurzak.Unity.MCP.Editor.API.Tool_Timeline-CreateResponse"
-    }
-  },
-  "$defs": {
-    "com.IvanMurzak.Unity.MCP.Editor.API.Tool_Timeline-CreateResponse": {
-      "type": "object",
-      "properties": {
-        "assetPath": {
-          "type": "string",
-          "description": "Project path of the created TimelineAsset."
-        },
-        "guid": {
-          "type": "string",
-          "description": "GUID of the created asset."
-        },
-        "frameRate": {
-          "type": "number",
-          "description": "Resolved editor frame rate of the timeline."
-        },
-        "durationMode": {
-          "type": "string",
-          "description": "Resolved duration mode."
-        },
-        "success": {
-          "type": "boolean",
-          "description": "Whether the operation succeeded."
-        }
-      },
-      "required": [
-        "frameRate",
-        "success"
-      ]
-    }
-  },
-  "required": [
-    "result"
-  ]
-}
-```
+This tool does not return structured output.
 

@@ -112,7 +112,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8278160397336184141, guid: e58bac7285ab0604bada06bb0ee0657b, type: 3}
       propertyPath: m_Name
-      value: Sofa15 Variant
+      value: 2+Seater_202x077x076_Black
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -123,8 +123,40 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 4411612574194301057, guid: e58bac7285ab0604bada06bb0ee0657b, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1008026693348209313}
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 8278160397336184141, guid: e58bac7285ab0604bada06bb0ee0657b, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8301001290503472195}
   m_SourcePrefab: {fileID: 100100000, guid: e58bac7285ab0604bada06bb0ee0657b, type: 3}
+--- !u!1 &2767062339100165227 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8278160397336184141, guid: e58bac7285ab0604bada06bb0ee0657b, type: 3}
+  m_PrefabInstance: {fileID: 6090972866118107430}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &8301001290503472195
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2767062339100165227}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.00034832954, y: 0.37982056, z: 0.051466793}
+  m_Size: 2.0174527
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.058238845
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 4016255685128044491}
+  m_Enabled: 1
+--- !u!23 &4016255685128044491 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 7150555986647875309, guid: e58bac7285ab0604bada06bb0ee0657b, type: 3}
+  m_PrefabInstance: {fileID: 6090972866118107430}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &7619608776571369895 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 4411612574194301057, guid: e58bac7285ab0604bada06bb0ee0657b, type: 3}

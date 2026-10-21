@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 1250664572051321897}
   - component: {fileID: 3975104147014645525}
   - component: {fileID: 2418024338802566987}
+  - component: {fileID: 6332617359171322260}
   m_Layer: 7
   m_Name: Fence_Panel_Paling_3m
   m_TagString: Untagged
@@ -75,6 +76,25 @@ MonoBehaviour:
   onDestroyed:
     m_PersistentCalls:
       m_Calls: []
+--- !u!205 &6332617359171322260
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1165648107604005523}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0, y: 0.9249998, z: -0.00000011175871}
+  m_Size: 3
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.034641016
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 8501710468176488058}
+  m_Enabled: 1
 --- !u!1 &3038250351187007596
 GameObject:
   m_ObjectHideFlags: 0
@@ -205,5 +225,10 @@ PrefabInstance:
 --- !u!4 &7329336250911874325 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 23ada78e3ec963d4a95a414a6c94ce99, type: 3}
+  m_PrefabInstance: {fileID: 7079008809905273598}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &8501710468176488058 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: -7511558181221131132, guid: 23ada78e3ec963d4a95a414a6c94ce99, type: 3}
   m_PrefabInstance: {fileID: 7079008809905273598}
   m_PrefabAsset: {fileID: 0}

@@ -41,7 +41,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 5379693235668822338, guid: 2e0aac41933b3904db9b1f9b4c5a941f, type: 3}
       propertyPath: m_Name
-      value: Chair14 Variant
+      value: Armchair_079x076x091_Orange
       objectReference: {fileID: 0}
     - target: {fileID: 5447315432014943372, guid: 2e0aac41933b3904db9b1f9b4c5a941f, type: 3}
       propertyPath: m_LocalPosition.x
@@ -89,10 +89,42 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 5447315432014943372, guid: 2e0aac41933b3904db9b1f9b4c5a941f, type: 3}
       insertIndex: -1
       addedObject: {fileID: 6396251052264246378}
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 5379693235668822338, guid: 2e0aac41933b3904db9b1f9b4c5a941f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1884608627260181601}
   m_SourcePrefab: {fileID: 100100000, guid: 2e0aac41933b3904db9b1f9b4c5a941f, type: 3}
 --- !u!4 &870427225857734521 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5447315432014943372, guid: 2e0aac41933b3904db9b1f9b4c5a941f, type: 3}
+  m_PrefabInstance: {fileID: 5155672099831227381}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &946919255520676535 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5379693235668822338, guid: 2e0aac41933b3904db9b1f9b4c5a941f, type: 3}
+  m_PrefabInstance: {fileID: 5155672099831227381}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &1884608627260181601
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 946919255520676535}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.00021374226, y: 0.4527171, z: 0.08937764}
+  m_Size: 0.9062496
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.026161173
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 3522287825473773613}
+  m_Enabled: 1
+--- !u!23 &3522287825473773613 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8605550306888582104, guid: 2e0aac41933b3904db9b1f9b4c5a941f, type: 3}
   m_PrefabInstance: {fileID: 5155672099831227381}
   m_PrefabAsset: {fileID: 0}

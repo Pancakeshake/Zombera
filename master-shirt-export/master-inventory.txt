@@ -1,0 +1,217 @@
+﻿blender.exe : DEBUG:BlenderGIS-master.core.checkdeps:GDAL Python binding unavailable
+At line:4 char:1
++ & $blender --background $master --python 'A:\Zombera\AgentScripts\ins ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (DEBUG:BlenderGI...ing unavailable:String) [], Remote 
+   Exception
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+DEBUG:BlenderGIS-master.core.checkdeps:PyProj unavailable
+DEBUG:BlenderGIS-master.core.checkdeps:Pillow unavailable
+DEBUG:BlenderGIS-master.core.checkdeps:ImageIO Freeimage plugin available
+Cannot read ARP prefs
+Update armature presets...
+register_class(...):
+Info: Registering panel class: 'ARP_PT_RigProps', bl_idname 'ARP_PT_RigProps' has been registered before, unregistering previous
+register_class(...):
+Info: Registering panel class: 'ARP_PT_RigProps_LayerSets', bl_idname 'ARP_PT_RigProps_LayerSets' has been registered before, unregistering previous
+register_class(...):
+Info: Registering panel class: 'ARP_PT_BoneCustomProps', bl_idname 'ARP_PT_BoneCustomProps' has been registered before, unregistering previous
+register_class(...):
+Info: Registering panel class: 'ARP_PT_RigProps_Settings', bl_idname 'ARP_PT_RigProps_Settings' has been registered before, unregistering previous
+register_class(...):
+Info: Registering panel class: 'ARP_PT_RigProps_SetPickerCam', bl_idname 'ARP_PT_RigProps_SetPickerCam' has been registered before, unregistering previous
+register_class(...):
+Info: Registering panel class: 'ARP_PT_RigProps_Utils', bl_idname 'ARP_PT_RigProps_Utils' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_snap_head', bl_idname 'arp.snap_head' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_snap_head_bake', bl_idname 'pose.arp_bake_head_lock' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_set_picker_camera_func', bl_idname 'id.set_picker_camera_func' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_toggle_multi', bl_idname 'id.toggle_multi' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_snap_pole', bl_idname 'pose.arp_snap_pole' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_bake_pole', bl_idname 'pose.arp_bake_pole' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_arm_bake_fk_to_ik', bl_idname 'pose.arp_bake_arm_fk_to_ik' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_arm_fk_to_ik', bl_idname 'pose.arp_arm_fk_to_ik_' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_arm_bake_ik_to_fk', bl_idname 'pose.arp_bake_arm_ik_to_fk' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_arm_ik_to_fk', bl_idname 'pose.arp_arm_ik_to_fk_' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_switch_snap', bl_idname 'pose.arp_switch_snap' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_leg_fk_to_ik', bl_idname 'pose.arp_leg_fk_to_ik_' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_leg_bake_fk_to_ik', bl_idname 'pose.arp_bake_leg_fk_to_ik' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_leg_ik_to_fk', bl_idname 'pose.arp_leg_ik_to_fk_' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_leg_bake_ik_to_fk', bl_idname 'pose.arp_bake_leg_ik_to_fk' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_snap_pin', bl_idname 'pose.arp_snap_pin' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_snap_limb_lock', bl_idname 'pose.arp_snap_limb_lock' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_bake_limb_lock', bl_idname 'pose.arp_bake_limb_lock' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_toes_set_all', bl_idname 'pose.arp_toes_set_all' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_reset_script', bl_idname 'arp.reset_pose' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_free_parent_ik_fingers', bl_idname 'arp.free_lock_ik_fingers' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_switch_all_fingers', bl_idname 'arp.switch_all_fingers' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_switch_snap_root_tip_all', bl_idname 'arp.switch_snap_root_tip_all' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_switch_snap_root_tip', bl_idname 'arp.switch_snap_root_tip' has been registered before, unregistering previous
+register_class(...):
+Info: Registering uilist class: 'ARP_UL_layers_sets_list', bl_idname 'ARP_UL_layers_sets_list' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_add', bl_idname 'arp.layers_sets_add' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_remove', bl_idname 'arp.layers_sets_remove' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_move', bl_idname 'arp.layers_sets_move' has been registered before, unregistering previous
+register_class(...):
+Info: Registering menu class: 'ARP_MT_layers_sets_menu', bl_idname 'ARP_MT_layers_sets_menu' has been registered before, unregistering previous
+register_class(...):
+Info: Registering menu class: 'ARP_MT_layers_sets_menu_import', bl_idname 'ARP_MT_layers_sets_menu_import' has been registered before, unregistering previous
+register_class(...):
+Info: Registering menu class: 'ARP_MT_layers_sets_menu_export', bl_idname 'ARP_MT_layers_sets_menu_export' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_set_import', bl_idname 'arp.layers_set_import' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_set_import_preset', bl_idname 'arp.layers_set_import_preset' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_set_export', bl_idname 'arp.layers_set_export' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_set_export_preset', bl_idname 'arp.layers_set_export_preset' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_all_toggle', bl_idname 'arp.layers_sets_all_toggle' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_add_defaults', bl_idname 'arp.layers_add_defaults' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_PT_layers_sets_edit', bl_idname 'arp.layers_sets_edit' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_add_object', bl_idname 'arp.layers_sets_add_object' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_add_collection', bl_idname 'arp.layers_sets_add_collection' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_remove_collection', bl_idname 'arp.delete_bone_collec' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_clear_objects', bl_idname 'arp.layers_sets_clear_objects' has been registered before, unregistering previous
+00:00.969  blend            | Read blend: "C:\Users\codyc\OneDrive\Desktop\GameDev\Blender_Game_Assets\Master\Master_with_UMA.blend"
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_add_bones', bl_idname 'arp.layers_sets_add_bones' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_remove_bones', bl_idname 'arp.layers_sets_remove_bones' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_rotation_mode_convert', bl_idname 'arp.convert_rot_mode' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_property_pin', bl_idname 'arp.property_pin' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_childof_switcher', bl_idname 'arp.childof_switcher' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_childof_keyer', bl_idname 'arp.childof_keyer' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_snap_reversed_spine', bl_idname 'pose.arp_snap_reversed_spine' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_spline_bake_fk_to_ik', bl_idname 'pose.arp_bake_spline_fk_to_ik' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_spline_bake_ik_to_fk', bl_idname 'pose.arp_bake_spline_ik_to_fk' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_extract_root_motion', bl_idname 'arp.extract_root_motion' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_clear_root_motion', bl_idname 'arp.clear_root_motion' has been registered before, unregistering previous
+BlenderMCP: cannot start server in background mode (blender -b) - commands would never execute
+BlenderMCP: run Blender with a GUI, or use a virtual display: xvfb-run -a blender
+BlenderMCP addon registered
+========================================================================================
+COLLECTIONS
+========================================================================================
+  Bows                       objs=  1 mesh=  1 arm= 0 tris=    2724
+  Clothes                    objs=  2 mesh=  2 arm= 0 tris=   38157
+  Explosives                 objs=  1 mesh=  1 arm= 0 tris=    1085
+  Guns                       objs=  7 mesh=  7 arm= 0 tris=   20690
+  Melee                      objs=  7 mesh=  7 arm= 0 tris=    7358
+  UMA                        objs=  5 mesh=  1 arm= 1 tris=    6612
+  Vehicles                   objs=  5 mesh=  5 arm= 0 tris=  102365
+  Weighted_Optimised_Clothes objs=  5 mesh=  5 arm= 0 tris=   31506
+  Zombies                    objs= 22 mesh= 11 arm=11 tris=   17197
+
+========================================================================================
+ALL MESH OBJECTS (sorted by name)
+========================================================================================
+  total mesh objects: 40
+  50_Cal_Sniper_Rifle                verts=  1335 polys=  2916 tris=   2916 uv=1 mats= 1  [Guns]
+  BackPack_Retopo                    verts=   766 polys=   738 tris=   1472 uv=1 mats= 1  [Weighted_Optimised_Clothes]
+  BackPack_Retopo.001                verts=  1239 polys=  1130 tris=   2166 uv=1 mats= 1  [Weighted_Optimised_Clothes]
+  Black_Jeep                         verts= 15802 polys= 29345 tris=  29345 uv=1 mats= 1  [Vehicles]
+  Boots                              verts=  3463 polys=  7057 tris=   7057 uv=1 mats= 1  [Clothes]
+  Camo_Hat_Retopo                    verts=   950 polys=   954 tris=   1900 uv=1 mats= 1  [Weighted_Optimised_Clothes]
+  Civilian_Male_Retopo               verts=   749 polys=  1499 tris=   1499 uv=1 mats= 1  [Zombies]
+  Construction_Worker_Retopo         verts=   749 polys=  1499 tris=   1499 uv=1 mats= 1  [Zombies]
+  Crossbow_Retopo                    verts=  1350 polys=  1408 tris=   2724 uv=1 mats= 1  [Bows]
+  Farmer_Retopo                      verts=   747 polys=  1500 tris=   1500 uv=1 mats= 1  [Zombies]
+  Fire_Axe_Retopo                    verts=   547 polys=   547 tris=   1094 uv=1 mats= 1  [Melee]
+  Firefighter_Retopo                 verts=   733 polys=  1499 tris=   1499 uv=1 mats= 1  [Zombies]
+  Frying_Pan_Retopo                  verts=   409 polys=   409 tris=    818 uv=1 mats= 1  [Melee]
+  Harley_Low_Poly                    verts=  2761 polys=  4668 tris=   4668 uv=1 mats= 1  [Vehicles]
+  Hazmat_Retopo                      verts=   744 polys=  1500 tris=   1500 uv=1 mats= 1  [Zombies]
+  Hunting_Knife_Retopo               verts=   534 polys=   540 tris=   1068 uv=1 mats= 1  [Melee]
+  Katana_Retopo                      verts=   620 polys=   616 tris=   1232 uv=1 mats= 1  [Melee]
+  Kitchen_Knife_Retopo               verts=   596 polys=   594 tris=   1188 uv=1 mats= 1  [Melee]
+  LMG                                verts=  3555 polys=  7174 tris=   7174 uv=1 mats= 1  [Guns]
+  M14_Retopo                         verts=   465 polys=   468 tris=    925 uv=1 mats= 1  [Guns]
+  Mechanic_Retopo                    verts=   753 polys=  1500 tris=   1500 uv=1 mats= 1  [Zombies]
+  Nurse_Retopo                       verts=  1111 polys=  1108 tris=   2202 uv=1 mats= 1  [Zombies]
+  Pants_Shell                        verts=  8182 polys=  8184 tris=  16368 uv=1 mats= 1  [Weighted_Optimised_Clothes]
+  Patient_Retopo                     verts=   726 polys=  1500 tris=   1500 uv=1 mats= 1  [Zombies]
+  Pistol_Retopo                      verts=   649 polys=   628 tris=   1227 uv=1 mats= 1  [Guns]
+  Pool_Cue_Retopo                    verts=   505 polys=   497 tris=    993 uv=1 mats= 1  [Melee]
+  Revolver_Retopo                    verts=   691 polys=   701 tris=   1372 uv=1 mats= 1  [Guns]
+  RPG_Retopo                         verts=   549 polys=   546 tris=   1085 uv=1 mats= 1  [Explosives]
+  Sedan                              verts=  5311 polys= 10135 tris=  10135 uv=1 mats= 1  [Vehicles]
+  Shirt_Shell                        verts=  4794 polys=  4800 tris=   9600 uv=0 mats= 1  [Weighted_Optimised_Clothes]
+  Shotgun_Retopo                     verts=   516 polys=   519 tris=   1034 uv=1 mats= 1  [Guns]
+  Sledge_Hammer_Retopo               verts=   500 polys=   483 tris=    965 uv=1 mats= 1  [Melee]
+  Soldier_Retopo                     verts=   754 polys=  1499 tris=   1499 uv=1 mats= 1  [Zombies]
+  Stripper_Retopo                    verts=   750 polys=  1500 tris=   1500 uv=1 mats= 1  [Zombies]
+  Swat_Retopo                        verts=   724 polys=  1499 tris=   1499 uv=1 mats= 1  [Zombies]
+  T-shirt                            verts= 15717 polys= 31100 tris=  31100 uv=1 mats= 1  [Clothes]
+  UMA_Human_Male                     verts=  3328 polys=  6612 tris=   6612 uv=1 mats= 1  [UMA]
+  Uzi_Retopo                         verts=  3008 polys=  3027 tris=   6042 uv=1 mats= 1  [Guns]
+  White_Jeep                         verts= 15802 polys= 29345 tris=  29345 uv=1 mats= 1  [Vehicles]
+  White_Ute                          verts= 15724 polys= 28872 tris=  28872 uv=1 mats= 1  [Vehicles]
+
+========================================================================================
+ARMATURES
+========================================================================================
+  Civilian_Male_RetopoRig            bones= 24  [Zombies]
+  Construction_Worker_RetopoRig      bones= 24  [Zombies]
+  Farmer_RetopoRig                   bones= 24  [Zombies]
+  Firefighter_RetopoRig              bones= 24  [Zombies]
+  Hazmat_RetopoRig                   bones= 24  [Zombies]
+  Hips                               bones=153  [UMA]
+  Mechanic_RetopoRig                 bones= 24  [Zombies]
+  Nurse_RetopoRig                    bones= 24  [Zombies]
+  Patient_RetopoRig                  bones= 24  [Zombies]
+  Soldier_RetopoRig                  bones= 24  [Zombies]
+  Stripper_RetopoRig                 bones= 24  [Zombies]
+  Swat_RetopoRig                     bones= 24  [Zombies]
+
+========================================================================================
+IMAGES: 153 total, 151 packed
+========================================================================================
+BlenderMCP server stopped
+BlenderMCP addon unregistered
+Blender 5.1.0 (hash adfe2921d5f3 built 2026-03-17 01:37:32)
+
+Blender quit

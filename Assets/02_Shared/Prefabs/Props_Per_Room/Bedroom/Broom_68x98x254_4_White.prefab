@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2076214579072567311, guid: 7a702b946fc7bde4faefe4a6e21c763f, type: 3}
       propertyPath: m_Name
-      value: Broom_68x98x254_4
+      value: Broom_68x98x254_4_White
       objectReference: {fileID: 0}
     - target: {fileID: 2815779725902557610, guid: 7a702b946fc7bde4faefe4a6e21c763f, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,43 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2076214579072567311, guid: 7a702b946fc7bde4faefe4a6e21c763f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6788826115645646708}
   m_SourcePrefab: {fileID: 100100000, guid: 7a702b946fc7bde4faefe4a6e21c763f, type: 3}
+--- !u!1 &2335213726152928737 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2076214579072567311, guid: 7a702b946fc7bde4faefe4a6e21c763f, type: 3}
+  m_PrefabInstance: {fileID: 4375364316953421294}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &6788826115645646708
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2335213726152928737}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.33846977, y: 1.2719947, z: -0.04752019}
+  m_Size: 2.5439918
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.07343872
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 8416058085804950000}
+    - renderer: {fileID: 4866842772040600410}
+  m_Enabled: 1
+--- !u!23 &4866842772040600410 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 9165411406215245492, guid: 7a702b946fc7bde4faefe4a6e21c763f, type: 3}
+  m_PrefabInstance: {fileID: 4375364316953421294}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &8416058085804950000 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 5220712754789803038, guid: 7a702b946fc7bde4faefe4a6e21c763f, type: 3}
+  m_PrefabInstance: {fileID: 4375364316953421294}
+  m_PrefabAsset: {fileID: 0}

@@ -11,13 +11,14 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 54bffb31d514dca4f8e849468b9e4623, type: 3}
   m_Name: ZT_Mechanic_Brawler
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   zombieTypeId: zombie.mechanic.brawler
   displayName: Mechanic Brawler
   baseHealth: 70
   moveSpeed: 1.65
   attackDamage: 10
   defaultAiTickInterval: 0.36
+  prefab: {fileID: 245979415805007066, guid: 69600e344d9af3549b70023d7054f7d2, type: 3}
   perceptionRadius: 15
   aggressionMultiplier: 1.1
   hordeAffinity: 0.6

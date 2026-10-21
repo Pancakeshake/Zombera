@@ -30,14 +30,62 @@ REPORT = r"A:\Zombera\artifacts\uma-export\inbox-export.txt"
 # Optional override: blender --background --python this.py -- <target.fbx> [report.txt]
 # The pipeline has more than one inbox item and they MUST all be written in the same unit convention
 # (metres -- see the normalisation below), so the same export has to be repeatable at another path.
-if "--" in sys.argv:
-    _extra = sys.argv[sys.argv.index("--") + 1:]
-    if len(_extra) > 0:
-        TARGET = _extra[0]
-    if len(_extra) > 1:
-        REPORT = _extra[1]
+#
+# The export exists for more than one garment, so the source blend and mesh are overridable too. Everything
+# below this point is the same recipe either way -- the three space bugs are properties of THIS RIG, not of
+# one mesh, so a second garment must go through exactly the same normalise -> face -> wrapper -> bake steps.
+#   --blend <path>       source .blend (default: the uma_work working file)
+#   --mesh <name>        the garment object (default: Shirt_Fix)
+#   --clearance <m>      outward displacement along normals (default 0.018). Pass 0 for a garment that was
+#                        modelled ON the body surface and is therefore already clear of it, otherwise the
+#                        cloth is pushed a further 18 mm off and reads as baggy.
+#   --no-rotate          do not apply the 180-degree facing rotation
+#   --flip-winding       reverse the face winding before export. MEASURED on Shirt_Shell: with the position
+#                        correct (identity fits the race body at 3.7 mm) the garment still rendered inside-out
+#                        in Unity - the back wall drew and the front was culled away, leaving a bare chest
+#                        with two sleeve flaps. That is a handedness flip introduced by the axis conversion,
+#                        and reversing the winding is what cancels it. The blend is not touched.
+#   --offset x,y,z       translate the garment in the exported mesh space (metres). MEASURED on Shirt_Shell:
+#                        the body imported into the blend sits 31 mm forward of UMA's own race body in depth,
+#                        so a garment fitted to THAT body lands 31 mm behind the race torso when worn - its
+#                        chest inside the body and its back poking out. The offset is the correction, and it
+#                        is a property of the reference body, not of the garment.
+_positionals = []
+_clearance = 0.018
+_rotate = True
+_mesh_override = None
+_flip_winding = False
+_offset = (0.0, 0.0, 0.0)
+_extra = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+_i = 0
+while _i < len(_extra):
+    _arg = _extra[_i]
+    if _arg == "--blend":
+        _i += 1
+        WORK = _extra[_i]
+    elif _arg == "--mesh":
+        _i += 1
+        _mesh_override = _extra[_i]
+    elif _arg == "--clearance":
+        _i += 1
+        _clearance = float(_extra[_i])
+    elif _arg == "--no-rotate":
+        _rotate = False
+    elif _arg == "--flip-winding":
+        _flip_winding = True
+    elif _arg == "--offset":
+        _i += 1
+        _parts = _extra[_i].split(",")
+        _offset = (float(_parts[0]), float(_parts[1]), float(_parts[2]))
+    else:
+        _positionals.append(_arg)
+    _i += 1
+if len(_positionals) > 0:
+    TARGET = _positionals[0]
+if len(_positionals) > 1:
+    REPORT = _positionals[1]
 
-MESH_NAME = "Shirt_Fix"
+MESH_NAME = _mesh_override or "Shirt_Fix"
 ARMATURE_NAME = "Hips"
 # The exported node name follows the target file, so each inbox item's GameObject is named after itself
 # rather than every item being called "TestShirt".
@@ -157,7 +205,7 @@ if bone_shift > 1e-4 or shirt_shift > 1e-4:
     raise SystemExit("normalising the rig moved geometry (bones %.6f, garment %.6f) -- aborting"
                      % (bone_shift, shirt_shift))
 
-FACE_UMA_SPACE = True
+FACE_UMA_SPACE = _rotate
 if FACE_UMA_SPACE:
     rotation = Matrix.Rotation(math.pi, 4, "Z")
     armature.matrix_world = rotation @ armature.matrix_world
@@ -216,11 +264,22 @@ if SYNTHESISE_WRAPPERS and "Uma_HumanMale" not in armature.data.bones:
                 wrapper_length = (probe.tail - probe.head).length
                 break
 
+        # WHERE THE WRAPPERS GO IS NOT COSMETIC - IT DECIDES THE SPACE THE MESH IS DECLARED IN.
+        #
+        # All five used to be placed at the pelvis, which put `Global` ~1.02 m up. `Global` is the bone whose
+        # rest space the slot's vertices are expressed in (every UMA base slot reports RootBoneName='Global'),
+        # so the garment was declaring its vertices in a space offset by the pelvis height. MEASURED
+        # consequence: UmaAlignBindPosesStage logged "worstPositionDeltaBefore=1.046715 m" - the pelvis height
+        # to the millimetre - and replacing the bindposes to reconcile that applied a NON-UNIFORM scale to the
+        # garment (1.17x taller, 0.82x narrower) while the body stayed 1:1, which is the distortion seen when
+        # worn. So the chain now matches UMA's canonical layout: only `Hips` sits at the pelvis, and the bones
+        # above it - the ones that define the rest space - sit at the armature origin.
         previous = None
         for name in WRAPPER_CHAIN:
             bone = edit_bones.get(name) or edit_bones.new(name)
-            bone.head = pelvis
-            bone.tail = pelvis + Vector((0.0, 0.0, wrapper_length))
+            head = pelvis if name == "Hips" else Vector((0.0, 0.0, 0.0))
+            bone.head = head
+            bone.tail = head + Vector((0.0, 0.0, wrapper_length))
             bone.use_connect = False
             # Nothing is weighted to a wrapper, so calling it a deform bone would be a lie. They exist so
             # the hierarchy has the nodes UMA looks up by name.
@@ -239,8 +298,10 @@ if SYNTHESISE_WRAPPERS and "Uma_HumanMale" not in armature.data.bones:
     finally:
         bpy.ops.object.mode_set(mode="OBJECT")
 
-    say("synthesised the wrapper chain at (%.4f, %.4f, %.4f), bone length %.4f: %s"
-        % (pelvis.x, pelvis.y, pelvis.z, wrapper_length, " -> ".join(WRAPPER_CHAIN)))
+    say("synthesised the wrapper chain (origin-anchored, Hips at the pelvis): %s"
+        % " -> ".join(WRAPPER_CHAIN))
+    say("  Hips head at pelvis (%.4f, %.4f, %.4f), bone length %.4f"
+        % (pelvis.x, pelvis.y, pelvis.z, wrapper_length))
     say("  reparented %s under 'Hips'" % reparented)
     say("  bones now: %d (153 skeleton + %d wrapper)"
         % (len(armature.data.bones), len(WRAPPER_CHAIN)))
@@ -318,7 +379,7 @@ say("  largest world-position drift over sampled vertices: %.6f m" % drift)
 #
 # READ EVERY NORMAL FIRST. Writing v.co updates the mesh's normals, so displacing in the same pass as
 # reading them makes each vertex move along an already-perturbed normal and the surface drifts.
-OUTWARD_CLEARANCE_M = 0.018
+OUTWARD_CLEARANCE_M = _clearance
 if OUTWARD_CLEARANCE_M > 0.0:
     mesh = shirt.data
     normals = [v.normal.copy() for v in mesh.vertices]
@@ -340,6 +401,24 @@ say("  mesh-local bounds now: x %.3f..%.3f  y %.3f..%.3f  z %.3f..%.3f"
        min(c.z for c in local), max(c.z for c in local)))
 say("  (UMA's own garment sits at z ~1.1..1.7 with up in Z -- this should now match)")
 say("")
+
+# ---------------------------------------------------------------- measured offset
+# A translation applied to the exported vertices only: the garment's relationship to the SKELETON is unchanged,
+# so the skinning stays valid, and the whole garment simply lands where the race body actually is.
+if any(abs(component) > 1e-9 for component in _offset):
+    shirt.data.transform(Matrix.Translation(Vector(_offset)))
+    shirt.data.update()
+    say("translated the garment by (%.4f, %.4f, %.4f) m to compensate the reference body's depth offset"
+        % _offset)
+
+# ---------------------------------------------------------------- winding
+# A handedness flip survives the round trip as an INSIDE-OUT garment: the walls that face the camera are culled
+# and the far ones draw, which reads as "the front is missing" rather than "the model is reversed". Reversing
+# the winding here cancels it. Positions are unaffected, so the space checks above remain valid.
+if _flip_winding:
+    shirt.data.flip_normals()
+    shirt.data.update()
+    say("reversed the face winding before export (cancels the axis-conversion handedness flip)")
 
 os.makedirs(os.path.dirname(TARGET), exist_ok=True)
 bpy.ops.export_scene.fbx(

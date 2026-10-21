@@ -104,9 +104,7 @@ namespace Zombera.World.Roads
             var instance = UnityEngine.Object.Instantiate(
                 CityPlacerPrefabResolver.TrafficSignal, pos, rotation, parent);
             instance.name = "TrafficSignal_" + index;
-#if UNITY_EDITOR
-            UnityEditor.Undo.RegisterCreatedObjectUndo(instance, "Place Traffic Signal");
-#endif
+            CityGeneratedUndo.RegisterChild(instance, "Place Traffic Signal");
             return 1;
         }
 
@@ -152,9 +150,7 @@ namespace Zombera.World.Roads
             var instance = UnityEngine.Object.Instantiate(
                 CityPlacerPrefabResolver.TrafficSignal, pos, rotation, parent);
             instance.name = "TrafficSignal_" + index;
-#if UNITY_EDITOR
-            UnityEditor.Undo.RegisterCreatedObjectUndo(instance, "Place Traffic Signal");
-#endif
+            CityGeneratedUndo.RegisterChild(instance, "Place Traffic Signal");
             return 1;
         }
 
@@ -256,9 +252,9 @@ namespace Zombera.World.Roads
 
             var go = new GameObject(ContainerName);
             go.transform.SetParent(networkRoot, false);
-#if UNITY_EDITOR
-            UnityEditor.Undo.RegisterCreatedObjectUndo(go, "Create Traffic Lights Container");
-#endif
+            // Clear() destroys the previous container before every pass, so this one owns the undo record
+            // for every signal placed into it.
+            CityGeneratedUndo.RegisterRoot(go, "Create Traffic Lights Container");
             return go.transform;
         }
     }

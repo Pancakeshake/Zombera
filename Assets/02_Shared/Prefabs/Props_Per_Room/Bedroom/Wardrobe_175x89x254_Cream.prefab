@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 1318769432016453220, guid: ecab5946fc82ea5459c10139ebfc248f, type: 3}
       propertyPath: m_Name
-      value: Wardrobe_175x89x254
+      value: Wardrobe_175x89x254_Cream
       objectReference: {fileID: 0}
     - target: {fileID: 6342265580804118983, guid: ecab5946fc82ea5459c10139ebfc248f, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,37 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 1318769432016453220, guid: ecab5946fc82ea5459c10139ebfc248f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3053970777009974241}
   m_SourcePrefab: {fileID: 100100000, guid: ecab5946fc82ea5459c10139ebfc248f, type: 3}
+--- !u!23 &2901688453890431842 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 7595236649572783462, guid: ecab5946fc82ea5459c10139ebfc248f, type: 3}
+  m_PrefabInstance: {fileID: 4693715339843571204}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &6011840358048493664 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1318769432016453220, guid: ecab5946fc82ea5459c10139ebfc248f, type: 3}
+  m_PrefabInstance: {fileID: 4693715339843571204}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &3053970777009974241
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6011840358048493664}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.00000023841858, y: 1.2719952, z: 0}
+  m_Size: 2.5439909
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.07343869
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 2901688453890431842}
+  m_Enabled: 1

@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 6283153192738572975, guid: 87f91d00c4d4ae04e918bead2e4c2f2c, type: 3}
       propertyPath: m_Name
-      value: SM_PalletBricksUsed Variant Variant
+      value: SM_PalletBricksUsed Variant Variant Variant
       objectReference: {fileID: 0}
     - target: {fileID: 6663618973067317269, guid: 87f91d00c4d4ae04e918bead2e4c2f2c, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,43 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6283153192738572975, guid: 87f91d00c4d4ae04e918bead2e4c2f2c, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 301767107794225774}
   m_SourcePrefab: {fileID: 100100000, guid: 87f91d00c4d4ae04e918bead2e4c2f2c, type: 3}
+--- !u!23 &1681443067345658439 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 6895277540797807815, guid: 87f91d00c4d4ae04e918bead2e4c2f2c, type: 3}
+  m_PrefabInstance: {fileID: 5252707810165464704}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &2294411826372170799 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6283153192738572975, guid: 87f91d00c4d4ae04e918bead2e4c2f2c, type: 3}
+  m_PrefabInstance: {fileID: 5252707810165464704}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &301767107794225774
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2294411826372170799}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.33124816, y: 0.4954038, z: 0.15577841}
+  m_Size: 2.444503
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.07056673
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 8824355119820849931}
+    - renderer: {fileID: 1681443067345658439}
+  m_Enabled: 1
+--- !u!23 &8824355119820849931 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 3644315717736029579, guid: 87f91d00c4d4ae04e918bead2e4c2f2c, type: 3}
+  m_PrefabInstance: {fileID: 5252707810165464704}
+  m_PrefabAsset: {fileID: 0}

@@ -231,9 +231,7 @@ namespace Zombera.World.Roads
             var rotation = Quaternion.Euler(0f, yaw, 0f);
             var instance = UnityEngine.Object.Instantiate(prefab, position, rotation, container);
             instance.name = $"ParkedCar_D{areaIndex}_{lotIndex}";
-#if UNITY_EDITOR
-            UnityEditor.Undo.RegisterCreatedObjectUndo(instance, "Place Parked Car");
-#endif
+            CityGeneratedUndo.RegisterChild(instance, "Place Parked Car");
             return true;
         }
 
@@ -477,9 +475,9 @@ namespace Zombera.World.Roads
 
             var go = new GameObject(ContainerName);
             go.transform.SetParent(networkRoot, false);
-#if UNITY_EDITOR
-            UnityEditor.Undo.RegisterCreatedObjectUndo(go, "Create Parked Cars Container");
-#endif
+            // Cleared and recreated by Clear() before every pass, so this is always a fresh container:
+            // it carries the undo record for every car placed into it.
+            CityGeneratedUndo.RegisterRoot(go, "Create Parked Cars Container");
             return go.transform;
         }
     }

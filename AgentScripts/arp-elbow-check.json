@@ -1,0 +1,29 @@
+{
+  "mesh": "Nurse",
+  "height": 1.9004,
+  "shoulder": [
+    0.6317,
+    0.0583,
+    0.518
+  ],
+  "hand": [
+    0.832,
+    0.0288,
+    0.5096
+  ],
+  "bad_elbow": [
+    0.7318,
+    0.0,
+    0.1864
+  ],
+  "good_elbow": [
+    0.7319,
+    0.0435,
+    0.5138
+  ],
+  "elbow_error_m": 0.3303,
+  "elbow_error_pct_height": 17.38,
+  "verts_near_bad_elbow": 0,
+  "verts_near_good_elbow": 24,
+  "verts_on_arm_axis": 50
+}

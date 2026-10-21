@@ -58,6 +58,60 @@ namespace Zombera.Editor
         ///     </para>
         /// </summary>
         private bool _deferWaterTeardownToWaterStages;
+
+        /// <summary>
+        ///     Keeps the spawn city and deletes every other city, prop and outlying terrain tile.
+        ///
+        ///     SERIALIZED, unlike the field above: this is a configuration choice the user makes about what
+        ///     kind of map they want, not a property of a run in flight. It survives a domain reload on
+        ///     purpose, because re-ticking it after every compile would be tedious.
+        ///
+        ///     DEFAULT FALSE - an ordinary world build wants the whole map, and a trim is destructive.
+        /// </summary>
+        [SerializeField] private bool trimForQuickplay;
+
+        /// <summary>Radius kept around the spawn city's centre. Widened automatically if it would cut the city.</summary>
+        [SerializeField] private float quickplayKeepRadiusMeters = 1500f;
+
+        /// <summary>
+        ///     Whether the Testing section is expanded.
+        /// </summary>
+        /// <remarks>
+        ///     THE TRIM CONTROLS LIVE IN A FOLDOUT BECAUSE A TRIM IS DESTRUCTIVE and an ordinary build wants the
+        ///     whole map. Until this section existed, <c>trimForQuickplay</c> was a serialized field that no GUI
+        ///     code ever drew: it stayed false for every user, the stage always reported
+        ///     "Skipped (Trim for Quickplay disabled)", and a build that was meant to be small silently produced
+        ///     the entire 12 km world. Measured 2026-10-17 on such a build: 487,624 transforms, 3,507 lots,
+        ///     68,228 fence pieces - and the only way to set the flag was from code.
+        /// </remarks>
+        [SerializeField] private bool testingFoldout;
+
+        /// <summary>
+        ///     Menu entry so a Quickplay trim can be started without opening the window or writing code.
+        /// </summary>
+        /// <remarks>
+        ///     The window's toggle covers the ordinary pipeline. This covers the other case: a world that is
+        ///     ALREADY built and only needs trimming, which is what <c>QueueQuickplayTrimRun</c> addresses.
+        /// </remarks>
+        [MenuItem("Tools/World/City Pipeline/Testing/Run Trim For Quickplay", priority = 610)]
+        private static void RunQuickplayTrimFromMenu()
+        {
+            UnityEngine.Debug.Log("[CityPipelineRunnerWindow] " + WorldPipelineFullRun.QueueQuickplayTrimRun());
+        }
+
+        /// <summary>
+        ///     Asks the next world build to trim for Quickplay.
+        ///
+        ///     DELEGATES TO THE RUNTIME-ASSEMBLY REQUEST rather than keeping its own flag here. This window
+        ///     cannot own it: TryRunPipelineStageRangeSynchronously builds its context TWICE, once as a
+        ///     throwaway, so a flag consumed at context-build time is eaten by the discarded one. Measured
+        ///     that way round, the trim reported ok in 4 ms and the world came back byte-identical. The
+        ///     request has to survive being read twice and be cleared by the stage that performs the trim -
+        ///     and that stage lives in the runtime assembly, which cannot reference this editor assembly.
+        /// </summary>
+        public static void RequestQuickplayTrim() =>
+            Zombera.World.CityPipeline.WorldBuilder.QuickplayTrimRequest.Request();
+
         [SerializeField] private bool showScatterGizmo = true;
         [SerializeField] private List<string> collapsedSections = new();
         // ── Development Hub fields ────────────────────────────────

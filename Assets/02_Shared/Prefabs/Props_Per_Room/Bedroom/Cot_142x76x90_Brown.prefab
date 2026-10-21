@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 3599370241846452503, guid: 350bc8e241b825e4fb946346186ccd17, type: 3}
       propertyPath: m_Name
-      value: Cot_142x76x90
+      value: Cot_142x76x90_Brown
       objectReference: {fileID: 0}
     - target: {fileID: 4206346360648385269, guid: 350bc8e241b825e4fb946346186ccd17, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,43 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 3599370241846452503, guid: 350bc8e241b825e4fb946346186ccd17, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6518660677726759158}
   m_SourcePrefab: {fileID: 100100000, guid: 350bc8e241b825e4fb946346186ccd17, type: 3}
+--- !u!23 &101186191021947823 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 4659892615768423503, guid: 350bc8e241b825e4fb946346186ccd17, type: 3}
+  m_PrefabInstance: {fileID: 4741234777311283168}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &8088385502887061239 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 3599370241846452503, guid: 350bc8e241b825e4fb946346186ccd17, type: 3}
+  m_PrefabInstance: {fileID: 4741234777311283168}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &6518660677726759158
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8088385502887061239}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0, y: 0.45106035, z: 0.00000011920929}
+  m_Size: 1.4157782
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.040869996
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 101186191021947823}
+    - renderer: {fileID: 8401167460071233844}
+  m_Enabled: 1
+--- !u!23 &8401167460071233844 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 3844612434715467476, guid: 350bc8e241b825e4fb946346186ccd17, type: 3}
+  m_PrefabInstance: {fileID: 4741234777311283168}
+  m_PrefabAsset: {fileID: 0}

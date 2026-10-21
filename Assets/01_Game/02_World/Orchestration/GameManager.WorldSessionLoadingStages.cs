@@ -52,6 +52,7 @@ namespace Zombera.Core
             var timedOut = false;
 
             LogLoadingStageStart(stage, bottleneckSummaryProvider?.Invoke());
+            LoadingScreenOverlay.BeginStep(GetLoadingStageLabel(stage));
             LoadingScreenOverlay.SetProgress(stageStartProgress, defaultStatus);
 
             while (!(readinessCheck?.Invoke() ?? true))
@@ -138,6 +139,7 @@ namespace Zombera.Core
             var navMeshService = FindFirstObjectByType<StreamingNavMeshTileService>();
 
             LogLoadingStageStart(stage, BuildNavMeshStageBottleneckSummary(navMeshService));
+            LoadingScreenOverlay.BeginStep(GetLoadingStageLabel(stage));
             LoadingScreenOverlay.SetProgress(stageStartProgress, defaultStatus);
 
             while (!IsNavMeshLoadingStageReady(navMeshService, spawner, focus))
@@ -285,6 +287,7 @@ namespace Zombera.Core
             var spawnFinalizeProgress = Mathf.Lerp(stageStartProgress, stageEndProgress, 0.72f);
 
             LogLoadingStageStart(stage, BuildPlayerStageBottleneckSummary(spawner));
+            LoadingScreenOverlay.BeginStep(GetLoadingStageLabel(stage));
             LoadingScreenOverlay.SetProgress(stageStartProgress, GetLoadingStageStatus(stage));
 
             yield return WaitForFinalWorldPlayerSpawnIfPresent(
@@ -324,6 +327,7 @@ namespace Zombera.Core
             var manager = ResolveZombieManagerForLoading();
 
             LogLoadingStageStart(stage, BuildZombieStageBottleneckSummary(manager));
+            LoadingScreenOverlay.BeginStep(GetLoadingStageLabel(stage));
             LoadingScreenOverlay.SetProgress(stageStartProgress, defaultStatus);
 
             while (!IsZombieLoadingStageReady(manager))

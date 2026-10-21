@@ -50,10 +50,42 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6953545522410139751, guid: f3858c0f763842e40bf0c6eac2687a06, type: 3}
       propertyPath: m_Name
-      value: AirBed_Large_171x227x37
+      value: AirBed_Large_171x227x37_Blue
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6953545522410139751, guid: f3858c0f763842e40bf0c6eac2687a06, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4139990229518445551}
   m_SourcePrefab: {fileID: 100100000, guid: f3858c0f763842e40bf0c6eac2687a06, type: 3}
+--- !u!23 &463394689667144652 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 2862954721610793593, guid: f3858c0f763842e40bf0c6eac2687a06, type: 3}
+  m_PrefabInstance: {fileID: 2437869227093924277}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &4731869145699297746 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6953545522410139751, guid: f3858c0f763842e40bf0c6eac2687a06, type: 3}
+  m_PrefabInstance: {fileID: 2437869227093924277}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &4139990229518445551
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4731869145699297746}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.0000076293945, y: 0.18464811, z: 0.0002887249}
+  m_Size: 2.2658384
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.065409124
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 463394689667144652}
+  m_Enabled: 1

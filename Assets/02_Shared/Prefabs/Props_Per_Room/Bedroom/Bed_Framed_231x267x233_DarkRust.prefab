@@ -50,10 +50,60 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4244488383708506831, guid: 9675ef0619246cb419d7a7c4b5932fe4, type: 3}
       propertyPath: m_Name
-      value: Bed_Framed_231x267x233
+      value: Bed_Framed_231x267x233_DarkRust
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 4244488383708506831, guid: 9675ef0619246cb419d7a7c4b5932fe4, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7751439112069294473}
   m_SourcePrefab: {fileID: 100100000, guid: 9675ef0619246cb419d7a7c4b5932fe4, type: 3}
+--- !u!23 &1201182302620429483 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 6141692236484264625, guid: 9675ef0619246cb419d7a7c4b5932fe4, type: 3}
+  m_PrefabInstance: {fileID: 5012744412909170202}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &2854913504876036149 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 7065700077013855791, guid: 9675ef0619246cb419d7a7c4b5932fe4, type: 3}
+  m_PrefabInstance: {fileID: 5012744412909170202}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &4617091927321494807 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 397421609395432205, guid: 9675ef0619246cb419d7a7c4b5932fe4, type: 3}
+  m_PrefabInstance: {fileID: 5012744412909170202}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &5709113679657687509 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 768427616735049679, guid: 9675ef0619246cb419d7a7c4b5932fe4, type: 3}
+  m_PrefabInstance: {fileID: 5012744412909170202}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &9184998868401636565 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4244488383708506831, guid: 9675ef0619246cb419d7a7c4b5932fe4, type: 3}
+  m_PrefabInstance: {fileID: 5012744412909170202}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &7751439112069294473
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9184998868401636565}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.067785025, y: 1.1637012, z: 0.00000023841858}
+  m_Size: 2.67028
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.07708435
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 5709113679657687509}
+    - renderer: {fileID: 2854913504876036149}
+    - renderer: {fileID: 1201182302620429483}
+    - renderer: {fileID: 4617091927321494807}
+  m_Enabled: 1

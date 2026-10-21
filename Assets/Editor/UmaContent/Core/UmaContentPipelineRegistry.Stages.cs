@@ -7,9 +7,13 @@
 // other family's stages, because clothing and weapons share the file but not the DAG.
 //
 // The two families share Ingest -> ValidateRig -> EnsureFolderLayout, then diverge, then rejoin at
-// IconCapture -> Register -> Verify. Both branch heads are declared as prerequisites of the join
+// Register -> IconCapture -> Verify. Both branch heads are declared as prerequisites of the join
 // stages; ResolvePrerequisiteClosure filters out the branch that does not apply to the run's kind, so
 // one declaration serves both families without duplicating the join stages.
+//
+// Register is FIRST of those three, and that is a dependency rather than a preference: IconCapture
+// dresses an avatar by asking UMA for the recipe BY NAME, which only resolves once Register has indexed
+// it. Declaring them as siblings built bare avatars and rendered empty icons. See the descriptor below.
 
 using System.Collections.Generic;
 
@@ -49,6 +53,47 @@ namespace Zombera.Editor
                     new[] { UmaContentStageId.Ingest },
                     new[] { "rigReport" }),
 
+                // ---- fitted-garment branch
+                // DECLARED BEFORE BuildOverlay ON PURPOSE. The runner emits in registry order, and this branch
+                // must produce the slot BEFORE the overlay/recipe stages that consume it. Declaring it later -
+                // next to the weapon branch, which reads more naturally - put BuildOverlay earlier in the list
+                // than BuildFittedSlot and would have built an overlay from a slot that did not exist yet.
+                //
+                // ORDER IN THIS BRANCH IS THE WHOLE SAFETY PROPERTY. Decimate and fit both change vertex
+                // positions, and weights are only valid for the positions they were derived from. Measured:
+                // Shirt_White's weights were authored and then sculpted past, which tore it 13.85x. Chaining
+                // DecimateMesh -> FitToBody -> TransferWeights makes it impossible to weight before the last
+                // geometry change.
+                new UmaContentStageDescriptor(
+                    UmaContentStageId.PrepMeshSource,
+                    "Import bare mesh source (no rig expected)",
+                    new[] { UmaContentStageId.EnsureFolderLayout },
+                    new[] { "model" }),
+
+                new UmaContentStageDescriptor(
+                    UmaContentStageId.DecimateMesh,
+                    "Decimate to triangle budget",
+                    new[] { UmaContentStageId.PrepMeshSource },
+                    new[] { "mesh" }),
+
+                new UmaContentStageDescriptor(
+                    UmaContentStageId.FitToBody,
+                    "Fit to the race body (scale, align, clearance)",
+                    new[] { UmaContentStageId.DecimateMesh },
+                    new[] { "fittedMesh" }),
+
+                new UmaContentStageDescriptor(
+                    UmaContentStageId.TransferWeights,
+                    "Transfer weights from the body surface",
+                    new[] { UmaContentStageId.FitToBody },
+                    new[] { "weights" }),
+
+                new UmaContentStageDescriptor(
+                    UmaContentStageId.BuildFittedSlot,
+                    "Build SlotDataAsset from the fitted mesh",
+                    new[] { UmaContentStageId.TransferWeights },
+                    new[] { "slot" }),
+
                 // ---- clothing branch
                 new UmaContentStageDescriptor(
                     UmaContentStageId.BuildSlot,
@@ -62,10 +107,18 @@ namespace Zombera.Editor
                     new[] { UmaContentStageId.BuildSlot },
                     new[] { "slotAligned" }),
 
+                // BOTH GARMENT BRANCH HEADS ARE DECLARED HERE, the same way Register declares BuildItem and
+                // BuildWeaponItem. ResolvePrerequisiteClosure walks prerequisites from the target and skips the
+                // inapplicable one, so one declaration serves both families.
+                //
+                // Declaring only BuildSlot was a real bug, not a tidiness issue: the FittedGarment closure came
+                // out at 6 stages, containing BuildOverlay..Verify but NOT the fitted branch at all, because
+                // nothing declared a path back to it. It would have built an overlay for a slot that was never
+                // produced - and reported success.
                 new UmaContentStageDescriptor(
                     UmaContentStageId.BuildOverlay,
                     "Build OverlayDataAsset",
-                    new[] { UmaContentStageId.BuildSlot },
+                    new[] { UmaContentStageId.BuildSlot, UmaContentStageId.BuildFittedSlot },
                     new[] { "overlay" }),
 
                 new UmaContentStageDescriptor(
@@ -88,17 +141,40 @@ namespace Zombera.Editor
                     new[] { "item", "weaponData" }),
 
                 // ---- join
-                new UmaContentStageDescriptor(
-                    UmaContentStageId.IconCapture,
-                    "Capture inventory icon",
-                    new[] { UmaContentStageId.BuildItem, UmaContentStageId.BuildWeaponItem },
-                    new[] { "icon" }),
-
+                // ICONCAPTURE DEPENDS ON REGISTER, AND THAT DEPENDENCY IS THE WHOLE POINT.
+                //
+                // It renders the item WORN, so UmaDressedAvatar.Build dresses an avatar through
+                // avatar.SetSlot(recipe.wardrobeSlot, recipe.name). That resolves the recipe BY NAME via
+                // DynamicCharacterAvatar.FindSlotRecipe, and a recipe that was created moments ago is not in
+                // that index until Register puts it there ("also populates raceRecipes for this session,
+                // which is what makes SetSlot-by-name resolve" - see UmaRegisterStage).
+                //
+                // Declaring IconCapture as a SIBLING of Register - both plain children of BuildItem - put it
+                // first in registry order and let it run against an unindexed recipe. SetSlot then does not
+                // throw: it logs "Unable to find slot or recipe for Slotname X Recipename Y" and returns, so
+                // the avatar builds BARE and the icon is a nude body with no garment in it.
+                //
+                // MEASURED on the first five-garment run: all five warnings fired, and the four batch-built
+                // icons were the same bare avatar. The fifth, Camo_Hat, was re-run in a later job AFTER
+                // Register had indexed it and its icon correctly shows the hat - which is the experiment that
+                // identifies the cause rather than merely correlating with it.
+                // REGISTER MUST BE DECLARED BEFORE ICON CAPTURE. Emission order is DECLARATION order, not a topological
+                // sort: the runner collects the closure and then walks this array, so a prerequisite edge decides
+                // membership only. IconCapture lists Register as its prerequisite and was declared first anyway, so
+                // Register ran AFTER it - which is exactly the failure measured on the first five-garment run (all five
+                // warnings fired and four batch-built icons were the same bare avatar, while the one garment re-run after
+                // Register had indexed it rendered correctly). The fix is this swap, not the edge, which was already right.
                 new UmaContentStageDescriptor(
                     UmaContentStageId.Register,
                     "Register in UMAAssetIndexer + ItemSaveRegistry",
                     new[] { UmaContentStageId.BuildItem, UmaContentStageId.BuildWeaponItem },
                     new[] { "registered" }),
+
+                new UmaContentStageDescriptor(
+                    UmaContentStageId.IconCapture,
+                    "Capture inventory icon",
+                    new[] { UmaContentStageId.Register },
+                    new[] { "icon" }),
 
                 new UmaContentStageDescriptor(
                     UmaContentStageId.Verify,
@@ -116,12 +192,25 @@ namespace Zombera.Editor
         {
             switch (id)
             {
+                // Generated from a bare mesh: there is no incoming rig to validate and no authored slot to
+                // align, because BuildFittedSlot writes the race's bind poses by construction.
+                case UmaContentStageId.PrepMeshSource:
+                case UmaContentStageId.DecimateMesh:
+                case UmaContentStageId.FitToBody:
+                case UmaContentStageId.TransferWeights:
+                case UmaContentStageId.BuildFittedSlot:
+                    return kind == UmaContentKind.FittedGarment;
+
                 case UmaContentStageId.BuildSlot:
                 case UmaContentStageId.AlignBindPoses:
+                    return kind == UmaContentKind.Clothing;
+
+                // Shared by BOTH garment families: whichever branch produced the slot, the overlay, recipe and
+                // item stages that follow are identical - so they are declared once and reached by dependency.
                 case UmaContentStageId.BuildOverlay:
                 case UmaContentStageId.BuildRecipe:
                 case UmaContentStageId.BuildItem:
-                    return kind == UmaContentKind.Clothing;
+                    return kind == UmaContentKind.Clothing || kind == UmaContentKind.FittedGarment;
 
                 case UmaContentStageId.BuildWeaponItem:
                     return kind == UmaContentKind.Weapon;
@@ -197,7 +286,10 @@ namespace Zombera.Editor
         {
             var builder = new System.Text.StringBuilder();
 
-            var kinds = new[] { UmaContentKind.Clothing, UmaContentKind.Weapon };
+            var kinds = new[]
+            {
+                UmaContentKind.Clothing, UmaContentKind.Weapon, UmaContentKind.FittedGarment
+            };
             for (var k = 0; k < kinds.Length; k++)
             {
                 var closure = ResolvePrerequisiteClosure(

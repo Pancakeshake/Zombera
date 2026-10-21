@@ -81,9 +81,7 @@ namespace Zombera.World.Roads
 
             var part = new GameObject(objectName);
             part.transform.SetParent(parent, false);
-#if UNITY_EDITOR
-            UnityEditor.Undo.RegisterCreatedObjectUndo(part, "Create Footpath Strip");
-#endif
+            CityGeneratedUndo.RegisterChild(part, "Create Footpath Strip");
             var meshFilter = part.AddComponent<MeshFilter>();
             var meshRenderer = part.AddComponent<MeshRenderer>();
             meshFilter.sharedMesh = mesh;

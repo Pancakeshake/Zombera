@@ -19,6 +19,10 @@ namespace Zombera.Data
         public float attackDamage = 8f;
         public float defaultAiTickInterval = 0.2f;
 
+        [Header("Spawn")]
+        [Tooltip("Prefab spawned for this type. Left unassigned, the spawner's default zombie prefab is used.")]
+        public GameObject prefab;
+
         [Header("Perception")] [Tooltip("Overrides the zombie's detection range. 0 = use prefab default.")]
         public float perceptionRadius;
 

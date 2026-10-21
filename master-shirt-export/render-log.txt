@@ -1,0 +1,33 @@
+﻿00:00.516  blend            | Read blend: "C:\Users\codyc\OneDrive\Desktop\GameDev\Blender_Game_Assets\Master\Master_with_UMA.blend"
+[worn] hid every mesh except 'UMA_Human_Male'
+FBX version: 7400
+[worn] imported garment 'Shirt_Shell.001' verts=4794 uv=['UVMap']
+blender.exe : A:\Zombera\AgentScripts\render_export_worn.py:106: DeprecationWarning: 
+'World.use_nodes' is expected to be removed in Blender 6.0
+At line:3 char:1
++ & $blender --background --factory-startup `
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (A:\Zombera\Agen... in Blender 6.0:String) [], Remote 
+   Exception
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  world.use_nodes = True
+00:08.532  render           | Saved: 'A:\Zombera\master-shirt-export\worn\Shirt_Shell-clean-front.png'
+[worn] rendered A:\Zombera\master-shirt-export\worn\Shirt_Shell-clean-front.png
+00:08.891  render           | Saved: 'A:\Zombera\master-shirt-export\worn\Shirt_Shell-clean-side.png'
+[worn] rendered A:\Zombera\master-shirt-export\worn\Shirt_Shell-clean-side.png
+00:09.172  render           | Saved: 'A:\Zombera\master-shirt-export\worn\Shirt_Shell-clean-three_quarter.png'
+[worn] rendered A:\Zombera\master-shirt-export\worn\Shirt_Shell-clean-three_quarter.png
+A:\Zombera\AgentScripts\render_export_worn.py:77: DeprecationWarning: 'Material.use_nodes' is 
+expected to be removed in Blender 6.0
+  material.use_nodes = True
+00:09.532  render           | Saved: 'A:\Zombera\master-shirt-export\worn\Shirt_Shell-uvcheck-front.png'
+[worn] rendered A:\Zombera\master-shirt-export\worn\Shirt_Shell-uvcheck-front.png
+00:09.782  render           | Saved: 'A:\Zombera\master-shirt-export\worn\Shirt_Shell-uvcheck-side.png'
+[worn] rendered A:\Zombera\master-shirt-export\worn\Shirt_Shell-uvcheck-side.png
+00:10.047  render           | Saved: 'A:\Zombera\master-shirt-export\worn\Shirt_Shell-uvcheck-three_quarter.png'
+[worn] rendered A:\Zombera\master-shirt-export\worn\Shirt_Shell-uvcheck-three_quarter.png
+[worn] done: 6 images
+Blender 5.1.0 (hash adfe2921d5f3 built 2026-03-17 01:37:32)
+
+Blender quit

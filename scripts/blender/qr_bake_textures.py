@@ -35,18 +35,70 @@ file is loaded before any script runs, so that is the documented path.
 import os
 import sys
 
+import bmesh
 import bpy
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 argv = sys.argv
 args = argv[argv.index("--") + 1:] if "--" in argv else []
 if len(args) < 4:
-    raise SystemExit("usage: ... -- <file.blend> <target> <source> <outdir> [res] [margin]")
+    raise SystemExit("usage: ... -- <file.blend> <target> <source> <outdir> [res] [margin] "
+                     "[--fit-tolerance METRES]")
 SRC, TARGET_NAME, SOURCE_NAME, OUT_DIR = args[0], args[1], args[2], args[3]
 RES = int(args[4]) if len(args) > 4 else 2048
 MARGIN = int(args[5]) if len(args) > 5 else 16
 
+# BOUNDING BOXES ARE A PROXY, AND A CRUDE ONE. The default Z-size check exists to catch a bake that
+# would be silently stretched, but it fails shapes whose silhouette legitimately changes -- a hat brim
+# and a boot toe both round off under a quad remesh while the surfaces still coincide within
+# millimetres. Measured on Camo_Hat: bounding-box Z -7.6% (the guard's threshold is 5%), yet the
+# MAXIMUM target->source surface distance was 5.4 mm on a 0.95 m object, i.e. the fit was excellent.
+# Passing this flag replaces the box proxy with the measurement it was standing in for.
+FIT_TOLERANCE = None
+if "--fit-tolerance" in args:
+    FIT_TOLERANCE = float(args[args.index("--fit-tolerance") + 1])
+
 os.makedirs(OUT_DIR, exist_ok=True)
+
+
+def surface_fit(target, source):
+    """(median, p99, max) distance in metres from every target vertex to the source surface.
+
+    Built in world space from bmesh rather than BVHTree.FromObject, so an object carrying a non-identity
+    transform cannot be measured in the wrong space. This is the measurement the bounding-box check was
+    a proxy for: two surfaces can share a box and still be offset, and can differ in a box while
+    coinciding to millimetres.
+    """
+    def world_bm(obj):
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        bm.transform(obj.matrix_world)
+        bm.verts.ensure_lookup_table()
+        return bm
+
+    # KEEP BOTH BMESHES ALIVE until the tree is done with them. Building the tree from a TEMPORARY
+    # (`BVHTree.FromBMesh(world_bm(source))`) crashes Blender with EXCEPTION_ACCESS_VIOLATION on the
+    # first find_nearest: the temporary is freed at the end of that statement while the tree still
+    # reads from it. Measured - it took the hat bake down with exit 11.
+    bpy.context.view_layer.update()
+    bm_source = world_bm(source)
+    bm_target = world_bm(target)
+    try:
+        tree = BVHTree.FromBMesh(bm_source)
+        ds = []
+        for v in bm_target.verts:
+            hit = tree.find_nearest(v.co)
+            if hit and hit[0] is not None:
+                ds.append((v.co - hit[0]).length)
+    finally:
+        bm_source.free()
+        bm_target.free()
+    if not ds:
+        raise SystemExit("surface fit unmeasurable: no target vertex found a source face")
+    ds.sort()
+    n = len(ds)
+    return ds[n // 2], ds[min(n - 1, int(n * 0.99))], ds[-1]
 
 
 def main():
@@ -76,9 +128,17 @@ def main():
     print("CENTRE_DELTA %s  (must be ~0 for a bake to line up)" % (tuple(round(v, 4) for v in delta),))
     if delta.length > max(size_t) * 0.02:
         raise SystemExit("meshes are not co-located (delta %.4f); bake would be misaligned" % delta.length)
-    if abs(size_t.z - size_s.z) > max(size_t.z, size_s.z) * 0.05:
-        raise SystemExit("mesh sizes differ by >5%% on Z (%.4f vs %.4f); bake would be stretched"
-                         % (size_t.z, size_s.z))
+    if FIT_TOLERANCE is None:
+        if abs(size_t.z - size_s.z) > max(size_t.z, size_s.z) * 0.05:
+            raise SystemExit("mesh sizes differ by >5%% on Z (%.4f vs %.4f); bake would be stretched"
+                             % (size_t.z, size_s.z))
+    else:
+        med, p99, mx = surface_fit(target, source)
+        print("FIT tolerance=%.5f  target->source median=%.5f p99=%.5f max=%.5f"
+              % (FIT_TOLERANCE, med, p99, mx))
+        if med > FIT_TOLERANCE:
+            raise SystemExit("surface fit median %.5f m exceeds --fit-tolerance %.5f m; they are not "
+                             "the same shape" % (med, FIT_TOLERANCE))
 
     # ---- UV-unwrap the target. The remesh has no usable layout of its own.
     scene = bpy.context.scene
@@ -142,24 +202,47 @@ def main():
 
 
     CHANNELS = [
+        # label, bake type, socket read from the source, colorspace, and (optionally) a socket on the
+        # SOURCE material to temporarily reroute the value through - see `metallic` below.
+        #
         # There is no BASE_COLOR bake type. The albedo pass is DIFFUSE with the direct and indirect
         # lighting passes switched off, leaving the colour input alone - which is why the bake call below
         # sets those two flags for this entry only.
-        ("basecolor", "DIFFUSE", "Base Color", "sRGB"),
-        ("roughness", "ROUGHNESS", "Roughness", "Non-Color"),
-        ("normal", "NORMAL", "Normal", "Non-Color"),
-        ("emission", "EMIT", "Emission Color", "sRGB"),
+        ("basecolor", "DIFFUSE", "Base Color", "sRGB", None),
+        ("roughness", "ROUGHNESS", "Roughness", "Non-Color", None),
+        ("normal", "NORMAL", "Normal", "Non-Color", None),
+        ("emission", "EMIT", "Emission Color", "sRGB", None),
+        # METALLIC, VIA THE EMIT ESCAPE HATCH.
+        #
+        # Blender has no METALLIC bake type, and DIFFUSE cannot stand in for one: its COLOR pass returns
+        # `base * (1 - metallic)`, which is the complement of what is wanted and is exactly why the albedo
+        # needed metallic zeroed in the first place (finding 9). EMIT reads the emission input alone and
+        # passes it through untouched, so the metallic value is routed into the source's Emission Color for
+        # the duration of this one bake and the original emission link is restored afterwards.
+        #
+        # Without this the rebuilt material hardcodes `Metallic = 0.0` and every weapon ships dielectric,
+        # which for a metal asset is the most visible property. The melee weapons' metallic is
+        # texture-driven with a mean around 0.49.
+        ("metallic", "EMIT", "Metallic", "Non-Color", "Emission Color"),
     ]
 
     baked = {}
-    for label, bake_type, socket_name, colorspace in CHANNELS:
+    for label, bake_type, socket_name, colorspace, reroute_into in CHANNELS:
         sock = principled.inputs.get(socket_name)
         if sock is None:
             print("SKIP %s: no %r socket" % (label, socket_name))
             continue
         if not sock.is_linked:
-            print("SKIP %s: %r is not linked" % (label, socket_name))
-            continue
+            # A rerouted channel is worth baking even when its input is a constant, because the constant
+            # still has to reach the rebuilt material as a map. A channel that is neither linked nor
+            # non-zero has nothing to say, so it is skipped as before.
+            if reroute_into is None:
+                print("SKIP %s: %r is not linked" % (label, socket_name))
+                continue
+            if float(sock.default_value) <= 0.001:
+                print("SKIP %s: %r is neither linked nor non-zero (%.4f)"
+                      % (label, socket_name, sock.default_value))
+                continue
 
         img = bpy.data.images.new("bake_%s" % label, width=RES, height=RES, alpha=False)
         img.colorspace_settings.name = colorspace
@@ -182,6 +265,135 @@ def main():
         source.select_set(True)
         bpy.context.view_layer.objects.active = target
 
+        # ---- REROUTE (the metallic escape hatch).
+        #
+        # Blender cannot bake metallic, so the value is sent through the source material's Emission Color
+        # and read back with an EMIT bake. The existing emission link is remembered and restored after, so
+        # the source material is left exactly as found - and the emission channel, which bakes earlier in
+        # CHANNELS, has already been captured by the time this runs.
+        #
+        # Same RNA rule as the metallic restore further down: capture the upstream SOCKET, never the
+        # NodeLink, because unlinking invalidates the link's RNA.
+        reroute_restore = []
+        if reroute_into is not None:
+            dest = principled.inputs.get(reroute_into)
+            if dest is None:
+                print("SKIP %s: source has no %r socket to reroute through" % (label, reroute_into))
+                continue
+            src_mat = find_source_material()
+            # Remember what the destination was reading and what the value was.
+            dest_from = dest.links[0].from_socket if dest.is_linked else None
+            dest_value = dest.default_value
+
+            # ---- EMISSION STRENGTH MUST BE NON-ZERO, or the EMIT bake returns pure black.
+            #
+            # MEASURED ON THE SEDAN, and this silently broke the metallic channel on every asset that has
+            # it. Blender 4.x's Principled BSDF defaults `Emission Strength` to **0.0**, and emission is
+            # `Emission Color x Emission Strength`. Rerouting Metallic into Emission Color therefore
+            # emitted nothing: the bake completed, reported `BAKED metallic -> ...`, and wrote an image
+            # that measured `min=0.0000 max=0.0000 mean=0.0000 nonzero=0/79138` over the whole atlas.
+            # `pad_baked_textures.py` then reported it as `NO ISLANDS (fully empty)` and skipped it, so
+            # the only trace was one easily-overlooked log line - the exported material would have shipped
+            # `Metallic = 0.0` with a black map wired into it, which is precisely the defect this escape
+            # hatch was added to prevent.
+            #
+            # The comparison that proved it was not simply a dielectric car: the SOURCE metallic (blue
+            # channel of the ORM map) measures mean=0.0623 max=0.6353 with 44% of texels non-zero. There
+            # was metal to bake; the strength was zeroing it.
+            #
+            # Forced to 1.0 for the duration of the bake and restored with the rest of the reroute, so the
+            # source material is still left exactly as found.
+            strength = principled.inputs.get("Emission Strength") if reroute_into == "Emission Color" else None
+            strength_from = (strength.links[0].from_socket
+                             if (strength is not None and strength.is_linked) else None)
+            strength_value = strength.default_value if strength is not None else None
+            if strength is not None:
+                if strength_from is not None:
+                    src_mat.node_tree.links.remove(strength.links[0])
+                strength.default_value = 1.0
+                print("REROUTE %s: Emission Strength %.4f -> 1.0 (emission is colour x strength)"
+                      % (label, strength_value), flush=True)
+
+            reroute_restore.append((src_mat, dest, dest_from, dest_value,
+                                    strength, strength_from, strength_value))
+            if dest_from is not None:
+                src_mat.node_tree.links.remove(dest.links[0])
+            # Feed it from wherever the metallic value comes from: an upstream node if it is linked, or a
+            # constant if it is not.
+            if sock.is_linked:
+                src_mat.node_tree.links.new(sock.links[0].from_socket, dest)
+            else:
+                dest.default_value = sock.default_value
+            print("REROUTE %s: %r -> %r (%s)"
+                  % (label, socket_name, reroute_into,
+                     "linked" if sock.is_linked else "constant %.4f" % sock.default_value), flush=True)
+
+        def undo_reroute():
+            for (src_mat, dest, dest_from, dest_value,
+                 strength, strength_from, strength_value) in reroute_restore:
+                # Newly-created links are dropped by name-free lookup: `dest.links` is re-read each time so
+                # nothing stale is held across the removal.
+                for link in list(dest.links):
+                    src_mat.node_tree.links.remove(link)
+                if dest_from is not None:
+                    src_mat.node_tree.links.new(dest_from, dest)
+                dest.default_value = dest_value
+                if strength is not None:
+                    for link in list(strength.links):
+                        src_mat.node_tree.links.remove(link)
+                    if strength_from is not None:
+                        src_mat.node_tree.links.new(strength_from, strength)
+                    strength.default_value = strength_value
+
+        # ---- METALLIC MUST BE ZERO FOR THE ALBEDO PASS.
+        #
+        # Blender's DIFFUSE bake with pass_filter={'COLOR'} bakes the DIFFUSE COLOUR, which for a Principled
+        # BSDF is `base_color * (1 - metallic)` - a metal has no diffuse component, so its albedo is not
+        # what comes out. On an organic character metallic is 0 and the distinction never shows, which is
+        # why this only appeared on a weapon.
+        #
+        # Measured on the melee weapons in Weapons.blend, whose Metallic is texture-driven (from the
+        # metallic map's red channel, mean ~0.49): the bake would return `base * 0.51` - the whole asset
+        # about half as bright as it should be, varying with the metallic map, and logged as success. At
+        # the limit the same bug is total: the sibling script `reunwrap_rebake.py` records a `Metallic = 1.0`
+        # constant producing `lum mean=0.0000 over 60,788 samples` - a fully black albedo, reported as a
+        # successful bake.
+        #
+        # The link has to be REMOVED, not just defaulted: a linked socket ignores default_value. Both the
+        # link and the previous value are restored after the bake so the source material is left as found.
+        #
+        # CAPTURE THE UPSTREAM SOCKET, NOT THE LINK. Holding the `NodeLink` and calling
+        # `links.new(saved_link.from_socket, socket)` after removing it raises
+        # `ReferenceError: StructRNA of type NodeLink has been removed` - Blender invalidates the link's RNA
+        # the moment it is unlinked, so the restore crashes AFTER a successful bake and the stage exits
+        # without ever saving its output. Measured on the first Fire_Axe run: "Baking map saved to internal
+        # image" followed immediately by the ReferenceError and no `_baked.blend`. The upstream socket
+        # belongs to a node that still exists, so it survives the unlink.
+        metallic_restore = []
+        if bake_type == "DIFFUSE":
+            for src_mat in source.data.materials:
+                if src_mat is None or not src_mat.use_nodes:
+                    continue
+                src_bsdf = next((n for n in src_mat.node_tree.nodes
+                                 if n.type == "BSDF_PRINCIPLED"), None)
+                socket = src_bsdf.inputs.get("Metallic") if src_bsdf else None
+                if socket is None:
+                    continue
+                from_socket = socket.links[0].from_socket if socket.is_linked else None
+                metallic_restore.append((src_mat, socket, from_socket, socket.default_value))
+                if from_socket is not None:
+                    src_mat.node_tree.links.remove(socket.links[0])
+                socket.default_value = 0.0
+            if metallic_restore:
+                print("METALLIC zeroed on %d source material(s) for the albedo pass"
+                      % len(metallic_restore), flush=True)
+
+        def restore_metallic():
+            for src_mat, socket, from_socket, saved_value in metallic_restore:
+                if from_socket is not None and not socket.is_linked:
+                    src_mat.node_tree.links.new(from_socket, socket)
+                socket.default_value = saved_value
+
         try:
             bpy.ops.object.bake(
                 type=bake_type,
@@ -195,7 +407,14 @@ def main():
             )
         except Exception as exc:  # noqa: BLE001
             print("BAKE_FAILED %s: %s: %s" % (label, type(exc).__name__, exc))
+            restore_metallic()
+            undo_reroute()
             continue
+
+        restore_metallic()
+        undo_reroute()
+        if metallic_restore:
+            print("METALLIC restored on %d source material(s)" % len(metallic_restore), flush=True)
 
         out_path = os.path.join(OUT_DIR, "%s_%s_%d.png" % (TARGET_NAME, label, RES))
         img.filepath_raw = out_path
@@ -215,7 +434,7 @@ def main():
     bsdf.inputs["Metallic"].default_value = 0.0
     bsdf.inputs["Roughness"].default_value = 0.85
 
-    for label, bake_type, socket_name, colorspace in CHANNELS:
+    for label, bake_type, socket_name, colorspace, reroute_into in CHANNELS:
         if label not in baked:
             continue
         tex = nodes.new("ShaderNodeTexImage")
@@ -230,6 +449,11 @@ def main():
             links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
         elif label == "emission":
             links.new(tex.outputs["Color"], bsdf.inputs["Emission Color"])
+        elif label == "metallic":
+            # Overrides the `Metallic = 0.0` set above. Without this branch the bake would produce a
+            # perfectly good metallic map and then not use it - the material would still read as
+            # dielectric and the only symptom would be a metal asset that looks like painted plastic.
+            links.new(tex.outputs["Color"], bsdf.inputs["Metallic"])
         else:
             target_socket = "Base Color" if label == "basecolor" else "Roughness"
             links.new(tex.outputs["Color"], bsdf.inputs[target_socket])

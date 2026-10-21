@@ -1,4 +1,4 @@
-#if UNITY_EDITOR
+﻿#if UNITY_EDITOR
 // ItemPipelineWindow.cs
 // The Item Pipeline window: an inbox of models in, each assigned a PRESET, run as one batch.
 //
@@ -75,8 +75,6 @@ namespace Zombera.Editor
             new(StringComparer.OrdinalIgnoreCase);
 
         [NonSerialized] private List<ItemPipelineBatch.StageStep> _steps = new();
-        [NonSerialized] private readonly HashSet<string> _collapsedSections =
-            new(StringComparer.OrdinalIgnoreCase);
 
         [NonSerialized] private string _scanReport = "(not scanned yet)";
         [NonSerialized] private string _stageOrder = string.Empty;
@@ -86,6 +84,7 @@ namespace Zombera.Editor
         [NonSerialized] private Vector2 _scroll;
         [NonSerialized] private Vector2 _scrollSteps;
         [NonSerialized] private Vector2 _scrollItems;
+        [NonSerialized] private bool _showScan;
         [NonSerialized] private bool _showStageOrder;
         [NonSerialized] private bool _showRunReport = true;
 

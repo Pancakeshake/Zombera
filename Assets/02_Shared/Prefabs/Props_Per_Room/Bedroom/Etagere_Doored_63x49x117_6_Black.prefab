@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 644006043642173426, guid: 54f6707424f050447bcc26513aa37169, type: 3}
       propertyPath: m_Name
-      value: Etagere_Doored_63x49x117_6
+      value: Etagere_Doored_63x49x117_6_Black
       objectReference: {fileID: 0}
     - target: {fileID: 2010421789046817198, guid: 54f6707424f050447bcc26513aa37169, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,43 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 644006043642173426, guid: 54f6707424f050447bcc26513aa37169, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4023076284263391256}
   m_SourcePrefab: {fileID: 100100000, guid: 54f6707424f050447bcc26513aa37169, type: 3}
+--- !u!23 &1871159474585930908 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 2409675433357168417, guid: 54f6707424f050447bcc26513aa37169, type: 3}
+  m_PrefabInstance: {fileID: 4073315282338202557}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &2142100687180015215 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 2683326874075817426, guid: 54f6707424f050447bcc26513aa37169, type: 3}
+  m_PrefabInstance: {fileID: 4073315282338202557}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &3488225650149381199 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 644006043642173426, guid: 54f6707424f050447bcc26513aa37169, type: 3}
+  m_PrefabInstance: {fileID: 4073315282338202557}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &4023076284263391256
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3488225650149381199}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.002561152, y: 0.58679336, z: -0.02379337}
+  m_Size: 1.1745518
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.033906393
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 2142100687180015215}
+    - renderer: {fileID: 1871159474585930908}
+  m_Enabled: 1

@@ -126,9 +126,56 @@ def derive_marker_positions(body):
         k = max(1, len(srt) // 4)
         return centroid(srt[:k] if sign < 0 else srt[-k:])
 
-    arm_band = band(0.40, 0.72)
-    hand_l = side(arm_band, +1)
-    foot_l = side(band(0.0, 0.10), +1)
+    # ---- hands. THIS IS THE PART THAT MATTERS, and the naive version is wrong.
+    #
+    # MEASURED FAILURE: taking the widest X over a mid-body band (40-72% of height) picks the SKIRT on an
+    # A-posed character, not the hand - this mesh is widest at x=0.882 in that band while the actual hand
+    # sits nearer x=0.55. Feeding ARP that marker made it detect an arm chain running DOWN through the
+    # body: arm.l tail (-0.195, 0.114, 0.313), forearm.l tail (0.165, 0.008, -0.127), and the finger
+    # bones landed on the FEET (c_index3.l head z = -0.923). The bind then stretched animated vertices up
+    # to 122x and no amount of weight painting could fix it.
+    #
+    # The hand is found instead from the arm's own geometry: sample the band at SHOULDER height (where a
+    # limb is unambiguous), walk outward from the body centre, and take the last point before a sustained
+    # gap. That gap is the armpit-to-arm boundary and it exists whatever the pose.
+    shoulder_band = band(0.74, 0.84)
+    srt_w = sorted(shoulder_band, key=lambda p: abs(p[W] - centre_w))
+    body_half_width = None
+    if srt_w:
+        # Body half-width = where the dense torso mass ends. Use a percentile of |W| in this band so a
+        # single outstretched vertex cannot define it.
+        widths = sorted(abs(p[W] - centre_w) for p in shoulder_band)
+        body_half_width = widths[int(len(widths) * 0.60)]
+    arm_band = [p for p in shoulder_band if abs(p[W] - centre_w) > body_half_width] \
+        if body_half_width is not None else []
+
+    if arm_band:
+        hand_l = side(arm_band, +1)
+        hand_r = side(arm_band, -1)
+    else:
+        # Fallback: outermost of the upper band, which at shoulder height is still arm.
+        hand_l = side(band(0.70, 0.86), +1)
+        hand_r = side(band(0.70, 0.86), -1)
+
+    # Rid the seed of any vertex that is really skirt or leg: a hand is up beside the body, not below it.
+    hip_h = h_lo + h * 0.45
+
+    def clamp_to_arm(point, sign):
+        candidates = [p for p in band(0.45, 0.90)
+                      if (p[W] - centre_w) * sign > (body_half_width or 0.0) * 0.8 and p[H] > hip_h]
+        if not candidates:
+            return point
+        return min(candidates, key=lambda p: (p - point).length)
+
+    if body_half_width is not None:
+        hand_l = clamp_to_arm(hand_l, +1)
+        hand_r = clamp_to_arm(hand_r, -1)
+
+    # ---- feet: outermost points of the bottom band
+    foot_band = band(0.0, 0.10)
+    foot_l = side(foot_band, +1)
+
+    # ---- shoulders: outermost of the band just under the neck
     shoulder_l = side(band(0.76, 0.86), +1)
 
     def at_height(frac, width=None):
@@ -299,7 +346,20 @@ def run():
 
         positions, geom, roles = derive_marker_positions(detect)
         STATE["report"]["axis_roles"] = roles
-        log("axis roles %s" % roles)
+        lo, hi, h, cx = geom
+        log("axis roles %s   height=%.4f   body centre W=%.4f" % (roles, h, cx))
+
+        # Print the seeds. A wrong hand marker is what produced an arm chain running down to the feet and
+        # a bind that stretched animated vertices 122x, and it was invisible without this.
+        log("marker seeds (in ARP's detection space):")
+        for name in sorted(positions):
+            p = positions[name]
+            frac = (p[1 if roles["height"] == "Y" else 2] - lo[1 if roles["height"] == "Y" else 2]) / h if h else 0.0
+            log("   %-10s pos=(%8.4f,%8.4f,%8.4f)  heightFrac=%.2f"
+                % (name, p.x, p.y, p.z, frac))
+        STATE["report"]["marker_seeds"] = {k: [round(v, 4) for v in val]
+                                           for k, val in positions.items()}
+
         created = create_markers(positions)
         log("markers created: %s" % created)
         STATE["report"]["markers"] = created

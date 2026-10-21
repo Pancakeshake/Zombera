@@ -1,0 +1,31 @@
+{
+  "before": {
+    "object": "Camo_boots",
+    "verts": 264,
+    "polys": 484,
+    "uv_layers": [
+      "UVMap"
+    ],
+    "materials": [
+      "Material_0.009"
+    ]
+  },
+  "settings": {
+    "target_count": 500,
+    "adaptive_size": 50.0,
+    "adapt_quad_count": false,
+    "symmetry": "NONE"
+  },
+  "after": {
+    "object": "Camo_boots",
+    "verts": 517,
+    "polys": 499,
+    "uv_layers": [],
+    "materials": [
+      "Material_0.001"
+    ]
+  },
+  "phase": "done",
+  "elapsed_s": 1.1,
+  "ok": true
+}

@@ -126,8 +126,30 @@ namespace Zombera.Editor
         /// </summary>
         private static bool CaptureDressedIcon(UmaContentContext context, string iconPath, out string error)
         {
+            // THE RECIPE MUST BE INDEXED BEFORE THE AVATAR IS DRESSED. UMA resolves SetSlot(wardrobeSlot,
+            // recipeName) through UMAAssetIndexer, which in this project is an EXPLICIT index - a recipe that
+            // exists on disk but was never added is invisible to it. Measured: IconCapture runs BEFORE Register
+            // (the stage that indexes), and the render produced "Unable to find slot or recipe for Slotname Chest
+            // Recipename Meshy_Test_TShirt_Recipe" and drew a BARE avatar - a 512x512 icon of two naked bodies and
+            // no shirt, from a pipeline that reported ok=true.
+            EnsureIndexed(context);
+
             return UmaDressedAvatar.CaptureIcon(
                 context.Recipe, context.SourceRace, context.Slot, context.Category, iconPath, out error);
+        }
+
+        /// <summary>
+        ///     Makes the three assets findable by name for the rest of this session. Register still owns persisting
+        ///     the index; this only removes the ordering trap, and EvilAddAsset is idempotent so the two agree.
+        /// </summary>
+        private static void EnsureIndexed(UmaContentContext context)
+        {
+            var indexer = UMAAssetIndexer.Instance;
+            if (indexer == null) return;
+
+            if (context.Slot != null) indexer.EvilAddAsset(typeof(SlotDataAsset), context.Slot);
+            if (context.Overlay != null) indexer.EvilAddAsset(typeof(OverlayDataAsset), context.Overlay);
+            if (context.Recipe != null) indexer.EvilAddAsset(typeof(UMAWardrobeRecipe), context.Recipe);
         }
 
         private static GameObject ResolveVisualPrefab(UmaContentContext context)

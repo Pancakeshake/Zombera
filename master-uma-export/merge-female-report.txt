@@ -1,0 +1,108 @@
+========================================================================================
+MERGE UMA FEMALE BODY INTO THE MASTER UMA BLEND
+========================================================================================
+BASE   : C:\Users\codyc\OneDrive\Desktop\GameDev\Blender_Game_Assets\Master\Master_with_UMA.blend
+FEMALE : A:\Zombera\artifacts\uma-export\source\Female_Unified_binary.fbx
+OUTPUT : A:\Zombera\master-uma-export\Master_with_UMA_female.blend
+OFFSET : (1.8000, 0.0000, 0.0000) m (world)
+
+--- BASE STATE ---
+  collection 'UMA' : 5 objects
+    Global                 EMPTY     parent=UMA_Male_Rig  
+    Hips                   ARMATURE  parent=Position       bones=153
+    Position               EMPTY     parent=Global        
+    UMA_Human_Male         MESH      parent=Hips           verts=3328 vgroups=102
+    UMA_Male_Rig           EMPTY     parent=-             
+  male body : 3328 verts, 6612 polys, 102 vgroups, coord checksum=5722.170
+  'Hips' matrix_world : scale=(0.01, 0.01, 0.01)  loc=(-0.01615, -0.05387, 1.01966)
+
+--- IMPORT THE FEMALE SOURCE BODY ---
+  objects brought in: 6  (1 armature, 1 mesh, 4 empty)
+  rig  : 'Hips_Female' (153 bones) - imported as 'Hips.001'
+  mesh : 'UMA_Human_Female' - 3488 verts, 6932 polys, 102 vgroups, 1 uv layers
+  bone names shared with the master's 'Hips' : 153 / 153   (female-only 0, master-only 0)
+
+--- 1. UNITS: the two imports disagree by a power of ten, so normalise to the master's ---
+  female as imported : longest extent 0.01994 m   (bounds (-0.02, -0.0016, -0.0074) .. (-0.0, 0.0019, 0.0072))
+  master male        : longest extent 1.99128 m
+  ratio male/female  : 99.8503  -> the female's local coordinates are METRES and the male's are CENTIMETRES
+
+--- 2. CONTROL: what a CORRECT body-to-rig gap looks like in this file ---
+  master male  : bone -> its own vertices  median 2.3666 cm  p90 8.0265 cm  max 13.8054 cm  (102 bones)
+  as a fraction of body length (198.85 cm): median 1.1902%
+
+--- 3. PUT THE FEMALE MESH INTO HER RIG'S SPACE ---
+  parent : Hips_Female  parent_type=OBJECT
+  |parent_inverse - I| = 1.088496   |basis - I| = 1.111032   (the male body's parent_inverse is identity: 0.000000)
+  mesh->rig from WORLD matrices vs from the parenting pair: agree to 0.000000119
+  female       : bone -> its own vertices  median 2.1477 cm  p90 2.6318 cm  max 2.6707 cm  (102 bones)
+  as a fraction of body length (1.99 cm): median 107.6897%   <- compare with the male's
+  a gap that is a LARGE FRACTION of the body is mis-framed however small the absolute number is; that is exactly how this went unseen - 2 cm sounds tiny on a body that is 2 cm long
+
+--- 4. REPAIR THE MESH/SKELETON FRAME (the two do not arrive in one frame) ---
+  free-scale fit centroid -> bone: scale=0.966450  residual median=0.01895  max 0.12622
+  (scale must be ~1.0: a frame offset is a rotation + translation, not a size change)
+  rigid repair: rotation 90.001 deg, det +1.000000, translation (-1.0641, -1.0941, 0.1246)
+  residual after repair: median 0.02429  max 0.12424  (rig-local units)
+  female AFTER repair: bone -> its own vertices  median 0.0244 cm  p90 0.0724 cm  max 0.1242 cm
+  worst gap as a fraction of body length: female 6.2298%  male 6.9427%
+
+--- 5. UNITS: convert the rig to the master's centimetre convention ---
+  scaled the rig's BONE data and the mesh data by x100.0 (rig-local metres -> the male's cm)
+  female bone -> its own vertices now : median 2.4446 cm  max 12.4243 cm  (x100 of before, as it must be - both sides scaled together)
+  female LowerBack head_local now : (5.3879, 0.0000, -0.0000) cm
+  male   LowerBack head_local     : (5.3879, 0.0000, -0.0000) cm
+
+--- 6. SOLVE THE FRAME: female-local -> 'Hips'-local ---
+  free-scale fit over 153 shared bones : scale=1.030229  residual median=1.6990 cm  max=5.7293 cm
+  (after the x100 conversion this scale must be ~1.0; anything else invalidates the unit ratio)
+  rigid fit (scale pinned at 1.0) : residual median=1.4293 cm  p95=4.6740 cm  max=5.5148 cm
+  det(R) = +1.00000000 -> proper rotation
+  rotation angle = 0.4917 deg
+  local translation : (4.3867, -0.0001, 0.1056) cm
+  female rig matrix_world = offset @ 'Hips'.matrix_world @ local_fit
+    resulting scale (0.01, 0.01, 0.01)  loc (1.78385, -0.05946, 1.06318)
+  local frames agree to 0.49 deg (consistent with two nearby imports of one skeleton)
+
+--- 7. RE-PARENT AND WIRE ---
+  rig 'Hips_Female' unparented and given its world matrix
+  mesh 'UMA_Human_Female' OBJECT-parented to 'Hips_Female' with identity inverse + basis (exactly the male body's arrangement)
+  armature modifier -> 'Hips_Female' (already bound to her rig)
+
+--- 8. GROUP INTO 'UMA' ---
+  removing the 4 wrapper empties ['Female_Unified', 'Global.001', 'Position.001', 'UMA_Female_Rig']: her rig's world matrix is set explicitly, so the chain is inert, and two objects called 'Global'/'Position' in one group would be ambiguous
+  re-homed 2 object(s) into 'UMA'
+  'UMA' now holds 7 objects:
+    Global                 EMPTY     [UMA]
+    Hips                   ARMATURE  [UMA]
+    Hips_Female            ARMATURE  [UMA]
+    Position               EMPTY     [UMA]
+    UMA_Human_Female       MESH      [UMA]
+    UMA_Human_Male         MESH      [UMA]
+    UMA_Male_Rig           EMPTY     [UMA]
+
+--- 9. VERIFY ---
+  rig_bone_count             OK    153 bones (the master's 'Hips' has 153)
+  own_rig_not_male           OK    her rig is a separate armature with the same 153 bone names
+  vertex_groups_resolve      OK    102 / 102 vertex groups name a bone that exists in HER rig
+  all_verts_weighted         OK    582 / 582 sampled vertices weighted
+  modifier_target            OK    armature modifier -> ['Hips_Female'] (must be 'Hips_Female', never 'Hips')
+  mesh_local_is_rig_local    OK    parent-inverse and basis are identity, so mesh-local == rig-local (the male body's arrangement)
+  female world bounds : (1.0503, -0.2754, -0.0063) .. (2.5174, 0.1017, 1.9865)
+  male   world bounds : (-0.7961, -0.2662, -0.0) .. (0.7639, 0.1415, 1.9913)
+  human_sized                OK    female 1.9928 m vs male 1.9913 m (delta +0.0015 m, limit 0.030)
+  feet_on_floor              OK    female z_min=-0.0063 m (limit 0.030)
+  skeleton_inside_body       OK    bone -> its own vertices: median 2.445 cm, p90 7.237 cm, max 12.424 cm = 6.24% of body length (the master's male body reads 2.367 / 8.027 / 13.805 cm = 6.94% - the control, not a guess)
+  facing_matches_male        OK    toes reach -0.2487 m along world Y past the head (male -0.2428 m)
+  sits_where_male_stands     OK    female->male nearest-vertex distance (offset removed): median 0.0147 m, p95 0.0492 m (limit 0.25) - a 180 degree turn would read ~0.5 m
+  no_duplicate_rig           OK    no third armature carries the UMA bone set
+  male_untouched             OK    vert/poly/vgroup counts, coordinate checksum, modifiers, parent and rig matrix all unchanged
+
+  13 / 13 checks passed
+
+--- 10. SAVE ---
+  preserved 22 orphaned image(s) by setting a fake user - a plain save would have dropped them (the backpack / camo-hat / camo-pants PBR sets). --purge-orphans to clean them out.
+    BackPack_basecolor_2048.png, BackPack_emission_2048.png, BackPack_metallic_2048.png, BackPack_normal_2048.png, BackPack_roughness_2048.png, Camo_Hat_basecolor_2048.png, Camo_Hat_emission_2048.png, Camo_Hat_metallic_2048.png, Camo_Hat_normal_2048.png, Camo_Hat_roughness_2048.png, Camo_pants_basecolor_2048.png, Camo_pants_emission_2048.png, Camo_pants_metallic_2048.png, Camo_pants_normal_2048.png, Camo_pants_roughness_2048.png, Image_0.002, Image_0.006, Image_1.002, Image_1.006, Image_2.003, Image_3, normal
+  SAVED A:\Zombera\master-uma-export\Master_with_UMA_female.blend (291.1 MB)  images: 165
+
+MERGE COMPLETE

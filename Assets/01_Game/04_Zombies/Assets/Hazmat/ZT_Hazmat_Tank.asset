@@ -11,13 +11,14 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 54bffb31d514dca4f8e849468b9e4623, type: 3}
   m_Name: ZT_Hazmat_Tank
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   zombieTypeId: zombie.hazmat.tank
   displayName: Hazmat Tank
   baseHealth: 95
   moveSpeed: 1.4
   attackDamage: 9
   defaultAiTickInterval: 0.36
+  prefab: {fileID: 5527692692059281092, guid: 7e36a3b1b5770a84e87664b0dad54ac4, type: 3}
   perceptionRadius: 13
   aggressionMultiplier: 1.1
   hordeAffinity: 0.5

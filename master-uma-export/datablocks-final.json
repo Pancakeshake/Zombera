@@ -1,0 +1,1340 @@
+{
+ "file": "A:\\Zombera\\master-uma-export\\Master_with_UMA_animated.blend",
+ "images": [
+  {
+   "name": "Backpack_basecolor_2048.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\pants-remesh\\textures-q1000\\Backpack_basecolor_2048.png"
+  },
+  {
+   "name": "Backpack_metallic_2048.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\pants-remesh\\textures-q1000\\Backpack_metallic_2048.png"
+  },
+  {
+   "name": "Backpack_normal_2048.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\pants-remesh\\textures-q1000\\Backpack_normal_2048.png"
+  },
+  {
+   "name": "Backpack_roughness_2048.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\pants-remesh\\textures-q1000\\Backpack_roughness_2048.png"
+  },
+  {
+   "name": "Baked_BaseColor.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Zombie_Stripper\\Baked_BaseColor.png"
+  },
+  {
+   "name": "Camo_Hat_basecolor_2048.png.001",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Hat_basecolor_2048.png"
+  },
+  {
+   "name": "Camo_Hat_metallic_2048.png.001",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Hat_metallic_2048.png"
+  },
+  {
+   "name": "Camo_Hat_normal_2048.png.001",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Hat_normal_2048.png"
+  },
+  {
+   "name": "Camo_Hat_roughness_2048.png.001",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Hat_roughness_2048.png"
+  },
+  {
+   "name": "Camo_Pants_basecolor_2048.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Pants_basecolor_2048.png"
+  },
+  {
+   "name": "Camo_Pants_metallic_2048.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Pants_metallic_2048.png"
+  },
+  {
+   "name": "Camo_Pants_normal_2048.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Pants_normal_2048.png"
+  },
+  {
+   "name": "Camo_Pants_roughness_2048.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Pants_roughness_2048.png"
+  },
+  {
+   "name": "Camo_boots_basecolor_2048.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_boots_basecolor_2048.png"
+  },
+  {
+   "name": "Camo_boots_metallic_2048.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_boots_metallic_2048.png"
+  },
+  {
+   "name": "Camo_boots_normal_2048.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_boots_normal_2048.png"
+  },
+  {
+   "name": "Camo_boots_roughness_2048.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_boots_roughness_2048.png"
+  },
+  {
+   "name": "Crossbow_basecolor_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Crossbow\\Crossbow_basecolor_1024.png"
+  },
+  {
+   "name": "Crossbow_emission_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Crossbow\\Crossbow_emission_1024.png"
+  },
+  {
+   "name": "Crossbow_metallic_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Crossbow\\Crossbow_metallic_1024.png"
+  },
+  {
+   "name": "Crossbow_normal_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Crossbow\\Crossbow_normal_1024.png"
+  },
+  {
+   "name": "Crossbow_roughness_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Crossbow\\Crossbow_roughness_1024.png"
+  },
+  {
+   "name": "Fire_Axe_basecolor_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Fire_Axe\\Fire_Axe_basecolor_1024.png"
+  },
+  {
+   "name": "Fire_Axe_emission_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Fire_Axe\\Fire_Axe_emission_1024.png"
+  },
+  {
+   "name": "Fire_Axe_metallic_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Fire_Axe\\Fire_Axe_metallic_1024.png"
+  },
+  {
+   "name": "Fire_Axe_normal_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Fire_Axe\\Fire_Axe_normal_1024.png"
+  },
+  {
+   "name": "Fire_Axe_roughness_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Fire_Axe\\Fire_Axe_roughness_1024.png"
+  },
+  {
+   "name": "Frying_Pan_basecolor_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Frying_Pan\\Frying_Pan_basecolor_1024.png"
+  },
+  {
+   "name": "Frying_Pan_emission_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\Frying_Pan_emission_1024.png"
+  },
+  {
+   "name": "Frying_Pan_metallic_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Frying_Pan\\Frying_Pan_metallic_1024.png"
+  },
+  {
+   "name": "Frying_Pan_normal_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Frying_Pan\\Frying_Pan_normal_1024.png"
+  },
+  {
+   "name": "Frying_Pan_roughness_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Frying_Pan\\Frying_Pan_roughness_1024.png"
+  },
+  {
+   "name": "Hunting_Knife_basecolor_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Hunting_Knife\\Hunting_Knife_basecolor_1024.png"
+  },
+  {
+   "name": "Hunting_Knife_emission_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Hunting_Knife\\Hunting_Knife_emission_1024.png"
+  },
+  {
+   "name": "Hunting_Knife_metallic_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Hunting_Knife\\Hunting_Knife_metallic_1024.png"
+  },
+  {
+   "name": "Hunting_Knife_normal_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Hunting_Knife\\Hunting_Knife_normal_1024.png"
+  },
+  {
+   "name": "Hunting_Knife_roughness_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Hunting_Knife\\Hunting_Knife_roughness_1024.png"
+  },
+  {
+   "name": "Image_0",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_0.001",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_0.003",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_0.004",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_0.005",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_0.008",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_0.009",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_0.010",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_0.011",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_0.012",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_0.013",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_0.017",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_0.jpg",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Civilian Zombie\\Image_0.jpg"
+  },
+  {
+   "name": "Image_0.jpg.001",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Construction Zombie\\Image_0.jpg"
+  },
+  {
+   "name": "Image_0.jpg.002",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Farmer\\Image_0.jpg"
+  },
+  {
+   "name": "Image_0.jpg.003",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Firefighter\\Image_0.jpg"
+  },
+  {
+   "name": "Image_0.jpg.004",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Hazmat\\Image_0.jpg"
+  },
+  {
+   "name": "Image_0.jpg.005",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Mechanic\\Image_0.jpg"
+  },
+  {
+   "name": "Image_0.jpg.006",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Hospital patient\\Image_0.jpg"
+  },
+  {
+   "name": "Image_0.jpg.007",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Military\\Image_0.jpg"
+  },
+  {
+   "name": "Image_1",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_1.001",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_1.003",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_1.004",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_1.005",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_1.008",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_1.009",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_1.010",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_1.011",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_1.012",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_1.013",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_1.017",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_2",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_2.001",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_2.002",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_2.004",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_2.005",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_2.007",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_2.008",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_2.009",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_2.010",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_2.011",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_2.012",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_3.005",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Image_3.010",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "Katana_basecolor_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Katana\\Katana_basecolor_1024.png"
+  },
+  {
+   "name": "Katana_emission_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Katana\\Katana_emission_1024.png"
+  },
+  {
+   "name": "Katana_metallic_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Katana\\Katana_metallic_1024.png"
+  },
+  {
+   "name": "Katana_normal_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Katana\\Katana_normal_1024.png"
+  },
+  {
+   "name": "Katana_roughness_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Katana\\Katana_roughness_1024.png"
+  },
+  {
+   "name": "Kitchen_Knife_basecolor_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Kitchen_Knife\\Kitchen_Knife_basecolor_1024.png"
+  },
+  {
+   "name": "Kitchen_Knife_emission_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\Kitchen_Knife_emission_1024.png"
+  },
+  {
+   "name": "Kitchen_Knife_metallic_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Kitchen_Knife\\Kitchen_Knife_metallic_1024.png"
+  },
+  {
+   "name": "Kitchen_Knife_normal_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Kitchen_Knife\\Kitchen_Knife_normal_1024.png"
+  },
+  {
+   "name": "Kitchen_Knife_roughness_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Kitchen_Knife\\Kitchen_Knife_roughness_1024.png"
+  },
+  {
+   "name": "M14_basecolor_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\M14\\M14_basecolor_1024.png"
+  },
+  {
+   "name": "M14_emission_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\M14\\M14_emission_1024.png"
+  },
+  {
+   "name": "M14_metallic_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\M14\\M14_metallic_1024.png"
+  },
+  {
+   "name": "M14_normal_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\M14\\M14_normal_1024.png"
+  },
+  {
+   "name": "M14_roughness_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\M14\\M14_roughness_1024.png"
+  },
+  {
+   "name": "Meshy_AI_Camouflage_Firefighte_0509235329_texture_roughness.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Firefighter\\Meshy_AI_Camouflage_Firefighte_0509235329_texture_roughness.png"
+  },
+  {
+   "name": "Meshy_AI_Camouflage_Soldier_0509232919_texture_roughness.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Military\\Meshy_AI_Camouflage_Soldier_0509232919_texture_roughness.png"
+  },
+  {
+   "name": "Meshy_AI_Construction_Worker_2_0509231023_texture_roughness.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Construction Zombie\\Meshy_AI_Construction_Worker_2_0509231023_texture_roughness.png"
+  },
+  {
+   "name": "Meshy_AI_Farmer_with_Open_Arms_0509233152_texture_roughness.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Farmer\\Meshy_AI_Farmer_with_Open_Arms_0509233152_texture_roughness.png"
+  },
+  {
+   "name": "Meshy_AI_Gown_of_Decay_0509233551_texture_roughness.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Hospital patient\\Meshy_AI_Gown_of_Decay_0509233551_texture_roughness.png"
+  },
+  {
+   "name": "Meshy_AI_Hazmat_Stance_0509234025_texture_roughness.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Hazmat\\Meshy_AI_Hazmat_Stance_0509234025_texture_roughness.png"
+  },
+  {
+   "name": "Meshy_AI_Ragged_Wanderer_0509231257_texture_roughness.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Civilian Zombie\\Meshy_AI_Ragged_Wanderer_0509231257_texture_roughness.png"
+  },
+  {
+   "name": "Meshy_AI_The_Mechanic_0509234309_texture_roughness.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Mechanic\\Meshy_AI_The_Mechanic_0509234309_texture_roughness.png"
+  },
+  {
+   "name": "Meshy_AI_Zombie_SWAT_Operator_biped_texture_0.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "D:\\Downloads\\Meshy_AI_Zombie_SWAT_Operator_biped\\Meshy_AI_Zombie_SWAT_Operator_biped\\Meshy_AI_Zombie_SWAT_Operator_biped_texture_0.png"
+  },
+  {
+   "name": "Meshy_AI_Zombie_SWAT_Operator_biped_texture_0_normal.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "D:\\Downloads\\Meshy_AI_Zombie_SWAT_Operator_biped\\Meshy_AI_Zombie_SWAT_Operator_biped\\Meshy_AI_Zombie_SWAT_Operator_biped_texture_0_normal.png"
+  },
+  {
+   "name": "Meshy_AI_Zombie_SWAT_Operator_biped_texture_0_roughness.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "D:\\Downloads\\Meshy_AI_Zombie_SWAT_Operator_biped\\Meshy_AI_Zombie_SWAT_Operator_biped\\Meshy_AI_Zombie_SWAT_Operator_biped_texture_0_roughness.png"
+  },
+  {
+   "name": "Nurse_basecolor_2048.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded_textures\\Nurse_basecolor_2048.png"
+  },
+  {
+   "name": "Nurse_emission_2048.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded_textures\\Nurse_emission_2048.png"
+  },
+  {
+   "name": "Nurse_normal_2048.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded_textures\\Nurse_normal_2048.png"
+  },
+  {
+   "name": "Nurse_roughness_2048.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded_textures\\Nurse_roughness_2048.png"
+  },
+  {
+   "name": "Pistol_basecolor_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Pistol\\Pistol_basecolor_1024.png"
+  },
+  {
+   "name": "Pistol_emission_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\Pistol_emission_1024.png"
+  },
+  {
+   "name": "Pistol_metallic_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Pistol\\Pistol_metallic_1024.png"
+  },
+  {
+   "name": "Pistol_normal_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Pistol\\Pistol_normal_1024.png"
+  },
+  {
+   "name": "Pistol_roughness_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Pistol\\Pistol_roughness_1024.png"
+  },
+  {
+   "name": "Pool_Cue_basecolor_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Pool_Cue\\Pool_Cue_basecolor_1024.png"
+  },
+  {
+   "name": "Pool_Cue_emission_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Pool_Cue\\Pool_Cue_emission_1024.png"
+  },
+  {
+   "name": "Pool_Cue_metallic_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Pool_Cue\\Pool_Cue_metallic_1024.png"
+  },
+  {
+   "name": "Pool_Cue_normal_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Pool_Cue\\Pool_Cue_normal_1024.png"
+  },
+  {
+   "name": "Pool_Cue_roughness_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Pool_Cue\\Pool_Cue_roughness_1024.png"
+  },
+  {
+   "name": "RPG_basecolor_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\RPG\\RPG_basecolor_1024.png"
+  },
+  {
+   "name": "RPG_emission_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\RPG\\RPG_emission_1024.png"
+  },
+  {
+   "name": "RPG_metallic_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\RPG\\RPG_metallic_1024.png"
+  },
+  {
+   "name": "RPG_normal_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\RPG\\RPG_normal_1024.png"
+  },
+  {
+   "name": "RPG_roughness_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\RPG\\RPG_roughness_1024.png"
+  },
+  {
+   "name": "Render Result",
+   "users": 1,
+   "fake": false,
+   "packed": false,
+   "filepath": ""
+  },
+  {
+   "name": "Revolver_basecolor_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns_a5\\padded\\Revolver\\Revolver_basecolor_1024.png"
+  },
+  {
+   "name": "Revolver_emission_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns_a5\\padded\\Revolver\\Revolver_emission_1024.png"
+  },
+  {
+   "name": "Revolver_metallic_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns_a5\\padded\\Revolver\\Revolver_metallic_1024.png"
+  },
+  {
+   "name": "Revolver_normal_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns_a5\\padded\\Revolver\\Revolver_normal_1024.png"
+  },
+  {
+   "name": "Revolver_roughness_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns_a5\\padded\\Revolver\\Revolver_roughness_1024.png"
+  },
+  {
+   "name": "Shotgun_basecolor_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Shotgun\\Shotgun_basecolor_1024.png"
+  },
+  {
+   "name": "Shotgun_emission_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Shotgun\\Shotgun_emission_1024.png"
+  },
+  {
+   "name": "Shotgun_metallic_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Shotgun\\Shotgun_metallic_1024.png"
+  },
+  {
+   "name": "Shotgun_normal_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Shotgun\\Shotgun_normal_1024.png"
+  },
+  {
+   "name": "Shotgun_roughness_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Shotgun\\Shotgun_roughness_1024.png"
+  },
+  {
+   "name": "Sledge_Hammer_basecolor_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Sledge_Hammer\\Sledge_Hammer_basecolor_1024.png"
+  },
+  {
+   "name": "Sledge_Hammer_emission_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Sledge_Hammer\\Sledge_Hammer_emission_1024.png"
+  },
+  {
+   "name": "Sledge_Hammer_metallic_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Sledge_Hammer\\Sledge_Hammer_metallic_1024.png"
+  },
+  {
+   "name": "Sledge_Hammer_normal_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Sledge_Hammer\\Sledge_Hammer_normal_1024.png"
+  },
+  {
+   "name": "Sledge_Hammer_roughness_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Sledge_Hammer\\Sledge_Hammer_roughness_1024.png"
+  },
+  {
+   "name": "Uzi_basecolor_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns_adaptive\\padded\\Uzi\\Uzi_basecolor_1024.png"
+  },
+  {
+   "name": "Uzi_emission_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns_adaptive\\padded\\Uzi\\Uzi_emission_1024.png"
+  },
+  {
+   "name": "Uzi_metallic_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns_adaptive\\padded\\Uzi\\Uzi_metallic_1024.png"
+  },
+  {
+   "name": "Uzi_normal_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns_adaptive\\padded\\Uzi\\Uzi_normal_1024.png"
+  },
+  {
+   "name": "Uzi_roughness_1024.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\artifacts\\pipeline_guns_adaptive\\padded\\Uzi\\Uzi_roughness_1024.png"
+  },
+  {
+   "name": "Viewer Node",
+   "users": 1,
+   "fake": false,
+   "packed": false,
+   "filepath": ""
+  },
+  {
+   "name": "White_Shirt_basecolor_2048.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\White_Shirt_basecolor_2048.png"
+  },
+  {
+   "name": "White_Shirt_metallic_2048.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\White_Shirt_metallic_2048.png"
+  },
+  {
+   "name": "White_Shirt_normal_2048.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\White_Shirt_normal_2048.png"
+  },
+  {
+   "name": "White_Shirt_roughness_2048.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\White_Shirt_roughness_2048.png"
+  },
+  {
+   "name": "normal.005",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": ""
+  },
+  {
+   "name": "normal.png",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Civilian Zombie\\normal.png"
+  },
+  {
+   "name": "normal.png.001",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Construction Zombie\\normal.png"
+  },
+  {
+   "name": "normal.png.002",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Farmer\\normal.png"
+  },
+  {
+   "name": "normal.png.003",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Firefighter\\normal.png"
+  },
+  {
+   "name": "normal.png.004",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Hazmat\\normal.png"
+  },
+  {
+   "name": "normal.png.005",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Mechanic\\normal.png"
+  },
+  {
+   "name": "normal.png.006",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Hospital patient\\normal.png"
+  },
+  {
+   "name": "normal.png.007",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Military\\normal.png"
+  },
+  {
+   "name": "normal.png.008",
+   "users": 1,
+   "fake": false,
+   "packed": true,
+   "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Zombie_Stripper\\normal.png"
+  }
+ ],
+ "meshes": [
+  "Backpack.002",
+  "Backpack_F",
+  "Backpack_M",
+  "Camo_Hat.002",
+  "Camo_Hat_F",
+  "Camo_Hat_M",
+  "Camo_Pants.002",
+  "Camo_Pants_F",
+  "Camo_Pants_M",
+  "Camo_boots.002",
+  "Camo_boots_F",
+  "Camo_boots_M",
+  "Civilian_Male_Retopo",
+  "Construction_Worker_Retopo",
+  "Crossbow_Retopo",
+  "Farmer_Retopo",
+  "Fire_Axe_Retopo",
+  "Firefighter_Retopo",
+  "Frying_Pan_Retopo",
+  "Hazmat_Retopo",
+  "Hunting_Knife_Retopo",
+  "Katana_Retopo",
+  "Kitchen_Knife_Retopo",
+  "M14_Retopo",
+  "Mechanic_Retopo",
+  "Mesh_0",
+  "Mesh_0.001",
+  "Mesh_0.003",
+  "Mesh_0.004",
+  "Mesh_0.005",
+  "Mesh_0.010",
+  "Mesh_0.016",
+  "Nurse_Retopo",
+  "Patient_Retopo",
+  "Pistol_Retopo",
+  "Pool_Cue_Retopo",
+  "RPG_Retopo",
+  "Revolver_Retopo",
+  "Scene",
+  "Scene.001",
+  "Shotgun_Retopo",
+  "Sledge_Hammer_Retopo",
+  "Soldier_Retopo",
+  "Stripper_Retopo",
+  "Swat_Retopo",
+  "Uzi_Retopo",
+  "White_Shirt.002",
+  "White_Shirt_F",
+  "White_Shirt_M"
+ ],
+ "armatures": [
+  "Armature.001",
+  "Armature.002",
+  "Armature.004",
+  "Armature.005",
+  "Armature.006",
+  "Armature.007",
+  "Armature.008",
+  "Armature.009",
+  "Armature.010",
+  "Armature.011",
+  "Armature.012",
+  "Hips",
+  "Hips.001"
+ ],
+ "materials": [
+  "Backpack_baked",
+  "Camo_Hat_baked",
+  "Camo_Pants_baked",
+  "Camo_boots_baked",
+  "Crossbow_baked",
+  "Eyes",
+  "Face",
+  "Feet__UV06_png",
+  "Fire_Axe_baked",
+  "Frying_Pan_baked",
+  "Hands__UV06_png",
+  "Hunting_Knife_baked",
+  "InnerMouth",
+  "Katana_baked",
+  "Kitchen_Knife_baked",
+  "Legs__UV06_png",
+  "M14_baked",
+  "Material_0",
+  "Material_0.001",
+  "Material_0.004",
+  "Material_0.005",
+  "Material_0.006",
+  "Material_0.007",
+  "Material_0.008",
+  "Material_0.009",
+  "Material_0.010",
+  "Material_0.011",
+  "Material_0.012",
+  "Material_0.017",
+  "Nurse_baked",
+  "Pistol_baked",
+  "Pool_Cue_baked",
+  "RPG_baked",
+  "Revolver_baked",
+  "Shotgun_baked",
+  "Skin_Pink",
+  "Sledge_Hammer_baked",
+  "Torso__UV06_png",
+  "Uzi_baked",
+  "White_Shirt_baked",
+  "char1_retopo",
+  "char1_retopo.001",
+  "char1_retopo.002",
+  "char1_retopo.003",
+  "char1_retopo.004",
+  "char1_retopo.005",
+  "char1_retopo.006",
+  "char1_retopo.007",
+  "char1_retopo.008",
+  "char1_retopo.009"
+ ],
+ "objects": [
+  "50_Cal_Sniper_Rifle",
+  "Backpack",
+  "Backpack_F",
+  "Backpack_M",
+  "Black_Jeep",
+  "Camo_Hat",
+  "Camo_Hat_F",
+  "Camo_Hat_M",
+  "Camo_Pants",
+  "Camo_Pants_F",
+  "Camo_Pants_M",
+  "Camo_boots",
+  "Camo_boots_F",
+  "Camo_boots_M",
+  "Civilian_Male_Retopo",
+  "Civilian_Male_RetopoRig",
+  "Construction_Worker_Retopo",
+  "Construction_Worker_RetopoRig",
+  "Crossbow_Retopo",
+  "Farmer_Retopo",
+  "Farmer_RetopoRig",
+  "Fire_Axe_Retopo",
+  "Firefighter_Retopo",
+  "Firefighter_RetopoRig",
+  "Frying_Pan_Retopo",
+  "Global",
+  "Harley_Low_Poly",
+  "Hazmat_Retopo",
+  "Hazmat_RetopoRig",
+  "Hips",
+  "Hips_Female",
+  "Hunting_Knife_Retopo",
+  "Katana_Retopo",
+  "Kitchen_Knife_Retopo",
+  "LMG",
+  "M14_Retopo",
+  "Mechanic_Retopo",
+  "Mechanic_RetopoRig",
+  "Nurse_Retopo",
+  "Nurse_RetopoRig",
+  "Patient_Retopo",
+  "Patient_RetopoRig",
+  "Pistol_Retopo",
+  "Pool_Cue_Retopo",
+  "Position",
+  "RPG_Retopo",
+  "Revolver_Retopo",
+  "Sedan",
+  "Shotgun_Retopo",
+  "Sledge_Hammer_Retopo",
+  "Soldier_Retopo",
+  "Soldier_RetopoRig",
+  "Stripper_Retopo",
+  "Stripper_RetopoRig",
+  "Swat_Retopo",
+  "Swat_RetopoRig",
+  "UMA_Human_Female",
+  "UMA_Human_Male",
+  "UMA_Male_Rig",
+  "Uzi_Retopo",
+  "White_Jeep",
+  "White_Shirt",
+  "White_Shirt_F",
+  "White_Shirt_M",
+  "White_Ute"
+ ],
+ "worlds": [
+  "World"
+ ],
+ "actions": [
+  "Armature|Armature|running|baselayer",
+  "Armature|Armature|running|baselayer.001",
+  "HipsAction",
+  "HipsAction_Hips_Female"
+ ]
+}

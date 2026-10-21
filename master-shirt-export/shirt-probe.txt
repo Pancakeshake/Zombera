@@ -1,0 +1,62 @@
+﻿Cannot read ARP prefs
+00:01.000  blend            | Read blend: "C:\Users\codyc\OneDrive\Desktop\GameDev\Blender_Game_Assets\Master\Master_with_UMA.blend"
+BlenderMCP: cannot start server in background mode (blender -b) - commands would never execute
+BlenderMCP: run Blender with a GUI, or use a virtual display: xvfb-run -a blender
+BlenderMCP addon registered
+==========================================================================================
+SOURCE: C:\Users\codyc\OneDrive\Desktop\GameDev\Blender_Game_Assets\Master\Master_with_UMA.blend
+==========================================================================================
+
+--- Shirt_Shell ---
+  type=MESH collections=['Weighted_Optimised_Clothes']
+  hide_viewport=False hide_get=False hide_render=False
+  matrix_world: loc=(-0.0161, -0.0539, 1.0197) rot_euler=(0.00, -1.67, 1.57) scale=(0.0100, 0.0100, 0.0100)
+  parent=Hips (type=OBJECT)  parent_bone=-
+  verts=4794 polys=4800 tris=9600
+  uv_layers=[]   materials=['Shirt_White']
+  modifiers=[('ARMATURE', 'Hips')]
+  REST  bbox x -0.333..0.301  y -0.233..0.146  z 0.971..1.744   size 0.6347 x 0.3793 x 0.7729 m
+  POSED bbox x -0.333..0.301  y -0.233..0.146  z 0.971..1.744
+  vertex_groups=102: HeadAdjust, LeftArmAdjust, LeftCheekAdjust, LeftEarAdjust, LeftEyeAdjust, LeftEyeGlobe, LeftEyebrowLowAdjust, LeftEyebrowMiddleAdjust, LeftEyebrowUpAdjust, LeftFoot, LeftForeArmAdjust, LeftForeArmTwistAdjust, LeftGluteus, LeftHand, LeftHandFinger01_01, LeftHandFinger01_02, LeftHandFinger01_03, LeftHandFinger02_01, LeftHandFinger02_02, LeftHandFinger02_03, LeftHandFinger03_01, LeftHandFinger03_02, LeftHandFinger03_03, LeftHandFinger04_01, LeftHandFinger04_02, LeftHandFinger04_03, LeftHandFinger05_01, LeftHandFinger05_02, LeftHandFinger05_03, LeftInnerBreast, LeftLegAdjust, LeftLipsAdjust, LeftLipsInferiorAdjust, LeftLipsSuperiorMiddleAdjust, LeftLowCheekAdjust, LeftLowMaxilarAdjust, LeftLowerLidAdjust, LeftNoseAdjust, LeftOuterBreast, LeftShoulderAdjust, LeftToeBase, LeftTrapezius, LeftUpLegAdjust, LeftUpperLidAdjust, LipsInferiorAdjust, LipsSuperiorAdjust, LowerBackAdjust, LowerBackBelly, Mandible, MandibleAdjust, NeckAdjust, NoseBaseAdjust, NoseMiddleAdjust, NoseTopAdjust, RightArmAdjust, RightCheekAdjust, RightEarAdjust, RightEyeAdjust, RightEyeGlobe, RightEyebrowLowAdjust, RightEyebrowMiddleAdjust, RightEyebrowUpAdjust, RightFoot, RightForeArmAdjust, RightForeArmTwistAdjust, RightGluteus, RightHand, RightHandFinger01_01, RightHandFinger01_02, RightHandFinger01_03, RightHandFinger02_01, RightHandFinger02_02, RightHandFinger02_03, RightHandFinger03_01, RightHandFinger03_02, RightHandFinger03_03, RightHandFinger04_01, RightHandFinger04_02, RightHandFinger04_03, RightHandFinger05_01, RightHandFinger05_02, RightHandFinger05_03, RightInnerBreast, RightLegAdjust, RightLipsAdjust, RightLipsInferiorAdjust, RightLipsSuperiorMiddleAdjust, RightLowCheekAdjust, RightLowMaxilarAdjust, RightLowerLidAdjust, RightNoseAdjust, RightOuterBreast, RightShoulderAdjust, RightToeBase, RightTrapezius, RightUpLegAdjust, RightUpperLidAdjust, Spine1Adjust, SpineAdjust, Tongue01, Tongue02, UpperLipsAdjust
+  weighted verts 4794/4794   influences/vert {1: 28, 2: 788, 3: 2502, 4: 1476}
+
+--- Hips ---
+  type=ARMATURE collections=['UMA']
+  hide_viewport=False hide_get=False hide_render=False
+  bones=153
+  matrix_world: loc=(-0.0161, -0.0539, 1.0197) scale=(0.0100, 0.0100, 0.0100)
+  parent=Position
+  has 'Hips' BONE: False   (armature OBJECT is named 'Hips')
+  wrapper chain present: {'Uma_HumanMale': False, 'Root': False, 'Global': False, 'Position': False}
+  RequiredBones missing: ['Hips']
+  root bones (no parent): ['LeftUpLeg', 'LowerBack', 'RightUpLeg']
+  posed bones (non-identity matrix_basis): 4 [('LeftShoulder', (0.0, 0.0, -0.0)), ('LeftArm', (0.0, 0.0, -0.0)), ('RightShoulder', (0.0, -0.0, 0.0)), ('RightArm', (-0.0, 0.0, 0.0))]
+
+--- UMA_Human_Male ---
+  type=MESH collections=['UMA']
+  hide_viewport=False hide_get=True hide_render=False
+  matrix_world: loc=(-0.0161, -0.0539, 1.0197) rot_euler=(-0.00, -1.67, 1.57) scale=(0.0100, 0.0100, 0.0100)
+  parent=Hips (type=OBJECT)  parent_bone=-
+  verts=3328 polys=6612 tris=6612
+  uv_layers=['UVSet0']   materials=['Skin_Pink']
+  modifiers=[('ARMATURE', 'Hips')]
+  REST  bbox x -0.796..0.764  y -0.266..0.141  z -0.000..1.991   size 1.5600 x 0.4076 x 1.9913 m
+  POSED bbox x -0.796..0.764  y -0.266..0.141  z -0.000..1.991
+  vertex_groups=102: HeadAdjust, LeftArmAdjust, LeftCheekAdjust, LeftEarAdjust, LeftEyeAdjust, LeftEyeGlobe, LeftEyebrowLowAdjust, LeftEyebrowMiddleAdjust, LeftEyebrowUpAdjust, LeftFoot, LeftForeArmAdjust, LeftForeArmTwistAdjust, LeftGluteus, LeftHand, LeftHandFinger01_01, LeftHandFinger01_02, LeftHandFinger01_03, LeftHandFinger02_01, LeftHandFinger02_02, LeftHandFinger02_03, LeftHandFinger03_01, LeftHandFinger03_02, LeftHandFinger03_03, LeftHandFinger04_01, LeftHandFinger04_02, LeftHandFinger04_03, LeftHandFinger05_01, LeftHandFinger05_02, LeftHandFinger05_03, LeftInnerBreast, LeftLegAdjust, LeftLipsAdjust, LeftLipsInferiorAdjust, LeftLipsSuperiorMiddleAdjust, LeftLowCheekAdjust, LeftLowMaxilarAdjust, LeftLowerLidAdjust, LeftNoseAdjust, LeftOuterBreast, LeftShoulderAdjust, LeftToeBase, LeftTrapezius, LeftUpLegAdjust, LeftUpperLidAdjust, LipsInferiorAdjust, LipsSuperiorAdjust, LowerBackAdjust, LowerBackBelly, Mandible, MandibleAdjust, NeckAdjust, NoseBaseAdjust, NoseMiddleAdjust, NoseTopAdjust, RightArmAdjust, RightCheekAdjust, RightEarAdjust, RightEyeAdjust, RightEyeGlobe, RightEyebrowLowAdjust, RightEyebrowMiddleAdjust, RightEyebrowUpAdjust, RightFoot, RightForeArmAdjust, RightForeArmTwistAdjust, RightGluteus, RightHand, RightHandFinger01_01, RightHandFinger01_02, RightHandFinger01_03, RightHandFinger02_01, RightHandFinger02_02, RightHandFinger02_03, RightHandFinger03_01, RightHandFinger03_02, RightHandFinger03_03, RightHandFinger04_01, RightHandFinger04_02, RightHandFinger04_03, RightHandFinger05_01, RightHandFinger05_02, RightHandFinger05_03, RightInnerBreast, RightLegAdjust, RightLipsAdjust, RightLipsInferiorAdjust, RightLipsSuperiorMiddleAdjust, RightLowCheekAdjust, RightLowMaxilarAdjust, RightLowerLidAdjust, RightNoseAdjust, RightOuterBreast, RightShoulderAdjust, RightToeBase, RightTrapezius, RightUpLegAdjust, RightUpperLidAdjust, Spine1Adjust, SpineAdjust, Tongue01, Tongue02, UpperLipsAdjust
+  weighted verts 3328/3328   influences/vert {1: 1888, 2: 836, 3: 456, 4: 148}
+
+--- other skinned meshes on the UMA armature ---
+  BackPack_Retopo        verts=  766 uv=1 groups=102 coll=['Weighted_Optimised_Clothes']
+  BackPack_Retopo.001    verts= 1239 uv=1 groups=102 coll=['Weighted_Optimised_Clothes']
+  Boots                  verts= 3463 uv=1 groups=102 coll=['Clothes']
+  Camo_Hat_Retopo        verts=  950 uv=1 groups=102 coll=['Weighted_Optimised_Clothes']
+  Pants_Shell            verts= 8182 uv=1 groups=102 coll=['Weighted_Optimised_Clothes']
+  Shirt_Shell            verts= 4794 uv=0 groups=102 coll=['Weighted_Optimised_Clothes']
+  UMA_Human_Male         verts= 3328 uv=1 groups=102 coll=['UMA']
+
+Blender 5.1.0
+BlenderMCP server stopped
+BlenderMCP addon unregistered
+Blender 5.1.0 (hash adfe2921d5f3 built 2026-03-17 01:37:32)
+
+Blender quit

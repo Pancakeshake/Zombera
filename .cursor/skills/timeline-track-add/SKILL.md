@@ -86,54 +86,5 @@ Read the /unity-initial-setup skill for detailed installation instructions.
 
 ## Output
 
-### Output JSON Schema
-
-```json
-{
-  "type": "object",
-  "properties": {
-    "result": {
-      "$ref": "#/$defs/com.IvanMurzak.Unity.MCP.Editor.API.Tool_Timeline-TrackAddResponse"
-    }
-  },
-  "$defs": {
-    "com.IvanMurzak.Unity.MCP.Editor.API.Tool_Timeline-TrackAddResponse": {
-      "type": "object",
-      "properties": {
-        "assetPath": {
-          "type": "string",
-          "description": "Project path of the TimelineAsset."
-        },
-        "trackName": {
-          "type": "string",
-          "description": "Name of the created track."
-        },
-        "trackType": {
-          "type": "string",
-          "description": "Type name of the created track."
-        },
-        "rootIndex": {
-          "type": "integer",
-          "description": "Index of the track among the root tracks (-1 if nested under a group)."
-        },
-        "parentGroup": {
-          "type": "string",
-          "description": "Name of the parent GroupTrack, or null."
-        },
-        "success": {
-          "type": "boolean",
-          "description": "Whether the operation succeeded."
-        }
-      },
-      "required": [
-        "rootIndex",
-        "success"
-      ]
-    }
-  },
-  "required": [
-    "result"
-  ]
-}
-```
+This tool does not return structured output.
 

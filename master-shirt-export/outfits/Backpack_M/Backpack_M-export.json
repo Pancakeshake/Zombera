@@ -1,0 +1,232 @@
+{
+  "source_blend": "C:\\Users\\codyc\\OneDrive\\Desktop\\GameDev\\Blender_Game_Assets\\Master\\Master_with_UMA.blend",
+  "align_body": {
+    "json": "A:\\Zombera\\master-shirt-export\\uma-body.json",
+    "residual_m": 0.00476,
+    "axes": [
+      0,
+      1,
+      2
+    ],
+    "signs": [
+      -1,
+      -1,
+      1
+    ],
+    "offset": [
+      -0.01614,
+      -0.05429,
+      -0.00288
+    ]
+  },
+  "rigid": {
+    "bone": "Spine1Adjust",
+    "vertices": 2562
+  },
+  "source": {
+    "mesh": "Backpack_M",
+    "vertices": 2562,
+    "polygons": 2346,
+    "uv_layers": [
+      "UVMap"
+    ],
+    "materials": [
+      "Backpack_baked"
+    ],
+    "vertex_groups": 8,
+    "armature": "Hips",
+    "armature_bones": 153,
+    "armature_scale": [
+      0.01,
+      0.01,
+      0.01
+    ],
+    "bounds": [
+      [
+        -0.3062,
+        -0.182,
+        1.1677
+      ],
+      [
+        0.2169,
+        0.4388,
+        1.8053
+      ]
+    ],
+    "world_size_m": [
+      0.5231,
+      0.6208,
+      0.6376
+    ]
+  },
+  "fit_before": {
+    "samples": 2562,
+    "min_m": -0.0456,
+    "p05_m": 0.0147,
+    "median_m": 0.0572,
+    "p95_m": 0.2791,
+    "max_m": 0.3377,
+    "fraction_inside": 0.0379
+  },
+  "uv": {
+    "created": false,
+    "layers": [
+      "UVMap"
+    ]
+  },
+  "mesh_bake": {
+    "worst_drift_m": 0.0
+  },
+  "after_bake": {
+    "bounds": [
+      [
+        -0.3062,
+        -0.182,
+        1.1677
+      ],
+      [
+        0.2169,
+        0.4388,
+        1.8053
+      ]
+    ]
+  },
+  "fit_after": {
+    "samples": 2562,
+    "min_m": -0.0456,
+    "p05_m": 0.0147,
+    "median_m": 0.057,
+    "p95_m": 0.2791,
+    "max_m": 0.3377,
+    "fraction_inside": 0.0379
+  },
+  "fit_after_split": {
+    "low_y": {
+      "samples": 157,
+      "median_m": 0.0398,
+      "fraction_inside": 0.4331
+    },
+    "high_y": {
+      "samples": 2405,
+      "median_m": 0.0616,
+      "fraction_inside": 0.0121
+    }
+  },
+  "normals_before": {
+    "vertices": 2562,
+    "inward": 1129,
+    "fraction_inward": 0.4407
+  },
+  "frame_to_slot": {
+    "min": [
+      -0.233,
+      -0.4931,
+      1.1706
+    ],
+    "max": [
+      0.29,
+      0.1277,
+      1.8082
+    ]
+  },
+  "fit_placed": {
+    "samples": 2562,
+    "min_m": -0.0456,
+    "p05_m": 0.0147,
+    "median_m": 0.057,
+    "p95_m": 0.2803,
+    "max_m": 0.3377,
+    "fraction_inside": 0.0379
+  },
+  "expect_size_m": [
+    0.523,
+    0.6208,
+    0.6376
+  ],
+  "armature_bake": {
+    "baked_scale": [
+      0.01,
+      0.01,
+      0.01
+    ],
+    "worst_bone_shift_m": 0.0
+  },
+  "wrappers": {
+    "synthesised": true,
+    "bones": 158,
+    "reparented": [
+      "LowerBack",
+      "LeftUpLeg",
+      "RightUpLeg"
+    ]
+  },
+  "written": {
+    "path": "A:\\Zombera\\master-shirt-export\\outfits\\Backpack_M\\Backpack_M.fbx",
+    "bytes": 465388,
+    "mb": 0.44
+  },
+  "textures": [
+    "A:\\Zombera\\master-shirt-export\\outfits\\Backpack_M\\textures\\Backpack_basecolor_2048.png",
+    "A:\\Zombera\\master-shirt-export\\outfits\\Backpack_M\\textures\\Backpack_roughness_2048.png",
+    "A:\\Zombera\\master-shirt-export\\outfits\\Backpack_M\\textures\\Backpack_normal_2048.png",
+    "A:\\Zombera\\master-shirt-export\\outfits\\Backpack_M\\textures\\Backpack_metallic_2048.png"
+  ],
+  "verify": {
+    "objects": [
+      "Backpack_M",
+      "Hips"
+    ],
+    "armature": "Hips",
+    "bones": 158,
+    "wrapper_chain_ok": true,
+    "wrapper_missing": [],
+    "required_bones_present": 12,
+    "required_missing": [],
+    "mesh": "Backpack_M",
+    "vertices": 2562,
+    "polygons": 2346,
+    "vertex_groups": 1,
+    "uv_layers": [
+      "UVMap"
+    ],
+    "world_size_m": [
+      0.523,
+      0.6208,
+      0.6376
+    ],
+    "bounds": [
+      [
+        -0.233,
+        -0.4931,
+        1.1706
+      ],
+      [
+        0.29,
+        0.1277,
+        1.8082
+      ]
+    ],
+    "weighted_verts": 2562,
+    "influences_per_vertex": {
+      "1": 2562
+    },
+    "parent": "Hips",
+    "size_delta_m": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "problems": [],
+    "ok": true
+  },
+  "checks": {
+    "has_uv": true,
+    "all_verts_weighted": true,
+    "wrapper_chain": true,
+    "required_bones": true,
+    "armature_present": true,
+    "size_preserved": true,
+    "max_four_influences": true
+  },
+  "ok": true
+}

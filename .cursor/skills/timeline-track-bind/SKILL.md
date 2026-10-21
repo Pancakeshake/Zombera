@@ -54,10 +54,10 @@ Read the /unity-initial-setup skill for detailed installation instructions.
 
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
-| `directorRef` | `any` | Yes | Reference to the GameObject hosting the PlayableDirector that plays the timeline. |
+| `directorRef` | `string` | Yes | Reference to the GameObject hosting the PlayableDirector that plays the timeline. RQL: GameObjectRef |
 | `trackName` | `string` | No | Name of the output track to bind. Takes precedence over trackIndex. |
 | `trackIndex` | `integer` | No | Zero-based root-track index, used when trackName is null/empty. |
-| `targetRef` | `any` | No | Scene GameObject to bind to the track (its matching component is used when the track expects one). |
+| `targetRef` | `string` | No | Scene GameObject to bind to the track (its matching component is used when the track expects one). RQL: GameObjectRef |
 | `clearBinding` | `boolean` | No | If true, clears the track binding (ignored when targetRef is provided). |
 
 ### Input JSON Schema
@@ -67,7 +67,7 @@ Read the /unity-initial-setup skill for detailed installation instructions.
   "type": "object",
   "properties": {
     "directorRef": {
-      "$ref": "#/$defs/AIGD.GameObjectRef"
+      "type": "string"
     },
     "trackName": {
       "type": "string"
@@ -76,48 +76,10 @@ Read the /unity-initial-setup skill for detailed installation instructions.
       "type": "integer"
     },
     "targetRef": {
-      "$ref": "#/$defs/AIGD.GameObjectRef"
+      "type": "string"
     },
     "clearBinding": {
       "type": "boolean"
-    }
-  },
-  "$defs": {
-    "System.Type": {
-      "type": "string"
-    },
-    "AIGD.GameObjectRef": {
-      "type": "object",
-      "properties": {
-        "instanceID": {
-          "type": "integer",
-          "description": "instanceID of the UnityEngine.Object. If it is '0' and 'path', 'name', 'assetPath' and 'assetGuid' is not provided, empty or null, then it will be used as 'null'. Priority: 1 (Recommended)"
-        },
-        "path": {
-          "type": "string",
-          "description": "Path of a GameObject in the hierarchy Sample 'character/hand/finger/particle'. Priority: 2."
-        },
-        "name": {
-          "type": "string",
-          "description": "Name of a GameObject in hierarchy. Priority: 3."
-        },
-        "assetType": {
-          "$ref": "#/$defs/System.Type",
-          "description": "Type of the asset."
-        },
-        "assetPath": {
-          "type": "string",
-          "description": "Path to the asset within the project. Starts with 'Assets/'"
-        },
-        "assetGuid": {
-          "type": "string",
-          "description": "Unique identifier for the asset."
-        }
-      },
-      "required": [
-        "instanceID"
-      ],
-      "description": "Find GameObject in opened Prefab or in the active Scene."
     }
   },
   "required": [
@@ -128,85 +90,5 @@ Read the /unity-initial-setup skill for detailed installation instructions.
 
 ## Output
 
-### Output JSON Schema
-
-```json
-{
-  "type": "object",
-  "properties": {
-    "result": {
-      "$ref": "#/$defs/com.IvanMurzak.Unity.MCP.Editor.API.Tool_Timeline-TrackBindResponse"
-    }
-  },
-  "$defs": {
-    "AIGD.GameObjectRef": {
-      "type": "object",
-      "properties": {
-        "instanceID": {
-          "type": "integer",
-          "description": "instanceID of the UnityEngine.Object. If it is '0' and 'path', 'name', 'assetPath' and 'assetGuid' is not provided, empty or null, then it will be used as 'null'. Priority: 1 (Recommended)"
-        },
-        "path": {
-          "type": "string",
-          "description": "Path of a GameObject in the hierarchy Sample 'character/hand/finger/particle'. Priority: 2."
-        },
-        "name": {
-          "type": "string",
-          "description": "Name of a GameObject in hierarchy. Priority: 3."
-        },
-        "assetType": {
-          "$ref": "#/$defs/System.Type",
-          "description": "Type of the asset."
-        },
-        "assetPath": {
-          "type": "string",
-          "description": "Path to the asset within the project. Starts with 'Assets/'"
-        },
-        "assetGuid": {
-          "type": "string",
-          "description": "Unique identifier for the asset."
-        }
-      },
-      "required": [
-        "instanceID"
-      ],
-      "description": "Find GameObject in opened Prefab or in the active Scene."
-    },
-    "System.Type": {
-      "type": "string"
-    },
-    "com.IvanMurzak.Unity.MCP.Editor.API.Tool_Timeline-TrackBindResponse": {
-      "type": "object",
-      "properties": {
-        "directorRef": {
-          "$ref": "#/$defs/AIGD.GameObjectRef",
-          "description": "Reference to the GameObject hosting the PlayableDirector."
-        },
-        "trackName": {
-          "type": "string",
-          "description": "Name of the bound track."
-        },
-        "boundTo": {
-          "type": "string",
-          "description": "Name of the bound object, or null when cleared."
-        },
-        "boundType": {
-          "type": "string",
-          "description": "Type name of the bound object, or null."
-        },
-        "success": {
-          "type": "boolean",
-          "description": "Whether the operation succeeded."
-        }
-      },
-      "required": [
-        "success"
-      ]
-    }
-  },
-  "required": [
-    "result"
-  ]
-}
-```
+This tool does not return structured output.
 

@@ -1,0 +1,55 @@
+========================================================================================
+COLD VERIFY: UMA female body in the saved master blend
+========================================================================================
+file : A:\Zombera\master-uma-export\Master_with_UMA_female.blend
+
+--- GROUPING ---
+  collection 'UMA' : 7 objects
+    Global                 EMPTY     parent=UMA_Male_Rig  
+    Hips                   ARMATURE  parent=Position      
+    Hips_Female            ARMATURE  parent=-             
+    Position               EMPTY     parent=Global        
+    UMA_Human_Female       MESH      parent=Hips_Female   
+    UMA_Human_Male         MESH      parent=Hips          
+    UMA_Male_Rig           EMPTY     parent=-             
+  both_bodies_in_uma           OK    UMA holds both UMA_Human_Male and UMA_Human_Female
+  both_rigs_in_uma             OK    UMA holds both 'Hips' and 'Hips_Female'
+  no_suffixed_hips             OK    no 'Hips.001'-style duplicate rig in the file
+
+--- RIGS ---
+  Hips           bones=153  matrix_world scale=(0.0100, 0.0100, 0.0100)  loc=(-0.0161, -0.0539, 1.0197)
+  Hips_Female    bones=153  matrix_world scale=(0.0100, 0.0100, 0.0100)  loc=(1.7839, -0.0595, 1.0632)
+  rigs_are_distinct            OK    two separate armature datablocks (153 bones each, same bone names: True)
+  female_rig_153_bones         OK    153 bones
+
+--- BINDING ---
+  UMA_Human_Male   verts= 3328  modifier -> ['Hips']       parent=Hips           vgroups=102 resolving=102
+  uma_human_male_bound_to_its_rig OK    armature modifier targets ['Hips']
+  uma_human_male_all_weighted  OK    416 / 416 sampled vertices weighted to a bone of its own rig
+  UMA_Human_Female verts= 3488  modifier -> ['Hips_Female'] parent=Hips_Female    vgroups=102 resolving=102
+  uma_human_female_bound_to_its_rig OK    armature modifier targets ['Hips_Female']
+  uma_human_female_all_weighted OK    436 / 436 sampled vertices weighted to a bone of its own rig
+  female_bound_to_female_rig   OK    the female body is NOT bound to the male 'Hips'
+
+--- SIZE AND PLACEMENT (world space) ---
+  female bounds : (1.0503, -0.2754, -0.0063) .. (2.5174, 0.1017, 1.9865)
+  male   bounds : (-0.7961, -0.2662, -0.0) .. (0.7639, 0.1415, 1.9913)
+  female height : 1.9928 m (arms 1.4671, depth 0.3771)
+  male   height : 1.9913 m (arms 1.5600, depth 0.4076)
+  female_human_sized           OK    1.9928 m tall - a UMA body is ~1.99 m, and the male reads 1.9913 m
+  female_feet_on_floor         OK    z_min = -0.0063 m
+  bodies_are_separated         OK    female x 1.050..2.517 vs male x -0.796..0.764 - parked clear, both visible in one view
+
+--- POSE TEST: does each body follow its OWN rig, and only its own? ---
+  male rig    LeftArm +30 deg (local X) : UMA_Human_Male moved 0.3997 m, UMA_Human_Female moved 0.0000 m
+  pose_male_drives_UMA_Human_Male OK    max vertex displacement 0.3997 m
+  pose_male_leaves_UMA_Human_Female OK    max vertex displacement 0.000000 m (must be 0)
+  female rig  LeftArm +30 deg (local X) : UMA_Human_Female moved 0.3948 m, UMA_Human_Male moved 0.0000 m
+  pose_female_drives_UMA_Human_Female OK    max vertex displacement 0.3948 m
+  pose_female_leaves_UMA_Human_Male OK    max vertex displacement 0.000000 m (must be 0)
+  after clearing both poses: male returns by 0.000000 m, female by 0.000036 m (tolerance 0.0001 m)
+  rest_pose_restores           OK    neither body keeps a pose: 0.000000 m / 0.000036 m drift
+
+  18 / 18 checks passed
+
+VERDICT: PASS

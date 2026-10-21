@@ -141,7 +141,7 @@ namespace Zombera.World.City
 
                 var decorRoot = new GameObject(LotDecorationsContainerName);
                 decorRoot.transform.SetParent(lotTransform, false);
-                Undo.RegisterCreatedObjectUndo(decorRoot, "Place Lot Decorations");
+                CityGeneratedUndo.RegisterRoot(decorRoot, "Place Lot Decorations");
 
                 var ctx = new CategoryScatterContext(
                     decorRoot.transform,
@@ -154,7 +154,7 @@ namespace Zombera.World.City
                 placed += ScatterAllCategories(ctx, request.Catalog, request.Marker, regionsBuffer, grassRegions, placements);
 
                 if (decorRoot.transform.childCount == 0)
-                    Undo.DestroyObjectImmediate(decorRoot);
+                    CityGeneratedUndo.DestroyGenerated(decorRoot);
             }
 
             return placed;
@@ -174,7 +174,7 @@ namespace Zombera.World.City
 
             var decorRoot = new GameObject(LotDecorationsContainerName);
             decorRoot.transform.SetParent(request.AreaTransform, false);
-            Undo.RegisterCreatedObjectUndo(decorRoot, "Place Lot Decorations");
+            CityGeneratedUndo.RegisterRoot(decorRoot, "Place Lot Decorations");
 
             var regionsBuffer = new List<YardScatterRegion>(1);
             var buildingBounds = FindBestBuildingBounds(placedBuildings, blockBounds);
@@ -189,7 +189,7 @@ namespace Zombera.World.City
 
             if (regionsBuffer.Count == 0)
             {
-                Undo.DestroyObjectImmediate(decorRoot);
+                CityGeneratedUndo.DestroyGenerated(decorRoot);
                 return 0;
             }
 
@@ -330,7 +330,7 @@ namespace Zombera.World.City
                 instance.transform.localScale = Vector3.one * scale;
             }
 
-            Undo.RegisterCreatedObjectUndo(instance, "Place Lot Decoration");
+            CityGeneratedUndo.RegisterChild(instance, "Place Lot Decoration");
 
             placements.Add(new PlacementRecord(point));
             return true;

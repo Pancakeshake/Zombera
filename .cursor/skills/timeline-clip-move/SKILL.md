@@ -29,7 +29,7 @@ unity-mcp-cli run-tool timeline-clip-move --input '{
   "clipIndex": 0,
   "trackName": "string_value",
   "trackIndex": 0,
-  "start": "string_value",
+  "start": 0,
   "deltaSeconds": 0
 }'
 ```
@@ -60,7 +60,7 @@ Read the /unity-initial-setup skill for detailed installation instructions.
 | `clipIndex` | `integer` | Yes | Zero-based index of the clip on its track. |
 | `trackName` | `string` | No | Name of the track holding the clip. Takes precedence over trackIndex. |
 | `trackIndex` | `integer` | No | Zero-based root-track index, used when trackName is null/empty. |
-| `start` | `any` | No | Optional absolute new start time in seconds. |
+| `start` | `number` | No | Optional absolute new start time in seconds. |
 | `deltaSeconds` | `number` | No | Optional relative shift in seconds; used only when start is null. |
 
 ### Input JSON Schema
@@ -82,14 +82,9 @@ Read the /unity-initial-setup skill for detailed installation instructions.
       "type": "integer"
     },
     "start": {
-      "$ref": "#/$defs/System.Double"
+      "type": "number"
     },
     "deltaSeconds": {
-      "type": "number"
-    }
-  },
-  "$defs": {
-    "System.Double": {
       "type": "number"
     }
   },
@@ -102,66 +97,5 @@ Read the /unity-initial-setup skill for detailed installation instructions.
 
 ## Output
 
-### Output JSON Schema
-
-```json
-{
-  "type": "object",
-  "properties": {
-    "result": {
-      "$ref": "#/$defs/com.IvanMurzak.Unity.MCP.Editor.API.Tool_Timeline-ClipMoveResponse"
-    }
-  },
-  "$defs": {
-    "com.IvanMurzak.Unity.MCP.Editor.API.Tool_Timeline-ClipMoveResponse": {
-      "type": "object",
-      "properties": {
-        "assetPath": {
-          "type": "string",
-          "description": "Project path of the TimelineAsset."
-        },
-        "trackName": {
-          "type": "string",
-          "description": "Name of the track holding the clip."
-        },
-        "clipIndex": {
-          "type": "integer",
-          "description": "Index of the clip on its track."
-        },
-        "oldStart": {
-          "type": "number",
-          "description": "Previous start time in seconds."
-        },
-        "newStart": {
-          "type": "number",
-          "description": "New start time in seconds."
-        },
-        "duration": {
-          "type": "number",
-          "description": "Clip duration in seconds (unchanged)."
-        },
-        "end": {
-          "type": "number",
-          "description": "New end time in seconds."
-        },
-        "success": {
-          "type": "boolean",
-          "description": "Whether the operation succeeded."
-        }
-      },
-      "required": [
-        "clipIndex",
-        "oldStart",
-        "newStart",
-        "duration",
-        "end",
-        "success"
-      ]
-    }
-  },
-  "required": [
-    "result"
-  ]
-}
-```
+This tool does not return structured output.
 

@@ -35,6 +35,35 @@ namespace Zombera.World.Spawning
 
         [Header("Debug")] [SerializeField] private bool logSpawnActions;
 
+        /// <summary>
+        ///     Binds the prefab this spawner instantiates, and then prewarms the pool.
+        /// </summary>
+        /// <remarks>
+        ///     WITHOUT THIS THE SPAWNER IS SILENTLY INERT. <see cref="SpawnSingle" /> and the pool prewarm
+        ///     both start with <c>if (survivorPrefab == null) return;</c> and neither logs, so an unbound
+        ///     spawner produces no survivors, no error and no warning. Private <c>[SerializeField]</c> fields
+        ///     cannot be assigned from runtime code because <c>SerializedObject</c> is editor-only, so the
+        ///     runtime provisioner needs this entry point.
+        ///     <para>
+        ///         WHY THE PREWARM HAS TO HAPPEN HERE. <see cref="Awake" /> already calls
+        ///         <see cref="PrewarmPool" />, but a runtime <c>AddComponent</c> runs <c>Awake</c> BEFORE the
+        ///         provisioner can call this method, so at that moment <c>survivorPrefab</c> is still null and the
+        ///         prewarm returns immediately - measured in the Phase 2 run as <c>_survivorPool = count=0</c>.
+        ///         The first materialisation then paid 16 full instantiations inside one frame. Binding is the
+        ///         first moment a prefab exists, so it is the earliest correct place to prewarm.
+        ///     </para>
+        ///     <para>
+        ///         Idempotent: <see cref="PrewarmPool" /> loops <c>while (_survivorPool.Count &lt; count)</c>, so a
+        ///         repeat bind with the same pool size instantiates nothing.
+        ///     </para>
+        /// </remarks>
+        public void BindPrefab(SurvivorController prefab)
+        {
+            survivorPrefab = prefab;
+
+            if (usePooling) PrewarmPool(initialPoolSize);
+        }
+
         private readonly Queue<SurvivorController> _survivorPool = new();
 
         private void Awake()

@@ -1,0 +1,29 @@
+{
+  "coverage_before": 0.3991,
+  "reach_needed": 811,
+  "reach_used": 1600,
+  "reach_by_image": {
+    "Camo_pants_basecolor_2048.png": 811,
+    "Camo_pants_roughness_2048.png": 811,
+    "Camo_pants_normal_2048.png": 808,
+    "Camo_pants_metallic_2048.png": 820
+  },
+  "padded": {
+    "Camo_pants_basecolor_2048.png": 2084568,
+    "Camo_pants_roughness_2048.png": 2084540,
+    "Camo_pants_normal_2048.png": 2179534,
+    "Camo_pants_metallic_2048.png": 3803316
+  },
+  "saved": {
+    "Camo_pants_basecolor_2048.png": "A:\\Zombera\\pants-remesh\\textures\\Camo_pants_basecolor_2048.png",
+    "Camo_pants_roughness_2048.png": "A:\\Zombera\\pants-remesh\\textures\\Camo_pants_roughness_2048.png",
+    "Camo_pants_normal_2048.png": "A:\\Zombera\\pants-remesh\\textures\\Camo_pants_normal_2048.png",
+    "Camo_pants_metallic_2048.png": "A:\\Zombera\\pants-remesh\\textures\\Camo_pants_metallic_2048.png"
+  },
+  "verify": {
+    "image": "Camo_pants_basecolor_2048.png",
+    "p05": 0.051,
+    "p50": 0.2131
+  },
+  "ok": true
+}

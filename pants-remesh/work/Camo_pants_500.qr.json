@@ -1,0 +1,34 @@
+{
+  "before": {
+    "object": "Camo_Pants",
+    "verts": 290,
+    "polys": 504,
+    "uv_layers": [
+      "UVMap"
+    ],
+    "materials": [
+      "Material_0.008"
+    ]
+  },
+  "settings": {
+    "target_count": 500,
+    "adaptive_size": 50.0,
+    "adapt_quad_count": false,
+    "symmetry": "X"
+  },
+  "after": {
+    "object": "Camo_Pants",
+    "verts": 507,
+    "polys": 484,
+    "uv_layers": [],
+    "materials": [
+      "Material_0.002"
+    ]
+  },
+  "removed_engine_duplicates": [
+    "Retopo_Camo_Pants"
+  ],
+  "phase": "done",
+  "elapsed_s": 1.1,
+  "ok": true
+}

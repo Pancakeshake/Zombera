@@ -1,0 +1,5070 @@
+{
+  "blend": "C:\\Users\\codyc\\OneDrive\\Desktop\\GameDev\\Blender_Game_Assets\\Master\\Master_with_UMA.blend",
+  "collections": [
+    {
+      "name": "Bows",
+      "meshes": [
+        "Crossbow_Retopo"
+      ],
+      "armatures": [],
+      "verts": 1350
+    },
+    {
+      "name": "Clothes Source",
+      "meshes": [
+        "Backpack",
+        "Camo_Hat",
+        "Camo_Pants",
+        "Camo_boots",
+        "White_Shirt"
+      ],
+      "armatures": [],
+      "verts": 4507
+    },
+    {
+      "name": "Explosives",
+      "meshes": [
+        "RPG_Retopo"
+      ],
+      "armatures": [],
+      "verts": 549
+    },
+    {
+      "name": "Guns",
+      "meshes": [
+        "50_Cal_Sniper_Rifle",
+        "LMG",
+        "M14_Retopo",
+        "Pistol_Retopo",
+        "Revolver_Retopo",
+        "Shotgun_Retopo",
+        "Uzi_Retopo"
+      ],
+      "armatures": [],
+      "verts": 10219
+    },
+    {
+      "name": "Melee",
+      "meshes": [
+        "Fire_Axe_Retopo",
+        "Frying_Pan_Retopo",
+        "Hunting_Knife_Retopo",
+        "Katana_Retopo",
+        "Kitchen_Knife_Retopo",
+        "Pool_Cue_Retopo",
+        "Sledge_Hammer_Retopo"
+      ],
+      "armatures": [],
+      "verts": 3711
+    },
+    {
+      "name": "UMA",
+      "meshes": [
+        "UMA_Human_Female",
+        "UMA_Human_Male"
+      ],
+      "armatures": [
+        "Hips",
+        "Hips_Female"
+      ],
+      "verts": 6816
+    },
+    {
+      "name": "Vehicles",
+      "meshes": [
+        "Black_Jeep",
+        "Harley_Low_Poly",
+        "Sedan",
+        "White_Jeep",
+        "White_Ute"
+      ],
+      "armatures": [],
+      "verts": 55400
+    },
+    {
+      "name": "Weighted_Optimised_Clothes_Female",
+      "meshes": [
+        "Backpack_F",
+        "Camo_Hat_F",
+        "Camo_Pants_F",
+        "Camo_boots_F",
+        "White_Shirt_F"
+      ],
+      "armatures": [],
+      "verts": 4534
+    },
+    {
+      "name": "Weighted_Optimised_Clothes_Male",
+      "meshes": [
+        "Backpack_M",
+        "Camo_Hat_M",
+        "Camo_Pants_M",
+        "Camo_boots_M",
+        "White_Shirt_M"
+      ],
+      "armatures": [],
+      "verts": 4545
+    },
+    {
+      "name": "Zombies",
+      "meshes": [
+        "Civilian_Male_Retopo",
+        "Construction_Worker_Retopo",
+        "Farmer_Retopo",
+        "Firefighter_Retopo",
+        "Hazmat_Retopo",
+        "Mechanic_Retopo",
+        "Nurse_Retopo",
+        "Patient_Retopo",
+        "Soldier_Retopo",
+        "Stripper_Retopo",
+        "Swat_Retopo"
+      ],
+      "armatures": [
+        "Civilian_Male_RetopoRig",
+        "Construction_Worker_RetopoRig",
+        "Farmer_RetopoRig",
+        "Firefighter_RetopoRig",
+        "Hazmat_RetopoRig",
+        "Mechanic_RetopoRig",
+        "Nurse_RetopoRig",
+        "Patient_RetopoRig",
+        "Soldier_RetopoRig",
+        "Stripper_RetopoRig",
+        "Swat_RetopoRig"
+      ],
+      "verts": 8540
+    }
+  ],
+  "meshes": [
+    {
+      "name": "50_Cal_Sniper_Rifle",
+      "collections": [
+        "Guns"
+      ],
+      "verts": 1335,
+      "polys": 2916,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Material_0.005"
+      ],
+      "images": [
+        {
+          "material": "Material_0.005",
+          "image": "Image_3.005",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Material_0.005",
+          "image": "Image_0.005",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Material_0.005",
+          "image": "Image_1.005",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Material_0.005",
+          "image": "normal.005",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.9556,
+          -0.3248,
+          -0.2989
+        ],
+        [
+          0.9542,
+          0.33,
+          0.2949
+        ]
+      ],
+      "world_size_m": [
+        1.9098,
+        0.6548,
+        0.5938
+      ]
+    },
+    {
+      "name": "Backpack",
+      "collections": [
+        "Clothes Source"
+      ],
+      "verts": 2524,
+      "polys": 2346,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Backpack_baked"
+      ],
+      "images": [
+        {
+          "material": "Backpack_baked",
+          "image": "Backpack_basecolor_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q1000\\Backpack_basecolor_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Backpack_baked",
+          "image": "Backpack_roughness_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q1000\\Backpack_roughness_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Backpack_baked",
+          "image": "Backpack_normal_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q1000\\Backpack_normal_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Backpack_baked",
+          "image": "Backpack_metallic_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q1000\\Backpack_metallic_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.2761,
+          -0.3191,
+          -0.4733
+        ],
+        [
+          0.2761,
+          0.3239,
+          0.476
+        ]
+      ],
+      "world_size_m": [
+        0.5522,
+        0.643,
+        0.9493
+      ]
+    },
+    {
+      "name": "Backpack_F",
+      "collections": [
+        "Weighted_Optimised_Clothes_Female"
+      ],
+      "verts": 2551,
+      "polys": 2346,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Backpack_baked"
+      ],
+      "images": [
+        {
+          "material": "Backpack_baked",
+          "image": "Backpack_basecolor_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q1000\\Backpack_basecolor_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Backpack_baked",
+          "image": "Backpack_roughness_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q1000\\Backpack_roughness_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Backpack_baked",
+          "image": "Backpack_normal_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q1000\\Backpack_normal_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Backpack_baked",
+          "image": "Backpack_metallic_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q1000\\Backpack_metallic_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 13,
+      "group_sample": [
+        "LowerBackAdjust",
+        "LeftGluteus",
+        "RightGluteus",
+        "Spine1Adjust",
+        "LeftShoulderAdjust",
+        "SpineAdjust",
+        "LeftTrapezius",
+        "LeftArmAdjust",
+        "RightShoulderAdjust",
+        "LeftUpLegAdjust",
+        "LowerBackBelly",
+        "RightTrapezius",
+        "RightUpLegAdjust"
+      ],
+      "weighted_verts": 2551,
+      "armature": "Hips_Female",
+      "armature_scale": [
+        0.01,
+        0.01,
+        0.01
+      ],
+      "object_scale": [
+        0.01377,
+        0.01377,
+        0.01377
+      ],
+      "modifiers": [
+        {
+          "name": "Armature",
+          "type": "ARMATURE",
+          "object": "Hips_Female"
+        }
+      ],
+      "parent": "Hips_Female",
+      "bounds": [
+        [
+          1.574,
+          -0.2097,
+          1.2045
+        ],
+        [
+          1.9858,
+          0.349,
+          1.7679
+        ]
+      ],
+      "world_size_m": [
+        0.4118,
+        0.5587,
+        0.5634
+      ]
+    },
+    {
+      "name": "Backpack_M",
+      "collections": [
+        "Weighted_Optimised_Clothes_Male"
+      ],
+      "verts": 2562,
+      "polys": 2346,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Backpack_baked"
+      ],
+      "images": [
+        {
+          "material": "Backpack_baked",
+          "image": "Backpack_basecolor_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q1000\\Backpack_basecolor_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Backpack_baked",
+          "image": "Backpack_roughness_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q1000\\Backpack_roughness_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Backpack_baked",
+          "image": "Backpack_normal_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q1000\\Backpack_normal_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Backpack_baked",
+          "image": "Backpack_metallic_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q1000\\Backpack_metallic_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 8,
+      "group_sample": [
+        "LowerBackAdjust",
+        "LeftGluteus",
+        "RightGluteus",
+        "Spine1Adjust",
+        "LeftShoulderAdjust",
+        "SpineAdjust",
+        "LeftTrapezius",
+        "RightShoulderAdjust"
+      ],
+      "weighted_verts": 2562,
+      "armature": "Hips",
+      "armature_scale": [
+        0.01,
+        0.01,
+        0.01
+      ],
+      "object_scale": [
+        0.01377,
+        0.01377,
+        0.01377
+      ],
+      "modifiers": [
+        {
+          "name": "Armature",
+          "type": "ARMATURE",
+          "object": "Hips"
+        }
+      ],
+      "parent": "Hips",
+      "bounds": [
+        [
+          -0.3062,
+          -0.182,
+          1.1677
+        ],
+        [
+          0.2169,
+          0.4388,
+          1.8053
+        ]
+      ],
+      "world_size_m": [
+        0.5231,
+        0.6208,
+        0.6376
+      ]
+    },
+    {
+      "name": "Black_Jeep",
+      "collections": [
+        "Vehicles"
+      ],
+      "verts": 15802,
+      "polys": 29345,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Material_0.001"
+      ],
+      "images": [
+        {
+          "material": "Material_0.001",
+          "image": "Image_0.001",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Material_0.001",
+          "image": "Image_1.001",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Material_0.001",
+          "image": "Image_2.002",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.4749,
+          -0.1833,
+          -0.2097
+        ],
+        [
+          0.4788,
+          0.1833,
+          0.2083
+        ]
+      ],
+      "world_size_m": [
+        0.9537,
+        0.3666,
+        0.418
+      ]
+    },
+    {
+      "name": "Camo_Hat",
+      "collections": [
+        "Clothes Source"
+      ],
+      "verts": 478,
+      "polys": 478,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Camo_Hat_baked"
+      ],
+      "images": [
+        {
+          "material": "Camo_Hat_baked",
+          "image": "Camo_Hat_basecolor_2048.png.001",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Hat_basecolor_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_Hat_baked",
+          "image": "Camo_Hat_roughness_2048.png.001",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Hat_roughness_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_Hat_baked",
+          "image": "Camo_Hat_normal_2048.png.001",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Hat_normal_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_Hat_baked",
+          "image": "Camo_Hat_metallic_2048.png.001",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Hat_metallic_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.2855,
+          -0.4696,
+          -0.2052
+        ],
+        [
+          0.2855,
+          0.4787,
+          0.2321
+        ]
+      ],
+      "world_size_m": [
+        0.571,
+        0.9483,
+        0.4373
+      ]
+    },
+    {
+      "name": "Camo_Hat_F",
+      "collections": [
+        "Weighted_Optimised_Clothes_Female"
+      ],
+      "verts": 478,
+      "polys": 478,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Camo_Hat_baked"
+      ],
+      "images": [
+        {
+          "material": "Camo_Hat_baked",
+          "image": "Camo_Hat_basecolor_2048.png.001",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Hat_basecolor_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_Hat_baked",
+          "image": "Camo_Hat_roughness_2048.png.001",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Hat_roughness_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_Hat_baked",
+          "image": "Camo_Hat_normal_2048.png.001",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Hat_normal_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_Hat_baked",
+          "image": "Camo_Hat_metallic_2048.png.001",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Hat_metallic_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 20,
+      "group_sample": [
+        "NoseTopAdjust",
+        "HeadAdjust",
+        "NoseMiddleAdjust",
+        "RightEyebrowMiddleAdjust",
+        "RightEyebrowUpAdjust",
+        "RightEyeAdjust",
+        "NoseBaseAdjust",
+        "RightEyebrowLowAdjust",
+        "LeftEyebrowLowAdjust",
+        "RightUpperLidAdjust",
+        "RightEarAdjust",
+        "RightCheekAdjust",
+        "RightNoseAdjust",
+        "LeftEyebrowMiddleAdjust"
+      ],
+      "weighted_verts": 478,
+      "armature": "Hips_Female",
+      "armature_scale": [
+        0.01,
+        0.01,
+        0.01
+      ],
+      "object_scale": [
+        0.01,
+        0.01,
+        0.01
+      ],
+      "modifiers": [
+        {
+          "name": "Armature",
+          "type": "ARMATURE",
+          "object": "Hips_Female"
+        }
+      ],
+      "parent": "Hips_Female",
+      "bounds": [
+        [
+          1.6742,
+          -0.2274,
+          1.8573
+        ],
+        [
+          1.8935,
+          0.0876,
+          2.0209
+        ]
+      ],
+      "world_size_m": [
+        0.2193,
+        0.315,
+        0.1636
+      ]
+    },
+    {
+      "name": "Camo_Hat_M",
+      "collections": [
+        "Weighted_Optimised_Clothes_Male"
+      ],
+      "verts": 478,
+      "polys": 478,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Camo_Hat_baked"
+      ],
+      "images": [
+        {
+          "material": "Camo_Hat_baked",
+          "image": "Camo_Hat_basecolor_2048.png.001",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Hat_basecolor_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_Hat_baked",
+          "image": "Camo_Hat_roughness_2048.png.001",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Hat_roughness_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_Hat_baked",
+          "image": "Camo_Hat_normal_2048.png.001",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Hat_normal_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_Hat_baked",
+          "image": "Camo_Hat_metallic_2048.png.001",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Hat_metallic_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 20,
+      "group_sample": [
+        "NoseMiddleAdjust",
+        "NoseBaseAdjust",
+        "HeadAdjust",
+        "RightEyebrowMiddleAdjust",
+        "RightEyebrowUpAdjust",
+        "RightEyeAdjust",
+        "RightEyebrowLowAdjust",
+        "NoseTopAdjust",
+        "LeftEyebrowLowAdjust",
+        "RightUpperLidAdjust",
+        "RightEarAdjust",
+        "RightCheekAdjust",
+        "RightNoseAdjust",
+        "LeftEyebrowMiddleAdjust"
+      ],
+      "weighted_verts": 478,
+      "armature": "Hips",
+      "armature_scale": [
+        0.01,
+        0.01,
+        0.01
+      ],
+      "object_scale": [
+        0.00966,
+        0.00966,
+        0.00966
+      ],
+      "modifiers": [
+        {
+          "name": "Armature",
+          "type": "ARMATURE",
+          "object": "Hips"
+        }
+      ],
+      "parent": "Hips",
+      "bounds": [
+        [
+          -0.1222,
+          -0.2316,
+          1.8618
+        ],
+        [
+          0.099,
+          0.0675,
+          2.0178
+        ]
+      ],
+      "world_size_m": [
+        0.2212,
+        0.2991,
+        0.156
+      ]
+    },
+    {
+      "name": "Camo_Pants",
+      "collections": [
+        "Clothes Source"
+      ],
+      "verts": 507,
+      "polys": 484,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Camo_Pants_baked"
+      ],
+      "images": [
+        {
+          "material": "Camo_Pants_baked",
+          "image": "Camo_Pants_basecolor_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Pants_basecolor_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_Pants_baked",
+          "image": "Camo_Pants_roughness_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Pants_roughness_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_Pants_baked",
+          "image": "Camo_Pants_normal_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Pants_normal_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_Pants_baked",
+          "image": "Camo_Pants_metallic_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Pants_metallic_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.22,
+          -0.6764,
+          -0.0622
+        ],
+        [
+          0.22,
+          -0.396,
+          0.8883
+        ]
+      ],
+      "world_size_m": [
+        0.44,
+        0.2804,
+        0.9505
+      ]
+    },
+    {
+      "name": "Camo_Pants_F",
+      "collections": [
+        "Weighted_Optimised_Clothes_Female"
+      ],
+      "verts": 507,
+      "polys": 484,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Camo_Pants_baked"
+      ],
+      "images": [
+        {
+          "material": "Camo_Pants_baked",
+          "image": "Camo_Pants_basecolor_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Pants_basecolor_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_Pants_baked",
+          "image": "Camo_Pants_roughness_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Pants_roughness_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_Pants_baked",
+          "image": "Camo_Pants_normal_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Pants_normal_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_Pants_baked",
+          "image": "Camo_Pants_metallic_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Pants_metallic_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 10,
+      "group_sample": [
+        "RightUpLegAdjust",
+        "RightLegAdjust",
+        "LowerBackAdjust",
+        "RightGluteus",
+        "LeftGluteus",
+        "LeftUpLegAdjust",
+        "RightFoot",
+        "LowerBackBelly",
+        "LeftLegAdjust",
+        "LeftFoot"
+      ],
+      "weighted_verts": 507,
+      "armature": "Hips_Female",
+      "armature_scale": [
+        0.01,
+        0.01,
+        0.01
+      ],
+      "object_scale": [
+        0.01,
+        0.01,
+        0.01
+      ],
+      "modifiers": [
+        {
+          "name": "Armature",
+          "type": "ARMATURE",
+          "object": "Hips_Female"
+        }
+      ],
+      "parent": "Hips_Female",
+      "bounds": [
+        [
+          1.5025,
+          -0.2155,
+          0.0789
+        ],
+        [
+          2.0584,
+          0.1064,
+          1.1323
+        ]
+      ],
+      "world_size_m": [
+        0.5559,
+        0.3219,
+        1.0534
+      ]
+    },
+    {
+      "name": "Camo_Pants_M",
+      "collections": [
+        "Weighted_Optimised_Clothes_Male"
+      ],
+      "verts": 507,
+      "polys": 484,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Camo_Pants_baked"
+      ],
+      "images": [
+        {
+          "material": "Camo_Pants_baked",
+          "image": "Camo_Pants_basecolor_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Pants_basecolor_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_Pants_baked",
+          "image": "Camo_Pants_roughness_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Pants_roughness_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_Pants_baked",
+          "image": "Camo_Pants_normal_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Pants_normal_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_Pants_baked",
+          "image": "Camo_Pants_metallic_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_Pants_metallic_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 153,
+      "group_sample": [
+        "RightUpLegAdjust",
+        "RightLegAdjust",
+        "LowerBackAdjust",
+        "RightGluteus",
+        "LeftGluteus",
+        "LeftUpLegAdjust",
+        "RightFoot",
+        "LowerBackBelly",
+        "LeftLegAdjust",
+        "LeftFoot",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftToeBase",
+        "LowerBack"
+      ],
+      "weighted_verts": 507,
+      "armature": "Hips",
+      "armature_scale": [
+        0.01,
+        0.01,
+        0.01
+      ],
+      "object_scale": [
+        0.01,
+        0.01,
+        0.01
+      ],
+      "modifiers": [
+        {
+          "name": "Armature",
+          "type": "ARMATURE",
+          "object": null
+        },
+        {
+          "name": "Armature.001",
+          "type": "ARMATURE",
+          "object": "Hips"
+        }
+      ],
+      "parent": "Hips",
+      "bounds": [
+        [
+          -0.3092,
+          -0.2144,
+          0.0832
+        ],
+        [
+          0.2629,
+          0.129,
+          1.1026
+        ]
+      ],
+      "world_size_m": [
+        0.5721,
+        0.3434,
+        1.0194
+      ]
+    },
+    {
+      "name": "Camo_boots",
+      "collections": [
+        "Clothes Source"
+      ],
+      "verts": 517,
+      "polys": 499,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Camo_boots_baked"
+      ],
+      "images": [
+        {
+          "material": "Camo_boots_baked",
+          "image": "Camo_boots_basecolor_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_boots_basecolor_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_boots_baked",
+          "image": "Camo_boots_roughness_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_boots_roughness_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_boots_baked",
+          "image": "Camo_boots_normal_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_boots_normal_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_boots_baked",
+          "image": "Camo_boots_metallic_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_boots_metallic_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.1051,
+          -0.4729,
+          -0.2108
+        ],
+        [
+          0.1037,
+          0.4782,
+          0.2136
+        ]
+      ],
+      "world_size_m": [
+        0.2088,
+        0.9511,
+        0.4244
+      ]
+    },
+    {
+      "name": "Camo_boots_F",
+      "collections": [
+        "Weighted_Optimised_Clothes_Female"
+      ],
+      "verts": 517,
+      "polys": 499,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Camo_boots_baked"
+      ],
+      "images": [
+        {
+          "material": "Camo_boots_baked",
+          "image": "Camo_boots_basecolor_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_boots_basecolor_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_boots_baked",
+          "image": "Camo_boots_roughness_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_boots_roughness_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_boots_baked",
+          "image": "Camo_boots_normal_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_boots_normal_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_boots_baked",
+          "image": "Camo_boots_metallic_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_boots_metallic_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 6,
+      "group_sample": [
+        "RightToeBase",
+        "RightLegAdjust",
+        "RightFoot",
+        "LeftLegAdjust",
+        "LeftFoot",
+        "LeftToeBase"
+      ],
+      "weighted_verts": 517,
+      "armature": "Hips_Female",
+      "armature_scale": [
+        0.01,
+        0.01,
+        0.01
+      ],
+      "object_scale": [
+        0.01,
+        0.01,
+        0.01
+      ],
+      "modifiers": [
+        {
+          "name": "Armature",
+          "type": "ARMATURE",
+          "object": "Hips_Female"
+        }
+      ],
+      "parent": "Hips_Female",
+      "bounds": [
+        [
+          1.4271,
+          -0.3065,
+          -0.0578
+        ],
+        [
+          2.1348,
+          0.0906,
+          0.3057
+        ]
+      ],
+      "world_size_m": [
+        0.7077,
+        0.3971,
+        0.3635
+      ]
+    },
+    {
+      "name": "Camo_boots_M",
+      "collections": [
+        "Weighted_Optimised_Clothes_Male"
+      ],
+      "verts": 517,
+      "polys": 499,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Camo_boots_baked"
+      ],
+      "images": [
+        {
+          "material": "Camo_boots_baked",
+          "image": "Camo_boots_basecolor_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_boots_basecolor_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_boots_baked",
+          "image": "Camo_boots_roughness_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_boots_roughness_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_boots_baked",
+          "image": "Camo_boots_normal_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_boots_normal_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Camo_boots_baked",
+          "image": "Camo_boots_metallic_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\Camo_boots_metallic_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 6,
+      "group_sample": [
+        "RightToeBase",
+        "RightLegAdjust",
+        "RightFoot",
+        "LeftLegAdjust",
+        "LeftFoot",
+        "LeftToeBase"
+      ],
+      "weighted_verts": 517,
+      "armature": "Hips",
+      "armature_scale": [
+        0.01,
+        0.01,
+        0.01
+      ],
+      "object_scale": [
+        0.01,
+        0.01,
+        0.01
+      ],
+      "modifiers": [
+        {
+          "name": "Armature",
+          "type": "ARMATURE",
+          "object": "Hips"
+        }
+      ],
+      "parent": "Hips",
+      "bounds": [
+        [
+          -0.3989,
+          -0.2873,
+          -0.0396
+        ],
+        [
+          0.3519,
+          0.1003,
+          0.3284
+        ]
+      ],
+      "world_size_m": [
+        0.7508,
+        0.3876,
+        0.368
+      ]
+    },
+    {
+      "name": "Civilian_Male_Retopo",
+      "collections": [
+        "Zombies"
+      ],
+      "verts": 749,
+      "polys": 1499,
+      "uv_layers": [
+        "uv"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "char1_retopo.001"
+      ],
+      "images": [
+        {
+          "material": "char1_retopo.001",
+          "image": "Meshy_AI_Ragged_Wanderer_0509231257_texture_roughness.png",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Civilian Zombie\\Meshy_AI_Ragged_Wanderer_0509231257_texture_roughness.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "char1_retopo.001",
+          "image": "normal.png",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Civilian Zombie\\normal.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "char1_retopo.001",
+          "image": "Image_0.jpg",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Civilian Zombie\\Image_0.jpg",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 22,
+      "group_sample": [
+        "Hips",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot",
+        "RightToeBase",
+        "Spine02",
+        "Spine01",
+        "Spine",
+        "LeftShoulder",
+        "LeftArm"
+      ],
+      "weighted_verts": 749,
+      "armature": "Civilian_Male_RetopoRig",
+      "armature_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [
+        {
+          "name": "Armature",
+          "type": "ARMATURE",
+          "object": "Civilian_Male_RetopoRig"
+        }
+      ],
+      "parent": "Civilian_Male_RetopoRig",
+      "bounds": [
+        [
+          -0.7281,
+          -0.1634,
+          0.0
+        ],
+        [
+          0.7259,
+          0.1658,
+          1.7
+        ]
+      ],
+      "world_size_m": [
+        1.454,
+        0.3292,
+        1.7
+      ]
+    },
+    {
+      "name": "Construction_Worker_Retopo",
+      "collections": [
+        "Zombies"
+      ],
+      "verts": 749,
+      "polys": 1499,
+      "uv_layers": [
+        "uv"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "char1_retopo.002"
+      ],
+      "images": [
+        {
+          "material": "char1_retopo.002",
+          "image": "Meshy_AI_Construction_Worker_2_0509231023_texture_roughness.png",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Construction Zombie\\Meshy_AI_Construction_Worker_2_0509231023_texture_roughness.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "char1_retopo.002",
+          "image": "normal.png.001",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Construction Zombie\\normal.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "char1_retopo.002",
+          "image": "Image_0.jpg.001",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Construction Zombie\\Image_0.jpg",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 22,
+      "group_sample": [
+        "Hips",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot",
+        "RightToeBase",
+        "Spine02",
+        "Spine01",
+        "Spine",
+        "LeftShoulder",
+        "LeftArm"
+      ],
+      "weighted_verts": 749,
+      "armature": "Construction_Worker_RetopoRig",
+      "armature_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [
+        {
+          "name": "Armature",
+          "type": "ARMATURE",
+          "object": "Construction_Worker_RetopoRig"
+        }
+      ],
+      "parent": "Construction_Worker_RetopoRig",
+      "bounds": [
+        [
+          -0.6453,
+          -0.1671,
+          -0.0
+        ],
+        [
+          0.6468,
+          0.1663,
+          1.7
+        ]
+      ],
+      "world_size_m": [
+        1.2921,
+        0.3334,
+        1.7
+      ]
+    },
+    {
+      "name": "Crossbow_Retopo",
+      "collections": [
+        "Bows"
+      ],
+      "verts": 1350,
+      "polys": 1408,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Crossbow_baked"
+      ],
+      "images": [
+        {
+          "material": "Crossbow_baked",
+          "image": "Crossbow_basecolor_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Crossbow\\Crossbow_basecolor_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Crossbow_baked",
+          "image": "Crossbow_roughness_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Crossbow\\Crossbow_roughness_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Crossbow_baked",
+          "image": "Crossbow_normal_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Crossbow\\Crossbow_normal_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Crossbow_baked",
+          "image": "Crossbow_emission_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Crossbow\\Crossbow_emission_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Crossbow_baked",
+          "image": "Crossbow_metallic_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Crossbow\\Crossbow_metallic_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.9549,
+          -0.5299,
+          -0.3189
+        ],
+        [
+          0.9476,
+          0.5388,
+          0.294
+        ]
+      ],
+      "world_size_m": [
+        1.9025,
+        1.0687,
+        0.6129
+      ]
+    },
+    {
+      "name": "Farmer_Retopo",
+      "collections": [
+        "Zombies"
+      ],
+      "verts": 747,
+      "polys": 1500,
+      "uv_layers": [
+        "uv"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "char1_retopo.003"
+      ],
+      "images": [
+        {
+          "material": "char1_retopo.003",
+          "image": "Meshy_AI_Farmer_with_Open_Arms_0509233152_texture_roughness.png",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Farmer\\Meshy_AI_Farmer_with_Open_Arms_0509233152_texture_roughness.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "char1_retopo.003",
+          "image": "normal.png.002",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Farmer\\normal.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "char1_retopo.003",
+          "image": "Image_0.jpg.002",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Farmer\\Image_0.jpg",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 22,
+      "group_sample": [
+        "Hips",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot",
+        "RightToeBase",
+        "Spine02",
+        "Spine01",
+        "Spine",
+        "LeftShoulder",
+        "LeftArm"
+      ],
+      "weighted_verts": 747,
+      "armature": "Farmer_RetopoRig",
+      "armature_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [
+        {
+          "name": "Armature",
+          "type": "ARMATURE",
+          "object": "Farmer_RetopoRig"
+        }
+      ],
+      "parent": "Farmer_RetopoRig",
+      "bounds": [
+        [
+          -0.7509,
+          -0.1736,
+          -0.0
+        ],
+        [
+          0.7538,
+          0.1689,
+          1.7
+        ]
+      ],
+      "world_size_m": [
+        1.5047,
+        0.3425,
+        1.7
+      ]
+    },
+    {
+      "name": "Fire_Axe_Retopo",
+      "collections": [
+        "Melee"
+      ],
+      "verts": 547,
+      "polys": 547,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Fire_Axe_baked"
+      ],
+      "images": [
+        {
+          "material": "Fire_Axe_baked",
+          "image": "Fire_Axe_basecolor_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Fire_Axe\\Fire_Axe_basecolor_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Fire_Axe_baked",
+          "image": "Fire_Axe_roughness_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Fire_Axe\\Fire_Axe_roughness_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Fire_Axe_baked",
+          "image": "Fire_Axe_normal_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Fire_Axe\\Fire_Axe_normal_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Fire_Axe_baked",
+          "image": "Fire_Axe_emission_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Fire_Axe\\Fire_Axe_emission_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Fire_Axe_baked",
+          "image": "Fire_Axe_metallic_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Fire_Axe\\Fire_Axe_metallic_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.3752,
+          -0.0666,
+          -0.9546
+        ],
+        [
+          0.3797,
+          0.0685,
+          0.9535
+        ]
+      ],
+      "world_size_m": [
+        0.7549,
+        0.1351,
+        1.9081
+      ]
+    },
+    {
+      "name": "Firefighter_Retopo",
+      "collections": [
+        "Zombies"
+      ],
+      "verts": 733,
+      "polys": 1499,
+      "uv_layers": [
+        "uv"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "char1_retopo.004"
+      ],
+      "images": [
+        {
+          "material": "char1_retopo.004",
+          "image": "Meshy_AI_Camouflage_Firefighte_0509235329_texture_roughness.png",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Firefighter\\Meshy_AI_Camouflage_Firefighte_0509235329_texture_roughness.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "char1_retopo.004",
+          "image": "normal.png.003",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Firefighter\\normal.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "char1_retopo.004",
+          "image": "Image_0.jpg.003",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Firefighter\\Image_0.jpg",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 22,
+      "group_sample": [
+        "Hips",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot",
+        "RightToeBase",
+        "Spine02",
+        "Spine01",
+        "Spine",
+        "LeftShoulder",
+        "LeftArm"
+      ],
+      "weighted_verts": 733,
+      "armature": "Firefighter_RetopoRig",
+      "armature_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [
+        {
+          "name": "Armature",
+          "type": "ARMATURE",
+          "object": "Firefighter_RetopoRig"
+        }
+      ],
+      "parent": "Firefighter_RetopoRig",
+      "bounds": [
+        [
+          -0.7567,
+          -0.2556,
+          -0.0
+        ],
+        [
+          0.7633,
+          0.2497,
+          1.7
+        ]
+      ],
+      "world_size_m": [
+        1.52,
+        0.5053,
+        1.7
+      ]
+    },
+    {
+      "name": "Frying_Pan_Retopo",
+      "collections": [
+        "Melee"
+      ],
+      "verts": 409,
+      "polys": 409,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Frying_Pan_baked"
+      ],
+      "images": [
+        {
+          "material": "Frying_Pan_baked",
+          "image": "Frying_Pan_basecolor_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Frying_Pan\\Frying_Pan_basecolor_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Frying_Pan_baked",
+          "image": "Frying_Pan_roughness_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Frying_Pan\\Frying_Pan_roughness_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Frying_Pan_baked",
+          "image": "Frying_Pan_normal_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Frying_Pan\\Frying_Pan_normal_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Frying_Pan_baked",
+          "image": "Frying_Pan_emission_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\Frying_Pan_emission_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Frying_Pan_baked",
+          "image": "Frying_Pan_metallic_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Frying_Pan\\Frying_Pan_metallic_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.9499,
+          -0.55,
+          -0.1849
+        ],
+        [
+          0.9457,
+          0.5607,
+          0.1828
+        ]
+      ],
+      "world_size_m": [
+        1.8956,
+        1.1107,
+        0.3677
+      ]
+    },
+    {
+      "name": "Harley_Low_Poly",
+      "collections": [
+        "Vehicles"
+      ],
+      "verts": 2761,
+      "polys": 4668,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Material_0.006"
+      ],
+      "images": [
+        {
+          "material": "Material_0.006",
+          "image": "Image_0.004",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Material_0.006",
+          "image": "Image_1.004",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Material_0.006",
+          "image": "Image_2.005",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.4788,
+          -0.1594,
+          -0.1931
+        ],
+        [
+          0.4788,
+          0.1594,
+          0.1946
+        ]
+      ],
+      "world_size_m": [
+        0.9576,
+        0.3188,
+        0.3877
+      ]
+    },
+    {
+      "name": "Hazmat_Retopo",
+      "collections": [
+        "Zombies"
+      ],
+      "verts": 744,
+      "polys": 1500,
+      "uv_layers": [
+        "uv"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "char1_retopo.005"
+      ],
+      "images": [
+        {
+          "material": "char1_retopo.005",
+          "image": "Meshy_AI_Hazmat_Stance_0509234025_texture_roughness.png",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Hazmat\\Meshy_AI_Hazmat_Stance_0509234025_texture_roughness.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "char1_retopo.005",
+          "image": "normal.png.004",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Hazmat\\normal.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "char1_retopo.005",
+          "image": "Image_0.jpg.004",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Hazmat\\Image_0.jpg",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 22,
+      "group_sample": [
+        "Hips",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot",
+        "RightToeBase",
+        "Spine02",
+        "Spine01",
+        "Spine",
+        "LeftShoulder",
+        "LeftArm"
+      ],
+      "weighted_verts": 744,
+      "armature": "Hazmat_RetopoRig",
+      "armature_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [
+        {
+          "name": "Armature",
+          "type": "ARMATURE",
+          "object": "Hazmat_RetopoRig"
+        }
+      ],
+      "parent": "Hazmat_RetopoRig",
+      "bounds": [
+        [
+          -0.7361,
+          -0.2324,
+          -0.0
+        ],
+        [
+          0.733,
+          0.2318,
+          1.7
+        ]
+      ],
+      "world_size_m": [
+        1.4691,
+        0.4642,
+        1.7
+      ]
+    },
+    {
+      "name": "Hunting_Knife_Retopo",
+      "collections": [
+        "Melee"
+      ],
+      "verts": 534,
+      "polys": 540,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Hunting_Knife_baked"
+      ],
+      "images": [
+        {
+          "material": "Hunting_Knife_baked",
+          "image": "Hunting_Knife_basecolor_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Hunting_Knife\\Hunting_Knife_basecolor_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Hunting_Knife_baked",
+          "image": "Hunting_Knife_roughness_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Hunting_Knife\\Hunting_Knife_roughness_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Hunting_Knife_baked",
+          "image": "Hunting_Knife_normal_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Hunting_Knife\\Hunting_Knife_normal_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Hunting_Knife_baked",
+          "image": "Hunting_Knife_emission_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Hunting_Knife\\Hunting_Knife_emission_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Hunting_Knife_baked",
+          "image": "Hunting_Knife_metallic_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Hunting_Knife\\Hunting_Knife_metallic_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.9474,
+          -0.0781,
+          -0.1681
+        ],
+        [
+          0.9497,
+          0.0799,
+          0.1644
+        ]
+      ],
+      "world_size_m": [
+        1.8971,
+        0.158,
+        0.3325
+      ]
+    },
+    {
+      "name": "Katana_Retopo",
+      "collections": [
+        "Melee"
+      ],
+      "verts": 620,
+      "polys": 616,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Katana_baked"
+      ],
+      "images": [
+        {
+          "material": "Katana_baked",
+          "image": "Katana_basecolor_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Katana\\Katana_basecolor_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Katana_baked",
+          "image": "Katana_roughness_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Katana\\Katana_roughness_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Katana_baked",
+          "image": "Katana_normal_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Katana\\Katana_normal_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Katana_baked",
+          "image": "Katana_emission_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Katana\\Katana_emission_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Katana_baked",
+          "image": "Katana_metallic_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Katana\\Katana_metallic_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.3167,
+          -0.1036,
+          -0.9475
+        ],
+        [
+          0.3209,
+          0.1131,
+          0.9528
+        ]
+      ],
+      "world_size_m": [
+        0.6376,
+        0.2167,
+        1.9003
+      ]
+    },
+    {
+      "name": "Kitchen_Knife_Retopo",
+      "collections": [
+        "Melee"
+      ],
+      "verts": 596,
+      "polys": 594,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Kitchen_Knife_baked"
+      ],
+      "images": [
+        {
+          "material": "Kitchen_Knife_baked",
+          "image": "Kitchen_Knife_basecolor_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Kitchen_Knife\\Kitchen_Knife_basecolor_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Kitchen_Knife_baked",
+          "image": "Kitchen_Knife_roughness_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Kitchen_Knife\\Kitchen_Knife_roughness_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Kitchen_Knife_baked",
+          "image": "Kitchen_Knife_normal_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Kitchen_Knife\\Kitchen_Knife_normal_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Kitchen_Knife_baked",
+          "image": "Kitchen_Knife_emission_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\Kitchen_Knife_emission_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Kitchen_Knife_baked",
+          "image": "Kitchen_Knife_metallic_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Kitchen_Knife\\Kitchen_Knife_metallic_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.3066,
+          -0.0552,
+          -0.9553
+        ],
+        [
+          0.309,
+          0.061,
+          0.9467
+        ]
+      ],
+      "world_size_m": [
+        0.6156,
+        0.1162,
+        1.902
+      ]
+    },
+    {
+      "name": "LMG",
+      "collections": [
+        "Guns"
+      ],
+      "verts": 3555,
+      "polys": 7174,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Material_0.010"
+      ],
+      "images": [
+        {
+          "material": "Material_0.010",
+          "image": "Image_3.010",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Material_0.010",
+          "image": "Image_0.010",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Material_0.010",
+          "image": "Image_1.010",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Material_0.010",
+          "image": "Image_2.001",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.9563,
+          -0.306,
+          -0.3532
+        ],
+        [
+          0.9534,
+          0.3068,
+          0.3538
+        ]
+      ],
+      "world_size_m": [
+        1.9097,
+        0.6128,
+        0.707
+      ]
+    },
+    {
+      "name": "M14_Retopo",
+      "collections": [
+        "Guns"
+      ],
+      "verts": 465,
+      "polys": 468,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "M14_baked"
+      ],
+      "images": [
+        {
+          "material": "M14_baked",
+          "image": "M14_basecolor_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\M14\\M14_basecolor_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "M14_baked",
+          "image": "M14_roughness_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\M14\\M14_roughness_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "M14_baked",
+          "image": "M14_normal_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\M14\\M14_normal_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "M14_baked",
+          "image": "M14_emission_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\M14\\M14_emission_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "M14_baked",
+          "image": "M14_metallic_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\M14\\M14_metallic_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.9377,
+          -0.0709,
+          -0.1693
+        ],
+        [
+          0.9539,
+          0.024,
+          0.1668
+        ]
+      ],
+      "world_size_m": [
+        1.8916,
+        0.0949,
+        0.3361
+      ]
+    },
+    {
+      "name": "Mechanic_Retopo",
+      "collections": [
+        "Zombies"
+      ],
+      "verts": 753,
+      "polys": 1500,
+      "uv_layers": [
+        "uv"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "char1_retopo.006"
+      ],
+      "images": [
+        {
+          "material": "char1_retopo.006",
+          "image": "Meshy_AI_The_Mechanic_0509234309_texture_roughness.png",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Mechanic\\Meshy_AI_The_Mechanic_0509234309_texture_roughness.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "char1_retopo.006",
+          "image": "normal.png.005",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Mechanic\\normal.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "char1_retopo.006",
+          "image": "Image_0.jpg.005",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Mechanic\\Image_0.jpg",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 22,
+      "group_sample": [
+        "Hips",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot",
+        "RightToeBase",
+        "Spine02",
+        "Spine01",
+        "Spine",
+        "LeftShoulder",
+        "LeftArm"
+      ],
+      "weighted_verts": 753,
+      "armature": "Mechanic_RetopoRig",
+      "armature_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [
+        {
+          "name": "Armature",
+          "type": "ARMATURE",
+          "object": "Mechanic_RetopoRig"
+        }
+      ],
+      "parent": "Mechanic_RetopoRig",
+      "bounds": [
+        [
+          -0.7728,
+          -0.1524,
+          0.0
+        ],
+        [
+          0.7739,
+          0.1521,
+          1.7
+        ]
+      ],
+      "world_size_m": [
+        1.5467,
+        0.3045,
+        1.7
+      ]
+    },
+    {
+      "name": "Nurse_Retopo",
+      "collections": [
+        "Zombies"
+      ],
+      "verts": 1111,
+      "polys": 1108,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Nurse_baked"
+      ],
+      "images": [
+        {
+          "material": "Nurse_baked",
+          "image": "Nurse_basecolor_2048.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded_textures\\Nurse_basecolor_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Nurse_baked",
+          "image": "Nurse_roughness_2048.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded_textures\\Nurse_roughness_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Nurse_baked",
+          "image": "Nurse_normal_2048.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded_textures\\Nurse_normal_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Nurse_baked",
+          "image": "Nurse_emission_2048.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded_textures\\Nurse_emission_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 22,
+      "group_sample": [
+        "Hips",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot",
+        "RightToeBase",
+        "Spine02",
+        "Spine01",
+        "Spine",
+        "LeftShoulder",
+        "LeftArm"
+      ],
+      "weighted_verts": 1111,
+      "armature": "Nurse_RetopoRig",
+      "armature_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [
+        {
+          "name": "Armature",
+          "type": "ARMATURE",
+          "object": "Nurse_RetopoRig"
+        }
+      ],
+      "parent": "Nurse_RetopoRig",
+      "bounds": [
+        [
+          -0.8027,
+          -0.1464,
+          -0.0
+        ],
+        [
+          0.7778,
+          0.1427,
+          1.7
+        ]
+      ],
+      "world_size_m": [
+        1.5805,
+        0.2891,
+        1.7
+      ]
+    },
+    {
+      "name": "Patient_Retopo",
+      "collections": [
+        "Zombies"
+      ],
+      "verts": 726,
+      "polys": 1500,
+      "uv_layers": [
+        "uv"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "char1_retopo.007"
+      ],
+      "images": [
+        {
+          "material": "char1_retopo.007",
+          "image": "Meshy_AI_Gown_of_Decay_0509233551_texture_roughness.png",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Hospital patient\\Meshy_AI_Gown_of_Decay_0509233551_texture_roughness.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "char1_retopo.007",
+          "image": "normal.png.006",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Hospital patient\\normal.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "char1_retopo.007",
+          "image": "Image_0.jpg.006",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Hospital patient\\Image_0.jpg",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 22,
+      "group_sample": [
+        "Hips",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot",
+        "RightToeBase",
+        "Spine02",
+        "Spine01",
+        "Spine",
+        "LeftShoulder",
+        "LeftArm"
+      ],
+      "weighted_verts": 726,
+      "armature": "Patient_RetopoRig",
+      "armature_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [
+        {
+          "name": "Armature",
+          "type": "ARMATURE",
+          "object": "Patient_RetopoRig"
+        }
+      ],
+      "parent": "Patient_RetopoRig",
+      "bounds": [
+        [
+          -0.6277,
+          -0.1755,
+          -0.0
+        ],
+        [
+          0.6296,
+          0.1714,
+          1.7
+        ]
+      ],
+      "world_size_m": [
+        1.2573,
+        0.3469,
+        1.7
+      ]
+    },
+    {
+      "name": "Pistol_Retopo",
+      "collections": [
+        "Guns"
+      ],
+      "verts": 649,
+      "polys": 628,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Pistol_baked"
+      ],
+      "images": [
+        {
+          "material": "Pistol_baked",
+          "image": "Pistol_basecolor_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Pistol\\Pistol_basecolor_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Pistol_baked",
+          "image": "Pistol_roughness_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Pistol\\Pistol_roughness_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Pistol_baked",
+          "image": "Pistol_normal_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Pistol\\Pistol_normal_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Pistol_baked",
+          "image": "Pistol_emission_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\Pistol_emission_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Pistol_baked",
+          "image": "Pistol_metallic_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Pistol\\Pistol_metallic_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.9556,
+          -0.1555,
+          -0.6184
+        ],
+        [
+          0.933,
+          0.1591,
+          0.6193
+        ]
+      ],
+      "world_size_m": [
+        1.8886,
+        0.3146,
+        1.2377
+      ]
+    },
+    {
+      "name": "Pool_Cue_Retopo",
+      "collections": [
+        "Melee"
+      ],
+      "verts": 505,
+      "polys": 497,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Pool_Cue_baked"
+      ],
+      "images": [
+        {
+          "material": "Pool_Cue_baked",
+          "image": "Pool_Cue_basecolor_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Pool_Cue\\Pool_Cue_basecolor_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Pool_Cue_baked",
+          "image": "Pool_Cue_roughness_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Pool_Cue\\Pool_Cue_roughness_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Pool_Cue_baked",
+          "image": "Pool_Cue_normal_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Pool_Cue\\Pool_Cue_normal_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Pool_Cue_baked",
+          "image": "Pool_Cue_emission_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Pool_Cue\\Pool_Cue_emission_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Pool_Cue_baked",
+          "image": "Pool_Cue_metallic_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Pool_Cue\\Pool_Cue_metallic_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.0355,
+          -0.7299,
+          -0.9542
+        ],
+        [
+          0.0335,
+          0.725,
+          0.9446
+        ]
+      ],
+      "world_size_m": [
+        0.069,
+        1.4549,
+        1.8988
+      ]
+    },
+    {
+      "name": "RPG_Retopo",
+      "collections": [
+        "Explosives"
+      ],
+      "verts": 549,
+      "polys": 546,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "RPG_baked"
+      ],
+      "images": [
+        {
+          "material": "RPG_baked",
+          "image": "RPG_basecolor_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\RPG\\RPG_basecolor_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "RPG_baked",
+          "image": "RPG_roughness_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\RPG\\RPG_roughness_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "RPG_baked",
+          "image": "RPG_normal_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\RPG\\RPG_normal_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "RPG_baked",
+          "image": "RPG_emission_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\RPG\\RPG_emission_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "RPG_baked",
+          "image": "RPG_metallic_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\RPG\\RPG_metallic_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.9291,
+          -0.0924,
+          -0.1875
+        ],
+        [
+          0.9546,
+          0.0917,
+          0.17
+        ]
+      ],
+      "world_size_m": [
+        1.8837,
+        0.1841,
+        0.3575
+      ]
+    },
+    {
+      "name": "Revolver_Retopo",
+      "collections": [
+        "Guns"
+      ],
+      "verts": 691,
+      "polys": 701,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Revolver_baked"
+      ],
+      "images": [
+        {
+          "material": "Revolver_baked",
+          "image": "Revolver_basecolor_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns_a5\\padded\\Revolver\\Revolver_basecolor_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Revolver_baked",
+          "image": "Revolver_roughness_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns_a5\\padded\\Revolver\\Revolver_roughness_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Revolver_baked",
+          "image": "Revolver_normal_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns_a5\\padded\\Revolver\\Revolver_normal_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Revolver_baked",
+          "image": "Revolver_emission_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns_a5\\padded\\Revolver\\Revolver_emission_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Revolver_baked",
+          "image": "Revolver_metallic_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns_a5\\padded\\Revolver\\Revolver_metallic_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.9511,
+          -0.1221,
+          -0.4258
+        ],
+        [
+          0.946,
+          0.1274,
+          0.4045
+        ]
+      ],
+      "world_size_m": [
+        1.8971,
+        0.2495,
+        0.8303
+      ]
+    },
+    {
+      "name": "Sedan",
+      "collections": [
+        "Vehicles"
+      ],
+      "verts": 5311,
+      "polys": 10135,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Material_0.017"
+      ],
+      "images": [
+        {
+          "material": "Material_0.017",
+          "image": "Image_0.017",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Material_0.017",
+          "image": "Image_1.017",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Material_0.017",
+          "image": "Image_2.007",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.4758,
+          -0.1926,
+          -0.1453
+        ],
+        [
+          0.4788,
+          0.1956,
+          0.1462
+        ]
+      ],
+      "world_size_m": [
+        0.9546,
+        0.3882,
+        0.2915
+      ]
+    },
+    {
+      "name": "Shotgun_Retopo",
+      "collections": [
+        "Guns"
+      ],
+      "verts": 516,
+      "polys": 519,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Shotgun_baked"
+      ],
+      "images": [
+        {
+          "material": "Shotgun_baked",
+          "image": "Shotgun_basecolor_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Shotgun\\Shotgun_basecolor_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Shotgun_baked",
+          "image": "Shotgun_roughness_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Shotgun\\Shotgun_roughness_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Shotgun_baked",
+          "image": "Shotgun_normal_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Shotgun\\Shotgun_normal_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Shotgun_baked",
+          "image": "Shotgun_emission_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Shotgun\\Shotgun_emission_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Shotgun_baked",
+          "image": "Shotgun_metallic_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns\\padded\\Shotgun\\Shotgun_metallic_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.9534,
+          -0.043,
+          -0.1576
+        ],
+        [
+          0.9519,
+          0.045,
+          0.1552
+        ]
+      ],
+      "world_size_m": [
+        1.9053,
+        0.088,
+        0.3128
+      ]
+    },
+    {
+      "name": "Sledge_Hammer_Retopo",
+      "collections": [
+        "Melee"
+      ],
+      "verts": 500,
+      "polys": 483,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Sledge_Hammer_baked"
+      ],
+      "images": [
+        {
+          "material": "Sledge_Hammer_baked",
+          "image": "Sledge_Hammer_basecolor_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Sledge_Hammer\\Sledge_Hammer_basecolor_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Sledge_Hammer_baked",
+          "image": "Sledge_Hammer_roughness_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Sledge_Hammer\\Sledge_Hammer_roughness_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Sledge_Hammer_baked",
+          "image": "Sledge_Hammer_normal_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Sledge_Hammer\\Sledge_Hammer_normal_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Sledge_Hammer_baked",
+          "image": "Sledge_Hammer_emission_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Sledge_Hammer\\Sledge_Hammer_emission_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Sledge_Hammer_baked",
+          "image": "Sledge_Hammer_metallic_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline\\padded\\Sledge_Hammer\\Sledge_Hammer_metallic_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.3544,
+          -0.1421,
+          -0.9565
+        ],
+        [
+          0.3525,
+          0.1431,
+          0.9548
+        ]
+      ],
+      "world_size_m": [
+        0.7069,
+        0.2852,
+        1.9113
+      ]
+    },
+    {
+      "name": "Soldier_Retopo",
+      "collections": [
+        "Zombies"
+      ],
+      "verts": 754,
+      "polys": 1499,
+      "uv_layers": [
+        "uv"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "char1_retopo.008"
+      ],
+      "images": [
+        {
+          "material": "char1_retopo.008",
+          "image": "Meshy_AI_Camouflage_Soldier_0509232919_texture_roughness.png",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Military\\Meshy_AI_Camouflage_Soldier_0509232919_texture_roughness.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "char1_retopo.008",
+          "image": "normal.png.007",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Military\\normal.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "char1_retopo.008",
+          "image": "Image_0.jpg.007",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Military\\Image_0.jpg",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 22,
+      "group_sample": [
+        "Hips",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot",
+        "RightToeBase",
+        "Spine02",
+        "Spine01",
+        "Spine",
+        "LeftShoulder",
+        "LeftArm"
+      ],
+      "weighted_verts": 754,
+      "armature": "Soldier_RetopoRig",
+      "armature_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [
+        {
+          "name": "Armature",
+          "type": "ARMATURE",
+          "object": "Soldier_RetopoRig"
+        }
+      ],
+      "parent": "Soldier_RetopoRig",
+      "bounds": [
+        [
+          -0.6776,
+          -0.1897,
+          -0.0
+        ],
+        [
+          0.6784,
+          0.1877,
+          1.7
+        ]
+      ],
+      "world_size_m": [
+        1.356,
+        0.3774,
+        1.7
+      ]
+    },
+    {
+      "name": "Stripper_Retopo",
+      "collections": [
+        "Zombies"
+      ],
+      "verts": 750,
+      "polys": 1500,
+      "uv_layers": [
+        "uv"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "char1_retopo.009"
+      ],
+      "images": [
+        {
+          "material": "char1_retopo.009",
+          "image": "Baked_BaseColor.png",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Zombie_Stripper\\Baked_BaseColor.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "char1_retopo.009",
+          "image": "normal.png.008",
+          "filepath": "A:\\Zombera\\Assets\\01_Game\\04_Zombies\\Assets\\Zombie_Stripper\\normal.png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 22,
+      "group_sample": [
+        "Hips",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot",
+        "RightToeBase",
+        "Spine02",
+        "Spine01",
+        "Spine",
+        "LeftShoulder",
+        "LeftArm"
+      ],
+      "weighted_verts": 750,
+      "armature": "Stripper_RetopoRig",
+      "armature_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [
+        {
+          "name": "Armature",
+          "type": "ARMATURE",
+          "object": "Stripper_RetopoRig"
+        }
+      ],
+      "parent": "Stripper_RetopoRig",
+      "bounds": [
+        [
+          -0.7195,
+          -0.1493,
+          0.0
+        ],
+        [
+          0.719,
+          0.1533,
+          1.7
+        ]
+      ],
+      "world_size_m": [
+        1.4385,
+        0.3026,
+        1.7
+      ]
+    },
+    {
+      "name": "Swat_Retopo",
+      "collections": [
+        "Zombies"
+      ],
+      "verts": 724,
+      "polys": 1499,
+      "uv_layers": [
+        "uv"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "char1_retopo"
+      ],
+      "images": [
+        {
+          "material": "char1_retopo",
+          "image": "Meshy_AI_Zombie_SWAT_Operator_biped_texture_0.png",
+          "filepath": "D:\\Downloads\\Meshy_AI_Zombie_SWAT_Operator_biped\\Meshy_AI_Zombie_SWAT_Operator_biped\\Meshy_AI_Zombie_SWAT_Operator_biped_texture_0.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "char1_retopo",
+          "image": "Meshy_AI_Zombie_SWAT_Operator_biped_texture_0_roughness.png",
+          "filepath": "D:\\Downloads\\Meshy_AI_Zombie_SWAT_Operator_biped\\Meshy_AI_Zombie_SWAT_Operator_biped\\Meshy_AI_Zombie_SWAT_Operator_biped_texture_0_roughness.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "char1_retopo",
+          "image": "Meshy_AI_Zombie_SWAT_Operator_biped_texture_0_normal.png",
+          "filepath": "D:\\Downloads\\Meshy_AI_Zombie_SWAT_Operator_biped\\Meshy_AI_Zombie_SWAT_Operator_biped\\Meshy_AI_Zombie_SWAT_Operator_biped_texture_0_normal.png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 22,
+      "group_sample": [
+        "Hips",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot",
+        "RightToeBase",
+        "Spine02",
+        "Spine01",
+        "Spine",
+        "LeftShoulder",
+        "LeftArm"
+      ],
+      "weighted_verts": 724,
+      "armature": "Swat_RetopoRig",
+      "armature_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [
+        {
+          "name": "Armature",
+          "type": "ARMATURE",
+          "object": "Swat_RetopoRig"
+        }
+      ],
+      "parent": "Swat_RetopoRig",
+      "bounds": [
+        [
+          -0.85,
+          -0.2047,
+          0.0
+        ],
+        [
+          0.8428,
+          0.2073,
+          1.6129
+        ]
+      ],
+      "world_size_m": [
+        1.6928,
+        0.412,
+        1.6129
+      ]
+    },
+    {
+      "name": "UMA_Human_Female",
+      "collections": [
+        "UMA"
+      ],
+      "verts": 3488,
+      "polys": 6932,
+      "uv_layers": [
+        "UVSet0"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "InnerMouth",
+        "Face",
+        "Feet__UV06_png",
+        "Hands__UV06_png",
+        "Torso__UV06_png",
+        "Legs__UV06_png",
+        "Eyes"
+      ],
+      "images": [],
+      "vertex_groups": 102,
+      "group_sample": [
+        "LeftGluteus",
+        "LeftFoot",
+        "LeftToeBase",
+        "LeftLegAdjust",
+        "LeftUpLegAdjust",
+        "LowerBackAdjust",
+        "LowerBackBelly",
+        "LeftOuterBreast",
+        "LeftInnerBreast",
+        "LeftArmAdjust",
+        "LeftForeArmAdjust",
+        "LeftForeArmTwistAdjust",
+        "LeftHand",
+        "LeftHandFinger01_01"
+      ],
+      "weighted_verts": 3488,
+      "armature": "Hips_Female",
+      "armature_scale": [
+        0.01,
+        0.01,
+        0.01
+      ],
+      "object_scale": [
+        0.01,
+        0.01,
+        0.01
+      ],
+      "modifiers": [
+        {
+          "name": "Hips.001",
+          "type": "ARMATURE",
+          "object": "Hips_Female"
+        }
+      ],
+      "parent": "Hips_Female",
+      "bounds": [
+        [
+          1.0503,
+          -0.2754,
+          -0.0063
+        ],
+        [
+          2.5174,
+          0.1017,
+          1.9865
+        ]
+      ],
+      "world_size_m": [
+        1.4671,
+        0.3771,
+        1.9928
+      ]
+    },
+    {
+      "name": "UMA_Human_Male",
+      "collections": [
+        "UMA"
+      ],
+      "verts": 3328,
+      "polys": 6612,
+      "uv_layers": [
+        "UVSet0"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Skin_Pink"
+      ],
+      "images": [],
+      "vertex_groups": 102,
+      "group_sample": [
+        "LeftGluteus",
+        "LeftFoot",
+        "LeftToeBase",
+        "LeftLegAdjust",
+        "LeftUpLegAdjust",
+        "LowerBackAdjust",
+        "LowerBackBelly",
+        "LeftOuterBreast",
+        "LeftInnerBreast",
+        "LeftArmAdjust",
+        "LeftForeArmAdjust",
+        "LeftForeArmTwistAdjust",
+        "LeftHand",
+        "LeftHandFinger01_01"
+      ],
+      "weighted_verts": 3328,
+      "armature": "Hips",
+      "armature_scale": [
+        0.01,
+        0.01,
+        0.01
+      ],
+      "object_scale": [
+        0.01,
+        0.01,
+        0.01
+      ],
+      "modifiers": [
+        {
+          "name": "Hips",
+          "type": "ARMATURE",
+          "object": "Hips"
+        }
+      ],
+      "parent": "Hips",
+      "bounds": [
+        [
+          -0.7961,
+          -0.2662,
+          -0.0
+        ],
+        [
+          0.7639,
+          0.1415,
+          1.9913
+        ]
+      ],
+      "world_size_m": [
+        1.56,
+        0.4077,
+        1.9913
+      ]
+    },
+    {
+      "name": "Uzi_Retopo",
+      "collections": [
+        "Guns"
+      ],
+      "verts": 3008,
+      "polys": 3027,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Uzi_baked"
+      ],
+      "images": [
+        {
+          "material": "Uzi_baked",
+          "image": "Uzi_basecolor_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns_adaptive\\padded\\Uzi\\Uzi_basecolor_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Uzi_baked",
+          "image": "Uzi_roughness_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns_adaptive\\padded\\Uzi\\Uzi_roughness_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Uzi_baked",
+          "image": "Uzi_normal_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns_adaptive\\padded\\Uzi\\Uzi_normal_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Uzi_baked",
+          "image": "Uzi_emission_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns_adaptive\\padded\\Uzi\\Uzi_emission_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "material": "Uzi_baked",
+          "image": "Uzi_metallic_1024.png",
+          "filepath": "A:\\Zombera\\artifacts\\pipeline_guns_adaptive\\padded\\Uzi\\Uzi_metallic_1024.png",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.9488,
+          -0.1081,
+          -0.4842
+        ],
+        [
+          0.9546,
+          0.1134,
+          0.4796
+        ]
+      ],
+      "world_size_m": [
+        1.9034,
+        0.2215,
+        0.9638
+      ]
+    },
+    {
+      "name": "White_Jeep",
+      "collections": [
+        "Vehicles"
+      ],
+      "verts": 15802,
+      "polys": 29345,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Material_0"
+      ],
+      "images": [
+        {
+          "material": "Material_0",
+          "image": "Image_0",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Material_0",
+          "image": "Image_1",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Material_0",
+          "image": "Image_2",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.4749,
+          -0.1833,
+          -0.2097
+        ],
+        [
+          0.4788,
+          0.1833,
+          0.2083
+        ]
+      ],
+      "world_size_m": [
+        0.9537,
+        0.3666,
+        0.418
+      ]
+    },
+    {
+      "name": "White_Shirt",
+      "collections": [
+        "Clothes Source"
+      ],
+      "verts": 481,
+      "polys": 438,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "White_Shirt_baked"
+      ],
+      "images": [
+        {
+          "material": "White_Shirt_baked",
+          "image": "White_Shirt_basecolor_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\White_Shirt_basecolor_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "White_Shirt_baked",
+          "image": "White_Shirt_roughness_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\White_Shirt_roughness_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "White_Shirt_baked",
+          "image": "White_Shirt_normal_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\White_Shirt_normal_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "White_Shirt_baked",
+          "image": "White_Shirt_metallic_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\White_Shirt_metallic_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.475,
+          -0.1853,
+          -0.3889
+        ],
+        [
+          0.4779,
+          0.1831,
+          0.3888
+        ]
+      ],
+      "world_size_m": [
+        0.9529,
+        0.3684,
+        0.7777
+      ]
+    },
+    {
+      "name": "White_Shirt_F",
+      "collections": [
+        "Weighted_Optimised_Clothes_Female"
+      ],
+      "verts": 481,
+      "polys": 438,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "White_Shirt_baked"
+      ],
+      "images": [
+        {
+          "material": "White_Shirt_baked",
+          "image": "White_Shirt_basecolor_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\White_Shirt_basecolor_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "White_Shirt_baked",
+          "image": "White_Shirt_roughness_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\White_Shirt_roughness_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "White_Shirt_baked",
+          "image": "White_Shirt_normal_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\White_Shirt_normal_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "White_Shirt_baked",
+          "image": "White_Shirt_metallic_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\White_Shirt_metallic_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 20,
+      "group_sample": [
+        "RightShoulderAdjust",
+        "RightArmAdjust",
+        "Spine1Adjust",
+        "RightTrapezius",
+        "RightOuterBreast",
+        "RightInnerBreast",
+        "SpineAdjust",
+        "NeckAdjust",
+        "LowerBackBelly",
+        "LowerBackAdjust",
+        "LeftShoulderAdjust",
+        "HeadAdjust",
+        "RightGluteus",
+        "RightUpLegAdjust"
+      ],
+      "weighted_verts": 481,
+      "armature": "Hips_Female",
+      "armature_scale": [
+        0.01,
+        0.01,
+        0.01
+      ],
+      "object_scale": [
+        0.01038,
+        0.01,
+        0.01118
+      ],
+      "modifiers": [
+        {
+          "name": "Armature",
+          "type": "ARMATURE",
+          "object": "Hips_Female"
+        }
+      ],
+      "parent": "Hips_Female",
+      "bounds": [
+        [
+          1.437,
+          -0.23,
+          1.086
+        ],
+        [
+          2.1456,
+          0.1245,
+          1.7347
+        ]
+      ],
+      "world_size_m": [
+        0.7086,
+        0.3545,
+        0.6487
+      ]
+    },
+    {
+      "name": "White_Shirt_M",
+      "collections": [
+        "Weighted_Optimised_Clothes_Male"
+      ],
+      "verts": 481,
+      "polys": 438,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "White_Shirt_baked"
+      ],
+      "images": [
+        {
+          "material": "White_Shirt_baked",
+          "image": "White_Shirt_basecolor_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\White_Shirt_basecolor_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "White_Shirt_baked",
+          "image": "White_Shirt_roughness_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\White_Shirt_roughness_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "White_Shirt_baked",
+          "image": "White_Shirt_normal_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\White_Shirt_normal_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "White_Shirt_baked",
+          "image": "White_Shirt_metallic_2048.png",
+          "filepath": "A:\\Zombera\\pants-remesh\\textures-q500\\White_Shirt_metallic_2048.png",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 20,
+      "group_sample": [
+        "RightShoulderAdjust",
+        "Spine1Adjust",
+        "RightTrapezius",
+        "RightArmAdjust",
+        "RightOuterBreast",
+        "RightInnerBreast",
+        "SpineAdjust",
+        "NeckAdjust",
+        "LowerBackAdjust",
+        "RightGluteus",
+        "LowerBackBelly",
+        "LeftShoulderAdjust",
+        "HeadAdjust",
+        "RightUpLegAdjust"
+      ],
+      "weighted_verts": 481,
+      "armature": "Hips",
+      "armature_scale": [
+        0.01,
+        0.01,
+        0.01
+      ],
+      "object_scale": [
+        0.01,
+        0.01,
+        0.01
+      ],
+      "modifiers": [
+        {
+          "name": "Armature",
+          "type": "ARMATURE",
+          "object": "Hips"
+        }
+      ],
+      "parent": "Hips",
+      "bounds": [
+        [
+          -0.3532,
+          -0.2465,
+          1.0382
+        ],
+        [
+          0.3576,
+          0.1565,
+          1.7538
+        ]
+      ],
+      "world_size_m": [
+        0.7108,
+        0.403,
+        0.7156
+      ]
+    },
+    {
+      "name": "White_Ute",
+      "collections": [
+        "Vehicles"
+      ],
+      "verts": 15724,
+      "polys": 28872,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "uv_count": 1,
+      "materials": [
+        "Material_0.004"
+      ],
+      "images": [
+        {
+          "material": "Material_0.004",
+          "image": "Image_0.003",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Material_0.004",
+          "image": "Image_1.003",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "material": "Material_0.004",
+          "image": "Image_2.004",
+          "filepath": "",
+          "size": [
+            2048,
+            2048
+          ]
+        }
+      ],
+      "vertex_groups": 0,
+      "group_sample": [],
+      "weighted_verts": 0,
+      "armature": null,
+      "armature_scale": null,
+      "object_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "modifiers": [],
+      "parent": null,
+      "bounds": [
+        [
+          -0.4753,
+          -0.175,
+          -0.1594
+        ],
+        [
+          0.4792,
+          0.175,
+          0.1555
+        ]
+      ],
+      "world_size_m": [
+        0.9545,
+        0.35,
+        0.3149
+      ]
+    }
+  ],
+  "armatures": [
+    {
+      "name": "Civilian_Male_RetopoRig",
+      "bones": 24,
+      "has_wrapper_chain": false,
+      "has_uma_humanmale": false,
+      "has_uma_humanfemale": false,
+      "has_hips": true,
+      "sample": [
+        "Hips",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot",
+        "RightToeBase",
+        "Spine02",
+        "Spine01",
+        "Spine",
+        "LeftShoulder",
+        "LeftArm",
+        "LeftForeArm",
+        "LeftHand"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "collections": [
+        "Zombies"
+      ]
+    },
+    {
+      "name": "Construction_Worker_RetopoRig",
+      "bones": 24,
+      "has_wrapper_chain": false,
+      "has_uma_humanmale": false,
+      "has_uma_humanfemale": false,
+      "has_hips": true,
+      "sample": [
+        "Hips",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot",
+        "RightToeBase",
+        "Spine02",
+        "Spine01",
+        "Spine",
+        "LeftShoulder",
+        "LeftArm",
+        "LeftForeArm",
+        "LeftHand"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "collections": [
+        "Zombies"
+      ]
+    },
+    {
+      "name": "Farmer_RetopoRig",
+      "bones": 24,
+      "has_wrapper_chain": false,
+      "has_uma_humanmale": false,
+      "has_uma_humanfemale": false,
+      "has_hips": true,
+      "sample": [
+        "Hips",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot",
+        "RightToeBase",
+        "Spine02",
+        "Spine01",
+        "Spine",
+        "LeftShoulder",
+        "LeftArm",
+        "LeftForeArm",
+        "LeftHand"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "collections": [
+        "Zombies"
+      ]
+    },
+    {
+      "name": "Firefighter_RetopoRig",
+      "bones": 24,
+      "has_wrapper_chain": false,
+      "has_uma_humanmale": false,
+      "has_uma_humanfemale": false,
+      "has_hips": true,
+      "sample": [
+        "Hips",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot",
+        "RightToeBase",
+        "Spine02",
+        "Spine01",
+        "Spine",
+        "LeftShoulder",
+        "LeftArm",
+        "LeftForeArm",
+        "LeftHand"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "collections": [
+        "Zombies"
+      ]
+    },
+    {
+      "name": "Hazmat_RetopoRig",
+      "bones": 24,
+      "has_wrapper_chain": false,
+      "has_uma_humanmale": false,
+      "has_uma_humanfemale": false,
+      "has_hips": true,
+      "sample": [
+        "Hips",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot",
+        "RightToeBase",
+        "Spine02",
+        "Spine01",
+        "Spine",
+        "LeftShoulder",
+        "LeftArm",
+        "LeftForeArm",
+        "LeftHand"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "collections": [
+        "Zombies"
+      ]
+    },
+    {
+      "name": "Hips",
+      "bones": 153,
+      "has_wrapper_chain": false,
+      "has_uma_humanmale": false,
+      "has_uma_humanfemale": false,
+      "has_hips": false,
+      "sample": [
+        "LeftUpLeg",
+        "LeftGluteus",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "LeftLegAdjust",
+        "LeftUpLegAdjust",
+        "LowerBack",
+        "LowerBackAdjust",
+        "LowerBackBelly",
+        "Spine",
+        "Spine1",
+        "LeftOuterBreast",
+        "LeftInnerBreast",
+        "LeftShoulder",
+        "LeftArm"
+      ],
+      "scale": [
+        0.01,
+        0.01,
+        0.01
+      ],
+      "collections": [
+        "UMA"
+      ]
+    },
+    {
+      "name": "Hips_Female",
+      "bones": 153,
+      "has_wrapper_chain": false,
+      "has_uma_humanmale": false,
+      "has_uma_humanfemale": false,
+      "has_hips": false,
+      "sample": [
+        "LeftUpLeg",
+        "LeftGluteus",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "LeftLegAdjust",
+        "LeftUpLegAdjust",
+        "LowerBack",
+        "LowerBackAdjust",
+        "LowerBackBelly",
+        "Spine",
+        "Spine1",
+        "LeftOuterBreast",
+        "LeftInnerBreast",
+        "LeftShoulder",
+        "LeftArm"
+      ],
+      "scale": [
+        0.01,
+        0.01,
+        0.01
+      ],
+      "collections": [
+        "UMA"
+      ]
+    },
+    {
+      "name": "Mechanic_RetopoRig",
+      "bones": 24,
+      "has_wrapper_chain": false,
+      "has_uma_humanmale": false,
+      "has_uma_humanfemale": false,
+      "has_hips": true,
+      "sample": [
+        "Hips",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot",
+        "RightToeBase",
+        "Spine02",
+        "Spine01",
+        "Spine",
+        "LeftShoulder",
+        "LeftArm",
+        "LeftForeArm",
+        "LeftHand"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "collections": [
+        "Zombies"
+      ]
+    },
+    {
+      "name": "Nurse_RetopoRig",
+      "bones": 24,
+      "has_wrapper_chain": false,
+      "has_uma_humanmale": false,
+      "has_uma_humanfemale": false,
+      "has_hips": true,
+      "sample": [
+        "Hips",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot",
+        "RightToeBase",
+        "Spine02",
+        "Spine01",
+        "Spine",
+        "LeftShoulder",
+        "LeftArm",
+        "LeftForeArm",
+        "LeftHand"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "collections": [
+        "Zombies"
+      ]
+    },
+    {
+      "name": "Patient_RetopoRig",
+      "bones": 24,
+      "has_wrapper_chain": false,
+      "has_uma_humanmale": false,
+      "has_uma_humanfemale": false,
+      "has_hips": true,
+      "sample": [
+        "Hips",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot",
+        "RightToeBase",
+        "Spine02",
+        "Spine01",
+        "Spine",
+        "LeftShoulder",
+        "LeftArm",
+        "LeftForeArm",
+        "LeftHand"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "collections": [
+        "Zombies"
+      ]
+    },
+    {
+      "name": "Soldier_RetopoRig",
+      "bones": 24,
+      "has_wrapper_chain": false,
+      "has_uma_humanmale": false,
+      "has_uma_humanfemale": false,
+      "has_hips": true,
+      "sample": [
+        "Hips",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot",
+        "RightToeBase",
+        "Spine02",
+        "Spine01",
+        "Spine",
+        "LeftShoulder",
+        "LeftArm",
+        "LeftForeArm",
+        "LeftHand"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "collections": [
+        "Zombies"
+      ]
+    },
+    {
+      "name": "Stripper_RetopoRig",
+      "bones": 24,
+      "has_wrapper_chain": false,
+      "has_uma_humanmale": false,
+      "has_uma_humanfemale": false,
+      "has_hips": true,
+      "sample": [
+        "Hips",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot",
+        "RightToeBase",
+        "Spine02",
+        "Spine01",
+        "Spine",
+        "LeftShoulder",
+        "LeftArm",
+        "LeftForeArm",
+        "LeftHand"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "collections": [
+        "Zombies"
+      ]
+    },
+    {
+      "name": "Swat_RetopoRig",
+      "bones": 24,
+      "has_wrapper_chain": false,
+      "has_uma_humanmale": false,
+      "has_uma_humanfemale": false,
+      "has_hips": true,
+      "sample": [
+        "Hips",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "LeftToeBase",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot",
+        "RightToeBase",
+        "Spine02",
+        "Spine01",
+        "Spine",
+        "LeftShoulder",
+        "LeftArm",
+        "LeftForeArm",
+        "LeftHand"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "collections": [
+        "Zombies"
+      ]
+    }
+  ]
+}

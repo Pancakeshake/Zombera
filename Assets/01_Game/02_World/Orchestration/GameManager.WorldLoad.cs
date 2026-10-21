@@ -15,6 +15,7 @@ namespace Zombera.Core
             _worldLoadInProgress = true;
             var loadCompleted = false;
             LoadingScreenOverlay.Show("Loading world scene...");
+            LoadingScreenOverlay.BeginStep("Loading world scene (load + integration)");
             var displayedProgress = LoadingProgressPrepareWorldLoad;
             LoadingScreenOverlay.SetProgress(displayedProgress, "Loading world scene...");
 
@@ -40,6 +41,12 @@ namespace Zombera.Core
                 loadOperation.allowSceneActivation = false;
 
                 var loadStartedAt = Time.unscaledTime;
+
+                // WALL CLOCK. Time.unscaledTime only advances on a completed frame, so the timeout below cannot
+                // fire while the load itself blocks - and on the production world it blocks for minutes. This is
+                // the number that was missing: it is Unity's own scene load PLUS integration, during which the
+                // scene's Awake/OnEnable run (roads and the player spawner log from inside this loop).
+                var loadWallClockStart = Time.realtimeSinceStartup;
                 var loadTimeoutSeconds = Mathf.Max(5f, worldSceneLoadTimeoutSeconds);
 
                 while (loadOperation.progress < 0.9f)
@@ -59,9 +66,27 @@ namespace Zombera.Core
                     yield return null;
                 }
 
+                var loadBlockedSeconds = Mathf.Max(0f, Time.realtimeSinceStartup - loadWallClockStart);
+                LoadingScreenOverlay.SetStepDetail("scene load + integration took " +
+                                                   loadBlockedSeconds.ToString("F1") + "s");
+
+                if (loadBlockedSeconds >= loadTimeoutSeconds)
+                {
+                    Debug.LogWarning(
+                        "[GameManager] Loading world scene '" + targetWorldSceneName + "' took " +
+                        loadBlockedSeconds.ToString("F1") + "s, over the " +
+                        loadTimeoutSeconds.ToString("F1") + "s load timeout. The timeout cannot fire while the " +
+                        "main thread is blocked in the load, so the cost is reported here instead of enforced. " +
+                        "Unity reports this span as scene Integration, and the scene's own Awake/OnEnable run " +
+                        "inside it - compare against the scene's object count before blaming a single system.",
+                        this);
+                }
+
                 var minimumDuration = Mathf.Max(0f, minimumLoadingScreenSeconds);
                 var elapsed = 0f;
                 var finalizeStartProgress = displayedProgress;
+
+                LoadingScreenOverlay.BeginStep("Preparing world data");
 
                 while (elapsed < minimumDuration)
                 {
@@ -74,10 +99,22 @@ namespace Zombera.Core
 
                 yield return null;
                 displayedProgress = Mathf.Max(displayedProgress, LoadingProgressSceneActivationStart);
+
+                // HONEST LABEL. Unity's scene activation is one uninterruptible operation: from the assignment
+                // below until isDone, no frame completes, so neither this loop nor the loading screen can run.
+                // Saying "no progress is available" is the truth; the old label implied a normal step and read
+                // as a hang once activation began to take minutes.
+                LoadingScreenOverlay.BeginStep("Activating world scene (Unity activation - not interruptible)");
                 LoadingScreenOverlay.SetProgress(displayedProgress, "Activating world scene...");
 
                 // Avoid one-frame duplicate UGUI EventSystem overlap during async scene activation.
                 DisableUnityUiEventSystemsForSceneTransition();
+
+                // WALL CLOCK, deliberately. Time.unscaledDeltaTime only advances on a COMPLETED frame, so the
+                // loop below cannot accumulate any time during the blocking part - which is why the 30 s
+                // timeout it checks never fired on a 420 s activation. realtimeSinceStartup reads the system
+                // timer, so it still spans the block.
+                var activationWallClockStart = Time.realtimeSinceStartup;
                 loadOperation.allowSceneActivation = true;
 
                 var activationElapsed = 0f;
@@ -103,8 +140,23 @@ namespace Zombera.Core
                     yield return null;
                 }
 
+                // Report the REAL activation cost. A failure here is not raised on purpose: the scene has
+                // already activated successfully, and discarding a good load because it was slow would be
+                // worse than naming the cost. This is the number that was invisible before.
+                var activationBlockedSeconds = Mathf.Max(0f, Time.realtimeSinceStartup - activationWallClockStart);
+                if (activationBlockedSeconds >= activationTimeoutSeconds)
+                {
+                    Debug.LogWarning(
+                        "[GameManager] World scene activation blocked the main thread for " +
+                        activationBlockedSeconds.ToString("F1") + "s, over the " +
+                        activationTimeoutSeconds.ToString("F1") + "s activation timeout. That timeout cannot " +
+                        "fire during the block, so it is reported here instead of enforced. Compare this number " +
+                        "against the scene's object count before assuming the activation itself is the problem.",
+                        this);
+                }
+
                 LoadingScreenOverlay.SetProgress(Mathf.Max(displayedProgress, LoadingProgressSceneLoaded),
-                    "World scene loaded.");
+                    "activation blocked " + activationBlockedSeconds.ToString("F1") + "s");
                 loadCompleted = true;
             }
             finally

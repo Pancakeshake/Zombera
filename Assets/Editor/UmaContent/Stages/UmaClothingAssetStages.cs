@@ -55,7 +55,14 @@ namespace Zombera.Editor
             // ONE TEXTURE PER CHANNEL. This used to assign a single texture to every slot, which put the
             // albedo into the normal map and the metallic map too. See UmaOverlayTextures for why a channel
             // needs BOTH its type and its property name to be identified.
+            //
+            // IMPORT THE SOURCE MESH'S OWN TEXTURES FIRST. Measured: the Meshy T-shirt shipped a 2.7 MB albedo beside
+            // its FBX and the overlay was built from three 4x4 placeholders, which is why every render of it read as
+            // blank fabric. Nothing had ever copied them into Material/, which is the only place Resolve looks.
             var notes = new List<string>();
+            var sourceNotes = UmaOverlayTextures.ImportSourceTextures(context);
+            for (var i = 0; i < sourceNotes.Count; i++) context.Line(sourceNotes[i]);
+
             var textures = UmaOverlayTextures.Resolve(context, slot.material, notes);
 
             if (textures == null || textures.Length == 0)
@@ -146,6 +153,7 @@ namespace Zombera.Editor
             // harmless at runtime (the slot is not in that avatar's recipe) but it is misleading in the
             // inspector and hides the fact that the garment is single-race.
             recipe.Hides = ResolveHides(context.Category, compatibleRaces, context);
+            recipe.HideTags = ResolveHideTags(context.Category, context);
             recipe.suppressWardrobeSlots = new List<string>();
             recipe.DisplayValue = context.ItemName;
 
@@ -300,6 +308,28 @@ namespace Zombera.Editor
                              "; the body will show through.");
 
             return hides;
+        }
+
+        /// <summary>
+        ///     Resolves <c>HideTags</c> - see <see cref="UmaContentPipelineRegistry.BodyTagsToHide" /> for the three
+        ///     separate hiding mechanisms and the measurement that identified this one as the missing piece.
+        /// </summary>
+        private static List<string> ResolveHideTags(string wardrobeSlot, UmaContentContext context)
+        {
+            var tags = new List<string>();
+            var wanted = UmaContentPipelineRegistry.BodyTagsToHide(wardrobeSlot, context.ItemName);
+            for (var i = 0; i < wanted.Count; i++)
+            {
+                tags.Add(wanted[i]);
+            }
+
+            if (tags.Count > 0)
+            {
+                context.Line("hide tags: " + string.Join(",", tags) +
+                             " (the body region this garment covers is not drawn inside it)");
+            }
+
+            return tags;
         }
     }
 

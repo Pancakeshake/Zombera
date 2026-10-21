@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 4940036323664925308, guid: 01d74da25ba8f4f49b79b89e5a496b78, type: 3}
       propertyPath: m_Name
-      value: WashBasin01 Variant
+      value: WashBasin_074x050x030_White
       objectReference: {fileID: 0}
     - target: {fileID: 5356186964543069871, guid: 01d74da25ba8f4f49b79b89e5a496b78, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,49 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 4940036323664925308, guid: 01d74da25ba8f4f49b79b89e5a496b78, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3775015903721887743}
   m_SourcePrefab: {fileID: 100100000, guid: 01d74da25ba8f4f49b79b89e5a496b78, type: 3}
+--- !u!23 &2709224595387866360 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 442806208015697008, guid: 01d74da25ba8f4f49b79b89e5a496b78, type: 3}
+  m_PrefabInstance: {fileID: 2574986465704761480}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &3873666531174912404 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 1620794093225724188, guid: 01d74da25ba8f4f49b79b89e5a496b78, type: 3}
+  m_PrefabInstance: {fileID: 2574986465704761480}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &7043541573806961325 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 4756820668777032229, guid: 01d74da25ba8f4f49b79b89e5a496b78, type: 3}
+  m_PrefabInstance: {fileID: 2574986465704761480}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &7436208592175647476 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4940036323664925308, guid: 01d74da25ba8f4f49b79b89e5a496b78, type: 3}
+  m_PrefabInstance: {fileID: 2574986465704761480}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &3775015903721887743
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7436208592175647476}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.00000023841858, y: 0.15135166, z: 0.00621441}
+  m_Size: 0.74072087
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.02138277
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 3873666531174912404}
+    - renderer: {fileID: 7043541573806961325}
+    - renderer: {fileID: 2709224595387866360}
+  m_Enabled: 1

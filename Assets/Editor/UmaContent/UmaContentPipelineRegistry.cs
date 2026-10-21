@@ -167,12 +167,88 @@ namespace Zombera.Editor
         {
             switch (wardrobeSlot)
             {
-                case "Helmet": return new[] { "Head" };
+                // Helmet DELIBERATELY HIDES NOTHING - the same correction Chest needed, for the same reason.
+                //
+                // It used to return "Head", which on HumanMale resolves to the base slot 'M_High poly Head'.
+                // That slot is not a helmet-shaped hole, it is THE ENTIRE HEAD - face, eyes, mouth and the 18
+                // expression bones. MEASURED on the Camo_Hat built through this pipeline: the recipe shipped
+                // with `Hides: M_High poly Head` and UmaVerifyStage reported the worn avatar as
+                // verts 6336 -> 4460, bones 111 -> 93. The hat contributes ~1324 verts, so hiding the head
+                // removed ~3200 - more than the hat adds, which is why Verify failed it with "the recipe
+                // contributed no geometry". A cap that sits ON the head cannot hide the head.
+                //
+                // UMA's own content agrees: of 99 stock recipes none of the headwear hides the head, and the
+                // base recipes declare no hair slot for a helmet to hide instead (male base slots are
+                // MaleTorso, MaleFeet, MaleHands, MaleLegs, Head, MaleEyes, MaleInnerMouth). So there is
+                // nothing here that a cap SHOULD hide.
+                //
+                // A garment that genuinely encloses the head - a full-face riot or motorcycle helmet - must
+                // therefore say so explicitly rather than inherit it from occupying the Helmet slot. The
+                // mechanism for that does not exist yet; see BodySlotFragmentsToHide's remarks above, which
+                // already commit to the same rule for the torso.
                 case "Legs": return new[] { "Legs" };
                 case "Feet": return new[] { "Feet" };
                 case "Hands": return new[] { "Hands" };
                 default: return new string[0];
             }
+        }
+
+        /// <summary>
+        ///     Items that must hide the body's Torso region, opted in BY NAME.
+        ///     <para>
+        ///     WHY PER ITEM AND NOT PER WARDROBE SLOT. Occupying Chest says nothing about whether a
+        ///     garment covers the body enough to justify not drawing it. Both answers are measured:
+        ///     </para>
+        ///     <para>
+        ///     A LOOSE, COARSE garment needs the hide. MaleHoodie_RT is a 3.2k-vertex shell sitting
+        ///     4-20 mm off the body, and the body surface breaks through it between vertices; measured,
+        ///     its worn avatar draws 9582 vertices without the tag and 9172 with it, and the render shows
+        ///     skin patches across the chest and shoulders without it. UMA's own MaleHoodie_Recipe carries
+        ///     the tag for the same reason.
+        ///     </para>
+        ///     <para>
+        ///     A TIGHT garment must NOT. Hiding the Torso also removes a fragment of MaleTorso that
+        ///     carries arm geometry, which is left floating beside the hand - measured on Shirt_Shell,
+        ///     which needed no hide once its fit was corrected and renders cleanly with the whole body
+        ///     intact.
+        ///     </para>
+        /// </summary>
+        private static readonly HashSet<string> ItemsHidingTorso = new()
+        {
+            "MaleHoodie_RT"
+        };
+
+        /// <summary>
+        ///     Resolves <c>HideTags</c> - UMA's THIRD hiding mechanism, and the one this project was missing.
+        ///     <para>
+        ///     There are three, and they are not interchangeable: <c>Hides</c> removes a whole base-recipe slot by
+        ///     name; <c>MeshHideAssets</c> removes individual triangles of a named slot; and <c>HideTags</c>
+        ///     removes every body slot carrying a matching tag. The remarks above correctly established that
+        ///     UMA's shirt-type garments hide no SLOTS - but that is only two of the three mechanisms, so Chest
+        ///     was left returning nothing at all.
+        ///     </para>
+        ///     <para>
+        ///     MEASURED against UMA's own MaleHoodie, which is the precedent: a full-depth recipe diff between it
+        ///     and an identical garment built by this pipeline showed <c>MeshHideAssets = 1</c>,
+        ///     <c>HideTags = 1</c>, and <c>Hides = 0</c> on the stock side. The tag is <c>"Torso"</c> - printed
+        ///     directly from the asset. <c>Hides</c> being empty on BOTH is what made two earlier explanations
+        ///     wrong.
+        ///     </para>
+        ///     <para>
+        ///     HOW COSTLY OMITTING IT IS depends on the garment, and that is why the decision moved to
+        ///     <see cref="ItemsHidingTorso" />: measured on a loose hoodie it is the difference between a clean
+        ///     render and skin patches across the chest, and on a tight shirt it is the difference between a
+        ///     clean render and a floating fragment beside the hand.
+        ///     </para>
+        /// </summary>
+        public static IReadOnlyList<string> BodyTagsToHide(string wardrobeSlot, string itemName)
+        {
+            // The wardrobe slot is deliberately NOT consulted: it cannot tell a loose garment from a tight
+            // one, which is the only distinction that matters here.
+            if (!string.IsNullOrEmpty(itemName) && ItemsHidingTorso.Contains(itemName))
+                return new[] { "Torso" };
+
+            return new string[0];
         }
 
         /// <summary>

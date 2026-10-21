@@ -102,6 +102,34 @@ namespace Zombera.World.Simulation
             SyncGroupsToRegions(regions);
         }
 
+        /// <summary>
+        ///     Seeds survivor groups from the region list ONCE and projects them back onto the regions, without
+        ///     stepping.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THIS IS PUBLIC. Region conversion reads <c>region.survivorGroups</c>, and a region can be
+        ///     converted on the chunk-streaming tick (0.25 s) long before the first simulation tick (10 s) reaches
+        ///     <see cref="SimulateSurvivorGroups" />. Measured in run 20261017-145749: the Full and Reduced regions
+        ///     materialised 115 zombies and ZERO survivors, because at conversion time no group had been seeded and
+        ///     <c>RegionManager.EnsureRuntimeEntities</c> latches <c>RuntimeMaterialized</c> on its first pass.
+        ///     <para>
+        ///         THE SYNC IS NOT OPTIONAL. <see cref="EnsureSeeded" /> fills this manager's private <c>_groups</c>
+        ///         list; the REGION list is only repopulated by <see cref="SyncGroupsToRegions" />, which normally
+        ///         runs at the end of a simulated tick. Seeding without syncing leaves every region at
+        ///         <c>survivorGroups = 0</c> and materialises no survivor - which is exactly what the first attempt
+        ///         at this measured.
+        ///     </para>
+        ///     Both halves guard on <c>_seeded</c> / are idempotent, so calling this and then simulating never seeds
+        ///     twice.
+        /// </remarks>
+        public void EnsureSeededForRegions(IReadOnlyList<Region> regions)
+        {
+            if (regions == null || regions.Count == 0) return;
+
+            EnsureSeeded(regions);
+            SyncGroupsToRegions(regions);
+        }
+
         public bool TryResolveHordeEncounter(ZombieHorde horde, out string summary)
         {
             summary = null;

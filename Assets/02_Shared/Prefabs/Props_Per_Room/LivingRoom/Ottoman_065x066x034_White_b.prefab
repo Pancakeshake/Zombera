@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 3706351311640891534, guid: 36a1caa45d37b96409fc9288721c7fd5, type: 3}
       propertyPath: m_Name
-      value: Sofa41
+      value: Ottoman_065x066x034_White_b
       objectReference: {fileID: 0}
     - target: {fileID: 5750318181624484580, guid: 36a1caa45d37b96409fc9288721c7fd5, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,37 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 3706351311640891534, guid: 36a1caa45d37b96409fc9288721c7fd5, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7603466380351630410}
   m_SourcePrefab: {fileID: 100100000, guid: 36a1caa45d37b96409fc9288721c7fd5, type: 3}
+--- !u!1 &3940334381295885629 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 3706351311640891534, guid: 36a1caa45d37b96409fc9288721c7fd5, type: 3}
+  m_PrefabInstance: {fileID: 414748839649398195}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &7603466380351630410
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3940334381295885629}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.32150215, y: 0.16743647, z: 0.32503766}
+  m_Size: 0.6555382
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.018923758
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 9061024163339968074}
+  m_Enabled: 1
+--- !u!23 &9061024163339968074 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8682450418108912633, guid: 36a1caa45d37b96409fc9288721c7fd5, type: 3}
+  m_PrefabInstance: {fileID: 414748839649398195}
+  m_PrefabAsset: {fileID: 0}

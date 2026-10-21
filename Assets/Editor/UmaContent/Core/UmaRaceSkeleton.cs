@@ -24,6 +24,23 @@ using UnityEngine;
 
 namespace Zombera.Editor
 {
+    /// <summary>One bone's LOCAL rest transform, as the race TPose declares it.</summary>
+    public readonly struct UmaBoneRestPose
+    {
+        public UmaBoneRestPose(Vector3 position, Quaternion rotation, Vector3 scale)
+        {
+            Position = position;
+            Rotation = rotation;
+            Scale = scale;
+        }
+
+        public Vector3 Position { get; }
+
+        public Quaternion Rotation { get; }
+
+        public Vector3 Scale { get; }
+    }
+
     /// <summary>Skeleton facts read from a race's base recipe. Immutable once loaded.</summary>
     public sealed class UmaRaceSkeleton
     {
@@ -32,17 +49,39 @@ namespace Zombera.Editor
         private UmaRaceSkeleton(
             string raceName,
             Dictionary<int, Matrix4x4> bindPosesByBoneHash,
-            List<string> bodySlotNames)
+            List<string> bodySlotNames,
+            Dictionary<int, UmaBoneRestPose> restPoseByBoneHash)
         {
             RaceName = raceName;
             BindPosesByBoneHash = bindPosesByBoneHash;
             BodySlotNames = bodySlotNames;
+            RestPoseByBoneHash = restPoseByBoneHash;
         }
 
         public string RaceName { get; }
 
         /// <summary>Bindpose per <c>Animator.StringToHash(boneName)</c>, unioned across the base slots.</summary>
         public Dictionary<int, Matrix4x4> BindPosesByBoneHash { get; }
+
+        /// <summary>
+        ///     Local rest transform per bone name hash, from the race's <c>UmaTPose</c>.
+        ///     <para>
+        ///     THIS IS WHAT A GARMENT'S OWN <c>umaBones</c> MUST AGREE WITH, and the reason it exists: UMA builds
+        ///     runtime bones from the slot's stored <c>umaBones</c> local TRS, so a slot that describes a
+        ///     different rest skeleton than the race binds the garment to bones that do not exist where it was
+        ///     skinned. MEASURED on the produced Shirt_White slot against UMA's own stock MaleHoodie slot, both
+        ///     compared to this TPose: the stock slot's bone POSITIONS match to 0.00000 m (43 of 51 bones exact),
+        ///     while ours were out by up to 1.04672 m with exactly 1 of 35 bones exact. That garment tore between
+        ///     unrelated parts of the body rather than moving rigidly, while every other check - bone names,
+        ///     weight indices, normalised weights, mesh space, aligned bindposes, merge - passed.
+        ///     </para>
+        ///     <para>
+        ///     A Blender-derived slot writes these from the FBX hierarchy, i.e. from whatever bind the DCC
+        ///     emitted, which is the same failure mode UmaAlignBindPosesStage already corrects one field over.
+        ///     </para>
+        /// </summary>
+        public Dictionary<int, UmaBoneRestPose> RestPoseByBoneHash { get; }
+
 
         /// <summary>
         ///     Slot names from the base recipe - the legal values for a wardrobe recipe's <c>Hides</c>.
@@ -116,9 +155,42 @@ namespace Zombera.Editor
                 return false;
             }
 
-            skeleton = new UmaRaceSkeleton(raceName, bindPoses, slotNames);
+            skeleton = new UmaRaceSkeleton(raceName, bindPoses, slotNames,
+                ReadRestPose(raceData, bindPoses.Count));
             Cache[raceName] = skeleton;
             return true;
+        }
+
+        /// <summary>
+        ///     Reads the race TPose into local-transform-per-hash. Non-fatal: a race without a readable TPose
+        ///     yields an empty table, and the stage that consumes it then reports that it could not align rather
+        ///     than silently doing nothing.
+        /// </summary>
+        private static Dictionary<int, UmaBoneRestPose> ReadRestPose(RaceData raceData, int expectedBones)
+        {
+            var result = new Dictionary<int, UmaBoneRestPose>(expectedBones);
+            var tpose = raceData.TPose;
+
+            // DeSerialize has no guard of its own - it does `new MemoryStream(serializedChunk)` - and it only
+            // populates boneInfo when that is null.
+            if (tpose == null || tpose.serializedChunk == null || tpose.serializedChunk.Length == 0)
+                return result;
+
+            if (tpose.boneInfo == null)
+                tpose.DeSerialize();
+
+            if (tpose.boneInfo == null)
+                return result;
+
+            for (var i = 0; i < tpose.boneInfo.Length; i++)
+            {
+                var bone = tpose.boneInfo[i];
+                if (!string.IsNullOrEmpty(bone.name))
+                    result[UMAUtils.StringToHash(bone.name)] = new UmaBoneRestPose(
+                        bone.position, bone.rotation, bone.scale);
+            }
+
+            return result;
         }
 
         /// <summary>Base slot names whose name contains <paramref name="fragment" />, case-insensitive.</summary>

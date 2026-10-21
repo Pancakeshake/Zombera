@@ -114,11 +114,22 @@ MonoBehaviour:
   mapMagicFlatterSpawnSamples: 48
   mapMagicMaxSpawnSlopeDegrees: 18
   devModeSpawnInventoryItems:
+  - {fileID: 11400000, guid: fec6ca5f84d1d174f9d9442af1b7c9e8, type: 2}
+  - {fileID: 11400000, guid: 0898ceeb868f0904d8c9b54ac37587e8, type: 2}
+  - {fileID: 11400000, guid: 54622bc2c530a154b8f62ff6e276f963, type: 2}
+  - {fileID: 11400000, guid: c7408a353831c0046903041e5d41945b, type: 2}
+  - {fileID: 11400000, guid: a29cf288ceb1464448e746698b62cb65, type: 2}
+  - {fileID: 11400000, guid: c25c850e4cca3f54e83d874bba29cc2e, type: 2}
+  - {fileID: 11400000, guid: 8f593f46fad80bf458458fbae8b9b0d7, type: 2}
   - {fileID: 11400000, guid: eeba5c26d1901ec4685a8bfdc015c870, type: 2}
   - {fileID: 11400000, guid: d9032f827f81b35469c186a3c77747b3, type: 2}
   - {fileID: 11400000, guid: 686e063dfd9aa93499b96b58e858fbb6, type: 2}
   - {fileID: 11400000, guid: 0b68ad1b532b13a46a330bc0c57679d1, type: 2}
   - {fileID: 11400000, guid: 7d5da410a00b38049b6e8c206739b0d3, type: 2}
+  - {fileID: 11400000, guid: 8637c7f893778bf4481aae191d151812, type: 2}
+  - {fileID: 11400000, guid: eeb5d91726906af4fbd293c415effd0a, type: 2}
+  - {fileID: 11400000, guid: 719001448b5e84c489febaad1e826012, type: 2}
+  - {fileID: 11400000, guid: 9cb213ba43299f0498fd5b1767cfcad3, type: 2}
   - {fileID: 11400000, guid: 2af3e478e6be1eb4cbde8e73885a57a6, type: 2}
   - {fileID: 11400000, guid: f2dbe3a13bf835949843e30cd31b4350, type: 2}
   - {fileID: 11400000, guid: 2a9d08aec69d8fe4089c78a5e886a89f, type: 2}

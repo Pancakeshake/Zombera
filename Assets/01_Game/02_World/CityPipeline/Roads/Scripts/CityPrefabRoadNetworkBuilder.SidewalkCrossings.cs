@@ -110,6 +110,13 @@ namespace Zombera.World.Roads
         ///     Empties the Sidewalks folder before the bands are re-laid, so the rebuild REPLACES the flat
         ///     pavement rather than stacking a second copy on top of it.
         /// </summary>
+        /// <remarks>
+        ///     The sweep is over DIRECT CHILDREN and that already covers both layouts. In combine mode the
+        ///     children are the per-city folders (<c>Sidewalks/&lt;city&gt;/Combined_&lt;mat&gt;</c>), and
+        ///     destroying a city folder takes its mesh with it; in per-strip mode the children are the
+        ///     strips themselves. Either way the folder comes back empty, which is the contract this method
+        ///     owes its caller.
+        /// </remarks>
         private static int ClearSidewalkBands(Transform networkRoot)
         {
             var folder = networkRoot != null ? networkRoot.Find(ProceduralRoadNetworkNames.Sidewalks) : null;

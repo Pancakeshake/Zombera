@@ -1,6 +1,8 @@
 #if UNITY_EDITOR
+using System.Collections.Generic;
 using UMA;
 using UMA.CharacterSystem;
+using UnityEditor;
 using UnityEngine;
 using Zombera.Core;
 
@@ -35,6 +37,29 @@ namespace Zombera.Editor
             UMAGeneratorBuiltin generator,
             SlotDataAsset garmentOnly = null)
         {
+            var single = recipe == null
+                ? new UMAWardrobeRecipe[0]
+                : new[] { recipe };
+            return BuildOutfit(parent, label, race, single, generator, garmentOnly);
+        }
+
+        /// <summary>
+        ///     Builds one avatar wearing SEVERAL garments - a whole outfit rather than a single item.
+        ///     <para>
+        ///     Each recipe occupies its own wardrobe slot, so Chest and Legs coexist; UMA keys the wardrobe
+        ///     by slot, so two recipes that claimed the SAME slot would silently fight and only one would
+        ///     survive. That is worth knowing before passing a list.
+        ///     </para>
+        /// </summary>
+        public static GameObject BuildOutfit(
+            Transform parent,
+            string label,
+            string race,
+            IReadOnlyList<UMAWardrobeRecipe> recipes,
+            UMAGeneratorBuiltin generator,
+            SlotDataAsset garmentOnly = null,
+            bool warnOnFailure = true)
+        {
             var go = new GameObject("Dressed_" + label);
             go.transform.SetParent(parent, false);
             go.AddComponent<Animator>();
@@ -52,11 +77,25 @@ namespace Zombera.Editor
 
             avatar.ChangeRace(race);
 
-            if (recipe != null)
+            for (var i = 0; recipes != null && i < recipes.Count; i++)
             {
-                // SetSlot(slotName, recipeName) resolves by FILE NAME, and requires the recipe to be filed
-                // under the race and its wardrobeSlot.
-                avatar.SetSlot(recipe.wardrobeSlot, recipe.name);
+                var worn = recipes[i];
+                if (worn == null)
+                    continue;
+
+                // PASS THE RECIPE OBJECT, NOT ITS NAME. `SetSlot(slotName, recipeName)` resolves through
+                // FindSlotRecipe and, when that lookup fails, does NOTHING - the only signal is a
+                // Debug.LogWarning behind `if (Debug.isDebugBuild)`, so in an editor batch the failure is
+                // completely silent. Measured: all ten lineup avatars came back at exactly 6336 vertices,
+                // the bare body, with wardrobeSet=9, after a day of rebuilding items had invalidated
+                // name-based resolution. The object overload takes utr.wardrobeSlot straight off the asset
+                // and skips the lookup, so it cannot go stale.
+                var applied = avatar.SetSlot(worn);
+                if (!applied && warnOnFailure)
+                {
+                    Debug.LogWarning("[UmaDressedAvatar] SetSlot refused recipe '" + worn.name
+                                     + "' for slot '" + worn.wardrobeSlot + "' while building " + label);
+                }
             }
 
             // NO SetColor HERE, AND THAT IS THE FIX FOR A REAL BUG.
@@ -74,6 +113,18 @@ namespace Zombera.Editor
             avatar.BuildCharacter();
             if (avatar.umaData == null)
                 return null;
+
+            // DISCARD THE DEFERRED BUILD ENTIRELY - do not invoke it.
+            //
+            // `BuildCharacter()` schedules `InternalGenerateSingleUMA` on `EditorApplication.delayCall` when
+            // the editor is compiling or updating. That method begins with `CleanupGeneratedData()`, which
+            // DESTROYS the generated mesh, and it is not safe to run from here: invoked synchronously it
+            // throws NullReferenceException at DynamicCharacterAvatar.cs:772 on `predefinedDNA.Clone()`, and
+            // left pending it fires later against a destroyed avatar (MissingReferenceException at :755).
+            // Either way the net result was an avatar with `renderers=0`.
+            //
+            // The mesh is generated explicitly below instead, so the deferred path is never needed.
+            EditorApplication.delayCall = null;
 
             // GARMENT ONLY, when asked. An inventory icon is an icon OF THE ITEM - a picture of somebody
             // wearing it is a portrait, and it makes a colour variant hard to read besides.
@@ -96,7 +147,37 @@ namespace Zombera.Editor
                     avatar.umaData.umaRecipe.slotDataList = keep.ToArray();
             }
 
-            generator.GenerateSingleUMA(avatar.umaData, true);
+            // FIRE NO EVENTS, AND THAT IS NOT AN OPTIMISATION - IT IS WHAT LETS A GARMENT-ONLY AVATAR BUILD.
+            //
+            // `fireEvents: true` runs UMAReady -> umaData.FireUpdatedEvent -> DynamicDNAConverterController
+            // .ApplyHeightMassRadius -> BaseCharacterModifier.UpdateCharacterHeightMassRadius, which does
+            //     int boneHash = _mechanimBoneDict["Head"];
+            //     var pos = skeleton.GetRelativePosition(boneHash);
+            // with NO BoneExists guard (BaseCharacterModifier.cs:462-463; the neighbouring Neck and eye
+            // lookups at 465 and 476 DO guard, this one does not). The slot filter above deliberately leaves
+            // only the garment in the recipe, so a garment weighted to foot or leg bones has no "Head" in its
+            // skeleton and that line throws `System.Exception: Bone not found.`
+            //
+            // MEASURED: with events on, Boots and Camo_Pants failed IconCapture with exactly that stack while
+            // the shirt, backpack and hat passed. The only difference between them is whether the garment's
+            // own bones happen to include Head, so which garments failed was decided by their weighting
+            // rather than by anything about the item.
+            //
+            // Height, mass and radius describe a real character for gameplay and its collider; a throwaway
+            // icon avatar has neither. By this point GenerateSingleUMA has already merged and uploaded the
+            // mesh, and its `false` branch calls umaData.Show() and returns, so the renderers read below are
+            // complete.
+            // ONLY GENERATE IF THE FLUSH ABOVE DID NOT. Running both would generate twice, and the second
+            // pass begins with CleanupGeneratedData - the same mesh-destroying step the deferred call did.
+            if (avatar.GetComponentsInChildren<Renderer>(true).Length == 0)
+                generator.GenerateSingleUMA(avatar.umaData, false);
+
+            // RE-ASSERT keepAvatar AFTER GENERATION. It is set at the top of this method, but that is BEFORE
+            // ChangeRace and BuildCharacter, and the avatar ends up with the flag off: measured by building
+            // the five-item outfit, capturing it successfully inside the same call, then finding
+            // `renderers=0` on the very next call - the generator had cleaned the mesh up between them.
+            // Setting it here, after the mesh exists, is what makes the avatar survive.
+            avatar.keepAvatar = true;
 
             var renderers = avatar.umaData.GetRenderers();
             if (renderers == null || renderers.Length == 0)

@@ -1,0 +1,36 @@
+DEBUG:BlenderGIS-master.core.checkdeps:GDAL Python binding unavailable
+DEBUG:BlenderGIS-master.core.checkdeps:PyProj unavailable
+DEBUG:BlenderGIS-master.core.checkdeps:Pillow unavailable
+DEBUG:BlenderGIS-master.core.checkdeps:ImageIO Freeimage plugin available
+Error in bpy.app.handlers.load_pre[1]:
+Traceback (most recent call last):
+  File "C:\Users\codyc\AppData\Roaming\Blender Foundation\Blender\5.1\extensions\user_default\auto_rig_pro\src\auto_rig.py", line 49756, in cleanup_line_fx
+    bpy.types.SpaceView3D.draw_handler_remove(handles_lines[0], 'WINDOW')
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: callback_remove(handler): null handler given, invalid or already removed
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\Users\codyc\AppData\Roaming\Blender Foundation\Blender\5.1\extensions\user_default\auto_rig_pro\src\auto_rig.py", line 49760, in cleanup_line_fx
+    if bpy.context.scene.arp_debug_mode:
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'Scene' object has no attribute 'arp_debug_mode'
+Error in bpy.app.handlers.load_pre[2]:
+Traceback (most recent call last):
+  File "C:\Users\codyc\AppData\Roaming\Blender Foundation\Blender\5.1\extensions\user_default\auto_rig_pro\src\auto_rig_smart.py", line 8256, in cleanup
+    bpy.types.SpaceView3D.draw_handler_remove(handles[0], 'WINDOW')
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+ValueError: callback_remove(handler): null handler given, invalid or already removed
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\Users\codyc\AppData\Roaming\Blender Foundation\Blender\5.1\extensions\user_default\auto_rig_pro\src\auto_rig_smart.py", line 8260, in cleanup
+    if bpy.context.scene.arp_debug_mode:
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'Scene' object has no attribute 'arp_debug_mode'
+Error   : EXCEPTION_ACCESS_VIOLATION
+Address : 0x00007FF6D8775F71
+Module  : blender.exe
+Thread  : 0000607c

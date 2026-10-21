@@ -90,6 +90,12 @@ namespace Zombera.World
         /// <summary>Milliseconds the one-off registry scan and merge took.</summary>
         public float RegistryBuildMs { get; private set; }
 
+        /// <summary>Groups whose proxy was baked into the scene by the fence generator.</summary>
+        public int AdoptedProxies { get; private set; }
+
+        /// <summary>Groups whose proxy this component had to merge itself.</summary>
+        public int BuiltProxies { get; private set; }
+
         /// <summary>Why the registry is not built yet, or empty once it is.</summary>
         public string RegistryNote { get; private set; } = "not attempted";
 
@@ -136,7 +142,8 @@ namespace Zombera.World
             if (_registryResolved)
             {
                 Debug.Log("[FenceProxyManager] registered groups=" + _groups.Count +
-                          " pieces=" + PieceCount + " proxies=" + _groups.Count +
+                          " pieces=" + PieceCount +
+                          " adopted=" + AdoptedProxies + " built=" + BuiltProxies +
                           " buildMs=" + RegistryBuildMs.ToString("F1"));
             }
 
@@ -147,6 +154,8 @@ namespace Zombera.World
         {
             _groups.Clear();
             PieceCount = 0;
+            AdoptedProxies = 0;
+            BuiltProxies = 0;
 
             _containerScratch.Clear();
             areasRoot.GetComponentsInChildren(true, _containerScratch);
@@ -155,7 +164,7 @@ namespace Zombera.World
             {
                 var candidate = _containerScratch[i];
                 if (candidate == null) continue;
-                if (!string.Equals(candidate.name, FencesContainerName, System.StringComparison.Ordinal)) continue;
+                if (!string.Equals(candidate.name, FenceProxyNaming.FencesContainerName, System.StringComparison.Ordinal)) continue;
 
                 var group = FenceProxyGroup.Create(candidate, _rendererScratch, _colliderScratch, _scriptScratch);
                 if (group == null) continue;
@@ -168,23 +177,75 @@ namespace Zombera.World
         }
 
         /// <summary>
-        ///     Builds the merged mesh and the proxy object for one group. Returns false when the
-        ///     group has no geometry to merge, so the caller skips it rather than registering a
-        ///     group that can never be swapped.
+        ///     Gives one group its proxy: ADOPTS the one the fence generator baked, or builds one
+        ///     when the container has none. Returns false when the group has no geometry to
+        ///     merge, so the caller skips it rather than registering a group that can never be
+        ///     swapped.
         /// </summary>
+        /// <remarks>
+        ///     Adoption is what makes generation-time baking pay off. Before it existed this
+        ///     merged every container on the first tick - 356 groups, 68,228 pieces, a measured
+        ///     847 ms - whether or not the scene already carried the finished mesh.
+        /// </remarks>
         private bool TryAttachProxy(FenceProxyGroup group)
         {
-            var mesh = FenceProxyMeshBuilder.Build(group.Root, _rendererScratch);
+            if (TryAdoptBakedProxy(group))
+            {
+                AdoptedProxies++;
+                return true;
+            }
+
+            if (!BuildProxy(group)) return false;
+
+            BuiltProxies++;
+            return true;
+        }
+
+        /// <summary>
+        ///     Takes over a proxy baked into the scene by the fence generator. False when the
+        ///     container has none, or has one that lost its mesh.
+        /// </summary>
+        private bool TryAdoptBakedProxy(FenceProxyGroup group)
+        {
+            var baked = group.Root.Find(FenceProxyNaming.ProxyObjectName);
+            if (baked == null) return false;
+
+            var filter = baked.GetComponent<MeshFilter>();
+            if (filter == null || filter.sharedMesh == null) return false;
+
+            var renderer = baked.GetComponent<MeshRenderer>();
+            if (renderer == null) return false;
+
+            // A baked proxy can reference a material asset deleted out from under it, and an
+            // untextured proxy is harder to read than the pieces it stands in for.
+            if (renderer.sharedMaterial == null)
+                renderer.sharedMaterial =
+                    GetProxyMaterial(FenceProxyMaterialBuilder.FirstMaterial(group.PieceRenderers));
+
+            // Baked inactive, but a partially-applied run could have left it on. The pieces are
+            // the canonical near state, so the swap always starts from there.
+            baked.gameObject.SetActive(false);
+
+            group.Proxy = baked.gameObject;
+            group.ProxyIsBaked = true;
+            return true;
+        }
+
+        /// <summary>Merges the group's pieces into a new proxy object at runtime.</summary>
+        private bool BuildProxy(FenceProxyGroup group)
+        {
+            var mesh = FenceProxyMeshBuilder.Build(group.Root, group.PieceRenderers);
             if (mesh == null) return false;
 
-            var proxy = new GameObject(ProxyName);
+            var proxy = new GameObject(FenceProxyNaming.ProxyObjectName);
             proxy.layer = 0;   // never layer 7: a blocker on the NavMesh layer would be baked
             proxy.transform.SetParent(group.Root, false);
 
             proxy.AddComponent<MeshFilter>().sharedMesh = mesh;
 
             var renderer = proxy.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = GetProxyMaterial(FirstMaterial(_rendererScratch));
+            renderer.sharedMaterial =
+                GetProxyMaterial(FenceProxyMaterialBuilder.FirstMaterial(group.PieceRenderers));
             // Distance geometry: shadows off. Shadow casting is a per-renderer pass and a
             // fence 100 m out contributes nothing a player can read.
             renderer.shadowCastingMode = ShadowCastingMode.Off;
@@ -193,48 +254,24 @@ namespace Zombera.World
             renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
 
             group.Proxy = proxy;
+            group.ProxyIsBaked = false;
             proxy.SetActive(false);
             return true;
         }
 
-        private static Material FirstMaterial(List<Renderer> renderers)
-        {
-            for (var i = 0; i < renderers.Count; i++)
-            {
-                var shared = renderers[i] != null ? renderers[i].sharedMaterials : null;
-                if (shared != null && shared.Length > 0 && shared[0] != null) return shared[0];
-            }
-            return null;
-        }
-
         /// <summary>
-        ///     An OPAQUE copy of a kit material, cached per source.
+        ///     An OPAQUE copy of a kit material, cached per source for the runtime path. The
+        ///     rules themselves live in <see cref="FenceProxyMaterialBuilder" />, shared with the
+        ///     city pipeline, which saves the same material as an asset because a proxy baked
+        ///     into a scene cannot reference one that only exists in memory.
         /// </summary>
-        /// <remarks>
-        ///     Turning alpha clip OFF is what fixes the chain-link panel disappearing at range.
-        ///     Its wire covers 7.0% of the tile, so the mip chain averages alpha toward 0.07 and
-        ///     falls below <c>_Cutoff</c> - at which point the ENTIRE panel clips away, not just
-        ///     its holes. With clip off, the averaged colour is what renders, which is exactly
-        ///     the grey haze real chain-link reads as from far away.
-        ///     <para>
-        ///         Derived from the real material rather than authored fresh, so the proxy
-        ///         inherits the colour and is guaranteed to reference a shader that is in the
-        ///         build. A <c>Shader.Find</c> at runtime is the thing AGENTS.md warns about.
-        ///     </para>
-        /// </remarks>
         private Material GetProxyMaterial(Material source)
         {
             if (source == null) return null;
             if (_proxyMaterials.TryGetValue(source, out var cached)) return cached;
 
-            var proxy = new Material(source) { name = source.name + "_Proxy" };
-            proxy.SetFloat("_AlphaClip", 0f);
-            proxy.DisableKeyword("_ALPHATEST_ON");
-            proxy.SetFloat("_Surface", 0f);
-            if (proxy.HasProperty("_Cutoff")) proxy.SetFloat("_Cutoff", 0f);
-            proxy.renderQueue = -1;
-            proxy.SetOverrideTag("RenderType", "Opaque");
-            proxy.enableInstancing = true;
+            var proxy = FenceProxyMaterialBuilder.MakeOpaqueCopy(source);
+            if (proxy == null) return null;
 
             _proxyMaterials[source] = proxy;
             return proxy;
@@ -289,7 +326,7 @@ namespace Zombera.World
             // file to the assembly the city pipeline lives in, for no gain: the container has a
             // fixed name and the builder names it, so a name lookup is enough. Find searches the
             // whole hierarchy natively and is called at most once per registryRetrySeconds.
-            var root = GameObject.Find(AreasContainerName);
+            var root = GameObject.Find(FenceProxyNaming.AreasContainerName);
             return root != null ? root.transform : null;
         }
 
@@ -372,12 +409,24 @@ namespace Zombera.World
         public void ReleaseProxies()
         {
             var released = 0;
+            var destroyed = 0;
+
             for (var i = 0; i < _groups.Count; i++)
             {
                 var group = _groups[i];
                 if (group == null) continue;
+
                 group.SetFar(false);
-                if (group.Proxy != null) DestroyObject(group.Proxy);
+
+                // Only proxies this component created may be destroyed. A baked one is a scene
+                // object the fence generator authored, so destroying it would delete part of the
+                // generated world from a verification pass that is meant to be reversible.
+                if (!group.ProxyIsBaked && group.Proxy != null)
+                {
+                    DestroyObject(group.Proxy);
+                    destroyed++;
+                }
+
                 released++;
             }
 
@@ -390,8 +439,11 @@ namespace Zombera.World
             RenderersHidden = 0;
             CollidersDisabled = 0;
             ScriptsDisabled = 0;
+            AdoptedProxies = 0;
+            BuiltProxies = 0;
 
-            Debug.Log("[FenceProxyManager] released proxies for " + released + " groups.");
+            Debug.Log("[FenceProxyManager] released " + released + " groups, destroyed " +
+                      destroyed + " runtime-built proxies (baked ones left in the scene).");
         }
 
         private static void DestroyObject(Object target)
@@ -400,9 +452,5 @@ namespace Zombera.World
             if (Application.isPlaying) Destroy(target);
             else DestroyImmediate(target);
         }
-
-        private const string AreasContainerName = "CityNamedAreas";
-        private const string FencesContainerName = "Fences";
-        private const string ProxyName = "FenceProxy";
     }
 }

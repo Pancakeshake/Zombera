@@ -18,6 +18,12 @@ namespace Zombera.UI.Menus
     {
         private const float VisualProgressSpeed = 0.65f;
         private const float BackgroundSwapIntervalSeconds = 5f;
+
+        /// <summary>
+        ///     How often the step line is re-rendered, so its elapsed counter visibly advances even while the
+        ///     progress value is unchanged. Without this the screen looks identical to a hung program.
+        /// </summary>
+        private const float VisualRefreshSeconds = 0.2f;
         // ONE SOURCE OF TRUTH FOR WHERE THE ART LIVES. The slideshow addresses these images three different ways -
         // AssetDatabase by folder, AssetDatabase by explicit path, and Resources by folder - and the art used to be
         // named in all three. So when the folder MOVED to Assets/02_Shared/Art/Title_LoadingImages, the editor scan
@@ -110,7 +116,12 @@ namespace Zombera.UI.Menus
 
         private Canvas _canvas;
         private float _currentProgress01;
-        private string _currentStatus = "Loading...";
+
+        /// <summary>Owns which step is running and what has already finished. See LoadingStepLedger.</summary>
+        private readonly LoadingStepLedger _steps = new();
+
+        private Text _stepListText;
+        private float _nextVisualRefreshAt;
         private float _displayedProgress01;
         private RawImage _loadingBackgroundImage;
 
@@ -142,7 +153,7 @@ namespace Zombera.UI.Menus
         // ReSharper disable once UnusedMember.Global
         public static float VisibleProgress01 => _instance != null ? _instance._displayedProgress01 : 0f;
         // ReSharper disable once UnusedMember.Global
-        public static string VisibleStatus => _instance != null ? _instance._currentStatus : string.Empty;
+        public static string VisibleStatus => _instance != null ? _instance._steps.Current : string.Empty;
 
         private void Awake()
         {
@@ -175,6 +186,14 @@ namespace Zombera.UI.Menus
         {
             TryAdvanceBackgroundImage();
 
+            // The step line carries an elapsed counter, so it must be re-rendered on a cadence even when the
+            // progress value has not moved - which is exactly the case during a long blocking step.
+            if (Time.unscaledTime >= _nextVisualRefreshAt)
+            {
+                _nextVisualRefreshAt = Time.unscaledTime + VisualRefreshSeconds;
+                ApplyVisualState();
+            }
+
             if (Mathf.Approximately(_displayedProgress01, _currentProgress01)) return;
 
             _displayedProgress01 = Mathf.MoveTowards(_displayedProgress01, _currentProgress01,
@@ -200,9 +219,42 @@ namespace Zombera.UI.Menus
             _instance._displayedProgress01 = _instance._currentProgress01;
             _instance.ResetBackgroundCycle();
 
-            if (!string.IsNullOrWhiteSpace(status)) _instance._currentStatus = status.Trim();
+            var initialStep = string.IsNullOrWhiteSpace(status) ? _instance._steps.Current : status.Trim();
+
+            // Begin, not Reset: the total-load timer must keep counting across a re-Show of the same overlay,
+            // otherwise a retry or a late status update would silently restart the clock at zero.
+            _instance._steps.Begin(initialStep, Time.unscaledTime);
+            _instance._nextVisualRefreshAt = 0f;
 
             _instance.ApplyVisualState();
+        }
+
+        /// <summary>
+        ///     Ends the running step and starts <paramref name="label" />.
+        /// </summary>
+        /// <remarks>
+        ///     A STEP IS STARTED EXPLICITLY, never inferred from <see cref="SetProgress" />'s status text. Those
+        ///     status strings change every poll ("Building nav mesh... 4s"), so deriving steps from them would
+        ///     bury the one long step under near-duplicate entries. Status text is the step's live DETAIL.
+        /// </remarks>
+        public static void BeginStep(string label)
+        {
+            if (_instance == null || string.IsNullOrEmpty(label)) return;
+
+            _instance._steps.Begin(label, Time.unscaledTime);
+            _instance.ApplyVisualState();
+        }
+
+        /// <summary>
+        ///     Sets the live detail beside the running step - a count, a sub-phase, a settle reason.
+        ///     Deliberately does NOT create an instance: this is called from gameplay code that may run before
+        ///     any loading screen exists.
+        /// </summary>
+        public static void SetStepDetail(string detail)
+        {
+            if (_instance == null) return;
+
+            _instance._steps.SetDetail(detail);
         }
 
         public static void SetProgress(float progress01, string status = null)
@@ -213,7 +265,7 @@ namespace Zombera.UI.Menus
 
             _instance._currentProgress01 = Mathf.Clamp01(progress01);
 
-            if (!string.IsNullOrWhiteSpace(status)) _instance._currentStatus = status.Trim();
+            if (!string.IsNullOrWhiteSpace(status)) _instance._steps.SetDetail(status.Trim());
 
             _instance.ApplyVisualState();
         }
@@ -301,6 +353,11 @@ namespace Zombera.UI.Menus
 
         private void BuildUi(GameObject root)
         {
+            // A fresh overlay starts a fresh load session, so the TOTAL timer begins here rather than at the
+            // first Show(). "Preparing new session..." is reported before any Show() call, and that time is part
+            // of what the player waits through.
+            _steps.Reset("Loading", Time.unscaledTime);
+
             _canvas = root.AddComponent<Canvas>();
             _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             _canvas.sortingOrder = ZomberaCanvasLayer.Loading;
@@ -387,7 +444,17 @@ namespace Zombera.UI.Menus
             _statusText = CreateText(progressRoot.transform, "StatusText", new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(0f, 1f), 26);
             _statusText.alignment = TextAnchor.UpperLeft;
-            _statusText.text = _currentStatus;
+            _statusText.text = _steps.DescribeCurrent(Time.unscaledTime);
+
+            // The completed-step ledger sits directly under the step line. It is what makes a frozen bar
+            // diagnosable: the newest entry names the last step that FINISHED, so the step after it is the one
+            // currently costing the time.
+            _stepListText = CreateText(progressRoot.transform, "StepListText", new Vector2(0f, 1f),
+                new Vector2(1f, 1f), new Vector2(0f, 1f), 18);
+            _stepListText.alignment = TextAnchor.UpperLeft;
+            _stepListText.color = new Color(1f, 1f, 1f, 0.62f);
+            _stepListText.rectTransform.sizeDelta = new Vector2(0f, 104f);
+            _stepListText.rectTransform.anchoredPosition = new Vector2(0f, -34f);
 
             _percentageText = CreateText(progressRoot.transform, "PercentageText", new Vector2(0f, 0.52f),
                 new Vector2(1f, 0.52f), new Vector2(1f, 1f), 24);
@@ -738,10 +805,12 @@ namespace Zombera.UI.Menus
 
             var percent = Mathf.RoundToInt(_displayedProgress01 * 100f);
 
-            if (_percentageText != null) _percentageText.text = percent + "%";
+            if (_percentageText != null)
+                _percentageText.text = percent + "%   total " + _steps.DescribeTotal(Time.unscaledTime);
 
-            if (_statusText != null)
-                _statusText.text = string.IsNullOrWhiteSpace(_currentStatus) ? "Loading..." : _currentStatus;
+            if (_statusText != null) _statusText.text = _steps.DescribeCurrent(Time.unscaledTime);
+
+            if (_stepListText != null) _stepListText.text = _steps.DescribeCompleted();
         }
 
         private static Font ResolveDefaultFont()

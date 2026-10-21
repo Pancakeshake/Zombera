@@ -267,7 +267,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 9139508202578931680, guid: 9204186aabf1ed3419f0db4eb1eef808, type: 3}
       propertyPath: m_Name
-      value: CabinetBase_BCorner01 Variant
+      value: CabinetBase_BCorner01_078x078x092_Brown
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -293,10 +293,42 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 5543487526993847885, guid: 9204186aabf1ed3419f0db4eb1eef808, type: 3}
       insertIndex: -1
       addedObject: {fileID: 8632176338323937249}
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 9139508202578931680, guid: 9204186aabf1ed3419f0db4eb1eef808, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8594541481467140858}
   m_SourcePrefab: {fileID: 100100000, guid: 9204186aabf1ed3419f0db4eb1eef808, type: 3}
 --- !u!4 &1407461431432664372 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5543487526993847885, guid: 9204186aabf1ed3419f0db4eb1eef808, type: 3}
+  m_PrefabInstance: {fileID: 6874219530925486969}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &2427489090856410265 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 9139508202578931680, guid: 9204186aabf1ed3419f0db4eb1eef808, type: 3}
+  m_PrefabInstance: {fileID: 6874219530925486969}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &8594541481467140858
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2427489090856410265}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.39026317, y: 0.45841485, z: 0.15669638}
+  m_Size: 0.91683006
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.026466604
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 9009855340719722483}
+  m_Enabled: 1
+--- !u!23 &9009855340719722483 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 2481287184294673546, guid: 9204186aabf1ed3419f0db4eb1eef808, type: 3}
   m_PrefabInstance: {fileID: 6874219530925486969}
   m_PrefabAsset: {fileID: 0}

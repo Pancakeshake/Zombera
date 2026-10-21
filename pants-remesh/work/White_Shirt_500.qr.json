@@ -1,0 +1,34 @@
+{
+  "before": {
+    "object": "White_Shirt",
+    "verts": 263,
+    "polys": 453,
+    "uv_layers": [
+      "UVMap"
+    ],
+    "materials": [
+      "Material_0.012"
+    ]
+  },
+  "settings": {
+    "target_count": 500,
+    "adaptive_size": 50.0,
+    "adapt_quad_count": false,
+    "symmetry": "X"
+  },
+  "after": {
+    "object": "White_Shirt",
+    "verts": 481,
+    "polys": 438,
+    "uv_layers": [],
+    "materials": [
+      "Material_0.002"
+    ]
+  },
+  "removed_engine_duplicates": [
+    "Retopo_White_Shirt"
+  ],
+  "phase": "done",
+  "elapsed_s": 1.1,
+  "ok": true
+}

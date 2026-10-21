@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 20664813268701581, guid: f83f3f02901e0d74a95fe01e135f840e, type: 3}
       propertyPath: m_Name
-      value: Hutch_135x98x254_5
+      value: Hutch_135x98x254_5_Black
       objectReference: {fileID: 0}
     - target: {fileID: 5283942249766149603, guid: f83f3f02901e0d74a95fe01e135f840e, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,49 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 20664813268701581, guid: f83f3f02901e0d74a95fe01e135f840e, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4847151060653468118}
   m_SourcePrefab: {fileID: 100100000, guid: f83f3f02901e0d74a95fe01e135f840e, type: 3}
+--- !u!23 &2179327305157176299 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8187821551628927044, guid: f83f3f02901e0d74a95fe01e135f840e, type: 3}
+  m_PrefabInstance: {fileID: 8043001167754734511}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &3145965912940547159 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 4915342158860232696, guid: f83f3f02901e0d74a95fe01e135f840e, type: 3}
+  m_PrefabInstance: {fileID: 8043001167754734511}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &3946484402070864583 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 6438670089878202728, guid: f83f3f02901e0d74a95fe01e135f840e, type: 3}
+  m_PrefabInstance: {fileID: 8043001167754734511}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &8058928178840320546 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 20664813268701581, guid: f83f3f02901e0d74a95fe01e135f840e, type: 3}
+  m_PrefabInstance: {fileID: 8043001167754734511}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &4847151060653468118
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8058928178840320546}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0.00000035762787, y: 1.2719951, z: -0.047520965}
+  m_Size: 2.5439906
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.07343868
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 3946484402070864583}
+    - renderer: {fileID: 3145965912940547159}
+    - renderer: {fileID: 2179327305157176299}
+  m_Enabled: 1

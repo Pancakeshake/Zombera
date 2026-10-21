@@ -1,0 +1,229 @@
+{
+  "source_blend": "C:\\Users\\codyc\\OneDrive\\Desktop\\GameDev\\Blender_Game_Assets\\Master\\Master_with_UMA.blend",
+  "align_body": {
+    "json": "A:\\Zombera\\master-shirt-export\\uma-body.json",
+    "residual_m": 0.00476,
+    "axes": [
+      0,
+      1,
+      2
+    ],
+    "signs": [
+      -1,
+      -1,
+      1
+    ],
+    "offset": [
+      -0.01614,
+      -0.05429,
+      -0.00288
+    ]
+  },
+  "source": {
+    "mesh": "Camo_boots_M",
+    "vertices": 517,
+    "polygons": 499,
+    "uv_layers": [
+      "UVMap"
+    ],
+    "materials": [
+      "Camo_boots_baked"
+    ],
+    "vertex_groups": 6,
+    "armature": "Hips",
+    "armature_bones": 153,
+    "armature_scale": [
+      0.01,
+      0.01,
+      0.01
+    ],
+    "bounds": [
+      [
+        -0.3989,
+        -0.2873,
+        -0.0396
+      ],
+      [
+        0.3519,
+        0.1003,
+        0.3284
+      ]
+    ],
+    "world_size_m": [
+      0.7508,
+      0.3876,
+      0.368
+    ]
+  },
+  "fit_before": {
+    "samples": 517,
+    "min_m": -0.0548,
+    "p05_m": -0.0273,
+    "median_m": 0.0225,
+    "p95_m": 0.0488,
+    "max_m": 0.0677,
+    "fraction_inside": 0.2476
+  },
+  "uv": {
+    "created": false,
+    "layers": [
+      "UVMap"
+    ]
+  },
+  "mesh_bake": {
+    "worst_drift_m": 0.0
+  },
+  "after_bake": {
+    "bounds": [
+      [
+        -0.3989,
+        -0.2873,
+        -0.0396
+      ],
+      [
+        0.3519,
+        0.1003,
+        0.3284
+      ]
+    ]
+  },
+  "fit_after": {
+    "samples": 517,
+    "min_m": -0.0548,
+    "p05_m": -0.0273,
+    "median_m": 0.0224,
+    "p95_m": 0.0488,
+    "max_m": 0.0677,
+    "fraction_inside": 0.2476
+  },
+  "fit_after_split": {
+    "low_y": {
+      "samples": 170,
+      "median_m": 0.0349,
+      "fraction_inside": 0.0
+    },
+    "high_y": {
+      "samples": 347,
+      "median_m": 0.0133,
+      "fraction_inside": 0.3689
+    }
+  },
+  "normals_before": {
+    "vertices": 517,
+    "inward": 137,
+    "fraction_inward": 0.265
+  },
+  "frame_to_slot": {
+    "min": [
+      -0.368,
+      -0.1546,
+      -0.0367
+    ],
+    "max": [
+      0.3827,
+      0.233,
+      0.3312
+    ]
+  },
+  "fit_placed": {
+    "samples": 517,
+    "min_m": -0.0548,
+    "p05_m": -0.0273,
+    "median_m": 0.0232,
+    "p95_m": 0.0488,
+    "max_m": 0.0677,
+    "fraction_inside": 0.2476
+  },
+  "expect_size_m": [
+    0.7507,
+    0.3876,
+    0.3679
+  ],
+  "armature_bake": {
+    "baked_scale": [
+      0.01,
+      0.01,
+      0.01
+    ],
+    "worst_bone_shift_m": 0.0
+  },
+  "wrappers": {
+    "synthesised": true,
+    "bones": 158,
+    "reparented": [
+      "LowerBack",
+      "LeftUpLeg",
+      "RightUpLeg"
+    ]
+  },
+  "written": {
+    "path": "A:\\Zombera\\master-shirt-export\\outfits\\Camo_Boots_M\\Camo_Boots_M.fbx",
+    "bytes": 362044,
+    "mb": 0.35
+  },
+  "textures": [
+    "A:\\Zombera\\master-shirt-export\\outfits\\Camo_Boots_M\\textures\\Camo_boots_basecolor_2048.png",
+    "A:\\Zombera\\master-shirt-export\\outfits\\Camo_Boots_M\\textures\\Camo_boots_roughness_2048.png",
+    "A:\\Zombera\\master-shirt-export\\outfits\\Camo_Boots_M\\textures\\Camo_boots_normal_2048.png",
+    "A:\\Zombera\\master-shirt-export\\outfits\\Camo_Boots_M\\textures\\Camo_boots_metallic_2048.png"
+  ],
+  "verify": {
+    "objects": [
+      "Camo_boots_M",
+      "Hips"
+    ],
+    "armature": "Hips",
+    "bones": 158,
+    "wrapper_chain_ok": true,
+    "wrapper_missing": [],
+    "required_bones_present": 12,
+    "required_missing": [],
+    "mesh": "Camo_boots_M",
+    "vertices": 517,
+    "polygons": 499,
+    "vertex_groups": 6,
+    "uv_layers": [
+      "UVMap"
+    ],
+    "world_size_m": [
+      0.7507,
+      0.3876,
+      0.3679
+    ],
+    "bounds": [
+      [
+        -0.368,
+        -0.1546,
+        -0.0367
+      ],
+      [
+        0.3827,
+        0.233,
+        0.3312
+      ]
+    ],
+    "weighted_verts": 517,
+    "influences_per_vertex": {
+      "1": 399,
+      "2": 118
+    },
+    "parent": "Hips",
+    "size_delta_m": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "problems": [],
+    "ok": true
+  },
+  "checks": {
+    "has_uv": true,
+    "all_verts_weighted": true,
+    "wrapper_chain": true,
+    "required_bones": true,
+    "armature_present": true,
+    "size_preserved": true,
+    "max_four_influences": true
+  },
+  "ok": true
+}

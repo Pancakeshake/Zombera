@@ -10,7 +10,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 1426237641831954542, guid: d6b3027b10181174285683d901c6869c, type: 3}
       propertyPath: m_Name
-      value: TowelHanger07 Variant
+      value: TowelHanger_084x019x013_Gold
       objectReference: {fileID: 0}
     - target: {fileID: 3462041073400183093, guid: d6b3027b10181174285683d901c6869c, type: 3}
       propertyPath: m_LocalPosition.x
@@ -55,5 +55,37 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 1426237641831954542, guid: d6b3027b10181174285683d901c6869c, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 650122001621295406}
   m_SourcePrefab: {fileID: 100100000, guid: d6b3027b10181174285683d901c6869c, type: 3}
+--- !u!23 &239309199040499412 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 870028432240411244, guid: d6b3027b10181174285683d901c6869c, type: 3}
+  m_PrefabInstance: {fileID: 1099094145016057016}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &2056957390163277014 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1426237641831954542, guid: d6b3027b10181174285683d901c6869c, type: 3}
+  m_PrefabInstance: {fileID: 1099094145016057016}
+  m_PrefabAsset: {fileID: 0}
+--- !u!205 &650122001621295406
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2056957390163277014}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0, y: -0.031971343, z: -0.09681926}
+  m_Size: 0.84291613
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.024332894
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 239309199040499412}
+  m_Enabled: 1

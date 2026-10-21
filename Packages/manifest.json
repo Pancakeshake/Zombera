@@ -1,13 +1,13 @@
 {
   "dependencies": {
-    "com.ivanmurzak.unity.mcp": "0.93.4",
+    "com.ivanmurzak.unity.mcp": "1.0.1",
     "com.ivanmurzak.unity.mcp.animation": "1.2.32",
     "com.ivanmurzak.unity.mcp.inputsystem": "1.0.17",
-    "com.ivanmurzak.unity.mcp.navigation": "1.0.17",
-    "com.ivanmurzak.unity.mcp.particlesystem": "1.2.31",
+    "com.ivanmurzak.unity.mcp.navigation": "2.0.0",
+    "com.ivanmurzak.unity.mcp.particlesystem": "2.0.0",
     "com.ivanmurzak.unity.mcp.probuilder": "1.2.31",
-    "com.ivanmurzak.unity.mcp.splines": "1.0.16",
-    "com.ivanmurzak.unity.mcp.terrain": "1.0.17",
+    "com.ivanmurzak.unity.mcp.splines": "2.0.0",
+    "com.ivanmurzak.unity.mcp.terrain": "2.0.0",
     "com.ivanmurzak.unity.mcp.timeline": "1.0.17",
     "com.unity.2d.sprite": "1.0.0",
     "com.unity.ai.inference": "2.5.0",

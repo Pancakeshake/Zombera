@@ -1,0 +1,229 @@
+Extensions: writing cache failed ([Errno 13] Permission denied: 'C:\\Users\\codyc\\AppData\\Roaming\\Blender Foundation\\Blender\\5.1\\extensions\\.cache\\compat.dat').
+Cannot read ARP prefs
+Update armature presets...
+register_class(...):
+Info: Registering panel class: 'ARP_PT_RigProps', bl_idname 'ARP_PT_RigProps' has been registered before, unregistering previous
+register_class(...):
+Info: Registering panel class: 'ARP_PT_RigProps_LayerSets', bl_idname 'ARP_PT_RigProps_LayerSets' has been registered before, unregistering previous
+register_class(...):
+Info: Registering panel class: 'ARP_PT_BoneCustomProps', bl_idname 'ARP_PT_BoneCustomProps' has been registered before, unregistering previous
+register_class(...):
+Info: Registering panel class: 'ARP_PT_RigProps_Settings', bl_idname 'ARP_PT_RigProps_Settings' has been registered before, unregistering previous
+register_class(...):
+Info: Registering panel class: 'ARP_PT_RigProps_SetPickerCam', bl_idname 'ARP_PT_RigProps_SetPickerCam' has been registered before, unregistering previous
+register_class(...):
+Info: Registering panel class: 'ARP_PT_RigProps_Utils', bl_idname 'ARP_PT_RigProps_Utils' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_snap_head', bl_idname 'arp.snap_head' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_snap_head_bake', bl_idname 'pose.arp_bake_head_lock' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_set_picker_camera_func', bl_idname 'id.set_picker_camera_func' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_toggle_multi', bl_idname 'id.toggle_multi' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_snap_pole', bl_idname 'pose.arp_snap_pole' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_bake_pole', bl_idname 'pose.arp_bake_pole' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_arm_bake_fk_to_ik', bl_idname 'pose.arp_bake_arm_fk_to_ik' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_arm_fk_to_ik', bl_idname 'pose.arp_arm_fk_to_ik_' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_arm_bake_ik_to_fk', bl_idname 'pose.arp_bake_arm_ik_to_fk' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_arm_ik_to_fk', bl_idname 'pose.arp_arm_ik_to_fk_' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_switch_snap', bl_idname 'pose.arp_switch_snap' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_leg_fk_to_ik', bl_idname 'pose.arp_leg_fk_to_ik_' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_leg_bake_fk_to_ik', bl_idname 'pose.arp_bake_leg_fk_to_ik' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_leg_ik_to_fk', bl_idname 'pose.arp_leg_ik_to_fk_' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_leg_bake_ik_to_fk', bl_idname 'pose.arp_bake_leg_ik_to_fk' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_snap_pin', bl_idname 'pose.arp_snap_pin' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_snap_limb_lock', bl_idname 'pose.arp_snap_limb_lock' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_bake_limb_lock', bl_idname 'pose.arp_bake_limb_lock' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_toes_set_all', bl_idname 'pose.arp_toes_set_all' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_reset_script', bl_idname 'arp.reset_pose' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_free_parent_ik_fingers', bl_idname 'arp.free_lock_ik_fingers' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_switch_all_fingers', bl_idname 'arp.switch_all_fingers' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_switch_snap_root_tip_all', bl_idname 'arp.switch_snap_root_tip_all' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_switch_snap_root_tip', bl_idname 'arp.switch_snap_root_tip' has been registered before, unregistering previous
+register_class(...):
+Info: Registering uilist class: 'ARP_UL_layers_sets_list', bl_idname 'ARP_UL_layers_sets_list' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_add', bl_idname 'arp.layers_sets_add' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_remove', bl_idname 'arp.layers_sets_remove' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_move', bl_idname 'arp.layers_sets_move' has been registered before, unregistering previous
+register_class(...):
+Info: Registering menu class: 'ARP_MT_layers_sets_menu', bl_idname 'ARP_MT_layers_sets_menu' has been registered before, unregistering previous
+register_class(...):
+Info: Registering menu class: 'ARP_MT_layers_sets_menu_import', bl_idname 'ARP_MT_layers_sets_menu_import' has been registered before, unregistering previous
+register_class(...):
+Info: Registering menu class: 'ARP_MT_layers_sets_menu_export', bl_idname 'ARP_MT_layers_sets_menu_export' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_set_import', bl_idname 'arp.layers_set_import' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_set_import_preset', bl_idname 'arp.layers_set_import_preset' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_set_export', bl_idname 'arp.layers_set_export' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_set_export_preset', bl_idname 'arp.layers_set_export_preset' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_all_toggle', bl_idname 'arp.layers_sets_all_toggle' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_add_defaults', bl_idname 'arp.layers_add_defaults' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_PT_layers_sets_edit', bl_idname 'arp.layers_sets_edit' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_add_object', bl_idname 'arp.layers_sets_add_object' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_add_collection', bl_idname 'arp.layers_sets_add_collection' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_remove_collection', bl_idname 'arp.delete_bone_collec' has been registered before, unregistering previous
+00:02.484  blend            | Read blend: "A:\Zombera\AgentScripts\arp-axis-full.blend"
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_clear_objects', bl_idname 'arp.layers_sets_clear_objects' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_add_bones', bl_idname 'arp.layers_sets_add_bones' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_layers_sets_remove_bones', bl_idname 'arp.layers_sets_remove_bones' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_rotation_mode_convert', bl_idname 'arp.convert_rot_mode' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_property_pin', bl_idname 'arp.property_pin' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_childof_switcher', bl_idname 'arp.childof_switcher' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_childof_keyer', bl_idname 'arp.childof_keyer' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_snap_reversed_spine', bl_idname 'pose.arp_snap_reversed_spine' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_spline_bake_fk_to_ik', bl_idname 'pose.arp_bake_spline_fk_to_ik' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_spline_bake_ik_to_fk', bl_idname 'pose.arp_bake_spline_ik_to_fk' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_extract_root_motion', bl_idname 'arp.extract_root_motion' has been registered before, unregistering previous
+register_class(...):
+Info: Registering operator class: 'ARP_OT_clear_root_motion', bl_idname 'arp.clear_root_motion' has been registered before, unregistering previous
+Server thread started
+BlenderMCP server started on localhost:9876
+BlenderMCP addon registered
+[arp-exp] Auto-Rig Pro available (operator + scene properties present)
+[arp-exp] opened A:\Zombera\AgentScripts\arp-axis-full.blend
+[arp-exp] source rig bones=344 deform=68  mesh groups=68 weighted=1111/1111
+[arp-exp] source Humanoid slots resolved: 22/22   unweighted=2   broken-parent=19
+[arp-exp] source   Hips           -> root.x             parent=c_root.x           mass= 207.63
+[arp-exp] source   Spine          -> spine_01.x         parent=c_spine_01.x       mass=  14.22
+[arp-exp] source   UpperChest     -> spine_03.x         parent=c_spine_03.x       mass=  22.58
+[arp-exp] source   Neck           -> neck.x             parent=c_neck.x           mass=   8.26
+[arp-exp] source   Head           -> head.x             parent=c_head.x           mass=  86.84
+[arp-exp] source   LeftUpperArm   -> arm_stretch.l      parent=c_traj             mass=   3.47
+[arp-exp] source   LeftLowerArm   -> forearm_stretch.l  parent=c_traj             mass=  12.10
+[arp-exp] source   LeftHand       -> hand.l             parent=forearm.l          mass=   0.00  <-- NO WEIGHT
+[arp-exp] source   RightUpperArm  -> arm_stretch.r      parent=c_traj             mass=   1.01
+[arp-exp] source   RightLowerArm  -> forearm_stretch.r  parent=c_traj             mass=  14.34
+[arp-exp] source   RightHand      -> hand.r             parent=forearm.r          mass=   0.00  <-- NO WEIGHT
+[arp-exp] source   LeftUpperLeg   -> thigh_stretch.l    parent=c_traj             mass=  37.96
+[arp-exp] source   LeftLowerLeg   -> leg_stretch.l      parent=c_traj             mass=  25.02
+[arp-exp] source   LeftFoot       -> foot.l             parent=leg_fk.l           mass=  45.34
+[arp-exp] source   LeftToes       -> toes_01.l          parent=foot.l             mass=  16.98
+[arp-exp] source UNWEIGHTED slots: ['LeftHand', 'RightHand']
+[arp-exp] source BROKEN parent links: ['Spine(spine_01.x) parent=c_spine_01.x, expected root.x', 'Chest(spine_02.x) parent=c_spine_02.x, expected spine_01.x', 'UpperChest(spine_03.x) parent=c_spine_03.x, expected spine_02.x', 'Neck(neck.x) parent=c_neck.x, expected spine_03.x', 'Head(head.x) parent=c_head.x, expected neck.x', 'LeftShoulder(shoulder.l) parent=c_shoulder.l, expected spine_03.x', 'LeftUpperArm(arm_stretch.l) parent=c_traj, expected shoulder.l', 'LeftLowerArm(forearm_stretch.l) parent=c_traj, expected arm_stretch.l', 'LeftHand(hand.l) parent=forearm.l, expected forearm_stretch.l', 'RightShoulder(shoulder.r) parent=c_shoulder.r, expected spine_03.x', 'RightUpperArm(arm_stretch.r) parent=c_traj, expected shoulder.r', 'RightLowerArm(forearm_stretch.r) parent=c_traj, expected arm_stretch.r', 'RightHand(hand.r) parent=forearm.r, expected forearm_stretch.r', 'LeftUpperLeg(thigh_stretch.l) parent=c_traj, expected root.x', 'LeftLowerLeg(leg_stretch.l) parent=c_traj, expected thigh_stretch.l', 'LeftFoot(foot.l) parent=leg_fk.l, expected leg_stretch.l', 'RightUpperLeg(thigh_stretch.r) parent=c_traj, expected root.x', 'RightLowerLeg(leg_stretch.r) parent=c_traj, expected thigh_stretch.r', 'RightFoot(foot.r) parent=leg_fk.r, expected leg_stretch.r']
+[arp-exp] ARP settings applied: {'arp_export_rig_type': 'HUMANOID', 'arp_engine_type': 'UNITY', 'arp_export_twist': False, 'arp_twist_fac': 0.5, 'arp_bake_anim': False, 'arp_units_x100': False, 'arp_ue_root_motion': False, 'arp_keep_bend_bones': False, 'arp_full_facial': False, 'arp_apply_mods': True, 'arp_export_noparent': False, 'arp_ge_sel_only': False, 'arp_export_tex': False}
+[arp-exp] arp.arp_export_fbx_panel properties: ['check_existing', 'filepath', 'filter_glob', 'quick_export']
+[arp-exp] calling arp.arp_export_fbx_panel -> A:\Zombera\AgentScripts\arp-export\Nurse_arp.fbx (active='rig' selected=['rig', 'Nurse'])
+
+Multiple twist bones: False
+
+..............................Starting ARP FBXExport..............................
+
+Create copies...
+  Get character objects...
+  Character objects: ['rig', 'Nurse']
+Copied.
+Custom Bones: []
+
+..............................Building humanoid rig..............................
+  Humanoid loaded. Setting up...
+  Create additional bones...
+  Create twist bones...
+  Set parents...
+  Set rest pose...
+
+  Add constraints...
+  Assign modifiers and weights...
+  mesh: Nurse_arpexp                                                       
+  Humanoid set.
+
+Apply armature rotation...
+  Renaming to def names...
+Export Prep Time: 0.64 seconds.
+
+..............................FBX Export [all_actions]..............................
+   A:\Zombera\AgentScripts\arp-export\Nurse_arp.fbx
+
+FBX export starting... 'A:\\Zombera\\AgentScripts\\arp-export\\Nurse_arp.fbx'
+Actions: ['all_actions']
+export finished in 0.0743 sec.
+FBX Exporter Time: 0.1 seconds.
+FBX (Total Time): 0.74 seconds.
+Revert object name changes...
+Deleting copies...
+
+ARPFBX Export Done!
+Revert changes time: 0.01 seconds.
+A:\Zombera\AgentScripts\arp-export\Nurse_arp.fbx
+(0 seconds)
+Info: Character Exported
+[arp-exp] arp.arp_export_fbx_panel returned {'FINISHED'}
+[arp-exp] WROTE A:\Zombera\AgentScripts\arp-export\Nurse_arp.fbx (0.21 MB)
+Error accepting connection: [WinError 10038] An operation was attempted on something that is not a socket
+Server thread stopped
+BlenderMCP server stopped
+BlenderMCP addon unregistered
+register_class(...):
+Info: Registering key-config preferences class: 'Prefs', bl_idname 'Blender' has been registered before, unregistering previous
+FBX version: 7400
+[arp-exp] reimport rig bones=52 deform=52  mesh groups=25 weighted=1111/1111
+[arp-exp] reimport Humanoid slots resolved: 22/22   unweighted=0   broken-parent=0
+[arp-exp] reimport   Hips           -> root.x             parent=None               mass= 207.63
+[arp-exp] reimport   Spine          -> spine_01.x         parent=root.x             mass=  14.22
+[arp-exp] reimport   UpperChest     -> spine_03.x         parent=spine_02.x         mass=  22.58
+[arp-exp] reimport   Neck           -> neck.x             parent=spine_03.x         mass=   8.26
+[arp-exp] reimport   Head           -> head.x             parent=neck.x             mass=  86.84
+[arp-exp] reimport   LeftUpperArm   -> arm_stretch.l      parent=shoulder.l         mass=   3.54
+[arp-exp] reimport   LeftLowerArm   -> forearm_stretch.l  parent=arm_stretch.l      mass=  21.21
+[arp-exp] reimport   LeftHand       -> hand.l             parent=forearm_stretch.l  mass=  10.45
+[arp-exp] reimport   RightUpperArm  -> arm_stretch.r      parent=shoulder.r         mass=   1.01
+[arp-exp] reimport   RightLowerArm  -> forearm_stretch.r  parent=arm_stretch.r      mass=  23.86
+[arp-exp] reimport   RightHand      -> hand.r             parent=forearm_stretch.r  mass=   9.91
+[arp-exp] reimport   LeftUpperLeg   -> thigh_stretch.l    parent=root.x             mass= 143.09
+[arp-exp] reimport   LeftLowerLeg   -> leg_stretch.l      parent=thigh_stretch.l    mass=  51.51
+[arp-exp] reimport   LeftFoot       -> foot.l             parent=leg_stretch.l      mass=  45.34
+[arp-exp] reimport   LeftToes       -> toes_01.l          parent=foot.l             mass=  16.98
+[arp-exp] reimport uv=['UVMap'] mats=['Nurse_baked']
+[arp-exp] check has_mesh                   OK
+[arp-exp] check has_uv                     OK
+[arp-exp] check has_weights                OK
+[arp-exp] check humanoid_slots_complete    OK
+[arp-exp] check humanoid_slots_weighted    OK
+[arp-exp] check humanoid_parents_intact    OK
+[arp-exp] check hierarchy_resolves         OK
+[arp-exp] DONE_ARPEXPORT ok=True
+[arp-exp] report: A:\Zombera\AgentScripts\arp-export\report.json
+Writing: C:\Users\codyc\AppData\Local\Temp\dsh-12Tuk3\blender.crash.txt

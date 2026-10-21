@@ -319,6 +319,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     new[] { WorldBuildStageId.FinalizeTerrainTiles }, new StageDescriptorOptions(false, true, new[] { "navMesh" }, none)),
                 D(WorldBuildStageId.ValidateAndPublish, "Finalize", "Validate And Publish",
                     new[] { WorldBuildStageId.QueueNavMesh }, new StageDescriptorOptions(false, false, new[] { "published" }, none, FullMapOnly)),
+                // A SECTION OF ITS OWN, and last. "Finalize" means "the world is complete and published"; a
+                // trim that DELETES most of that world is not a finalize step, and putting it in that section
+                // would make the name misleading for anyone reading the registry.
+                //
+                // Its ONLY hard prerequisite is ValidateAndPublish, because it deletes the output of every
+                // other stage - running it any earlier would leave later stages rebuilding what it removed.
+                D(WorldBuildStageId.TrimForQuickplay, "Quickplay", "Trim For Quickplay",
+                    new[] { WorldBuildStageId.ValidateAndPublish },
+                    new StageDescriptorOptions(false, true, new[] { "quickplayTrim" }, none, FullMapOnly)),
             };
         }
 
@@ -372,6 +381,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 { WorldBuildStageId.FinalizeTerrainTiles, () => new FinalizeTerrainTilesStage() },
                 { WorldBuildStageId.QueueNavMesh, () => new QueueNavMeshStage() },
                 { WorldBuildStageId.ValidateAndPublish, () => new ValidateAndPublishStage() },
+                { WorldBuildStageId.TrimForQuickplay, () => new TrimForQuickplayStage() },
             };
         }
     }

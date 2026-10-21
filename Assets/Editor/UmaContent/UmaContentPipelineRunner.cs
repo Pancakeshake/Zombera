@@ -35,6 +35,11 @@ namespace Zombera.Editor
                 { UmaContentStageId.BuildRecipe, new UmaBuildRecipeStage() },
                 { UmaContentStageId.BuildItem, new UmaBuildItemStage() },
                 { UmaContentStageId.BuildWeaponItem, new UmaBuildWeaponItemStage() },
+                { UmaContentStageId.PrepMeshSource, new UmaPrepareMeshSourceStage() },
+                { UmaContentStageId.DecimateMesh, new UmaDecimateMeshStage() },
+                { UmaContentStageId.FitToBody, new UmaFitToBodyStage() },
+                { UmaContentStageId.TransferWeights, new UmaTransferWeightsStage() },
+                { UmaContentStageId.BuildFittedSlot, new UmaBuildFittedSlotStage() },
                 { UmaContentStageId.IconCapture, new UmaIconCaptureStage() },
                 { UmaContentStageId.Register, new UmaRegisterStage() },
                 { UmaContentStageId.Verify, new UmaVerifyStage() }
@@ -58,13 +63,33 @@ namespace Zombera.Editor
             return Queue(UmaContentKind.Weapon, inboxPath, weaponCategory, itemName, sourceRace, targetStage);
         }
 
+        /// <summary>
+        ///     MCP/console entry point for a BARE mesh - Meshy output with no rig, arbitrary scale - which must be
+        ///     decimated, fitted to a race body and weighted before it can become a slot.
+        ///     <para>
+        ///     A rigged input is refused by <c>PrepMeshSource</c> rather than accommodated: two weighting paths for
+        ///     one asset is how the stale-weight failure gets reintroduced, so the refusal is the safety property.
+        ///     </para>
+        ///     <para>
+        ///     The default target is <c>DecimateMesh</c> for now. <c>Verify</c> becomes the default once
+        ///     FitToBody/TransferWeights/BuildFittedSlot exist; until then the later stages cannot produce a slot.
+        ///     </para>
+        /// </summary>
+        public static string QueueFittedGarment(string inboxPath, string wardrobeSlot, string itemName,
+            string sourceRace = "HumanMale", int triangleBudget = 0, string targetStage = "DecimateMesh")
+        {
+            return Queue(UmaContentKind.FittedGarment, inboxPath, wardrobeSlot, itemName, sourceRace, targetStage,
+                triangleBudget);
+        }
+
         private static string Queue(
             UmaContentKind kind,
             string inboxPath,
             string category,
             string itemName,
             string sourceRace,
-            string targetStage)
+            string targetStage,
+            int triangleBudget = 0)
         {
             if (!Enum.TryParse<UmaContentStageId>(targetStage, ignoreCase: true, out var target))
             {
@@ -81,7 +106,7 @@ namespace Zombera.Editor
             var jobName = "uma-content-" + kind.ToString().ToLowerInvariant() + "-" + itemName;
             return EditorJobQueue.TryBegin(
                 jobName,
-                () => Run(kind, inboxPath, category, itemName, sourceRace, target),
+                () => Run(kind, inboxPath, category, itemName, sourceRace, target, triangleBudget),
                 out var error)
                 ? "queued"
                 : "refused: " + error;
@@ -93,9 +118,10 @@ namespace Zombera.Editor
             string category,
             string itemName,
             string sourceRace,
-            UmaContentStageId target)
+            UmaContentStageId target,
+            int triangleBudget = 0)
         {
-            var result = RunOneItem(kind, inboxPath, category, itemName, sourceRace, target);
+            var result = RunOneItem(kind, inboxPath, category, itemName, sourceRace, target, triangleBudget);
 
             WriteReport(ReportRelativePath, result.Report);
 
@@ -124,13 +150,24 @@ namespace Zombera.Editor
             string category,
             string itemName,
             string sourceRace,
-            UmaContentStageId target)
+            UmaContentStageId target,
+            int triangleBudget = 0)
         {
+
+            // SNAPSHOT THE SCENE SO THE RUN CANNOT LEAVE ANYTHING IN IT. Stages that bind a slot or render an icon have to
+            // build a real UMA character, and the cleanup they do (destroying their own temporary root) does not always
+            // remove it: UMA reparents the generated avatar out of that root, so it survives as a stray body at scene root
+            // named `Dressed_<recipe>`. Measured: repeated runs had accumulated a `Dressed_FittedSlot`, a duplicate
+            // `InventoryIconRenderRig`, two `~IconSubject` avatars and three auto-named empties in Clothes Fitting.
+            var sceneBefore = UmaSceneSweeper.Capture();
+
             var result = new ItemRunResult(kind, category, itemName, inboxPath);
 
             var context = new UmaContentContext(kind, itemName, category, sourceRace)
             {
-                InboxSourcePath = inboxPath
+                InboxSourcePath = inboxPath,
+                MeshSourcePath = kind == UmaContentKind.FittedGarment ? inboxPath : null,
+                TriangleBudget = triangleBudget
             };
 
             context.Report.AppendLine("kind=" + kind);
@@ -201,8 +238,41 @@ namespace Zombera.Editor
 
             result.ItemFolder = context.ItemFolder;
             result.Error = context.Failure;
+
+            // Whatever the stages added to the scene is temporary by definition: none of them is meant to leave a body
+            // behind. Removing it here is what makes a run idempotent on the open scene.
+            UmaSceneSweeper.SweepNew(sceneBefore);
+
+            AppendTimings(context, result);
+            result.Error = context.Failure;
             result.Report = context.Report.ToString();
             return result;
+        }
+
+        /// <summary>
+        ///     Appends the per-stage durations, longest first, so "why does a run take this long" is answered by the run
+        ///     itself instead of by guessing at whichever stage sounds expensive. The durations were already collected
+        ///     for the Item Pipeline window, but a CLI or job run printed only the stage sections - which say what each
+        ///     stage DID and nothing about what it cost.
+        /// </summary>
+        private static void AppendTimings(UmaContentContext context, ItemRunResult result)
+        {
+            if (result.Timings.Count == 0) return;
+
+            var ordered = new List<UmaStageTiming>(result.Timings);
+            ordered.Sort((left, right) => right.Milliseconds.CompareTo(left.Milliseconds));
+
+            long total = 0;
+            context.Report.AppendLine();
+            context.Report.AppendLine("--- timings (longest first) ---");
+            for (var i = 0; i < ordered.Count; i++)
+            {
+                total += ordered[i].Milliseconds;
+                context.Report.AppendLine("  " + ordered[i].Stage.ToString().PadRight(18) +
+                                          ordered[i].Milliseconds + " ms");
+            }
+
+            context.Report.AppendLine("  " + "TOTAL".PadRight(18) + total + " ms");
         }
 
         /// <summary>Writes a run report. Shared so the single-item and batch paths cannot drift in encoding.</summary>
