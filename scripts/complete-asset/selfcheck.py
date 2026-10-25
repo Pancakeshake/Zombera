@@ -34,6 +34,7 @@ import garment_jacket_sleeve  # noqa: E402  (pure: the bounded jacket selector a
 import garment_jacket_rings   # noqa: E402  (pure: authored ring stations and the seam metric)
 import garment_jacket_clear   # noqa: E402  (pure: the sleeve-only push-out, nearest injected)
 import garment_sleeve_ring    # noqa: E402  (pure: the data-driven per-ring rebuild rule)
+import switch_auto            # noqa: E402  (pure: the per-row switch rules, phase 1)
 
 _results = []
 
@@ -969,6 +970,131 @@ def check_sleeve_ring():
           "gap %.0f deg > limit 190, sleeve %.0f%% closed" % (240.0, 100.0 * garment_sleeve_ring.enclosed_share([collapsed])))
 
 
+def _switch_measurement(slot="Chest", loops=None, rips=0, z_span=0.8, sleeves=None,
+                        remesh=None, fins=None, basecolor=None, cut=None, waist=None,
+                        inside=None, pairs=0):
+    """A minimal measurement dict in the shape `switch_measure.py` produces."""
+    return {"slot": slot, "source": {"loops": loops or [], "rips": rips, "z_span_m": z_span,
+                                     "sleeves": sleeves or [], "mirror_pair_islands": pairs},
+            "remesh": remesh, "fins": fins,
+            "basecolor": basecolor, "cut": cut, "waist": waist,
+            "jacket_inside": inside}
+
+
+def _switch_loop(label="collar", radius=80.0, z=0.9, lateral=0.0, z_lo=0.85, z_hi=1.0):
+    return {"radius_mm": radius, "z_frac": z, "lateral_frac": lateral, "z_lo": z_lo, "z_hi": z_hi,
+            "labels": {"shirt": label, "singlet": label, "jacket": label, "legwear": label,
+                       "gloves": "other", "footwear": "other"}}
+
+
+def check_switch_auto():
+    """One agreeing case and one boundary case for every switch rule (all synthetic, no Blender)."""
+    shirt = [_switch_loop("collar", 80.0, 0.95), _switch_loop("hem", 150.0, 0.05, z_lo=0.0, z_hi=0.1)]
+    singlet = [_switch_loop("hem", 150.0, 0.05, z_lo=0.0, z_hi=0.1),
+               _switch_loop("armhole", 180.0, 0.78, lateral=0.8),
+               _switch_loop("armhole", 180.0, 0.78, lateral=0.8),
+               _switch_loop("neck", 190.0, 0.95)]
+    low = switch_auto.openings_kind(_switch_measurement(loops=singlet))
+    check("switch openings: two 180 mm armholes at z 0.78 -> singlet",
+          low["value"] == "singlet", low["reason"])
+    # Boundary: 119 mm armholes are short sleeves, not a singlet (threshold 120 mm).
+    small = [_switch_loop("collar", 80.0, 0.95),
+             _switch_loop("cuff", 119.0, 0.78, lateral=0.8),
+             _switch_loop("cuff", 119.0, 0.78, lateral=0.8)]
+    low = switch_auto.openings_kind(_switch_measurement(loops=small))
+    check("switch openings: 119 mm armholes -> shirt (not singlet)", low["value"] == "shirt",
+          low["reason"])
+    # A front loop that replaces hem+collar is a jacket; a panel slit beside hem+collar is not.
+    jacket = [_switch_loop("front", 220.0, 0.5, z_lo=0.0, z_hi=1.0)]
+    low = switch_auto.openings_kind(_switch_measurement(loops=jacket))
+    check("switch openings: front loop replacing hem/collar -> jacket", low["value"] == "jacket",
+          low["reason"])
+    mixed = [_switch_loop("collar", 80.0, 0.95), _switch_loop("hem", 150.0, 0.05, z_lo=0.0, z_hi=0.1),
+             _switch_loop("front", 220.0, 0.5, z_lo=0.0, z_hi=1.0)]
+    low = switch_auto.openings_kind(_switch_measurement(loops=mixed))
+    check("switch openings: a panel slit beside hem+collar stays shirt", low["value"] == "shirt",
+          low["reason"])
+
+    # source_clean: 3 rips with a missing collar -> all; 2 rips is below the threshold.
+    missing = [_switch_loop("hem", 150.0, 0.05, z_lo=0.0, z_hi=0.1),
+               _switch_loop("rip", 8.0, 0.3), _switch_loop("rip", 7.0, 0.4),
+               _switch_loop("rip", 6.0, 0.5)]
+    low = switch_auto.source_clean(_switch_measurement(loops=missing, rips=3))
+    check("switch source_clean: 3 rips + missing collar -> all", low["value"] == "all", low["reason"])
+    two = [_switch_loop("hem", 150.0, 0.05, z_lo=0.0, z_hi=0.1),
+           _switch_loop("rip", 8.0, 0.3), _switch_loop("rip", 7.0, 0.4)]
+    low = switch_auto.source_clean(_switch_measurement(loops=two, rips=2))
+    check("switch source_clean: 2 rips -> rips", low["value"] == "rips", low["reason"])
+
+    # size_from: a 1.30x bbox/opening disagreement -> openings; 0.21 -> default.
+    long_loops = [_switch_loop("collar", 78.63, 0.96, z_hi=1.0),
+                  _switch_loop("hem", 150.0, 0.05, z_lo=0.0, z_hi=0.1)]
+    low = switch_auto.size_from(_switch_measurement(loops=long_loops, z_span=0.5708))
+    check("switch size_from: 0.30 m disagreement -> openings", low["value"] == "openings",
+          low["reason"])
+    button = [_switch_loop("collar", 118.46, 0.89),
+              _switch_loop("hem", 150.0, 0.05, z_lo=0.0, z_hi=0.1)]
+    low = switch_auto.size_from(_switch_measurement(loops=button, z_span=0.8501))
+    check("switch size_from: 0.21 m disagreement -> default", low["value"] == "", low["reason"])
+
+    # sleeve_fit: cuff at z 0.07 -> arm; z 0.36 is above the long-sleeve band -> False.
+    sleeve = [{"cuff_z_frac": 0.07, "surface_len_m": 0.50, "side": "left"}]
+    low = switch_auto.sleeve_fit(_switch_measurement(loops=shirt, sleeves=sleeve))
+    check("switch sleeve_fit: wrist-length cuff -> arm", low["value"] == "arm", low["reason"])
+    short = [{"cuff_z_frac": 0.36, "surface_len_m": 0.50, "side": "left"}]
+    low = switch_auto.sleeve_fit(_switch_measurement(loops=shirt, sleeves=short))
+    check("switch sleeve_fit: cuff at z 0.36 -> default", low["value"] is False, low["reason"])
+
+    # jacket_point_clear: one inside sleeve face -> normal; zero -> default.
+    low = switch_auto.jacket_point_clear(
+        _switch_measurement(loops=shirt, inside={"sleeve_faces": 1, "where": "cuff/wrist 1"}))
+    check("switch jacket_point_clear: 1 inside sleeve face -> normal", low["value"] == "normal",
+          low["reason"])
+    low = switch_auto.jacket_point_clear(
+        _switch_measurement(loops=shirt, inside={"sleeve_faces": 0, "where": "torso side 2"}))
+    check("switch jacket_point_clear: 0 inside sleeve faces -> default", low["value"] is None,
+          low["reason"])
+
+    # remesh_split: source 1 mirror pair, remesh 0 -> x; remesh 1 -> no split.
+    pair = {"mirror_pair_islands": 0}
+    low = switch_auto.remesh_split(_switch_measurement(slot="Hands", pairs=1, remesh=pair))
+    check("switch remesh_split: remesh lost the mirror pair -> x", low["value"] == "x", low["reason"])
+    low = switch_auto.remesh_split(
+        _switch_measurement(slot="Hands", pairs=1, remesh={"mirror_pair_islands": 1}))
+    check("switch remesh_split: remesh keeps the mirror pair -> default", low["value"] is False,
+          low["reason"])
+
+    # strip_fins: 4 fins with 2 boundary-touching -> True; all 2 boundary -> False.
+    low = switch_auto.strip_fins(_switch_measurement(fins={"candidates": 4, "boundary": 2,
+                                                           "collapsible": 2}))
+    check("switch strip_fins: 4 fins, 2 collapsible -> True", low["value"] is True, low["reason"])
+    low = switch_auto.strip_fins(_switch_measurement(fins={"candidates": 2, "boundary": 2,
+                                                           "collapsible": 0}))
+    check("switch strip_fins: all fins on the boundary -> False", low["value"] is False,
+          low["reason"])
+
+    # basecolor_guard: 5.66% -> True; 7.80% is outside the 6.5% band -> False.
+    low = switch_auto.basecolor_guard(_switch_measurement(**{"basecolor": {"bad_share": 0.0566}}))
+    check("switch basecolor_guard: 5.66% -> True", low["value"] is True, low["reason"])
+    low = switch_auto.basecolor_guard(_switch_measurement(**{"basecolor": {"bad_share": 0.0780}}))
+    check("switch basecolor_guard: 7.80% -> False", low["value"] is False, low["reason"])
+
+    # place_lift_m: a 98 mm drop -> 0.10; 29 mm is inside the 30 mm tolerance -> 0.
+    low = switch_auto.place_lift_m(_switch_measurement(slot="Legs", waist={"needed_lift_m": 0.098}))
+    check("switch place_lift_m: 98 mm drop -> 0.10", low["value"] == 0.10, low["reason"])
+    low = switch_auto.place_lift_m(_switch_measurement(slot="Legs", waist={"needed_lift_m": 0.029}))
+    check("switch place_lift_m: 29 mm drop -> 0", low["value"] == 0.0, low["reason"])
+
+    # drop_invented: 124 invented faces on a shirt -> True; 61 on legwear -> never (Police_Pants).
+    low = switch_auto.drop_invented(_switch_measurement(cut={"faces": 124, "removed": 124,
+                                                             "build": 229}))
+    check("switch drop_invented: 124 invented faces -> True", low["value"] is True, low["reason"])
+    low = switch_auto.drop_invented(_switch_measurement(slot="Legs", cut={"faces": 61, "removed": 0,
+                                                                          "build": 229}))
+    check("switch drop_invented: legwear never drops a leg panel", low["value"] is False,
+          low["reason"])
+
+
 def main():
     print("=" * 96)
     print("COMPLETE ASSET PIPELINE - self-checks")
@@ -996,6 +1122,8 @@ def main():
     check_jacket_sleeve()
     print("\n-- the data-driven sleeve ring rule")
     check_sleeve_ring()
+    print("\n-- the per-row switch rules")
+    check_switch_auto()
 
     failed = [name for name, ok, _ in _results if not ok]
     print("\n  %d / %d checks passed" % (len(_results) - len(failed), len(_results)))
