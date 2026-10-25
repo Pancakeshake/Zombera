@@ -829,6 +829,7 @@ ITEMS = {
     # `pants=True` + `place_lift_m=0.03` (the Police_Pants rise), which scored best of its four configs.
     "Button_Up_Shirt": dict(slot="Chest", poly_budget=1000, drop_invented=True,
                             conform=True, shaped=True,
+                            strip_fins=True,  # 4 remesh fins shaded as chest/collar shards (fins-basecolor)
                             source_clean="rips"),  # source's openings are authored
     "Long_shirt":      dict(slot="Chest", poly_budget=1000, drop_invented=True,
                             conform=True, shaped=True,
@@ -849,10 +850,12 @@ ITEMS = {
                             source_clean="rips"),  # source's openings are authored
     "Denim_Shorts":    dict(slot="Legs", poly_budget=1000, drop_invented=True,
                             conform=True, pants=False, size_from="openings",
+                            strip_fins=True,  # inner-knee fins (fins-basecolor); the thigh scuff is authored
                             source_clean="rips"),  # source's openings are authored
     "Gym_Shorts":      dict(slot="Legs", poly_budget=1000, drop_invented=True,
                             conform=True, pants=False, size_from="openings",
                             place_lift_m=0.10,  # waistband top to the waist (lab: -9.8/-8.1 cm -> within 3 cm, 20/20)
+                            strip_fins=True,  # the black crotch fin (fins-basecolor)
                             source_clean="rips"),  # source's openings are authored
     "Leather_Pants":   dict(slot="Legs", poly_budget=1000, drop_invented=True,
                             conform=True, pants=True, place_lift_m=0.03,
@@ -953,6 +956,7 @@ ITEMS = {
     # trousers. Budget 1000 (Legs slot default; the pants rows use 1000).
     "Hi_Vis_Pants": dict(slot="Legs", poly_budget=1000,  # copied from Leather_Pants, untested
                          drop_invented=True, source_clean="rips", openings="legwear",
+                         basecolor_guard=True,  # 5.7% wrong-surface bake hits blotched the hi-vis (fins-basecolor)
                          conform=True),  # 1 loop: a 3.83 mm rip
     "Suit_Pants": dict(slot="Legs", poly_budget=1000,  # copied from Leather_Pants, untested
                        drop_invented=True, source_clean="rips", openings="legwear",
@@ -1151,6 +1155,10 @@ def resolve(source_object, overrides=None):
     # The pair is remeshed one half at a time so the engine cannot bridge the two hands. "" / False = the
     # ordinary single-object remesh, which is what every row that does not opt in must keep.
     merged.setdefault("remesh_split", False)
+    # Bake-time texture fixes, opt-in per row (artifacts/fins-basecolor): collapse remesh fins before the bake,
+    # and refill basecolor texels whose cage ray hit the wrong surface.
+    merged.setdefault("strip_fins", False)
+    merged.setdefault("basecolor_guard", False)
     validate(merged)
     return merged
 

@@ -162,6 +162,27 @@ def main():
         uv = target.data.uv_layers.active
         print("SMART_PROJECT done; uv layer=%r loops=%d" % (uv.name, len(uv.data)))
 
+    # ---- Collapse remesh fins BEFORE the bake. See scripts/blender/strip_fins.py for the measured gate:
+    # altitude < 1.5 mm, aspect > 8 and UV area < 1e-5 selected exactly the measured fin faces and nothing
+    # on the fitted controls. It must run after the unwrap (the UV-area term) and before any channel bakes
+    # (a fin's handful of texels is the shard the normal/basecolor bake would otherwise colour).
+    # ---- Collapse remesh fins BEFORE the bake, OPT-IN PER ROW. Default is off: on the 11 fitted controls
+    # the same gate matched 0 faces on eight of them but 3 on Police_Shirt, 4 on Denim_Jacket and 4 on
+    # Fur_Rimmed_Jacket - and on Fur_Rimmed the collapse consumed a 7-vertex 8.96 mm rim, so the openings
+    # guard refused and the bake would abort. The 3/2/2 fin rows (Button/Denim/Gym) are re-baked with
+    # `QR_STRIP_FINS=on`; a row not named keeps today's mesh. See scripts/blender/strip_fins.py.
+    if os.environ.get("QR_STRIP_FINS", "off").lower() not in ("off", "0", "false"):
+        # Loaded by FILE LOCATION: Blender does not put this script's directory on sys.path when the
+        # script is launched by absolute path, which made a plain `import strip_fins` fail with
+        # ModuleNotFoundError after the unwrap and abort the bake (measured on build252 Button).
+        import importlib.util
+        _spec = importlib.util.spec_from_file_location(
+            "strip_fins", os.path.join(os.path.dirname(os.path.abspath(__file__)), "strip_fins.py"))
+        _strip = importlib.util.module_from_spec(_spec)
+        _spec.loader.exec_module(_strip)
+        _strip.strip_fins(target, log=print)
+        uv = target.data.uv_layers.active
+
     # ---- Build the bake pair.
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
@@ -427,6 +448,20 @@ def main():
         undo_reroute()
         if metallic_restore:
             print("METALLIC restored on %d source material(s)" % len(metallic_restore), flush=True)
+
+        if label == "basecolor" and os.environ.get("QR_BASECOLOR_GUARD", "off").lower() in ("on", "1", "true"):
+            # Opt-in per row after the per-texel diagnosis (`artifacts/fins-basecolor/basecolor-*.json`):
+            # texels whose 2% cage ray misses or hits a back-facing / >3 mm source face take the colour of
+            # the surface they hit, which is what paints the boots' dark shaft and the hi-vis stripe's
+            # bleed. Refill them from the nearest GOOD baked texel; the 5% bad-share gate leaves every
+            # clean garment byte-identical. See scripts/blender/basecolor_guard.py for the measurement.
+            import importlib.util
+            _spec = importlib.util.spec_from_file_location(
+                "basecolor_guard", os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                                "basecolor_guard.py"))
+            _guard = importlib.util.module_from_spec(_spec)
+            _spec.loader.exec_module(_guard)
+            _guard.guard(target, source, img, log=print)
 
         if label == "normal" and os.environ.get("QR_NORMAL_DETAIL", "").lower() != "off":
             # MEASURED (chest-step6): on a double-walled source the 2% cage ray passes gaps in the

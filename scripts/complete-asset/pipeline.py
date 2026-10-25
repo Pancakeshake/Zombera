@@ -277,6 +277,13 @@ def stage_source(run, ctx):
                  if row.get("remesh_split") and row["source_object"] in names]
         if split:
             clean += ["-SplitPairs", ",".join(split)]
+        # THE TWO TEXTURE FIXES ARE OPT-IN PER ROW (`strip_fins`, `basecolor_guard`), measured in
+        # artifacts/fins-basecolor: on by default, the fin collapse ate a Fur_Rimmed rim and the basecolor refill
+        # smeared a pale patch on the cowboy boots. A row that does not opt in passes no flag.
+        for key, flag in (("strip_fins", "-StripFins"), ("basecolor_guard", "-BasecolorGuard")):
+            chosen = [row["source_object"] for row in ctx.rows if row.get(key) and row["source_object"] in names]
+            if chosen:
+                clean += [flag, ",".join(chosen)]
         powershell([SOURCE_REMESH, "-Garments", ",".join(names), "-Quads", str(quads), "-Root", root,
                     "-Source", ctx.base, "-Stages", "extract,1,2,2b,verify"] + clean, log)
         text = read(log)

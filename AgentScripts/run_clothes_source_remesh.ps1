@@ -72,6 +72,16 @@ param(
     # scripts/complete-asset/density_paint.py first. Measured on the SWAT armour: painting only the collar
     # at 4x took it from 78 faces to 608 for +194 faces on the whole garment, with the shell untouched.
     [switch]$DensityMap,
+    # PER-ROW OPT-INS for the two measured texture fixes (comma lists of garment names).
+    #   StripFins      collapses remesh fins after the unwrap and before the bake. Measured on the 11 fitted
+    #                  controls: 0 faces on eight, 3 on Police_Shirt, 4 on Denim_Jacket, and 4 on
+    #                  Fur_Rimmed_Jacket whose collapse consumed a 7-vertex 8.96 mm rim (the openings guard
+    #                  refuses). Opt-in, not default; proven rows: Button_Up_Shirt, Denim_Shorts, Gym_Shorts.
+    #   BasecolorGuard refills basecolor texels whose cage ray misses / is back-facing / lands >3 mm from the
+    #                  nearest source point. Measured on Hi_Vis_Pants (5.7% bad hits, cleaner after) and
+    #                  Brown_Cowboy_Boots (30.6%, but the refill smeared a pale patch and was rejected).
+    [string]$StripFins = "",
+    [string]$BasecolorGuard = "",
     [string]$Blender = "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe"
 )
 
@@ -249,6 +259,11 @@ function Invoke-Bake($g) {
         Say "  [$g] SKIP bake - no remesh output"
         return $false
     }
+    # Opt in only the named rows. The bake defaults both steps OFF; the env var is read per bake process.
+    $stripList = @($StripFins | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $guardList = @($BasecolorGuard | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $env:QR_STRIP_FINS = if ($stripList -contains $g) { "on" } else { "off" }
+    $env:QR_BASECOLOR_GUARD = if ($guardList -contains $g) { "on" } else { "off" }
     & $Blender --background --factory-startup --python (Join-Path $scripts "qr_bake_textures.py") -- `
         $retopo $g "${g}_source" $bake 2048 16 *> $log
 
