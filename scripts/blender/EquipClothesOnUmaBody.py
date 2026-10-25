@@ -1608,13 +1608,19 @@ def reopen_view_layer():
     Returns the state it changed, so `restore_view_layer` can put the file back exactly as the deliverable view
     left it - leaving it open changed the EVALUATED vertex hashes of untouched garments and failed the
     `untouched neighbours identical` gate on build 76.
+
+    THE COLLECTION'S OWN `hide_viewport` (the monitor icon) IS A SECOND SWITCH. The layer collection's flag is per
+    view layer; the collection's is global, and build218.blend was saved with `General_M` / `General_F` disabled
+    that way - the walk below left it set, so `follows its rig` read 0.0000 m on builds 230 and 244 for garments
+    weighted correctly (0.405 m once the collection was shown). It is cleared and restored with the rest.
     """
     state = []
 
     def walk(lc):
-        state.append((lc, lc.exclude, lc.hide_viewport))
+        state.append((lc, lc.exclude, lc.hide_viewport, lc.collection.hide_viewport))
         lc.exclude = False
         lc.hide_viewport = False
+        lc.collection.hide_viewport = False
         for kid in lc.children:
             walk(kid)
 
@@ -1624,9 +1630,10 @@ def reopen_view_layer():
 
 
 def restore_view_layer(state):
-    for lc, exclude, hidden in state:
+    for lc, exclude, hidden, col_hidden in state:
         lc.exclude = exclude
         lc.hide_viewport = hidden
+        lc.collection.hide_viewport = col_hidden
     bpy.context.view_layer.update()
 
 
@@ -6181,6 +6188,13 @@ def prepare_deliverable_view(measured):
             ob = ob.parent
 
     hidden_cols, hidden_objs = [], []
+    # A KEPT COLLECTION MUST BE SHOWN, NOT JUST LEFT ALONE. build218.blend was re-saved with `General_M` /
+    # `General_F` at hide_viewport=True; a hidden collection takes its armatures out of the evaluation, so every
+    # garment's armature modifier read a still rig and `follows its rig` measured 0.0000 m (builds 230, 244).
+    for col_name in keep_cols:
+        col = bpy.data.collections.get(col_name)
+        if col is not None and col.hide_viewport:
+            col.hide_viewport = False
     for col in bpy.data.collections:
         if col.name in keep_cols or col.hide_viewport:
             continue
