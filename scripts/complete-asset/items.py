@@ -887,8 +887,12 @@ ITEMS = {
     "Black_Thongs": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
                          drop_invented=True, source_clean="rips", openings="none"),
     # Running SHOES, not trousers (user confirmed): they live in `Clothes Source/Shoes`. The two loops are the
-    # only apertures, 47.59/48.79 mm, one per foot.
-    "Red_Joggers": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
+    # only apertures, 47.59/48.79 mm, one per foot. 500 quads lost the HEEL COLLAR: measured on build 235's
+    # Red_Joggers_500 (`retopo-build235/work`), source top is 6 vertices at z 0.2092, y 0.1414-0.1443, x
+    # +/-0.2161 and the retopo tops out at z 0.1840 (25.2 mm, 6.0% of the 0.4175 height) while zmin is identical
+    # (-0.2083) - the sole and toe are kept, the upright collar is flattened by the retopo. 1000 is the existing
+    # gloves/pants/jacket value; the boot rows' 500 is the budget that lost it.
+    "Red_Joggers": dict(slot="Feet", poly_budget=1000,
                         drop_invented=True, source_clean="rips", openings="footwear"),
     "Brown_Cowboy_Boots": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
                                drop_invented=True, source_clean="rips", openings="footwear"),

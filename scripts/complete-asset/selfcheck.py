@@ -700,6 +700,71 @@ def check_glove_field():
               back["signature"] == doc["signature"] and back["field"] == doc["field"], os.path.basename(path))
 
 
+def check_open_missing():
+    """The closed-cap opener's rules on synthetic meshes: one closed cap per label, open cases delete nothing.
+
+    Pure: `AgentScripts/open_missing.py` imports bpy only inside `main()`, so its rules run here without Blender.
+    The boxes are deliberately coarse; the assertion is WHICH cap is removed, not how many band faces share it.
+    """
+    import contextlib
+    import io
+
+    sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "..", "AgentScripts")))
+    import open_missing as om
+
+    def box(x0, x1, y0, y1, z0, z1):
+        verts = [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
+                 (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]
+        faces = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [0, 4, 7, 3], [1, 2, 6, 5]]
+        return verts, faces
+
+    def merge(parts):
+        verts, faces = [], []
+        for pv, pf in parts:
+            base = len(verts)
+            verts += pv
+            faces += [[i + base for i in face] for face in pf]
+        return verts, faces
+
+    def opened(verts, faces, kind, missing):
+        with contextlib.redirect_stdout(io.StringIO()):
+            out, _facts = om.run("Check", verts, faces, kind, missing)
+        return {(label, index) for label, group, _why in out for index in group}, out
+
+    verts, faces = box(-0.2, 0.2, -0.1, 0.1, 0.0, 1.0)
+    hit, _ = opened(verts, faces, "legwear", ["waist"])
+    check("open_missing: waist removes the closed upward cap", ("waist", 1) in hit, "top face")
+    hit, _ = opened(verts, faces, "shirt", ["collar"])
+    check("open_missing: collar removes the closed upward cap", ("collar", 1) in hit, "top face")
+    hit, _ = opened(verts, faces, "singlet", ["neck"])
+    check("open_missing: neck removes the closed upward cap", ("neck", 1) in hit, "top face")
+    hit, _ = opened(verts, faces, "shirt", ["hem"])
+    check("open_missing: hem removes the closed downward cap", ("hem", 0) in hit, "bottom face")
+    long_box = box(-1.0, 1.0, -0.1, 0.1, -0.1, 0.1)
+    hit, out = opened(long_box[0], long_box[1], "jacket", ["cuff", "cuff"])
+    check("open_missing: cuff removes one closed cap per sleeve", len([1 for k, _ in hit if k == "cuff"]) == 2,
+          "%d faces" % len(hit))
+    legs = merge([box(-0.6, -0.4, -0.1, 0.1, 0.0, 1.0), box(0.4, 0.6, -0.1, 0.1, 0.0, 1.0)])
+    hit, _out = opened(legs[0], legs[1], "legwear", ["leg", "leg"])
+    check("open_missing: leg removes one closed cap per side", len([1 for k, _ in hit if k == "leg"]) == 2,
+          "%d faces" % len(hit))
+    open_top = (verts, faces[:1] + faces[2:])
+    hit, _ = opened(open_top[0], open_top[1], "legwear", ["waist"])
+    check("open_missing: an already-open waist deletes nothing", not hit, "0 faces")
+    open_bottom = (verts, [face for face in faces if face != [0, 3, 2, 1]])
+    hit, _ = opened(open_bottom[0], open_bottom[1], "shirt", ["hem"])
+    check("open_missing: an already-open hem deletes nothing", not hit, "0 faces")
+    open_ends = (long_box[0], long_box[1][:4])
+    hit, _ = opened(open_ends[0], open_ends[1], "jacket", ["cuff", "cuff"])
+    check("open_missing: already-open cuffs delete nothing", not hit, "0 faces")
+    hit, out = opened(long_box[0], long_box[1], "jacket", ["front", "cuff", "cuff"])
+    labels = [label for label, _faces, _why in out]
+    check("open_missing: front with no seam falls back to hem+collar+2 cuffs",
+          labels == ["front", "collar", "hem", "cuff", "cuff"]
+          and not any(faces for label, faces, _why in out if label == "front"),
+          ",".join(labels))
+
+
 def check_sizing():
     """The sizing rule's arithmetic only: an opening twice the body halves, a matching one is 1.0."""
     doubled, _ = garment_sizing.factor(2.00, 1.00)   # garment waist twice the body's
@@ -728,6 +793,8 @@ def main():
     check_sizing()
     print("\n-- the glove correction as data")
     check_glove_field()
+    print("\n-- the closed-cap opener")
+    check_open_missing()
 
     failed = [name for name, ok, _ in _results if not ok]
     print("\n  %d / %d checks passed" % (len(_results) - len(failed), len(_results)))
