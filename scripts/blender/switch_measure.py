@@ -37,14 +37,11 @@ import switch_rules_extra as extra  # noqa: E402
 
 _body_pair = extra.body_pair
 _rig_z = extra.rig_z
-_standoff = extra.standoff
+_fin_gate = extra.fin_gate
 _cuff_clearance = extra.cuff_clearance
 _sizes = extra.body_sizes
 
 # --- constants copied from the modules that consume them, so the probe gates agree -------------
-FIN_ALT_M = 0.0015          # strip_fins.ALT_M
-FIN_ASPECT = 8.0            # strip_fins.ASPECT
-FIN_UV_AREA = 1e-5          # strip_fins.UV_AREA
 CUFF_MIN_RADIUS = 0.010     # garment_long_sleeve.CUFF_MIN_RADIUS
 CUFF_MAX_RADIUS = 0.090     # garment_long_sleeve.CUFF_MAX_RADIUS
 CUFF_OUTBOARD = 0.25        # garment_long_sleeve.CUFF_OUTBOARD
@@ -67,7 +64,44 @@ def _args():
     parser.add_argument("--waist", action="store_true",
                         help="measure the garment's top z against the body waist instead")
     parser.add_argument("--body", default="UMA_Human_Male")
+    parser.add_argument("--fit", action="store_true",
+                        help="measure the FITTED object(s) against the posed body instead")
     return parser.parse_args(argv)
+
+
+def _fit_side(obj, side):
+    """One fitted garment vs the posed body: chest/shoulder bands + shell thickness."""
+    wanted = {"M": ("UMA_Human_Male", "Hips"), "F": ("UMA_Human_Female", "Hips_Female")}[side]
+    body = bpy.data.objects.get(wanted[0])
+    if body is None:
+        return None
+    bm = extra.evaluated_world_bm(obj)
+    out = {"object": obj.name, "side": side, "body": body.name,
+           "bands": extra.standoff(bm, body, wanted[1]), "thickness": _thickness(obj)}
+    bm.free()
+    return out
+
+
+def _fit(opts):
+    """Chest/shoulder stand-off + shell thickness of the fitted object(s), per side.
+
+    Prefers `<Item>_M`/`<Item>_F` (the fit's own outputs); falls back to the unsuffixed object when
+    a build stored the placed mesh that way, and records which one was used.
+    """
+    out = {"item": opts.object, "blend": opts.blend or bpy.data.filepath, "sides": {}}
+    for side in ("M", "F"):
+        obj = bpy.data.objects.get("%s_%s" % (opts.object, side)) or bpy.data.objects.get(opts.object)
+        if obj is None or obj.type != "MESH":
+            continue
+        row = _fit_side(obj, side)
+        if row is not None:
+            out["sides"][side] = row
+    print("FIT|" + json.dumps(out, sort_keys=True))
+    if opts.out:
+        os.makedirs(os.path.dirname(os.path.abspath(opts.out)) or ".", exist_ok=True)
+        with open(opts.out, "w", encoding="utf-8") as handle:
+            json.dump(out, handle, indent=1)
+    return out
 
 
 def _waist(opts):
@@ -209,53 +243,6 @@ def _sleeves(bm, loops, bbox, bodies=()):
     return out
 
 
-def _fin_gate(bm):
-    """Fin candidates by strip_fins' joint gate, plus each collapsible fin's rim distance.
-
-    A fin that collapses within `FIN_RIM_SKIP_M` of an opening boundary can eat the rim (Fur_Rimmed
-    lost a 7-vertex / 8.96 mm rim), so the collapse decision needs proximity, not just contact.
-    """
-    uv_layer = bm.loops.layers.uv.active
-    rim_points = []
-    for edge in bm.edges:
-        if len(edge.link_faces) == 1:
-            rim_points.append(edge.verts[0].co)
-            rim_points.append(edge.verts[1].co)
-    candidates, boundary, rim_mm = 0, 0, []
-    alts, aspects = [], []
-    for face in bm.faces:
-        area = face.calc_area()
-        longest = max((e.calc_length() for e in face.edges), default=0.0)
-        alt = 2.0 * area / longest if longest > 0 else 0.0
-        aspect = longest / alt if alt > 1e-12 else float("inf")
-        if not (alt < FIN_ALT_M and aspect > FIN_ASPECT):
-            continue
-        uv = None
-        if uv_layer is not None:
-            total = 0.0
-            loops = face.loops
-            for i in range(1, len(loops) - 1):
-                a, b, c = loops[0][uv_layer].uv, loops[i][uv_layer].uv, loops[i + 1][uv_layer].uv
-                total += abs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) * 0.5
-            uv = total
-        if uv is not None and uv >= FIN_UV_AREA:
-            continue
-        candidates += 1
-        alts.append(alt)
-        aspects.append(aspect)
-        if any(len(e.link_faces) == 1 for e in face.edges):
-            boundary += 1
-            continue
-        near = min((v.co - p).length for v in face.verts for p in rim_points) if rim_points else None
-        rim_mm.append(round(1000.0 * near, 2) if near is not None else None)
-    return {"candidates": candidates, "boundary": boundary, "collapsible": candidates - boundary,
-            "uv_layer": bool(uv_layer),
-            "fin_rim_mm": rim_mm,
-            "fin_rim_min_mm": min([d for d in rim_mm if d is not None]) if rim_mm else None,
-            "min_alt_mm": round(1000.0 * min(alts), 3) if alts else None,
-            "max_aspect": round(max(aspects), 1) if aspects else None}
-
-
 def _basecolor(target_bm, source_bm):
     """Wrong-surface hit share, reusing basecolor_guard's own cage mask."""
     import basecolor_guard
@@ -312,7 +299,6 @@ def _measure(obj, want_basecolor=False, source_bm=None, bodies=()):
     if bodies:
         points = [v.co.copy() for v in bm.verts]
         polys = [tuple(v.index for v in face.verts) for face in bm.faces]
-        data["standoff"] = _standoff(bm, bodies)
         data["size"] = _sizes(points, polys, bodies)
     if want_basecolor and source_bm is not None:
         target = _world_bm(obj)
@@ -368,6 +354,9 @@ def main():
         bpy.ops.wm.open_mainfile(filepath=opts.blend)
     if opts.waist:
         _waist(opts)
+        return
+    if opts.fit:
+        _fit(opts)
         return
     source, target = _pick(opts.blend, opts.object)
     if source is None or source.type != "MESH":

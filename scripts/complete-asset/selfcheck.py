@@ -35,6 +35,7 @@ import garment_jacket_rings   # noqa: E402  (pure: authored ring stations and th
 import garment_jacket_clear   # noqa: E402  (pure: the sleeve-only push-out, nearest injected)
 import garment_sleeve_ring    # noqa: E402  (pure: the data-driven per-ring rebuild rule)
 import switch_auto            # noqa: E402  (pure: the per-row switch rules, phase 1)
+import switch_rules_extra     # noqa: E402  (pure rules + lazy-bpy measurement helpers)
 
 _results = []
 
@@ -972,11 +973,11 @@ def check_sleeve_ring():
 
 def _switch_measurement(slot="Chest", loops=None, rips=0, z_span=0.8, sleeves=None,
                         remesh=None, fins=None, basecolor=None, cut=None, waist=None,
-                        inside=None, pairs=0):
+                        inside=None, pairs=0, fitted=None):
     """A minimal measurement dict in the shape `switch_measure.py` produces."""
     return {"slot": slot, "source": {"loops": loops or [], "rips": rips, "z_span_m": z_span,
                                      "sleeves": sleeves or [], "mirror_pair_islands": pairs},
-            "remesh": remesh, "fins": fins,
+            "remesh": remesh, "fins": fins, "fitted": fitted,
             "basecolor": basecolor, "cut": cut, "waist": waist,
             "jacket_inside": inside}
 
@@ -1072,6 +1073,48 @@ def check_switch_auto():
                                                            "collapsible": 0}))
     check("switch strip_fins: all fins on the boundary -> False", low["value"] is False,
           low["reason"])
+    # Phase 2b rim case: Fur_Rimmed's 4 fins sit 0.4-2.8 mm off the rim and 2 of them change an
+    # opening loop when collapsed -> strip_fins' own boundary guard refuses the call.
+    fur = {"candidates": 4, "boundary": 0, "collapsible": 4,
+           "fin_rim_mm": [0.39, 2.8, 0.39, 2.8], "fin_safe": [False, True, False, True]}
+    low = switch_auto.strip_fins(_switch_measurement(fins=fur))
+    check("switch strip_fins: a fin whose collapse changes the rim -> False (rim preserved)",
+          low["value"] is False and "refuses" in low["reason"], low["reason"])
+    # The control: Button_Up_Shirt's 2 fins sit 9.6 mm off a hem rim and neither changes a loop.
+    button_fins = {"candidates": 2, "boundary": 0, "collapsible": 2,
+                   "fin_rim_mm": [9.61, 9.61], "fin_safe": [True, True]}
+    low = switch_auto.strip_fins(_switch_measurement(fins=button_fins))
+    check("switch strip_fins: fins clear of the rim and safe to collapse -> True",
+          low["value"] is True, low["reason"])
+    # Proximity alone does not separate the rows: Button is inside 12 mm too. The safe/unsafe
+    # outcome is what the rule reads, and a gate that matches no face is an inert bake.
+    low = switch_auto.strip_fins(_switch_measurement(fins={"candidates": 0, "boundary": 0,
+                                                           "collapsible": 0}))
+    check("switch strip_fins: no fin face is an inert bake",
+          low["value"] is False
+          and switch_rules_extra.inert_pair("strip_fins", True, False,
+                                            {"fins": {"candidates": 0}}),
+          low["reason"])
+
+    # jacket vs shirt: the FITTED chest p90 decides, and both bodies must agree.
+    def fitted(chest_p50, chest_p90, shoulder_p50=0.025):
+        band = {"chest": {"p50_m": chest_p50, "p90_m": chest_p90},
+                "shoulder": {"p50_m": shoulder_p50, "p90_m": shoulder_p50 * 2}}
+        return {"male": dict(band, side="male"), "female": dict(band, side="female")}
+
+    closed = [_switch_loop("collar", 80.0, 0.95), _switch_loop("hem", 150.0, 0.05, z_lo=0.0,
+                                                               z_hi=0.1)]
+    low = switch_auto.openings_kind(_switch_measurement(loops=closed, fitted=fitted(0.040, 0.080)))
+    check("switch openings: fitted chest p90 80 mm on both bodies -> jacket",
+          low["value"] == "jacket", low["reason"])
+    low = switch_auto.openings_kind(_switch_measurement(loops=closed, fitted=fitted(0.016, 0.026)))
+    check("switch openings: fitted chest p90 26 mm on both bodies -> shirt",
+          low["value"] == "shirt", low["reason"])
+    mixed_side = {"male": {"chest": {"p50_m": 0.040, "p90_m": 0.080}},
+                  "female": {"chest": {"p50_m": 0.016, "p90_m": 0.040}}}
+    low = switch_auto.openings_kind(_switch_measurement(loops=closed, fitted=mixed_side))
+    check("switch openings: stand-off on one body only -> not a jacket",
+          low["value"] == "shirt", low["reason"])
 
     # basecolor_guard: 5.66% -> True; 7.80% is outside the 6.5% band -> False.
     low = switch_auto.basecolor_guard(_switch_measurement(**{"basecolor": {"bad_share": 0.0566}}))

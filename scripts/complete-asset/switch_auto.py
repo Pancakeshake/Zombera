@@ -316,14 +316,16 @@ def remesh_split(m):
 
 
 def strip_fins(m):
-    """True when the fin gate matches a face whose collapse stays clear of every opening rim."""
     fins = m.get("fins")
     if fins is None:
         fins = (m.get("remesh") or {}).get("fins")
     if fins is None:
         return _needs("no remesh artifact / fin measurement for this row")
     value, reason, needs = extra.fin_verdict(fins)
-    return _needs(reason) if needs else _ok(value, reason)
+    if needs:
+        return _needs(reason)
+    # A gate that matches no face cannot change the bake, so hand True / auto False is inert.
+    return _ok(value, reason, inert=not (fins.get("candidates") or 0))
 
 
 def basecolor_guard(m):

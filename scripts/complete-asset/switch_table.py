@@ -26,7 +26,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-OUT = os.path.join(ROOT, "artifacts", "switch-auto-2")
+OUT = os.path.join(ROOT, "artifacts", "switch-auto-3")
+LEGACY = os.path.join(ROOT, "artifacts", "switch-auto-2")
 sys.path.insert(0, HERE)
 import items  # noqa: E402
 import switch_auto  # noqa: E402
@@ -80,14 +81,46 @@ for path in glob.glob(os.path.join(ROOT, "artifacts", "fins-basecolor", "fins-*.
     except ValueError:
         pass
 
-
 def _tag(name):
     return re.sub(r"[^A-Za-z0-9_.-]", "_", name)
-
 
 def _measure_path(name):
     return os.path.join(OUT, "measure", _tag(name) + ".json")
 
+def _legacy_path(name, kind):
+    return os.path.join(LEGACY, kind, _tag(name) + ".json")
+
+def _overlay(name, data):
+    """Fresh phase-2b probes on top of the cached phase-2a source measurement.
+
+    * `remesh/` is the PRE-STRIP remesh probe - the mesh the fin gate runs on, with the rim built
+      from `garment_openings.walk_loops` and each collapsible fin's collapse outcome measured.
+    * `fitted/` is the fitted garment vs the POSED body stand-off (chest/shoulder p50/p90).
+    """
+    remesh_path = os.path.join(OUT, "remesh", _tag(name) + ".json")
+    if os.path.exists(remesh_path):
+        fresh = json.load(open(remesh_path)).get("remesh")
+        if fresh:
+            # Keep cached fields the fresh probe does not recompute (basecolor cage-hit share,
+            # thickness) so a fin re-probe cannot erase the basecolor_guard evidence.
+            merged = dict(data.get("remesh") or {})
+            merged.update(fresh)
+            data["remesh"] = merged
+            if fresh.get("fins") is not None:
+                data["fins"] = fresh["fins"]
+    fit_path = os.path.join(OUT, "fit", _tag(name) + ".json")
+    if os.path.exists(fit_path):
+        sides = json.load(open(fit_path)).get("sides") or {}
+        rows = {}
+        for side, row in sides.items():
+            tag = "male" if side == "M" else "female"
+            rows[tag] = {"side": tag, "object": row.get("object"),
+                         "chest": (row.get("bands") or {}).get("chest"),
+                         "shoulder": (row.get("bands") or {}).get("shoulder"),
+                         "thickness": row.get("thickness")}
+        if rows:
+            data["fitted"] = rows
+    return data
 
 def _run_missing(name):
     """Run the probe on the raw base when no cached measurement exists."""
@@ -98,7 +131,6 @@ def _run_missing(name):
            "--blend", blend, "--object", name, "--out", out]
     subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return os.path.exists(out)
-
 
 def _latest_cut():
     """{slug: {faces, removed, build}} from the newest CUT_INVENTED line per slug."""
@@ -114,7 +146,6 @@ def _latest_cut():
                                    "build": build, "log": os.path.relpath(log, ROOT)}
     return found
 
-
 def _sleeve_faces(where):
     """Sleeve-located inside face centres out of a `where` line like '6 (cuff/wrist 6)'."""
     if not where:
@@ -129,7 +160,6 @@ def _sleeve_faces(where):
         else:
             unknown = True
     return None if unknown and sleeve == 0 else sleeve
-
 
 def _jacket_inside():
     """{garment: {sleeve_faces, where, build}} from the committed jacket lab."""
@@ -149,13 +179,17 @@ def _jacket_inside():
         }
     return out
 
-
 def load_measurement(name, rows):
     path = _measure_path(name)
-    if not os.path.exists(path):
-        if not RUN_MISSING or not _run_missing(name):
-            return None
-    data = json.load(open(path))
+    legacy = _legacy_path(name, "measure")
+    if not os.path.exists(path) and os.path.exists(legacy):
+        data = json.load(open(legacy))
+    elif os.path.exists(path):
+        data = json.load(open(path))
+    elif not RUN_MISSING or not _run_missing(name):
+        return None
+    else:
+        data = json.load(open(path))
     data["item"] = name
     data["slot"] = rows[name]["slot"]
     slug = items.slug(name)
@@ -164,20 +198,12 @@ def load_measurement(name, rows):
         data["cut"] = cut
     if name in JACKET_INSIDE:
         data["jacket_inside"] = JACKET_INSIDE[name]
-    if name in FIN_JSON:
-        # The lab artefacts count fin candidates on the remesh; the probe supplies the
-        # boundary-touching split. Rim proximity is not measurable from these (see REPORT).
-        existing = FIN_JSON[name].get("fins", 0)
-        probe = (data.get("remesh") or {}).get("fins") or {}
-        boundary = probe.get("boundary", 0)
-        data["fins"] = {"candidates": existing, "boundary": boundary,
-                        "collapsible": max(0, existing - boundary),
-                        "source": "artifacts/fins-basecolor/fins-%s.json" % name}
     waist_path = os.path.join(OUT, "waist", _tag(name) + ".json")
+    if not os.path.exists(waist_path):
+        waist_path = _legacy_path(name, "waist")
     if os.path.exists(waist_path):
         data["waist"] = json.load(open(waist_path))
-    return data
-
+    return _overlay(name, data)
 
 def _hand(rows, name, switch):
     """The value the pipeline consumes; an absent key means the registry default."""
@@ -194,14 +220,12 @@ def _hand(rows, name, switch):
         return value
     return False if value is None else value
 
-
 def _same(hand, auto):
     if isinstance(hand, bool) or isinstance(auto, bool):
         return bool(hand) == bool(auto)
     if isinstance(hand, (int, float)) and isinstance(auto, (int, float)):
         return abs(float(hand) - float(auto)) < 1e-9
     return (hand or None) == (auto or None)
-
 
 def _show(value):
     if value is None:
@@ -213,7 +237,6 @@ def _show(value):
     if isinstance(value, float):
         return "%.3f" % value
     return str(value)
-
 
 def _evidence(row):
     explicit = EVIDENCE.get((row["garment"], row["switch"]))
@@ -239,19 +262,24 @@ def _evidence(row):
                 "(fins-basecolor REPORT §6); this row was not render-tested - UNKNOWN.")
     return "unknown from the collected evidence (hand `%s` vs auto `%s`)." % (row["hand"], row["auto"])
 
-
 def _source(name, switch, data):
     files = [os.path.relpath(_measure_path(name), ROOT)]
+    if not os.path.exists(_measure_path(name)):
+        files = [os.path.relpath(_legacy_path(name, "measure"), ROOT)]
+    if switch == "strip_fins" and os.path.exists(os.path.join(OUT, "remesh", _tag(name) + ".json")):
+        files.append(os.path.relpath(os.path.join(OUT, "remesh", _tag(name) + ".json"), ROOT))
+    if switch in ("openings", "sleeve_fit") \
+            and os.path.exists(os.path.join(OUT, "fit", _tag(name) + ".json")):
+        files.append(os.path.relpath(os.path.join(OUT, "fit", _tag(name) + ".json"), ROOT))
     if switch == "drop_invented" and data.get("cut"):
         files.append(data["cut"]["log"])
-    if switch == "strip_fins" and data.get("fins", {}).get("source"):
-        files.append(data["fins"]["source"])
     if switch == "place_lift_m" and data.get("waist"):
-        files.append(os.path.relpath(os.path.join(OUT, "waist", _tag(name) + ".json"), ROOT))
+        path = os.path.join(OUT, "waist", _tag(name) + ".json")
+        files.append(os.path.relpath(path if os.path.exists(path)
+                                     else _legacy_path(name, "waist"), ROOT))
     if switch == "jacket_point_clear" and data.get("jacket_inside"):
         files.append("artifacts/jacket-adopt/lab/LAB.json")
     return "; ".join(files)
-
 
 def main():
     global RUN_MISSING, CUT, JACKET_INSIDE
@@ -305,10 +333,12 @@ def main():
     for row in records:
         counts[row["switch"]][row["status"]] += 1
 
-    lines = ["# Per-row switch decisions (phase 2a, read-only)", "",
+    lines = ["# Per-row switch decisions (phase 2b, read-only)", "",
              "Auto values from `scripts/complete-asset/switch_auto.py`; measurements from "
-             "`scripts/blender/switch_measure.py` and the existing reports. Nothing here is wired "
-             "into the pipeline or into `items.py`.", "",
+             "`scripts/blender/switch_measure.py` (phase-2a source pass cached under "
+             "`switch-auto-2/measure`, phase-2b pre-strip remesh and fitted stand-off under "
+             "`switch-auto-3/remesh` and `switch-auto-3/fit`). Nothing here is wired into the "
+             "pipeline or into `items.py`.", "",
              "## Agreement per switch", "",
              "| switch | agree | disagree | needs run |", "|---|---|---|---|"]
     for switch, _rule in switch_auto.SWITCHES:
@@ -351,7 +381,6 @@ def main():
                   % (row["garment"], row["switch"], row["hand"], row["auto"],
                      row["measurement"][:90]))
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())
