@@ -1,7 +1,6 @@
 {
-  "_comment": "Scopes SigMap to first-party code and keeps its output out of tracked files. SigMap's Unity profile auto-detects srcDirs as ['Assets/Scripts','Assets'], which walks this project's entire Assets tree (13,700 tracked files) on every commit; listing the real code roots explicitly takes generation from 5+ minutes to ~30 s. The output goes to a gitignored path because this repo reads AGENTS.md directly and no longer ships .github/copilot-instructions.md.",
-  "_srcDirs_comment": "3,095 tracked .cs files: 1,419 under 01_Game, 630 under Editor, 100 under Tests, 10 under ai.meshy; plus ~400 .py under scripts. Vendor code in Packages/ is deliberately excluded.",
-
+  "_comment": "SigMap, scoped for this repo. Three separate problems had to be fixed together; see AGENTS.md section 6 before changing anything here.",
+  "_srcDirs_comment": "SigMap's Unity profile auto-detects srcDirs as ['Assets/Scripts','Assets']. Assets/Scripts does not exist here, so it walked the whole Assets tree (13,700 tracked files). These five roots are the real first-party code: 3,095 .cs files (1,419 in 01_Game, 630 in Editor, 100 in Tests, 10 in ai.meshy) plus ~400 .py in scripts.",
   "srcDirs": [
     "Assets/01_Game",
     "Assets/Editor",
@@ -10,26 +9,24 @@
     "scripts"
   ],
 
-  "outputs": ["copilot"],
+  "_customOutput_comment": "REQUIRED KEY NAME. The writer also honours 'output', but the query engine (buildSigIndex) looks ONLY for 'customOutput'; without it, --query silently falls back to probing adapter paths and ranks AGENTS.md headings instead of source. Output is gitignored on purpose: this repo reads AGENTS.md directly and no longer ships .github/copilot-instructions.md.",
+  "customOutput": ".sigmap/context.md",
   "output": ".sigmap/context.md",
+  "outputs": ["copilot"],
+
+  "_sigCache_comment": "Opt-in (default false). Without it --generate never writes .sigmap-cache.json, so queries had no index at all.",
+  "sigCache": true,
+
+  "_budget_comment": "Auto-scaling truncated the index to 65% of files. Uncapped, the repo indexes 2,471 of 2,591 files at ~0.66 MB, so this cap never binds - it exists only to switch auto-scaling off.",
+  "autoMaxTokens": false,
+  "maxTokens": 3000000,
+  "coverageTarget": 1.0,
 
   "exclude": [
-    "node_modules",
-    ".git",
-    "Library",
-    "Temp",
-    "Obj",
-    "Logs",
-    "UserSettings",
-    "Builds",
-    "artifacts",
-    "clothes-fit",
-    "master-uma-export",
-    "zombera_city_export",
-    "MemoryCaptures",
-    "03_ThirdParty",
-    "GameReady3D",
-    "_Recovery"
+    "node_modules", ".git", "Library", "Temp", "Obj", "Logs", "UserSettings",
+    "Builds", "Recordings", "MemoryCaptures", "artifacts", "clothes-fit",
+    "master-uma-export", "zombera_city_export", "Animation Packs",
+    "03_ThirdParty", "GameReady3D", "_Recovery"
   ],
 
   "maxDepth": 8
