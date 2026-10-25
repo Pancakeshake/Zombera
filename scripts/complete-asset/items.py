@@ -150,7 +150,10 @@ def set_name(source_object):
 #                lands on the wrist while every ring keeps its authored radius. This is the answer for a sleeve
 #                that is already a tube and has to end at the wrist - the map re-derives the cross-section, and
 #                on the SWAT armour that turned a 0.196 m shoulder ring into the top of a 0.054 m cuff (a cone).
-SLEEVE_FIT_METHODS = ("landmarks", "rigid", "keep", "arm")
+#   "jacket"     the jacket-only bounded selector: cuff -> armhole rings that stop before the hem/front
+#                boundary or a width jump, rotated onto the body's shoulder->wrist axis and rebuilt band by
+#                band as a tube at limb radius + 16 mm. Refused on any row whose openings are not "jacket".
+SLEEVE_FIT_METHODS = ("landmarks", "rigid", "keep", "arm", "jacket")
 # Must match `sleeve_landmark.SLEEVE_ANCHORS`; kept here so the registry can refuse a typo at plan time rather
 # than have the Blender pass refuse it mid-run.
 SLEEVE_ANCHORS = ("armhole", "shoulder")
@@ -1230,6 +1233,10 @@ def validate(row):
                         "question, and running one means skipping the other's drop" % name)
     _keep = row.get("sleeve_fit") == "keep"
     _rigid = row.get("sleeve_fit") == "rigid"
+    _jacket = row.get("sleeve_fit") == "jacket"
+    if _jacket and row.get("openings") != "jacket":
+        raise ItemError("%r sets sleeve_fit='jacket' but openings %r; the bounded selector is jacket-only"
+                        % (name, row.get("openings")))
     if _rigid and row.get("sleeve_wrap") is not None:
         raise ItemError("%r sets sleeve_wrap with sleeve_fit='rigid'; the rigid placement never scales a ring's "
                         "radius, so a wrap value would be read by nothing" % name)

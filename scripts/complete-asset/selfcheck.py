@@ -30,6 +30,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "blender")))
 import glove_field   # noqa: E402  (pure: no bpy, so this runs under --check)
 import garment_openings  # noqa: E402  (pure since the measure refactor; pins the leg z rule)
 import garment_sizing  # noqa: E402  (pure: the opening-based scale rule)
+import garment_jacket_sleeve  # noqa: E402  (pure: the bounded jacket selector and rotation)
 
 _results = []
 
@@ -799,6 +800,56 @@ def check_pair_split():
           "Surgical_Gloves = x; every other row False")
 
 
+def check_jacket_sleeve():
+    """The jacket selector stops at the armhole on a synthetic sleeve+torso, and the rotation maps an axis.
+
+    Pure: `garment_jacket_sleeve.py` imports mathutils only inside a Blender-only BVH call. The synthetic
+    mesh is an 8-vertex sleeve tube with a 20-vertex torso grafted on: the width jump is the armhole.
+    """
+    import math
+    verts, faces, nring = [], [], 8
+    for b in range(9):
+        for k in range(nring):
+            a = 2.0 * math.pi * k / nring
+            verts.append((0.5 + 0.05 * math.cos(a), 0.05 * math.sin(a), 0.1 * b))
+    for b in range(8):
+        for k in range(nring):
+            a, c = b * nring + k, b * nring + (k + 1) % nring
+            d, e = (b + 1) * nring + k, (b + 1) * nring + (k + 1) % nring
+            faces.append((a, c, e, d))
+    base, n_torso = len(verts), nring
+    for b in range(2):
+        for k in range(n_torso):
+            a = 2.0 * math.pi * k / n_torso
+            verts.append((0.5 + 0.45 * math.cos(a), 0.20 * math.sin(a), 1.0 + 0.2 * b))
+    top = 8 * nring
+    for k in range(n_torso):
+        a, c = top + k, top + (k + 1) % n_torso
+        d, e = base + k, base + (k + 1) % n_torso
+        faces.append((a, c, e, d))
+    for k in range(n_torso):
+        a, c = base + k, base + (k + 1) % n_torso
+        d, e = base + n_torso + k, base + n_torso + (k + 1) % n_torso
+        faces.append((a, c, e, d))
+    adjacency, edge_use = garment_jacket_sleeve.graph(faces, len(verts))
+    boundary = set(i for edge in edge_use if edge_use[edge] == 1 for i in edge)
+    sel = garment_jacket_sleeve.select_sleeve(verts, adjacency, boundary, list(range(nring)),
+                                              (0.1, 0.0, 1.0), 0.0, 1.0)
+    picked = set(i for ring in sel["rings"] for i in ring)
+    torso = set(range(base, len(verts)))
+    check("jacket selector stops before the torso at the armhole",
+          sel["verts"] == 9 * nring and not (picked & torso) and "radius" in sel["stop"],
+          "%d rings, %d verts, stop '%s'" % (len(sel["rings"]), sel["verts"], sel["stop"]))
+    source, target = (0.0, 0.0, -1.0), (0.75, 0.0, -0.6614)
+    norm = math.sqrt(sum(v * v for v in target))
+    unit_target = tuple(v / norm for v in target)
+    matrix = garment_jacket_sleeve.rotation_matrix(source, target)
+    got = tuple(sum(matrix[i][j] * source[j] for j in range(3)) for i in range(3))
+    check("jacket rotation maps a hanging axis onto the arm axis",
+          all(abs(got[i] - unit_target[i]) < 1e-9 for i in range(3)),
+          "source -> (%.4f, %.4f, %.4f)" % got)
+
+
 def main():
     print("=" * 96)
     print("COMPLETE ASSET PIPELINE - self-checks")
@@ -822,6 +873,8 @@ def main():
     check_open_missing()
     print("\n-- the pair remesh split")
     check_pair_split()
+    print("\n-- the bounded jacket sleeve")
+    check_jacket_sleeve()
 
     failed = [name for name, ok, _ in _results if not ok]
     print("\n  %d / %d checks passed" % (len(_results) - len(failed), len(_results)))

@@ -465,11 +465,11 @@ def stage_fit(run, ctx):
     run.gate("1 requested == resolved", gates.gate_requested_resolved(names, resolved))
     # Gate 7 is the fit's verdict AND its count; freshness matters because the report is the only evidence.
     # `sleeve_items` moves the expected count: every garment the fit RUNS a sleeve pass on records one extra check
-    # per body ("landmarks" and "rigid" both do), including when a side is refused - a refusal records FAILED
-    # rather than shrinking the set, so the gate and the fit agree without a special case. A `keep` row records no
-    # such check, which is why it is not counted here.
+    # per body ("landmarks", "rigid", "arm" and "jacket" all do), including when a side is refused - a refusal
+    # records FAILED rather than shrinking the set, so the gate and the fit agree without a special case. A
+    # `keep` row records no such check, which is why it is not counted here.
     sleeve_items = [row["source_object"] for row in ctx.rows
-                    if row.get("sleeve_fit") in ("landmarks", "rigid")]
+                    if row.get("sleeve_fit") in ("landmarks", "rigid", "arm", "jacket")]
     if os.path.exists(report) and os.path.getmtime(report) >= run.started:
         run.gate("7 fit verdict + full checks",
                  gates.gate_fit(read(report), names, run.bodies, sleeve_items))
