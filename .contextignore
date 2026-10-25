@@ -1,0 +1,28 @@
+# .contextignore — SigMap scan exclusions (read by .git/hooks/post-commit).
+#
+# SigMap's matcher (src/discovery/sigmapignore.js) compares against DIRECTORY
+# NAMES, so every entry must be a bare directory name — not a glob, not a file.
+# Unscoped, the generator walked this project's ~285 GB of Blender iteration
+# output plus the Unity Library and took well over five minutes per commit.
+
+# Unity generated
+Library/
+Temp/
+Obj/
+Logs/
+UserSettings/
+Builds/
+Recordings/
+MemoryCaptures/
+
+# Iteration / export output (regenerable, never source)
+clothes-fit/
+artifacts/
+master-uma-export/
+zombera_city_export/
+Animation Packs/
+
+# Third-party binary dumps and recovered scenes
+03_ThirdParty/
+GameReady3D/
+_Recovery/

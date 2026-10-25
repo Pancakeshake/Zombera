@@ -1,0 +1,36 @@
+{
+  "_comment": "Scopes SigMap to first-party code and keeps its output out of tracked files. SigMap's Unity profile auto-detects srcDirs as ['Assets/Scripts','Assets'], which walks this project's entire Assets tree (13,700 tracked files) on every commit; listing the real code roots explicitly takes generation from 5+ minutes to ~30 s. The output goes to a gitignored path because this repo reads AGENTS.md directly and no longer ships .github/copilot-instructions.md.",
+  "_srcDirs_comment": "3,095 tracked .cs files: 1,419 under 01_Game, 630 under Editor, 100 under Tests, 10 under ai.meshy; plus ~400 .py under scripts. Vendor code in Packages/ is deliberately excluded.",
+
+  "srcDirs": [
+    "Assets/01_Game",
+    "Assets/Editor",
+    "Assets/Tests",
+    "Assets/ai.meshy",
+    "scripts"
+  ],
+
+  "outputs": ["copilot"],
+  "output": ".sigmap/context.md",
+
+  "exclude": [
+    "node_modules",
+    ".git",
+    "Library",
+    "Temp",
+    "Obj",
+    "Logs",
+    "UserSettings",
+    "Builds",
+    "artifacts",
+    "clothes-fit",
+    "master-uma-export",
+    "zombera_city_export",
+    "MemoryCaptures",
+    "03_ThirdParty",
+    "GameReady3D",
+    "_Recovery"
+  ],
+
+  "maxDepth": 8
+}

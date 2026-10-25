@@ -1,6 +1,6 @@
 # Zombera — AI Agent Instructions
 
-Shared standards for AI coding agents in this repo. **This file is the single source of truth** for repo-wide standards — architecture, complexity limits, C# style, guardrails. Other agent files (`.github/copilot-instructions.md`, `.cursor/rules`) are client-specific and defer to it; **if one disagrees with this file, this file wins.**
+Shared standards for AI coding agents in this repo. **This file is the single source of truth** for repo-wide standards — architecture, complexity limits, C# style, guardrails. DSH, Claude Code (v2.1.277+) and VS Code Copilot all read this file directly; `.cursor/rules/*.mdc` are the only client-specific copies and they defer to it — **if one disagrees with this file, this file wins.**
 
 ## 1. Project Context
 
@@ -235,7 +235,7 @@ must equal the garment's imported vertex count exactly.
 
 - **Don't over-explore.** If you're doing more than 3–4 file operations before starting work, ask the user.
 - **Search `Assets/01_Game/` first** for gameplay code, then `Assets/Editor/`.
-- Use the **SigMap** signature index before broad file searches — `sigmap ask "<question>"` or `sigmap --query "<topic>"` return signatures without reading whole files.
+- Use the **SigMap** signature index before broad file searches — `sigmap ask "<question>"` or `sigmap --query "<topic>"` return signatures without reading whole files. Scope any raw `rg` to C# (`-g '*.cs'`): an unscoped sweep over `Assets` takes ~12 s because it walks the 1.7 GB scenes.
 - Check `Packages/manifest.json` for local/embedded packages before editing package code.
 - **WorldBuilder:** read `docs/world-builder-pipeline.md` (SoT → task → STOP, ≤3–4 opens). Never invent stage order. Order/prereqs/outputs → `WorldBuildStageRegistry` only.
 
@@ -413,15 +413,21 @@ ZombieController zombie = Instantiate(zombiePrefab);
   2026-10-10: `sigmap ask "where is PlayerSpawner"` and `sigmap --query PlayerSpawner` **both** ranked
   `Assets/Plans/fix-invisible-characters*.md` plan documents at the top and never surfaced
   `PlayerSpawner.cs` — while still reporting a confident-looking `Coverage 90% / Risk HIGH`.
-- **Two checkable causes.** The index regenerates on demand and was last generated **2026-09-12**; and it
-  respects `.gitignore`, which is why the whole `Assets/Editor/CityPipeline/Build/` toolchain was missing
-  from it until `[Bb]uild/` was anchored. If a file you expect is absent, suspect the index, not the file.
+- **Two checkable causes.** The index is regenerated automatically by the post-commit hook on any commit
+  touching `.cs`/`.py`/`.ps1`/`.js`, and it respects `.gitignore`, which is why the whole
+  `Assets/Editor/CityPipeline/Build/` toolchain was missing from it until `[Bb]uild/` was anchored. If a
+  file you expect is absent, suspect the index, not the file.
 - **`Assets/Plans/` pollutes every ranking** — many near-duplicate AI plan docs outrank real source. When
   you know roughly where the code lives, a targeted `grep`/`glob` beats a SigMap query.
 - Read exact line ranges instead of whole files when working from signature anchors.
-- **Regenerate after adding files or systems**, or the index silently drifts (needs a TTY):
-  `sigmap --adapter copilot` — it rewrites the auto-generated block in `.github/copilot-instructions.md`;
-  never hand-edit below its marker.
+- **Regeneration is automatic and scoped.** `.git/hooks/post-commit` runs `sigmap --generate` only when the
+  commit touched `.cs`/`.py`/`.ps1`/`.js`; `gen-context.config.json` pins `srcDirs` to `Assets/01_Game`,
+  `Assets/Editor`, `Assets/Tests`, `Assets/ai.meshy` and `scripts`; `.contextignore` drops `Library/` and the
+  285 GB of `clothes-fit/` output. That holds a run to **~30 s** instead of 5+ minutes (measured 2026-10-25:
+  1,710 files, 1,493 symbols, 8% file coverage — a sweep, not an index of record).
+- **Output goes to the gitignored `.sigmap/context.md`**, never `.github/copilot-instructions.md` — this repo
+  reads `AGENTS.md` directly and no longer ships that file. `sigmap ask` / `sigmap --query` work without any
+  committed output, so do not add one back.
 
 ### Edit Efficiency
 
