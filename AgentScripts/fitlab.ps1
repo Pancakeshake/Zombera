@@ -23,6 +23,9 @@
     Concurrent Blender pipelines (default 8; each holds ~1.5 GB).
 .PARAMETER Keep
     Config ids whose fitted blend is kept for rendering.
+.PARAMETER Garment
+    Source object to fit (default White_Shirt). The fit names its output <Garment>_M / <Garment>_F, and the
+    score, probe and render all follow it. A config may also carry "spec": "<path>" for a registry row file.
 .EXAMPLE
     powershell -File AgentScripts\fitlab.ps1 -Src clothes-fit\shirt-retopo-q1500\shirt-padded-src.blend `
         -Configs lab.json -OutDir clothes-fit\shirt-iter\lab01 -Keep s3
@@ -34,6 +37,7 @@ param(
     [Parameter(Mandatory)][string]$OutDir,
     [int]$Parallel = 8,
     [string[]]$Keep = @(),
+    [string]$Garment = "White_Shirt",
     [string]$Blender = "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe",
     [string]$Repo = "A:\Zombera"
 )
@@ -51,28 +55,29 @@ $probePath = Join-Path $Repo "AgentScripts\probe_shirt_dims.py"
 
 # One pipeline = one config. Runs inside a background job, so it takes only plain arguments.
 $pipeline = {
-    param($cfg, $Src, $OutDir, $Blender, $Repo, $probePath, $keep)
+    param($cfg, $Src, $OutDir, $Blender, $Repo, $probePath, $keep, $Garment)
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $dir = Join-Path $OutDir $cfg.id
     $null = New-Item -ItemType Directory -Force -Path $dir
     $blend = Join-Path $dir "build.blend"
     $report = Join-Path $dir "build.txt"
-    $fitArgs = @("--garments", "White_Shirt", "--output", $blend, "--report", $report)
+    $fitArgs = @("--garments", $Garment, "--output", $blend, "--report", $report)
+    if ($cfg.spec) { $fitArgs += @("--spec", $cfg.spec) }
     if ($cfg.flags) { $fitArgs += @($cfg.flags -split '\s+' | Where-Object { $_ }) }
 
     & $Blender --background $Src --python (Join-Path $Repo "scripts\blender\EquipClothesOnUmaBody.py") -- @fitArgs *> (Join-Path $dir "fit.log")
     $row = [ordered]@{ id = $cfg.id; flags = $cfg.flags; ok = (Test-Path $blend) }
     if ($row.ok) {
-        & $Blender --background $blend --python (Join-Path $Repo "scripts\blender\MeasureGarmentFit.py") -- --garments "White_Shirt_M,White_Shirt_F" --source White_Shirt *> (Join-Path $dir "score.log")
+        & $Blender --background $blend --python (Join-Path $Repo "scripts\blender\MeasureGarmentFit.py") -- --garments "${Garment}_M,${Garment}_F" --source $Garment *> (Join-Path $dir "score.log")
         if (Test-Path $probePath) {
-            & $Blender --background $blend --python $probePath -- --out (Join-Path $dir "probe.json") *> (Join-Path $dir "probe.log")
+            & $Blender --background $blend --python $probePath -- --out (Join-Path $dir "probe.json") --garment $Garment *> (Join-Path $dir "probe.log")
         }
         if ($cfg.render) {
             # Same framing as run_shirt_build.ps1's render stage: framed on the BODY so builds compare.
             foreach ($b in @(@("M", "UMA_Human_Male"), @("F", "UMA_Human_Female"))) {
                 $rdir = Join-Path $dir ("render-" + $b[0])
                 & $Blender --background $blend --python (Join-Path $Repo "AgentScripts\render_object_sheet.py") -- `
-                    --body $b[1] --keep ("{0},White_Shirt_{1}" -f $b[1], $b[0]) --frame $b[1] `
+                    --body $b[1] --keep ("{0},{1}_{2}" -f $b[1], $Garment, $b[0]) --frame $b[1] `
                     --views front,three_quarter,side,back --out $rdir --pad 1.06 --res 900 *> (Join-Path $dir ("render-" + $b[0] + ".log"))
             }
         }
@@ -106,10 +111,11 @@ function Build-Row($cfg) {
     $row.checks = (Get-Num $rep '(\d+\s*/\s*\d+)\s+checks passed')
     foreach ($b in @(@("M", "Male"), @("F", "Female"))) {
         $tag = $b[0]
-        $blk = [regex]::Match($sc, "(?s)White_Shirt_$tag\s+on\s+UMA_Human_.*?score ([\d.]+)(.*?)(?=White_Shirt_|MEASURE_DONE|`$)")
+        $g = [regex]::Escape($Garment)
+        $blk = [regex]::Match($sc, "(?s)${g}_$tag\s+on\s+UMA_Human_.*?score ([\d.]+)(.*?)(?=${g}_|MEASURE_DONE|`$)")
         $row["score_$tag"] = $blk.Groups[1].Value
         $row["folds_$tag"] = (Get-Num $blk.Groups[0].Value 'folds\s+(\d+)')
-        $row["inside_$tag"] = (Get-Num $rep "$($b[1]) White_Shirt_${tag}: no body through the cloth\s+(?:OK|FAIL)\s+(\d+) of")
+        $row["inside_$tag"] = (Get-Num $rep "$($b[1]) ${g}_${tag}: no body through the cloth\s+(?:OK|FAIL)\s+(\d+) of")
     }
     $iron = [regex]::Matches($fit, 'iron=self(\d+)')
     $row.self_final_M = if ($iron.Count -ge 1) { $iron[0].Groups[1].Value } else { "" }
@@ -121,7 +127,7 @@ function Build-Row($cfg) {
     if (Test-Path $probeFile) {
         $pj = Get-Content $probeFile -Raw | ConvertFrom-Json
         foreach ($tag in @("M", "F")) {
-            $o = $pj."White_Shirt_$tag"
+            $o = $pj."${Garment}_$tag"
             if ($o) {
                 $row["hem_z_$tag"] = [math]::Round($o.hem_z, 3)
                 $row["hem_frac_$tag"] = [math]::Round($o.hem_frac_of_body_height, 3)
@@ -140,7 +146,7 @@ Write-Host ("fitlab: {0} configs, {1} at a time" -f $list.Count, $Parallel)
 $jobs = @()
 foreach ($cfg in $list) {
     while (@($jobs | Where-Object { $_.State -eq "Running" }).Count -ge $Parallel) { Start-Sleep -Milliseconds 300 }
-    $jobs += Start-Job -ScriptBlock $pipeline -ArgumentList $cfg, $Src, $OutDir, $Blender, $Repo, $probePath, $Keep
+    $jobs += Start-Job -ScriptBlock $pipeline -ArgumentList $cfg, $Src, $OutDir, $Blender, $Repo, $probePath, $Keep, $Garment
 }
 $null = $jobs | Wait-Job
 $jobs | Remove-Job -Force

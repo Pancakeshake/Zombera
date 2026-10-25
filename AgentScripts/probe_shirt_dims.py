@@ -26,16 +26,17 @@ import bpy
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-BODY_FOR = {
-    "White_Shirt_M": "UMA_Human_Male",
-    "White_Shirt_F": "UMA_Human_Female",
-}
+def _body_for(garment):
+    """The fitted object of each race and the body it was fitted to, e.g. White_Shirt_M -> UMA_Human_Male."""
+    return {garment + "_M": "UMA_Human_Male", garment + "_F": "UMA_Human_Female"}
 
 
 def _args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    parser = argparse.ArgumentParser(description="Probe a fitted White_Shirt build (read-only).")
+    parser = argparse.ArgumentParser(description="Probe a fitted shirt build (read-only).")
     parser.add_argument("--out", required=True, help="JSON output path")
+    parser.add_argument("--garment", default="White_Shirt",
+                        help="source name of the shirt; probes <garment>_M and <garment>_F")
     return parser.parse_args(argv)
 
 
@@ -328,7 +329,7 @@ def _measure_shirt(obj, body_obj):
 def main():
     opts = _args()
     result = {"blend": bpy.data.filepath}
-    for garment, body_name in BODY_FOR.items():
+    for garment, body_name in _body_for(opts.garment).items():
         obj = bpy.data.objects.get(garment)
         body = _find_body(body_name)
         if obj is None or body is None:

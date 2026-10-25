@@ -1,0 +1,95 @@
+﻿{
+  "garments": [
+    {
+      "name": "White_Shirt",
+      "slug": "white-shirt",
+      "src": "A:\\Zombera\\clothes-fit\\shirt-iter\\iter01\\b230\\shirt-padded-src.blend",
+      "spec": null,
+      "flags": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
+      "expected": {
+        "checks": "20/20",
+        "score_M": 38.83,
+        "score_F": 46.27,
+        "folds_M": 14,
+        "folds_F": 25,
+        "inside_M": 0,
+        "inside_F": 0,
+        "hem_z_M": 1.048,
+        "hem_z_F": 1.095
+      }
+    },
+    {
+      "name": "Police_Shirt",
+      "slug": "police-shirt",
+      "src": "A:\\Zombera\\clothes-fit\\build218\\steps\\03-assemble\\assembled.blend",
+      "spec": "A:\\Zombera\\clothes-fit\\police-shirt-fit\\spec-registry.json",
+      "flags": "",
+      "expected": {
+        "checks": "18/20",
+        "score_M": 88.57,
+        "score_F": 104.49,
+        "folds_M": 58,
+        "folds_F": 197,
+        "inside_M": 19,
+        "inside_F": 24
+      }
+    },
+    {
+      "name": "Swat Armour",
+      "slug": "swat-armour",
+      "src": "A:\\Zombera\\clothes-fit\\swat-padded-src.blend",
+      "spec": "A:\\Zombera\\clothes-fit\\chest-regress\\swat-armour-spec.json",
+      "flags": "",
+      "expected": {
+        "checks": "16/22",
+        "score_M": 110.83,
+        "score_F": 125.14,
+        "folds_M": 664,
+        "folds_F": 773,
+        "inside_M": 27,
+        "inside_F": 25,
+        "hem_z_M": 1.259,
+        "hem_z_F": 1.308,
+        "note": "baseline recorded by the step-1 run on 2026-10-25. --shell-clear inside and the space-containing garment list are carried by the spec row (shell_clear: true -> apply_spec builds shell_clear_garments), not by a --shell-clear-garments token that fitlab would split on whitespace."
+      }
+    },
+    {
+      "name": "Swat Armour",
+      "slug": "swat-armour-cut",
+      "src": "A:\\Zombera\\clothes-fit\\chest-step3\\swat-cut-src.blend",
+      "spec": "A:\\Zombera\\clothes-fit\\chest-regress\\swat-armour-spec.json",
+      "flags": "",
+      "expected": {
+        "checks": "22/22",
+        "score_M": 101.19,
+        "score_F": 110.98,
+        "folds_M": 657,
+        "folds_F": 615,
+        "inside_M": 0,
+        "inside_F": 8,
+        "hem_z_M": 0.966,
+        "hem_z_F": 1.038,
+        "note": "new-input baseline: cut retopo (1564v/1519f) assembled into clothes-fit/chest-step3/swat-cut-src.blend, n0. The old swat-armour row above stays as the old-input control."
+      }
+    },
+    {
+      "name": "Police_Shirt",
+      "slug": "police-shirt-cut",
+      "src": "A:\\Zombera\\clothes-fit\\chest-step4\\police-dropinvented-src.blend",
+      "spec": "A:\\Zombera\\clothes-fit\\police-shirt-fit\\spec-registry.json",
+      "flags": "",
+      "expected": {
+        "checks": "18/20",
+        "score_M": 84.41,
+        "score_F": 92.53,
+        "folds_M": 42,
+        "folds_F": 80,
+        "inside_M": 6,
+        "inside_F": 8,
+        "hem_z_M": 1.055,
+        "hem_z_F": 1.043,
+        "note": "new-input baseline: Police_dropinvented cut (1321v/1503f) assembled into clothes-fit/chest-step4/police-dropinvented-src.blend, no flags. Same 18/20 checks as the old row, every other metric better."
+      }
+    }
+  ]
+}

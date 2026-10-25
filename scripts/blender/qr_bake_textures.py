@@ -428,6 +428,15 @@ def main():
         if metallic_restore:
             print("METALLIC restored on %d source material(s)" % len(metallic_restore), flush=True)
 
+        if label == "normal" and os.environ.get("QR_NORMAL_DETAIL", "").lower() != "off":
+            # MEASURED (chest-step6): on a double-walled source the 2% cage ray passes gaps in the
+            # outer wall and hits the inner wall (backwards normal, z<0); the remaining broad tilt is
+            # the SOURCE's shape, which no longer matches once the fit reshapes the cloth. Reject both
+            # and keep only island-local relief, or they render as dark jagged patches on the garment.
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import normal_detail
+            normal_detail.filter_baked_normal(img, target)
+
         out_path = os.path.join(OUT_DIR, "%s_%s_%d.png" % (TARGET_NAME, label, RES))
         img.filepath_raw = out_path
         img.file_format = "PNG"

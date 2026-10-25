@@ -997,6 +997,14 @@ _p.add_argument("--smooth-cycles", type=int, default=3,
                help="how many smooth-then-re-project cycles to run on the tucks. More than one ALTERNATES the "
                     "two constraints (smoothing pulls cloth off the body, projection pushes it back and can "
                     "recreate the crease) instead of smoothing once and hoping")
+_p.add_argument("--sleeve-drop-measured", dest="sleeve_drop_measured",
+               choices=["off", "centre", "normal"], default="off",
+               help="OFF by default. Measure the garment's AUTHORED sleeve angle per side (garment_pose.py) "
+                    "and subtract it from the body's arm angle, so the drop corrects from the pose the "
+                    "source is actually in instead of assuming a T-pose. 'centre' = cuff centre relative to "
+                    "the sleeve's cross-section just outboard of the torso's lateral end; 'normal' = the "
+                    "cuff plane normal. The drop may be NEGATIVE when the sleeve is authored steeper than "
+                    "the body's arm. Same pivot, weighting and gain as before - only the angle changes")
 _p.add_argument("--sleeve-weights", choices=["field", "auto", "axis", "x"], default="axis",
                help="how the sleeve-drop rotation is weighted. 'field' builds a per-vertex rotation weight "
                     "and DIFFUSES it over the mesh graph, so neighbouring cloth is always rotated by nearly "
@@ -1088,6 +1096,10 @@ try:
 except ImportError as exc:                       # pragma: no cover - keeps the old path working
     garment_fit = None
     _conform_import_error = exc
+try:
+    import garment_pose
+except ImportError as exc:                       # pragma: no cover - keeps the old path working
+    garment_pose = None
 try:
     import sleeve_landmark
 except ImportError as exc:                       # pragma: no cover - keeps the old path working
@@ -2108,12 +2120,13 @@ def diffuse_scalar(values, adjacency, passes, factor=0.5):
     return out
 
 
-def rotate_by_field(points, weights, L):
+def rotate_by_field(points, weights, L, angles=None):
     """Rotate each vertex about its own shoulder by `arm_angle * weight`.
 
     The weight is SIGNED: positive rotates the left sleeve down, negative the right. Diffusing a signed
     field across the chest pulls it toward zero between the shoulders, so the two sides blend through the
-    middle instead of meeting at a hard boundary.
+    middle instead of meeting at a hard boundary. `angles` ({"L","R"}) overrides the body arm angle with a
+    measured per-side drop; None keeps the old single angle.
     """
     out = []
     for p, w in zip(points, weights):
@@ -2122,7 +2135,8 @@ def rotate_by_field(points, weights, L):
             continue
         bone = L["left_arm"] if w > 0 else L["right_arm"]
         piv = Vector((bone.x, L["y_mid"], bone.z))
-        a = math.radians(L["arm_angle_deg"] * opts.sleeve_angle_gain * w)
+        base = L["arm_angle_deg"] if angles is None else angles["L" if w > 0 else "R"]
+        a = math.radians(base * opts.sleeve_angle_gain * w)
         ca, sa = math.cos(a), math.sin(a)
         d = p - piv
         out.append(Vector((piv.x + d.x * ca + d.z * sa,
@@ -2213,6 +2227,26 @@ def _seat_shirt_hem(points, hem, L, item, seat_by):
     return points
 
 
+def _measured_sleeve_drop(points, L, obj):
+    """Per-side sleeve drop in the garment's OWN pose: body arm angle minus the measured authored angle.
+
+    `points` here are the SOURCE points the placer was handed, before its scale/centre/seat, so the angles
+    are the authored ones. None means "keep today's behaviour" (no module, or no two cuffs).
+    """
+    if garment_pose is None or obj is None:
+        log("      sleeve drop measured SKIPPED: garment_pose module not importable")
+        return None
+    tris = [tuple(ply.vertices) for ply in obj.data.polygons]
+    got = garment_pose.sleeve_angles(points, tris, L["centre_x"], opts.sleeve_drop_measured, log)
+    if got is None:
+        return None
+    body = L["arm_angle_deg"]
+    angles = {"L": body - got["left"], "R": body - got["right"]}
+    log("      sleeve drop measured (%s): garment L/R %.2f/%.2f deg, body %.2f deg -> drop L/R %.2f/%.2f deg"
+        % (opts.sleeve_drop_measured, got["left"], got["right"], body, angles["L"], angles["R"]))
+    return angles
+
+
 def place_shirt(points, L, obj):
     """T-shirt: a T-pose source has to come down to the body's measured A-pose arm angle."""
     if L.get("_source") in BODY_BUILT_GARMENTS:
@@ -2225,6 +2259,7 @@ def place_shirt(points, L, obj):
         # and they can move torso cloth without touching the sleeve.
         log("      placement skipped: body-built source (already swept onto this body)")
         return list(points)
+    drop_deg = _measured_sleeve_drop(points, L, obj) if opts.sleeve_drop_measured != "off" else None
     e0 = extents(points)
     target = L["shoulder_top_z"] - (L["lower_back"].z - 0.03)
     s = opts.garment_scale * target / (e0[5] - e0[4])
@@ -2307,17 +2342,18 @@ def place_shirt(points, L, obj):
                     w = base_w * sign
                 weights.append(w)
             weights = diffuse_scalar(weights, adjacency, opts.sleeve_diffuse)
-            return rotate_by_field(base_points, weights, L)
+            return rotate_by_field(base_points, weights, L, drop_deg)
 
         for sign, bone in ((+1, L["left_arm"]), (-1, L["right_arm"])):
             if (bone.x - L["centre_x"]) * sign <= 0:
                 continue
             piv = Vector((bone.x, L["y_mid"], bone.z))
             tag = "L" if sign > 0 else "R"
+            base_deg = drop_deg[tag] if drop_deg is not None else L["arm_angle_deg"]
             if mode == "axis":
                 a, b = axes_l[tag]
 
-                def angle_for(i, p, a=a, b=b, sign=sign):
+                def angle_for(i, p, a=a, b=b, sign=sign, base_deg=base_deg):
                     d = distance_to_segment(p, a, b)
                     if d <= full_l:
                         w = 1.0
@@ -2325,13 +2361,13 @@ def place_shirt(points, L, obj):
                         w = 0.0
                     else:
                         w = 1.0 - (d - full_l) / fade_l
-                    return L["arm_angle_deg"] * opts.sleeve_angle_gain * sign * w
+                    return base_deg * opts.sleeve_angle_gain * sign * w
             else:
-                def angle_for(i, p, sign=sign):
+                def angle_for(i, p, sign=sign, base_deg=base_deg):
                     if (p.x - L["centre_x"]) * sign <= inner_l:
                         return 0.0
                     over = (abs(p.x - L["centre_x"]) - inner_l) / (outer_l - inner_l)
-                    return L["arm_angle_deg"] * opts.sleeve_angle_gain * sign * max(0.0, min(1.0, over))
+                    return base_deg * opts.sleeve_angle_gain * sign * max(0.0, min(1.0, over))
             out = rotate_y_graded(out, angle_for, piv)
         return out
 
