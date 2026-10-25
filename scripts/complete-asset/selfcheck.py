@@ -28,6 +28,7 @@ FIT = os.path.abspath(os.path.join(HERE, "..", "blender", "EquipClothesOnUmaBody
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "blender")))
 
 import glove_field   # noqa: E402  (pure: no bpy, so this runs under --check)
+import garment_openings  # noqa: E402  (pure since the measure refactor; pins the leg z rule)
 
 _results = []
 
@@ -489,6 +490,24 @@ def check_gates():
     check("openings gate fails when a garment has no CUT_OPENINGS line",
           not gates.gate_openings(openings_ok, ["Long_shirt", "Button_Up_Shirt"])[0],
           gates.gate_openings(openings_ok, ["Long_shirt", "Button_Up_Shirt"])[1])
+
+    # THE STRICTER LEG RULE. Build 226's probe called a 74 mm hip rim at z_frac 0.313 a `leg`; the real leg
+    # ends on the six sources measure 0.023-0.048. These measures are the two cases side by side, so the check
+    # fails if `LEG_MAX_Z_FRAC` drifts back above the false rim or below a real ankle.
+    def leg_measure(radius, z_frac, lateral, signed_x):
+        return {"radius_m": radius, "z_frac": z_frac, "lateral_frac": lateral, "signed_x": signed_x}
+
+    legwear = [leg_measure(0.25, 0.98, 0.02, 0.0),       # waist
+               leg_measure(0.074, 0.313, 0.75, -0.10),   # the false leg (build 226)
+               leg_measure(0.074, 0.313, 0.72, 0.10),
+               leg_measure(0.095, 0.036, 0.61, -0.16),   # real ankles
+               leg_measure(0.095, 0.036, 0.61, 0.16)]
+    leg_labels = garment_openings.classify(legwear, "legwear")
+    check("the classifier calls a z=0.31 rim 'other', not a leg",
+          leg_labels[1:] == ["other", "other", "leg", "leg"]
+          and garment_openings.compare_openings("legwear", leg_labels)[0] == [],
+          "z 0.31 -> %s, z 0.036 -> %s (limit %.2f)"
+          % (",".join(leg_labels[1:3]), ",".join(leg_labels[3:]), garment_openings.LEG_MAX_Z_FRAC))
 
     check("gate 1 catches a name that resolved to nothing",
           not gates.gate_requested_resolved(["Swat Helmet", "Swat Armor"], ["Swat Helmet"])[0],

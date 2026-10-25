@@ -44,6 +44,7 @@ VIEWS = {
     "three_quarter_r": Vector((0.75, -0.75, 0.18)),
     "low": Vector((-0.35, -1.0, -0.18)),
     "top": Vector((0.0, -0.15, 1.0)),
+    "bottom": Vector((0.0, 0.0, -1.0)),
 }
 
 

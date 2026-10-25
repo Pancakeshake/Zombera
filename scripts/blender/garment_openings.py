@@ -25,11 +25,16 @@ module calls `rip`) and `scripts/complete-asset/openings_probe.py` (which report
 
 import math
 
-from mathutils import Vector
-
 # Equivalent radius at or below which a loop is an import rip rather than a garment opening, in metres.
 # Measured margin: see `artifacts/openings-gate/REPORT.md` section 1.
 RIP_EQ_RADIUS_M = 0.010
+
+# A `leg` must sit near the BOTTOM of the garment. Measured on the six new sources (build 221): the real leg
+# ends are z_frac 0.023 (Leather_Pants), 0.036 (Denim_Shorts) and 0.048 (Gym_Shorts). The loop this rule exists
+# to reject is the 74 mm hip/thigh rim at z_frac 0.313 that the old rule called a leg on Police_Pants (build
+# 226 loop table). 0.15 is 3.1x above the highest real leg and 2.1x below the false one, so neither sits near
+# the line. A loop above it stays `other` and is kept, never deleted.
+LEG_MAX_Z_FRAC = 0.15
 
 # Labels a loop can receive. `other` is a rim we do not understand (a pocket, a flap, a belt loop): KEPT.
 LABELS = ("hem", "collar", "neck", "cuff", "armhole", "waist", "leg", "rip", "other")
@@ -121,26 +126,35 @@ def _next_step(adj, used, current, previous):
 
 
 def measure_loop(points, bbox):
-    """Geometry of one ordered loop: area, perimeter, equivalent radius, z fraction, lateral fraction."""
-    centre = sum(points, Vector()) / len(points)
-    area_vector = Vector()
+    """Geometry of one ordered loop: area, perimeter, equivalent radius, z fraction, lateral fraction.
+
+    Plain component arithmetic, not mathutils: this keeps the module importable outside Blender so the
+    self-checks can pin the classifier without opening a blend.
+    """
+    count = len(points)
+    cx = sum(p.x for p in points) / count
+    cz = sum(p.z for p in points) / count
+    ax = ay = az = 0.0
     perimeter = 0.0
     for i, point in enumerate(points):
-        nxt = points[(i + 1) % len(points)]
-        area_vector += point.cross(nxt)
-        perimeter += (nxt - point).length
-    area = abs(area_vector.length) * 0.5
+        nxt = points[(i + 1) % count]
+        ax += point.y * nxt.z - point.z * nxt.y
+        ay += point.z * nxt.x - point.x * nxt.z
+        az += point.x * nxt.y - point.y * nxt.x
+        dx, dy, dz = nxt.x - point.x, nxt.y - point.y, nxt.z - point.z
+        perimeter += math.sqrt(dx * dx + dy * dy + dz * dz)
+    area = 0.5 * math.sqrt(ax * ax + ay * ay + az * az)
     min_x, min_z, width = bbox["min_x"], bbox["min_z"], bbox["width"]
     half = max(width * 0.5, 1e-9)
     height = max(bbox["height"], 1e-9)
     return {
-        "verts": len(points),
+        "verts": count,
         "area_m2": area,
         "perimeter_m": perimeter,
         "radius_m": math.sqrt(area / math.pi),
-        "z_frac": (centre.z - min_z) / height,
-        "lateral_frac": abs(centre.x - bbox["centre_x"]) / half,
-        "signed_x": centre.x - bbox["centre_x"],
+        "z_frac": (cz - min_z) / height,
+        "lateral_frac": abs(cx - bbox["centre_x"]) / half,
+        "signed_x": cx - bbox["centre_x"],
     }
 
 
@@ -223,8 +237,10 @@ def _legwear(measures, labels, used):
     if waist is not None:
         labels[waist] = "waist"
         used.add(waist)
-    legs = [i for i, m in enumerate(measures) if i not in used and m["lateral_frac"] >= 0.40]
-    # The lowest loop on each side: pockets and knee rims sit higher and stay `other`.
+    legs = [i for i, m in enumerate(measures) if i not in used and m["lateral_frac"] >= 0.40
+            and m["z_frac"] <= LEG_MAX_Z_FRAC]
+    # The lowest loop on each side: pockets and knee rims sit higher and stay `other`, and so does any rim
+    # above the measured leg band - the z test is what stops a 0.31 hip rim being called an ankle.
     for side in (1, -1):
         pool = [i for i in legs if measures[i]["signed_x"] * side > 0]
         hit = _pick(measures, pool, lambda m: m["z_frac"], False)

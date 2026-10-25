@@ -65,6 +65,9 @@ CUT_TRANSFER = os.path.join(HERE, "cut_transfer.py")
 # Opens the cuff of a glove that arrives as a CLOSED shell - see `stage_cut`. The rule is geometric (one wide
 # tube at the wrist against five at the fingers), because a closed shell has no sealing patch to recognise.
 OPEN_CUFFS = os.path.join(REPO, "AgentScripts", "open_cuffs.py")
+# Opens the ankles of a legwear shell that arrives closed, where the cut's patch rule has nothing to recognise.
+# Measured on build 225: Police_Pants cut to `openings 0 -> 4`, `missing=leg,leg`, both ankles rendered capped.
+OPEN_LEG_ENDS = os.path.join(REPO, "AgentScripts", "open_leg_ends.py")
 # Measures a CUT blend's boundary loops and prints `CUT_OPENINGS|...` for `gates.gate_openings`. It imports
 # `scripts/blender/garment_openings.py`, the same classifier the clean step used, so "kept" and "present after
 # the cut" are one definition rather than two.
@@ -611,6 +614,21 @@ def authored_source(row):
     return None, name
 
 
+def probe_openings(run, out, name, kind):
+    """Probe one CUT blend for its openings. The log path is stable, so a re-probe replaces the first answer."""
+    log = run.log("openings-%s.log" % registry.slug(name))
+    return blender([out, "--python", OPENINGS_PROBE, "--", "--object", name, "--kind", kind], log)
+
+
+def missing_leg(probe_text):
+    """True when the latest `CUT_OPENINGS` line names a missing leg (the opener's only entry condition)."""
+    for line in reversed((probe_text or "").splitlines()):
+        if line.startswith("CUT_OPENINGS|") and "missing=" in line:
+            missing = line.split("missing=", 1)[1].split("|", 1)[0]
+            return "leg" in [label for label in missing.split(",") if label and label != "-"]
+    return False
+
+
 def stage_cut(run, ctx):
     """Cut each item's RETOPO, deciding on its authored mesh. One Blender run per padded blend.
 
@@ -685,9 +703,23 @@ def stage_cut(run, ctx):
         kind = next((row.get("openings", "none") for row in ctx.rows
                      if row["source_object"] == name), "none")
         if kind != "none" and os.path.exists(out):
-            probe_log = run.log("openings-%s.log" % registry.slug(name))
-            text += "\n" + blender([out, "--python", OPENINGS_PROBE, "--",
-                                    "--object", name, "--kind", kind], probe_log)
+            probe_text = probe_openings(run, out, name, kind)
+            text += "\n" + probe_text
+            # A CLOSED LEGWEAR SHELL HAS NO PATCH FOR THE CUT TO REMOVE, exactly like a closed glove, so it gets
+            # the same fallback: derive each ankle cap from the cut geometry, delete it, and RE-PROBE so the
+            # CUT_OPENINGS line the gate reads describes the mesh that now exists. The probe is the entry
+            # condition, so Denim/Gym/Leather (both legs found) are never passed to the opener.
+            if kind == "legwear" and missing_leg(probe_text):
+                leg_log = run.log("leg-ends-%s.log" % registry.slug(name))
+                leg_text = blender([out, "--python", OPEN_LEG_ENDS, "--", "--object", name, "--write"], leg_log)
+                opened = re.search(r"OPEN_LEG_ENDS\|.*\|deleted=(\d+)\|boundary_edges=(\d+)", leg_text)
+                if opened and int(opened.group(1)) > 0:
+                    run.note("%s arrived a CLOSED legwear shell: %s ankle cap face(s) removed, %s boundary "
+                             "edge(s) - without this both leg ends stay capped"
+                             % (name, opened.group(1), opened.group(2)))
+                    text += "\n" + probe_openings(run, out, name, kind)
+                else:
+                    run.note("%s reports a missing leg but no CLOSED ankle cap was found - left unchanged" % name)
         logs.append(log_path)
         analysed.append(name)
         reports.append(text)
