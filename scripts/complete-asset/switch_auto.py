@@ -10,6 +10,8 @@ rather than guessing.
 """
 import math
 
+import switch_rules_extra as extra
+
 # --- openings -----------------------------------------------------------------------------------
 # Import rips: the equivalent radius `sqrt(area/pi)` at or below which a loop is an import tear.
 # 10 mm is `garment_openings.RIP_EQ_RADIUS_M`: largest rip measured 8.55 mm (Police_Shirt), smallest
@@ -90,8 +92,8 @@ LIFT_TOL_M = 0.030
 LIFT_ROUND_M = 0.010
 
 
-def _ok(value, reason):
-    return {"value": value, "reason": reason, "needs_run": False}
+def _ok(value, reason, inert=False):
+    return {"value": value, "reason": reason, "needs_run": False, "inert": inert}
 
 
 def _needs(reason):
@@ -192,8 +194,11 @@ def openings_kind(m):
         if not loops:
             return _needs("closed shell (0 boundary loops): the loops cannot separate a closed "
                           "jacket from a shirt; both expected sets are identical")
-        return _ok("shirt", "closed garment with %d boundary loop(s), no front span, no armhole pair"
-                   % len(loops))
+        stand = extra.jacket_verdict(m)
+        if stand is not None and stand[0] and "hem" in labels_jacket and "collar" in labels_jacket:
+            return _ok("jacket", "closed jacket: %s" % stand[1])
+        return _ok("shirt", "closed garment with %d boundary loop(s), no front span, no armhole "
+                           "pair%s" % (len(loops), "" if stand is None else "; " + stand[1]))
     return _ok("none", "slot %r has no opening kind" % slot)
 
 
@@ -205,7 +210,7 @@ def source_clean(m):
     rips = sum(1 for row in loops
                if row.get("radius_mm", 1e9) <= 1000.0 * RIP_EQ_RADIUS_M)
     if not loops:
-        return _ok(False, "0 boundary loops: a rips/all clean has nothing to fill")
+        return _ok(False, "0 boundary loops: a rips/all clean has nothing to fill", inert=True)
     kind = openings_kind(m)["value"]
     if kind is None:
         return _needs("the source kind is undecidable, so the authored openings cannot be compared")
@@ -213,12 +218,15 @@ def source_clean(m):
     if rips >= SOURCE_CLEAN_RIP_MIN and missing:
         return _ok("all", "%d rip loops and the rips-only clean would still miss %s"
                    % (rips, ",".join(missing)))
-    return _ok("rips", "%d rip loop(s); authored openings survive a rips-only clean%s"
-               % (rips, "" if not missing else " (missing %s)" % ",".join(missing)))
+    inert = rips == 0
+    return _ok("rips", "%d rip loop(s); authored openings survive a rips-only clean%s%s"
+               % (rips, "" if not missing else " (missing %s)" % ",".join(missing),
+                  " - 0 rips means the rips clean is a no-op (inert vs False)"
+                  if inert else ""), inert=inert)
 
 
 def size_from(m):
-    """\"openings\" when the placer's bbox scale and the opening scale disagree by > 0.30."""
+    """\"openings\" when the placer's per-body opening scale and the bbox scale disagree by > 0.30."""
     kind = openings_kind(m)["value"]
     if kind not in ("shirt", "legwear"):
         return _ok("", "kind %r has no opening-vs-body basis (garment_sizing covers shirt and legwear)"
@@ -227,30 +235,22 @@ def size_from(m):
     z_span = source.get("z_span_m")
     if not z_span:
         return _needs("no z span measured")
-    if kind == "legwear":
-        basis, body, bbox_scale = "waist", BODY_WAIST_M, PANTS_SPAN_TARGET_M / z_span
-    else:
-        basis, body, bbox_scale = "collar", BODY_NECK_M, SHIRT_SCALE_GAIN * SHIRT_SPAN_TARGET_M / z_span
+    basis = "waist" if kind == "legwear" else "collar"
+    bbox_scale = (PANTS_SPAN_TARGET_M if kind == "legwear"
+                  else SHIRT_SCALE_GAIN * SHIRT_SPAN_TARGET_M) / z_span
     perimeters = {}
     for row in _loops(m):
-        # The equivalent-radius perimeter (a circle of the loop's enclosed area). The raw import's
-        # walk order is ragged on an unwelded loop, so a direct 3-D perimeter over-reads there
-        # (Button_Up collar 0.97 m against 0.79 m in the sizing report); the equivalent radius is
-        # order-independent and reproduces the report's waist values (Denim 1.7194 m exactly).
+        # Equivalent-radius perimeter: order-independent on a ragged unwelded loop, and it
+        # reproduces the sizing report's waist values (Denim 1.7194 m exactly).
         for label in ("waist", "collar", "neck"):
             if row.get("labels", {}).get(kind) == label and row.get("radius_mm"):
                 equivalent = 2.0 * math.pi * row["radius_mm"] / 1000.0
                 perimeters[label] = max(perimeters.get(label, 0.0), equivalent)
-    garment = perimeters.get(basis)
-    if not garment:
+    measured = extra.size_verdict(m, bbox_scale, kind, perimeters)
+    if measured is None:
         return _ok("", "no classified %s opening loop on the source" % basis)
-    opening_scale = body / garment
-    diff = abs(bbox_scale - opening_scale)
-    if diff > SIZE_DIFF_MAX:
-        return _ok("openings", "bbox scale %.3f vs %s-opening scale %.3f (%.3f m apart > %.2f)"
-                   % (bbox_scale, basis, opening_scale, diff, SIZE_DIFF_MAX))
-    return _ok("", "bbox scale %.3f vs %s-opening scale %.3f (%.3f m apart <= %.2f)"
-               % (bbox_scale, basis, opening_scale, diff, SIZE_DIFF_MAX))
+    value, reason, needs = measured
+    return _needs(reason) if needs else _ok(value, reason)
 
 
 def _sleeves(m):
@@ -316,22 +316,14 @@ def remesh_split(m):
 
 
 def strip_fins(m):
-    """True when the fin gate matches a face that is not on an opening boundary."""
+    """True when the fin gate matches a face whose collapse stays clear of every opening rim."""
     fins = m.get("fins")
     if fins is None:
         fins = (m.get("remesh") or {}).get("fins")
     if fins is None:
         return _needs("no remesh artifact / fin measurement for this row")
-    candidates = fins.get("candidates", 0)
-    boundary = fins.get("boundary", 0)
-    collapsible = fins.get("collapsible", max(0, candidates - boundary))
-    if candidates and collapsible > 0:
-        return _ok(True, "%d fin face(s): %d collapsible, %d on an opening boundary (must be "
-                         "skipped, not collapsed)" % (candidates, collapsible, boundary))
-    if candidates:
-        return _ok(False, "%d fin face(s), all %d on an opening boundary -> strip would skip them"
-                   % (candidates, boundary))
-    return _ok(False, "fin gate matched no face")
+    value, reason, needs = extra.fin_verdict(fins)
+    return _needs(reason) if needs else _ok(value, reason)
 
 
 def basecolor_guard(m):
@@ -365,18 +357,25 @@ def place_lift_m(m):
 
 
 def drop_invented(m):
-    """True when the cut invented faces not on the source; never on a leg panel."""
-    cut = m.get("cut")
-    if not cut:
-        return _needs("no cut log for this row")
-    faces = cut.get("faces", 0)
-    if m.get("slot") == "Legs" and faces:
-        return _ok(False, "cut invented %d face(s), but this is legwear: dropping them cut the "
-                          "Police_Pants thigh panels (build 229)" % faces)
-    if faces > 0:
+    """True when the cut's own detector reports invented faces; never on legwear.
+
+    Decided at CUT time, not from a stored log: on any non-legwear row the drop only acts on faces
+    the cut detected as invented, so a row with none is a no-op and the value stays True. Legwear
+    is False unconditionally - Police_Pants' build-229 cut dropped thigh panels (61 invented faces).
+    24 phase-1 rows were hand True against auto False on 0 measured faces; this is the rule the
+    brief fixes to True-unless-legwear.
+    """
+    cut = m.get("cut") or {}
+    faces = cut.get("faces")
+    if m.get("slot") == "Legs":
+        return _ok(False, "legwear: never drop (Police_Pants build 229 lost thigh panels); cut "
+                          "measured %s invented face(s)" % faces)
+    if faces:
         return _ok(True, "cut measured %d invented face(s), removed=%d (build %s)"
                    % (faces, cut.get("removed", 0), cut.get("build")))
-    return _ok(False, "cut measured 0 invented faces (build %s)" % cut.get("build"))
+    return _ok(True, "cut measured %s invented face(s) (build %s); the non-legwear drop is "
+                     "decided at cut time and is a no-op when there are none"
+               % (faces, cut.get("build")))
 
 
 SWITCHES = (

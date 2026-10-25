@@ -1,21 +1,15 @@
 """Read-only measurement for the per-row registry switches: one garment, one JSON line.
 
-This is the probe `scripts/complete-asset/switch_table.py` runs when no existing measurement
-covers a row. It imports the same boundary-loop walk and classifier the clean/cut stages use
-(`garment_openings.py`), so a loop called `rip` here is the loop the clean step fills.
+Imports the same boundary-loop walk/classifier the clean/cut stages use (`garment_openings.py`) and
+the placer's own opening-vs-body sizing (`garment_sizing.py`), so a measurement here is the number
+the pipeline would consume. Measures, without fitting or remeshing:
 
-What it measures, all without fitting or remeshing:
-
-  * source boundary loops - equivalent radius, z fraction, lateral fraction, span - classified
-    under every kind (shirt / singlet / legwear / jacket / gloves / footwear), plus island count
-    and mirror-pair islands;
-  * sleeve - each lateral cuff-sized loop, the ring walk outboard of it, the surface length to the
-    first width/radius jump, cuff radius and cuff-to-hem height;
-  * remesh target (when the blend carries `<Item>_source`) - island count, and the fin gate
-    (altitude / aspect / UV area) with the boundary-touching count;
-  * optional basecolor bad-hit share (`--basecolor`), using `basecolor_guard.py`'s own mask.
-
-Run, one garment:
+  * source boundary loops (radius, z/lateral fraction, span) under every kind, islands, mirror pairs;
+  * sleeves: the ring walk, surface length, cuff radius, radius variability, cuff-to-body clearance;
+  * body sections and the opening-derived size scale per body (male and female), via garment_sizing;
+  * stand-off of the chest/shoulder surface from the body;
+  * remesh fins: the strip_fins gate plus each collapsible fin's distance to the nearest opening rim;
+  * optional basecolor bad-hit share (`--basecolor`).
 
     blender -b <file.blend> --factory-startup --python scripts/blender/switch_measure.py -- \
         --blend <file.blend> --object Surgical_Gloves --out <json>
@@ -24,6 +18,7 @@ The blend is opened by path and never saved.
 """
 import argparse
 import json
+import math
 import os
 import sys
 
@@ -33,9 +28,18 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-if _HERE not in sys.path:
-    sys.path.insert(0, _HERE)
+for _path in (_HERE, os.path.join(os.path.dirname(_HERE), "complete-asset")):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 import garment_openings as openings  # noqa: E402
+import garment_sizing  # noqa: E402
+import switch_rules_extra as extra  # noqa: E402
+
+_body_pair = extra.body_pair
+_rig_z = extra.rig_z
+_standoff = extra.standoff
+_cuff_clearance = extra.cuff_clearance
+_sizes = extra.body_sizes
 
 # --- constants copied from the modules that consume them, so the probe gates agree -------------
 FIN_ALT_M = 0.0015          # strip_fins.ALT_M
@@ -73,28 +77,14 @@ def _waist(opts):
     body = objs.get(opts.body + "_M") or objs.get(opts.body)
     if obj is None or obj.type != "MESH":
         raise SystemExit("no mesh %r in %s" % (opts.object, opts.blend))
-    rig = None
-    for candidate in objs:
-        if candidate.type == "ARMATURE" and (
-                candidate.name == "Hips" or candidate.name.startswith("Hips")):
-            rig = candidate
-            break
-    waist_z, bone = None, None
-    if rig is not None:
-        for name in ("lower_back", "LowerBack", "Lower_Back", "Hips"):
-            if name in rig.data.bones:
-                waist_z = (rig.matrix_world @ rig.data.bones[name].head_local).z
-                bone = name
-                break
-    depsgraph = bpy.context.evaluated_depsgraph_get()
-    evaluated = obj.evaluated_get(depsgraph)
+    waist_z, bone = _rig_z(("lower_back", "LowerBack", "Lower_Back", "Hips")), "LowerBack"
+    evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
     mesh = evaluated.to_mesh()
-    verts = [obj.matrix_world @ v.co for v in mesh.vertices]
-    top = max(v.z for v in verts)
+    top = max((obj.matrix_world @ v.co).z for v in mesh.vertices)
     evaluated.to_mesh_clear()
     out = {"item": opts.object, "blend": opts.blend, "body": body.name if body else None,
            "top_z": round(top, 4), "waist_z": round(waist_z, 4) if waist_z is not None else None,
-           "bone": bone}
+           "bone": bone if waist_z is not None else None}
     if waist_z is not None:
         out["drop_m"] = round(waist_z - top, 4)
     print("WAIST|" + json.dumps(out, sort_keys=True))
@@ -177,11 +167,16 @@ def _ring_walk(bm, loop_indices, adjacency):
         frontier = nxt
         b += 1
     length = sum((centroids[k + 1] - centroids[k]).length for k in range(len(centroids) - 1))
+    mean_r = sum(radii) / float(len(radii)) if radii else 0.0
+    var = sum((r - mean_r) ** 2 for r in radii) / float(len(radii)) if radii else 0.0
     return {"bands": len(rings), "surface_len_m": round(length, 4),
-            "cuff_radius_m": round(radii[0], 4) if radii else None}
+            "cuff_radius_m": round(radii[0], 4) if radii else None,
+            "radius_cv": round(math.sqrt(var) / mean_r, 4) if mean_r else None,
+            "radius_min_m": round(min(radii), 4) if radii else None,
+            "radius_max_m": round(max(radii), 4) if radii else None}
 
 
-def _sleeves(bm, loops, bbox):
+def _sleeves(bm, loops, bbox, bodies=()):
     """One cuff candidate per side (outboard, cuff-sized), with its ring walk."""
     adjacency = _adjacency(bm)
     points = [v.co.copy() for v in bm.verts]
@@ -208,15 +203,25 @@ def _sleeves(bm, loops, bbox):
         walk = _ring_walk(bm, loop, adjacency)
         walk.update({"side": side, "cuff_centre": [round(c, 4) for c in centre],
                      "cuff_radius_m": round(radius, 4),
+                     "cuff_clear": _cuff_clearance(bm, loop, bodies),
                      "cuff_z_frac": round((centre.z - bbox["min_z"]) / max(bbox["height"], 1e-9), 4)})
         out.append(walk)
     return out
 
 
 def _fin_gate(bm):
-    """Fin candidates by strip_fins' joint gate; `boundary` ones must be skipped, not collapsed."""
+    """Fin candidates by strip_fins' joint gate, plus each collapsible fin's rim distance.
+
+    A fin that collapses within `FIN_RIM_SKIP_M` of an opening boundary can eat the rim (Fur_Rimmed
+    lost a 7-vertex / 8.96 mm rim), so the collapse decision needs proximity, not just contact.
+    """
     uv_layer = bm.loops.layers.uv.active
-    candidates, boundary = 0, 0
+    rim_points = []
+    for edge in bm.edges:
+        if len(edge.link_faces) == 1:
+            rim_points.append(edge.verts[0].co)
+            rim_points.append(edge.verts[1].co)
+    candidates, boundary, rim_mm = 0, 0, []
     alts, aspects = [], []
     for face in bm.faces:
         area = face.calc_area()
@@ -240,8 +245,13 @@ def _fin_gate(bm):
         aspects.append(aspect)
         if any(len(e.link_faces) == 1 for e in face.edges):
             boundary += 1
+            continue
+        near = min((v.co - p).length for v in face.verts for p in rim_points) if rim_points else None
+        rim_mm.append(round(1000.0 * near, 2) if near is not None else None)
     return {"candidates": candidates, "boundary": boundary, "collapsible": candidates - boundary,
             "uv_layer": bool(uv_layer),
+            "fin_rim_mm": rim_mm,
+            "fin_rim_min_mm": min([d for d in rim_mm if d is not None]) if rim_mm else None,
             "min_alt_mm": round(1000.0 * min(alts), 3) if alts else None,
             "max_aspect": round(max(aspects), 1) if aspects else None}
 
@@ -286,7 +296,7 @@ def _loop_rows(bm):
     return measures, out, [sorted(v.index for v in loop) for loop, _measure in rows]
 
 
-def _measure(obj, want_basecolor=False, source_bm=None):
+def _measure(obj, want_basecolor=False, source_bm=None, bodies=()):
     bm = _world_bm(obj)
     bbox = openings.bbox_of([v.co.copy() for v in bm.verts])
     measures, loops, loop_verts = _loop_rows(bm)
@@ -297,8 +307,13 @@ def _measure(obj, want_basecolor=False, source_bm=None):
             "z_span_m": round(bbox["height"], 4), "x_span_m": round(bbox["width"], 4),
             "loops": loops, "loop_count": len(loops),
             "rips": sum(1 for m in measures if openings.is_rip(m)),
-            "sleeves": _sleeves(bm, loop_verts, bbox),
+            "sleeves": _sleeves(bm, loop_verts, bbox, bodies),
             "fins": _fin_gate(bm)}
+    if bodies:
+        points = [v.co.copy() for v in bm.verts]
+        polys = [tuple(v.index for v in face.verts) for face in bm.faces]
+        data["standoff"] = _standoff(bm, bodies)
+        data["size"] = _sizes(points, polys, bodies)
     if want_basecolor and source_bm is not None:
         target = _world_bm(obj)
         data["basecolor"] = _basecolor(target, source_bm)
@@ -359,11 +374,13 @@ def main():
         raise SystemExit("no mesh %r (or %r_source) in %s"
                          % (opts.object, opts.object, opts.blend or bpy.data.filepath))
     source_bm = _world_bm(source) if opts.basecolor else None
+    bodies = _body_pair()
     out = {"item": opts.object, "blend": opts.blend or bpy.data.filepath,
-           "source": _measure(source)}
+           "bodies": [_b.name for _b in bodies if _b is not None],
+           "source": _measure(source, bodies=bodies)}
     out["source"]["thickness"] = _thickness(source)
     if target is not None and target is not source:
-        out["remesh"] = _measure(target)
+        out["remesh"] = _measure(target, bodies=bodies)
         out["remesh"]["thickness"] = _thickness(target)
         if opts.basecolor and source_bm is not None:
             out["remesh"]["basecolor"] = _basecolor(_world_bm(target), source_bm)

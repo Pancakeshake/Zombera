@@ -7,8 +7,8 @@ For every row in `items.ITEMS` and every switch, this prints:
   * the measured reason and the file the measurement came from,
   * AGREE / DISAGREE / NEEDS-RUN.
 
-Measurements come from `artifacts/switch-auto/measure/<Item>.json` (`switch_measure.py`, raw source
-and remesh output), `artifacts/switch-auto/waist/<Item>.json`, the cut logs, the fins-basecolor
+Measurements come from `artifacts/switch-auto-2/measure/<Item>.json` (`switch_measure.py`, raw source
+and remesh output), `artifacts/switch-auto-2/waist/<Item>.json`, the cut logs, the fins-basecolor
 JSONs and `artifacts/jacket-adopt/lab/LAB.json`. A row with no measurement gets the probe run on
 the base blend (`--run-missing`; on by default). Writes `decisions.csv` and `DECISIONS.md` next to
 this table, never into the registry or the pipeline.
@@ -26,10 +26,11 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-OUT = os.path.join(ROOT, "artifacts", "switch-auto")
+OUT = os.path.join(ROOT, "artifacts", "switch-auto-2")
 sys.path.insert(0, HERE)
 import items  # noqa: E402
 import switch_auto  # noqa: E402
+import switch_rules_extra as extra  # noqa: E402
 
 BLENDER = r"C:\Program Files\Blender Foundation\Blender 5.1\blender.exe"
 PROBE = os.path.join(ROOT, "scripts", "blender", "switch_measure.py")
@@ -164,6 +165,8 @@ def load_measurement(name, rows):
     if name in JACKET_INSIDE:
         data["jacket_inside"] = JACKET_INSIDE[name]
     if name in FIN_JSON:
+        # The lab artefacts count fin candidates on the remesh; the probe supplies the
+        # boundary-touching split. Rim proximity is not measurable from these (see REPORT).
         existing = FIN_JSON[name].get("fins", 0)
         probe = (data.get("remesh") or {}).get("fins") or {}
         boundary = probe.get("boundary", 0)
@@ -277,20 +280,24 @@ def main():
             hand = _hand(rows, name, switch)
             result = decided[switch]
             auto = result["value"]
+            inert = False
             if result["needs_run"]:
                 status, auto_text = "NEEDS-RUN", "needs run"
             else:
-                status = "AGREE" if _same(hand, auto) else "DISAGREE"
-                auto_text = _show(auto)
+                same = _same(hand, auto)
+                inert = (not same) and bool(result.get("inert")) and extra.inert_pair(
+                    switch, hand, auto, data)
+                status = "AGREE" if (same or inert) else "DISAGREE"
+                auto_text = _show(auto) + (" (inert)" if inert else "")
             records.append({"garment": name, "slot": rows[name]["slot"], "switch": switch,
                             "hand": _show(hand), "auto": auto_text,
                             "measurement": result["reason"], "source": _source(name, switch, data),
-                            "status": status})
+                            "status": status, "inert": inert})
             by_switch.setdefault(switch, []).append(status)
 
     with open(os.path.join(OUT, "decisions.csv"), "w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=("garment", "slot", "switch", "hand", "auto",
-                                                    "measurement", "source", "status"))
+                                                    "measurement", "source", "status", "inert"))
         writer.writeheader()
         writer.writerows(records)
 
@@ -298,7 +305,7 @@ def main():
     for row in records:
         counts[row["switch"]][row["status"]] += 1
 
-    lines = ["# Per-row switch decisions (phase 1, read-only)", "",
+    lines = ["# Per-row switch decisions (phase 2a, read-only)", "",
              "Auto values from `scripts/complete-asset/switch_auto.py`; measurements from "
              "`scripts/blender/switch_measure.py` and the existing reports. Nothing here is wired "
              "into the pipeline or into `items.py`.", "",
@@ -316,10 +323,11 @@ def main():
         for row in records:
             if row["switch"] != switch:
                 continue
+            tag = row["status"] + (" (inert)" if row.get("inert") else "")
             lines.append("| %s | %s | `%s` | `%s` | %s | %s | **%s** |"
                          % (row["garment"], row["slot"], row["hand"], row["auto"],
                             row["measurement"].replace("|", "/"),
-                            row["source"].replace("|", "/"), row["status"]))
+                            row["source"].replace("|", "/"), tag))
         lines.append("")
     lines += ["## DISAGREE — which value the existing evidence supports", ""]
     for row in records:
