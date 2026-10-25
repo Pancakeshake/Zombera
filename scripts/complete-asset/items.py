@@ -117,7 +117,10 @@ CONFORM_EXTRAS = {"Police_Shirt", "Police_Pants",
                   # The six 2026-10-25 imports: measured in `artifacts/fit-new6/lab231` - conform is what takes
                   # every one of them from 14-18/20 checks to 18-20/20 and face-centres-inside to 0-1.
                   "Button_Up_Shirt", "Long_shirt", "Singlet_Shirt", "Denim_Shorts", "Gym_Shorts",
-                  "Leather_Pants"}
+                  "Leather_Pants",
+                  # The two new trousers take conform for the same reason (cloth over a body); the gloves use
+                  # the separate `glove_conform` pass, and footwear is a shell and takes none.
+                  "Hi_Vis_Pants", "Suit_Pants"}
 
 
 def set_name(source_object):
@@ -875,26 +878,51 @@ ITEMS = {
     # (r 143.4-144.0 mm at z_frac 0.041/0.282), all on the two 61-vert THUMB tubes, not on the 335/333-vert hand
     # shells, so the classifier rejects them as wrists.
     "Black_Tactical_Gloves": dict(slot="Hands", poly_budget=1000, source_method=False,  # copied from Swat_Gloves, untested
-                                  drop_invented=True, source_clean="rips", openings="gloves"),  # 0 loops: closed shell
+                                  drop_invented=True, source_clean="rips", openings="gloves",
+                                  shell_clear=False, glove_conform=True),  # 0 loops: closed shell
     "Brown_Leather_Gloves": dict(slot="Hands", poly_budget=1000, source_method=False,  # copied from Swat_Gloves, untested
-                                 drop_invented=True, source_clean="rips", openings="gloves"),  # 0 loops: closed shell
+                                 drop_invented=True, source_clean="rips", openings="gloves",
+                                 shell_clear=False, glove_conform=True,
+                                 # lab fit-new12: frames 19/20 vs legacy 18/20 (the only failure left is the
+                                 # Female p95 0.0605 against 0.060); the frame match also halves the score.
+                                 glove_placer="frames", glove_register=True),  # 0 loops: closed shell
     "Boxing_Gloves": dict(slot="Hands", poly_budget=1000, source_method=False,  # copied from Swat_Gloves, untested
-                          drop_invented=True, source_clean="rips", openings="gloves"),  # 4 loops, all thumb tubes
+                          drop_invented=True, source_clean="rips", openings="gloves",
+                          shell_clear=False, glove_conform=True),  # 4 loops, all thumb tubes
     "Rubber_Gloves": dict(slot="Hands", poly_budget=1000, source_method=False,  # copied from Swat_Gloves, untested
-                          drop_invented=True, source_clean="rips", openings="gloves"),  # 0 loops: closed shell
+                          drop_invented=True, source_clean="rips", openings="gloves",
+                          shell_clear=False, glove_conform=True,
+                          # lab fit-new12: both 20/20, frames wins on score (118/135 vs 142/163) and folds
+                          # (250/243 vs 295/270).
+                          glove_placer="frames", glove_register=True),  # 0 loops: closed shell
     "Surgical_Gloves": dict(slot="Hands", poly_budget=1000, source_method=False,  # copied from Swat_Gloves, untested
-                            drop_invented=True, source_clean="rips", openings="gloves"),  # 0 loops: closed shell
+                            drop_invented=True, source_clean="rips", openings="gloves",
+                            shell_clear=False, glove_conform=True),  # 0 loops: closed shell
     # footwear (pair). Budget 500: the existing boot rows use 500, so it IS lower than 1000 and is used here.
     # Measured ankles: canvas 141.21/141.53 mm zhi 1.000/0.999; dress 99.80/159.30 zhi 0.999/1.000; joggers
     # 47.59/48.79 zhi 0.565/0.564; cowboy 134.22/145.65 zhi 0.984/0.989.
     "Black_Canvas_Shoes": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
-                               drop_invented=True, source_clean="rips", openings="footwear"),
+                               drop_invented=True, source_clean="rips", openings="footwear",
+                               # A pair authored long and narrow (per shoe 0.35 x 0.94 x 0.36 m) against a
+                               # 0.32 x 0.15 m foot: the uniform boot scale picks the WIDTH factor (0.53)
+                               # and makes the sole 0.50 m long. Plan-separate fits both axes; the height
+                               # follows the LENGTH factor (0.38) or a low shoe becomes a 0.19 m boot.
+                               boot_fit=dict(plan_separate=True, height_follow="length", shaft_gain=0.0)),
     "Black_Dress_Shoes": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
-                              drop_invented=True, source_clean="rips", openings="footwear"),
+                              drop_invented=True, source_clean="rips", openings="footwear",
+                              # lab fit-new12: the default boot_fit leaves 70/54 face centres inside the
+                              # body (8.4%/6.5%); cover_faces takes that to 17/12 and keeps both the score
+                              # and the pass count.
+                              boot_fit=dict(plan_separate=True, height_follow="length", shaft_gain=0.0,
+                                            cover_faces=True)),
     # A flip-flop has no ankle aperture. Measured: one 11.75 mm loop at z_frac 0.238 (a strap/plug rim, and it
     # fails the z_hi >= 0.35 top test too). `none` means no gate, which is the correct expectation here.
     "Black_Thongs": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
-                         drop_invented=True, source_clean="rips", openings="none"),
+                         drop_invented=True, source_clean="rips", openings="none",
+                         # No shaft and only 5 cm tall once scaled: the default 6 rim passes would smooth the
+                         # WHOLE thong (the pass covers the top 55 mm), so it is off for this pair only.
+                         boot_fit=dict(plan_separate=True, height_follow="length", shaft_gain=0.0,
+                                       rim_smooth=0)),
     # Running SHOES, not trousers (user confirmed): they live in `Clothes Source/Shoes`. The two loops are the
     # only apertures, 47.59/48.79 mm, one per foot. 500 quads lost the HEEL COLLAR: measured on build 235's
     # Red_Joggers_500 (`retopo-build235/work`), source top is 6 vertices at z 0.2092, y 0.1414-0.1443, x
@@ -902,14 +930,26 @@ ITEMS = {
     # (-0.2083) - the sole and toe are kept, the upright collar is flattened by the retopo. 1000 is the existing
     # gloves/pants/jacket value; the boot rows' 500 is the budget that lost it.
     "Red_Joggers": dict(slot="Feet", poly_budget=1000,
-                        drop_invented=True, source_clean="rips", openings="footwear"),
+                        drop_invented=True, source_clean="rips", openings="footwear",
+                        # lab fit-new12: cover_faces takes body-through from 63/64 face centres to 34/24
+                        # at the same 18/20 check count.
+                        boot_fit=dict(plan_separate=True, height_follow="length", shaft_gain=0.0,
+                                      cover_faces=True)),
     "Brown_Cowboy_Boots": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
-                               drop_invented=True, source_clean="rips", openings="footwear"),
+                               drop_invented=True, source_clean="rips", openings="footwear",
+                               # The one pair with a real shaft (source 0.95 m tall). Length-follow gives a
+                               # 0.43 m boot instead of a 0.56 m thigh boot, and the shaft still widens over
+                               # the fitted trousers (the existing SWAT rule).
+                               boot_fit=dict(plan_separate=True, height_follow="length")),
     # trousers. Budget 1000 (Legs slot default; the pants rows use 1000).
     "Hi_Vis_Pants": dict(slot="Legs", poly_budget=1000,  # copied from Leather_Pants, untested
-                         drop_invented=True, source_clean="rips", openings="legwear"),  # 1 loop: a 3.83 mm rip
+                         drop_invented=True, source_clean="rips", openings="legwear",
+                         conform=True),  # 1 loop: a 3.83 mm rip
     "Suit_Pants": dict(slot="Legs", poly_budget=1000,  # copied from Leather_Pants, untested
-                       drop_invented=True, source_clean="rips", openings="legwear"),  # waist + 2 legs
+                       drop_invented=True, source_clean="rips", openings="legwear",
+                       # lab fit-new12: place_lift 0.03 is 20/20 with 0 inside; base was 19/20 (Male 5
+                       # face centres through, deepest 0.0237 > 0.020).
+                       conform=True, place_lift_m=0.03),  # waist + 2 legs
     # jackets. Chest is the registry's only upper-body layer: SLOT_DEFAULTS has no outer-layer slot
     # (Helmet/Chest/Legs/Feet/Hands/Cape/Underwear), so a jacket is a Chest item and the `jacket` openings kind
     # is the only thing that distinguishes it from a shirt. Budget 1000 (Chest default).

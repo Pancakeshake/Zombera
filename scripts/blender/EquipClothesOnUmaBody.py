@@ -253,7 +253,12 @@ CRADLE_GARMENTS = {"White_Shirt", "Camo_Pants", "Swat Armour", "Swat Pants", "Sw
                    # are what `selfcheck` compares the resolved row against, and every one of these is set
                    # by `apply_spec` in a spec run. They are a new ITEM here, not a new decision.
                    "Denim_Jacket", "Hi_Vis_Jacket", "High_Collared_Jacket", "Plaid_Jacket",
-                   "Brown_Leather_Jacket", "Fur_Rimmed_Jacket"}
+                   "Brown_Leather_Jacket", "Fur_Rimmed_Jacket",
+                   # THE 12 REMAINING NEW GARMENTS (fit-new12). The five glove pairs and the two trousers
+                   # resolve `acceptance="cloth"` from Hands/Legs, so `selfcheck` holds this set to that in
+                   # both directions. Footwear is Feet -> `shell` and must NOT be here.
+                   "Black_Tactical_Gloves", "Brown_Leather_Gloves", "Boxing_Gloves", "Rubber_Gloves",
+                   "Surgical_Gloves", "Hi_Vis_Pants", "Suit_Pants"}
 # Garments whose sleeves are mapped by `sleeve_landmark.py` from the garment's own natural points (cuff
 # loop -> armhole walk -> elbow at half length, wrist at full length) instead of by the graded drop. The
 # drop is SKIPPED for these, because the two are different answers to the same question and running both
@@ -438,7 +443,7 @@ _p.add_argument("--hem-restore-offset", type=float, default=0.0,
 SHAPED_GARMENTS = {"White_Shirt", "Button_Up_Shirt", "Long_shirt",
                    "Denim_Jacket", "Hi_Vis_Jacket", "High_Collared_Jacket", "Plaid_Jacket",
                    "Brown_Leather_Jacket", "Fur_Rimmed_Jacket"}
-PANTS_GARMENTS = {"Camo_Pants", "Leather_Pants"}
+PANTS_GARMENTS = {"Camo_Pants", "Leather_Pants", "Hi_Vis_Pants", "Suit_Pants"}
 # Pieces that accept a hand-sculpt field (--bake-field) WITHOUT being dragged into every SHAPED_GARMENTS gate.
 # The field contract is index-based, so the only requirement is that the piece reaches the shoe by the same
 # vertex order it was sculpted in - not that it is a draped shirt. Keeping this separate matters: adding a name
@@ -5111,6 +5116,21 @@ PLACERS = {
     "Plaid_Jacket": place_shirt,
     "Brown_Leather_Jacket": place_shirt,
     "Fur_Rimmed_Jacket": place_shirt,
+    # THE 12 REMAINING NEW GARMENTS (builds 234/235/236/238 cut sources). A glove pair takes the glove placer,
+    # each footwear pair the boot placer, each trousers row the pants placer - the same strategy its wardrobe
+    # slot already has. Registered because `pipeline.py --check` fails on a row this fit cannot place.
+    "Black_Tactical_Gloves": place_gloves,
+    "Brown_Leather_Gloves": place_gloves,
+    "Boxing_Gloves": place_gloves,
+    "Rubber_Gloves": place_gloves,
+    "Surgical_Gloves": place_gloves,
+    "Black_Canvas_Shoes": place_boots,
+    "Black_Dress_Shoes": place_boots,
+    "Black_Thongs": place_boots,
+    "Red_Joggers": place_boots,
+    "Brown_Cowboy_Boots": place_boots,
+    "Hi_Vis_Pants": place_pants,
+    "Suit_Pants": place_pants,
 }
 
 # Per-item SEATS for the `headwear_helmet` placer, keyed by source object name. The SWAT helmet is not a cap:
@@ -5218,6 +5238,20 @@ ON_BODY_MEDIAN = {
     "Plaid_Jacket": 0.050,
     "Brown_Leather_Jacket": 0.050,
     "Fur_Rimmed_Jacket": 0.050,
+    # The 12 remaining new garments take their slot's own allowance, not a new one: the five gloves 0.060
+    # (Swat_Gloves/Fire_Mans_Gloves), the five footwear pairs 0.075 (Feet shell), the two trousers 0.050.
+    "Black_Tactical_Gloves": 0.060,
+    "Brown_Leather_Gloves": 0.060,
+    "Boxing_Gloves": 0.060,
+    "Rubber_Gloves": 0.060,
+    "Surgical_Gloves": 0.060,
+    "Black_Canvas_Shoes": 0.075,
+    "Black_Dress_Shoes": 0.075,
+    "Black_Thongs": 0.075,
+    "Red_Joggers": 0.075,
+    "Brown_Cowboy_Boots": 0.075,
+    "Hi_Vis_Pants": 0.050,
+    "Suit_Pants": 0.050,
 }
 # Whatever the garment's design stand-off, SOME part of it must be close to the body, or it is not worn.
 ON_BODY_NEAREST = 0.045
