@@ -13,6 +13,7 @@ This module keeps the relief and drops the tilt:
     n - L difference which would shrink steep relief.
 """
 import math
+import os
 
 import numpy as np
 
@@ -22,6 +23,13 @@ UP = np.array([0.0, 1.0, 0.0], dtype=np.float32)
 # while tilt 75 removes the stale broad source shape (dark share 3.77 % -> 0.37 % M, 2.94 % -> 0.22 % F).
 DETAIL_RADIUS = 24
 REJECT_TILT = 75.0
+# MEASURED 2026-10-26 on the new garments: reorientation was only ever validated on Police_Shirt
+# (tilt>60 26.6% -> 6.4%). On a garment baked from the SAME source shape it can raise the tilt share
+# instead: Long_shirt 0.5% -> 1.7%, Suit_Pants 0.4% -> 1.7%, Gym_Shorts 0.8% -> 2.5%. A controlled
+# same-UV bake showed the raw map renders clean and the reoriented one shows the dark side streak, so
+# apply the rotation only when it buys at least this much tilt reduction. Otherwise keep the raw
+# normals (still rejecting z<0 / tilt>REJECT_TILT). Make it opt-in per run with QR_NORMAL_ROTATE=on.
+MIN_TILT_GAIN_PP = 1.0
 
 
 def _point_in_poly(x, y, poly):
@@ -206,14 +214,27 @@ def filter_baked_normal(img, obj):
     bad = mask & ((before > REJECT_TILT) | (n[:, :, 2] < 0.0))
     valid = mask & ~bad
     low = low_frequency(n, valid, labels, DETAIL_RADIUS)
-    px[:, :, :3] = (reorient_to_detail(n, low, valid) + 1.0) * 0.5
+    detail = reorient_to_detail(n, low, valid)
+    before_share = _tilt_share(before, mask, 60.0)
+    after_share = _tilt_share(tilt_deg(detail), mask, 60.0)
+    rotate = os.environ.get("QR_NORMAL_ROTATE", "auto").lower()
+    use_detail = rotate in ("on", "1", "true") or (
+        rotate == "auto" and after_share <= before_share - MIN_TILT_GAIN_PP)
+    if use_detail:
+        px[:, :, :3] = (detail + 1.0) * 0.5
+    else:
+        # Raw bake, with only the measured-invalid texels flattened. The filter must not invent a new
+        # tilt direction on a garment whose source already matches it.
+        px[:, :, :3] = (n + 1.0) * 0.5
+        px[:, :, :3][bad] = (0.5, 0.5, 1.0)
     px[:, :, 3][mask] = 1.0
     img.pixels = px.ravel()
     img.update()
     after = tilt_deg(decode(px))
     total = int(mask.sum())
-    print("NORMAL_DETAIL %s rejected=%d (%.1f%%) radius=%d reject_tilt=%g tilt>60 before=%.1f%% after=%.1f%%"
+    print("NORMAL_DETAIL %s rejected=%d (%.1f%%) radius=%d reject_tilt=%g "
+          "tilt>60 before=%.1f%% candidate=%.1f%% after=%.1f%% rotate=%s"
           % (obj.name, int(bad.sum()), 100.0 * bad.sum() / total if total else 0.0,
-             DETAIL_RADIUS, REJECT_TILT, _tilt_share(before, mask, 60.0),
-             _tilt_share(after, mask, 60.0)), flush=True)
+             DETAIL_RADIUS, REJECT_TILT, before_share, after_share,
+             _tilt_share(after, mask, 60.0), "yes" if use_detail else "no"), flush=True)
     return int(bad.sum())
