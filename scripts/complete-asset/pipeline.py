@@ -230,6 +230,11 @@ def stage_source(run, ctx):
     not the log's reassurance.
     """
     root = os.path.join(CLOTHES, "retopo-build%d" % run.number)
+    # STAGE-1 ENGINE. `qr` is the default and adds nothing to the command line, so a default run is unchanged.
+    # QuadriFlow is passed through as -Engine and written into the build's run notes.
+    engine = [] if ctx.opts.remesh_engine == "qr" else ["-Engine", ctx.opts.remesh_engine]
+    if engine:
+        run.note("remesh engine: %s (headless Blender quadriflow_remesh_cli.py)" % ctx.opts.remesh_engine)
     groups = {}
     hand = []
     for row in ctx.rows:
@@ -285,7 +290,7 @@ def stage_source(run, ctx):
             if chosen:
                 clean += [flag, ",".join(chosen)]
         powershell([SOURCE_REMESH, "-Garments", ",".join(names), "-Quads", str(quads), "-Root", root,
-                    "-Source", ctx.base, "-Stages", "extract,1,2,2b,verify"] + clean, log)
+                    "-Source", ctx.base, "-Stages", "extract,1,2,2b,verify"] + clean + engine, log)
         text = read(log)
         for name in names:
             path = os.path.join(work, "%s_%d_padded.blend" % (name, quads))
@@ -989,6 +994,8 @@ def parse_args(argv):
                         "iteration loop: its log and images land in build<N>/steps/NN-<step>/")
     p.add_argument("--list-steps", action="store_true", help="print the step catalogue and exit")
     p.add_argument("--skip-retopo", action="store_true", help="the padded source already exists")
+    p.add_argument("--remesh-engine", default="qr", choices=["qr", "quadriflow"],
+                   help="stage-1 remesh engine: 'qr' (default, unchanged) or Blender's headless QuadriFlow")
     p.add_argument("--no-render", dest="render", action="store_false")
     p.add_argument("--diag", default="auto", choices=["auto", "none", "all"],
                    help="four-pass material sheet per item (lit / albedo / flat / UV): 'auto' on the first race "

@@ -82,6 +82,11 @@ param(
     #                  Brown_Cowboy_Boots (30.6%, but the refill smeared a pale patch and was rejected).
     [string]$StripFins = "",
     [string]$BasecolorGuard = "",
+    # STAGE 1 ENGINE. `qr` is the existing Quad Remesher path, unchanged, and stays the default. `quadriflow`
+    # runs Blender's own operator under --background (no GUI window, no Exoside engine), with the same
+    # arguments and the same output layout, so stages 2/2b/verify read it unchanged.
+    [ValidateSet("qr", "quadriflow")]
+    [string]$Engine = "qr",
     [string]$Blender = "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe"
 )
 
@@ -216,6 +221,13 @@ function Invoke-Remesh($g) {
     }
     if (Test-Path $out) { Remove-Item $out -Force }
 
+    # STAGE 1 ENGINE SELECTION. QR keeps the original Start-Process call byte-for-byte. QuadriFlow is Blender's
+    # own operator, so it needs no GUI host: one `&` call under --background, same args, same output.
+    $remeshScript = if ($Engine -eq "quadriflow") {
+        Join-Path $scripts "quadriflow_remesh_cli.py"
+    } else {
+        Join-Path $scripts "quad_remesh_gui_cli.py"
+    }
     # A PAIR THAT FUSES IS REMESHED AS TWO HALVES. The driver runs the two GUI remeshes SEQUENTIALLY (concurrent
     # runs share the engine's temp FBX and corrupt each other), then joins them and adds the authored source back
     # so the one bake still has `<Item>_source` to sample. The branch exists only for a named row; every other
@@ -226,12 +238,16 @@ function Invoke-Remesh($g) {
         $halfQuads = [int][math]::Round($Quads / 2.0)
         Say "      [$g] PAIR-SPLIT remesh: 2 halves at $halfQuads quads each"
         & python (Join-Path $agent "remesh_pair_halves.py") --input $src --object $g --output $out `
-            --quads $Quads --blender $Blender --remesh (Join-Path $scripts "quad_remesh_gui_cli.py") `
+            --quads $Quads --blender $Blender --remesh $remeshScript `
             --temp (Join-Path $work "${g}_halves") *> $log
+    } elseif ($Engine -eq "quadriflow") {
+        & $Blender --background --factory-startup --python $remeshScript -- `
+            --input $src --object $g --output $out `
+            --quads "$Quads" --exact --symmetry "X" --keep-source --timeout "900" @extra *> $log
     } else {
         # GUI host: the engine needs a live Blender window, so this cannot use &.
         $argList = @(
-            "--factory-startup", "--python", (Join-Path $scripts "quad_remesh_gui_cli.py"), "--",
+            "--factory-startup", "--python", $remeshScript, "--",
             "--input", $src, "--object", $g, "--output", $out,
             "--quads", "$Quads", "--exact", "--symmetry", "X", "--keep-source", "--timeout", "900") + $extra
         $p = Start-Process -FilePath $Blender -PassThru -RedirectStandardOutput $log `
@@ -241,10 +257,10 @@ function Invoke-Remesh($g) {
 
     if (-not (Test-Path $out)) {
         Say "  [$g] REMESH FAILED - no output"
-        Log-Tail $log "engine error|ProgressValueFloat|DONE phase|Error" 4 | ForEach-Object { Say "      $_" }
+        Log-Tail $log "QF_FAILED|engine error|ProgressValueFloat|DONE phase|Error" 4 | ForEach-Object { Say "      $_" }
         return $false
     }
-    Log-Tail $log "imported '|DONE phase" 2 | ForEach-Object { Say "      $_" }
+    Log-Tail $log "QF_DONE|imported '|DONE phase" 2 | ForEach-Object { Say "      $_" }
     return $true
 }
 
@@ -357,6 +373,7 @@ function Invoke-Proof($g) {
 
 Say "=== clothes source remesh: quads=$Quads garments=$($Garments -join ',') ==="
 Say "    source: $Source"
+if ($Engine -eq "quadriflow") { Say "    stage 1: QuadriFlow (headless, no GUI window)" }
 
 foreach ($g in $Garments) {
     Say "--- $g"
