@@ -183,8 +183,12 @@ def section_radius(bvh, origin, axis):
     return found[3] if found[0] is not None else None
 
 
-def rebuild_tube(points, rings, dist, L, sign, body_bvh, say=None, clear=CLEAR):
-    """Circle each band on the wrist->elbow->shoulder path at its own limb section + `clear`."""
+def rebuild_tube(points, rings, dist, L, sign, body_bvh, say=None, clear=CLEAR, stations=None):
+    """Circle each band on the wrist->elbow->shoulder path at its own limb section + `clear`.
+
+    `stations` (0 cuff .. 1 armhole) is the OPT-IN authored-station mapping from `garment_jacket_rings`;
+    None keeps the committed geodesic fraction, so every row that does not ask for it is unchanged.
+    """
     wrist = _xyz(L["left_hand"] if sign > 0 else L["right_hand"])
     shoulder = _xyz(L["left_arm"] if sign > 0 else L["right_arm"])
     elbow = L.get("left_elbow" if sign > 0 else "right_elbow")
@@ -193,7 +197,8 @@ def rebuild_tube(points, rings, dist, L, sign, body_bvh, say=None, clear=CLEAR):
     ramp = max(1e-6, min(0.55 * g_armhole, 0.20))
     out, radii_used, moved = list(points), [], 0
     for b, members in enumerate(rings[:-1]):
-        t = 1.0 - (g_armhole - sum(dist[i] for i in members) / float(len(members))) / max(1e-6, g_armhole)
+        t = (stations[b] if stations is not None
+             else 1.0 - (g_armhole - sum(dist[i] for i in members) / float(len(members))) / max(1e-6, g_armhole))
         axis_pt, axis = _path_point(t, wrist, elbow, shoulder)
         section = section_radius(body_bvh, axis_pt, axis)
         keep_r = _ring(out, members)[1]

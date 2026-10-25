@@ -154,6 +154,12 @@ def set_name(source_object):
 #                boundary or a width jump, rotated onto the body's shoulder->wrist axis and rebuilt band by
 #                band as a tube at limb radius + 16 mm. Refused on any row whose openings are not "jacket".
 SLEEVE_FIT_METHODS = ("landmarks", "rigid", "keep", "arm", "jacket")
+# Per-row OPT-IN knobs for `sleeve_fit="jacket"` only. The default (no key) is the committed jacket path.
+# "authored" = put each ring at the authored ring station (`garment_jacket_rings.py`) instead of the
+# geodesic fraction; it helped the three unadopted jackets and hurt the three adopted ones, so it is never
+# a default. "normal" = the targeted inside-face-centre clearance (`clear_point_faces`).
+JACKET_RING_MAPS = ("authored",)
+JACKET_POINT_CLEARS = ("normal",)
 # Must match `sleeve_landmark.SLEEVE_ANCHORS`; kept here so the registry can refuse a typo at plan time rather
 # than have the Blender pass refuse it mid-run.
 SLEEVE_ANCHORS = ("armhole", "shoulder")
@@ -967,15 +973,25 @@ ITEMS = {
     # (Helmet/Chest/Legs/Feet/Hands/Cape/Underwear), so a jacket is a Chest item and the `jacket` openings kind
     # is the only thing that distinguishes it from a shirt. Budget 1000 (Chest default).
     "Brown_Leather_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
-                                 drop_invented=True, source_clean="rips", openings="jacket"),  # 0 loops: closed
+                                 drop_invented=True, source_clean="rips", openings="jacket",
+                                 # lab jacket-adopt: committed path 19/22, inside 3/6 > 0+5 on F; the targeted
+                                 # point clearance makes it 20/22, inside 0/0, visible 71.2/65.0 %.
+                                 sleeve_fit="jacket", jacket_point_clear="normal"),  # 0 loops: closed
     "Denim_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
-                         drop_invented=True, source_clean="rips", openings="jacket"),  # front loop only, no cuffs
+                         drop_invented=True, source_clean="rips", openings="jacket",
+                         # lab jacket-adopt: committed path 18/22, inside 12/2 > 0+5 on M; the targeted point
+                         # clearance makes it 20/22, inside 2/0, visible 76.2/70.0 % (authored ring map:
+                         # 19/22, inside 11/2, visible 67.5/61.2 - rejected, worse on both gates).
+                         sleeve_fit="jacket", jacket_point_clear="normal"),  # front loop only, no cuffs
     "Fur_Rimmed_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
                               drop_invented=True, source_clean="rips", openings="jacket",
                               # lab jacket-sleeve-2: 19/22, inside 5/6 <= 3/1+5, visible 75.0/73.8 %.
                               sleeve_fit="jacket"),  # collar only
     "Hi_Vis_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
-                          drop_invented=True, source_clean="rips", openings="jacket"),  # hem+collar+2 cuffs
+                          drop_invented=True, source_clean="rips", openings="jacket",
+                          # lab jacket-adopt: committed path 20/22, inside 6/2 > 0+5 on M; the targeted point
+                          # clearance makes it 20/22, inside 0/0, visible 63.8/62.5 %.
+                          sleeve_fit="jacket", jacket_point_clear="normal"),  # hem+collar+2 cuffs
     "High_Collared_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
                                  drop_invented=True, source_clean="rips", openings="jacket",
                                  # lab jacket-sleeve-2: 20/22, inside 7/0 <= 2/0+5, visible 71.2/68.8 %.
@@ -987,7 +1003,8 @@ ITEMS = {
 }
 
 # Fields a caller may override per run without editing this file.
-OVERRIDABLE = ("median_allowed_m", "poly_budget", "skip_retopo", "requires_aperture")
+OVERRIDABLE = ("median_allowed_m", "poly_budget", "skip_retopo", "requires_aperture",
+               "jacket_ring_map", "jacket_point_clear")
 
 
 class ItemError(Exception):
@@ -1061,6 +1078,9 @@ def resolve(source_object, overrides=None):
     # (the garment's own cuff->armhole walk). It is set per item rather than per slot because the drop is
     # correct for a T-posed source and wrong for an A-posed one, which is a property of the MESH.
     merged.setdefault("sleeve_fit", False)
+    # OPT-IN jacket knobs (see JACKET_RING_MAPS / JACKET_POINT_CLEARS). Absent means the committed pass.
+    merged.setdefault("jacket_ring_map", None)
+    merged.setdefault("jacket_point_clear", None)
     # Opening-based sizing. "" keeps the placer's bounding-box scale (every existing row). "openings"
     # sizes a source authored at the wrong scale from its waist/collar loop against the body's own
     # section (garment_sizing.py); it is set ONLY on the three rows measured to be mis-scaled.
@@ -1285,6 +1305,20 @@ def validate(row):
     if anchor and not row.get("sleeve_fit"):
         raise ItemError("%r sets sleeve_anchor but not sleeve_fit; the anchor only exists for the landmark pass"
                         % name)
+    ring_map = row.get("jacket_ring_map")
+    if ring_map is not None and ring_map not in JACKET_RING_MAPS:
+        raise ItemError("%r has jacket_ring_map %r; known maps are %s (or absent for the committed geodesic "
+                        "mapping)" % (name, ring_map, ", ".join(repr(m) for m in JACKET_RING_MAPS)))
+    if ring_map is not None and not _jacket:
+        raise ItemError("%r sets jacket_ring_map but sleeve_fit is %r; the mapping only exists for the jacket "
+                        "pass" % (name, row.get("sleeve_fit")))
+    point_clear = row.get("jacket_point_clear")
+    if point_clear is not None and point_clear not in JACKET_POINT_CLEARS:
+        raise ItemError("%r has jacket_point_clear %r; known clearances are %s (or absent for the committed "
+                        "pass)" % (name, point_clear, ", ".join(repr(p) for p in JACKET_POINT_CLEARS)))
+    if point_clear is not None and not _jacket:
+        raise ItemError("%r sets jacket_point_clear but sleeve_fit is %r; the clearance only exists for the "
+                        "jacket pass" % (name, row.get("sleeve_fit")))
     # `or 0.0`: validate() is also called on rows built by hand, by the self-check and by callers that only
     # override a couple of fields, so a MISSING key has to mean "no lift" rather than a type error.
     lift = row.get("hem_lift_m")

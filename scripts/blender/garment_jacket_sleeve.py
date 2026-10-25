@@ -1,22 +1,15 @@
 """Place a JACKET's authored hanging sleeve on the body arm, with a BOUNDED selector.
 
-MEASURED REASON. The six jackets' sleeves are authored 60-82 deg below horizontal (body arm 41.6 M /
-41.1 F). The default graded drop is inert on them: its weight is 1 within 0.0898 m of the arm axis and
-0 beyond 0.2694 m, while the fitted sleeves sit 0.29-0.52 m from that axis. `sleeve_fit="arm"` reaches the
-wrist but finds the sleeve by an UNBOUNDED graph walk from the cuff; on a jacket that wavefront crosses
-the front/hem into the torso and the conform then warps the front panels into the sleeve (build 248:
-High_Collared 65/55 % coverage but the front gone, Plaid 63.8/51.3 % with the chest bare).
-
-The reverted `artifacts/sleeves-2/reverted-code/garment_sleeve_seat.py` measured the right primitive: rebuild each
-band as a tube on the arm at limb radius + 12-20 mm. This module keeps that band rebuild but bounds the selection first: grow from the cuff boundary loop, stop before any other boundary loop (hem/front), a
-ring-width/radius jump (armhole), a crossing of the centre line, or the ring nearest the shoulder joint.
-Then rotate the selected rings about the shoulder joint (axis: armhole centre -> cuff centre, onto shoulder
--> wrist) with the rotation blended to zero over the three rings nearest the armhole. The per-band tube
-rebuild in `garment_jacket_tube.py` follows. Vertices only: count, order, faces/UVs untouched, off by default.
+MEASURED REASON. Sleeves are authored 60-82 deg below horizontal; the graded drop is inert at 0.29-0.52 m
+from the arm axis, and `sleeve_fit="arm"`'s unbounded walk crosses the front/hem into the torso (build 248:
+front gone, chest bare). This bounds the cuff->armhole walk, rotates the rings onto shoulder->wrist with a
+3-ring seam blend and rebuilds each band at limb section + 16 mm. Vertices only, off by default; ring
+stations stay the committed geodesic fraction unless the row sets `jacket_ring_map="authored"`.
 """
 
 import math
 
+import garment_jacket_rings
 from garment_jacket_clear import LIMB_CLEAR, clear_inside, clear_sleeve
 from garment_jacket_tube import (CLEAR, _add, _centroid, _cross, _dot, _length, _mul, _ring, _same, _sub,
                                  _unit, _xyz, boundary_loops, geodesic, graph, rebuild_tube)
@@ -173,8 +166,12 @@ def rotate_region(points, rings, pivot, source_axis, target_axis, blend_rings=BL
     return out, {"angle_deg": angle, "moved": moved}
 
 
-def fit(points, tris, L, body_bvh=None, say=None, clear=CLEAR):
-    """Both jacket sleeves. Returns (new_points, stats) in the shape the fit's sleeve check reads."""
+def fit(points, tris, L, body_bvh=None, say=None, clear=CLEAR, ring_map=None):
+    """Both jacket sleeves. Returns (new_points, stats) in the shape the fit's sleeve check reads.
+
+    `ring_map="authored"` (OPT-IN per registry row) puts each ring at its authored station instead of the
+    committed geodesic fraction; None is the committed path, byte-identical for every other row.
+    """
     n = len(points)
     adjacency, edge_use = graph(tris, n)
     loops = boundary_loops(edge_use)
@@ -214,13 +211,17 @@ def fit(points, tris, L, body_bvh=None, say=None, clear=CLEAR):
             row["reason"] = "only %d band(s) accepted (%s)" % (len(sel["rings"]), sel["stop"])
             stats["sides"].append(row)
             if say is not None:
-                say("      jacket sleeve %s: %d rings, %d verts selected; REFUSED - %s"
-                    % (sleeve["side"], len(sel["rings"]), sel["verts"], row["reason"]))
+                say("      jacket sleeve %s: %d rings, %d verts selected; REFUSED - %s" % (sleeve["side"], len(sel["rings"]), sel["verts"], row["reason"]))
             continue
         armhole, cuff_centre = sel["armhole"], sel["cuff_centre"]
         out, rot = rotate_region(out, sel["rings"], shoulder,
                                  _sub(cuff_centre, armhole), _sub(wrist, shoulder))
-        out = rebuild_tube(out, sel["rings"], dist, L, sign, body_bvh, say=say, clear=clear)
+        stations, _brief = (garment_jacket_rings.authored_apply(
+            base, sel["rings"], L, sign, dist, say, sleeve["side"])
+            if ring_map == "authored" else (None, None))
+        if _brief: row["ring_map"], row["authored"] = "authored", _brief
+        out = rebuild_tube(out, sel["rings"], dist, L, sign, body_bvh, say=say, clear=clear,
+                           stations=stations)
         # SLEEVE-ONLY, after the rebuild: the armhole ring is not rebuilt, so measure and push only the
         # selected rings out of the limb. Never a conform - outside vertices are left where they are.
         out, _limb = clear_inside(out, sel["rings"], L, sign, body_bvh, clear=LIMB_CLEAR, say=say)
@@ -258,7 +259,6 @@ def reseat_tube(points, stats, L, body_bvh=None, say=None, clear=CLEAR):
     out = [_same(points[i], out[i]) for i in range(len(points))]
     tip_errors(out, stats)
     return out, stats
-
 
 
 def seat_cuffs(points, stats, tris, rings=3):

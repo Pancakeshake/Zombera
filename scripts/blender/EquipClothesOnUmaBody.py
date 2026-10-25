@@ -308,6 +308,13 @@ SLEEVE_ARM_GARMENTS = set()
 # with a 3-ring seam blend, then a per-band tube rebuild on the body's wrist->elbow->shoulder path. Runs before
 # the conform like the arm path. `apply_spec` is the only writer; empty means every other garment is byte-identical.
 SLEEVE_JACKET_GARMENTS = set()
+# Per-row OPT-IN for the jacket pass, both empty/None by default so every row that does not set them is
+# byte-identical to the committed fit. `jacket_ring_map="authored"` swaps the geodesic ring station for the
+# authored-station mapping (garment_jacket_rings.py): it helped Denim/Hi_Vis/Brown but hurt the three
+# adopted jackets, so it can only ever be set per row. `jacket_point_clear="normal"` adds the targeted
+# face-centre clearance that removes the last 1-7 inside face centres on the committed path.
+JACKET_RING_MAP = {}
+JACKET_POINT_CLEAR = set()
 _p.add_argument("--conform-sleeve", type=float, default=1.0,
                help="conform strength outboard of the shoulder joint. Projecting a sleeve as hard as the "
                     "torso collapses the sleeve tube into a flat shelf, so <1 is sometimes better")
@@ -5491,6 +5498,12 @@ def apply_spec(path):
          else SLEEVE_ARM_GARMENTS.discard)(name)
         (SLEEVE_JACKET_GARMENTS.add if row.get("sleeve_fit") == "jacket"
          else SLEEVE_JACKET_GARMENTS.discard)(name)
+        if row.get("jacket_ring_map"):
+            JACKET_RING_MAP[name] = row["jacket_ring_map"]
+        else:
+            JACKET_RING_MAP.pop(name, None)
+        (JACKET_POINT_CLEAR.add if row.get("jacket_point_clear") == "normal"
+         else JACKET_POINT_CLEAR.discard)(name)
         (BODY_BUILT_GARMENTS.add if row.get("body_built") else BODY_BUILT_GARMENTS.discard)(name)
         (GLOVE_FINGER_GARMENTS.add if row.get("glove_fingers")
          else GLOVE_FINGER_GARMENTS.discard)(name)
@@ -9737,7 +9750,8 @@ def build_garment(src, name, L, rig, body, bvh_data, collection, max_influences)
         if garment_jacket_sleeve is None:
             log("      jacket sleeve SKIPPED: garment_jacket_sleeve.py not importable")
             return
-        placed, _jstats = garment_jacket_sleeve.fit(placed, _fit_tris, L, body_bvh=bvh_data["bvh"], say=log)
+        placed, _jstats = garment_jacket_sleeve.fit(placed, _fit_tris, L, body_bvh=bvh_data["bvh"], say=log,
+                                                   ring_map=JACKET_RING_MAP.get(src.name))
         stats["sleeve"] = _jstats
         garment_jacket_sleeve.tip_errors(placed, _jstats)
         for _row in _jstats.get("sides") or []:
@@ -10433,7 +10447,8 @@ def build_garment(src, name, L, rig, body, bvh_data, collection, max_influences)
             # the conform settle projects toward the body; neither knows the sleeve is a closed ring around a
             # limb, so the selected sleeve is pushed out once more here - sleeve-only, no whole-garment conform.
             placed, _limb = garment_jacket_sleeve.clear_sleeve(
-                placed, stats["sleeve"], L, body_bvh=bvh_data["bvh"], say=log, tris=tris_for_fit)
+                placed, stats["sleeve"], L, body_bvh=bvh_data["bvh"], say=log, tris=tris_for_fit,
+                point_clear=src.name in JACKET_POINT_CLEAR)
             log("      jacket sleeve: final limb clearance %d vertex-moves" % _limb["moved"])
         _sleeve_mod.tip_errors(placed, stats["sleeve"])
         for _row in stats["sleeve"].get("sides") or []:

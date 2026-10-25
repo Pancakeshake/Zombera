@@ -133,7 +133,47 @@ def clear_faces(points, rings, tris, L, sign, body_bvh, clear=LIMB_CLEAR, passes
     return out, {"moved": moved}
 
 
-def clear_sleeve(points, stats, L, body_bvh=None, say=None, clear=LIMB_CLEAR, tris=None):
+def clear_point_faces(points, rings, tris, body_bvh, clear=LIMB_CLEAR, passes=3):
+    """Targeted face-centre clearance: push the vertices of an inside selected face along the body normal.
+
+    MEASURED REASON (jacket-adopt, committed builds): the gate counts face CENTRES, and the vertex/radial
+    passes leave centres inside where the ring is small - Hi_Vis M 6 centres all at the cuff, 3-15 mm deep,
+    Brown F 4 in one upper-arm band, 10-21 mm deep. A centre 0.02-0.06 m from the arm axis has no reliable
+    radial direction, so this moves the face's own vertices along the body normal at the face centre, one
+    bounded step per pass, and never touches a face with a vertex outside the selected sleeve (the torso is
+    not conformed). The 40 mm cap and 3 passes are the measured limit: a single 15 mm step cleared the cuff.
+    """
+    selected = set(i for ring in rings for i in ring)
+    out, moved = list(points), 0
+    for _ in range(max(1, passes)):
+        need = {}
+        for face in tris:
+            if len(face) < 3 or any(i not in selected for i in face):
+                continue
+            centre = [0.0, 0.0, 0.0]
+            for i in face:
+                centre = _add(centre, _xyz(out[i]))
+            centre = _mul(centre, 1.0 / len(face))
+            loc, nor, _idx, _dist = body_bvh.find_nearest(centre, 1.0)
+            if loc is None:
+                continue
+            signed = _dot(_sub(centre, _xyz(loc)), _xyz(nor))
+            if signed >= clear - 1e-9:
+                continue
+            move = (min(clear - signed, PUSH_MAX), _xyz(nor))
+            for i in face:
+                if move[0] > need.get(i, (0.0, None))[0]:
+                    need[i] = move
+        if not need:
+            break
+        for i, (amount, nor) in need.items():
+            out[i] = _same(out[i], _add(_xyz(out[i]), _mul(nor, amount)))
+        moved += len(need)
+    return out, {"moved": moved}
+
+
+def clear_sleeve(points, stats, L, body_bvh=None, say=None, clear=LIMB_CLEAR, tris=None,
+                 point_clear=False):
     """Final sleeve-only clearance after the cuff re-seat / settle passes that can pull the tube back in."""
     out, moved = list(points), 0
     for row in stats.get("sides") or []:
@@ -148,4 +188,13 @@ def clear_sleeve(points, stats, L, body_bvh=None, say=None, clear=LIMB_CLEAR, tr
             moved += _face.get("moved", 0)
             if say is not None and _face.get("moved"):
                 say("      jacket face clear: %d vertex-moves on selected sleeve faces" % _face["moved"])
+            if point_clear and body_bvh is not None:
+                # OPT-IN per registry row (`jacket_point_clear="normal"`): the default committed path is
+                # byte-identical, so the three adopted jackets cannot move.
+                out, _pts = clear_point_faces(out, row["selection"], tris, body_bvh, clear=clear)
+                row["limb_clear_points"] = _pts
+                moved += _pts["moved"]
+                if say is not None and _pts["moved"]:
+                    say("      jacket point clear: %d vertex-moves on selected inside face centres"
+                        % _pts["moved"])
     return [_same(points[i], out[i]) for i in range(len(points))], {"moved": moved}

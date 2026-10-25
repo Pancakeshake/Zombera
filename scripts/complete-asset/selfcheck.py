@@ -31,6 +31,7 @@ import glove_field   # noqa: E402  (pure: no bpy, so this runs under --check)
 import garment_openings  # noqa: E402  (pure since the measure refactor; pins the leg z rule)
 import garment_sizing  # noqa: E402  (pure: the opening-based scale rule)
 import garment_jacket_sleeve  # noqa: E402  (pure: the bounded jacket selector and rotation)
+import garment_jacket_rings   # noqa: E402  (pure: authored ring stations and the seam metric)
 import garment_jacket_clear   # noqa: E402  (pure: the sleeve-only push-out, nearest injected)
 
 _results = []
@@ -892,6 +893,41 @@ def check_jacket_sleeve():
     check("jacket rotation maps a hanging axis onto the arm axis",
           all(abs(got[i] - unit_target[i]) < 1e-9 for i in range(3)),
           "source -> (%.4f, %.4f, %.4f)" % got)
+    # AUTHORED STATION MAPPING: a sleeve 1.3x the arm maps its armhole ring to station 1 (the shoulder) and
+    # its cuff ring to station 0 (the wrist), monotonically. MEASURED REASON: the hanging sleeve's geodesic
+    # fraction put the armhole-side rings 0.16-0.39 m above their authored station.
+    arm = {"left_arm": (0.0, 0.0, 1.00), "left_elbow": (0.0, 0.0, 0.75),
+           "left_hand": (0.0, 0.0, 0.50), "right_arm": (0.0, 0.0, 1.00),
+           "right_elbow": (0.0, 0.0, 0.75), "right_hand": (0.0, 0.0, 0.50)}
+    length = 0.65   # 1.3 x the 0.50 m arm path
+    pts, rings = [], []
+    for b in range(13):
+        z = 1.0 - length * (12 - b) / 12.0   # b=12 is the armhole AT the shoulder joint, b=0 the cuff
+        ring = []
+        for k in range(4):
+            ring.append(len(pts))
+            pts.append((0.05 * math.cos(0.5 * math.pi * k), 0.05 * math.sin(0.5 * math.pi * k), z))
+        rings.append(ring)
+    stats = garment_jacket_rings.authored_stations(pts, rings, arm, 1.0)
+    t = stats["stations"]
+    check("synthetic 1.3x sleeve maps armhole->shoulder and cuff->wrist, monotonically",
+          abs(t[-1] - 1.0) < 1e-9 and abs(t[0]) < 1e-9 and all(t[i] >= t[i - 1] for i in range(1, len(t)))
+          and abs(stats["arm_len"] - 0.50) < 1e-9 and abs(stats["sleeve_arc"] - length) < 1e-9,
+          "armhole t=%.3f cuff t=%.3f arm=%.3f sleeve=%.3f" % (t[-1], t[0], stats["arm_len"],
+                                                              stats["sleeve_arc"]))
+    # TARGETED POINT CLEARANCE: a face centre 20 mm inside a plane goes out to +6 mm, a face with one vertex
+    # outside the selected sleeve does not move at all (the torso is never conformed).
+    class _Plane:
+        def find_nearest(self, p, radius=1.0):
+            return ((p[0], p[1], 0.0), (0.0, 0.0, 1.0), 0, abs(p[2]))
+
+    pts = [(0.0, 0.0, -0.020), (0.1, 0.0, -0.020), (0.0, 0.1, -0.020),
+           (0.0, 0.0, -0.020), (0.1, 0.0, -0.020), (0.1, 0.1, -0.020)]
+    out, info = garment_jacket_clear.clear_point_faces(pts, [[0, 1, 2]], [(0, 1, 2), (3, 4, 5)],
+                                                       _Plane(), clear=0.006)
+    check("jacket point clear moves inside selected faces out and leaves unselected faces",
+          info["moved"] == 3 and abs(out[0][2] - 0.006) < 1e-9 and out[3] == pts[3],
+          "%d moved, first z %.4f, unselected %s" % (info["moved"], out[0][2], out[3]))
 
 
 def main():
