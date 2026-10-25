@@ -47,19 +47,41 @@ namespace Zombera.Editor
                 return;
             }
 
-            var generator = Object.FindFirstObjectByType<UMAGeneratorBase>(FindObjectsInactive.Include)
-                as UMAGeneratorBuiltin;
+            // RESOLVED THE WAY UMA BINDS AN AVATAR, not by "whichever generator the traversal reaches first".
+            // BuildAvatar binds through UmaGlobalLibraryService.TryBindAvatarLibrary, which uses exactly this
+            // scene-scoped lookup, so the generator this stage measures with is the one UMA binds to the avatar.
+            // With more than one rig in the scene an order-first pick is not reproducible, and the icon capture
+            // makes its own pick - neither of which reported which generator it used.
+            var avatarScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            UmaGlobalLibraryService.TryResolveLibraryForScene(avatarScene, out _, out var baseGenerator);
+            var generator = baseGenerator as UMAGeneratorBuiltin;
             if (generator == null)
             {
-                context.Fail("no UMAGeneratorBuiltin in the open scene; verification needs one to build.");
+                // NOT CREATED ON DEMAND: a generator's texture-merge and mesh-combiner references are scene
+                // setup, and one added at runtime has neither - UMAGeneratorBuiltin.Awake logs
+                // "No TextureMerge set!" and the texture pass cannot run. A generator IS scene state, so this
+                // refuses by name rather than letting the verdict depend on it silently.
+                context.Fail("no UMAGeneratorBuiltin for scene '" + SceneLabel(avatarScene) +
+                             "'; verification needs one to build. Open a scene that carries the UMA context " +
+                             "and its generator (the UMA_GLIB rig), then re-run.");
                 return;
             }
+
+            context.Line("generator: '" + generator.name + "' in scene '" +
+                         SceneLabel(generator.gameObject.scene) + "'");
 
             var tempRoot = new GameObject("~UmaContentVerify");
             tempRoot.hideFlags = HideFlags.DontSave;
 
             try
             {
+                // The bare build's inputs - race, generator, no recipe - do not vary per item, so a cache WOULD
+                // be safe within a batch: checked, and no stage in this pipeline writes a RaceData, a base
+                // recipe, a base slot or a TPose (they write per-item slots, overlays, recipes and items). It is
+                // still not cached, because the cost being saved is not there: the whole stage, bare AND worn
+                // build, measured 17-37 ms per item over a ten-item batch (artifacts/uma-content/outfit-set.txt),
+                // so a cache would buy about 10 ms an item and would have to be invalidated whenever a race
+                // asset is edited in place without a domain reload.
                 var bare = BuildAvatar(tempRoot, "Bare", context.SourceRace, null, generator, context);
                 if (!bare.Ok)
                 {
@@ -117,6 +139,10 @@ namespace Zombera.Editor
                 Object.DestroyImmediate(tempRoot);
             }
         }
+
+        /// <summary>A scene path for a message, with the untitled case named rather than left blank.</summary>
+        private static string SceneLabel(UnityEngine.SceneManagement.Scene scene) =>
+            string.IsNullOrEmpty(scene.path) ? "(untitled)" : scene.path;
 
         /// <summary>
         ///     Enforces the analytic verdict the fit stage measured, and is the reason <see cref="UmaFitQuality" />
@@ -182,7 +208,25 @@ namespace Zombera.Editor
                 problems.Add("equippedWeaponData is null; WeaponSystem would have no tuning to read.");
 
             if (item.equippedVisualPrefab == null)
+            {
                 problems.Add("equippedVisualPrefab is null; the weapon would never appear in hand.");
+            }
+            else
+            {
+                // THE REFERENCE EXISTING IS NOT THE REFERENCE BEING RIGHT. A re-ingest that landed a
+                // differently-named FBX leaves the prefab nesting the PREVIOUS model by GUID, and
+                // `!= null` cannot see that. Assert what the prefab actually nests.
+                var prefabPath = AssetDatabase.GetAssetPath(item.equippedVisualPrefab);
+                var nested = UmaBuildWeaponItemStage.NestedModelPaths(prefabPath);
+                if (!UmaBuildWeaponItemStage.ContainsPath(nested, context.ModelAssetPath))
+                {
+                    problems.Add(nested.Count > 0
+                        ? "equippedVisualPrefab nests '" + nested[0] + "', not this run's model '" +
+                          context.ModelAssetPath + "'; the weapon in hand would render the previous geometry."
+                        : "equippedVisualPrefab nests no model at all, so it cannot follow this run's model '" +
+                          context.ModelAssetPath + "'; the weapon in hand would render whatever it already holds.");
+                }
+            }
 
             if (item.inventoryIcon == null)
                 problems.Add("inventoryIcon is null; the inventory slot would render blank.");

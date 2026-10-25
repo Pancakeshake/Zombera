@@ -12,12 +12,14 @@
 // project already uses (Wrapper_T-Shirt1.prefab, Katana_Wrapper.prefab). Nesting rather than copying keeps
 // the model the single source of geometry: re-importing the FBX updates every equip prefab.
 
+using System;
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 using Zombera.Combat;
 using Zombera.Data;
 using Zombera.Inventory;
+using Object = UnityEngine.Object;
 
 namespace Zombera.Editor
 {
@@ -48,7 +50,6 @@ namespace Zombera.Editor
             AssetDatabase.SaveAssets();
 
             context.Item = item;
-            context.Weapon = weapon;
 
             context.Line("item=" + AssetDatabase.GetAssetPath(item) + " itemId=" + item.itemId);
             context.Line("weaponData=" + AssetDatabase.GetAssetPath(weapon) +
@@ -65,14 +66,38 @@ namespace Zombera.Editor
         {
             var prefabPath = context.ItemFolder + "/" + context.ItemName + ".prefab";
             var existing = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
-            if (existing != null)
-                return existing;
 
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(context.ModelAssetPath);
             if (model == null)
             {
+                if (existing != null)
+                    return existing;
+
                 context.Line("WARNING model prefab missing; equip prefab not created.");
                 return null;
+            }
+
+            if (existing != null)
+            {
+                var nested = NestedModelPaths(prefabPath);
+                if (ContainsPath(nested, context.ModelAssetPath))
+                    return existing;
+
+                if (nested.Count == 0)
+                {
+                    // NOT A WRAPPER THIS STAGE BUILT. The shipped Katana prefab is hand-authored, with its own
+                    // children and no nested model, so nothing here can tell what it draws. Left for a person
+                    // rather than overwritten - and Verify reports that it does not follow this run's model.
+                    context.Line("equip prefab nests no model; left as authored (Verify reports the mismatch).");
+                    return existing;
+                }
+
+                // A NESTED INSTANCE FOLLOWS ITS MODEL BY GUID, not by path. When the artist re-ingests under a
+                // new name (Katana_v2.fbx) the old prefab keeps drawing the OLD geometry while the path, the
+                // prefab and the item's reference all still look right. Overwrite it at the SAME path - not
+                // delete-then-create - so the prefab keeps its GUID.
+                context.Line("equip prefab nests '" + nested[0] + "', not this run's model '" +
+                             context.ModelAssetPath + "' - replacing it");
             }
 
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(model);
@@ -93,6 +118,48 @@ namespace Zombera.Editor
             }
         }
 
+        /// <summary>
+        ///     The model/prefab assets an equip prefab pulls in, as project paths. A nested prefab instance
+        ///     references its source asset, so this is how a re-ingest that renamed the FBX becomes visible:
+        ///     the prefab still lists the OLD model. Empty for a hand-authored prefab, which nests nothing.
+        /// </summary>
+        internal static List<string> NestedModelPaths(string prefabPath)
+        {
+            var found = new List<string>();
+            if (string.IsNullOrEmpty(prefabPath))
+                return found;
+
+            var dependencies = AssetDatabase.GetDependencies(prefabPath, false);
+            for (var i = 0; i < dependencies.Length; i++)
+            {
+                var path = dependencies[i];
+                if (string.IsNullOrEmpty(path) ||
+                    string.Equals(path, prefabPath, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var type = AssetDatabase.GetMainAssetTypeAtPath(path);
+                if (type != null && typeof(GameObject).IsAssignableFrom(type))
+                    found.Add(path);
+            }
+
+            return found;
+        }
+
+        /// <summary>True when <paramref name="paths" /> contains <paramref name="path" />, ignoring case.</summary>
+        internal static bool ContainsPath(IReadOnlyList<string> paths, string path)
+        {
+            if (paths == null || string.IsNullOrEmpty(path))
+                return false;
+
+            for (var i = 0; i < paths.Count; i++)
+            {
+                if (string.Equals(paths[i], path, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
         private static WeaponData EnsureWeaponData(
             string dataFolder,
             UmaContentContext context,
@@ -109,10 +176,6 @@ namespace Zombera.Editor
             weapon.weaponId = UmaContentPipelineRegistry.BuildWeaponDataId(context.ItemName);
             weapon.displayName = context.ItemName;
             weapon.weaponCategory = category;
-
-            // Matches the shipped Katana (animationProfileId: melee) - the lowercase category name is what
-            // selects the matching animation set.
-            weapon.animationProfileId = UmaContentPipelineRegistry.BuildAnimationProfileId(context.Category);
 
             // Damage, range, rate, magazine and reload keep their serialized defaults. The pipeline wires
             // assets; it does not invent balance numbers.

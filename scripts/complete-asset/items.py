@@ -37,7 +37,7 @@ No bpy, no I/O, no argparse: importable from the host-Python driver and from ins
 # it is the documented 315-fold destruction.
 # -----------------------------------------------------------------------------------------------------------
 SLOT_DEFAULTS = {
-    "Helmet": dict(placer="hat", acceptance="shell", conform=False, median_allowed_m=0.060,
+    "Helmet": dict(placer="headwear_helmet", acceptance="shell", conform=False, median_allowed_m=0.060,
                    regions=["cap"], poly_budget=500),
     "Chest": dict(placer="shirt", acceptance="cloth", conform=False, median_allowed_m=0.050,
                   regions=["torso", "sleeves", "collar", "hem"], poly_budget=1000),
@@ -57,16 +57,169 @@ SLOT_DEFAULTS = {
 
 # Placers that actually exist in EquipClothesOnUmaBody.py. A row naming one outside this set is a typo, and
 # `validate()` says so before a run starts rather than at the KeyError 4,700 lines in.
-PLACER_NAMES = ("shirt", "pants", "hat", "boots", "gloves", "backpack")
+# `headwear_cap` AND `headwear_helmet` ARE DIFFERENT QUESTIONS, which is why both are here: a helmet is a rigid
+# shell seated in the head frame (`headwear_seat`), a cap is a surface that rests on the skull and is anchored to
+# the crown. See `place_headwear_cap` in the fit for the measurement that made the split necessary.
+#
+# RENAMED 2026-10-24 from `hat` / `cap`, deliberately without an alias: `hat` read as "any hat" and was what the
+# brimmed caps were defaulting to. A row still naming either old placer fails `validate()` by name.
+PLACER_NAMES = ("shirt", "pants", "headwear_helmet", "headwear_cap", "boots", "gloves", "backpack")
 
-# Sleeve-placement methods. `False` (the default) is the graded sleeve drop, which rotates a T-posed sleeve
-# down by the body's own arm angle; "landmarks" is `sleeve_landmark.py`, which walks inward from the cuff
-# boundary loop and reparameterises the sleeve onto shoulder -> elbow -> wrist. They are alternatives, not
-# stages: the landmark pass requires the drop to have been skipped, so a row may not ask for both.
-SLEEVE_FIT_METHODS = ("landmarks",)
+# THE HELMET SEAT IS A DEFAULT, measured on the SWAT helmet (see its row): pitch +6 deg rocks the skirt back over the
+# nape, dy -20 mm brings the mask to the face, dz +5 mm keeps the chin edge off the neck - in the HEAD frame, so it
+# reproduces on both rigs. Every `headwear_helmet` row gets it unless the row declares its own `headwear_seat`;
+# an EMPTY seat (`headwear_seat={}`) opts out and leaves the placer's own seat alone.
+HEADWEAR_SEAT_DEFAULT = dict(pitch_deg=6.0, dy=-0.020, dz=0.005)
+HEADWEAR_SEAT_KEYS = ("scale", "pitch_deg", "dx", "dy", "dz")
+
+# A CAP'S FRONT IS DECLARED, NOT DETECTED. `headwear_cap` turns this authored direction onto the body's forward (from
+# the eye bones), so it must be the side the PEAK is on in the source. Two geometric rules were measured and both
+# were fooled by the police cap's raised, tilted crown (`AgentScripts/probe_headwear_brim.py`, build 218):
+#   "the brim is the thin end"        -> its tall raised front read as the back; the cap shipped turned 180 deg
+#   "the farthest bottom-band points" -> picked the low back lip of the tilted crown (+Y) over the short peak (-Y)
+# The badge island (74 verts at y -0.354) and the peak both sit at -Y. A missing front refuses rather than guesses;
+# `AgentScripts/dump_object_verts.py` plus a side projection is how to read it off a new source.
+CAP_FRONT_AXES = ("-Y", "+Y", "-X", "+X")
+
+# -----------------------------------------------------------------------------------------------------------
+# SET NAMES: the sub-collection a garment ships under inside its race's fit collection.
+#
+# A build holds twenty fitted garments (ten per body) and reading it one outfit at a time is the whole point, so
+# the fit writes `Weighted_Optimised_Clothes_Male/Swat`, `/Camo`, `/General` (and the same under `_Female`).
+# The set is declared HERE because it is a fact about the item, not something a Blender script should guess from
+# a name - but it also has an honest default: the leading maker word, or `General` when there is none.
+#
+#   Swat Armour -> Swat      Camo_Pants -> Camo      White_Shirt -> General      Backpack -> General
+#
+# A row may override it with `set_name=` when the maker word would be wrong (a new set whose pieces are not
+# prefixed with its name, or one item that belongs with a set it is not named after).
+SET_NAMES = {"swat": "Swat", "camo": "Camo"}
+SET_FALLBACK = "General"
+
+# SOURCE OBJECTS GET RENAMED BY HAND, and every artifact, material table and placer map in this repo is keyed on
+# the object NAME. A rename therefore used to mean "the registry no longer knows this garment" - `resolve()` would
+# refuse a run naming the new name. These aliases keep the row reachable from either spelling, which matters
+# because the row is also the record of what was measured on that mesh.
+#
+#   2026-10-24, in `Clothes Source/Gloves` and `Clothes Source/Boots` (slot sub-collections): the finished SWAT
+#   glove and boot sources were renamed to describe what they are, so the police outfit can wear them unchanged.
+ALIASES = {
+    "Black_Armoured_Gloves": "Swat_Gloves",
+    "Black_Boots": "Swat Boots",
+}
+
+# THE CONFORM SET HAS TWO ORIGINS AND THEY ARE NOT THE SAME LIST. `--conform-garments` defaults to the two names
+# the draped pieces were measured on (`White_Shirt,Camo_Pants`), which is what makes a spec-less run reproduce
+# build 24. Any OTHER row that asks for conform is a deliberate exception, declared here so `--check` can hold the
+# registry to both facts at once: the two defaults must still conform, and nothing may conform quietly.
+CONFORM_DEFAULTS = ("Camo_Pants", "White_Shirt")
+CONFORM_EXTRAS = {"Police_Shirt", "Police_Pants"}
+
+
+def set_name(source_object):
+    """The SET a source object belongs in, unless its row declares one."""
+    parts = [t for t in source_object.replace("_", " ").split() if t]
+    if not parts:
+        return SET_FALLBACK
+    return SET_NAMES.get(parts[0].lower(), SET_FALLBACK)
+
+# Sleeve-placement methods.
+#
+#   False        the graded sleeve drop, which rotates a T-posed sleeve down by the body's own arm angle.
+#   "landmarks"  `sleeve_landmark.py`: walks inward from the cuff boundary loop and REPARAMETERISES the sleeve
+#                onto shoulder -> elbow -> wrist, scaling each band's radius by the local axial Jacobian.
+#   "keep"       the sleeve is NOT re-placed. The graded drop is skipped and the landmark pass does not run, so the
+#                sleeve ships as the source authored it. This exists for a source whose sleeve is already the tube
+#                that ships (a rebuilt shell swept along the bone path), where ANY map is a re-derivation of
+#                geometry that is already right - and re-deriving a tube from a cuff walk is how a tube becomes a
+#                cone.
+#
+# They are alternatives, not stages: the landmark pass requires the drop to have been skipped, and `keep` requires
+# both to be skipped. `keep` also tells the CUT step not to remove the sleeve's own shoulder seal
+# (`--keep-sleeve-caps`), because a sleeve that is already a tube has nothing at that end to open.
+#
+#   "rigid"      same walk and the same CUT guard as "landmarks", but the sleeve is PLACED rather than rebuilt:
+#                it is swung about the shoulder onto the arm's axis and scaled only ALONG that axis, so the cuff
+#                lands on the wrist while every ring keeps its authored radius. This is the answer for a sleeve
+#                that is already a tube and has to end at the wrist - the map re-derives the cross-section, and
+#                on the SWAT armour that turned a 0.196 m shoulder ring into the top of a 0.054 m cuff (a cone).
+SLEEVE_FIT_METHODS = ("landmarks", "rigid", "keep")
 # Must match `sleeve_landmark.SLEEVE_ANCHORS`; kept here so the registry can refuse a typo at plan time rather
 # than have the Blender pass refuse it mid-run.
 SLEEVE_ANCHORS = ("armhole", "shoulder")
+
+# -----------------------------------------------------------------------------------------------------------
+# BOOT FIT: per-item overrides for the boot placer, in the same spirit as `hat_seat`.
+#
+# WHY THIS IS PER ITEM. A boot's authored proportions are a property of the MESH, and the two boots this project
+# fits are not the same shape. Measured in their own sole frames:
+#
+#     Camo_boots   sole 0.435 x 0.200 m (aspect 2.18)     foot 0.3192 x 0.1496 m (aspect 2.13)
+#     Swat Boots   sole 0.9528 x 0.3035 m (aspect 3.14)   foot 0.3192 x 0.1496 m (aspect 2.13)
+#
+# One uniform scale cannot fit both. The Camo boot is right at 1.12/1.24; the SWAT boot, scaled the same way,
+# comes out 0.5824 m long - 0.1316 m past the toe AND the heel - and still passes every fit gate because the
+# shell acceptance test only asks whether the garment is OUTSIDE the body. That is the clown shoe this table
+# exists to make impossible to re-introduce silently.
+#
+# Only values that differ from the placer's own defaults belong in a row. A missing key falls back to the
+# command-line flag, so a spec-less run behaves exactly as before.
+# -----------------------------------------------------------------------------------------------------------
+BOOT_FIT_NUMBERS = {
+    "yaw_gain":    (0.0, 1.0),
+    "length_gain": (0.5, 2.5),
+    "width_gain":  (0.5, 3.0),
+    "shaft_gain":  (0.0, 2.0),
+    "shaft_clear": (0.0, 0.10),
+    "sink":        (0.0, 0.10),
+    "sole_clear":  (0.0, 0.10),
+    "cover_reach": (0.01, 0.20),
+    "cover_cap":   (0.001, 0.05),
+}
+BOOT_FIT_INTS = {"rim_smooth": (0, 50)}
+BOOT_FIT_BOOLS = ("plan_separate", "sole_follow", "enclose", "cover_faces")
+BOOT_FIT_CHOICES = {"height_follow": ("width", "length", "mean")}
+BOOT_FIT_KEYS = tuple(sorted(set(BOOT_FIT_NUMBERS) | set(BOOT_FIT_INTS)
+                             | set(BOOT_FIT_BOOLS) | set(BOOT_FIT_CHOICES)))
+
+
+def validate_boot_fit(name, placer, fit):
+    """Refuse a boot_fit that the fit would either ignore or misread.
+
+    A key the placer does not read is the drift this registry exists to stop, so it is an error here rather
+    than a value that sits in the row looking authoritative.
+    """
+    if fit is None:
+        return
+    if placer != "boots":
+        raise ItemError("%r declares boot_fit but its placer is %r; boot_fit only means anything on a boot"
+                        % (name, placer))
+    if not isinstance(fit, dict):
+        raise ItemError("%r has boot_fit %r; must be an object of %s" % (name, fit, ", ".join(BOOT_FIT_KEYS)))
+    unknown = sorted(set(fit) - set(BOOT_FIT_KEYS))
+    if unknown:
+        raise ItemError("%r has unknown boot_fit keys %s; known are %s"
+                        % (name, unknown, ", ".join(BOOT_FIT_KEYS)))
+    for key, value in fit.items():
+        if key in BOOT_FIT_BOOLS:
+            if not isinstance(value, bool):
+                raise ItemError("%r boot_fit[%r] is %r; must be True or False" % (name, key, value))
+            continue
+        if key in BOOT_FIT_CHOICES:
+            if value not in BOOT_FIT_CHOICES[key]:
+                raise ItemError("%r boot_fit[%r] is %r; must be one of %s"
+                                % (name, key, value, ", ".join(repr(v) for v in BOOT_FIT_CHOICES[key])))
+            continue
+        if key in BOOT_FIT_INTS:
+            lo, hi = BOOT_FIT_INTS[key]
+            if isinstance(value, bool) or not isinstance(value, int) or not lo <= value <= hi:
+                raise ItemError("%r boot_fit[%r] is %r; must be an integer in [%d, %d]"
+                                % (name, key, value, lo, hi))
+            continue
+        lo, hi = BOOT_FIT_NUMBERS[key]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
+            raise ItemError("%r boot_fit[%r] is %r; must be a number in [%s, %s]"
+                            % (name, key, value, lo, hi))
 
 # -----------------------------------------------------------------------------------------------------------
 # The ten known rows. THIS IS THE REPRODUCTION FIXTURE: declaring these ten must reproduce build 24's numbers
@@ -77,9 +230,104 @@ SLEEVE_ANCHORS = ("armhole", "shoulder")
 # two boots), and the Helmet slot alone needs two different values.
 # -----------------------------------------------------------------------------------------------------------
 ITEMS = {
+    # -----------------------------------------------------------------------------------------------------------
+    # POLICE UNIFORM - added by hand 2026-10-24 into `Clothes Source/Shirts`, `/Pants`, `/Hats/Helmets`.
+    #
+    # These are imported shells, not hand-authored garments: shirt 804 v / 1,217 f, pants 530 v / 1,016 f, hat
+    # 532 v / 1,009 f, all three on a generic `Material_0.00x` (an FBX import, so the atlas has to be baked from
+    # the material rather than read from the file). They take the ordinary retopo -> re-UV -> bake -> pad chain,
+    # and the slot budgets match their authored density: 1000 quads for shirt and trousers, 500 for the cap,
+    # which is the same pair of targets the Camo set uses.
+    #
+    # `conform=True` on the shirt and trousers for the same reason `White_Shirt` and `Camo_Pants` carry it - both
+    # are loose cloth over a body, and the conform is what stops the body coming through a loose panel. The cap
+    # takes no conform: it is a rigid shell and the hat placer sizes it off the skull.
+    #
+    # `shaped` and `pants` are DELIBERATELY OFF, which is what the SWAT trousers also do. Both flags gate the
+    # hand-fitting passes (hem-to-hips, gusset, collar drop, cuff round, neck lift, pants-to-bones) that were
+    # measured on the Camo and White_Shirt sources; switching them on for an unmeasured import would reshape it
+    # with someone else's numbers. `chest_lift` in particular is `opts.chest_lift if src.name in SHAPED_GARMENTS`,
+    # so a default-shaped import silently inherits a lift chosen for another mesh.
+    #
+    # `set_name="Police"` is NOT the default: `set_name()` derives from a leading maker word, and "Police_Shirt"
+    # would fall through to `General` because "police" is not in `SET_NAMES`. Declared here so the three pieces
+    # land together under `Weighted_Optimised_Clothes_*/Police` instead of being scattered into the general set.
+    # -----------------------------------------------------------------------------------------------------------
+    # THE WAIST IS CLOSED, and it took four measured attempts to find what actually moves a hem on this garment.
+    # Each one is recorded because each looked correct in the log and wrong in the render:
+    #   1. `garment_stretch_z=1.12` (per-item plumbing added for it) - the conform has nowhere to put 12 % more
+    #      cloth, so the surplus slid UP: collar ballooned into a cone, holes at the shoulder seam. Rejected.
+    #   2. `hem_lift_m=-0.14` blended from spine1 - moved 775 vertices and dragged the shoulders and sleeve
+    #      junctions down with the skirt, which reads exactly as "it moved the neck hem, not the bottom".
+    #   3. `hem_blend_below=0.22` - the same lift, blended from a fixed distance above the hem, moves 412 vertices
+    #      and leaves the top alone. This is the knob that made it closer.
+    #   4. What finally closed it: `hem_to_waist` (solved per body from `lower_back`) + `hem_island` (measure and
+    #      move only the garment's BOTTOM PANELS) + a per-vertex target inside `set_hem`, so each panel's hem is
+    #      pulled ONTO the waist line rather than moved by one shared delta.
+    # MEASURED, front/back bare midriff (negative = the shirt overlaps the trousers): his +9.6 cm -> -7.3 cm,
+    # hers +10.1 cm -> -7.0 cm. The last step was the only one that closed HER: her front panel is a separate
+    # island from the shell AND its hem sits ~13 cm above the back's, so a shared delta tracked it 10 cm behind
+    # through three runs (10.1 -> 7.2 -> 5.9 -> 4.5 cm) while he closed after the first.
+    "Police_Shirt":  dict(slot="Chest", conform=True, shaped=False, hem_to_waist=0.085, hem_blend_below=0.22, hem_island=True,
+                          source_clean=True, set_name="Police"),
+    # ...and the trousers wear HIGHER, which is the other half of closing that gap. `place_lift_m` on a trouser is
+    # the rise: it lifts the waistband seat rigidly (seat 1.0832 -> 1.1132 m on him, 1.1268 -> 1.1568 m on her),
+    # so the waist comes up without stretching the legs - the knob did not exist for a trouser until now.
+    "Police_Pants":  dict(slot="Legs", conform=True, pants=False, place_lift_m=0.03,
+                          source_clean=True, set_name="Police"),
+    # THE CAP HAS ITS OWN PLACER (`headwear_cap`), and it replaces the hand seat that was here. `place_headwear_helmet`
+    # anchors a hat's top 4 mm BELOW the skull's top, which puts the skull outside the crown by construction - measured
+    # 232 of 580 face centres inside the body (40 %) and a pink disc at the crown in the render. `place_headwear_cap`
+    # anchors the crown 6 mm ABOVE the skull instead and leaves the scale to the existing enclosure search, so
+    # it anchors the same way on HIS head and on HERS with no per-race number. The `hat_seat(dz=+0.018)` that
+    # used to sit here fixed his crown and floated the cap above her skull - one hand-picked number cannot be
+    # right for two heads, which is exactly why the helmet has per-item seat numbers and a cap should not.
+    # THE RETOPO INVENTED A FLOOR. After the cap was turned, centred on its opening and levelled, the last 38 faces inside
+    # the head (6.2 %, 50-55 mm deep) were ONE sheet across the inside of the band - present in every placement tried.
+    # `Police_Hat_source` has nothing there (1 face in that volume); the retopo has 85 connected faces a median 103 mm
+    # from any authored face. `drop_invented` has the cut remove them (`AgentScripts/probe_retopo_invented.py`).
+    "Police_Hat":    dict(slot="Helmet", median_allowed_m=0.050, placer="headwear_cap", front_axis="-Y",
+                          drop_invented=True, source_clean=True, set_name="Police"),
+    # HEADWEAR TEST SET, added by hand 2026-10-24 to `Clothes Source` in build218.blend: two more shapes for the helmet
+    # placer beside the SWAT control. Both fronts were read off side projections of the source, not guessed:
+    #   Fire_Man_Helmet - dome, tall FRONT SHIELD and short peak at -Y, long tail brim at +Y, chin strap. The shield
+    #                     makes -Y the taller end, the trap that turned the police cap; the declared front skips it.
+    #   Police_Helmet   - full-face shell, visor opening and chin bar at -Y; the closest shape to the SWAT helmet, so it
+    #                     tests the SWAT seat as a default.
+    # Both are imports (529 v / 968 f, 534 v / 1,001 f), so they take the retopo -> bake -> pad source step.
+    # 1000, NOT THE SLOT'S 500, FOR THE FIRE HELMET: at 500 quads the remesher dropped its thin tail brim and front
+    # shield - retopo 0.905 m deep against the source's 0.965 m, centres 30 mm apart - and the bake refused it as
+    # misaligned (build 219). Both take `drop_invented`: the clean step capped each head opening (`capped=1`, 56 and
+    # 63 boundary edges -> 0), the same thing that made the police cap's membrane.
+    # `keep_closed`: a helmet opens nothing. The cut read the fire helmet's flat crown top as a seal (1 seal + 1 fill,
+    # 48 quads, openings 4 -> 10) and the scalp showed through the 137 mm hole in every render
+    # (`AgentScripts/render_boundary_loops.py`, police-iter/11-loops-*). The police helmet's cut removed nothing.
+    # A/B 2026-10-24, ONE CHANGE: this FRONT-DECLARED helmet skips the SWAT seat. The enclosure search covers the
+    # skull completely BEFORE the seat, and the seat then leaves 28 of 98 / 25 of 113 skull points uncovered
+    # (build 219), so the seat is the suspected regression on a helmet that declares its own front. An empty
+    # `headwear_seat` opts out (`resolve` fills the default only when the key is absent). The same run is the
+    # evidence for whether the seat drives the interior headband 15-42 mm into the forehead.
+    # Revert to the default if coverage, stand-off or the opaque render get worse.
+    "Fire_Man_Helmet": dict(slot="Helmet", front_axis="-Y", poly_budget=1000, drop_invented=True,
+                            keep_closed=True, source_clean=True, set_name="Fireman", headwear_seat={}),
+    "Police_Helmet": dict(slot="Helmet", front_axis="-Y", drop_invented=True, keep_closed=True,
+                          source_clean=True, set_name="Police"),
+    # 2026-10-24, TWO ONE-CHANGE ATTEMPTS. The source is a T-pose T-shirt with short, wide sleeves, and the fit
+    # shows no sleeve down the arm. First tried the RIGID placement the SWAT armour uses: it refused the male's
+    # left sleeve (only 2 bands survived the walk) and stretched the right x6.39 to reach the wrist, so it is
+    # reverted. The likely cause is the default `axis` weighting itself - a T-pose sleeve sits ~0.2 m off the
+    # body's A-pose arm axis, past the fade, so the graded drop has ZERO weight exactly where the sleeve is.
+    # The A/B therefore runs the existing `--sleeve-weights x` (|x| from the centre, which a T-posed sleeve
+    # reaches at full gain) through --extra-args; make it a row key only if the render wins.
     "White_Shirt":   dict(slot="Chest",  conform=True, shaped=True),
     "Camo_Pants":    dict(slot="Legs",   conform=True, pants=True),
-    "Camo_Hat":      dict(slot="Helmet", median_allowed_m=0.050),
+    # A BRIMMED CAP, so `headwear_cap` - moved from the helmet placer 2026-10-24 as one of the four headwear test shapes.
+    # The bill is at -Y in the source (side projection, `AgentScripts/dump_object_verts.py`). It is a CLOSED shell with
+    # no boundary loop, so the cap placer anchors it on its crown rather than on a head opening.
+    "Camo_Hat":      dict(slot="Helmet", median_allowed_m=0.050, placer="headwear_cap", front_axis="-Y"),
+    # NO `boot_fit`: this source is the item the global boot defaults were measured on. Its sole is
+    # 0.435 x 0.200 m (aspect 2.18) against a 0.319 x 0.150 m foot (aspect 2.13), so the uniform scale is
+    # already the right answer and a plan-separate row here would be a solution in search of a problem.
     "Camo_boots":    dict(slot="Feet",   median_allowed_m=0.075),
     # The backpack is authored in the Cape slot, not Shoulders - `scripts/blender/ExportOutfitSet.ps1:60,66`
     # is the project's own working manifest and it says Cape. Shoulders has no placer of its own.
@@ -168,19 +416,369 @@ ITEMS = {
     #    and stretch 4 -> 6 over x3, so it was reverted. The conclusion is structural: the sleeve and the torso
     #    pull against each other through ONE weight field, so making sleeve cloth travel further at the armhole
     #    necessarily drags torso cloth with it.
+    # BACK TO THE BUILD-75 SLEEVE. The `rigid` experiment is reverted to the landmark map that produced build 75:
+    # the map re-forms the sleeve from the walk's own bands (0.196 m armhole ring down to a 0.054 m cuff), which is
+    # the flared cone - but it is the configuration that shipped, and the alternative only moved the problem.
+    #
+    # `sleeve_fit="rigid"`, NOT "landmarks", AND IT IS THE MAP'S OWN DEFINITION THAT DECIDES IT. `mode="map"`
+    # REPARAMETERISES the sleeve: every band is re-stationed onto armhole -> elbow (t=0.5) -> wrist and its radius
+    # re-derived from the local axial Jacobian. That is the operation that splits a tube which was already the
+    # right tube, and it is why the shipped sleeve reads as a cone with a kink at the elbow: it is not an authored
+    # defect being preserved, it is two differently-scaled halves of one sleeve being joined at t = 0.5.
+    # `mode="rigid"` moves the AUTHORED tube instead - a rigid turn of its own axis onto the arm's axis plus a
+    # scale along that axis only. Every ring keeps its radius and every edge within a ring keeps its length, so
+    # the authored cross-section survives at both ends of the blend and therefore everywhere between them.
+    # The axial factor is what makes "the tube ends at the wrist" true rather than approximate: this sleeve is
+    # authored longer than armhole -> wrist, and the rigid branch pins both of its ends.
+    # `sleeve_anchor` is deliberately ABSENT: it selects where the MAP's destination path starts, and rigid
+    # mode cannot use it (it pivots on the sleeve's own armhole ring) - `items.validate` refuses the combination.
     "Swat Armour":   dict(slot="Chest",  median_allowed_m=0.120, shell_clear=True, shaped=False,
-                          sleeve_fit="landmarks", sleeve_wrap=0.7, sleeve_ramp_m=0.60, sleeve_anchor="shoulder",
-                          torso_hem_bone="lower_back", collar_lift_m=0.099, collar_dip_m=0.040,
+                          sleeve_fit="rigid", sleeve_ramp_m=0.60,
+                          torso_hem_bone="lower_back",
+                          # THE HEM SITS 42 mm HIGHER THAN THE SEAT ALONE PUTS IT, and that is build 112's vest,
+                          # measured off the only record of it that survived (the proof render - the blend was
+                          # overwritten by a later gloves run). Vest top is identical at y=238 px in 112 and in
+                          # the seat-only refit, while the hem reads 396 px against 414 px at 2.345 mm/px: the
+                          # difference is the skirt riding up under a fixed collar, not a different source mesh
+                          # and not a reshape. `hem_lift` runs after the seat and blends from below the cuffs, so
+                          # the sleeves and collar do not move; the two used to be refused together.
+                          hem_lift_m=-0.039,
+                          deltoid_conform=True, deltoid_standoff=0.012,
+                          deltoid_along="-0.15,0.25", deltoid_levels=1,
+                          torso_girth=True, chest_conform=True, chest_levels=2,
+                          chest_volume_m=0.020, chest_volume_f=0.020,
+                          pit_conform=True, pit_standoff=0.012, pit_wedge=115.0,
+                          pit_along="0.02,0.17", pit_levels=1,
+                          place_shift_y_m=-0.0221, place_pitch_deg=-7.04,
                           poly_budget=1500),
     "Swat Pants":    dict(slot="Legs",   median_allowed_m=0.060, shell_clear=True, pants=False,
+                          # THE SEAT IS THE ONE THING `shell_clear` CANNOT REACH. Measured on build 112: every
+                          # one of the 1,122 trouser vertices is OUTSIDE the body, so `clear_penetration` has
+                          # nothing to raise - while the glutes poke through the middle of five faces by up to
+                          # 5.9 mm and twelve body vertices stand 11.8 mm proud of the cloth, which renders as
+                          # two pink windows either side of the spine. There is no boundary edge there and the
+                          # winding is consistent (`probe_garment_gaps.py`), so it is neither a hole nor an
+                          # inside-out island: the panel is simply sunk, and only subdividing it and lifting the
+                          # new surface can fix that. `probe_face_side.py` reports the before-number.
+                          seat_conform=True, seat_standoff=0.012, seat_along="0.17,0.03", seat_levels=2,
                           poly_budget=1000),
-    "Swat Boots":    dict(slot="Feet",   median_allowed_m=0.090, poly_budget=500),
+    # THE SWAT BOOT IS A DIFFERENT PLAN-FORM FROM THE CAMO BOOT, and one uniform scale cannot fit both.
+    # Measured in the boot's own sole frame: its sole is 0.9528 x 0.3035 m (aspect 3.14) against a
+    # 0.319 x 0.150 m foot (aspect 2.13). Scaling uniformly to the foot's WIDTH therefore leaves the sole
+    # 0.5824 m long: on build 75 it measured 0.1316 m past the toe AND 0.1316 m past the heel, and the fit
+    # still passed 16/16 because the shell test only asks "is the garment outside the body". The Camo boot
+    # (0.435 x 0.200, aspect 2.18) is why the global default is right there and wrong here - so this is a
+    # per-item row, not a new global default.
+    #
+    # `plan_separate`: each footprint axis gets its own scale -> 0.3752 along / 0.6113 across, a
+    # 0.3575 x 0.1855 m sole (19.2 mm past the toe and heel at the plan scale). After the foot-enclosure
+    # pass the male measures 0.3638 x 0.213 m with +25.4 / +19.2 mm overhang, and the female
+    # 0.3507 x 0.194 m with +25.1 / +18.4 mm; both 16/16.
+    # `height_follow="mean"` IS THE MEASURED MIDDLE (0.4789 -> 0.310 m shaft). The three choices were
+    # rendered at knee-down framing: "width" (0.6113 -> 0.396 m) reads as a mid-calf bucket that takes over
+    # the lower leg; "length" (0.3752 -> 0.232 m) reads as a deflated shoe and opens the instep gap where the
+    # body's foot shows through the tongue; "mean" sits just above the ankle and lets the trouser overlap the
+    # shaft, which is what the full-body render shows. The sole dimensions are unchanged by this choice.
+    # `shaft_gain=0.5` / `shaft_clear=0.005`: full widening is what makes the shaft a bucket. It pushes
+    # every ring to a 0.105 m trouser radius, and at z 0.30 the boot measured 0.253 m across against
+    # 0.156 m of trousers. Half drops the worst trouser protrusion through the boot 52.7 -> 29.6 mm and
+    # p95 38.2 -> 21.2 mm at the tall height; at mean height the same settings measure worst 33.8 mm,
+    # p95 17.9 mm, with the 48-ray fan still reporting the trousers inside on 77-81% of directions.
+    # `cover_faces`: the SWAT heel under-cut lets a face of the body's foot through even when every vertex
+    # is inside (measured 0.6 mm worst at mean height; 6.3 mm at the tall height); without it the heel shows
+    # a pink triangle.
+    "Swat Boots":    dict(slot="Feet",   median_allowed_m=0.090, poly_budget=500,
+                          boot_fit=dict(plan_separate=True, height_follow="mean",
+                                        length_gain=1.12, width_gain=1.24,
+                                        # THE BOOT STILL NEEDS A LITTLE WIDENING: with `shaft_gain=0` the male
+                                        # boot measured 80 of 501 faces inside the leg (15.97 %) - the authored
+                                        # shaft is narrower than the ankle, so removing it shrinks the boot into
+                                        # the body. 0.5 is the size the boot already ships at; the trouser
+                                        # taper below takes the rest of the collision without changing it.
+                                        shaft_gain=0.5, shaft_clear=0.005,
+                                        cover_faces=True),
+                          # Metres of clearance the trouser leg must sit INSIDE the boot shaft. The boot keeps
+                          # its authored size; the trouser hem is pulled radially in below the boot's rim until
+                          # it is this far inside. 0 = off (the old behaviour, grow the boot).
+                          pants_ankle_taper=0.006),
+    # The SWAT helmet is a FULL-FACE shell with a rear skirt, not a cap. The cap placer sizes it off the
+    # skull and then centres the CROWN, which left the mask 4-6 cm forward of the face and the nape outside
+    # the skirt: measured on build 27, 18/23 head points had no helmet in front of them and the nape was
+    # completely uncovered. The seat re-seats it in the head frame (eye line + Head bone): pitch +6 deg
+    # rocks the skirt back over the nape, dy -20 mm brings the mask to the face, dz +5 mm keeps the chin
+    # edge off the neck. Measured after: 4/4 points uncovered, all of them temple CONTACTS (0.7-0.8 mm, in
+    # the ear-cup opening, not exposed skin), crown gap 13.5/12.6 mm, nape gap 13.9/15.3 mm, and zero
+    # helmet vertices inside the body on the female (19 hidden rim vertices on the male, worst 14 mm).
+    # Values are metres/degrees in the HEAD frame, so they reproduce on both rigs; do not translate them
+    # into world axes - the male rig is rotated ~90 deg about the vertical.
+    # These numbers ARE `HEADWEAR_SEAT_DEFAULT` now, so the row no longer spells them out: every helmet gets the
+    # seat that was measured to work here, and this row is the measurement behind it.
     "Swat Helmet":   dict(slot="Helmet", median_allowed_m=0.060, rotate_z=True, poly_budget=500),
     # 500, not 1000: measured side by side, the 500-quad gloves are indistinguishable from the 1000 ones at
     # knuckle pad, palm pad, strap and all five fingers, and the atlas is no coarser - 1174 tex/m against 1188,
     # because half the mesh means less surface to pack (uv area 0.491 against 0.507). The cut also gets cheaper:
     # 14 quads sealed instead of 33 for the same two wrist openings.
-    "Swat Gloves":   dict(slot="Hands",  median_allowed_m=0.060, shell_clear=True, poly_budget=500),
+    #
+    # REAUTHORED, 2026-10-22. Four independent attempts to place the IMPORTED pair - the rigid placer, the +45
+    # roll, per-finger lengthening, and a by-eye hand placement - all leave 55-64 % of the hand skin outside the
+    # glove, because the authored fingers are 22-91 mm short of this hand's and spaced differently. The glove is
+    # therefore generated from the hand itself, retopo'd with knuckle loops, given its own UV and an external
+    # retexture kit. NOTE: `source_method` is no longer written here - it is the `Hands` SLOT's default in
+    # `resolve()` below, so any future glove gets the same treatment without remembering this row.
+    # NAMED AFTER THE SOURCE OBJECT, because the retopo chain is: `run_clothes_source_remesh.ps1 -Garments
+    # <name>` extracts that object out of the master's `Clothes Source`, remeshes it to `-Quads`, re-UVs it,
+    # bakes and pads, and writes `work/<name>_<quads>_padded.blend` with the object still called <name>. The
+    # object in `Clothes Source` is `Swat_Gloves` (1,188 verts, re-authored 2026-10-22), so the row is spelled
+    # the same way - an alias would have to be undone inside three separate blends.
+    #
+    # NO HAND REBUILD. The rebuilt glove was the answer while the only source was the imported pair, whose
+    # fingers measure 22-91 mm short of this hand and are spaced differently - no placement could cover the hand
+    # with it. `source_method=False` opts out of that path, which matters for more than the mesh: `hand-rebuild`
+    # makes the pipeline pass `--glove-prefitted`, and that flag skips BOTH `place_gloves` and the shell
+    # clearance, dropping the pair wherever the source happened to sit. Measured on builds 111/112: median
+    # stand-off 0.334 m, 245 unweighted vertices on the female, 19 of 482 face centres inside the body.
+    #
+    # SET TO 500 QUADS. `poly_budget` is the `-Quads` argument for that chain.
+    #
+    # RE-SOURCED AND RE-PLACED, 2026-10-23. The master's `Swat_Gloves` is now the 522-vertex pair that
+    # `Fire_Mans_Gloves` uses - identical geometry, retextured - so the frozen `glove_place` (solved against a
+    # 521-vertex-per-hand authoring) and the 521-vertex `glove_field` no longer describe the mesh in the build:
+    # build 111 refused the field ("field holds 521 vertices, the mesh has 133") and the mirror threw the
+    # shells 184-562 mm off, leaving them by the feet. Both are cleared, and the row now uses the same
+    # frame-matching placer as `Fire_Mans_Gloves`: the thumb side decides the hand, one rotation decides the
+    # pose, the hand's own middle finger decides the size, the cuff lands on the wrist. The conform numbers
+    # below were measured on this glove family and are kept.
+    "Swat_Gloves": dict(slot="Hands", median_allowed_m=0.060, shell_clear=False, poly_budget=1000,
+                        glove_conform=True, source_method=False, glove_fingers=False, glove_slide=True,
+                        glove_placer="frames", glove_register=True,
+                        # THE FROZEN SEAT IS KEPT, MEASURED. Removing it so the frame placer owns the seat was
+                        # tried and is WORSE: the pair then measures 17.7 mm off the hand, against 12.8 mm with
+                        # this transform. The frame placer still decides the hand, the pose and the size - the log
+                        # prints `glove L: 476 verts, scale 0.2969, thumb alignment +0.901` - and this only
+                        # replaces where the resulting pair sits.
+                        #
+                        # SOLVED AGAINST THE MASTER, 2026-10-24. The 6.1 mm pair was NOT an unreachable
+                        # hand-adjustment: it is this seat, with the roll and the scale corrected. Measured by
+                        # solving `source -> master` as a similarity per shell in this exact convention (scale
+                        # about the shell centroid, Euler XYZ, centroid at `loc`), then running the result back
+                        # through `glove_xform.apply_xform` itself:
+                        #
+                        #   scale 0.4      -> 0.3925   (the pair was 1.9 % too small)
+                        #   Z     55       -> 85.7     (roll 30.7 deg short; X/Y move by <=2.7 deg)
+                        #   loc            -> unchanged to 4 mm. Only the rotation and the scale were wrong.
+                        #   seat alone: 17.96 mm -> 6.45 mm median; master's stored pair is 6.12 mm.
+                        #
+                        # The reason the old numbers could never self-correct downstream: `glove_conform` only
+                        # pushes cloth OUT, so it rescues penetration but cannot pull a stand-off back in - the
+                        # build's p95 stayed at 42.74 mm against this seat's 43.29 mm, i.e. the pass changed
+                        # nothing about the seat it inherited. `--only fit` was verified to reproduce both numbers.
+                        #
+                        # WHAT THAT BUYS (build 188, `--only fit`, male / female, same probe as the master's 6.12):
+                        #   median  13.18 -> 8.32 mm / 14.05 -> 11.27   (master 6.12 / 15.52)
+                        #   p95     42.74 -> 15.48 mm / 41.30 -> 26.92   (master 14.75 / 31.76)
+                        #   inside      10 -> 5 verts /    12 -> 7        (master     1 /      0)
+                        # The male is the point: p95 now matches the master to 0.7 mm. She is better than the
+                        # master on every column, which is why the seat is not a male-only correction.
+                        #
+                        # STILL 2.2 mm OFF ON THE MEDIAN, and the cause is measured, not guessed. Per stage
+                        # (the fit dumps each one): seat 6.45 (98 verts inside) -> register 6.50 (94) -> conform
+                        # 8.32 (5). The conform is what buys the penetration fix and it pays for it in median,
+                        # because a glove 6 mm from a hand has ~half its vertices inside the stand-off, so
+                        # pushing them all out to 6 mm lifts the distribution. Dropping its face-centre rounds
+                        # recovers the median (7.66) and the worst vertex (-10.83 -> -3.08) but lands 2.99 % of
+                        # face centres inside the body, over the 1.0 % gate - so the rounds stay. The master's
+                        # own pair is within 4.53 mm of a pure scaled placement with only 1 vertex inside, i.e.
+                        # it was SHAPED, not pushed; matching it bit-for-bit needs a per-vertex correction, and
+                        # `glove_field` cannot carry this mesh because its two shells have different vertex
+                        # counts (476 against 477) while the field holds one island and mirrors it.
+                        #
+                        # `glove_slide` IS OFF, AND THE CLEARANCE TABLE SAID OTHERWISE. It reported 10.45 mm
+                        # against 11.27 on the female, which is why it was briefly kept - but a slide pass
+                        # shrinks each finger's cloth to 0.72 of the hand's finger length, and cloth that has
+                        # withdrawn off a fingertip is simply NEARER nothing, so the median improves by exposing
+                        # skin. Rendered, it detached the male thumb into a floating stub and pulled the
+                        # female's cloth short of her fingertips; with it off both hands match the master's own
+                        # render. A clearance median cannot see a garment that has backed off the end of its
+                        # host - check the render before trusting a lower number.
+                        glove_xform="0.3925; 141.1,13.4,85.7; 0.6791,0.0064,1.1391; 140.5,-13.7,-85.6; -0.7097,0.0066,1.1395",
+                        # GIRTH IS THE FINGER FIX, and it had never run. `glove_girth` is the CAP passed to
+                        # `glove_register` as `widen_cap`, and 1.0 means OFF - which is what this row said while
+                        # the digits came out narrower than the fingers. Measured cloth/skin radius per digit:
+                        # 04 at 0.52-0.69, 03 at 0.63-0.94, 01 at 0.71-0.81, 02 at 0.90-0.95 - and the thumb at
+                        # 1.39 was the ONLY digit fully covered (0 % skin outside, against 52-65 % on 03/04).
+                        # So the exposure is not placement and not flatness (the tubes measure round, 0.85-1.58
+                        # width-against-thickness); the cloth digits are simply thinner than the fingers.
+                        # 2.8 is the cap, not the factor: the factor is measured per digit as
+                        # (finger radius + standoff) / cloth radius, and it self-limits because the second
+                        # register pass re-measures and finds nothing left to do.
+                        #
+                        # TWO MORE THINGS HAD TO CHANGE, both in `glove_register`, before the digits covered:
+                        #   * THE GIRTH FADE. It faded the widening from the knuckle to the TIP, as the lateral
+                        #     slide does, so mid-finger only 37 % of it applied (smoothstep(0.41)) and digits
+                        #     measured 1.03-1.28 of the finger's radius against a target of ~1.3-1.5. It now
+                        #     reaches full width 0.25 of the way past the knuckle and holds it.
+                        #   * THE LENGTH PASS. `slide_fingers` rescaled the WHOLE digit about the knuckle to make
+                        #     its tip reach the fingertip, which also pulled back the part that was correctly
+                        #     covering the finger - with the girth fixed that exposed the fingertips again. It now
+                        #     trims only the cloth hanging PAST the fingertip (37 vertices on finger 01) and
+                        #     leaves the rest exactly where it is.
+                        #
+                        # MEASURED AS VISIBLE SKIN, per digit, by casting a ray out of each finger's own skin
+                        # along its normal and asking whether it hits cloth - which is what the eye does, and
+                        # unlike a vertex-to-vertex distance it does not miscount skin sitting in a fold between
+                        # two digits. MALE, exposed skin vertices per digit, build 188 (before any of this):
+                        #   01 0, 02 0, 03 3.4 %, 04 16.7 %, 05 0  |  right: 03 10.3 %, 04 16.7 %, rest 0
+                        # now: right 03 3.4 % (ONE vertex), every other digit 0. Twelve exposed vertices -> one.
+                        #
+                        # THE THUMB WAS THE FEMALE'S. Two separate faults, both now fixed:
+                        #   * `glove_xform.hand_frame` took the hand's roll from the BONE's Z column, and UMA's
+                        #     male rig is not mirrored in its bone rolls (his left frame euler (-141.2, 22.9,
+                        #     91.2) against his right's (-144.3, -8.8, -80.1)). The carry `F_female @ inv(F_male)`
+                        #     inherited it - 14.1 deg on her left hand, 0.5 deg on her right - so her right
+                        #     thumb landed 31.7 mm off against 10.7 mm on the left. The frame is now built from
+                        #     wrist / middle knuckle / index knuckle, which is mirrored by construction: the
+                        #     carry is 1.3 deg on BOTH sides and each thumb carries exactly as well as finger 03.
+                        #   * `glove_register` skipped the thumb (`THUMB = "05"`), and it is the one digit no
+                        #     other pass touches - so nothing could correct what the carry got wrong. With
+                        #     `glove_thumb` on, both her thumbs went 71.4 % -> 0 % and the male was unchanged.
+                        # HER 03/04 ARE STILL EXPOSED (24 / 31 % left, 21 / 28 % right) and the CONFORM is what
+                        # re-exposes them: per stage, her left 03 reads 42.4 % after the seat, 36.4 % after the
+                        # trim, 21.2 % after the register and 39.4 % after the conform, while her thumbs go the
+                        # other way (53.6 % -> 0). A global push in the gap between two digits takes cloth off one
+                        # and puts it on its neighbour. `glove_regirth` therefore replays the widening AFTER the
+                        # conform (gain 0, so nothing it settled is undone): 46 exposed vertices -> 38, male
+                        # unchanged. A 14 mm standoff instead of the item's 6 reaches 31 but inflates every digit
+                        # to 1.8x the finger's radius and makes the sections less round, so it is not taken.
+                        # THE LAST TWO FIXES, both in `glove_register`, and both found by counting the RIGHT
+                        # thing. The digits are now centred on the FLESH rather than on the bone: measured per
+                        # digit, a finger's flesh centre sits 13-15 mm off its straight bone chain (3-5 mm on the
+                        # thumb), more than the finger's own 9-12 mm radius, so the chain is a chord across a
+                        # curve. `flesh_gain` 0.6 is measured, not chosen: 1.0 overshoots and cost the male
+                        # vertices he already had covered, 0.6 is the point where both races improve.
+                        # And the overhang trim keeps 35 % of the excess past the fingertip, because the source
+                        # glove's digit tips are OPEN tubes - ending the cloth level with the fingertip shows
+                        # skin through the opening, which is exactly what a thumb did in build 203.
+                        # LENGTH: the digits now end ~1.19x the finger's length, i.e. PAST the fingertips -
+                        # `slide_fingers` keeps 55 % of the overhang instead of 35 %. Longer is not free: the
+                        # longer the digit, the more of it the conform can fold, but it measured level on
+                        # coverage (male exposed skin 32 either way) and it puts cloth where a glove has it.
+                        #
+                        # REALISTIC SIZE IS NOT REACHABLE YET, and this was tried four ways, all measured with
+                        # the tip-aware count (exposed skin vertices, male / female):
+                        #   6 mm standoff (this row)      32 / 15   <- best coverage, and it is what clubs them
+                        #   4 mm standoff                 38 / 44
+                        #   2 mm standoff                 55 / 67
+                        #   per-vertex radial profile     62 / 52
+                        #   projection onto the finger    48 / 67  (see glove_register.project_digits)
+                        # The blocker is not the size, it is that the tube's AXIS is only good to a few mm and
+                        # clearance has to exceed that error to stay covered. Projection is the right idea and
+                        # fails for a specific reason: a digit carries WEBBING between two fingers, so on the
+                        # concave side the nearest surface belongs to the neighbour. It needs a per-vertex
+                        # "which finger is this" decision before projecting.
+                        # WHAT IS NOT A BUG: the thin panels hanging between the finger stubs. They are in the
+                        # source glove's webbing, hidden between digits there, and they are identical with the
+                        # trim switched off and on - cutting them away is a source change, not a fit one.
+                        # A CONSTANT OFFSET FROM EACH DIGIT'S OWN FINGER, on top of the girth scale. The
+                        # two are complementary, not alternatives: the girth pass SUPPLIES the material (a
+                        # tube 0.5-0.95x the finger's girth has less circumference than the finger and no
+                        # projection can add it), and `glove_offset` then puts that material at 2.2 mm from
+                        # the finger's own surface - in as well as out - instead of leaving it at the 6 mm
+                        # garment-wide standoff that clubbed the digits to 1.3-2.3x.
+                        # The pass projects RADIALLY FROM THE FLESH CENTRE LINE (the bone sits ~2 mm under
+                        # the palm-side skin, so nearest-surface collapses a closed tube onto one side) and
+                        # FADES its move across the palm boundary (`knuckle` 0.12, `fade` 0.32) - without the
+                        # fade the faces spanning snapped digits and pinned palm tore open, which was the
+                        # pink slashes through the fingers in builds 208/209.
+                        # MEASURED, textured: builds 208/209 showed slashes; 211 (1.8 mm) and 213 (2.2 mm) did
+                        # not, on either race. REMAINING: his digits still fold between the fingers - excess
+                        # material in the gaps, which needs a cut/gusset, not a placement.
+                        # THE SLASHES ARE SKIN IN FRONT OF CLOTH, NOT TEARS, and that decides the fix.
+                        # `AgentScripts/probe_glove_boundaries.py` counts open boundary loops: the fitted glove
+                        # has 953 verts, 937 faces, 32 boundary edges in exactly TWO 16-edge loops at the cuffs,
+                        # and ZERO non-manifold edges - identical in builds 213 and 215. So nothing is torn and
+                        # no hole can be closed by pushing geometry around: the body crosses the cloth inside a
+                        # face. (208/209 themselves were not probed; the "tore open" line above is now the
+                        # weaker claim, kept for its history.) Two consequences, both measured:
+                        #   * the conform's face-centre loop, not its magnitude, was the binding constraint.
+                        #     Each round gives a face's three corners `deficit / 3`, so three rounds recover
+                        #     about 70 % of a deficit and the residue measured 0.0059 m (209), 0.0083 m (213)
+                        #     and 0.0096 m (214) - 7-9 mm inside the skin is exactly the visible slash. Eight
+                        #     rounds (glove_conform.face_rounds) took the female's worst deficit 0.0096 -> 0.0025
+                        #     and the male's 0.0071 -> 0.0019, which removed most of the slashes.
+                        #   * the remaining FINGERTIP pink was length, not girth: `slide_fingers` stretched each
+                        #     digit to exactly the hand finger's length, so the closed tip of the tube sat level
+                        #     with a DOME of skin and the dome crossed the end face. TIP_EXTEND = 1.06 puts the
+                        #     tube's end 6 % past the fingertip - it cannot re-club anything because it only
+                        #     moves along the digit's own axis.
+                        # SO THE ROW BELOW IS BUILD 217, which is the slim hand with the fingertip closed: her
+                        # left hand shows one small sliver beside the index knuckle and nothing at any fingertip.
+                        # 2 -> 3 mm of stand-off was taken WITH the offset at 2.0 mm: at 2 mm the digits are
+                        # slimmer still but the knuckle slivers survive, and since the offset owns digit radius
+                        # while the conform owns everything the offset did not touch, 3 mm costs the digits
+                        # almost nothing and buys the palm a millimetre.
+                        # NOTE the exposure probe is NOT monotonic with the visible defect: a ray that misses
+                        # cloth also counts cloth TUCKED INSIDE the skin, which is hidden. That is why 213
+                        # scores worse than 206 on that metric while visibly showing less skin. Judge these
+                        # with the textured render (AgentScripts/render_glove_textured.py) until the probe
+                        # separates "no cloth" from "cloth inside".
+                        # WHY 213 LOOKED NOTHING LIKE 209, read off the two logs. Same passes, same 953 placed
+                        # points, same seat; only three numbers differ. The female's per-digit girth multipliers
+                        # in the FIRST register read 1.26/1.75/1.63/1.72/1.20 at a 6 mm stand-off against
+                        # 1.00/1.43/1.34/1.40/0.97 at 2 mm - a 1.21-1.27x bigger tube on every digit, the same
+                        # factor on the male (1.22-1.26x), because the girth target is `(finger_r + standoff)/
+                        # cloth_r` and 4 mm is a large share of a finger's radius. It then costs twice more:
+                        # the 6 mm conform pushed every digit out another 4 mm (worst correction 21.1 mm against
+                        # 4.0 mm at 2 mm), and `glove_regirth` replayed the widening AFTER the offset
+                        # (x1.43-1.71 per digit), so the one pass that had slimmed the digit was undone last.
+                        # 209 has no post-conform register at all: its last digit-touching pass is the offset,
+                        # landing 820 vertices at exactly 1.80 mm (p05 = p95 = 1.80 on all ten digits).
+                        # THE OFFSET VALUE WAS NEVER THE CAUSE - build 211 (offset 1.8 + 6 mm + regirth) is as
+                        # puffed as 213. So: ONE PASS OWNS DIGIT RADIUS. The offset sizes the digit, the conform
+                        # stand-off is kept close to it so the conform cannot re-inflate what the offset placed,
+                        # and nothing touches the digits afterwards.
+                        # FROZEN 2026-10-24 - BUILD 217 IS THE FINISHED SWAT SET. It was hand-edited in the GUI
+                        # and saved as the deliverable `clothes-fit/build217.blend` (byte-identical copy of
+                        # `build217/steps/04-fit/fitted.blend`, sha256 198685B8...1098, 317,156,682 bytes).
+                        # NO FURTHER PIPELINE RUN FOR THIS SET: nothing in this row reproduces the saved hand,
+                        # because the last pass on it was a person. Measured on the deliverable, textured
+                        # (clothes-fit/build217/tex-final*/): both hands covered, no skin visible at any
+                        # fingertip or knuckle on the male, and one 1-2 mm speck at her left wrist - against two
+                        # exposed fingertips and a sliver at the knuckle in the pipeline's own 217 output.
+                        # The step folder still records gate 7 as FAIL (`follows its rig`, the known false
+                        # negative for gloves), and that is now a historical detail, not a blocker: the
+                        # deliverable did not come from the gate.
+                        # CONTENT CHECK of the file, so "completed set" is a reading and not a hope:
+                        #   Weighted_Optimised_Clothes_Male   Swat_M: Armour 4056, Boots 514, Helmet 587,
+                        #                                     Pants 1452, Gloves 953 (the PAIR in one object)
+                        #   Weighted_Optimised_Clothes_Female Swat_F: Armour 3988, Boots 514, Helmet 587,
+                        #                                     Pants 1504, Gloves 476 + 477 (the pair as TWO
+                        #                                     objects: Swat_Gloves_F and Swat_Gloves_F.001)
+                        # The female pair being two objects is the only thing in the file that would matter at
+                        # an export: one UMA item is one object, so joining them is required if this set is
+                        # ever published, and it does not change the hand edit (counts are 953 either way).
+                        glove_offset=True, glove_offset_mm=2.0,
+                        glove_standoff=0.003, glove_max_move=0.028, glove_register_gain=0.5, glove_girth=2.8,
+                        glove_thumb=True),
+    # A SECOND, UNSEEN PAIR - the generality test. Nothing here is measured against it: no frozen placement, no
+    # stored field, no hand-tuned roll. It gets the pipeline's own defaults, so the result says what the fit does
+    # for a new mesh - the question `Swat_Gloves` cannot answer after this many builds of hand-tuning. 522 verts
+    # and 1,036 tris in the master, i.e. a PAIR, so the budget is per pair like the Swat gloves.
+    #
+    # `glove_fingers` is on because this pair is authored 22-91 mm SHORT of the hand (measured on the markers), so
+    # the fit leaves the body's fingertips outside the cloth and the poke-through gate fails at 1.71 % against a
+    # 1.0 % limit. That pass slides each finger's cloth along that finger only, fading to zero at the knuckle, so
+    # the palm, cuff and back of the hand do not move. It is a property of the SOURCE, not tuning of the result.
+    "Fire_Mans_Gloves": dict(slot="Hands", median_allowed_m=0.060, shell_clear=False, poly_budget=1000,
+                             glove_conform=True, source_method=False, glove_fingers=False, glove_slide=True,
+                             # ONE INITIAL PLACEMENT, THEN EYES. `glove_placer="frames"` places each shell by
+                             # matching an orthonormal frame built the same way on the glove and on the hand's
+                             # bones: thumb side decides the hand, one rotation decides the pose, the hand's own
+                             # middle finger decides the size, the cuff lands on the wrist. There is no roll
+                             # sweep, no interpenetration score, no swap and no mirror - those are the four
+                             # heuristics that each measured flat or wrong and are being removed.
+                             glove_placer="frames", glove_register=True,
+                        glove_xform="0.4; 140,-11,55; 0.68,0.01,1.14; 140,11,-55; -0.71,0.01,1.14",
+                        glove_standoff=0.006, glove_max_move=0.028, glove_register_gain=0.5, glove_girth=1.0),
 }
 
 # Fields a caller may override per run without editing this file.
@@ -212,6 +810,10 @@ def resolve(source_object, overrides=None):
     Raises ItemError with a message a human can act on: what is missing, and what the alternatives are.
     """
     row = ITEMS.get(source_object)
+    if row is None and source_object in ALIASES:
+        # The row is found under its old spelling; the requested name stays the item's name, so artifacts follow
+        # whatever the blend calls the mesh today.
+        row = ITEMS.get(ALIASES[source_object])
     if row is None:
         raise ItemError(
             "no registry row for %r. Add one to scripts/complete-asset/items.py:\n"
@@ -225,9 +827,19 @@ def resolve(source_object, overrides=None):
     merged = dict(SLOT_DEFAULTS[slot])
     merged.update({k: v for k, v in row.items() if k != "slot"})
     merged["slot"] = slot
+    # A HANDS ITEM IS REAUTHORED FROM THE HAND BY DEFAULT. The imported glove cannot be fitted to this hand by
+    # any placement: measured four ways (rigid placer, +45 deg roll, per-finger lengthening, and a by-eye hand
+    # placement) it leaves 55-64 % of the hand skin outside the shell, because the authored fingers are 22-91 mm
+    # short and spaced differently. So `Hands` defaults to the hand-rebuild source - generate the mesh from the
+    # body, retopo it with knuckle loops, give it its own UV, and write the external-retexture kit. A row can
+    # still opt out with `source_method=False` (use the imported mesh), which is what the pre-reauthor builds do.
+    if merged.get("source_method") is None:
+        merged["source_method"] = "hand-rebuild" if slot == "Hands" else False
     merged["source_object"] = source_object
     merged["item_name"] = merged.get("item_name") or (source_object + "_M")
     merged["slug"] = merged.get("slug") or slug(source_object)
+    # The per-set sub-collection this item ships under. `set_name()` is the one default; a row overrides it.
+    merged["set_name"] = merged.get("set_name") or set_name(source_object)
     for key in ("rotate_z", "shell_clear", "route_sleeves", "skip_retopo", "requires_aperture"):
         merged.setdefault(key, False)
     # `sleeve_fit` is a METHOD NAME, not a flag: False (the graded sleeve drop, the default) or "landmarks"
@@ -248,6 +860,13 @@ def resolve(source_object, overrides=None):
     # for "shoulder", so ten upper-sleeve rings kept their authored 0.196 m radius instead of the 1.85x-looseness
     # 0.116 m. "" = take the pass's own default.
     merged.setdefault("sleeve_anchor", "")
+    # The SOURCE WAS GENERATED ON THIS BODY'S OWN MEASUREMENTS, so the fit must not rescale it.
+    #
+    # `place_shirt` sizes a garment by its collar-to-hem span against the body. That is right for an asset authored
+    # at some other size and wrong for one swept onto this body: measured on the rebuilt armour, the rescale came
+    # out at x1.1535 and pushed each sleeve's cuff **0.1095 m / 0.1098 m PAST the wrist** - undoing the one thing
+    # the rebuilt tube was built to do. With this set, `place_shirt` keeps scale 1.0 and the cuff stays at the wrist.
+    merged.setdefault("body_built", False)
     # Metres to raise this piece's hem, shortening the skirt and leaving the collar, shoulders and SLEEVES
     # where they are. Positive raises, negative lengthens. Unlike the shaped hem machinery this applies to a
     # rigid piece too, and its blend stops below the lowest mapped cuff instead of at spine1 - on an A-posed
@@ -275,6 +894,11 @@ def resolve(source_object, overrides=None):
     # boundary ring, so it moved the collar rim and left the torso's own hole dipping 17 cm under it; this
     # treats every ring within 0.12 m of the neck axis.
     merged.setdefault("collar_dip_m", 0.0)
+    # Add the deltoid cloth this garment does not have, as its own patch over each shoulder. Measured on the
+    # armour: 57.1% / 58.4% of the upper arm has no cloth outside it, and 110-118 of the garment's shoulder
+    # vertices sit UNDER the arm axis against 0-5 over it - already true before the sleeve map runs, so no fit
+    # parameter can cover it. Own island, like the collar and the pouches the garment already ships.
+    merged.setdefault("shoulder_pad", False)
     # `shaped` and `pants` select two families of passes, and they are the two flags a new item is most likely
     # to get wrong by omission. Declaring neither used to mean "no shirt passes and no trouser passes", which
     # is right for a rigid plate and wrong for a dropped-in shirt. So they default from the PLACER - the
@@ -284,6 +908,15 @@ def resolve(source_object, overrides=None):
     merged.setdefault("pants", merged["placer"] == "pants")
     merged.setdefault("apertures", None)
     merged.setdefault("islands_expected", None)
+    # Remove retopo faces with no authored surface under them - a membrane the remesher stretched across an opening.
+    # Off by default: the cut reports it for every item, and removal is a geometry decision taken per item.
+    merged.setdefault("drop_invented", False)
+    # Have the cut remove nothing it decides (seals, fills, bores, plugs) - for a shell worn closed, like a helmet.
+    merged.setdefault("keep_closed", False)
+    # Copied, never shared: the fit stores its own float copy, but a caller editing one resolved row must not move
+    # every other helmet's seat with it.
+    if merged["placer"] == "headwear_helmet":
+        merged.setdefault("headwear_seat", dict(HEADWEAR_SEAT_DEFAULT))
 
     for key, value in (overrides or {}).items():
         if value is None:
@@ -294,6 +927,43 @@ def resolve(source_object, overrides=None):
         merged[key] = value
     validate(merged)
     return merged
+
+
+def validate_headwear_seat(name, placer, row):
+    """A seat is a helmet's rigid head-frame transform: refuse the old key, a seat on any other placer, and junk."""
+    if "hat_seat" in row:
+        raise ItemError("%r declares `hat_seat`, which was renamed `headwear_seat` - rename the key" % name)
+    seat = row.get("headwear_seat")
+    if seat is None:
+        return
+    if placer != "headwear_helmet":
+        raise ItemError("%r declares headwear_seat but its placer is %r; a seat only means anything on "
+                        "`headwear_helmet`" % (name, placer))
+    if not isinstance(seat, dict):
+        raise ItemError("%r has headwear_seat %r; must be a dict of %s"
+                        % (name, seat, ", ".join(HEADWEAR_SEAT_KEYS)))
+    unknown = sorted(set(seat) - set(HEADWEAR_SEAT_KEYS))
+    if unknown:
+        raise ItemError("%r has unknown headwear_seat keys %s; known are %s"
+                        % (name, unknown, ", ".join(HEADWEAR_SEAT_KEYS)))
+    for key, value in seat.items():
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            raise ItemError("%r headwear_seat[%r] is %r; must be a number" % (name, key, value))
+
+
+def validate_cap_front(name, placer, front):
+    """`headwear_cap` needs its authored front; `headwear_helmet` may declare one (it then replaces the thin-end
+    flip); nothing else may carry one, because nothing else reads it."""
+    if placer == "headwear_cap" and front is None:
+        raise ItemError("%r uses headwear_cap but declares no front_axis; read the peak's side off the source "
+                        "(one of %s) - a cap's front is not guessed" % (name, ", ".join(CAP_FRONT_AXES)))
+    if front is None:
+        return
+    if placer not in ("headwear_cap", "headwear_helmet"):
+        raise ItemError("%r declares front_axis but its placer is %r; only the headwear placers read it"
+                        % (name, placer))
+    if front not in CAP_FRONT_AXES:
+        raise ItemError("%r has front_axis %r; must be one of %s" % (name, front, ", ".join(CAP_FRONT_AXES)))
 
 
 def validate(row):
@@ -307,6 +977,13 @@ def validate(row):
     if placer not in PLACER_NAMES:
         raise ItemError("%r names placer %r; the pipeline has %s"
                         % (name, placer, ", ".join(PLACER_NAMES)))
+    validate_boot_fit(name, placer, row.get("boot_fit"))
+    validate_headwear_seat(name, placer, row)
+    validate_cap_front(name, placer, row.get("front_axis"))
+    if not isinstance(row.get("drop_invented", False), bool):
+        raise ItemError("%r has drop_invented %r; must be True or False" % (name, row.get("drop_invented")))
+    if not isinstance(row.get("keep_closed", False), bool):
+        raise ItemError("%r has keep_closed %r; must be True or False" % (name, row.get("keep_closed")))
     if row.get("acceptance") not in ("cloth", "shell"):
         raise ItemError("%r has acceptance %r; must be 'cloth' or 'shell'" % (name, row.get("acceptance")))
     standoff = row.get("median_allowed_m")
@@ -322,6 +999,23 @@ def validate(row):
     if row.get("sleeve_fit") and row.get("route_sleeves"):
         raise ItemError("%r sets both sleeve_fit and route_sleeves; they are alternative answers to the same "
                         "question, and running one means skipping the other's drop" % name)
+    _keep = row.get("sleeve_fit") == "keep"
+    _rigid = row.get("sleeve_fit") == "rigid"
+    if _rigid and row.get("sleeve_wrap") is not None:
+        raise ItemError("%r sets sleeve_wrap with sleeve_fit='rigid'; the rigid placement never scales a ring's "
+                        "radius, so a wrap value would be read by nothing" % name)
+    if _rigid and row.get("sleeve_anchor"):
+        raise ItemError("%r sets sleeve_anchor with sleeve_fit='rigid'; the anchor is where the MAP's destination "
+                        "path starts, and the rigid placement pivots on the shoulder joint alone" % name)
+    if _keep and row.get("sleeve_wrap") is not None:
+        raise ItemError("%r sets sleeve_wrap with sleeve_fit='keep'; wrap is a landmark-map knob and nothing reads "
+                        "it when the sleeve is not re-placed" % name)
+    if _keep and row.get("sleeve_ramp_m") is not None:
+        raise ItemError("%r sets sleeve_ramp_m with sleeve_fit='keep'; the ramp only spreads the landmark map's "
+                        "weight, which does not run" % name)
+    if _keep and row.get("sleeve_anchor"):
+        raise ItemError("%r sets sleeve_anchor with sleeve_fit='keep'; the anchor only positions the landmark map"
+                        % name)
     wrap = row.get("sleeve_wrap")
     if wrap is not None and (not isinstance(wrap, (int, float)) or isinstance(wrap, bool)
                              or not 0.0 <= wrap <= 1.0):
@@ -342,4 +1036,80 @@ def validate(row):
         raise ItemError("%r sets sleeve_anchor but not sleeve_fit; the anchor only exists for the landmark pass"
                         % name)
     # `or 0.0`: validate() is also called on rows built by hand, by the self-check and by callers that only
-    # override a couple of fields, so a MISSING key has to mean
+    # override a couple of fields, so a MISSING key has to mean "no lift" rather than a type error.
+    lift = row.get("hem_lift_m")
+    lift = 0.0 if lift is None else lift
+    if not isinstance(lift, (int, float)) or isinstance(lift, bool) or abs(lift) > 0.30:
+        raise ItemError("%r has hem_lift_m %r; must be a number of metres, positive to raise the hem, "
+                        "within +/-0.30" % (name, row.get("hem_lift_m")))
+    bone = row.get("torso_hem_bone") or ""
+    if not isinstance(bone, str):
+        raise ItemError("%r has torso_hem_bone %r; must be a landmark name or an empty string"
+                        % (name, row.get("torso_hem_bone")))
+    if bone and lift:
+        # SEQUENTIAL, NOT ALTERNATIVE - build 112's vest is the seat PLUS a 42 mm skirt lift. `hem_lift_m` is
+        # applied at the end of the build, after the seat and after the sleeve/hem compression, and it blends
+        # from just below the lowest mapped cuff, so the anchor still holds the collar and the sleeves and only
+        # the skirt rides up. Refusing the pair made "hem on the waist" (95) and "hem where the render wants it"
+        # (112) mutually exclusive, which is why neither build could be reproduced from the registry.
+        if abs(lift) > 0.12:
+            raise ItemError("%r sets torso_hem_bone %r with hem_lift_m %r; a lift over 0.12 m on top of a seat "
+                            "is a reseat, not a nudge - move the anchor instead" % (name, bone, lift))
+    for field in ("collar_lift_m", "collar_radius_m", "collar_dip_m"):
+        value = row.get(field)
+        value = 0.0 if value is None else value
+        if not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0.0 or value > 0.25:
+            raise ItemError("%r has %s %r; must be a non-negative number of metres within 0.25"
+                            % (name, field, row.get(field)))
+
+
+def to_spec(rows):
+    """The JSON payload `EquipClothesOnUmaBody.py --spec` consumes. Kept separate from `resolve` so the
+    pipeline's own flags stay readable in a log."""
+    return [dict(row) for row in rows]
+
+
+# -----------------------------------------------------------------------------------------------------------
+# Advisory slot proposal. It never decides: `--slot` overrides, and a proposal further than NEAR_MATCH from
+# every known item is refused rather than used.
+#
+# The ten known items are a labelled set, so this is nearest-neighbour over the normalised shape
+# (extents sorted descending, divided by the largest). It is coarse by construction: a helmet and a pair of
+# boots normalise to (1.00, 0.88, 0.81) and (1.00, 0.83, 0.68), which is why the result is only ever a
+# PRE-SELECTION with its evidence printed.
+# -----------------------------------------------------------------------------------------------------------
+_KNOWN_SHAPES = [
+    ("Swat Helmet", (0.952, 0.842, 0.771)),
+    ("Swat Armour", (0.890, 0.957, 0.481)),
+    ("Swat Pants", (0.949, 0.552, 0.287)),
+    ("Swat Boots", (0.952, 0.790, 0.648)),
+    ("Swat Gloves", (0.957, 0.700, 0.301)),
+    ("White_Shirt", (0.953, 0.778, 0.368)),
+]
+NEAR_MATCH = 0.25
+
+
+def _shape(extents):
+    ordered = sorted((abs(float(e)) for e in extents), reverse=True)
+    top = ordered[0] or 1.0
+    return tuple(v / top for v in ordered)
+
+
+def propose_slot(extents):
+    """Nearest known item by normalised shape. Returns (slot, nearest, distance) or (None, nearest, distance).
+
+    A distance above NEAR_MATCH means nothing in the registry looks like this mesh, and the caller must refuse
+    rather than fit it as the nearest wrong thing.
+    """
+    here = _shape(extents)
+    best = None
+    for name, known in _KNOWN_SHAPES:
+        there = _shape(known)
+        dist = sum((a - b) ** 2 for a, b in zip(here, there)) ** 0.5
+        if best is None or dist < best[2]:
+            best = (name, ITEMS[name]["slot"], dist)
+    nearest, slot, dist = best
+    if dist > NEAR_MATCH:
+        return None, nearest, dist
+    return slot, nearest, dist
+

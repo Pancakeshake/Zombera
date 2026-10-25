@@ -52,6 +52,16 @@ namespace Zombera.Editor
             /// </summary>
             public float WideTriangleMetres { get; set; } = 0.08f;
 
+            /// <summary>
+            ///     How far a triangle's furthest corner may stand from the body and still be judged for folds. Beyond
+            ///     it a vertex's nearest-surface normal stops describing the surface under the triangle, so the
+            ///     exclusion is real - but it is a DOMAIN, not a tolerance: it used to be the literal 0.10 inside
+            ///     <c>TrianglePass</c>, outside every threshold, so a garment that legitimately stands off (the
+            ///     Relaxed preset exists for "a back-pack or a cape") had folds judged on none of the region that
+            ///     stands off, and no caller could widen it.
+            /// </summary>
+            public float FoldDomainMetres { get; set; } = 0.10f;
+
             public float InvertedDot { get; set; } = -0.2f;
             public float InvertedFraction { get; set; } = 0.005f;
 
@@ -83,6 +93,7 @@ namespace Zombera.Editor
                     SuspensionFraction = 0.03f,
                     ChordDepthMetres = 0.008f,
                     ChordFraction = 0.02f,
+                    FoldDomainMetres = 0.25f,
                     InvertedDot = -0.35f,
                     InvertedFraction = 0.02f,
                     StretchFactor = 8f,
@@ -105,14 +116,18 @@ namespace Zombera.Editor
             UmaBodySurfaceQuery query,
             float clearanceMetres,
             UmaFitQuality quality,
-            float referenceLongestEdgeMetres = 0f)
+            float referenceLongestEdgeMetres = 0f,
+            Limits limits = null)
         {
-            var limits = Limits.For(quality);
+            // The thresholds come from the preset unless the caller supplies its own, which is the only way to
+            // widen a DOMAIN such as FoldDomainMetres for an item that stands off the body by design.
+            limits ??= Limits.For(quality);
             var result = new Result
             {
                 VertexCount = vertices?.Length ?? 0,
                 TriangleCount = (triangles?.Length ?? 0) / 3,
-                ReferenceLongestEdgeMetres = referenceLongestEdgeMetres
+                ReferenceLongestEdgeMetres = referenceLongestEdgeMetres,
+                StretchFactor = limits.StretchFactor
             };
 
             if (vertices == null || vertices.Length == 0 || triangles == null || triangles.Length < 3)
@@ -149,21 +164,15 @@ namespace Zombera.Editor
         /// <summary>
         ///     Fills the signed and unsigned distance of every vertex to the body surface, plus the body's outward
         ///     direction there. A vertex with no hit at all is recorded as penetrating: "nothing nearby" on a garment
-        ///     is not a pass.
+        ///     is not a pass. The reading is made once in <see cref="UmaBodySurfaceQuery.ClosestOrUnresolved" />, so
+        ///     the fit reports the same empty result the same way.
         /// </summary>
         private static void NearestPass(
             Vector3[] vertices, UmaBodySurfaceQuery query, float[] signed, float[] distance, Vector3[] outward)
         {
             for (var v = 0; v < vertices.Length; v++)
             {
-                if (!query.TryClosest(vertices[v], out var hit))
-                {
-                    signed[v] = -1f;
-                    distance[v] = 0f;
-                    outward[v] = Vector3.zero;
-                    continue;
-                }
-
+                var hit = query.ClosestOrUnresolved(vertices[v]);
                 signed[v] = hit.SignedDistance;
                 distance[v] = hit.Distance;
                 outward[v] = hit.Normal;
@@ -224,21 +233,25 @@ namespace Zombera.Editor
                 if (Penetrates(signed, a, limits) || Penetrates(signed, b, limits) || Penetrates(signed, c, limits))
                     continue;
 
-                var depth = 0f;
-                var found = false;
+                // ALL FOUR SAMPLES, KEEPING THE DEEPEST. The loop used to stop at the first sample under the
+                // threshold, so `depth` and `deepestAt` described whichever tripped first - sample 0 is the
+                // centroid, so a chord 20 mm deep at an edge was reported as the centroid's 5 mm. The figure is
+                // documented and printed as "deepest", and it feeds MaxChordDepthMetres and the worst point.
+                var deepestSigned = float.MaxValue;
                 var deepestAt = Vector3.zero;
-                for (var s = 0; s < 4 && !found; s++)
+                for (var s = 0; s < 4; s++)
                 {
                     var sample = ChordSample(vertices, a, b, c, s);
                     if (!query.TryClosest(sample, out var hit)) continue;
-                    if (hit.SignedDistance > -limits.ChordDepthMetres) continue;
+                    if (hit.SignedDistance >= deepestSigned) continue;
 
-                    found = true;
-                    depth = -hit.SignedDistance;
+                    deepestSigned = hit.SignedDistance;
                     deepestAt = sample;
                 }
 
-                if (!found) continue;
+                if (deepestSigned > -limits.ChordDepthMetres) continue;
+
+                var depth = -deepestSigned;
 
                 result.ChordTriangles++;
                 if (longest > limits.WideTriangleMetres) result.ChordWide++;
@@ -280,8 +293,9 @@ namespace Zombera.Editor
         /// <summary>
         ///     Folds and degenerate triangles. The reference is the BODY's outward normal averaged over the corners: a
         ///     folded triangle's own normal agrees with the fold, so using it would pass every fold. A triangle whose
-        ///     corners are far from the body is skipped, because their nearest-surface normals do not describe the
-        ///     surface underneath it.
+        ///     corners stand farther than <c>limits.FoldDomainMetres</c> from the body is not judged, because their
+        ///     nearest-surface normals do not describe the surface underneath it - so this count covers only the
+        ///     near-body region, and an item that stands off by design needs that domain widened.
         /// </summary>
         private static void TrianglePass(
             Vector3[] vertices, int[] triangles, float[] distance, Vector3[] outward, Limits limits, Result result)
@@ -300,7 +314,7 @@ namespace Zombera.Editor
                 var normal = Vector3.Cross(pb - pa, pc - pa);
                 if (normal.magnitude * 0.5f < 1e-7f) result.Slivers++;
 
-                if (distance[a] > 0.10f || distance[b] > 0.10f || distance[c] > 0.10f) continue;
+                if (Mathf.Max(distance[a], Mathf.Max(distance[b], distance[c])) > limits.FoldDomainMetres) continue;
                 if (normal.sqrMagnitude < 1e-12f) continue;
 
                 var reference = outward[a] + outward[b] + outward[c];
@@ -363,7 +377,8 @@ namespace Zombera.Editor
                                     Millimetres(result.MaxChordDepthMetres));
 
             if (result.InvertedTriangles > Mathf.Max(1f, result.TriangleCount * limits.InvertedFraction))
-                result.Failures.Add("folds: " + result.InvertedTriangles + " triangle(s) face into the body");
+                result.Failures.Add("folds: " + result.InvertedTriangles + " triangle(s) face into the body " +
+                                    "(judged only within " + Millimetres(limits.FoldDomainMetres) + " of the body)");
 
             if (result.EdgeGrowth > limits.StretchGrowth)
                 result.Failures.Add("stretch: the longest edge went from " +
@@ -381,9 +396,12 @@ namespace Zombera.Editor
             // body normal, and even then a hole's own rim looks exactly like the hem's - which is why the rim
             // exclusion exists and why closing one gap opens another.
             //
-            // What it IS good for is finding a garment that is simply not over the body at all, and saying WHERE, so
-            // the numbers are printed above. The defects that actually reached the render were chords and folds, and
-            // both of those are unambiguous, so those gate.
+            // What it IS good for is finding a hole INSIDE the region the garment covers, and saying WHERE. The count
+            // is taken only over body points whose nearest cloth is within CoverageReachMetres, so a garment that is
+            // simply not over the body at all removes itself from the denominator rather than being caught: a
+            // chest-only garment reports every sampled point covered (443/443) because the uncovered body never
+            // entered the domain. The number is therefore a statement about the garment's own region, never about the
+            // whole body, and the defects that actually reached the render - chords and folds - are what gate.
 
             result.Acceptable = result.Failures.Count == 0;
         }

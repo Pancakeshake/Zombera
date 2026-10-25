@@ -61,12 +61,7 @@ namespace Zombera.Editor
         private static void AddSortActions(WeaponRepairPlan plan)
         {
             if (!WeaponRepairAssets.FolderExists(plan.FlatFolder))
-            {
-                plan.LeftBehind.Add(WeaponRepairLeftBehind.Because(
-                    plan.FlatFolder,
-                    "INFO the flat folder does not exist, so there is nothing to sort."));
                 return;
-            }
 
             if (string.Equals(plan.FlatFolder, plan.TargetRoot, StringComparison.OrdinalIgnoreCase))
                 return;
@@ -85,10 +80,7 @@ namespace Zombera.Editor
             var extension = Path.GetExtension(path);
 
             if (!TryClassify(plan, name, extension, out var subfolder, out var note))
-            {
-                plan.LeftBehind.Add(WeaponRepairLeftBehind.Because(path, note));
-                return;
-            }
+                return; // CollectLeftBehind reports it once, after every action is planned
 
             plan.Actions.Add(WeaponRepairAction.Move(
                 WeaponRepairActionKind.SortFile,

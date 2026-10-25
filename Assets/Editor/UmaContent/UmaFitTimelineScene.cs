@@ -20,6 +20,7 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Zombera.Editor
 {
@@ -30,6 +31,19 @@ namespace Zombera.Editor
         private const string RootName = "~UmaFitTimeline";
 
         private static GUIStyle _labelStyle;
+
+        /// <summary>The Scene view pose and selection as they were before the row was framed.</summary>
+        private struct ViewState
+        {
+            public Vector3 pivot;
+            public Quaternion rotation;
+            public float size;
+            public bool orthographic;
+            public GameObject selection;
+        }
+
+        private static ViewState _savedView;
+        private static bool _hasSavedView;
 
         /// <summary>
         ///     Hooks the Scene view so the captions are drawn over the row. Drawn rather than authored as objects because a
@@ -88,12 +102,6 @@ namespace Zombera.Editor
 
         private const float LabelHeight = 2.18f;
 
-        /// <summary>Passes per row; a wrap keeps the line-up wide enough to read but short enough to see.</summary>
-        private const int RowLength = 7;
-
-        /// <summary>Depth between rows, so the second row does not stand inside the first.</summary>
-        private const float RowDepth = 2.4f;
-
         /// <summary>Bodies the initial view frames. The rest of the row is there to pan to.</summary>
         private const float VisibleBodies = 7f;
 
@@ -113,8 +121,22 @@ namespace Zombera.Editor
                 return;
             }
 
-            Debug.Log("[UmaFitTimelineScene] " + QueueBuild(meshPath, label, "HumanMale", "Chest") +
-                      " for '" + label + "' (" + meshPath + ")");
+            // THE ITEM'S OWN RACE AND SLOT, from its recipe. A fixed HumanMale/Chest pair reported a different fit,
+            // captioned as if it were the item's own passes; when the pair cannot be read, nothing is built.
+            var recipe = FindItemRecipe(meshPath);
+            if (recipe == null || recipe.compatibleRaces == null || recipe.compatibleRaces.Count == 0 ||
+                string.IsNullOrEmpty(recipe.wardrobeSlot))
+            {
+                Debug.LogWarning("[UmaFitTimelineScene] not fitting '" + label + "': its item records no wardrobe " +
+                                 "recipe with a compatible race and a wardrobe slot, so a guessed race/slot would " +
+                                 "present a fit this item never had.");
+                return;
+            }
+
+            var race = recipe.compatibleRaces[0];
+            var category = recipe.wardrobeSlot;
+            Debug.Log("[UmaFitTimelineScene] " + QueueBuild(meshPath, label, race, category) + " for '" + label +
+                      "' (" + meshPath + ")  race=" + race + "  category=" + category);
         }
 
         [MenuItem("Tools/Items/UMA/Fit Timeline (In Scene)/Clear", priority = 221)]
@@ -142,7 +164,8 @@ namespace Zombera.Editor
 
             // Roots only: every timeline object lives under the one root, so a root scan cannot miss part of a row or
             // delete something a reviewer happened to parent under it by accident.
-            var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            var scene = SceneManager.GetActiveScene();
+            var sceneWasDirty = scene.IsValid() && scene.isDirty;
             var roots = scene.GetRootGameObjects();
 
             for (var i = 0; i < roots.Length; i++)
@@ -155,6 +178,11 @@ namespace Zombera.Editor
                 removed += roots[i].GetComponentsInChildren<Transform>(true).Length;
                 UnityEngine.Object.DestroyImmediate(roots[i]);
             }
+
+            // The row's view comes back with the row, and destroying objects dirties the scene - so clearing must
+            // undo both, under the same "only if it was clean before" rule the build uses.
+            RestoreSceneView();
+            if (removed > 0) RestoreDirtiness(scene, sceneWasDirty);
 
             return removed;
         }
@@ -176,6 +204,13 @@ namespace Zombera.Editor
 
         private static EditorJobResult RunUnsafe(string meshAssetPath, string label, string race, string category)
         {
+            // CLEAN-VS-DIRTY IS READ BEFORE THE ROW IS TOUCHED, exactly as UmaSceneSweeper does it: a scene that was
+            // already dirty holds the user's unsaved work, and clearing its flag would hide that work. A scene that was
+            // clean is put back to clean in memory afterwards - never by saving, because the open scene may be a world
+            // scene of ~1.7 GB that is fully regenerated.
+            var scene = SceneManager.GetActiveScene();
+            var sceneWasDirty = scene.IsValid() && scene.isDirty;
+
             var mesh = LoadFirstMesh(meshAssetPath);
             if (mesh == null) return EditorJobResult.Failure("no Mesh under " + meshAssetPath);
 
@@ -205,11 +240,20 @@ namespace Zombera.Editor
 
             BuildRow(root.transform, passes, triangles, body);
             AddLight(root.transform, passes.Count);
+
+            // THE ROW IS NEVER PART OF A SAVED SCENE. Its meshes carry HideFlags.DontSave, so a save would serialise
+            // MeshFilters whose meshes were never written and leave the row as empty GameObjects. DontSaveInEditor
+            // (rather than DontSave) keeps the objects out of the file while a scene change still unloads them.
+            var rowObjects = root.GetComponentsInChildren<Transform>(true);
+            for (var i = 0; i < rowObjects.Length; i++)
+                rowObjects[i].gameObject.hideFlags |= HideFlags.DontSaveInEditor;
+
             SelectAndFrame(root, passes.Count);
+            RestoreDirtiness(scene, sceneWasDirty);
 
             return EditorJobResult.Success("timeline: " + passes.Count + " body/bodies at " +
-                                           clearance.ToString("F4") + " m shell\n" +
-                                           string.Join(", ", LabelList(passes)));
+                                           clearance.ToString("F4") + " m shell  race=" + race + "  category=" +
+                                           category + "\n" + string.Join(", ", LabelList(passes)));
         }
 
         private static List<UmaGarmentFit.PassSnapshot> Capture(
@@ -355,9 +399,24 @@ namespace Zombera.Editor
 
         private static void SelectAndFrame(GameObject root, int count)
         {
-            Selection.activeGameObject = root;
-
+            // BORROWED, NOT TAKEN: the pose is captured before the first write and put back by Clear(). The row exists
+            // to be reviewed, so the view has to move while it exists - but the reviewer's own working view must come
+            // back when the row does.
             var sceneView = SceneView.lastActiveSceneView;
+            if (sceneView != null)
+            {
+                _savedView = new ViewState
+                {
+                    pivot = sceneView.pivot,
+                    rotation = sceneView.rotation,
+                    size = sceneView.size,
+                    orthographic = sceneView.orthographic,
+                    selection = Selection.activeGameObject
+                };
+                _hasSavedView = true;
+            }
+
+            Selection.activeGameObject = root;
             if (sceneView == null) return;
 
             sceneView.rotation = Quaternion.identity;
@@ -389,6 +448,52 @@ namespace Zombera.Editor
             sceneView.pivot = new Vector3(bounds.min.x + framedHalfWidth, bounds.center.y, bounds.center.z);
             sceneView.size = halfHeight * 1.12f;
             sceneView.Repaint();
+        }
+
+        /// <summary>
+        ///     Puts the Scene view pose and selection back the way <see cref="SelectAndFrame" /> found them, when the row
+        ///     is cleared. A rebuild calls <see cref="Clear" /> first, so a second build restores the ORIGINAL view rather
+        ///     than the previous row's.
+        /// </summary>
+        private static void RestoreSceneView()
+        {
+            if (!_hasSavedView) return;
+            _hasSavedView = false;
+
+            Selection.activeGameObject = _savedView.selection;
+
+            var sceneView = SceneView.lastActiveSceneView;
+            if (sceneView == null) return;
+
+            sceneView.orthographic = _savedView.orthographic;
+            sceneView.pivot = _savedView.pivot;
+            sceneView.rotation = _savedView.rotation;
+            sceneView.size = _savedView.size;
+            sceneView.Repaint();
+        }
+
+        /// <summary>
+        ///     Restores the active scene's dirty flag in memory. Only a scene that was CLEAN when the run found it is
+        ///     cleared: if it was already dirty, that dirtiness is the user's unsaved work and clearing it would hide
+        ///     their changes. Never saves and never unloads.
+        /// </summary>
+        private static void RestoreDirtiness(Scene scene, bool wasDirtyBefore)
+        {
+            if (wasDirtyBefore || !scene.IsValid() || !scene.isDirty) return;
+
+            // SceneDirtiness.ClearAll is the only in-memory lever this project has, and it clears EVERY loaded scene,
+            // so it is used only when this scene is the only dirty one. Otherwise the flag stays, which is the honest
+            // outcome: the row did leave this scene dirty.
+            for (var i = 0; i < SceneManager.sceneCount; i++)
+            {
+                var other = SceneManager.GetSceneAt(i);
+                if (other != scene && other.isLoaded && other.isDirty) return;
+            }
+
+            var cleared = SceneDirtiness.ClearAll();
+            if (cleared > 0)
+                Debug.Log("[UmaFitTimelineScene] cleared " + cleared + " dirty scene flag(s) in memory in '" +
+                          scene.name + "'; it was clean before, nothing was saved.");
         }
 
         private static Material MakeMaterial(string name, Color colour)
@@ -450,6 +555,26 @@ namespace Zombera.Editor
             }
 
             return false;
+        }
+
+        /// <summary>The item's own recipe: it records the race its fit used and the category it was fitted to.</summary>
+        private static UMA.CharacterSystem.UMAWardrobeRecipe FindItemRecipe(string meshPath)
+        {
+            var folder = Path.GetDirectoryName(meshPath)?.Replace('\\', '/');
+
+            // The mesh normally sits in <Item>/Model/, whose parent is the item itself.
+            if (string.Equals(Path.GetFileName(folder), "Model", StringComparison.OrdinalIgnoreCase))
+                folder = Path.GetDirectoryName(folder)?.Replace('\\', '/');
+
+            var guids = AssetDatabase.FindAssets("t:UMAWardrobeRecipe", new[] { folder });
+            for (var i = 0; i < guids.Length; i++)
+            {
+                var recipe = AssetDatabase.LoadAssetAtPath<UMA.CharacterSystem.UMAWardrobeRecipe>(
+                    AssetDatabase.GUIDToAssetPath(guids[i]));
+                if (recipe != null) return recipe;
+            }
+
+            return null;
         }
 
         private static bool TryFirstModel(string folder, out string meshPath)

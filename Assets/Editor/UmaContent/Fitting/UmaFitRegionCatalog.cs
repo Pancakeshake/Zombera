@@ -24,6 +24,14 @@ namespace Zombera.Editor
         private const float MidlineHalfWidth = 0.12f;
 
         /// <summary>
+        ///     How far toward the back surface - as a fraction of the torso's measured half-depth - a Cape or Shoulders
+        ///     item is centred. Zero is the torso midline, which is what these two categories used to get: a back item
+        ///     placed through the middle of the trunk, where the shell pass then resolves each vertex to whichever wall
+        ///     (chest or back) happens to be nearer. A fraction rather than a metre value so it scales with the race.
+        /// </summary>
+        private const float BackItemDepthFraction = 0.6f;
+
+        /// <summary>
         ///     Resolves the region for <paramref name="category" />. <paramref name="body" /> may be null, in which case
         ///     the lateral centre falls back to the mean of the two bone origins.
         /// </summary>
@@ -43,7 +51,8 @@ namespace Zombera.Editor
                 return false;
             }
 
-            if (!TryResolveSpan(category, pose, out var low, out var high, out var label, out reason))
+            if (!TryResolveSpan(category, pose, out var low, out var high, out var label, out var backMounted,
+                    out reason))
                 return false;
 
             var height = high.z - low.z;
@@ -55,8 +64,8 @@ namespace Zombera.Editor
             }
 
             // x stays at 0: every UMA race is authored symmetric about x = 0, and a garment is worn centrally.
-            var y = MidlineCentreY(body, low.z, high.z, out var measured)
-                ? measured
+            var y = MidlineCentreY(body, low.z, high.z, out var measured, out var halfDepth)
+                ? measured + (backMounted ? halfDepth * BackItemDepthFraction : 0f)
                 : (low.y + high.y) * 0.5f;
 
             region = new UmaFitRegion(label, new Vector3(0f, y, (low.z + high.z) * 0.5f), height);
@@ -74,10 +83,12 @@ namespace Zombera.Editor
             out Vector3 low,
             out Vector3 high,
             out string label,
+            out bool backMounted,
             out string reason)
         {
             low = default;
             high = default;
+            backMounted = false;
             reason = null;
 
             string lowBone;
@@ -88,8 +99,21 @@ namespace Zombera.Editor
             switch (category)
             {
                 case "Chest":
-                case "Back":
                     label = category;
+                    lowBone = "Hips";
+                    lowOffset = -0.06f;
+                    highBone = "Neck";
+                    break;
+                // "Back" used to share this case and could never arrive: the wardrobe vocabulary migrated it to
+                // "Shoulders" (UmaContentFolderMigration) and every item's category is validated against that
+                // vocabulary before it reaches here, so the case was untestable as well as unreachable.
+                case "Cape":
+                case "Shoulders":
+                    // SAME VERTICAL SPAN AS THE CHEST, because that is the only landmark span this catalog has
+                    // measured evidence for; what the default branch got wrong for these two is the DEPTH, not the
+                    // height, and that is applied in TryResolve from the measured half-depth.
+                    label = category;
+                    backMounted = true;
                     lowBone = "Hips";
                     lowOffset = -0.06f;
                     highBone = "Neck";
@@ -142,9 +166,11 @@ namespace Zombera.Editor
         ///     midline so the arms cannot drag it sideways. False when the band holds too few vertices, so the caller
         ///     can fall back to the bones instead of trusting an average of three points.
         /// </summary>
-        private static bool MidlineCentreY(UmaBodyReference body, float lowZ, float highZ, out float centreY)
+        private static bool MidlineCentreY(
+            UmaBodyReference body, float lowZ, float highZ, out float centreY, out float halfDepth)
         {
             centreY = 0f;
+            halfDepth = 0f;
             if (body == null || body.Vertices.Length == 0) return false;
 
             var minY = float.MaxValue;
@@ -166,6 +192,7 @@ namespace Zombera.Editor
             if (counted < 16) return false;
 
             centreY = (minY + maxY) * 0.5f;
+            halfDepth = (maxY - minY) * 0.5f;
             return true;
         }
 

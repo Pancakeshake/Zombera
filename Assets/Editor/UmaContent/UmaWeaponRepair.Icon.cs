@@ -16,6 +16,7 @@
 // which is referenced by GUID from many places - so this tool only ever READS it.
 
 using System;
+using System.Collections.Generic;
 using System.Text;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -51,10 +52,11 @@ namespace Zombera.Editor
         ///     existing, so a bad icon is locked in and the next run reports ALREADY REPAIRED.
         ///     </para>
         ///     <para>
-        ///     WHY IT IS SAFE FROM A JOB: scene dirtiness is cleared <i>in memory</i> first, so the switch
-        ///     cannot raise a save prompt. Nothing is saved, and the scene the user had open is one
-        ///     <c>OpenScene</c> away - which is why the caller reports the change rather than doing it
-        ///     silently.
+        ///     WHY IT REFUSES ON UNSAVED WORK: Single mode unloads every other open scene, and a dirty scene is
+        ///     the user's unsaved work. Clearing the flags first is what made that unload silent - the save
+        ///     prompt was suppressed and the edits went with the scene - so a dirty scene is a named refusal and
+        ///     the caller reports it and skips the icons. Nothing is saved. When nothing is dirty the switch
+        ///     cannot prompt, and the caller reports the change rather than leaving it to be discovered.
         ///     </para>
         ///     <para>
         ///     Deliberately NOT <c>OpenOrCreateIconRenderScene</c>: that method calls
@@ -91,8 +93,21 @@ namespace Zombera.Editor
                 return false;
             }
 
-            // Cleared in memory so the Single-mode open cannot prompt - nothing is saved.
-            SceneDirtiness.ClearAll();
+            // A DIRTY SCENE IS THE USER'S UNSAVED WORK, and Single mode unloads every other open scene. Clearing
+            // the dirty flags here first is exactly what made that unload silent, so refuse instead and name what
+            // holds the work. NOTE: a caller that cleared the flags BEFORE this call has already erased the
+            // evidence - UmaWeaponRepair.Run does that for its own scene hygiene, and its pre-clear has to go
+            // before this refusal can protect the job paths too.
+            var dirty = DirtySceneNames();
+            if (dirty != null)
+            {
+                _iconSceneProblem = "these scenes have unsaved changes: " + dirty + ". Opening '" + scenePath +
+                                    "' in Single mode would UNLOAD them without saving, so icons are SKIPPED. " +
+                                    "Save them and re-run, or open the icon scene yourself (Tools > Items > " +
+                                    "Inventory Icons > Open Or Create Icon Render Scene). Nothing was changed.";
+                builder.AppendLine("  icon scene: REFUSED " + _iconSceneProblem);
+                return false;
+            }
 
             var opened = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
             if (!opened.IsValid())
@@ -107,6 +122,30 @@ namespace Zombera.Editor
                                "CHANGED from '" + (string.IsNullOrEmpty(active.path) ? "(untitled)" : active.path) +
                                "'; nothing was saved, and re-open it from the Project window when done.");
             return true;
+        }
+
+        /// <summary>
+        ///     Every loaded scene with unsaved changes, named, or null when there are none. A dirty flag is the
+        ///     only evidence Unity keeps that a scene holds work which exists nowhere on disk, so this is the
+        ///     check that decides whether a Single-mode open is safe.
+        /// </summary>
+        private static string DirtySceneNames()
+        {
+            StringBuilder names = null;
+            var scenes = UnityEngine.SceneManagement.SceneManager.sceneCount;
+            for (var i = 0; i < scenes; i++)
+            {
+                var scene = UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
+                if (!scene.isLoaded || !scene.isDirty)
+                    continue;
+
+                names ??= new StringBuilder();
+                if (names.Length > 0)
+                    names.Append(", ");
+                names.Append(string.IsNullOrEmpty(scene.path) ? scene.name + " (untitled)" : scene.path);
+            }
+
+            return names?.ToString();
         }
 
         /// <summary>
@@ -177,14 +216,25 @@ namespace Zombera.Editor
         /// <summary>
         ///     Opens the icon scene if this run needs it, exactly once. Shared by the job's pre-pass and by
         ///     <see cref="CaptureIcon" /> so the two can never disagree about whether the switch happened.
+        ///     <para>
+        ///     THE CALLER'S PLANS ANSWER THE QUESTION, so no plan is built here. A run already holds one plan
+        ///     per item, built once by <c>BuildPlans</c>; the old body asked <see cref="IconSceneSwitchRequired" />,
+        ///     which rebuilt a plan for EVERY worklist item - nine on any run, including a single-item one - to
+        ///     re-derive an answer the caller already had.
+        ///     </para>
         /// </summary>
-        private static bool PrepareIconScene(StringBuilder builder)
+        /// <param name="plans">
+        ///     The plans this run will apply, one per entry. Null only from the icon-probe entry points, which
+        ///     have no run in hand and therefore fall back to <see cref="IconSceneSwitchRequired" />.
+        /// </param>
+        private static bool PrepareIconScene(List<WeaponRepairPlan> plans, StringBuilder builder)
         {
             _iconScenePrepared = false;
             _iconSceneProblem = null;
             _iconSceneActiveBefore = null;
 
-            if (!IconSceneSwitchRequired())
+            var switchRequired = plans == null ? IconSceneSwitchRequired() : AnyItemNeedsRenderedIcon(plans);
+            if (!switchRequired)
                 return true;
 
             builder.AppendLine("-- icon scene --");
@@ -192,6 +242,9 @@ namespace Zombera.Editor
             builder.AppendLine();
             return ok;
         }
+
+        /// <summary>Icon probes hold no run plans, so the worklist answers whether the switch is needed.</summary>
+        private static bool PrepareIconScene(StringBuilder builder) => PrepareIconScene(null, builder);
 
         /// <summary>
         ///     Ensures <c>Icons/&lt;Item&gt;.png</c> exists and is wired into <c>inventoryIcon</c>. Returns

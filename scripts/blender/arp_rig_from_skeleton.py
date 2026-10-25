@@ -45,6 +45,7 @@ binding - the cheap way to check the seeding first.
 import argparse
 import contextlib
 import json
+import math
 import os
 import sys
 import traceback
@@ -58,6 +59,32 @@ STATE = {"report": {}, "opts": None}
 # How far the elbow may sit from the shoulder-hand axis before the run is refused. A correct arm is
 # within a few centimetres; the failure this script exists to prevent measured 0.3303 m.
 ELBOW_AXIS_TOLERANCE = 0.06
+
+# A fallback elbow is built on the axis, so the off-axis gate can never refuse it. The number that
+# separated the recorded wrong elbow from the correct one was mesh support - 0 vertices within 0.09 of
+# the wrong point, 24 within 0.09 of the correct one - so mesh support is gated instead.
+ELBOW_MIN_NEIGHBOURS = 1
+
+# The arm chain's mid-forearm must sit near hand height. The working rig measured 0.0419 m
+# (docs/zombie-retopo-pipeline.md:1086); the failure this script exists to prevent ran the forearm
+# ~0.35 m below the shoulder and hand (lines 1075-1077). 10% of body height (0.19 m on a 1.9 m
+# character) passes the former and refuses the latter.
+ARM_HEIGHT_FRACTION = 0.10
+
+# Bind gates. These are the sibling riggers' own measures and limits, not new ones:
+#   * side mass max/min <= 2.0 - rig_transfer_weights.py:41, and arp-rig-probe.py:394 gates 0.5..2.0
+#   * a posed bone must move vertices > 0.005 m - arp-rig-probe.py:200, arp-limb-deform-check.py:111
+#   * no movement beyond reach (worst / bone length < 4.0) - arp-rig-probe.py:397
+#   * a bone must cover >= 5% of its own weighted vertices - arp-limb-deform-check.py:165
+MAX_SIDE_RATIO = 2.0
+MOVE_EPS = 0.005
+MIN_GROUP_COVERAGE_PCT = 5.0
+MAX_REACH_RATIO = 4.0
+
+# ARP's arm/leg deform bones (arp-limb-deform-check.py:42-55). ARP wires them to the c_* controls with
+# COPY_TRANSFORMS, so a rotation assigned to the deform bone is discarded unless its constraints are
+# muted first (arp-probe2.py:9-12, arp-limb-deform-check.py:100-109).
+POSE_TESTS = (("arm_stretch.l", 45.0), ("thigh_stretch.l", 45.0))
 
 
 def log(msg):
@@ -228,8 +255,6 @@ def derive_marker_positions(body):
 
     elbow_off_axis, elbow_t = point_to_segment(elbow, shoulder_l, hand_l)
     elbow_axis_source = "mesh snap (mid-arm)" if nearest is not None else "computed midpoint"
-    if nearest is not None and not (0.30 <= elbow_t <= 0.70):
-        raise SystemExit("elbow snap landed at t=%.2f, outside the mid-arm window" % elbow_t)
 
     # ---- remaining joints, unchanged from the derivation that measured correct on the built rig
     knee_b = [p for p in pts if abs(p[H] - (h_lo + h * 0.24)) < h * 0.05
@@ -305,6 +330,86 @@ def activate(obj):
     bpy.context.view_layer.objects.active = obj
 
 
+def evaluated_points(obj):
+    """World-space vertices with modifiers applied.
+
+    The depsgraph is re-fetched per call. Reusing a captured one measures the previous state, which made
+    every pose test in arp-rig-probe.py read as the rest deviation (its docstring, lines 74-91).
+    """
+    bpy.context.view_layer.update()
+    deps = bpy.context.evaluated_depsgraph_get()
+    ev = obj.evaluated_get(deps)
+    me = ev.to_mesh()
+    try:
+        return [ev.matrix_world @ v.co for v in me.vertices]
+    finally:
+        ev.to_mesh_clear()
+
+
+def side_mass(obj):
+    """Total weight per side. ARP names its chains `.l`/`.r`; the FBX prefix convention also counts."""
+    left = right = 0.0
+    for v in obj.data.vertices:
+        for g in v.groups:
+            if g.weight <= 1e-6:
+                continue
+            n = obj.vertex_groups[g.group].name.lower()
+            if n.endswith(".l") or n.endswith("_l") or n.startswith("left"):
+                left += g.weight
+            elif n.endswith(".r") or n.endswith("_r") or n.startswith("right"):
+                right += g.weight
+    return left, right
+
+
+def pose_deform(obj, rig, bone, degrees):
+    """Pose one deform bone with its constraints muted and report what followed it.
+
+    The mute is load-bearing: ARP's deform bones are driven by COPY_TRANSFORMS from the c_* controls, so
+    a rotation set on the deform bone itself is silently discarded otherwise (arp-probe2.py:9-12). This
+    is the pure skinning test of arp-limb-deform-check.py:100-123, including its rest-X side rule.
+    """
+    pb = rig.pose.bones.get(bone)
+    if pb is None or obj.vertex_groups.get(bone) is None:
+        return {"bone": bone, "skipped": "bone or vertex group missing"}
+    gi = obj.vertex_groups[bone].index
+    members = {i for i, v in enumerate(obj.data.vertices)
+               if any(g.group == gi and g.weight > 1e-6 for g in v.groups)}
+    saved = [(c, c.mute) for c in pb.constraints]
+    saved_mode = pb.rotation_mode
+    for c, _ in saved:
+        c.mute = True
+    try:
+        rest = [obj.matrix_world @ v.co for v in obj.data.vertices]
+        before = evaluated_points(obj)
+        pb.rotation_mode = "XYZ"
+        pb.rotation_euler = (0.0, 0.0, math.radians(degrees))
+        after = evaluated_points(obj)
+    finally:
+        pb.matrix_basis = Matrix.Identity(4)
+        pb.rotation_mode = saved_mode
+        for c, mute in saved:
+            c.mute = mute
+        for other in rig.pose.bones:
+            other.matrix_basis = Matrix.Identity(4)
+        bpy.context.view_layer.update()
+
+    deltas = [(a - b).length for a, b in zip(before, after)]
+    moved = [i for i, d in enumerate(deltas) if d > MOVE_EPS]
+    expect_left = bone.endswith(".l")
+    # A cross-side bind shows up as a left bone moving right-side vertices (arp-limb-deform-check.py:120).
+    wrong_side = [i for i in moved
+                  if (rest[i].x > 0.02 and not expect_left) or (rest[i].x < -0.02 and expect_left)]
+    length = (rig.data.bones[bone].tail_local - rig.data.bones[bone].head_local).length
+    worst = max(deltas, default=0.0)
+    driven = sum(1 for i in moved if i in members)
+    return {"bone": bone, "degrees": degrees, "moved": len(moved),
+            "group_verts": len(members),
+            "coverage_pct": round((100.0 * driven / len(members)) if members else 0.0, 1),
+            "worst": round(worst, 4), "wrong_side": len(wrong_side),
+            "bone_length": round(length, 4),
+            "reach_ratio": round(worst / length, 3) if length > 1e-6 else None}
+
+
 def run(opts, rep):
     ensure_addon()
     if not bpy.data.filepath:
@@ -363,6 +468,13 @@ def run(opts, rep):
     if diag["elbow_off_axis"] > ELBOW_AXIS_TOLERANCE:
         raise SystemExit("elbow marker is %.4f m off the arm axis (tolerance %.3f) - refusing to rig"
                          % (diag["elbow_off_axis"], ELBOW_AXIS_TOLERANCE))
+    # The gate above cannot refuse the fallback: `elbow_mid` is built on the same axis, so it reads
+    # 0.0000 off-axis by construction. The number that discriminated the recorded failure is mesh
+    # support (0 vertices within 0.09 of the wrong elbow, 24 of the correct one), so gate that instead.
+    if diag["elbow_neighbours_within_0_09"] < ELBOW_MIN_NEIGHBOURS:
+        raise SystemExit("elbow marker has %d mesh vertices within 0.09 (need >= %d) - nothing supports "
+                         "it; refusing to rig"
+                         % (diag["elbow_neighbours_within_0_09"], ELBOW_MIN_NEIGHBOURS))
 
     scene = bpy.context.scene
     scene.arp_smart_type = "BODY"
@@ -432,14 +544,20 @@ def run(opts, rep):
             % (n, head.x, head.y, head.z, tail.x, tail.y, tail.z, (tail - head).length))
     rep["limb_chain"] = chain
 
-    # Does the arm chain now sit at arm height? The failure signature is a forearm near foot height.
+    # Does the arm chain now sit at arm height? The failure signature is a forearm near foot height,
+    # so the delta is tested, not just logged: the working rig measured 0.0419 m, the failure ~0.35 m low.
     hand_z = (mw @ rig.data.bones["hand.l"].head_local).z if rig.data.bones.get("hand.l") else None
     fore = rig.data.bones.get("forearm.l")
     if hand_z is not None and fore is not None:
         fore_mid_z = ((mw @ fore.head_local).z + (mw @ fore.tail_local).z) * 0.5
-        log("arm-height check: hand z=%.4f  forearm mid z=%.4f  delta=%.4f"
-            % (hand_z, fore_mid_z, abs(hand_z - fore_mid_z)))
-        rep["arm_height_delta"] = round(abs(hand_z - fore_mid_z), 4)
+        arm_height_delta = abs(hand_z - fore_mid_z)
+        log("arm-height check: hand z=%.4f  forearm mid z=%.4f  delta=%.4f (limit %.4f)"
+            % (hand_z, fore_mid_z, arm_height_delta, h * ARM_HEIGHT_FRACTION))
+        rep["arm_height_delta"] = round(arm_height_delta, 4)
+        if arm_height_delta > h * ARM_HEIGHT_FRACTION:
+            raise SystemExit("forearm mid is %.4f m from hand height (> %.0f%% of body height %.4f) - "
+                             "the arm chain was not detected at arm height; refusing to rig"
+                             % (arm_height_delta, 100.0 * ARM_HEIGHT_FRACTION, h))
 
     if opts.seed_only:
         log("--seed-only: stopping before match/bind")
@@ -483,8 +601,9 @@ def run(opts, rep):
         % (bounded.name, len(groups), weighted, len(bounded.data.vertices),
            rep["after"]["uv_layers"], rep["after"]["materials"]))
 
-    # ---- the rest gate. The previous script scored `ok` as (weighted>0 and groups>0), which is true for
-    # a rig bound entirely to the wrong bones. This measures the bind instead.
+    # ---- rest gate. The previous script scored `ok` as (weighted>0 and groups>0), which is true for a
+    # rig bound entirely to the wrong bones. Rest deviation alone is no better: with the pose cleared the
+    # armature modifier evaluates to identity whatever owns the vertices. The moving gates below test it.
     bpy.context.view_layer.update()
     deps = bpy.context.evaluated_depsgraph_get()
     ev = bounded.evaluated_get(deps)
@@ -505,7 +624,44 @@ def run(opts, rep):
     rep["rest_deviation_pct_height"] = round(pct, 4)
     rep["rest_moved_count"] = n_moved
 
-    rep["ok"] = weighted > 0 and len(groups) > 0 and rest_dev < 0.01
+    # ---- side balance. A one-sided bind still moves a vertex or two on the weak side, so a moved count
+    # cannot see it; the weight mass per side can. 2.0 is the limit both sibling riggers use
+    # (rig_transfer_weights.py:41, arp-rig-probe.py:394), and the ARP rig measured 1.009.
+    left, right = side_mass(bounded)
+    side_ratio = max(left, right) / max(min(left, right), 1e-6)
+    side_balanced = (left + right) > 0 and side_ratio <= MAX_SIDE_RATIO
+    log("side mass left=%.1f right=%.1f balance=max/min=%.2f %s (must be <= %.1f)"
+        % (left, right, side_ratio, "ok" if side_balanced else "ONE-SIDED", MAX_SIDE_RATIO))
+    rep["side_mass"] = {"left": round(left, 1), "right": round(right, 1),
+                        "side_ratio": round(side_ratio, 3), "side_balanced": side_balanced}
+
+    # ---- the deform gate. Pose one ARP deform bone per limb (constraints muted, or ARP discards the
+    # rotation), then require it to move its own weighted vertices, none of them on the other side of the
+    # body, and the displacement to stay within the bone's reach. A bind to the wrong bones fails these
+    # gates where rest deviation cannot; they are the sibling riggers' measures, not new ones.
+    deform = {}
+    for bone, degrees in POSE_TESTS:
+        res = pose_deform(bounded, rig, bone, degrees)
+        deform[bone] = res
+        if "skipped" in res:
+            log("deform test %-18s SKIPPED (%s)" % (bone, res["skipped"]))
+            continue
+        log("deform test %-18s %.0fdeg moved=%d (%.0f%% of %d group verts) worst=%.4f reach=%.2fx "
+            "wrongSide=%d"
+            % (bone, degrees, res["moved"], res["coverage_pct"], res["group_verts"], res["worst"],
+               res["reach_ratio"] or 0.0, res["wrong_side"]))
+    rep["deform_tests"] = deform
+    deform_ok = bool(deform) and all(
+        ("skipped" not in t and t["moved"] > 0
+         and t["coverage_pct"] >= MIN_GROUP_COVERAGE_PCT
+         and t["wrong_side"] == 0
+         and (t["reach_ratio"] or 0.0) < MAX_REACH_RATIO)
+        for t in deform.values())
+
+    rep["ok"] = (weighted > 0 and len(groups) > 0 and rest_dev < 0.01
+                 and side_balanced and deform_ok)
+    log("BIND_CHECK rest_dev=%.6f (<0.01) side_balance=%.2f (<=%.1f) deform=%s"
+        % (rest_dev, side_ratio, MAX_SIDE_RATIO, "ok" if deform_ok else "**FAILED**"))
     log("BOUND %r -> %r bones=%d groups=%d weighted=%d/%d"
         % (bounded.name, rig.name, len(rig.data.bones), len(groups), weighted,
            len(bounded.data.vertices)))

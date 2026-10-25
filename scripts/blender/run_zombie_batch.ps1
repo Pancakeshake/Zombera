@@ -58,8 +58,18 @@ function Write-Log($msg) {
 }
 
 function Invoke-Blender($script, [string[]]$scriptArgs) {
-    $out = & $Blender --background --factory-startup --python (Join-Path $Scripts $script) -- @scriptArgs 2>&1
-    return ($out | Out-String)
+    # `--python-exit-code 1` makes an uncaught Python exception exit non-zero. The check below is the other
+    # half: without it the code is discarded and a stage that crashed after writing its output reads as done.
+    $out = & $Blender --background --factory-startup --python-exit-code 1 --python (Join-Path $Scripts $script) -- @scriptArgs 2>&1
+    $code = $LASTEXITCODE
+    $text = ($out | Out-String)
+    # Throwing is how a failed stage is reported per character: the caller's try/catch logs it and steps over
+    # to the next character, which is what the batch already promises. The tail names the traceback.
+    if ($code -ne 0) {
+        $tail = ($text -split "`n" | Where-Object { $_ -match "Error|Traceback|error" } | Select-Object -First 3) -join " | "
+        throw "$script exited with code $code. $tail"
+    }
+    return $text
 }
 
 function Stage-Done($path) { return (Test-Path $path) }
@@ -151,7 +161,15 @@ foreach ($c in $characters) {
                 $tail = ($t -split "`n" | Where-Object { $_ -match "Error|Traceback|error" } | Select-Object -First 3) -join " | "
                 throw "export produced no FBX. $tail"
             }
-            if ($t -notmatch "weighted=[1-9]") {
+            # `check_fbx_skin_export.py` prints a `weighted=` line twice: once for the SOURCE blend before
+            # the export, once for the re-imported file afterwards. Only the second proves the skinning
+            # survived the round trip - the source blend was just weighted by stage 4, so its count is
+            # always nonzero and matching the merged text let a `vgroups=0` re-import pass the gate.
+            $rt = $t -split "=== RE-IMPORTED ===", 2
+            if ($rt.Count -lt 2) {
+                throw "export round-trip never reached the re-import - skinning unverified"
+            }
+            if ($rt[1] -notmatch "weighted=[1-9]") {
                 throw "export round-trip reports no weighted vertices"
             }
         } else { Write-Log "  export:cached" }

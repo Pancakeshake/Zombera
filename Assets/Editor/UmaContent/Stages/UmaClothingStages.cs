@@ -16,6 +16,9 @@
 //  * The generated avatar is POSED away from its bind (DNA rotates bones) while the mesh keeps T-pose
 //    bindposes. Blender adopts whatever pose it is handed as the REST pose, so a garment exported from
 //    a posed body imports distorted. AlignBindPosesStage makes the pair match by construction.
+//  * The slot itself is built by UmaSlotBuilder at the bottom of this file, shared with the fitted-garment
+//    branch so the parameter block, the material path and the tag repair exist once - the fitted copy
+//    carried the same values with none of the reasoning above.
 
 using System.Collections.Generic;
 using System.Text;
@@ -31,37 +34,16 @@ namespace Zombera.Editor
     /// <summary>Builds the <c>SlotDataAsset</c> from the imported garment.</summary>
     public sealed class UmaBuildSlotStage : IUmaContentStage
     {
-        /// <summary>
-        ///     The material a garment overlay rides on - OUR asset, not UMA's, so the pipeline still never
-        ///     writes into <c>Assets/UMA</c>.
-        ///     <para>
-        ///     It differs from UMA's stock <c>UMA_Diffuse_Normal_Metallic</c> in exactly one field: the
-        ///     DIFFUSE channel's <c>channelType</c> is <c>TintedTexture</c> rather than plain <c>Texture</c>.
-        ///     That is what makes colour a tint instead of a texture. <c>TextureProcessPro</c> keys off the
-        ///     channel type, and the shader here (<c>UMA/Diffuse_Normal_Metallic</c>) has <c>_Color</c> but no
-        ///     <c>_OverlayCount</c>, so it takes the SIMPLE path and applies the colour with
-        ///     <c>material.color = fragment.baseColor</c>; a compositor shader would get per-overlay
-        ///     <c>ColorTints</c> instead.
-        ///     </para>
-        ///     <para>
-        ///     Setting a colour on a plain <c>Texture</c> channel is accepted and then SILENTLY IGNORED,
-        ///     which is why this has to be the material the slot is built with rather than something applied
-        ///     afterwards.
-        ///     </para>
-        /// </summary>
-        private const string DefaultMaterialPath =
-            "Assets/02_Shared/ScriptableObjects/UmaContentMaterials/UMA_Tinted_Diffuse_Normal_Metallic.asset";
-
         public UmaContentStageId Id => UmaContentStageId.BuildSlot;
 
         public void Execute(UmaContentContext context)
         {
             context.Section("BuildSlot");
 
-            var material = AssetDatabase.LoadAssetAtPath<UMAMaterial>(DefaultMaterialPath);
+            var material = AssetDatabase.LoadAssetAtPath<UMAMaterial>(UmaSlotBuilder.DefaultMaterialPath);
             if (material == null)
             {
-                context.Fail("UMAMaterial not found: " + DefaultMaterialPath);
+                context.Fail("UMAMaterial not found: " + UmaSlotBuilder.DefaultMaterialPath);
                 return;
             }
 
@@ -88,89 +70,24 @@ namespace Zombera.Editor
                 var slotFolder = context.ItemFolder + "/" + UmaContentPipelineRegistry.UmaSubfolderName(context.ItemName);
                 UmaFolderUtility.EnsureFolder(slotFolder);
 
-                var keepList = new List<string>();
-
-                var parameters = new SlotBuilderParameters
-                {
-                    slotMesh = renderer,
-                    seamsMesh = null,
-                    material = material,
-                    slotFolder = slotFolder,
-                    assetFolder = string.Empty,
-                    assetName = context.ItemName,
-                    slotName = context.ItemName,
-                    // See the file header - true breaks dressing with a KeyNotFoundException (it skips bone 0).
-                    keepAllBones = false,
-                    keepList = keepList,
-                    // MUST BE "Global", not "Root". This becomes UMAMeshData.RootBoneName, the bone whose
-                    // rest space the mesh-local vertices are expressed in, and it has to name the same node
-                    // UMA's own content names. Measured: all 9 slots of the HumanMale base recipe
-                    // (MaleTorso, MaleFeet, MaleHands, MaleLegs, M-Head, MaleEyes, MaleInnerMouth, M_Eyebrow,
-                    // FemaleEyelash) report RootBoneName='Global', and NONE reports 'Root'. Both bones exist
-                    // in the wrapper chain Uma_HumanMale -> Root -> Global -> Position -> Hips, so naming the
-                    // wrong one binds the garment against a node whose rest transform is not the space the
-                    // vertices are in.
-                    rootBone = "Global",
-                    calculateNormals = false,
-                    calculateTangents = true,
-                    binarySerialization = false,
-                    nameByMaterial = false,
-                    useRootFolder = true,
-                    udimAdjustment = false,
-                    rotationEnabled = false,
-                    rotation = Quaternion.identity
-                };
-
-                var slot = UMASlotProcessingUtil.CreateSlotData(parameters);
+                var slot = UmaSlotBuilder.Create(renderer, material, slotFolder, context.ItemName);
                 if (slot == null)
                 {
                     context.Fail("CreateSlotData returned null (check the console for its own LogError).");
                     return;
                 }
 
-                EnsureSlotTags(slot, context);
-
-                AssetDatabase.SaveAssets();
-                AssetDatabase.Refresh();
+                // The clothing branch has always reported the tag repair; the fitted-garment branch does not.
+                if (UmaSlotBuilder.RepairTagsAndPersist(slot))
+                    context.Line("initialised slot.tags (CreateSlotData leaves it null -> SlotData ctor NRE)");
 
                 context.Slot = slot;
-                context.Line("slot=" + AssetDatabase.GetAssetPath(slot) +
-                             " bones=" + (slot.meshData != null && slot.meshData.boneNameHashes != null
-                                 ? slot.meshData.boneNameHashes.Length
-                                 : 0) +
-                             " verts=" + (slot.meshData != null ? slot.meshData.vertexCount : 0));
+                UmaSlotBuilder.LogSlot(slot, context);
             }
             finally
             {
                 Object.DestroyImmediate(instance);
             }
-        }
-
-        /// <summary>
-        ///     CreateSlotData never assigns <c>tags</c>, so it stays null and the first
-        ///     <c>new SlotData(asset)</c> throws. The whole recipe path goes through that constructor.
-        /// </summary>
-        private static void EnsureSlotTags(SlotDataAsset slot, UmaContentContext context)
-        {
-            var changed = false;
-
-            if (slot.tags == null)
-            {
-                slot.tags = new string[0];
-                changed = true;
-            }
-
-            if (slot.Races == null)
-            {
-                slot.Races = new string[0];
-                changed = true;
-            }
-
-            if (!changed)
-                return;
-
-            EditorUtility.SetDirty(slot);
-            context.Line("initialised slot.tags (CreateSlotData leaves it null -> SlotData ctor NRE)");
         }
     }
 
@@ -321,20 +238,40 @@ namespace Zombera.Editor
                 }
             }
 
-            EditorUtility.SetDirty(slot);
-            AssetDatabase.SaveAssets();
-
             context.Line("aligned to " + context.SourceRace + ": " + aligned + " bone(s), unknownBone=" + unknown);
             context.Line("skeleton rest pose aligned: " + restAligned + " bone(s), unmatched=" + restUnmatched +
                          ", worstPositionDeltaBefore=" + worstRestBefore.ToString("F6") + " m");
 
-            if (restAligned == 0)
-            {
-                context.Line("WARNING the slot's umaBones could not be aligned (race TPose empty or names " +
-                             "unmatched); the garment may bind to a skeleton the mesh was not skinned against.");
-            }
             context.Line("worstBindPoseDelta before=" + worstBefore.ToString("F6") +
                          " after=" + worstAfter.ToString("F6") + " (UMA tolerance 1e-4)");
+
+            // `after` is measured against the pose just written, so it is 0 by construction. It is asserted
+            // anyway: this stage exists to leave the delta below UMA's tolerance, and a non-zero value here
+            // would mean the write did not take - which UMA turns into duplicate bones.
+            if (worstAfter > UmaRaceSkeleton.BindPoseTolerance)
+            {
+                context.Fail("bindpose alignment left a worst element delta of " + worstAfter.ToString("F6") +
+                             ", above UMA's " + UmaRaceSkeleton.BindPoseTolerance.ToString("F6") +
+                             " tolerance; UMA will treat these bones as different and append duplicates.");
+                return;
+            }
+
+            // A TOTAL rest-pose failure tears the garment between unrelated body parts WITHOUT adding a bone,
+            // so UmaVerifyStage's duplicate-bone check cannot see it. Nothing downstream acts on it either,
+            // which is why this is a failure rather than a sentence in the log.
+            if (restAligned == 0)
+            {
+                context.Fail("the slot's umaBones could not be aligned (0 of " +
+                             (bones == null ? 0 : bones.Length) + " bone(s) aligned, unmatched=" +
+                             restUnmatched + "); the garment would bind to a skeleton the mesh was not " +
+                             "skinned against.");
+                return;
+            }
+
+            // Persist only once both guards have passed: a failed run must leave the slot asset exactly as
+            // BuildSlot wrote it, not report failure after already saving the alignment.
+            EditorUtility.SetDirty(slot);
+            AssetDatabase.SaveAssets();
 
             foreach (var pair in raceDisagreements)
             {
@@ -347,6 +284,115 @@ namespace Zombera.Editor
             {
                 context.Line("NOTE " + unknown + " bone(s) are not in the race skeleton; UMA will create them.");
             }
+        }
+    }
+
+    // ------------------------------------------------------------------ shared slot builder
+
+    /// <summary>
+    ///     The one place a clothing or fitted-garment <c>SlotDataAsset</c> is created, repaired and persisted.
+    ///     <para>
+    ///     Both families hand UMA the same eighteen-field <see cref="SlotBuilderParameters" /> literal, the same
+    ///     tinted material and the same null-tags repair. They used to carry a copy each, so a fix to one branch -
+    ///     <c>keepAllBones</c>, <c>rootBone</c>, the material path - left the other silently wrong. The load-bearing
+    ///     values, and the measurements behind them, are documented here once.
+    ///     </para>
+    /// </summary>
+    internal static class UmaSlotBuilder
+    {
+        /// <summary>
+        ///     The material a garment overlay rides on - OUR asset, not UMA's, so the pipeline still never writes
+        ///     into <c>Assets/UMA</c>.
+        ///     <para>
+        ///     It differs from UMA's stock <c>UMA_Diffuse_Normal_Metallic</c> in exactly one field: the DIFFUSE
+        ///     channel's <c>channelType</c> is <c>TintedTexture</c> rather than plain <c>Texture</c>. That is what
+        ///     makes colour a tint instead of a texture. <c>TextureProcessPro</c> keys off the channel type, and the
+        ///     shader here (<c>UMA/Diffuse_Normal_Metallic</c>) has <c>_Color</c> but no <c>_OverlayCount</c>, so it
+        ///     takes the SIMPLE path and applies the colour with <c>material.color = fragment.baseColor</c>; a
+        ///     compositor shader would get per-overlay <c>ColorTints</c> instead.
+        ///     </para>
+        ///     <para>
+        ///     Setting a colour on a plain <c>Texture</c> channel is accepted and then SILENTLY IGNORED, which is why
+        ///     this has to be the material the slot is built with rather than something applied afterwards.
+        ///     </para>
+        /// </summary>
+        internal const string DefaultMaterialPath =
+            "Assets/02_Shared/ScriptableObjects/UmaContentMaterials/UMA_Tinted_Diffuse_Normal_Metallic.asset";
+
+        /// <summary>
+        ///     Builds the slot from a renderer bound to a live scene skeleton. <paramref name="slotFolder" /> must
+        ///     already exist.
+        /// </summary>
+        internal static SlotDataAsset Create(
+            SkinnedMeshRenderer renderer, UMAMaterial material, string slotFolder, string itemName)
+        {
+            var parameters = new SlotBuilderParameters
+            {
+                slotMesh = renderer,
+                seamsMesh = null,
+                material = material,
+                slotFolder = slotFolder,
+                assetFolder = string.Empty,
+                assetName = itemName,
+                slotName = itemName,
+                // See the file header - true breaks dressing with a KeyNotFoundException (it skips bone 0).
+                keepAllBones = false,
+                keepList = new List<string>(),
+                // MUST BE "Global", not "Root". This becomes UMAMeshData.RootBoneName, the bone whose rest space
+                // the mesh-local vertices are expressed in, and it has to name the same node UMA's own content
+                // names. Measured: all 9 slots of the HumanMale base recipe (MaleTorso, MaleFeet, MaleHands,
+                // MaleLegs, M-Head, MaleEyes, MaleInnerMouth, M_Eyebrow, FemaleEyelash) report RootBoneName=
+                // 'Global', and NONE reports 'Root'. Both bones exist in the wrapper chain
+                // Uma_HumanMale -> Root -> Global -> Position -> Hips, so naming the wrong one binds the garment
+                // against a node whose rest transform is not the space the vertices are in.
+                rootBone = "Global",
+                calculateNormals = false,
+                calculateTangents = true,
+                binarySerialization = false,
+                nameByMaterial = false,
+                useRootFolder = true,
+                udimAdjustment = false,
+                rotationEnabled = false,
+                rotation = Quaternion.identity
+            };
+
+            return UMASlotProcessingUtil.CreateSlotData(parameters);
+        }
+
+        /// <summary>
+        ///     CreateSlotData never assigns <c>tags</c> or <c>Races</c>, so they stay null and the first
+        ///     <c>new SlotData(asset)</c> throws; the whole recipe path goes through that constructor. Returns
+        ///     whether it repaired anything, because the two callers have always reported that differently.
+        /// </summary>
+        internal static bool RepairTagsAndPersist(SlotDataAsset slot)
+        {
+            var changed = false;
+
+            if (slot.tags == null)
+            {
+                slot.tags = new string[0];
+                changed = true;
+            }
+
+            if (slot.Races == null)
+            {
+                slot.Races = new string[0];
+                changed = true;
+            }
+
+            EditorUtility.SetDirty(slot);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            return changed;
+        }
+
+        /// <summary>The one <c>slot=… bones=… verts=…</c> line both branches print after a build.</summary>
+        internal static void LogSlot(SlotDataAsset slot, UmaContentContext context)
+        {
+            var meshData = slot.meshData;
+            context.Line("slot=" + AssetDatabase.GetAssetPath(slot) +
+                         " bones=" + (meshData?.boneNameHashes?.Length ?? 0) +
+                         " verts=" + (meshData?.vertexCount ?? 0));
         }
     }
 }

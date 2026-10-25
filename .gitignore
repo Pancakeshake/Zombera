@@ -166,3 +166,8 @@ Assets/03_ThirdParty/
 # directory, so Blender writes __pycache__ back into the repo on every load.
 __pycache__/
 *.pyc
+
+# Blender clothing-fit iteration artifacts: ~9.8k files / ~292 GB of .blend + render output.
+# Kept on disk, never committed. Committing these blew .git past 175 GB and made every
+# git operation block on index.lock while Cursor re-staged them.
+clothes-fit/

@@ -46,6 +46,13 @@ namespace Zombera.Editor
         private const string MeshDir = DestRoot + "/Meshes";
 
         /// <summary>
+        ///     Where Arch_Kit_Garage_Fill.prefab already points, exactly as
+        ///     <see cref="ArchKitImporter"/> does - a material at the folder root is
+        ///     invisible to the load-or-create guard in Opaque.
+        /// </summary>
+        private const string MatDir = DestRoot + "/Materials";
+
+        /// <summary>
         ///     The panel's two surfaces. Blender authors ROUGHNESS and URP wants
         ///     SMOOTHNESS, so smoothness = 1 - roughness; copying the Blender roughness
         ///     straight across is the trap that gives steel a mirror finish.
@@ -163,7 +170,7 @@ namespace Zombera.Editor
 
         private static void EnsureFolders()
         {
-            foreach (var folder in new[] { DestRoot, MeshDir })
+            foreach (var folder in new[] { DestRoot, MeshDir, MatDir })
             {
                 if (AssetDatabase.IsValidFolder(folder)) continue;
                 var parent = Path.GetDirectoryName(folder)!.Replace('\\', '/');
@@ -233,7 +240,7 @@ namespace Zombera.Editor
 
             var result = new Dictionary<string, Material>(StringComparer.Ordinal);
             foreach (var slot in Slots)
-                result[slot.Name] = Opaque(shader, DestRoot + "/" + slot.Name + ".mat",
+                result[slot.Name] = Opaque(shader, MatDir + "/" + slot.Name + ".mat",
                     slot.Colour, slot.Metallic, slot.Smoothness);
             return result;
         }
@@ -354,6 +361,13 @@ namespace Zombera.Editor
                     piece.Name, bounds.size.x, bounds.size.y, bounds.size.z,
                     bounds.center.x, centred, bounds.min.z, slots, piece.WallType,
                     piece.Health));
+                if (!centred)
+                {
+                    log.AppendLine(string.Format(
+                        "  {0,-24} PIVOT CONTRACT VIOLATED: centreX={1:F4} m, want |centreX| < 0.001 m",
+                        piece.Name, bounds.center.x));
+                    return false;
+                }
                 return true;
             }
             finally

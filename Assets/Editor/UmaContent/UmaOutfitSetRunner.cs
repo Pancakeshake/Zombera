@@ -134,6 +134,23 @@ namespace Zombera.Editor
                     return rows;
                 }
 
+                // THE FIFTH FIELD GETS THE SAME REFUSAL AS THE MODEL PATH. Stage guards its copy with
+                // Directory.Exists and falls through, so a typo'd directory stages the FBX, copies no textures and
+                // still prints "staged ... textures=0" - then ImportSourceTextures finds no map and the garment
+                // builds from generated flats on a green job. A field the output depends on must be checked where
+                // the typo can still be reported as a refusal.
+                if (string.IsNullOrEmpty(row.TextureDirectory) || !Directory.Exists(row.TextureDirectory))
+                {
+                    problem = "line " + (i + 1) + ": texture directory not found: '" + row.TextureDirectory + "'";
+                    return rows;
+                }
+
+                if (Directory.GetFiles(row.TextureDirectory, "*.png", SearchOption.TopDirectoryOnly).Length == 0)
+                {
+                    problem = "line " + (i + 1) + ": texture directory holds no .png: " + row.TextureDirectory;
+                    return rows;
+                }
+
                 row.InboxRelative = InboxRoot + "/" + row.Item + "/" + row.Item + ".fbx";
                 rows.Add(row);
             }

@@ -101,8 +101,14 @@ namespace Zombera.Editor
             AppendRemainingFlatFiles(plan, builder);
         }
 
-        private static string Wired(object reference) =>
-            ReferenceEquals(reference, null) ? "NULL" : "set";
+        // ReferenceEquals bypasses UnityEngine.Object's `== null`, which is true for a destroyed or unloadable
+        // object - the fake null a broken serialized reference produces. Comparing through the overload is
+        // what lets this line tell a dangling reference from a wired one, which is its whole job here.
+        private static string Wired(object reference)
+        {
+            var missing = reference is global::UnityEngine.Object unity ? unity == null : reference == null;
+            return missing ? "NULL" : "set";
+        }
 
         /// <summary>
         ///     What is still sitting in the old flat folder afterwards. Reported, never removed - an empty

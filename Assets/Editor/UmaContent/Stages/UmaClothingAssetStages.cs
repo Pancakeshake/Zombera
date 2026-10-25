@@ -377,16 +377,22 @@ namespace Zombera.Editor
             item.appearanceWardrobeRecipeName = recipe.name;
             item.appearanceWardrobeSlotOverride = context.Category;
 
-            if (UmaContentPipelineRegistry.TryGetEquipmentSlot(context.Category, out var equipSlot))
+            // A NULLABLE SLOT, NOT default(EquipmentSlot). PrimaryWeapon is 0, so the default a failed lookup
+            // leaves behind is the primary-weapon hand, not a neutral value - and writing it into the
+            // ArmorData made every Cape or Tattoo claim that slot. There is no EquipmentSlot.None, so an
+            // unmapped - or ambiguous, such as "Hands", which BOTH hands map to - wardrobe slot writes NO
+            // slot, and the field keeps ArmorData's own initial value, exactly as UmaVariantFactory does.
+            EquipmentSlot? equipSlot = UmaContentPipelineRegistry.TryGetEquipmentSlot(context.Category);
+            if (equipSlot.HasValue)
             {
                 item.enforceSpecificEquipSlot = true;
-                item.forcedEquipSlot = equipSlot;
+                item.forcedEquipSlot = equipSlot.Value;
             }
             else
             {
                 item.enforceSpecificEquipSlot = false;
                 context.Line("NOTE wardrobe slot '" + context.Category +
-                             "' has no EquipmentSlot; leaving the equip slot unforced.");
+                             "' has no single EquipmentSlot; leaving the equip slot unforced.");
             }
 
             EditorUtility.SetDirty(item);
@@ -398,7 +404,6 @@ namespace Zombera.Editor
             AssetDatabase.SaveAssets();
 
             context.Item = item;
-            context.Armor = armor;
             context.Line("item=" + itemPath + " itemId=" + item.itemId);
             context.Line("armor=" + (armor != null ? AssetDatabase.GetAssetPath(armor) : "(none)"));
         }
@@ -406,7 +411,7 @@ namespace Zombera.Editor
         private static ArmorData EnsureArmorData(
             string dataFolder,
             UmaContentContext context,
-            EquipmentSlot equipSlot)
+            EquipmentSlot? equipSlot)
         {
             var armorPath = dataFolder + "/" + context.ItemName + "_Armor.asset";
             var armor = AssetDatabase.LoadAssetAtPath<ArmorData>(armorPath);
@@ -419,7 +424,8 @@ namespace Zombera.Editor
             armor.armorId = UmaContentPipelineRegistry.BuildId(
                 UmaContentPipelineRegistry.ArmorIdPrefix, context.Category, context.ItemName);
             armor.displayName = context.ItemName;
-            armor.equipSlot = equipSlot;
+            if (equipSlot.HasValue)
+                armor.equipSlot = equipSlot.Value;
             EditorUtility.SetDirty(armor);
             return armor;
         }

@@ -38,20 +38,17 @@ namespace Zombera.Editor
                 new UmaContentStageDescriptor(
                     UmaContentStageId.EnsureFolderLayout,
                     "Ensure canonical item folder layout",
-                    new UmaContentStageId[0],
-                    new[] { "itemFolder" }),
+                    new UmaContentStageId[0]),
 
                 new UmaContentStageDescriptor(
                     UmaContentStageId.Ingest,
                     "Ingest mesh from inbox",
-                    new[] { UmaContentStageId.EnsureFolderLayout },
-                    new[] { "model" }),
+                    new[] { UmaContentStageId.EnsureFolderLayout }),
 
                 new UmaContentStageDescriptor(
                     UmaContentStageId.ValidateRig,
                     "Validate rig (bones, weights, single armature)",
-                    new[] { UmaContentStageId.Ingest },
-                    new[] { "rigReport" }),
+                    new[] { UmaContentStageId.Ingest }),
 
                 // ---- fitted-garment branch
                 // DECLARED BEFORE BuildOverlay ON PURPOSE. The runner emits in registry order, and this branch
@@ -67,45 +64,38 @@ namespace Zombera.Editor
                 new UmaContentStageDescriptor(
                     UmaContentStageId.PrepMeshSource,
                     "Import bare mesh source (no rig expected)",
-                    new[] { UmaContentStageId.EnsureFolderLayout },
-                    new[] { "model" }),
+                    new[] { UmaContentStageId.EnsureFolderLayout }),
 
                 new UmaContentStageDescriptor(
                     UmaContentStageId.DecimateMesh,
                     "Decimate to triangle budget",
-                    new[] { UmaContentStageId.PrepMeshSource },
-                    new[] { "mesh" }),
+                    new[] { UmaContentStageId.PrepMeshSource }),
 
                 new UmaContentStageDescriptor(
                     UmaContentStageId.FitToBody,
                     "Fit to the race body (scale, align, clearance)",
-                    new[] { UmaContentStageId.DecimateMesh },
-                    new[] { "fittedMesh" }),
+                    new[] { UmaContentStageId.DecimateMesh }),
 
                 new UmaContentStageDescriptor(
                     UmaContentStageId.TransferWeights,
                     "Transfer weights from the body surface",
-                    new[] { UmaContentStageId.FitToBody },
-                    new[] { "weights" }),
+                    new[] { UmaContentStageId.FitToBody }),
 
                 new UmaContentStageDescriptor(
                     UmaContentStageId.BuildFittedSlot,
                     "Build SlotDataAsset from the fitted mesh",
-                    new[] { UmaContentStageId.TransferWeights },
-                    new[] { "slot" }),
+                    new[] { UmaContentStageId.TransferWeights }),
 
                 // ---- clothing branch
                 new UmaContentStageDescriptor(
                     UmaContentStageId.BuildSlot,
                     "Build SlotDataAsset",
-                    new[] { UmaContentStageId.ValidateRig },
-                    new[] { "slot" }),
+                    new[] { UmaContentStageId.ValidateRig }),
 
                 new UmaContentStageDescriptor(
                     UmaContentStageId.AlignBindPoses,
                     "Align bindposes to the race skeleton",
-                    new[] { UmaContentStageId.BuildSlot },
-                    new[] { "slotAligned" }),
+                    new[] { UmaContentStageId.BuildSlot }),
 
                 // BOTH GARMENT BRANCH HEADS ARE DECLARED HERE, the same way Register declares BuildItem and
                 // BuildWeaponItem. ResolvePrerequisiteClosure walks prerequisites from the target and skips the
@@ -118,27 +108,23 @@ namespace Zombera.Editor
                 new UmaContentStageDescriptor(
                     UmaContentStageId.BuildOverlay,
                     "Build OverlayDataAsset",
-                    new[] { UmaContentStageId.BuildSlot, UmaContentStageId.BuildFittedSlot },
-                    new[] { "overlay" }),
+                    new[] { UmaContentStageId.BuildSlot, UmaContentStageId.BuildFittedSlot }),
 
                 new UmaContentStageDescriptor(
                     UmaContentStageId.BuildRecipe,
                     "Build UMAWardrobeRecipe",
-                    new[] { UmaContentStageId.BuildOverlay, UmaContentStageId.AlignBindPoses },
-                    new[] { "recipe" }),
+                    new[] { UmaContentStageId.BuildOverlay, UmaContentStageId.AlignBindPoses }),
 
                 new UmaContentStageDescriptor(
                     UmaContentStageId.BuildItem,
                     "Build ItemDefinition + ArmorData",
-                    new[] { UmaContentStageId.BuildRecipe },
-                    new[] { "item", "armor" }),
+                    new[] { UmaContentStageId.BuildRecipe }),
 
                 // ---- weapon branch
                 new UmaContentStageDescriptor(
                     UmaContentStageId.BuildWeaponItem,
                     "Build ItemDefinition + WeaponData",
-                    new[] { UmaContentStageId.ValidateRig },
-                    new[] { "item", "weaponData" }),
+                    new[] { UmaContentStageId.ValidateRig }),
 
                 // ---- join
                 // ICONCAPTURE DEPENDS ON REGISTER, AND THAT DEPENDENCY IS THE WHOLE POINT.
@@ -167,20 +153,17 @@ namespace Zombera.Editor
                 new UmaContentStageDescriptor(
                     UmaContentStageId.Register,
                     "Register in UMAAssetIndexer + ItemSaveRegistry",
-                    new[] { UmaContentStageId.BuildItem, UmaContentStageId.BuildWeaponItem },
-                    new[] { "registered" }),
+                    new[] { UmaContentStageId.BuildItem, UmaContentStageId.BuildWeaponItem }),
 
                 new UmaContentStageDescriptor(
                     UmaContentStageId.IconCapture,
                     "Capture inventory icon",
-                    new[] { UmaContentStageId.Register },
-                    new[] { "icon" }),
+                    new[] { UmaContentStageId.Register }),
 
                 new UmaContentStageDescriptor(
                     UmaContentStageId.Verify,
                     "Verify (merge, bindposes, icon, resolution)",
-                    new[] { UmaContentStageId.Register, UmaContentStageId.IconCapture },
-                    new[] { "verifyReport" })
+                    new[] { UmaContentStageId.Register, UmaContentStageId.IconCapture })
             };
         }
 
@@ -225,8 +208,9 @@ namespace Zombera.Editor
         ///     <see cref="UmaContentStageDescriptor.HardPrerequisites" />, and nothing else.
         ///     <para>
         ///     Prerequisites that do not apply to <paramref name="kind" /> are skipped WITHOUT being walked -
-        ///     that is what lets one declaration serve both families. A cycle would silently truncate the
-        ///     closure, so it is reported rather than ignored.
+        ///     that is what lets one declaration serve both families. The resulting order is then checked
+        ///     against the prerequisite edges, so a cyclic or mis-ordered declaration is reported rather than
+        ///     emitted in an order that breaks the dependency.
         ///     </para>
         /// </summary>
         public static List<UmaContentStageId> ResolvePrerequisiteClosure(
@@ -235,6 +219,18 @@ namespace Zombera.Editor
             out string problem)
         {
             problem = null;
+
+            // THE TARGET IS NOT FILTERED SILENTLY. The IsApplicable skip below exists so ONE declaration can serve
+            // both families: an inapplicable PREREQUISITE simply contributes nothing, which is correct. Applied to the
+            // TARGET it produced needed = {} with problem = null, so RunOneItem ran no stage and returned Success
+            // "executed 0 of 0 stage(s)" - a 29-item batch with the stage popup on the other family's stage wrote
+            // nothing and reported items=29 ok=29 failed=0.
+            if (!IsApplicable(target, kind))
+            {
+                problem = "target stage " + target + " does not apply to a " + kind +
+                          " run, so it resolves to no stages at all.";
+                return new List<UmaContentStageId>();
+            }
 
             var byId = new Dictionary<UmaContentStageId, UmaContentStageDescriptor>();
             for (var i = 0; i < Stages.Count; i++)
@@ -271,10 +267,36 @@ namespace Zombera.Editor
                     ordered.Add(Stages[i].Id);
             }
 
-            if (ordered.Count != needed.Count)
-                problem = "Closure ordering dropped " + (needed.Count - ordered.Count) + " stage(s).";
-
+            // THE EDGES ENFORCE THE ORDER, NOT THE COMMENTS. The runner emits this list in order, so every
+            // applicable prerequisite must already appear before its dependent. The visited set above absorbs a
+            // cycle, which leaves at least one such edge inverted - so a cycle, or a declaration in the wrong
+            // order, is reported here instead of being run in an order that breaks the dependency.
+            problem = FindOrderViolation(ordered, byId);
             return ordered;
+        }
+
+        /// <summary>
+        ///     The first prerequisite edge that <paramref name="ordered" /> violates, or null when every edge
+        ///     points backwards. A cycle leaves at least one edge inverted, because no linear order can satisfy
+        ///     it. An inapplicable prerequisite is absent from the list and contributes no edge.
+        /// </summary>
+        private static string FindOrderViolation(
+            List<UmaContentStageId> ordered,
+            Dictionary<UmaContentStageId, UmaContentStageDescriptor> byId)
+        {
+            for (var i = 0; i < ordered.Count; i++)
+            {
+                var prerequisites = byId[ordered[i]].HardPrerequisites;
+                for (var p = 0; p < prerequisites.Count; p++)
+                {
+                    if (ordered.IndexOf(prerequisites[p]) >= i)
+                        return "Registry order does not emit prerequisite " + prerequisites[p] +
+                               " before " + ordered[i] + ", so the closure cannot run in dependency order " +
+                               "(a cyclic or mis-ordered declaration).";
+                }
+            }
+
+            return null;
         }
 
         /// <summary>

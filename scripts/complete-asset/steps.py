@@ -64,7 +64,11 @@ class Step:
 # visible in the folder list rather than something a reader has to know.
 STEPS = [
     Step("source", "1 · Source — retopo, bake, pad", 1, reads="base", writes="padded blends",
-         blurb="Quad Remesher + bake + gain + pad, one item at a time. Needs --from-fbx and a GUI host.",
+         blurb="Two routes, chosen per item by items.py `source_method`. Default: Quad Remesher + bake + gain "
+               "+ pad, one item at a time, needs --from-fbx and a GUI host. `hand-rebuild` (the gloves): the "
+               "mesh already exists on the body, so retopo_glove.py recovers its quad flow, cuts loops at the "
+               "finger joints and re-UVs it - the same padded contract, no remesher. That route is PER RACE, so "
+               "a --race both source run is refused instead of silently sharing one hand.",
          evidence=("log",)),
     Step("cut", "2 · Cut — openings, decided on the SOURCE, applied to the RETOPO", 2, reads="padded",
          writes="cut retopo blends + report + images",
@@ -85,8 +89,11 @@ STEPS = [
     Step("skin", "5 · Skin — female repaint", 5, reads="fitted", writes="fitted.blend (in place)",
          blurb="All seven female slots to Skin_Pink, so both bodies read the same in a render.",
          evidence=("log",)),
-    Step("render", "6 · Render — proof sheets", 6, reads="fitted", writes="front/three_quarter/back PNG",
-         blurb="One body-framed sheet per race. Framed on the BODY, so two builds are framed identically.",
+    Step("render", "6 · Render — proof sheets", 6, reads="fitted",
+         writes="front/three_quarter/back PNG + a four-pass diag per item",
+         blurb="One body-framed sheet per race. Framed on the BODY, so two builds are framed identically. Also "
+               "one labelled 2x2 per item - lit / albedo only / flat grey / UV checker - which is the only way "
+               "to tell a painted patch from a shading one from a UV one.",
          evidence=("log", "images")),
     Step("publish", "7 · Publish — take the deliverable name", 7, reads="fitted",
          writes="clothes-fit/build<N>.blend", only_ok=False,

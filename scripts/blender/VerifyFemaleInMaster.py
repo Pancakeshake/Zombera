@@ -106,16 +106,22 @@ for name, obj in ((RIG_MALE, male_rig), (RIG_FEMALE, female_rig),
 collection = bpy.data.collections.get("UMA")
 log()
 log("--- GROUPING ---")
-log("  collection 'UMA' : %d objects" % len(collection.objects))
-for obj in sorted(collection.objects, key=lambda o: o.name):
+# GUARDED, because the two `*_in_uma` checks below exist to report exactly this absence and could never
+# run: `len(collection.objects)` raised AttributeError first, so a file with no 'UMA' collection produced
+# no VERDICT line at all. The listing is skipped; the checks still produce the FAIL.
+log("  collection 'UMA' : %s"
+    % ("%d objects" % len(collection.objects) if collection else "MISSING"))
+for obj in sorted(collection.objects if collection else [], key=lambda o: o.name):
     log("    %-22s %-9s parent=%-14s"
         % (obj.name, obj.type, obj.parent.name if obj.parent else "-"))
 
-umma_members = {o.name for o in collection.objects}
-check("both_bodies_in_uma", {MESH_MALE, MESH_FEMALE} <= umma_members,
-      "UMA holds both %s and %s" % (MESH_MALE, MESH_FEMALE))
-check("both_rigs_in_uma", {RIG_MALE, RIG_FEMALE} <= umma_members,
-      "UMA holds both '%s' and '%s'" % (RIG_MALE, RIG_FEMALE))
+umma_members = {o.name for o in collection.objects} if collection else set()
+missing_bodies = sorted({MESH_MALE, MESH_FEMALE} - umma_members)
+missing_rigs = sorted({RIG_MALE, RIG_FEMALE} - umma_members)
+check("both_bodies_in_uma", not missing_bodies,
+      "UMA holds %d object(s); missing %s" % (len(umma_members), missing_bodies or "-"))
+check("both_rigs_in_uma", not missing_rigs,
+      "UMA holds %d object(s); missing %s" % (len(umma_members), missing_rigs or "-"))
 check("no_suffixed_hips", not [o for o in bpy.data.objects if o.name.startswith("Hips.")],
       "no 'Hips.001'-style duplicate rig in the file")
 

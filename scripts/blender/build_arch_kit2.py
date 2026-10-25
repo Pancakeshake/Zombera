@@ -149,14 +149,20 @@ class Emitter:
             self.fm.append(slot)
 
 
-def slab(em, x0, x1, z0, z1, t=T_WALL):
+def slab(em, x0, x1, z0, height, t=T_WALL):
     """
-    A wall slab of thickness `t`, CENTRED ON y=0 and spanning x0..x1, z0..z1.
+    A wall slab of thickness `t`, CENTRED ON y=0 and spanning x0..x1 from z0 up
+    `height` metres.
+
+    THE LAST ARGUMENT IS A HEIGHT, NOT A TOP Z, which is why it is not named z1.
+    Only a slab that starts at the floor makes the two readings the same number, and
+    the head does not: slab(..., OPENING_H, BAND_H) must be 2.50..3.00, while reading
+    BAND_H as an absolute top Z would give a head 2.50 m thick.
 
     `z0` IS THE MESH'S LOCAL Z, NOT THE PIECE'S WORLD HEIGHT. Every piece's mesh
     starts at z=0 - see the header note. Stack height comes from the placement.
     """
-    em.box(x0, x1, -t * 0.5, t * 0.5, z0, z0 + z1)
+    em.box(x0, x1, -t * 0.5, t * 0.5, z0, z0 + height)
 
 
 # ---------------------------------------------------------------- the 3 pieces
@@ -443,6 +449,9 @@ def build_all(scene, out_dir):
     print("KIT2_VIOLATIONS=%s" % (",".join(bad) if bad else "none"))
     print("KIT2_OUT=" + out_dir)
     print("KIT2_DONE")
+    if bad:
+        print("KIT2_VERDICT_FAILED")
+        sys.exit(1)
     return bad
 
 

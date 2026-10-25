@@ -40,7 +40,11 @@ namespace Zombera.Editor
             plan.TargetWeaponDataPath = plan.TargetRoot + "/Data/" + entry.ItemName + "_WeaponData.asset";
             plan.TargetIconPath = plan.TargetRoot + "/Icons/" + entry.ItemName + ".png";
 
+            // All THREE assets this tool produces, not just the two files: an item whose WeaponData is still
+            // missing fires nothing, so calling it repaired would lock that defect in permanently - the guard
+            // is the only thing standing between a half-repaired item and every later run.
             plan.AlreadyRepaired = WeaponRepairAssets.Exists(plan.TargetItemDefinitionPath) &&
+                                   WeaponRepairAssets.Exists(plan.TargetWeaponDataPath) &&
                                    WeaponRepairAssets.Exists(plan.TargetIconPath);
 
             var item = ResolveItemDefinition(plan, out plan.ResolvedItemDefinitionPath);
@@ -49,6 +53,7 @@ namespace Zombera.Editor
             AddDataActions(plan, item);
             AddIconAction(plan, item);
             AddSortActions(plan);
+            ReconcileConsumedSources(plan);
             RefuseOnCollision(plan);
             CollectLeftBehind(plan);
             AddDuplicateNotes(plan);
@@ -408,6 +413,51 @@ namespace Zombera.Editor
             WeaponRepairActionKind.SortFile => true,
             _ => false
         };
+
+        /// <summary>
+        ///     Claims SOURCES, then drops a second path-changing action that consumes a file another action
+        ///     already moves. <see cref="RefuseOnCollision" /> claims destinations only, so without this pass
+        ///     one file can be planned twice.
+        ///     <para>
+        ///     The live shape is an item whose existing inventory icon PNG sits in its own flat folder:
+        ///     <see cref="AddIconAction" /> plans it to <c>Icons/</c> while <see cref="AddSortActions" /> plans
+        ///     the same file to <c>Material/</c>. Neither destination exists, so no collision is raised; at
+        ///     apply time the sorter's move then fails because the icon move already took the file, and
+        ///     <c>ApplyFullRepair</c> stops on that first failure - before the stamp, the icon capture and the
+        ///     registration - leaving the item half-moved until a re-run.
+        ///     </para>
+        ///     <para>
+        ///     The FIRST action in the plan owns the source, and <c>BuildPlan</c> adds actions in apply order
+        ///     (item definition, data, icon, sort), which is the order <c>SortedForApply</c> uses. So the file
+        ///     is moved exactly once, to the icon's canonical home, and it is still accounted for: the
+        ///     surviving action names it, so <see cref="CollectLeftBehind" /> does not report it as left in
+        ///     place. The dropped action's intent is recorded on the survivor rather than discarded silently.
+        ///     </para>
+        /// </summary>
+        private static void ReconcileConsumedSources(WeaponRepairPlan plan)
+        {
+            var consumed = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            for (var i = 0; i < plan.Actions.Count; i++)
+            {
+                var action = plan.Actions[i];
+                if (!ChangesPath(action.Kind) || string.IsNullOrEmpty(action.Source))
+                    continue;
+
+                if (!consumed.TryGetValue(action.Source, out var ownerIndex))
+                {
+                    consumed[action.Source] = i;
+                    continue;
+                }
+
+                plan.Actions[ownerIndex].Reason += "  DROPPED duplicate plan: the flat-folder sorter would " +
+                                                   "also have moved this same file to '" + action.Destination +
+                                                   "' as " + action.Kind + ". A source can be MOVED only once, " +
+                                                   "so that second action is not planned.";
+                plan.Actions.RemoveAt(i);
+                i--;
+            }
+        }
 
         /// <summary>
         ///     Everything still in the flat folder that the plan will not move, with the reason, so the dry run

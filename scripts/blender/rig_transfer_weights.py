@@ -14,8 +14,9 @@ weight source and copies its authored vertex groups onto the retopo mesh with a 
 which is deterministic and cannot fail on one side. Both meshes occupy the same space, so the
 nearest-face correspondence is valid without any transform juggling.
 
-Then it verifies by posing single bones and measuring displacement per side, so a one-sided bind cannot
-pass silently the way it did before.
+Then it verifies by posing single bones, measuring displacement per side, and requiring the two sides to
+carry comparable weight mass (max/min <= MAX_SIDE_RATIO), so a one-sided bind cannot pass silently the
+way it did before.
 
 Usage: blender -b --factory-startup --python rig_transfer_weights.py -- ^
     --base <nurse_Zombie.fbx> --mesh <retopo.blend> --output <out.blend> ^
@@ -31,6 +32,13 @@ import bpy
 from mathutils import Matrix, Vector
 
 STATE = {"report": {}}
+
+# Side-balance gate on the transferred weights, max(left, right) / max(min(left, right), epsilon).
+# 2.0 is not a taste: the sibling riggers gate the identical quantity there (rig_autoweight.py falls back
+# to envelopes outside 0.5..2.0; arp-limb-deform-check.py flags a ratio > 2.0 as ASYMMETRIC), and the
+# retopo runbook records the failure this script exists to prevent as left-mass 901.1 / right-mass 25.8
+# (ratio 34.95) against the good Data Transfer result of 0.94. 2.0 passes 0.94 and fails 34.95.
+MAX_SIDE_RATIO = 2.0
 
 
 def log(m):
@@ -233,12 +241,21 @@ def run(opts):
 
     weighted = sum(1 for v in target.data.vertices if any(g.weight > 1e-6 for g in v.groups))
     left, right = side_mass(target)
+    # The verdict gate is max/min, not the left/right ratio printed below: a one-sided bind still moves a
+    # vertex or two on the weak side, so `moved > 0` alone cannot see it. A dead side makes the ratio huge
+    # rather than raising - epsilon is the script's own weight cutoff.
+    side_ratio = max(left, right) / max(min(left, right), 1e-6)
+    side_balanced = side_ratio <= MAX_SIDE_RATIO
     log("transferred: groups=%d weighted=%d/%d  left=%.1f right=%.1f ratio=%.2f"
+        "  balance=max/min=%.2f %s (must be <= %.1f)"
         % (len(target.vertex_groups), weighted, len(target.data.vertices), left, right,
-           (left / right) if right else 0.0))
+           (left / right) if right else 0.0, side_ratio,
+           "ok" if side_balanced else "ONE-SIDED", MAX_SIDE_RATIO))
     rep["transfer"] = {"groups": len(target.vertex_groups), "weighted": weighted,
                        "left_mass": round(left, 1), "right_mass": round(right, 1),
-                       "ratio": round((left / right) if right else 0.0, 3)}
+                       "ratio": round((left / right) if right else 0.0, 3),
+                       "side_ratio": round(side_ratio, 3),
+                       "side_balanced": side_balanced}
 
     # ---- bind
     target.parent = arm
@@ -269,7 +286,10 @@ def run(opts):
     log("removed weight source %r" % name)
 
     arm_moved = all(t["moved"] > 0 for t in tests.values()) if tests else False
-    rep["ok"] = weighted > 0 and rest_dev < 0.01 and arm_moved
+    rep["ok"] = weighted > 0 and rest_dev < 0.01 and arm_moved and side_balanced
+    if not side_balanced:
+        log("ONE-SIDED BIND: left=%.1f right=%.1f max/min=%.2f > %.1f"
+            % (left, right, side_ratio, MAX_SIDE_RATIO))
     log("BOUND %r -> %r bones=%d groups=%d weighted=%d/%d"
         % (target.name, arm.name, len(arm.data.bones), len(target.vertex_groups),
            weighted, len(target.data.vertices)))

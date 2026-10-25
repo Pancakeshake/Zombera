@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agents/Invoke-DeepSeek.ps1:*)",
+      "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agents/Invoke-DeepSeekBatch.ps1:*)"
+    ]
+  }
+}

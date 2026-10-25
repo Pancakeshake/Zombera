@@ -128,13 +128,22 @@ namespace Zombera.Editor
 
                     // Say what is wrong HERE rather than at run time, where it would surface as a refusal on
                     // the shape instead of on the row that caused it.
-                    if (variant.IsValid(out var reason))
+                    //
+                    // A DUPLICATE NAME IS NOT A SECOND VARIANT. It is refused here for the same reason
+                    // AttachVariants refuses it: every path the factory writes comes from
+                    // itemName + "_" + variantName, so the second row would load the first row's recipe, item
+                    // and icon and overwrite them - one variant on disk, two reported.
+                    var clash = UmaContentVariant.IndexOfName(entry.Variants, variant.Name);
+                    var duplicate = clash >= 0 && clash != i;
+                    if (variant.IsValid(out var reason) && !duplicate)
                     {
                         EditorGUILayout.LabelField("-> " + _variantEditingItem + "_" + variant.Name,
                             EditorStyles.miniLabel);
                     }
                     else
                     {
+                        if (string.IsNullOrEmpty(reason))
+                            reason = "duplicate of variant " + (clash + 1) + " - both would write the same assets.";
                         var previous = GUI.color;
                         GUI.color = new Color(1f, 0.55f, 0.4f);
                         EditorGUILayout.LabelField(reason, EditorStyles.miniLabel);
@@ -159,8 +168,11 @@ namespace Zombera.Editor
 
                 var valid = 0;
                 for (var i = 0; i < entry.Variants.Count; i++)
-                    if (entry.Variants[i] != null && entry.Variants[i].IsValid(out _))
+                {
+                    var clash = UmaContentVariant.IndexOfName(entry.Variants, entry.Variants[i]?.Name);
+                    if (entry.Variants[i] != null && entry.Variants[i].IsValid(out _) && (clash < 0 || clash == i))
                         valid++;
+                }
 
                 EditorGUILayout.LabelField(
                     entry.Variants.Count == 0

@@ -66,11 +66,12 @@ namespace Zombera.Editor
             AppendSourceSection(builder, plan);
             AppendDataSection(builder, plan);
             AppendActionsSection(builder, plan);
+            var itemDefinitionRewrites = AppendItemDefinitionSection(builder, plan);
             AppendSharedMoveSection(builder, plan);
             AppendCollisionsSection(builder, plan);
             AppendLeftBehindSection(builder, plan);
             AppendDuplicatesSection(builder, plan);
-            AppendOutcomeSection(builder, plan);
+            AppendOutcomeSection(builder, plan, itemDefinitionRewrites);
 
             return builder.ToString();
         }
@@ -196,8 +197,9 @@ namespace Zombera.Editor
         ///     </para>
         ///     <para>
         ///     The job is idempotent. Its first act per item is a guard: when the target root already holds
-        ///     both <c>Data/&lt;Item&gt;.asset</c> and <c>Icons/&lt;Item&gt;.png</c> it reports ALREADY
-        ///     REPAIRED and does nothing, so a client retry after a domain reload is harmless.
+        ///     <c>Data/&lt;Item&gt;.asset</c>, <c>Data/&lt;Item&gt;_WeaponData.asset</c> and
+        ///     <c>Icons/&lt;Item&gt;.png</c> it reports ALREADY REPAIRED and does nothing, so a client retry
+        ///     after a domain reload is harmless.
         ///     </para>
         /// </summary>
         public static string QueueRepair(string itemName)

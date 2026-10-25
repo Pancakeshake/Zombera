@@ -55,6 +55,15 @@ def main():
 
     if before_tris <= opts.faces:
         log("already at or below target; nothing to do")
+        # The collapse below is the only step that triangulates, so skipping it used to leave a caller's
+        # n-gons (a hole filler writes one per boundary loop) in place, and the FBX exporter cannot compute
+        # tangent space for those. Triangulating is lossless - it adds no vertex - and puts the mesh in the
+        # same state the collapse path produces.
+        bpy.context.view_layer.objects.active = obj
+        tri = obj.modifiers.new("Triangulate", "TRIANGULATE")
+        bpy.ops.object.modifier_apply(modifier=tri.name)
+        log("triangulated for export: polys=%d tris=%d"
+            % (len(obj.data.polygons), tri_count(obj)))
     else:
         # The Decimate modifier's ratio is a fraction of the TRIANGLE count, so the ratio is derived from
         # triangles rather than faces - using the face count here overshoots by roughly 2x on a quad mesh.
@@ -82,6 +91,17 @@ def main():
     log("after : polys=%d tris=%d  (was polys=%d tris=%d)"
         % (len(obj.data.polygons), tri_count(obj), before_polys, before_tris))
     log("uv layers now: %s" % ([l.name for l in obj.data.uv_layers] or "NONE"))
+
+    # The budget is a ceiling, not just a number to print: --faces is the caller's whole statement of it and
+    # run_zombie_batch.ps1 fails the stage on a non-zero exit. Landing under the budget is within budget;
+    # exceeding it by more than the same tolerance the retry loop converges on is not. Nothing is saved on a
+    # miss, because the caller skips a stage whose output file exists - a written blend would be cached as
+    # this over-budget mesh.
+    achieved = tri_count(obj)
+    limit = opts.faces * (1.0 + opts.tolerance)
+    if achieved > limit:
+        raise SystemExit("decimation missed the budget: %d tris against a %d target (%.0f%% tolerance "
+                         "allows %d)" % (achieved, opts.faces, opts.tolerance * 100.0, int(limit)))
 
     bpy.ops.wm.save_as_mainfile(filepath=opts.output)
     log("saved %s" % opts.output)

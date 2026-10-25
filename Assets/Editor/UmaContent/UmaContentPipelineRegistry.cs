@@ -253,23 +253,45 @@ namespace Zombera.Editor
 
         /// <summary>
         ///     The gameplay <see cref="EquipmentSlot" /> a wardrobe slot corresponds to, for setting an
-        ///     item's forced equip slot. Reverse of <see cref="UmaWardrobeSlotMap.MapForClothingAuthoring" />;
-        ///     returns false when nothing maps (a wardrobe-only slot such as Cape or Tattoo).
+        ///     item's forced equip slot. Reverse of <see cref="UmaWardrobeSlotMap.MapForClothingAuthoring" />.
+        ///     <para>
+        ///     NO MAPPING IS <c>null</c>, NOT <c>default(EquipmentSlot)</c>. <see cref="EquipmentSlot.PrimaryWeapon" />
+        ///     is 0, so the default a failed lookup leaves behind is the primary-weapon hand - an arbitrary
+        ///     slot, not a neutral value. The enum has no <c>None</c> and cannot gain one (its values are
+        ///     persisted in equipment saves), so "no single slot" has to be no value at all.
+        ///     </para>
+        ///     <para>
+        ///     <c>null</c> ALSO MEANS AMBIGUOUS, which is why this is not a plain inverse. The mapping is
+        ///     many-to-one for <c>"Hands"</c>: <see cref="UmaWardrobeSlotMap.MapForClothingAuthoring" />
+        ///     returns it for BOTH <see cref="EquipmentSlot.LeftHand" /> and <see cref="EquipmentSlot.RightHand" />
+        ///     (two distinct values, 0 and 1), so taking the first match made every glove resolve to
+        ///     <c>PrimaryWeapon</c>. A forced slot is rewritten by <c>EquipmentSystem.ResolveRequestedSlot</c>,
+        ///     so a right-hand glove request silently became a left-hand one. A glove is authored once in the
+        ///     single "Hands" wardrobe slot and that data does not say which hand, so the item is left
+        ///     UNFORCED and either hand can equip it.
+        ///     </para>
         /// </summary>
-        public static bool TryGetEquipmentSlot(string wardrobeSlot, out EquipmentSlot slot)
+        public static EquipmentSlot? TryGetEquipmentSlot(string wardrobeSlot)
         {
+            // The unmapped candidates map to string.Empty, so an empty name would otherwise match one:
+            // that is how an empty category used to resolve to EquipmentSlot.LeftHip.
+            if (string.IsNullOrEmpty(wardrobeSlot)) return null;
+
+            EquipmentSlot? match = null;
             foreach (EquipmentSlot candidate in System.Enum.GetValues(typeof(EquipmentSlot)))
             {
-                if (string.Equals(UmaWardrobeSlotMap.MapForClothingAuthoring(candidate), wardrobeSlot,
+                if (!string.Equals(UmaWardrobeSlotMap.MapForClothingAuthoring(candidate), wardrobeSlot,
                         System.StringComparison.Ordinal))
-                {
-                    slot = candidate;
-                    return true;
-                }
+                    continue;
+
+                // A SECOND, DIFFERENT EquipmentSlot mapping to the same wardrobe slot makes the inverse
+                // ambiguous. Picking one of them is exactly the bug this replaced.
+                if (match.HasValue && match.Value != candidate) return null;
+
+                match = candidate;
             }
 
-            slot = default;
-            return false;
+            return match;
         }
 
         // ------------------------------------------------------------------ weapon categories
@@ -434,17 +456,32 @@ namespace Zombera.Editor
                 return false;
             }
 
+            var compared = 0;
             for (var i = 0; i < PlayableRaces.Length; i++)
             {
                 var raceData = LoadRaceData(PlayableRaces[i]);
+                // Skipping an unloadable race answered "ok" for ANY slot after comparing nothing, which is the
+                // one input this check exists to reject. Validate treats the same missing asset as a problem,
+                // so a skip here let the two halves of one registry disagree.
                 if (raceData == null || raceData.wardrobeSlots == null)
-                    continue;
+                {
+                    reason = "could not be verified: race '" + PlayableRaces[i] + "' could not be loaded.";
+                    return false;
+                }
+
+                compared++;
 
                 if (!raceData.wardrobeSlots.Contains(target))
                 {
                     reason = "does not exist on race '" + PlayableRaces[i] + "'.";
                     return false;
                 }
+            }
+
+            if (compared == 0)
+            {
+                reason = "could not be verified: no playable race was compared.";
+                return false;
             }
 
             reason = "ok";

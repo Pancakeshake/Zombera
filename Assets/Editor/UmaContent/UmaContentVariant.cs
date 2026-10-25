@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Zombera.Editor
@@ -74,6 +75,31 @@ namespace Zombera.Editor
             }
 
             return true;
+        }
+
+        /// <summary>
+        ///     The index of the first variant in <paramref name="variants" /> carrying <paramref name="name" />,
+        ///     or -1. Names are compared ordinal-ignore-case because they are not labels: every asset path a
+        ///     variant writes is derived from <c>itemName + "_" + variantName</c> (recipe, item, armour, icon),
+        ///     so two rows named "Red" are not two variants. The factory's load-or-create returns the FIRST
+        ///     row's recipe and item for the second, and the second row overwrites them - one variant on disk
+        ///     while both are reported as built.
+        /// </summary>
+        public static int IndexOfName(IReadOnlyList<UmaContentVariant> variants, string name)
+        {
+            if (variants == null || string.IsNullOrWhiteSpace(name))
+                return -1;
+
+            var trimmed = name.Trim();
+            for (var i = 0; i < variants.Count; i++)
+            {
+                var other = variants[i];
+                if (other == null || string.IsNullOrWhiteSpace(other._name)) continue;
+                if (string.Equals(other._name.Trim(), trimmed, StringComparison.OrdinalIgnoreCase))
+                    return i;
+            }
+
+            return -1;
         }
 
         /// <summary>

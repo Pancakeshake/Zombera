@@ -2487,3 +2487,200 @@ spending effort on her shirt, and this is her shirt.
 
 - The sleeve-region log fix from the previous round is in and the stale `radius * 1.35` band is gone.
 - `run_swat_build.ps1` gained the count gate it claimed to have and a diagnostic for which half failed.
+
+---
+
+## Round 32 - the boot was 13 cm past the toe at BOTH ends, and the fit passed 16/16
+
+The brief: fine-tune shoe placement inside the complete asset pipeline. The pipeline was built in Round 31;
+the SWAT boots had not been through it carrying their own fitting facts.
+
+### The defect, measured
+
+Build 75's boot row was `slot="Feet"` and a stand-off. Everything else came from the placer's global defaults,
+and the defaults had been measured on the **Camo** boot. The two boots are not the same plan-form:
+
+| boot | authored sole (own frame) | aspect | foot aspect |
+|---|---|---|---|
+| `Camo_boots` | 0.435 x 0.200 m | 2.18 | 2.13 |
+| `Swat Boots` | 0.9528 x 0.3035 m | **3.14** | 2.13 |
+
+The placer's uniform scale is `max(length_scale, width_scale)`. On the SWAT boot the width target wins at
+0.6113 and drags the length with it: build 75 measured a **0.5824 m sole on a 0.3192 m foot**, with
+**0.1316 m past the toe and 0.1316 m past the heel**. It is a clown shoe, and it passed **16/16 fit checks**:
+the shell test asks only whether every garment vertex is outside the body, which a shoe 1.8x the foot length
+satisfies perfectly. This is the same shape of failure as the rest of this document - a proxy that cannot see
+the thing being judged - and it is why the evidence below is the sole's measured dimensions and the rendered
+silhouette, not the gate count.
+
+### The fix is a row, not a new default
+
+`--boot-plan-separate` already existed and its own help text quotes this exact SWAT measurement; it had never
+been switched on. Switching it on globally would be wrong for the Camo boot, so the values went into the item
+registry as `boot_fit`, the same mechanism as `hat_seat`:
+
+```python
+"Swat Boots": dict(slot="Feet", median_allowed_m=0.090, poly_budget=500,
+                   boot_fit=dict(plan_separate=True, height_follow="mean",
+                                 length_gain=1.12, width_gain=1.24,
+                                 shaft_gain=0.5, shaft_clear=0.005,
+                                 cover_faces=True)),
+```
+
+`apply_spec` validates the dict and writes each key onto the existing **per-item** `opts` table, so the row
+replaces the flag for that one garment and any key it omits still falls back to the flag. `items.py` refuses
+an unknown key, a wrong type, or a `boot_fit` on a non-boot placer; `selfcheck.py` also parses the fit's own
+`add_argument` calls and fails if a registry key names no real flag. That is 65/65 self-checks.
+
+### The measured result
+
+`--only fit --from 75 --race both --items "Swat Boots"` with **no extra args** (registry only):
+
+| | build 75 (uniform) | registry fit |
+|---|---|---|
+| male sole length x width | 0.5824 x 0.1944 m | **0.3638 x 0.213 m** |
+| female sole length x width | 0.5280 x 0.1682 m | **0.3507 x 0.194 m** |
+| male toe / heel overhang | +131.6 / +131.6 mm | **+25.4 / +19.2 mm** |
+| female toe / heel overhang | +110.4 / +110.4 mm | **+25.1 / +18.4 mm** |
+| foot vertices outside | 0 / 178 (male) | 0 / 178 male, 0 / 180 female |
+| fit checks | 16/16 | **16/16** |
+
+The plan scale on the male is 0.3752 along, 0.6113 across, 0.4789 in height (the female's is
+0.3610 / 0.5541 / 0.4473). The height went through all three choices, because 0.396 m looked acceptable at
+full-body distance and too tall in a knee-down crop:
+
+| `height_follow` | shaft | verdict |
+|---|---|---|
+| `width` | 0.396 m | mid-calf bucket that takes over the lower leg - rejected |
+| `mean` | **0.310 m** (0.296 m after the rim pass) | **chosen** - just above the ankle, trouser overlaps it |
+| `length` | 0.232 m | deflated shoe, instep gap where the body's foot shows through the tongue - rejected |
+
+The full-body renders are `clothes-fit/shots/body-registry-M/front.png` and `...-F/front.png`; the
+before/after sheet is `clothes-fit/shots/boots-before-after.png`.
+
+### The shaft was a bucket, and half the widening fixed it
+
+The fit's `widen_boot_shaft` pass exists because the trousers covered the boot. At the tall height and full
+gain it pushes every ring to the trouser circle plus 10 mm, and on this boot that measured **0.253 m across at
+z 0.30 against 0.156 m of trousers** - a bucket with a boot inside it. At `shaft_gain=0.5` / `shaft_clear=0.005`:
+
+- at the tall height, worst trouser protrusion **52.7 -> 29.6 mm**, p95 **38.2 -> 21.2 mm**;
+- at the chosen mean height the same settings measure worst **33.8 mm**, p95 **17.9 mm**;
+- the 48-ray fan still reports the trousers INSIDE the boot on **77-81%** of directions at z 0.21-0.25, with
+  **zero** rays missing the boot at the shaft heights.
+
+`cover_faces=True` is the SWAT heel pass. It moves only the boot surface near a body FACE sample that is
+outside, which the vertex test cannot see. At the chosen mean height the worst face sample is **0.6 mm** on the
+male (6.3 mm at the tall height), so the heel is effectively closed; the remaining pink at full-body framing
+is a small sliver, not the open patch build 75 showed.
+
+### The UVs are intact; the plan scale stretches the texture
+
+The fit only moves vertices, and `AgentScripts/probe_boot_uv.py` confirms the layout is the source's: the same
+53 islands, the same UV area (0.4835), **0 of 1992 loop UVs outside 0..1, 0 zero-area UV faces**, 48.2% atlas
+coverage and 0.27% overdraw. What changes is texel density, because the boot is compressed 1.63x more along the
+foot than across it:
+
+| | source | fitted (mean height) |
+|---|---|---|
+| UV layout | 53 islands, 0 missing/degenerate | identical |
+| UV bounds | u 0.002..0.998, v 0.002..0.977 | identical |
+| atlas coverage / overdraw | 48.2% / 0.27% | 48.2% / 0.27% |
+| anisotropy p50 / p95 | 1.06 / 1.50 | **1.67 / 3.16** |
+| area over 2:1 | 1.2% | **25.3% male, 30.5% female** |
+
+The checker render shows the stretch on the **toe and upper**; the shaft stays square because that is the part
+compressed least. The albedo is a noisy camo and the lit render does not read as stretched, so the checker is
+a stress test rather than a visible defect. The two sheets are composed at
+`clothes-fit/shots/boot-uv-before-after.png`.
+
+### The re-unwrap + rebake works
+
+The recommended fix was built as `AgentScripts/rebake_boot_uv.py`. It freezes the fitted shape, clears the
+retopo UVs, smart-projects a new layout, appends `Swat Boots_source` from the padded blend, places each source
+island over its fitted island in the boot's own sole frame (anisotropic bbox scale + toe yaw), bakes
+albedo/normal/roughness at 1024 with selected-to-active, and copies the new UVs and material back onto the
+still-skinned object.
+
+Measured on the male:
+
+| | old fit | re-unwrapped + rebaked |
+|---|---|---|
+| anisotropy p50 / p95 | 1.67 / 3.16 | **1.08 / 1.51** |
+| area over 2:1 | 25.3% | **0.9%** |
+| atlas coverage / overdraw | 48.2% / 0.27% | 51.9% / 0.26% |
+| UVs outside 0..1 / degenerate | 0 / 0 | **0 / 0** |
+
+That is the source's own 1.06 / 1.50 / 1.2% - the stretch is gone, and the checker is square on both the toe
+and the shaft. The female run was the second check and measures **1.10 / 1.49 / 0.4%** (same code, same source,
+her own foot frame), so this is not one-rig tuning. The baked atlases and blends are in
+`clothes-fit/shots/boot-rebake-M/` and `...-F/`; the before/after checker is
+`clothes-fit/shots/boot-uv-rebaked-before-after.png`.
+
+It is a **prototype**, not yet a pipeline step: it runs one boot object per Blender session, the atlas is
+unpadded (the pipeline's 2b pad still has to run before mips), and `pipeline.py` does not call it yet. The next
+move is a `rebake` stage/post-fit hook plus a gate on `anisotropy p50 <= 1.3`. The source is appended from the
+padded blend and placed per island with the boot's own sole frame, so the bake is not tied to a hand transform.
+
+A cheaper trade was measured and **not** adopted:
+`length_gain=1.24` / `width_gain=1.10` reduces the over-2:1 area 25.3 -> 18.5%, but adds 13 mm past the toe
+and 19 mm past the heel on each boot. The silhouette was the priority, and 18.5% is still not a fix.
+
+### Published build 95 - the fixed boots are the current result
+
+`clothes-fit/build95.blend` is **build 94 plus this boot fit and rebake**, so the latest published outfit now
+has the fixed shoes instead of the inherited 0.55 m ones:
+male **0.370 m long x 0.296 m tall**, female **0.364 x 0.275**. The fit passed 16/16; the neighbour proof is
+**20 of 20 objects and 2 of 2 rig poses identical to build94** (`shots/build94-boots-refit/hash-before.log`
+against `hash-build95.json`), and the proof sheets are `clothes-fit/build95-M/` and `build95-F/`.
+
+Two mechanics matter for the next refit:
+
+- **A published deliverable hides its collections.** Run the fit on it as-is and the pose check reads
+  `moves 0.0000 m` because the depsgraph never deforms the boot; with every collection unhidden first it is
+  16/16. The unhide is a working-copy step, not a content change.
+- **`--only fit` still prefers the step's `03-assemble/assembled.blend`.** For build94 that file is build92's
+  assembly, so fitting from it would revert the new armour. The published build was used as the fit base
+  instead, and the neighbour hash proves nothing else moved. Making the resolver prefer the published build
+  for an incremental item refit is the next pipeline fix, not a content question.
+
+The registry row is the default: any fit of `Swat Boots` produces this geometry. The rebake is still a
+post-process (build95 contains it; a future full build gets the fit but not the rebake until it is a stage).
+
+### Why the incremental gate on this evidence says FAIL
+
+The fit and gate 7 pass. The neighbour-hash gate does not, and it is not the boots: `--only fit --from 75`
+reads `build75/steps/03-assemble/assembled.blend`, which is build 74 plus the cut sources, while the published
+`build75.blend` carries the hand-grafted packs and Camo items from the rounds before. Comparing the published
+file to a fit grown from the assembled base therefore reports every grafted neighbour as changed. That is the
+Round 31 lesson again - **a build assembled by hand from several saves is not the pipeline** - and it is why
+the published `build75.blend` was left untouched; the boots evidence is the fit step's own `report.txt` and
+`fitted.blend`.
+
+### Still open, and deliberately not chased
+
+- The female ray-fan probe still splits sides by `x >= 0` (the known bug from Round 24); her boots are measured
+  by `probe_boot_fit.py` instead, where the numbers above come from.
+- The sole is 0.21 m wide because `enclose_foot` drives it: the body's foot is a coarse mesh and the boot's
+  upper foot section is narrower than the foot, so the enclosure pass pushes it out. That is geometry, not a
+  knob; a shape pass on the source is the next move if the width matters.
+- `Camo_boots` carries no `boot_fit` on purpose. It is the item the global defaults were measured on, and its
+  sole aspect already matches the foot's.
+- The heel under-cut leaves a **0.6 mm** grazing sliver, not a hole: the retopo is watertight (0 boundary /
+  non-manifold / zero-area edges), and a boot-only emissive render shows a solid silhouette. Two fit-side fixes
+  were measured and **rejected**: stronger `cover_faces` (reach 0.08 / cap 0.03) opens a 39 mm ankle gap, and
+  a 3 mm heel-ward shift only moves the breach to the instep (0.63 mm). The remaining fix is a **retopo heel
+  shape change** (fill/round the under-cut), not a fit push. The default cover is kept.
+
+### Files
+
+| file | change |
+|---|---|
+| `scripts/complete-asset/items.py` | `boot_fit` schema + `validate_boot_fit`; the SWAT row now owns its boot values; the Camo row records why it does not |
+| `scripts/blender/EquipClothesOnUmaBody.py` | `BOOT_FIT_*` schema, `apply_boot_fit`, boot keys in `PER_ITEM_OPTS`, and a per-key verification in `apply_spec` |
+| `scripts/complete-asset/selfcheck.py` | four refusal cases, the registry-to-`add_argument` key check, the schema comparison, the height pin, and the SWAT/Camo split |
+| `scripts/complete-asset/pipeline.py` | `--list` names `boot-fit`, so the per-item row is visible where the item list is read |
+| `AgentScripts/probe_boot_uv.py` | the UV audit: layout identity, area-weighted density/anisotropy, atlas coverage/overdraw |
+| `AgentScripts/rebake_boot_uv.py` | the re-unwrap + selected-to-active rebake prototype (albedo/normal/roughness), per fitted boot |
+| `scripts/complete-asset/README.md` | the boot-fit section and its measurements |
+

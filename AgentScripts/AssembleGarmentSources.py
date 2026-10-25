@@ -31,6 +31,9 @@ p.add_argument("--keep-replaced-assets", dest="keep_replaced", action="store_tru
                     "because a leftover unpadded material ends up ONE SUFFIX away from the live padded one")
 opts = p.parse_args(args)
 
+# The collection the authored garments live in, everywhere else in this pipeline.
+SOURCE_COLLECTION = "Clothes Source"
+
 
 def base_name(name):
     """Blender's collision suffix is '.001': strip it so the live datablock can take the plain name back."""
@@ -144,8 +147,19 @@ for name, path in entries:
                   % (name, len(pruned), ", ".join(pruned)))
     new.name = name
     new.data.name = name + "_mesh"
-    if not new.users_collection:
-        bpy.context.scene.collection.objects.link(new)
+    # THE AUTHORED SET LIVES IN ONE COLLECTION. Appending links the new object to the scene's ROOT, so a build
+    # ended up with the SWAT sources loose beside the bodies - measured on build 72: "ROOT loose objects:
+    # ['Swat Helmet', 'Swat Armour', 'Swat Pants', 'Swat Boots', 'Swat Gloves']" - while the camo and general
+    # sources sat in `Clothes Source`. Link it there and unlink it from wherever the append put it.
+    src_col = bpy.data.collections.get(SOURCE_COLLECTION)
+    if src_col is None:
+        src_col = bpy.data.collections.new(SOURCE_COLLECTION)
+        bpy.context.scene.collection.children.link(src_col)
+    if src_col.objects.get(new.name) is None:
+        src_col.objects.link(new)
+    for other in list(new.users_collection):
+        if other.name != SOURCE_COLLECTION:
+            other.objects.unlink(new)
     # Read the material names AFTER any rename, so the log shows what the build will actually hold.
     mats = [s.material.name for s in new.material_slots if s.material]
     print("ASSEMBLE %-14s %d v %d f (%d quads) uv %d mats %s"

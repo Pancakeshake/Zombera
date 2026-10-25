@@ -229,14 +229,16 @@ namespace Zombera.Editor
 
             var smoothingNote = WeldAndSmooth(set, garment, triangles);
 
+            // Count the array that is SHIPPED, not perVertex: WeldAndSmooth replaces set.BonesPerVertex
+            // (UmaWeightTransfer.Weld.cs:60) and that replacement is what the slot's mesh is built from.
             var covered = 0;
-            for (var i = 0; i < perVertex.Length; i++)
-                if (perVertex[i] > 0)
+            for (var i = 0; i < set.BonesPerVertex.Length; i++)
+                if (set.BonesPerVertex[i] > 0)
                     covered++;
 
             var sb = new StringBuilder();
-            sb.AppendLine("weight transfer: " + covered + " of " + garment.Length + " vert(s) weighted, " +
-                          weights.Count + " influence(s) over " + hashes.Length + " bone(s)");
+            sb.AppendLine("weight transfer: " + covered + " of " + set.VertexCount + " vert(s) weighted, " +
+                          set.Weights.Length + " influence(s) over " + set.BoneHashes.Length + " bone(s)");
             sb.AppendLine("weight transfer: mean distance to the body SURFACE = " +
                           (matched > 0 ? (totalDistance / matched).ToString("F4") : "?") +
                           " m, worst = " + worstDistance.ToString("F4") + " m (limit " +
@@ -250,6 +252,28 @@ namespace Zombera.Editor
             if (covered == 0)
             {
                 reason = "no garment vertex could be weighted from the body.";
+                return false;
+            }
+
+            // A vertex with zero influences is skinned to UMA's root at the feet and tears away from the body, so a
+            // shortfall is a failure, not a number in the report.
+            if (covered < set.VertexCount)
+            {
+                reason = (set.VertexCount - covered) + " of " + set.VertexCount +
+                         " vert(s) carry no skin weight after the weld, so they would be skinned to the root at the feet.";
+                return false;
+            }
+
+            // The trust limit is a verdict, not a statistic: a vertex past it samples its weights from whatever body
+            // surface happened to be nearest, which across a gap is the far wall of the limb. The gate is TOTAL rather
+            // than per-vertex because a hanging hem or a pack strap legitimately sits further from the body than three
+            // slot clearances, so a per-vertex rule would reject loose garments by design. Trusting NO vertex is the
+            // failure that cannot be legitimate: every weight came from the wrong surface, not just the edge's.
+            if (outOfRange >= set.VertexCount)
+            {
+                reason = outOfRange + " of " + set.VertexCount + " vert(s) sit further than the " +
+                         maxDistanceMetres.ToString("F3") + " m trust limit from the body surface (worst " +
+                         worstDistance.ToString("F4") + " m), so not one vertex was sampled from the surface this garment covers.";
                 return false;
             }
 

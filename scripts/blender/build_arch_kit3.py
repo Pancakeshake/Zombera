@@ -502,6 +502,9 @@ def build_all(scene, out_dir):
     print("KIT3_VIOLATIONS=%s" % (",".join(bad) if bad else "none"))
     print("KIT3_OUT=" + out_dir)
     print("KIT3_DONE")
+    if bad:
+        print("KIT3_VERDICT_FAILED")
+        sys.exit(1)
     return bad
 
 

@@ -391,6 +391,7 @@ def main():
 
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_EEVEE"
+    scene.eevee.taa_render_samples = SAMPLES
 
     world = bpy.data.worlds.get("ShowcaseWorld") or bpy.data.worlds.new("ShowcaseWorld")
     scene.world = world
@@ -472,6 +473,7 @@ def main():
     print("SHOWCASE_DONE")
     if not check_ok:
         print("SHOWCASE_ASSEMBLY_FAILED")
+        sys.exit(1)
 
 
 def _piece_y(ob):

@@ -32,10 +32,14 @@ namespace Zombera.Editor
 
             try
             {
-                if (!PrepareIconScene(new StringBuilder()))
-                    return "icon scene unavailable: " + (_iconSceneProblem ?? "(no reason recorded)");
+                // A real builder, kept: PrepareIconScene appends the scene switch it makes, and that
+                // switch replaces the open scene, so it must reach this probe's output.
+                var builder = new StringBuilder();
+                if (!PrepareIconScene(builder))
+                    return "icon scene unavailable: " + (_iconSceneProblem ?? "(no reason recorded)") +
+                           "\n" + builder;
 
-                return assetPath + "\n" + RenderZoomSweep(prefab);
+                return builder + assetPath + "\n" + RenderZoomSweep(prefab);
             }
             catch (Exception exception)
             {
@@ -57,18 +61,22 @@ namespace Zombera.Editor
 
             try
             {
-                if (!PrepareIconScene(new StringBuilder()))
-                    return "icon scene unavailable: " + (_iconSceneProblem ?? "(no reason recorded)");
+                // A real builder, kept: the scene switch PrepareIconScene may perform has to be visible
+                // in this probe's output rather than discarded.
+                var builder = new StringBuilder();
+                if (!PrepareIconScene(builder))
+                    return "icon scene unavailable: " + (_iconSceneProblem ?? "(no reason recorded)") +
+                           "\n" + builder;
 
                 if (!TryPrepareScratchFolder(out var folder))
-                    return "scratch folder unavailable";
+                    return builder + "scratch folder unavailable";
 
                 var zoom = ComputeFramingZoom(prefab);
                 var output = folder + "/computed.png";
-                var ok = InventoryIconRenderPipelineTool.CapturePrefabIconToPath(
-                    prefab, output, zoom, out var error);
+                var ok = InventoryIconRenderPipelineTool.CaptureProbeIconToPath(
+                    prefab, output, zoom, null, out var error);
 
-                return assetPath + "\n   computedZoom=" + zoom.ToString("0.####") +
+                return builder + assetPath + "\n   computedZoom=" + zoom.ToString("0.####") +
                        "\n   ok=" + ok + (ok ? "  output=" + output : "  error=" + error);
             }
             catch (Exception exception)
@@ -149,13 +157,16 @@ namespace Zombera.Editor
 
             try
             {
-                if (!PrepareIconScene(new StringBuilder()))
-                    return "icon scene unavailable: " + (_iconSceneProblem ?? "(no reason recorded)");
+                // A real builder, kept and reused below, so a scene switch heads the same report as the
+                // measured render result instead of being thrown away.
+                var builder = new StringBuilder();
+                if (!PrepareIconScene(builder))
+                    return "icon scene unavailable: " + (_iconSceneProblem ?? "(no reason recorded)") +
+                           "\n" + builder;
 
                 if (!TryPrepareScratchFolder(out var folder))
-                    return "scratch folder unavailable";
+                    return builder + "scratch folder unavailable";
 
-                var builder = new StringBuilder();
                 builder.AppendLine(assetPath);
 
                 var framed = RenderIconWithMeasuredFraming(prefab, folder + "/measured.png", builder);
@@ -208,8 +219,8 @@ namespace Zombera.Editor
             for (var i = 0; i < zooms.Length; i++)
             {
                 var output = folder + "/zoom" + zooms[i].ToString("0") + ".png";
-                var ok = InventoryIconRenderPipelineTool.CapturePrefabIconToPath(
-                    prefab, output, zooms[i], out var error);
+                var ok = InventoryIconRenderPipelineTool.CaptureProbeIconToPath(
+                    prefab, output, zooms[i], null, out var error);
 
                 builder.AppendLine("   zoom=" + zooms[i].ToString("0") + "  ok=" + ok + "  " +
                                    (ok ? output : "error=" + error));

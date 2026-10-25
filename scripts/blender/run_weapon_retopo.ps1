@@ -72,6 +72,25 @@ New-Item -ItemType Directory -Force -Path $pipeline, $export | Out-Null
 if (-not (Test-Path $Blender)) { throw "Blender not found: $Blender" }
 if (-not (Test-Path $Master)) { throw "Master blend not found: $Master" }
 
+# A crash is not a reported failure: Blender writes a traceback to stderr and exits non-zero, but never
+# emits `DONE ... ok=False`, and the previous run's output still satisfies Test-Path. Check the real exit
+# code at every stage and quote the stderr/log tail, so the message names the traceback.
+function Get-BlenderExitError($code, $log) {
+    if ($code -eq 0) { return $null }
+    $errFile = "$log.err"
+    $tail = @()
+    foreach ($f in @($log, $errFile)) {
+        if (Test-Path $f) {
+            $tail += @(Get-Content $f -Tail 8 -ErrorAction SilentlyContinue)
+        }
+    }
+    return "Blender exited with code $code - see $log and $errFile`n$($tail -join "`n")"
+}
+
+# `--python-exit-code 1` (passed before `--python` on every call below) is the other half of this gate.
+# On an uncaught Python exception Blender prints a traceback, keeps going and still exits 0, so without
+# the flag a stage that raised looks exactly like one that ran - and the output-file checks then pass on
+# the PREVIOUS run's file, which is the defect this gate exists to close.
 $results = @()
 
 foreach ($w in $Weapons) {
@@ -86,7 +105,7 @@ foreach ($w in $Weapons) {
     $padDir = Join-Path $pipeline "padded\$w"
     $fbx = Join-Path $export "${w}_Retopo.fbx"
     $texDir = Join-Path $export "textures\$w"
-    $status = [ordered]@{ weapon = $w; extract = ""; retopo = ""; bake = ""; pad = ""; export = ""; quads = 0 }
+    $status = [ordered]@{ weapon = $w; extract = ""; retopo = ""; bake = ""; pad = ""; export = ""; quads = $null }
 
     # ---- 0. extract from the master
     if ($SkipExisting -and (Test-Path $src)) {
@@ -94,8 +113,10 @@ foreach ($w in $Weapons) {
         $status.extract = "skipped"
     } else {
         $log = Join-Path $pipeline "$w-0-extract.log"
-        & $Blender --background --factory-startup --python (Join-Path $scripts "extract-weapon-source.py") -- `
+        & $Blender --background --factory-startup --python-exit-code 1 --python (Join-Path $scripts "extract-weapon-source.py") -- `
             --blend $Master --object $w --output $src *> $log
+        $exitErr = Get-BlenderExitError $LASTEXITCODE $log
+        if ($exitErr) { throw "$w : extract failed: $exitErr" }
         if (-not (Test-Path $src)) { throw "$w : extract produced no output - see $log" }
         $sizeMb = [math]::Round((Get-Item $src).Length / 1MB, 1)
         Write-Host "  0/5 extract  -> $sizeMb MB" -ForegroundColor Green
@@ -108,24 +129,33 @@ foreach ($w in $Weapons) {
         $status.retopo = "skipped"
     } else {
         $log = Join-Path $pipeline "$w-1-retopo.log"
-        $p = Start-Process -FilePath $Blender -PassThru -RedirectStandardOutput $log `
+        # `-Wait` is required for `$p.ExitCode` to be populated: with -PassThru alone it stays null even
+        # after an explicit WaitForExit(), which would make a successful run look like a crash.
+        $p = Start-Process -FilePath $Blender -PassThru -Wait -RedirectStandardOutput $log `
             -RedirectStandardError "$log.err" -ArgumentList @(
-            "--factory-startup", "--python", (Join-Path $scripts "quad_remesh_gui_cli.py"), "--",
+            "--factory-startup", "--python-exit-code", "1", "--python", (Join-Path $scripts "quad_remesh_gui_cli.py"), "--",
             "--input", $src, "--object", $w, "--output", $retopo,
             "--quads", "$Quads", "--exact", "--symmetry", "none", "--keep-source")
         $p.WaitForExit()
+        $exitErr = Get-BlenderExitError $p.ExitCode $log
+        if ($exitErr) { throw "$w : stage 1 failed: $exitErr" }
         if (-not (Test-Path $retopo)) { throw "$w : stage 1 produced no output - see $log" }
         $line = (Select-String -Path $log -Pattern "DONE phase=" | Select-Object -Last 1).Line
         if ($line -match "ok=False") { throw "$w : stage 1 reported failure - see $log" }
         $imported = (Select-String -Path $log -Pattern "imported '" | Select-Object -Last 1).Line
         Write-Host "  1/5 retopo   $($imported -replace '^\[qr-cli\]\s*','')" -ForegroundColor Green
         $status.retopo = ($imported -replace '^\[qr-cli\]\s*imported\s*','')
+        # `polys=` on that same line is the retopo's measured face count. Parsed HERE, not after the
+        # branches: $imported keeps the previous weapon's line when this stage is skipped.
+        if ($imported -match 'polys=(\d+)') { $status.quads = [int]$Matches[1] }
     }
 
     # ---- 2. UV + bake
     $log = Join-Path $pipeline "$w-2-bake.log"
-    & $Blender --background --factory-startup --python (Join-Path $scripts "qr_bake_textures.py") -- `
+    & $Blender --background --factory-startup --python-exit-code 1 --python (Join-Path $scripts "qr_bake_textures.py") -- `
         $retopo $w "${w}_source" $pipeline $Res 16 *> $log
+    $exitErr = Get-BlenderExitError $LASTEXITCODE $log
+    if ($exitErr) { throw "$w : stage 2 failed: $exitErr" }
     if (-not (Test-Path $baked)) { throw "$w : stage 2 produced no output - see $log" }
     if (-not ((Get-Content $log -Raw) -match "DONE_BAKE")) { throw "$w : stage 2 did not report DONE_BAKE - see $log" }
     $chans = (Select-String -Path $log -Pattern "BAKED_CHANNELS" | Select-Object -Last 1).Line
@@ -135,8 +165,10 @@ foreach ($w in $Weapons) {
 
     # ---- 3. pad (per-weapon directory)
     $log = Join-Path $pipeline "$w-3-pad.log"
-    & $Blender --background --factory-startup --python (Join-Path $scripts "pad_baked_textures.py") -- `
+    & $Blender --background --factory-startup --python-exit-code 1 --python (Join-Path $scripts "pad_baked_textures.py") -- `
         --mesh $baked --output $padded --object $w --reach $Reach --padded-dir $padDir *> $log
+    $exitErr = Get-BlenderExitError $LASTEXITCODE $log
+    if ($exitErr) { throw "$w : stage 3 failed: $exitErr" }
     if (-not ((Get-Content $log -Raw) -match "DONE_PAD")) { throw "$w : stage 2b did not report DONE_PAD - see $log" }
     $cover = (Select-String -Path $log -Pattern "coverage before" | Select-Object -Last 1).Line
     $verify = (Select-String -Path $log -Pattern "VERIFY" | Select-Object -Last 1).Line
@@ -146,9 +178,11 @@ foreach ($w in $Weapons) {
 
     # ---- 4. export
     $log = Join-Path $export "$w-4-export.log"
-    & $Blender --background --factory-startup --python (Join-Path $scripts "rig_with_padded.py") -- `
+    & $Blender --background --factory-startup --python-exit-code 1 --python (Join-Path $scripts "rig_with_padded.py") -- `
         --rigged $padded --padded $padDir --output $final `
         --fbx $fbx --textures $texDir --object $w *> $log
+    $exitErr = Get-BlenderExitError $LASTEXITCODE $log
+    if ($exitErr) { throw "$w : stage 4 failed: $exitErr" }
     if (-not (Test-Path $fbx)) { throw "$w : stage 4 produced no output - see $log" }
     if ((Get-Content $log -Raw) -match "no padded texture was applied") { throw "$w : stage 4 applied no padded textures" }
     $wrote = (Select-String -Path $log -Pattern "WROTE" | Select-Object -Last 1).Line

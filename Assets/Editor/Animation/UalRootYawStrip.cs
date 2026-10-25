@@ -22,11 +22,12 @@ namespace Zombera.Editor.Animation
     ///     applied as a POSE, so the character visibly twists left and right while running. Turning is already
     ///     owned by UnitController.Rotate, so the swing has no job to do here.
     ///
-    ///     WHAT IS REMOVED, AND WHAT IS NOT. Only YAW is flattened. Pitch and roll are left untouched, because
+    ///     WHAT IS REMOVED, AND WHAT IS NOT. Only YAW is removed. Pitch and roll are left untouched, because
     ///     they carry the body lean and the vertical bob that make a run read as a run - removing them would
-    ///     flatten the animation into something stiff. The swing is not zeroed to a constant either: it is
-    ///     flattened to its own MEAN yaw, so a clip authored facing slightly off-centre keeps that offset rather
-    ///     than being snapped to face forward.
+    ///     flatten the animation into something stiff. Yaw is zeroed outright, NOT flattened to its mean: the
+    ///     diagonal clips are authored permanently cranked off-centre (Jog_Fwd_L_Loop's mean yaw is -47.5
+    ///     degrees), so keeping the mean would leave the character running diagonally while facing 45 degrees
+    ///     to the side. Zeroing leaves the clip facing straight ahead, which is what a locomotion clip needs.
     ///
     ///     WHY THE CLIPS ARE COPIED RATHER THAN EDITED. These clips are sub-assets of an FBX. A sub-asset cannot
     ///     hold an edit - re-importing the FBX would discard it - so the corrected curves are written to new
@@ -89,7 +90,7 @@ namespace Zombera.Editor.Animation
             report.AppendLine("UAL ROOT YAW STRIP" + (apply ? "  [APPLY]" : "  [DRY RUN]"));
             report.AppendLine("  time = " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
             report.AppendLine();
-            report.AppendLine("  Flattens the yaw swing in RootQ to its mean. Pitch and roll are preserved.");
+            report.AppendLine("  Removes the yaw swing in RootQ entirely. Pitch and roll are preserved.");
             report.AppendLine();
 
             if (apply)
@@ -115,6 +116,24 @@ namespace Zombera.Editor.Animation
                 if (!HasRootQ(source))
                 {
                     noRootQ.Add(name);
+
+                    if (!apply)
+                    {
+                        report.AppendLine("  " + ShortName(name).PadRight(40)
+                            + " no RootQ - would copy unchanged");
+                        continue;
+                    }
+
+                    // THIS PATH MUST STILL WRITE. It used to report "copied unchanged" and continue before
+                    // CreateAsset, so every clip without a RootQ channel was a missing asset in the output
+                    // folder behind a line saying it was there. The copy is unchanged by construction - there
+                    // is no RootQ to strip - and BuildStrippedCopy applies the same _Loop wrap rule as the rest.
+                    var noYawCopy = BuildStrippedCopy(source, out _, out _, out _);
+                    var noYawPath = OutputFolder + "/" + Sanitise(name) + ".anim";
+                    AssetDatabase.DeleteAsset(noYawPath);
+                    AssetDatabase.CreateAsset(noYawCopy, noYawPath);
+                    written++;
+
                     report.AppendLine("  " + ShortName(name).PadRight(40)
                         + " no RootQ - copied unchanged");
                     continue;
@@ -128,7 +147,7 @@ namespace Zombera.Editor.Animation
                 {
                     report.AppendLine("  " + ShortName(name).PadRight(40)
                         + beforeYaw.ToString("F1").PadRight(10)
-                        + "(would flatten to mean " + meanYaw.ToString("F1") + ")"
+                        + "(would zero yaw; mean was " + meanYaw.ToString("F1") + ")"
                         + "   pitch=" + beforePitch.ToString("F0")
                         + "  roll=" + beforeRoll.ToString("F0"));
                     continue;
@@ -154,7 +173,8 @@ namespace Zombera.Editor.Animation
             report.AppendLine("  written       = " + written);
             report.AppendLine("  missing       = " + missing.Count
                 + (missing.Count > 0 ? ": " + string.Join(", ", missing) : ""));
-            report.AppendLine("  no RootQ      = " + noRootQ.Count);
+            report.AppendLine("  no RootQ      = " + noRootQ.Count
+                + (noRootQ.Count > 0 && apply ? " (copied unchanged, counted in written)" : string.Empty));
             report.AppendLine("  mode          = " + (apply ? "APPLIED" : "dry run"));
             report.AppendLine("  output        = " + OutputFolder);
 
@@ -214,7 +234,7 @@ namespace Zombera.Editor.Animation
             return copy;
         }
 
-        /// <summary>Rebuilds RootQ with the yaw flattened to its mean, keeping pitch and roll.</summary>
+        /// <summary>Rebuilds RootQ with the yaw zeroed out, keeping pitch and roll.</summary>
         private static AnimationCurve[] StripYaw(
             AnimationClip clip, out float afterYaw, out float afterPitch, out float afterRoll)
         {
@@ -238,7 +258,6 @@ namespace Zombera.Editor.Animation
             for (var i = 0; i < source[0].length; i++) times[i] = source[0].keys[i].time;
 
             var count = times.Length;
-            var yaws = new float[count];
             var quats = new Quaternion[count];
 
             for (var i = 0; i < count; i++)
@@ -247,20 +266,7 @@ namespace Zombera.Editor.Animation
                     source[0].Evaluate(times[i]), source[1].Evaluate(times[i]),
                     source[2].Evaluate(times[i]), source[3].Evaluate(times[i]));
                 quats[i] = q;
-                yaws[i] = q.eulerAngles.y;
             }
-
-            // Circular mean, because yaw wraps: a naive average of 179 and -179 gives 0, which is the opposite
-            // of the truth. Averaging the vectors avoids that.
-            var sumSin = 0f;
-            var sumCos = 0f;
-            for (var i = 0; i < count; i++)
-            {
-                var rad = yaws[i] * Mathf.Deg2Rad;
-                sumSin += Mathf.Sin(rad);
-                sumCos += Mathf.Cos(rad);
-            }
-            var meanYaw = Mathf.Atan2(sumSin / count, sumCos / count) * Mathf.Rad2Deg;
 
             var rebuilt = new Quaternion[count];
             for (var i = 0; i < count; i++)

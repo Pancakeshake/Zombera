@@ -288,7 +288,9 @@ arms = appended_arms
 if not arms:
     log("  FAIL: no armature was appended - the meshes have nothing to bind to")
 
-overall_ok = bool(arms)
+# A failed append leaves the file incomplete, so it fails the verdict too. `missing` is reported in
+# RESULT but did not reach this flag, which let a partial merge print `binding_ok = True` and save.
+overall_ok = bool(arms) and not missing
 
 for arm in arms:
     bones = {b.name for b in arm.data.bones}
@@ -354,6 +356,12 @@ log("  binding_ok = %s" % overall_ok)
 if missing:
     log("  FAILED APPENDS: %s" % json.dumps(missing, indent=1))
 
+# A merge that did not verify must not overwrite the master: no save, no "MERGE DONE", non-zero exit.
+# `SystemExit` with a message is this script's existing failure convention (see the append guards above).
+if not overall_ok:
+    log("  REFUSING TO SAVE: verification failed - %s was not written" % OUTPUT)
+    raise SystemExit("binding_ok = False - refusing to write %s" % OUTPUT)
+
 # ---------------------------------------------------------------------------------------------------
 # 5. Save
 # ---------------------------------------------------------------------------------------------------
@@ -361,14 +369,14 @@ log()
 log("--- SAVE ---")
 os.makedirs(os.path.dirname(OUTPUT), exist_ok=True)
 
-# Overwriting the file we opened is legal but irreversible, so take a copy first.
+# Overwriting the file we opened is legal but irreversible, so refresh a single copy of its state on
+# EVERY run that is about to overwrite it - not only the first. The old `if not os.path.exists` kept the
+# backup of the state before the FIRST run and then silently overwrote the master on every re-run (the
+# normal case when tuning an offset). One fixed name keeps this bounded to one extra ~389 MB file.
 if os.path.abspath(OUTPUT) == os.path.abspath(base_path):
     backup = OUTPUT[:-len(".blend")] + ".pre-uma.blend"
-    if not os.path.exists(backup):
-        shutil.copy2(OUTPUT, backup)
-        log("  backup written: %s" % backup)
-    else:
-        log("  backup already exists, left alone: %s" % backup)
+    shutil.copy2(OUTPUT, backup)
+    log("  backup refreshed: %s" % backup)
 
 bpy.ops.wm.save_as_mainfile(filepath=OUTPUT)
 log("  SAVED %s (%.1f MB)" % (OUTPUT, os.path.getsize(OUTPUT) / (1024.0 * 1024.0)))

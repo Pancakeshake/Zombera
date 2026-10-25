@@ -450,6 +450,7 @@ def export_material_textures(mesh_obj, outdir):
     os.makedirs(outdir, exist_ok=True)
     written = []
     seen = set()
+    skipped = []
 
     for slot in mesh_obj.material_slots:
         material = slot.material
@@ -459,9 +460,14 @@ def export_material_textures(mesh_obj, outdir):
             if node.type != "TEX_IMAGE" or node.image is None:
                 continue
             image = node.image
-            if image.name in seen or image.size[0] == 0 or image.size[1] == 0:
+            if image.name in seen:
                 continue
             seen.add(image.name)
+            if image.size[0] == 0 or image.size[1] == 0:
+                skipped.append(image.name)
+                log("WARNING texture %r has no pixel data (size %dx%d) - NOT exported"
+                    % (image.name, image.size[0], image.size[1]))
+                continue
             stem = os.path.splitext(os.path.basename(image.filepath))[0] if image.filepath else image.name
             if not stem:
                 stem = image.name
@@ -473,7 +479,17 @@ def export_material_textures(mesh_obj, outdir):
                 log("texture %-34s -> %s" % (image.name, path))
             except Exception as error:  # noqa: BLE001 - one bad image must not stop the export
                 log("WARNING could not write texture %r: %s" % (image.name, error))
+        # A material whose every image was skipped ships untextured and Unity generates flats over it,
+        # which is exactly what --textures exists to prevent - so it is refused, not merely logged.
+        images = {node.image.name for node in material.node_tree.nodes
+                  if node.type == "TEX_IMAGE" and node.image is not None}
+        if images and all(name in skipped for name in images):
+            raise SystemExit("--textures: material %r has %d image(s) and none has pixel data: %s"
+                             % (material.name, len(images), ", ".join(sorted(images))))
 
+    if skipped:
+        log("WARNING skipped %d image(s) with no pixel data: %s"
+            % (len(skipped), ", ".join(skipped)))
     if not written:
         log("no material textures found to export")
     return written
@@ -1041,6 +1057,12 @@ def run(opts):
         raise SystemExit("armature %r not found" % armature_name)
 
     body = bpy.data.objects.get(opts.body)
+    if body is None:
+        # Silent before: every fit measurement below is guarded by `if body is not None`, so a typo here
+        # exported with no fit block at all and still reported ok. Refuse, naming what could not be found.
+        raise SystemExit("--body %r not found in %s (meshes: %s)"
+                         % (opts.body, opts.blend,
+                            [o.name for o in bpy.data.objects if o.type == "MESH"]))
 
     # ------------------------------------------------------------------ solve the frame, if asked
     #
@@ -1344,6 +1366,9 @@ def main():
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(STATE["report"], handle, indent=2)
         log("report: %s" % path)
+    # A caller that reads the exit status must be able to see a failed run without parsing stdout. This
+    # exporter has ONE item, so its `ok` (all(checks.values()), set by run) is itself the count: 1 of 1.
+    sys.exit(0 if STATE["report"].get("ok") else 1)
 
 
 main()

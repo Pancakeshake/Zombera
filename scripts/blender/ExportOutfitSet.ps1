@@ -6,7 +6,7 @@
 # rigs differ in every one of them. Typing that twelve times is how an item quietly gets the other gender's
 # armature and exports a garment that renders at the wrong scale.
 #
-# THE MANIFEST IS THE PRODUCT. One row per item is written to AgentScripts/outfits.txt, which is what the
+# THE MANIFEST IS THE PRODUCT. One row per EXPORTED item is written to AgentScripts/outfits.txt, which is what the
 # Unity side reads - the Blender args and the pipeline inputs cannot drift apart because they come from the
 # same table.
 #
@@ -28,6 +28,10 @@ param(
     [string[]]$Only = @()
 )
 
+# `powershell -File ... -Only A,B` delivers the comma list as ONE string (the -File parser does not split it
+# into a [string[]]), so the documented multi-item form matched no item at all; split it before the filter.
+$Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+
 # NOT 'Stop'. Blender writes deprecation warnings to stderr on every run (and this script was killed by
 # one: "'Material.use_nodes' is expected to be removed in Blender 6.0"). With ErrorActionPreference=Stop
 # a native command's stderr becomes a TERMINATING NativeCommandError, so the first warning aborted the
@@ -40,6 +44,16 @@ if (-not (Test-Path $blender)) { throw "blender not found: $blender" }
 if (-not (Test-Path $Blend)) { throw "master blend not found: $Blend" }
 if (-not (Test-Path $MaleBodyJson)) { throw "male body json missing - run ExportUmaBodyJson.RunAll first" }
 if (-not (Test-Path $FemaleBodyJson)) { throw "female body json missing - run ExportUmaBodyJson.RunAll first" }
+
+# THE FULL BLENDER OUTPUT IS KEPT, per item. The exporter prints a Python traceback WITHOUT the
+# '[shirt-shell]' prefix, so filtering the stream in place (the old behaviour) discarded the only text that
+# names a failure and there was no log to fall back on. Only the prefixed lines are echoed; on failure the
+# log tail is quoted, which is what the sibling orchestrators do with `*> $log`.
+function Write-BlenderLogTail($path) {
+    if (-not (Test-Path -LiteralPath $path)) { return }
+    Write-Host ("    blender log: {0}" -f $path)
+    Get-Content -LiteralPath $path -Tail 24 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ('    ' + $_) }
+}
 
 # item | wardrobe slot | source race | blend mesh object(s) | armature | reference body | rigid bone
 #
@@ -66,11 +80,11 @@ $items = @(
     @{ Item = 'Backpack_F';    Slot = 'Cape';   Race = 'HumanFemale'; Mesh = 'Backpack_F';    Armature = 'Hips_Female'; Body = 'UMA_Human_Female'; Rigid = 'Spine1Adjust' }
 )
 
+# THE MANIFEST DESCRIBES WHAT WAS ACTUALLY EXPORTED. Rows are added per successful export in the loop below,
+# not from `$items`: a `-Only` run must not list the nine FBX it did not produce, and a failed item must not
+# leave a row naming a stale file - UmaOutfitSetRunner refuses the WHOLE set on one missing FBX.
 $manifest = New-Object System.Collections.Generic.List[string]
 $manifest.Add('# item|wardrobeSlot|sourceRace|exportFbx|textureDir')
-foreach ($row in $items) {
-    $manifest.Add(('{0}|{1}|{2}|{3}\{0}\{0}.fbx|{3}\{0}\textures' -f $row.Item, $row.Slot, $row.Race, $OutRoot))
-}
 
 $results = @()
 foreach ($row in $items) {
@@ -94,18 +108,32 @@ foreach ($row in $items) {
     if ($row.Rigid) { $args += @('--rigid-bone', $row.Rigid) }
 
     Write-Host ("=== {0,-20} slot={1,-10} race={2}" -f $item, $row.Slot, $row.Race)
-    $lines = & $blender --background --factory-startup --python $exporter -- @args 2>&1 |
-        Select-String -Pattern '^\[shirt-shell\]' | ForEach-Object { $_.Line }
+    New-Item -ItemType Directory -Force -Path $out | Out-Null
+    $logPath = Join-Path $out ($item + '-export.log')
+    $reportPath = Join-Path $out ($item + '-export.json')
+    # The exporter writes the report in a `finally`; a report left by the PREVIOUS run must not be read as this
+    # run's result when the process dies before that (a crash, a bad --report value, an import failure).
+    Remove-Item -LiteralPath $reportPath -ErrorAction SilentlyContinue
+    $blenderOutput = & $blender --background --factory-startup --python $exporter -- @args 2>&1
+    $blenderOutput | ForEach-Object { $_.ToString() } | Set-Content -Path $logPath -Encoding UTF8
+    $lines = $blenderOutput | Select-String -Pattern '^\[shirt-shell\]' | ForEach-Object { $_.Line }
     $lines | Select-String -Pattern 'solved frame|joined |rigid-bound|signed fit PLACED|re-import|check .* FAIL|DONE|WARNING|Error' |
         ForEach-Object { Write-Host ('    ' + $_.Line) }
 
-    $reportPath = Join-Path $out ($item + '-export.json')
-    if (-not (Test-Path $reportPath)) { throw "no report written for $item - the export died before the finally block" }
+    if (-not (Test-Path $reportPath)) {
+        Write-BlenderLogTail $logPath
+        throw "no report written for $item - the export died before the finally block (log: $logPath)"
+    }
     $report = Get-Content $reportPath -Raw | ConvertFrom-Json
+    # NO $LASTEXITCODE GATE, deliberately: the report JSON is the verdict (it names the failed checks and
+    # carries the measurements), so the exporter's sys.exit(0 if ok else 1) is inert for this caller.
+    # A raised stage writes the report with no `checks`, and the traceback in the log is then the only reason.
+    if (-not $report.ok -and -not $report.checks) { Write-BlenderLogTail $logPath }
 
+    $ok = [bool]$report.ok
     $results += [pscustomobject]@{
         Item      = $item
-        Ok        = [bool]$report.ok
+        Ok        = $ok
         Verts     = $report.verify.vertices
         Residual  = $report.align_body.residual_m
         FitMedian = $report.fit_placed.median_m
@@ -115,10 +143,15 @@ foreach ($row in $items) {
         Bytes     = $report.written.bytes
         Failed    = if ($report.checks) { ($report.checks.PSObject.Properties | Where-Object { -not $_.Value } | ForEach-Object { $_.Name }) -join ',' } else { 'no checks' }
     }
+
+    if ($ok) {
+        $manifest.Add(('{0}|{1}|{2}|{3}\{0}\{0}.fbx|{3}\{0}\textures' -f $row.Item, $row.Slot, $row.Race, $OutRoot))
+    }
 }
 
+if ($results.Count -eq 0) { throw "no item was exported (check -Only) - manifest left unchanged: $ManifestPath" }
 $manifest -join "`n" | Set-Content -Path $ManifestPath -Encoding UTF8
-Write-Host "`nmanifest -> $ManifestPath ($($manifest.Count - 1) item(s))"
+Write-Host "`nmanifest -> $ManifestPath ($($manifest.Count - 1) item(s) exported ok)"
 Write-Host "`n=== SUMMARY ==="
 $results | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
 

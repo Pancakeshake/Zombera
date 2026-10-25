@@ -66,7 +66,9 @@ namespace Zombera.Editor
                     vertices, mesh.triangles, query, null, MaxFacetMetres, ChordStepMetres, ChordBudgetMetres,
                     ChordPasses);
 
-                report.ChordsBefore = chord.CuttingBefore;
+                // ChordsBefore is the state the pass was asked to repair, not the state its last round started from:
+                // taken from every round it printed the final round's input and understated the pass's own effect.
+                if (round == 0) report.ChordsBefore = chord.CuttingBefore;
                 report.ChordsAfter = chord.CuttingAfter;
 
                 // THE CHORD CLEAR PUSHES CORNERS APART, so it folds cloth; unmasked, 165 triangles ended up facing into
@@ -222,8 +224,14 @@ namespace Zombera.Editor
             if (reduced.uv != null && reduced.uv.Length == reduced.vertexCount) mesh.SetUVs(0, reduced.uv);
             if (reduced.normals != null && reduced.normals.Length == reduced.vertexCount)
                 mesh.SetNormals(reduced.normals);
-            mesh.subMeshCount = 1;
-            mesh.SetTriangles(reduced.triangles, 0);
+
+            // THE SIMPLIFIER KEEPS EACH TRIANGLE'S SUBMESH (MeshSimplifier.ToMesh -> GetAllSubMeshTriangles), so the
+            // groups are restored rather than flattened into submesh 0. Reading `reduced.triangles` and writing it
+            // back as one group left a two-material garment with a single material slot - the same loss
+            // UmaMeshWeld.Weld refuses.
+            var subMeshCount = Mathf.Max(1, reduced.subMeshCount);
+            mesh.subMeshCount = subMeshCount;
+            for (var sub = 0; sub < subMeshCount; sub++) mesh.SetTriangles(reduced.GetTriangles(sub), sub);
             mesh.RecalculateBounds();
 
             UnityEngine.Object.DestroyImmediate(reduced);

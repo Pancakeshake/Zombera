@@ -77,36 +77,75 @@ namespace Zombera.Editor
             using (new EditorGUILayout.HorizontalScope())
             {
                 var races = UmaContentPipelineRegistry.PlayableRaces;
-                var raceIndex = Mathf.Max(0, Array.IndexOf(races, _sourceRace));
-                var picked = EditorGUILayout.Popup("Source race", raceIndex, races);
-                if (picked >= 0 && picked < races.Length)
-                    _sourceRace = races[picked];
+                var raceInvalid = BuildChoiceOptions(races, _sourceRace, StringComparison.Ordinal,
+                    out var raceOptions, out var raceIndex);
+
+                var picked = EditorGUILayout.Popup("Source race", raceIndex, raceOptions);
+                if (picked >= 0 && picked < raceOptions.Length)
+                {
+                    // Entry 0 is the unmatched value while one is stored, and picking it changes nothing.
+                    if (!raceInvalid)
+                        _sourceRace = races[picked];
+                    else if (picked > 0)
+                        _sourceRace = races[picked - 1];
+                }
             }
 
             using (new EditorGUILayout.HorizontalScope())
             {
                 var names = Enum.GetNames(typeof(UmaContentStageId));
+                var stageInvalid = BuildChoiceOptions(names, _targetStage, StringComparison.OrdinalIgnoreCase,
+                    out var stageOptions, out var stageIndex);
 
-                // Hand-rolled rather than Array.IndexOf: the three-argument overload of Array.IndexOf is
-                // (array, value, startIndex), not a comparer, so a comparer there does not compile.
-                var stageIndex = 0;
-                for (var i = 0; i < names.Length; i++)
+                var picked = EditorGUILayout.Popup("Target stage", stageIndex, stageOptions);
+                if (picked >= 0 && picked < stageOptions.Length)
                 {
-                    if (!string.Equals(names[i], _targetStage, StringComparison.OrdinalIgnoreCase))
-                        continue;
-
-                    stageIndex = i;
-                    break;
+                    if (!stageInvalid)
+                        _targetStage = names[picked];
+                    else if (picked > 0)
+                        _targetStage = names[picked - 1];
                 }
-
-                var picked = EditorGUILayout.Popup("Target stage", stageIndex, names);
-                if (picked >= 0 && picked < names.Length)
-                    _targetStage = names[picked];
             }
 
             EditorGUILayout.LabelField(
                 "Race and target stage are per RUN, not per item: one batch builds against one race and "
                 + "stops at one stage. The preset supplies only the category.", EditorStyles.wordWrappedMiniLabel);
+        }
+
+        /// <summary>
+        ///     Options for a popup over a value stored outside this window (EditorPrefs, or the serialized field
+        ///     across a domain reload). An unmatched value is NOT replaced by the first entry: it is kept, shown
+        ///     as entry 0 marked invalid, and left for the run to refuse - silently substituting
+        ///     <c>PlayableRaces[0]</c>/<c>Ingest</c> would run something the operator never chose and hide the
+        ///     refusal the pipeline already reports for an unknown race or stage.
+        /// </summary>
+        /// <returns>True when entry 0 is the unmatched stored value, so the caller maps indexes back by one.</returns>
+        private static bool BuildChoiceOptions(
+            string[] known,
+            string stored,
+            StringComparison comparison,
+            out string[] options,
+            out int index)
+        {
+            // Hand-rolled rather than Array.IndexOf: the three-argument overload of Array.IndexOf is
+            // (array, value, startIndex), not a comparer, so a comparer there does not compile.
+            for (var i = 0; i < known.Length; i++)
+            {
+                if (!string.Equals(known[i], stored, comparison))
+                    continue;
+
+                options = known;
+                index = i;
+                return false;
+            }
+
+            options = new string[known.Length + 1];
+            options[0] = string.IsNullOrEmpty(stored)
+                ? "(none — not a known choice)"
+                : stored + "  (invalid — not a known choice)";
+            Array.Copy(known, 0, options, 1, known.Length);
+            index = 0;
+            return true;
         }
 
         private void DrawRunControls()

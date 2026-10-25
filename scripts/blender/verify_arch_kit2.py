@@ -495,6 +495,7 @@ def main():
 
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_EEVEE"
+    scene.eevee.taa_render_samples = SAMPLES
 
     world = bpy.data.worlds.get("ArchWorld") or bpy.data.worlds.new("ArchWorld")
     scene.world = world
@@ -567,6 +568,8 @@ def main():
     print("VERIFY_DONE")
     if not ok:
         print("VERIFY_COMPOSITION_FAILED")
+        # Finding #59: the kit family printed its verdicts and exited 0, so nothing could gate on them.
+        sys.exit(1)
 
 
 main()

@@ -12,7 +12,9 @@
 //  * a canonical path that does not exist;
 //  * a canonical path that is not part of a collision at all (nothing to de-duplicate);
 //  * a DIFFERENT-TYPE asset in the same collision. A WeaponData sharing a base filename with an
-//    ItemDefinition is not a duplicate - UmaItemConsolidation renames it (<Item>_WeaponData.asset) instead.
+//    ItemDefinition is not a duplicate - UmaItemConsolidation renames it (<Item>_WeaponData.asset) instead;
+//  * a duplicate the reference scan cannot clear: something it read still points at it, or its coverage was
+//    incomplete - "not found in what was searched" is NOT "unreferenced".
 //
 // Deletion is AssetDatabase.DeleteAsset, never File.Delete: the AssetDatabase path also removes the .meta
 // and keeps the database consistent.
@@ -66,7 +68,13 @@ namespace Zombera.Editor
             var canonicalType = AssetDatabase.GetMainAssetTypeAtPath(canonicalPath);
             report.AppendLine("canonicalType=" + canonicalType?.Name);
 
-            var collisions = UmaItemConsolidation.GetCollisions(itemName, category);
+            var collisions = UmaItemConsolidation.GetCollisions(itemName, category, out var queryError);
+            if (!string.IsNullOrEmpty(queryError))
+            {
+                report.AppendLine("FAILED: " + queryError);
+                return EditorJobResult.Failure(queryError, report.ToString());
+            }
+
             if (collisions.Count == 0)
             {
                 report.AppendLine("FAILED: no collision for this item, so there is nothing to de-duplicate.");
@@ -130,14 +138,53 @@ namespace Zombera.Editor
                 return EditorJobResult.Success(report.ToString());
             }
 
+            // A DELETE NEEDS ITS OWN REFERENCE CHECK. Everything above proves a genuine same-type collision
+            // group with a survivor that resolves, which makes these copies DUPLICATES - but not ORPHANS. The
+            // caller names a survivor, never a referrer set, so nothing so far has asked what points at them.
+            // UmaAssetReferenceScan is the project's only reverse-dependency evidence, so the delete asks it.
+            //
+            // ITS VERDICT IS ONLY AS GOOD AS ITS COVERAGE, and it says so itself: when it skipped anything it
+            // puts an INCOMPLETE marker at the head of every referrer list, because a file it did not read may
+            // be the only thing pointing at the asset. "Not found in what was searched" is therefore NOT
+            // "unreferenced" - an unknown is refused, never read as a zero. One pass covers the whole group;
+            // the scan's cost is per file read, not per GUID.
+            //
+            // The survivor is re-asserted at the point of deletion because the scan below walks the project: a
+            // delete must never run against a group whose survivor has gone away since the check above.
+            if (AssetDatabase.LoadAssetAtPath<Object>(canonicalPath) == null)
+            {
+                report.AppendLine("FAILED: the survivor stopped resolving before the delete; nothing was deleted.");
+                return EditorJobResult.Failure("canonical asset disappeared before the delete.", report.ToString());
+            }
+
+            var scanGuids = new List<string>(doomed.Count);
+            for (var i = 0; i < doomed.Count; i++)
+            {
+                var scanGuid = AssetDatabase.AssetPathToGUID(doomed[i]);
+                if (!string.IsNullOrEmpty(scanGuid))
+                    scanGuids.Add(scanGuid);
+            }
+
+            var referrers = UmaAssetReferenceScan.FindReferrers(scanGuids);
+
             var deleted = 0;
+            var deleteFailures = 0;
+            var refused = 0;
             for (var i = 0; i < doomed.Count; i++)
             {
                 // Recorded BEFORE deletion so the report names what actually left, not what was intended.
                 var guid = AssetDatabase.AssetPathToGUID(doomed[i]);
 
+                if (!TryApproveDelete(guid, referrers, out var refusal))
+                {
+                    refused++;
+                    report.AppendLine("  KEPT " + doomed[i] + " : " + refusal);
+                    continue;
+                }
+
                 if (!AssetDatabase.DeleteAsset(doomed[i]))
                 {
+                    deleteFailures++;
                     report.AppendLine("  FAILED to delete " + doomed[i]);
                     continue;
                 }
@@ -150,7 +197,7 @@ namespace Zombera.Editor
             AssetDatabase.Refresh();
 
             report.AppendLine();
-            report.AppendLine("deleted=" + deleted);
+            report.AppendLine("deleted=" + deleted + " failed=" + deleteFailures + " refused=" + refused);
 
             CleanupItemSaveRegistry(report);
 
@@ -158,10 +205,82 @@ namespace Zombera.Editor
             report.AppendLine("NEXT: re-run UmaAssetReferenceScan to confirm the survivor kept its referrers, " +
                               "then re-run UmaItemConsolidation to complete the move.");
 
+            // A PARTIAL deletion is a failure, not a success. Deleting 2 of 3 duplicates leaves this item
+            // exactly as unresolved as deleting none, and the old `deleted > 0` test reported ok for it -
+            // which is the same false green this migration was fixed for.
+            if (deleteFailures > 0)
+                return EditorJobResult.Failure(deleteFailures + " duplicate(s) could not be deleted.",
+                    report.ToString());
+
+            // A refusal is a failure too: the group is still unresolved, and the KEPT line names what blocked
+            // it, so the job outcome has to carry the refusal rather than leave a green run behind.
+            if (refused > 0)
+                return EditorJobResult.Failure(refused + " duplicate(s) NOT deleted: the reference scan could " +
+                                               "not confirm they are unreferenced (see the KEPT lines).",
+                    report.ToString());
+
             return deleted > 0
                 ? EditorJobResult.Success(report.ToString())
                 : EditorJobResult.Failure("no asset was deleted.", report.ToString());
         }
+
+        /// <summary>
+        ///     The reference verdict for one duplicate: deletable only when <see cref="UmaAssetReferenceScan" />
+        ///     read the whole project AND nothing it read points at the asset.
+        ///     <para>
+        ///     An incomplete scan REFUSES instead of passing. The scan states that itself by putting an
+        ///     INCOMPLETE marker at the head of every referrer list, so any entry that is not an asset path is
+        ///     read as that marker and the reason carries its text - coverage is unknown, and an unknown is not
+        ///     an absence. The marker's wording is deliberately not matched, so changing it cannot turn a
+        ///     refusal into a pass.
+        ///     </para>
+        /// </summary>
+        private static bool TryApproveDelete(
+            string guid,
+            Dictionary<string, List<string>> referrers,
+            out string reason)
+        {
+            reason = null;
+
+            if (string.IsNullOrEmpty(guid))
+            {
+                reason = "it has no GUID, so the scan cannot have looked for it";
+                return false;
+            }
+
+            if (!referrers.TryGetValue(guid, out var found) || found == null)
+            {
+                reason = "the scan returned no verdict for guid " + guid + ", so coverage is unknown";
+                return false;
+            }
+
+            var incoming = new List<string>(found.Count);
+            for (var i = 0; i < found.Count; i++)
+            {
+                if (!IsAssetPath(found[i]))
+                {
+                    reason = "the reference scan could not confirm it is unused: " + found[i];
+                    return false;
+                }
+
+                incoming.Add(found[i]);
+            }
+
+            if (incoming.Count == 0)
+                return true;
+
+            // Expected to fire for the two catalog sweepers (ItemSaveRegistry, PlayerSpawner), which reference
+            // every ItemDefinition; they are named here so a human can tell a sweep edge from a scene or prefab
+            // that would actually be left dangling.
+            reason = "still referenced by " + incoming.Count + " scanned asset(s): " +
+                     string.Join(", ", incoming.ToArray());
+            return false;
+        }
+
+        /// <summary>A scanned referrer is an asset path; the scan's own marker is not.</summary>
+        private static bool IsAssetPath(string entry) =>
+            !string.IsNullOrEmpty(entry) &&
+            entry.StartsWith("Assets/", System.StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         ///     Drops the now-null entries and any remaining duplicate itemIds from <c>ItemSaveRegistry</c>.

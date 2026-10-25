@@ -1,0 +1,11082 @@
+{
+ "C:\\Users\\codyc\\OneDrive\\Desktop\\GameDev\\Blender_Game_Assets\\Master\\Master_with_UMA.blend": [
+  {
+   "name": "50_Cal_Sniper_Rifle",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 1335,
+   "polys": 2916,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Backpack",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 2524,
+   "polys": 2346,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Backpack_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     6.453344525425564e-08,
+     -0.013774865306913853,
+     4.2905764985334827e-07,
+     1.781288504600525
+    ],
+    [
+     -0.001306441379711032,
+     -4.332441960741562e-07,
+     -0.01371277030557394,
+     -0.3237568736076355
+    ],
+    [
+     0.013712773099541664,
+     2.3549681316126225e-08,
+     -0.00130644126329571,
+     1.0617059469223022
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.013775,
+    0.013775,
+    0.013775
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 2551,
+   "polys": 2346,
+   "groups": 13,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Backpack_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     4.2333137884043026e-08,
+     -0.013774865306913853,
+     4.0408701806882164e-07,
+     -0.018712567165493965
+    ],
+    [
+     -0.0014240717282518744,
+     -4.0629822706250707e-07,
+     -0.013701056130230427,
+     -0.31817176938056946
+    ],
+    [
+     0.013701057992875576,
+     3.310248186672027e-10,
+     -0.0014240714954212308,
+     1.024985432624817
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.013775,
+    0.013775,
+    0.013775
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 2562,
+   "polys": 2346,
+   "groups": 8,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Black_Jeep",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 15802,
+   "polys": 29345,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_boots",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 517,
+   "polys": 499,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_boots_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     -0.0018182755447924137,
+     -0.009625383652746677,
+     0.002011430449783802,
+     2.002741575241089
+    ],
+    [
+     -0.00019880497711710632,
+     -0.0020091270562261343,
+     -0.009794071316719055,
+     -0.05809551849961281
+    ],
+    [
+     0.009831294417381287,
+     -0.0018208208493888378,
+     0.00017395718896295875,
+     0.1307218223810196
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 517,
+   "polys": 499,
+   "groups": 6,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_boots_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     0.001349619124084711,
+     -0.009492752142250538,
+     -0.002840102184563875,
+     -0.22683212161064148
+    ],
+    [
+     -0.0010469870176166296,
+     0.002713656285777688,
+     -0.009567647241055965,
+     -0.04230843111872673
+    ],
+    [
+     0.009853038005530834,
+     0.0015886230394244194,
+     -0.000627638422884047,
+     0.17921967804431915
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 517,
+   "polys": 499,
+   "groups": 6,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_Hat",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 478,
+   "polys": 478,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_Hat_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     4.6848693813217324e-08,
+     -0.009999999776482582,
+     3.114786579772044e-07,
+     1.7838528156280518
+    ],
+    [
+     -0.0009484240435995162,
+     -3.1451790505343524e-07,
+     -0.009954920969903469,
+     -0.06787319481372833
+    ],
+    [
+     0.009954922832548618,
+     1.7096121851523094e-08,
+     -0.0009484239271841943,
+     1.0831968784332275
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 478,
+   "polys": 478,
+   "groups": 20,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_Hat_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     2.9685555347214176e-08,
+     -0.00965944491326809,
+     2.83360748198902e-07,
+     -0.016109716147184372
+    ],
+    [
+     -0.0009986116783693433,
+     -2.849113229785871e-07,
+     -0.00960768572986126,
+     -0.05192502588033676
+    ],
+    [
+     0.009607686661183834,
+     2.3212684552298413e-10,
+     -0.0009986114455386996,
+     1.9171409606933594
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.009659,
+    0.009659,
+    0.009659
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 478,
+   "polys": 478,
+   "groups": 20,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_Pants",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     -0.5370500087738037
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.41351214051246643
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 507,
+   "polys": 484,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_Pants_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     4.6848693813217324e-08,
+     -0.009999999776482582,
+     3.114786579772044e-07,
+     1.7838528156280518
+    ],
+    [
+     -0.0009484240435995162,
+     -3.1451790505343524e-07,
+     -0.009954920969903469,
+     -0.05945880711078644
+    ],
+    [
+     0.009954922832548618,
+     1.7096121851523094e-08,
+     -0.0009484239271841943,
+     1.063180685043335
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 507,
+   "polys": 484,
+   "groups": 10,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_Pants_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     2.900678630624043e-08,
+     -0.009999999776482582,
+     2.859231074126001e-07,
+     -0.016148237511515617
+    ],
+    [
+     -0.0010338189313188195,
+     -2.8738978130604664e-07,
+     -0.00994641613215208,
+     -0.05387366563081741
+    ],
+    [
+     0.00994641799479723,
+     -7.079103414575627e-10,
+     -0.0010338186984881759,
+     1.0264601707458496
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     null
+    ],
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 507,
+   "polys": 484,
+   "groups": 153,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Civilian_Male_Retopo",
+   "type": "MESH",
+   "parent": "Civilian_Male_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Civilian_Male_RetopoRig"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 749,
+   "polys": 1499,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Civilian_Male_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Construction_Worker_Retopo",
+   "type": "MESH",
+   "parent": "Construction_Worker_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Construction_Worker_RetopoRig"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 749,
+   "polys": 1499,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Construction_Worker_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Crossbow_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 1350,
+   "polys": 1408,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Farmer_Retopo",
+   "type": "MESH",
+   "parent": "Farmer_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Farmer_RetopoRig"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 747,
+   "polys": 1500,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Farmer_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Fire_Axe_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 547,
+   "polys": 547,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Fire_Mans_Gloves",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 522,
+   "polys": 1036,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Firefighter_Retopo",
+   "type": "MESH",
+   "parent": "Firefighter_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Firefighter_RetopoRig"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 733,
+   "polys": 1499,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Firefighter_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Frying_Pan_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 409,
+   "polys": 409,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Harley_Low_Poly",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 2761,
+   "polys": 4668,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Hazmat_Retopo",
+   "type": "MESH",
+   "parent": "Hazmat_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hazmat_RetopoRig"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 744,
+   "polys": 1500,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Hazmat_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Hips",
+   "type": "ARMATURE",
+   "parent": "Position",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     3.152581484755501e-08,
+     -0.009999999776482582,
+     2.995355430357449e-07,
+     -0.016148237511515617
+    ],
+    [
+     -0.001033818582072854,
+     -3.0118977178972273e-07,
+     -0.00994641613215208,
+     -0.053873658180236816
+    ],
+    [
+     0.00994641799479723,
+     3.9108272176235914e-10,
+     -0.0010338184656575322,
+     1.0196579694747925
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "bones": 153,
+   "pose_basis_identity": false
+  },
+  {
+   "name": "Hips_Female",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     4.6735635805816855e-08,
+     -0.009999999776482582,
+     3.1507738640357275e-07,
+     1.7838528156280518
+    ],
+    [
+     -0.0009484241018071771,
+     -3.180896612775541e-07,
+     -0.009954921901226044,
+     -0.059458810836076736
+    ],
+    [
+     0.009954923763871193,
+     1.664226267905633e-08,
+     -0.0009484239271841943,
+     1.0631808042526245
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "bones": 153,
+   "pose_basis_identity": false
+  },
+  {
+   "name": "Hunting_Knife_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 534,
+   "polys": 540,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Katana_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 620,
+   "polys": 616,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Kitchen_Knife_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 596,
+   "polys": 594,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "LMG",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 3555,
+   "polys": 7174,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "M14_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 465,
+   "polys": 468,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Mechanic_Retopo",
+   "type": "MESH",
+   "parent": "Mechanic_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Mechanic_RetopoRig"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 753,
+   "polys": 1500,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Mechanic_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Nurse_Retopo",
+   "type": "MESH",
+   "parent": "Nurse_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Nurse_RetopoRig"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 1111,
+   "polys": 1108,
+   "groups": 22,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Nurse_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Patient_Retopo",
+   "type": "MESH",
+   "parent": "Patient_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Patient_RetopoRig"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 726,
+   "polys": 1500,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Patient_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Pistol_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 649,
+   "polys": 628,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Pool_Cue_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 505,
+   "polys": 497,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Revolver_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 691,
+   "polys": 701,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "RPG_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 549,
+   "polys": 546,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Sedan",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 5311,
+   "polys": 10135,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Shotgun_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 516,
+   "polys": 519,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Sledge_Hammer_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 500,
+   "polys": 483,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Soldier_Retopo",
+   "type": "MESH",
+   "parent": "Soldier_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Soldier_RetopoRig"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 754,
+   "polys": 1499,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Soldier_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Stripper_Retopo",
+   "type": "MESH",
+   "parent": "Stripper_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Stripper_RetopoRig"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 750,
+   "polys": 1500,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Stripper_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Swat Armour_F",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     8.325126144015371e-10,
+     -0.009999999776482582,
+     8.742246926374264e-09,
+     1.7838530540466309
+    ],
+    [
+     -0.0009480015141889453,
+     -8.781763760623562e-09,
+     -0.009955000132322311,
+     -0.05945900082588196
+    ],
+    [
+     0.009955000132322311,
+     0.0,
+     -0.0009480015141889453,
+     1.0631810426712036
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 1564,
+   "polys": 1519,
+   "groups": 31,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Armour_M",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     6.615101244555888e-10,
+     -0.009999999776482582,
+     6.363031435085986e-09,
+     -0.016147999092936516
+    ],
+    [
+     -0.0010340007720515132,
+     -6.397578466987852e-09,
+     -0.009945999830961227,
+     -0.053874000906944275
+    ],
+    [
+     0.009945999830961227,
+     0.0,
+     -0.0010340007720515132,
+     1.0196579694747925
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 1564,
+   "polys": 1519,
+   "groups": 27,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Boots_F",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     8.325126144015371e-10,
+     -0.009999999776482582,
+     8.742246926374264e-09,
+     1.7838530540466309
+    ],
+    [
+     -0.0009480015141889453,
+     -8.781763760623562e-09,
+     -0.009955000132322311,
+     -0.05945900082588196
+    ],
+    [
+     0.009955000132322311,
+     0.0,
+     -0.0009480015141889453,
+     1.0631810426712036
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 514,
+   "polys": 501,
+   "groups": 6,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Boots_M",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     6.615101244555888e-10,
+     -0.009999999776482582,
+     6.363031435085986e-09,
+     -0.016147999092936516
+    ],
+    [
+     -0.0010340007720515132,
+     -6.397578466987852e-09,
+     -0.009945999830961227,
+     -0.053874000906944275
+    ],
+    [
+     0.009945999830961227,
+     0.0,
+     -0.0010340007720515132,
+     1.0196579694747925
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 514,
+   "polys": 501,
+   "groups": 6,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Helmet_F",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     8.325126144015371e-10,
+     -0.009999999776482582,
+     8.742246926374264e-09,
+     1.7838530540466309
+    ],
+    [
+     -0.0009480015141889453,
+     -8.781763760623562e-09,
+     -0.009955000132322311,
+     -0.05945900082588196
+    ],
+    [
+     0.009955000132322311,
+     0.0,
+     -0.0009480015141889453,
+     1.0631810426712036
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 587,
+   "polys": 564,
+   "groups": 17,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Helmet_M",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     6.615101244555888e-10,
+     -0.009999999776482582,
+     6.363031435085986e-09,
+     -0.016147999092936516
+    ],
+    [
+     -0.0010340007720515132,
+     -6.397578466987852e-09,
+     -0.009945999830961227,
+     -0.053874000906944275
+    ],
+    [
+     0.009945999830961227,
+     0.0,
+     -0.0010340007720515132,
+     1.0196579694747925
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 587,
+   "polys": 564,
+   "groups": 15,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Pants_F",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     8.325126144015371e-10,
+     -0.009999999776482582,
+     8.742246926374264e-09,
+     1.7838530540466309
+    ],
+    [
+     -0.0009480015141889453,
+     -8.781763760623562e-09,
+     -0.009955000132322311,
+     -0.05945900082588196
+    ],
+    [
+     0.009955000132322311,
+     0.0,
+     -0.0009480015141889453,
+     1.0631810426712036
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 1122,
+   "polys": 1058,
+   "groups": 10,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Pants_M",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     6.615101244555888e-10,
+     -0.009999999776482582,
+     6.363031435085986e-09,
+     -0.016147999092936516
+    ],
+    [
+     -0.0010340007720515132,
+     -6.397578466987852e-09,
+     -0.009945999830961227,
+     -0.053874000906944275
+    ],
+    [
+     0.009945999830961227,
+     0.0,
+     -0.0010340007720515132,
+     1.0196579694747925
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 1122,
+   "polys": 1058,
+   "groups": 10,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat_Boots",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 268,
+   "polys": 528,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat_Gloves",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 522,
+   "polys": 1036,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat_Gloves_F",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     8.325126144015371e-10,
+     -0.009999999776482582,
+     8.742246926374264e-09,
+     1.7838530540466309
+    ],
+    [
+     -0.0009480015141889453,
+     -8.781763760623562e-09,
+     -0.009955000132322311,
+     -0.05945900082588196
+    ],
+    [
+     0.009955000132322311,
+     0.0,
+     -0.0009480015141889453,
+     1.0631810426712036
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 953,
+   "polys": 937,
+   "groups": 36,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat_Gloves_M",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     3.0732152822565695e-08,
+     -0.009999999776482582,
+     2.9335092222027015e-07,
+     -0.016148237511515617
+    ],
+    [
+     -0.0010338188149034977,
+     -2.9495623721231823e-07,
+     -0.00994641613215208,
+     -0.053873658180236816
+    ],
+    [
+     0.00994641799479723,
+     2.4030619161230504e-10,
+     -0.0010338186984881759,
+     1.0196579694747925
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 953,
+   "polys": 937,
+   "groups": 36,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat_Helmet",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 407,
+   "polys": 748,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat_Pants",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 529,
+   "polys": 936,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat_Retopo",
+   "type": "MESH",
+   "parent": "Swat_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Swat_RetopoRig"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 724,
+   "polys": 1499,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Swat_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Swat_Shirt",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 528,
+   "polys": 886,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "UMA_Human_Female",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     4.6735635805816855e-08,
+     -0.009999999776482582,
+     3.1507738640357275e-07,
+     1.7838528156280518
+    ],
+    [
+     -0.0009484241018071771,
+     -3.180896612775541e-07,
+     -0.009954921901226044,
+     -0.059458810836076736
+    ],
+    [
+     0.009954923763871193,
+     1.664226267905633e-08,
+     -0.0009484239271841943,
+     1.0631808042526245
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 3488,
+   "polys": 6932,
+   "groups": 102,
+   "uv_layers": [
+    "UVSet0"
+   ]
+  },
+  {
+   "name": "UMA_Human_Male",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     3.152581484755501e-08,
+     -0.009999999776482582,
+     2.995355430357449e-07,
+     -0.016148237511515617
+    ],
+    [
+     -0.001033818582072854,
+     -3.0118977178972273e-07,
+     -0.00994641613215208,
+     -0.053873658180236816
+    ],
+    [
+     0.00994641799479723,
+     3.9108272176235914e-10,
+     -0.0010338184656575322,
+     1.0196579694747925
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 3328,
+   "polys": 6612,
+   "groups": 102,
+   "uv_layers": [
+    "UVSet0"
+   ]
+  },
+  {
+   "name": "Uzi_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 3008,
+   "polys": 3027,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "White_Jeep",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 15802,
+   "polys": 29345,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "White_Shirt",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 481,
+   "polys": 438,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "White_Shirt_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     7.607535371789709e-05,
+     -0.009999342262744904,
+     -9.858923294814304e-05,
+     1.7838528156280518
+    ],
+    [
+     -0.000889534770976752,
+     8.16035972093232e-05,
+     -0.011135514825582504,
+     -0.013676530681550503
+    ],
+    [
+     0.010340956971049309,
+     8.058178354986012e-05,
+     -0.0009571578702889383,
+     1.063180685043335
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.010379,
+    0.01,
+    0.011177
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 481,
+   "polys": 438,
+   "groups": 20,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "White_Shirt_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     3.073215992799305e-08,
+     -0.009999999776482582,
+     2.933509506419796e-07,
+     -0.016148237511515617
+    ],
+    [
+     -0.0010338189313188195,
+     -2.949562087906088e-07,
+     -0.00994641613215208,
+     -0.053873658180236816
+    ],
+    [
+     0.00994641799479723,
+     2.40310743526706e-10,
+     -0.0010338186984881759,
+     1.0264601707458496
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 481,
+   "polys": 438,
+   "groups": 20,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "White_Ute",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 15724,
+   "polys": 28872,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  }
+ ],
+ "A:\\Zombera\\clothes-fit\\build181\\steps\\04-fit\\fitted.blend": [
+  {
+   "name": "50_Cal_Sniper_Rifle",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 1335,
+   "polys": 2916,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Backpack",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 2524,
+   "polys": 2346,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Backpack_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 2551,
+   "polys": 2346,
+   "groups": 13,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Backpack_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 2562,
+   "polys": 2346,
+   "groups": 8,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Black_Jeep",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 15802,
+   "polys": 29345,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_boots",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 517,
+   "polys": 499,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_boots_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 517,
+   "polys": 499,
+   "groups": 6,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_boots_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 517,
+   "polys": 499,
+   "groups": 6,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_Hat",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 478,
+   "polys": 478,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_Hat_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 478,
+   "polys": 478,
+   "groups": 20,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_Hat_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 478,
+   "polys": 478,
+   "groups": 20,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_Pants",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 507,
+   "polys": 484,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_Pants_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 507,
+   "polys": 484,
+   "groups": 10,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_Pants_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     null
+    ],
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 507,
+   "polys": 484,
+   "groups": 153,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Civilian_Male_Retopo",
+   "type": "MESH",
+   "parent": "Civilian_Male_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Civilian_Male_RetopoRig"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 749,
+   "polys": 1499,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Civilian_Male_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Construction_Worker_Retopo",
+   "type": "MESH",
+   "parent": "Construction_Worker_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Construction_Worker_RetopoRig"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 749,
+   "polys": 1499,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Construction_Worker_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Crossbow_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 1350,
+   "polys": 1408,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Farmer_Retopo",
+   "type": "MESH",
+   "parent": "Farmer_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Farmer_RetopoRig"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 747,
+   "polys": 1500,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Farmer_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Fire_Axe_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 547,
+   "polys": 547,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Firefighter_Retopo",
+   "type": "MESH",
+   "parent": "Firefighter_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Firefighter_RetopoRig"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 733,
+   "polys": 1499,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Firefighter_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Frying_Pan_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 409,
+   "polys": 409,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Harley_Low_Poly",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 2761,
+   "polys": 4668,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Hazmat_Retopo",
+   "type": "MESH",
+   "parent": "Hazmat_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hazmat_RetopoRig"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 744,
+   "polys": 1500,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Hazmat_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Hips",
+   "type": "ARMATURE",
+   "parent": "Position",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     3.152581484755501e-08,
+     -0.009999999776482582,
+     2.995355430357449e-07,
+     -0.016148237511515617
+    ],
+    [
+     -0.001033818582072854,
+     -3.0118977178972273e-07,
+     -0.00994641613215208,
+     -0.053873658180236816
+    ],
+    [
+     0.00994641799479723,
+     3.9108272176235914e-10,
+     -0.0010338184656575322,
+     1.0196579694747925
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "bones": 153,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Hips_Female",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     4.6735635805816855e-08,
+     -0.009999999776482582,
+     3.1507738640357275e-07,
+     1.7838528156280518
+    ],
+    [
+     -0.0009484241018071771,
+     -3.180896612775541e-07,
+     -0.009954921901226044,
+     -0.059458810836076736
+    ],
+    [
+     0.009954923763871193,
+     1.664226267905633e-08,
+     -0.0009484239271841943,
+     1.0631808042526245
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "bones": 153,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Hunting_Knife_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 534,
+   "polys": 540,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Katana_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 620,
+   "polys": 616,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Kitchen_Knife_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 596,
+   "polys": 594,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "LMG",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 3555,
+   "polys": 7174,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "M14_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 465,
+   "polys": 468,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Mechanic_Retopo",
+   "type": "MESH",
+   "parent": "Mechanic_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Mechanic_RetopoRig"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 753,
+   "polys": 1500,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Mechanic_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Nurse_Retopo",
+   "type": "MESH",
+   "parent": "Nurse_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Nurse_RetopoRig"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 1111,
+   "polys": 1108,
+   "groups": 22,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Nurse_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Patient_Retopo",
+   "type": "MESH",
+   "parent": "Patient_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Patient_RetopoRig"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 726,
+   "polys": 1500,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Patient_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Pistol_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 649,
+   "polys": 628,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Pool_Cue_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 505,
+   "polys": 497,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Revolver_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 691,
+   "polys": 701,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "RPG_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 549,
+   "polys": 546,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Sedan",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 5311,
+   "polys": 10135,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Shotgun_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 516,
+   "polys": 519,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Sledge_Hammer_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 500,
+   "polys": 483,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Soldier_Retopo",
+   "type": "MESH",
+   "parent": "Soldier_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Soldier_RetopoRig"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 754,
+   "polys": 1499,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Soldier_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Stripper_Retopo",
+   "type": "MESH",
+   "parent": "Stripper_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Stripper_RetopoRig"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 750,
+   "polys": 1500,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Stripper_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Swat Armour",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 1564,
+   "polys": 1519,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Armour_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     4.6848693813217324e-08,
+     -0.009999999776482582,
+     3.114786579772044e-07,
+     1.7838528156280518
+    ],
+    [
+     -0.0009484240435995162,
+     -3.1451790505343524e-07,
+     -0.009954920969903469,
+     -0.05945880711078644
+    ],
+    [
+     0.009954922832548618,
+     1.7096121851523094e-08,
+     -0.0009484239271841943,
+     1.063180685043335
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 3988,
+   "polys": 3877,
+   "groups": 31,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Armour_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     3.073215992799305e-08,
+     -0.009999999776482582,
+     2.933509506419796e-07,
+     -0.016148237511515617
+    ],
+    [
+     -0.0010338189313188195,
+     -2.949562087906088e-07,
+     -0.00994641613215208,
+     -0.053873658180236816
+    ],
+    [
+     0.00994641799479723,
+     2.40310743526706e-10,
+     -0.0010338186984881759,
+     1.0196579694747925
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 4056,
+   "polys": 4119,
+   "groups": 29,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Boots",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 514,
+   "polys": 501,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Boots_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     4.6848693813217324e-08,
+     -0.009999999776482582,
+     3.114786579772044e-07,
+     1.7838528156280518
+    ],
+    [
+     -0.0009484240435995162,
+     -3.1451790505343524e-07,
+     -0.009954920969903469,
+     -0.05945880711078644
+    ],
+    [
+     0.009954922832548618,
+     1.7096121851523094e-08,
+     -0.0009484239271841943,
+     1.063180685043335
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 514,
+   "polys": 501,
+   "groups": 6,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Boots_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     3.073215992799305e-08,
+     -0.009999999776482582,
+     2.933509506419796e-07,
+     -0.016148237511515617
+    ],
+    [
+     -0.0010338189313188195,
+     -2.949562087906088e-07,
+     -0.00994641613215208,
+     -0.053873658180236816
+    ],
+    [
+     0.00994641799479723,
+     2.40310743526706e-10,
+     -0.0010338186984881759,
+     1.0196579694747925
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 514,
+   "polys": 501,
+   "groups": 6,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Helmet",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 587,
+   "polys": 564,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Helmet_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     4.6848693813217324e-08,
+     -0.009999999776482582,
+     3.114786579772044e-07,
+     1.7838528156280518
+    ],
+    [
+     -0.0009484240435995162,
+     -3.1451790505343524e-07,
+     -0.009954920969903469,
+     -0.05945880711078644
+    ],
+    [
+     0.009954922832548618,
+     1.7096121851523094e-08,
+     -0.0009484239271841943,
+     1.063180685043335
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 587,
+   "polys": 564,
+   "groups": 17,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Helmet_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     3.073215992799305e-08,
+     -0.009999999776482582,
+     2.933509506419796e-07,
+     -0.016148237511515617
+    ],
+    [
+     -0.0010338189313188195,
+     -2.949562087906088e-07,
+     -0.00994641613215208,
+     -0.053873658180236816
+    ],
+    [
+     0.00994641799479723,
+     2.40310743526706e-10,
+     -0.0010338186984881759,
+     1.0196579694747925
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 587,
+   "polys": 564,
+   "groups": 15,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Pants",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 1122,
+   "polys": 1058,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Pants_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     4.6848693813217324e-08,
+     -0.009999999776482582,
+     3.114786579772044e-07,
+     1.7838528156280518
+    ],
+    [
+     -0.0009484240435995162,
+     -3.1451790505343524e-07,
+     -0.009954920969903469,
+     -0.05945880711078644
+    ],
+    [
+     0.009954922832548618,
+     1.7096121851523094e-08,
+     -0.0009484239271841943,
+     1.063180685043335
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 1504,
+   "polys": 1438,
+   "groups": 10,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Pants_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     3.073215992799305e-08,
+     -0.009999999776482582,
+     2.933509506419796e-07,
+     -0.016148237511515617
+    ],
+    [
+     -0.0010338189313188195,
+     -2.949562087906088e-07,
+     -0.00994641613215208,
+     -0.053873658180236816
+    ],
+    [
+     0.00994641799479723,
+     2.40310743526706e-10,
+     -0.0010338186984881759,
+     1.0196579694747925
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 1452,
+   "polys": 1390,
+   "groups": 10,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat_Gloves",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 953,
+   "polys": 937,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat_Gloves_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     4.6848693813217324e-08,
+     -0.009999999776482582,
+     3.114786579772044e-07,
+     1.7838528156280518
+    ],
+    [
+     -0.0009484240435995162,
+     -3.1451790505343524e-07,
+     -0.009954920969903469,
+     -0.05945880711078644
+    ],
+    [
+     0.009954922832548618,
+     1.7096121851523094e-08,
+     -0.0009484239271841943,
+     1.063180685043335
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 953,
+   "polys": 937,
+   "groups": 32,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat_Gloves_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     3.073215992799305e-08,
+     -0.009999999776482582,
+     2.933509506419796e-07,
+     -0.016148237511515617
+    ],
+    [
+     -0.0010338189313188195,
+     -2.949562087906088e-07,
+     -0.00994641613215208,
+     -0.053873658180236816
+    ],
+    [
+     0.00994641799479723,
+     2.40310743526706e-10,
+     -0.0010338186984881759,
+     1.0196579694747925
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 953,
+   "polys": 937,
+   "groups": 36,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat_Retopo",
+   "type": "MESH",
+   "parent": "Swat_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Swat_RetopoRig"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 724,
+   "polys": 1499,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Swat_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "UMA_Human_Female",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     4.6735635805816855e-08,
+     -0.009999999776482582,
+     3.1507738640357275e-07,
+     1.7838528156280518
+    ],
+    [
+     -0.0009484241018071771,
+     -3.180896612775541e-07,
+     -0.009954921901226044,
+     -0.059458810836076736
+    ],
+    [
+     0.009954923763871193,
+     1.664226267905633e-08,
+     -0.0009484239271841943,
+     1.0631808042526245
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 3488,
+   "polys": 6932,
+   "groups": 102,
+   "uv_layers": [
+    "UVSet0"
+   ]
+  },
+  {
+   "name": "UMA_Human_Male",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     3.152581484755501e-08,
+     -0.009999999776482582,
+     2.995355430357449e-07,
+     -0.016148237511515617
+    ],
+    [
+     -0.001033818582072854,
+     -3.0118977178972273e-07,
+     -0.00994641613215208,
+     -0.053873658180236816
+    ],
+    [
+     0.00994641799479723,
+     3.9108272176235914e-10,
+     -0.0010338184656575322,
+     1.0196579694747925
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 3328,
+   "polys": 6612,
+   "groups": 102,
+   "uv_layers": [
+    "UVSet0"
+   ]
+  },
+  {
+   "name": "Uzi_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 3008,
+   "polys": 3027,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "White_Jeep",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 15802,
+   "polys": 29345,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "White_Shirt",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 481,
+   "polys": 438,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "White_Shirt_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 481,
+   "polys": 438,
+   "groups": 20,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "White_Shirt_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 481,
+   "polys": 438,
+   "groups": 20,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "White_Ute",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 15724,
+   "polys": 28872,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  }
+ ],
+ "A:\\Zombera\\clothes-fit\\build179\\steps\\04-fit\\fitted.blend": [
+  {
+   "name": "50_Cal_Sniper_Rifle",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 1335,
+   "polys": 2916,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Backpack",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 2524,
+   "polys": 2346,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Backpack_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 2551,
+   "polys": 2346,
+   "groups": 13,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Backpack_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 2562,
+   "polys": 2346,
+   "groups": 8,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Black_Jeep",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 15802,
+   "polys": 29345,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_boots",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 517,
+   "polys": 499,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_boots_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 517,
+   "polys": 499,
+   "groups": 6,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_boots_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 517,
+   "polys": 499,
+   "groups": 6,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_Hat",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 478,
+   "polys": 478,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_Hat_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 478,
+   "polys": 478,
+   "groups": 20,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_Hat_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 478,
+   "polys": 478,
+   "groups": 20,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_Pants",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 507,
+   "polys": 484,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_Pants_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 507,
+   "polys": 484,
+   "groups": 10,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Camo_Pants_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     null
+    ],
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 507,
+   "polys": 484,
+   "groups": 153,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Civilian_Male_Retopo",
+   "type": "MESH",
+   "parent": "Civilian_Male_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Civilian_Male_RetopoRig"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 749,
+   "polys": 1499,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Civilian_Male_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Construction_Worker_Retopo",
+   "type": "MESH",
+   "parent": "Construction_Worker_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Construction_Worker_RetopoRig"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 749,
+   "polys": 1499,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Construction_Worker_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Crossbow_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 1350,
+   "polys": 1408,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Farmer_Retopo",
+   "type": "MESH",
+   "parent": "Farmer_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Farmer_RetopoRig"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 747,
+   "polys": 1500,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Farmer_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Fire_Axe_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 547,
+   "polys": 547,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Firefighter_Retopo",
+   "type": "MESH",
+   "parent": "Firefighter_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Firefighter_RetopoRig"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 733,
+   "polys": 1499,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Firefighter_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Frying_Pan_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 409,
+   "polys": 409,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Harley_Low_Poly",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 2761,
+   "polys": 4668,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Hazmat_Retopo",
+   "type": "MESH",
+   "parent": "Hazmat_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hazmat_RetopoRig"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 744,
+   "polys": 1500,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Hazmat_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Hips",
+   "type": "ARMATURE",
+   "parent": "Position",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     3.152581484755501e-08,
+     -0.009999999776482582,
+     2.995355430357449e-07,
+     -0.016148237511515617
+    ],
+    [
+     -0.001033818582072854,
+     -3.0118977178972273e-07,
+     -0.00994641613215208,
+     -0.053873658180236816
+    ],
+    [
+     0.00994641799479723,
+     3.9108272176235914e-10,
+     -0.0010338184656575322,
+     1.0196579694747925
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "bones": 153,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Hips_Female",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     4.6735635805816855e-08,
+     -0.009999999776482582,
+     3.1507738640357275e-07,
+     1.7838528156280518
+    ],
+    [
+     -0.0009484241018071771,
+     -3.180896612775541e-07,
+     -0.009954921901226044,
+     -0.059458810836076736
+    ],
+    [
+     0.009954923763871193,
+     1.664226267905633e-08,
+     -0.0009484239271841943,
+     1.0631808042526245
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [],
+   "hide_viewport": false,
+   "hide_render": false,
+   "bones": 153,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Hunting_Knife_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 534,
+   "polys": 540,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Katana_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 620,
+   "polys": 616,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Kitchen_Knife_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 596,
+   "polys": 594,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "LMG",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 3555,
+   "polys": 7174,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "M14_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 465,
+   "polys": 468,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Mechanic_Retopo",
+   "type": "MESH",
+   "parent": "Mechanic_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Mechanic_RetopoRig"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 753,
+   "polys": 1500,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Mechanic_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Nurse_Retopo",
+   "type": "MESH",
+   "parent": "Nurse_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Nurse_RetopoRig"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 1111,
+   "polys": 1108,
+   "groups": 22,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Nurse_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Patient_Retopo",
+   "type": "MESH",
+   "parent": "Patient_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Patient_RetopoRig"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 726,
+   "polys": 1500,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Patient_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Pistol_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 649,
+   "polys": 628,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Pool_Cue_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 505,
+   "polys": 497,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Revolver_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 691,
+   "polys": 701,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "RPG_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 549,
+   "polys": 546,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Sedan",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 5311,
+   "polys": 10135,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Shotgun_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 516,
+   "polys": 519,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Sledge_Hammer_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 500,
+   "polys": 483,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Soldier_Retopo",
+   "type": "MESH",
+   "parent": "Soldier_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Soldier_RetopoRig"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 754,
+   "polys": 1499,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Soldier_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Stripper_Retopo",
+   "type": "MESH",
+   "parent": "Stripper_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Stripper_RetopoRig"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 750,
+   "polys": 1500,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Stripper_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "Swat Armour",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 1564,
+   "polys": 1519,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Armour_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 3988,
+   "polys": 3877,
+   "groups": 31,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Armour_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 4056,
+   "polys": 4119,
+   "groups": 29,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Boots",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 514,
+   "polys": 501,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Boots_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 514,
+   "polys": 501,
+   "groups": 6,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Boots_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 514,
+   "polys": 501,
+   "groups": 6,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Gloves_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 490,
+   "polys": 482,
+   "groups": 24,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Helmet",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 587,
+   "polys": 564,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Helmet_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 587,
+   "polys": 564,
+   "groups": 17,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Helmet_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 587,
+   "polys": 564,
+   "groups": 15,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Pants",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 1122,
+   "polys": 1058,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Pants_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 1504,
+   "polys": 1438,
+   "groups": 10,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat Pants_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 1452,
+   "polys": 1390,
+   "groups": 10,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat_Gloves",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 953,
+   "polys": 937,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat_Gloves_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 953,
+   "polys": 937,
+   "groups": 32,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat_Gloves_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 953,
+   "polys": 937,
+   "groups": 29,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "Swat_Retopo",
+   "type": "MESH",
+   "parent": "Swat_RetopoRig",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Swat_RetopoRig"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 724,
+   "polys": 1499,
+   "groups": 22,
+   "uv_layers": [
+    "uv"
+   ]
+  },
+  {
+   "name": "Swat_RetopoRig",
+   "type": "ARMATURE",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "bones": 24,
+   "pose_basis_identity": true
+  },
+  {
+   "name": "UMA_Human_Female",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     4.6735635805816855e-08,
+     -0.009999999776482582,
+     3.1507738640357275e-07,
+     1.7838528156280518
+    ],
+    [
+     -0.0009484241018071771,
+     -3.180896612775541e-07,
+     -0.009954921901226044,
+     -0.059458810836076736
+    ],
+    [
+     0.009954923763871193,
+     1.664226267905633e-08,
+     -0.0009484239271841943,
+     1.0631808042526245
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 3488,
+   "polys": 6932,
+   "groups": 102,
+   "uv_layers": [
+    "UVSet0"
+   ]
+  },
+  {
+   "name": "UMA_Human_Male",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     3.152581484755501e-08,
+     -0.009999999776482582,
+     2.995355430357449e-07,
+     -0.016148237511515617
+    ],
+    [
+     -0.001033818582072854,
+     -3.0118977178972273e-07,
+     -0.00994641613215208,
+     -0.053873658180236816
+    ],
+    [
+     0.00994641799479723,
+     3.9108272176235914e-10,
+     -0.0010338184656575322,
+     1.0196579694747925
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 3328,
+   "polys": 6612,
+   "groups": 102,
+   "uv_layers": [
+    "UVSet0"
+   ]
+  },
+  {
+   "name": "Uzi_Retopo",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 3008,
+   "polys": 3027,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "White_Jeep",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 15802,
+   "polys": 29345,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "White_Shirt",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 481,
+   "polys": 438,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "White_Shirt_F",
+   "type": "MESH",
+   "parent": "Hips_Female",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips_Female"
+    ]
+   ],
+   "hide_viewport": false,
+   "hide_render": false,
+   "verts": 481,
+   "polys": 438,
+   "groups": 20,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "White_Shirt_M",
+   "type": "MESH",
+   "parent": "Hips",
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [
+    [
+     "ARMATURE",
+     "Hips"
+    ]
+   ],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 481,
+   "polys": 438,
+   "groups": 20,
+   "uv_layers": [
+    "UVMap"
+   ]
+  },
+  {
+   "name": "White_Ute",
+   "type": "MESH",
+   "parent": null,
+   "parent_type": "OBJECT",
+   "matrix_world": [
+    [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ]
+   ],
+   "matrix_basis_scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "modifiers": [],
+   "hide_viewport": true,
+   "hide_render": false,
+   "verts": 15724,
+   "polys": 28872,
+   "groups": 0,
+   "uv_layers": [
+    "UVMap"
+   ]
+  }
+ ]
+}

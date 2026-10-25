@@ -42,10 +42,15 @@ namespace Zombera.Editor
         ///     camera, because a single wide camera is what made the bodies cramped: the frame had to cover every
         ///     avatar at once, so each body ended up at a fraction of the panel height.
         ///     </para>
+        ///     <para>
+        ///     <paramref name="renderedPanels" /> is the number that actually captured. It is deliberately NOT
+        ///     appended to the returned path: the caller used to hand that description to <c>File.Copy</c>, so a
+        ///     partial sheet failed as a missing file ("3 of 4 panels") instead of as an incomplete sheet.
+        ///     </para>
         /// </summary>
         private static string WriteSheet(
             List<Built> avatars, List<Panel> panels, Vector3 sharedSize,
-            GameObject cameraObject, GameObject lightObject, string label, string title)
+            GameObject cameraObject, GameObject lightObject, string label, string title, out int renderedPanels)
         {
             var columns = panels.Count;
             var sheetWidth = columns * PanelWidth;
@@ -102,7 +107,8 @@ namespace Zombera.Editor
             var path = Path.Combine(directory, "worn-" + label + "-sheet.png");
             File.WriteAllBytes(path, Encode(pixels, sheetWidth, sheetHeight));
 
-            return rendered == panels.Count ? path : path + " (" + rendered + " of " + panels.Count + " panels)";
+            renderedPanels = rendered;
+            return path;
         }
 
         /// <summary>Renders the camera to pixels, or reports why it could not.</summary>

@@ -58,6 +58,10 @@ MARGIN = int(args[5]) if len(args) > 5 else 16
 FIT_TOLERANCE = None
 if "--fit-tolerance" in args:
     FIT_TOLERANCE = float(args[args.index("--fit-tolerance") + 1])
+# A caller that has already built a deliberate seam layout (AgentScripts/helmet/prepare_helmet_bake.py)
+# can keep it. Smart UV Project splits wherever the angle passes 66 degrees, which on a beveled helmet
+# produced 84 islands against the hand-marked layout's ~20.
+KEEP_UV = "--keep-uv" in args
 
 os.makedirs(OUT_DIR, exist_ok=True)
 
@@ -145,12 +149,18 @@ def main():
     bpy.ops.object.select_all(action="DESELECT")
     target.select_set(True)
     bpy.context.view_layer.objects.active = target
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.004)
-    bpy.ops.object.mode_set(mode="OBJECT")
-    uv = target.data.uv_layers.active
-    print("SMART_PROJECT done; uv layer=%r loops=%d" % (uv.name, len(uv.data)))
+    if KEEP_UV:
+        uv = target.data.uv_layers.active
+        if uv is None:
+            raise SystemExit("--keep-uv was passed but %r has no active UV layer" % target.name)
+        print("KEEP_UV layer=%r loops=%d" % (uv.name, len(uv.data)))
+    else:
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.004)
+        bpy.ops.object.mode_set(mode="OBJECT")
+        uv = target.data.uv_layers.active
+        print("SMART_PROJECT done; uv layer=%r loops=%d" % (uv.name, len(uv.data)))
 
     # ---- Build the bake pair.
     scene.render.engine = "CYCLES"
@@ -227,6 +237,7 @@ def main():
     ]
 
     baked = {}
+    failed = []
     for label, bake_type, socket_name, colorspace, reroute_into in CHANNELS:
         sock = principled.inputs.get(socket_name)
         if sock is None:
@@ -407,6 +418,7 @@ def main():
             )
         except Exception as exc:  # noqa: BLE001
             print("BAKE_FAILED %s: %s: %s" % (label, type(exc).__name__, exc))
+            failed.append(label)
             restore_metallic()
             undo_reroute()
             continue
@@ -480,8 +492,25 @@ def main():
     OUT_BLEND = os.path.join(OUT_DIR, "%s_baked.blend" % TARGET_NAME)
     bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
     print("SAVED %s" % OUT_BLEND)
-    print("DONE_BAKE")
     print("VIEW IT WITH: blender \"%s\"" % OUT_BLEND)
+
+    # A PARTIAL BAKE IS NOT A SUCCESS, AND THE CALLERS CANNOT SEE IT OTHERWISE.
+    #
+    # `bpy.ops.object.bake` can fail on ONE channel (a Cycles error, an atlas allocation failure) while
+    # the others land, and the loop above catches that and moves on. Every consumer of this script treats
+    # the bare `DONE_BAKE` token as the stage-2 success test and none of them checks the exit code or
+    # matches `BAKE_FAILED`: run_retopo_pipeline.ps1:108, run_weapon_retopo.ps1:130,
+    # run_ranged_retopo.ps1:296, AgentScripts/run_clothes_retopo.ps1:152,
+    # AgentScripts/run_clothes_source_remesh.ps1:211. Printing `DONE_BAKE` after a failed channel is
+    # therefore what let a bake with a missing basecolor - or with no maps at all - continue into
+    # padding, rigging and export. The blend is still saved above, because it is what shows which
+    # channels landed, but the run reports failure instead of success and exits non-zero.
+    if failed:
+        print("BAKE_FAILED %d of %d channel(s) failed: %s; baked: %s"
+              % (len(failed), len(CHANNELS), ", ".join(failed),
+                 ", ".join(baked) if baked else "none"))
+        sys.exit(1)
+    print("DONE_BAKE")
 
 
 # ---- Defer in GUI mode -------------------------------------------------------------------------

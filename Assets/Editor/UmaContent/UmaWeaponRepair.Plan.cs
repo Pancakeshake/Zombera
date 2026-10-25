@@ -155,8 +155,8 @@ namespace Zombera.Editor
 
     public static partial class UmaWeaponRepair
     {
-        /// <summary>Weapons root. Matches <c>UmaContentPipelineRegistry.WeaponsRoot</c>.</summary>
-        public const string WeaponsRoot = "Assets/01_Game/05_Combat/Weapons";
+        /// <summary>Weapons root. Delegates to <c>UmaContentPipelineRegistry.WeaponsRoot</c>.</summary>
+        public const string WeaponsRoot = UmaContentPipelineRegistry.WeaponsRoot;
 
         /// <summary>Where the tool appends its run log.</summary>
         public const string ReportRelativePath = "artifacts/uma-content/last-weapon-repair.txt";
@@ -242,9 +242,6 @@ namespace Zombera.Editor
             }
         };
 
-        /// <summary>Known target value for <c>ItemDefinition.itemType</c>. <c>ItemType.Weapon</c> is 4.</summary>
-        private const int ItemTypeWeaponValue = 4;
-
         private static string GunsRoot(string folderName) =>
             "Assets/02_Shared/ScriptableObjects/Items/Guns/" + folderName + "/" + folderName + ".asset";
 
@@ -267,10 +264,15 @@ namespace Zombera.Editor
         // present only so the table is total over WeaponCategory.
         //
         // Keyed by the WeaponCategory INT VALUE (Pistol=0, Rifle=1, Shotgun=2, Melee=3, Throwable=4,
-        // Bow=5). WeaponCategoryTuningTableIsSane() fails loudly if that enum ever moves.
+        // Bow=5). TuningTableSelfCheck() fails loudly if that enum ever moves, and the rows cannot be read
+        // until that check passes.
         // ==================================================================================
 
-        /// <summary>Columns of <see cref="CategoryTuning" />, in order.</summary>
+        /// <summary>
+        ///     The columns of <see cref="CategoryTuning" />, in order - the ONE ordered table: these names are both
+        ///     the serialized fields <c>ApplyBalanceTable</c> writes and the labels it prints, so a column cannot be
+        ///     renamed or moved on one side only.
+        /// </summary>
         private static readonly string[] TuningColumns =
         {
             "baseDamage", "effectiveRange", "fireRate", "magazineSize",
@@ -278,12 +280,26 @@ namespace Zombera.Editor
         };
 
         /// <summary>
+        ///     The <c>WeaponCategory</c> names the rows below were written for, in row order. The rows are
+        ///     keyed by the enum's INT VALUE, so a reorder keeps the row count identical - it is a NAME
+        ///     comparison, not a count, that can detect the failure the banner warns about.
+        /// </summary>
+        private static readonly string[] TuningRowOrder =
+        {
+            "Pistol", "Rifle", "Shotgun", "Melee", "Throwable", "Bow"
+        };
+
+        /// <summary>
         ///     PLACEHOLDER tuning, one row per <c>WeaponCategory</c> int. See the banner above before
         ///     changing a number here - and prefer tuning the created assets in the Inspector if the value
         ///     is a one-off, because this table applies to every weapon of that category that this tool
         ///     creates.
+        ///     <para>
+        ///     Never read directly: read through <see cref="CategoryTuning" />, which refuses a table that
+        ///     FAILS <see cref="TuningTableSelfCheck" />.
+        ///     </para>
         /// </summary>
-        private static readonly float[][] CategoryTuning =
+        private static readonly float[][] CategoryTuningRows =
         {
             /* 0 Pistol    */ new[] { 14f, 30f, 1.4f, 12f, 0.28f, 1.8f, 1.4f },
             /* 1 Rifle     */ new[] { 24f, 65f, 8.2f, 30f, 0.55f, 2.5f, 2.2f },
@@ -294,31 +310,81 @@ namespace Zombera.Editor
         };
 
         /// <summary>
+        ///     The table, FAIL-CLOSED: a table that no longer lines up with <c>WeaponCategory</c> throws the
+        ///     self-check's FAIL reason instead of handing back a row. This is what makes the check's verdict
+        ///     affect the run rather than only the report - the misaligned row is never written, the item
+        ///     fails with that reason, and the job returns a failure. Applying it anyway would put another
+        ///     category's numbers on the weapon, or throw an <c>IndexOutOfRangeException</c> halfway through
+        ///     the write.
+        /// </summary>
+        private static float[][] CategoryTuning
+        {
+            get
+            {
+                var failure = TuningTableFailure();
+                if (failure != null)
+                    throw new System.InvalidOperationException(failure);
+
+                return CategoryTuningRows;
+            }
+        }
+
+        /// <summary>
         ///     A self-check on the table, exposed as a string so it is callable over MCP. Fails when the
-        ///     table is not total over <c>WeaponCategory</c> or a row is the wrong width - a silent
-        ///     misalignment here would write Bow numbers onto a Shotgun.
+        ///     table is not total over <c>WeaponCategory</c>, a row is the wrong width, or the enum has been
+        ///     reordered out from under the rows' documented order - a silent misalignment here would write
+        ///     Bow numbers onto a Shotgun.
         /// </summary>
         public static string TuningTableSelfCheck()
         {
+            var failure = TuningTableFailure();
+            if (failure != null)
+                return failure;
+
             var names = System.Enum.GetNames(typeof(Zombera.Combat.WeaponCategory));
-            if (CategoryTuning.Length != names.Length)
+            return "PASS: " + names.Length + " category row(s) x " + TuningColumns.Length +
+                   " column(s), aligned with WeaponCategory (" + string.Join(", ", names) + ").";
+        }
+
+        /// <summary>The self-check's FAIL text, or null when the table may be applied.</summary>
+        private static string TuningTableFailure()
+        {
+            var names = System.Enum.GetNames(typeof(Zombera.Combat.WeaponCategory));
+
+            if (CategoryTuningRows.Length != names.Length)
             {
-                return "FAIL: CategoryTuning has " + CategoryTuning.Length + " row(s) but WeaponCategory has " +
-                       names.Length + " value(s). Every category needs exactly one row.";
+                return "FAIL: CategoryTuning has " + CategoryTuningRows.Length +
+                       " row(s) but WeaponCategory has " + names.Length +
+                       " value(s). Every category needs exactly one row.";
             }
 
-            for (var i = 0; i < CategoryTuning.Length; i++)
+            if (TuningRowOrder.Length != names.Length)
             {
-                if (CategoryTuning[i].Length != TuningColumns.Length)
+                return "FAIL: TuningRowOrder names " + TuningRowOrder.Length + " row(s) but WeaponCategory " +
+                       "has " + names.Length + " value(s).";
+            }
+
+            for (var i = 0; i < names.Length; i++)
+            {
+                if (!string.Equals(names[i], TuningRowOrder[i], System.StringComparison.Ordinal))
                 {
-                    return "FAIL: row " + i + " (" + names[i] + ") has " + CategoryTuning[i].Length +
+                    return "FAIL: WeaponCategory[" + i + "] is '" + names[i] + "' but CategoryTuning row " + i +
+                           " holds '" + TuningRowOrder[i] + "' numbers. The rows are keyed by the enum's int " +
+                           "value, so a reorder hands every category another category's tuning.";
+                }
+            }
+
+            for (var i = 0; i < CategoryTuningRows.Length; i++)
+            {
+                if (CategoryTuningRows[i].Length != TuningColumns.Length)
+                {
+                    return "FAIL: row " + i + " (" + names[i] + ") has " + CategoryTuningRows[i].Length +
                            " value(s); expected " + TuningColumns.Length + " (" +
                            string.Join(", ", TuningColumns) + ").";
                 }
             }
 
-            return "PASS: " + names.Length + " category row(s) x " + TuningColumns.Length +
-                   " column(s), aligned with WeaponCategory (" + string.Join(", ", names) + ").";
+            return null;
         }
 
         /// <summary>Prints the whole placeholder table as text, for pasting into a review.</summary>
@@ -329,12 +395,14 @@ namespace Zombera.Editor
             builder.AppendLine("PLACEHOLDER weapon tuning - not balance data; see CategoryTuning's banner.");
             builder.AppendLine(string.Join(" | ", TuningColumns));
 
-            for (var i = 0; i < CategoryTuning.Length; i++)
+            // The RAW rows are printed even when the self-check FAILS, so the mismatch can be diagnosed
+            // instead of the report throwing on the same gate the run would.
+            for (var i = 0; i < CategoryTuningRows.Length; i++)
             {
                 var name = i < names.Length ? names[i] : "(no category)";
                 builder.AppendLine("[" + i + "] " + name + " | " +
                                    string.Join(" | ", System.Array.ConvertAll(
-                                       CategoryTuning[i],
+                                       CategoryTuningRows[i],
                                        v => v.ToString(System.Globalization.CultureInfo.InvariantCulture))));
             }
 

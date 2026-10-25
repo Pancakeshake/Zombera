@@ -26,7 +26,7 @@ for the usual nose-along-Y convention without a flag.
 Usage:
     blender -b --factory-startup --python split-car-wheels.py -- ^
         --blend <in.blend> --object Sedan --out <out.blend> ^
-        [--dry-run] [--radius-factor 1.15] [--body-name Sedan_Body] [--wheel-prefix Sedan_Wheel] ^
+        [--dry-run] [--radius-factor 1.10] [--body-name Sedan_Body] [--wheel-prefix Sedan_Wheel] ^
         [--weld 0.0] [--report <path.txt>]
 """
 import argparse
@@ -369,12 +369,13 @@ def run(opts):
                        # within the tyre's width, so a window a little wider than the tyre takes them and
                        # leaves the beam.
                        "axle_half": tyre["part"]["size"][axle] * 0.5 * opts.axle_cut,
-                       # The cut uses the TYRE radius, NOT `capture`. `capture` is deliberately 15% larger so
-                       # that loose parts near a wheel (caliper, hub cap) are picked up whole - but using
-                       # that same radius to CUT a spanning part reaches past the tyre's silhouette and drags
-                       # slices of the axle beam out with the wheel. Measured: the first cut produced a
-                       # correct tyre and rim wearing four flat shards of beam sticking out past the tread.
-                       # What is inside the tyre is the wheel; what is outside it is the car.
+                       # The cut uses the TYRE radius, NOT `capture`. `capture` is wider than the tyre
+                       # (`--radius-factor`, default 1.10) so that loose parts near a wheel (caliper, hub
+                       # cap) are picked up whole - but using that same radius to CUT a spanning part
+                       # reaches past the tyre's silhouette and drags slices of the axle beam out with the
+                       # wheel. Measured: the first cut produced a correct tyre and rim wearing four flat
+                       # shards of beam sticking out past the tread. What is inside the tyre is the wheel;
+                       # what is outside it is the car.
                        "cut_radius": radius * opts.cut_radius})
         log("wheel %-22s centre=(%7.4f,%7.4f,%7.4f) radius=%.4f capture=%.4f (tyre %d tris)"
             % (name, tyre["part"]["centre"].x, tyre["part"]["centre"].y, tyre["part"]["centre"].z,
@@ -602,7 +603,10 @@ def run(opts):
     # `obj.data`: when --weld ran, `bm` no longer matches the mesh datablock, and a delete-by-index
     # against `obj.data` would then remove the wrong faces. Copying `bm` also preserves face order and
     # indices exactly, which is what the `keep_flags` lists are indexed by.
-    mat = obj.data.materials[0] if obj.data.materials else None
+    # EVERY slot, in order: `bm2.to_mesh()` keeps each face's own `material_index`, so appending only slot 0
+    # would leave every face that used another slot pointing at the wrong material or past the end of the
+    # list. With the full list copied, the indices the faces already carry resolve to what they used to be.
+    src_mats = list(obj.data.materials)
     bm.faces.ensure_lookup_table()
 
     def build(name, keep_flags, origin=None):
@@ -617,8 +621,8 @@ def run(opts):
         me = bpy.data.meshes.new(name)
         bm2.to_mesh(me)
         bm2.free()
-        if mat is not None:
-            me.materials.append(mat)
+        for m in src_mats:
+            me.materials.append(m)
         new = bpy.data.objects.new(name, me)
         new.matrix_world = mw
         for coll in obj.users_collection:

@@ -1,4 +1,4 @@
-﻿#if UNITY_EDITOR
+#if UNITY_EDITOR
 // UmaGarmentBoundary.cs
 // Treats a garment's OPEN EDGES as free edges rather than gluing them to the body's offset shell.
 //
@@ -75,8 +75,13 @@ namespace Zombera.Editor
         /// </summary>
         private const float FillAllArmFraction = 0.9f;
 
-        /// <summary>Largest perimeter still treated as an armpit gap rather than a sleeve opening.</summary>
-        private const float ArmpitMaxPerimeterMetres = 0.26f;
+        /// <summary>
+        ///     Largest perimeter still treated as an armpit gap rather than a sleeve opening. MEASURED: the gaps this
+        ///     rule exists for are 0.156 m and 0.199 m round, while the two cuffs are 0.222 m and 0.281 m - so the band
+        ///     has to stop below the smaller cuff. It used to stop at 0.26 m, which put the 0.222 m cuff inside the rule
+        ///     by size alone, and a cuff then got capped by the armpit branch.
+        /// </summary>
+        private const float ArmpitMaxPerimeterMetres = 0.20f;
 
         /// <summary>
         ///     How close to the body a loop must sit to be an armpit gap. A cuff is at the end of a sleeve, tens of
@@ -232,6 +237,13 @@ namespace Zombera.Editor
                     for (var m = 0; m < rimMembers.Count; m++) report.RimVertexIndices.Add(rimMembers[m]);
                 }
 
+                // MEASURED BEFORE THE DRAW-IN, WHICH IS THE WHOLE POINT OF HOISTING IT. DrawIn below pulls each rim
+                // point in to clearance * 0.55 (~12 mm at the shipped 2.2 cm), so measuring afterwards read a cuff
+                // standing under 32 mm off the arm as 12 mm and passed ArmpitMaxBodyDistanceMetres - and the armpit
+                // branch then capped a sleeve opening over the arm, which is the defect FillAllArmFraction exists to
+                // prevent. `originals` is the position the FIT produced, before any loop treatment touched it.
+                var bodyDistance = LoopBodyDistance(loop, originals, query);
+
                 report.PulledIn += DrawIn(loop, centres, originals, query, report.TargetMetres);
 
                 var thinness = Thinness(loop, centres, out var area, out var perimeter);
@@ -262,11 +274,12 @@ namespace Zombera.Editor
                 // This garment reports five - measured, the extra one is 0.199 m round, sits entirely on the arm and was
                 // classified "opening, kept" because it is bigger than the fill cap and the armFraction rule exists to
                 // stop a CUFF being capped over the arm. A cuff ends the sleeve far from the body; this loop is a couple of
-                // centimetres off it, so the two are told apart by distance to the body rather than by perimeter.
+                // centimetres off it, so the two are told apart by BOTH distance to the body (measured before the rim
+                // draw-in, above) and a perimeter band that stops below the smaller measured cuff.
                 var armpitHole = !fillable
                                  && perimeter <= ArmpitMaxPerimeterMetres
                                  && armFraction > FillAllArmFraction
-                                 && LoopBodyDistance(loop, centres, query) <= ArmpitMaxBodyDistanceMetres;
+                                 && bodyDistance <= ArmpitMaxBodyDistanceMetres;
 
                 if (fillable || armpitHole)
                 {

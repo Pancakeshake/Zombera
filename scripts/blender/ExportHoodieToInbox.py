@@ -97,8 +97,18 @@ def clearance_arg():
         return DEFAULT_CLEARANCE
     rest = sys.argv[sys.argv.index("--") + 1:]
     for index, token in enumerate(rest):
-        if token == "--clearance" and index + 1 < len(rest):
+        if token != "--clearance":
+            continue
+        # A bare `--clearance` used to fall through to DEFAULT_CLEARANCE, i.e. export at 0 mm -
+        # the one value this item was measured as wrong at (skin z-fighting through the chest).
+        # Silently discarding the flag hides that, so it is an argument error instead.
+        if index + 1 >= len(rest):
+            raise SystemExit("--clearance needs a value in metres, e.g. '-- --clearance 0.010'; "
+                             "got the flag as the last argument")
+        try:
             return float(rest[index + 1])
+        except ValueError:
+            raise SystemExit("--clearance value %r is not a number of metres" % rest[index + 1])
     return DEFAULT_CLEARANCE
 
 
@@ -441,6 +451,7 @@ def verify_fbx(path, rest, expect_verts, vertex_groups):
     if not meshes:
         problems.append("no mesh in export")
         report["problems"] = problems
+        report["ok"] = False      # this path used to omit "ok", and main() indexes it -> KeyError
         return report
 
     mesh = max(meshes, key=lambda o: len(o.data.vertices))

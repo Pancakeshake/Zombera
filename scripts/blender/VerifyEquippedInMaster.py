@@ -109,8 +109,19 @@ for tag, (body_name, rig_name, coll_name, suffix) in BODIES.items():
     names = sorted(o.name for o in coll.objects)
     expected = sorted(g + suffix for g in GARMENTS)
     check("%r holds the 5 garments" % coll_name, names == expected, "%s" % names)
-    by_body[tag] = (bpy.data.objects[body_name], bpy.data.objects[rig_name],
-                    [o for o in coll.objects])
+    # Resolved with `.get()` and recorded: `bpy.data.objects[name]` raised KeyError here, INSIDE the loop
+    # that reports the miss, so a master with a missing body aborted before `VERDICT` and before the
+    # SystemExit at the end - the one file in this slice that gates on its checks had no report of the
+    # likeliest failure. A missing object is now a FAIL like any other.
+    body = bpy.data.objects.get(body_name)
+    rig = bpy.data.objects.get(rig_name)
+    check("%r body present" % body_name, body is not None,
+          "found" if body else "MISSING - no check below can run for this body")
+    check("%r rig present" % rig_name, rig is not None,
+          "found" if rig else "MISSING - no check below can run for this body")
+    if body is None or rig is None:
+        continue
+    by_body[tag] = (body, rig, [o for o in coll.objects])
 
 log()
 log("--- 2+3. binding and weights ---")
@@ -139,10 +150,17 @@ for tag, (body, rig, objs) in by_body.items():
     bvh = bvh_of(body)
     for obj in objs:
         base = obj.name[:-2]
+        allowed = ON_BODY_MEDIAN.get(base)
+        if allowed is None:
+            # `obj.name[:-2]` maps a duplicate `White_Shirt_M.001` to `White_Shirt_M.0`, and the table
+            # lookup then raised KeyError mid-run - again before the VERDICT. An unknown name is a FAIL.
+            check("%s stand-off" % obj.name, False,
+                  "unexpected name %r (base %r) - no designed stand-off; expected one of %s"
+                  % (obj.name, base, ", ".join(sorted(GARMENTS))))
+            continue
         pts = world_points(obj)
         dists = sorted(bvh.find_nearest(p, 2.0)[3] or 9.99 for p in pts)
         med = dists[len(dists) // 2]
-        allowed = ON_BODY_MEDIAN[base]
         check("%s stand-off" % obj.name, med <= allowed,
               "median %.4f (allowed %.3f)" % (med, allowed))
 

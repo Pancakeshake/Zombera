@@ -64,6 +64,14 @@ namespace Zombera.Editor
         private const string MeshDir = DestRoot + "/Meshes";
 
         /// <summary>
+        ///     Where the shipped prefabs already point. Writing at <see cref="DestRoot"/>
+        ///     instead would miss every existing material on re-import, so the
+        ///     load-or-create guard in Opaque could never fire and each run would mint
+        ///     a fresh GUID for every surface.
+        /// </summary>
+        private const string MatDir = DestRoot + "/Materials";
+
+        /// <summary>
         ///     One shared surface material. Values are copied from build_arch_kit3.py
         ///     make_materials() with one conversion: Blender authors ROUGHNESS and URP
         ///     wants SMOOTHNESS, so smoothness = 1 - roughness. Copying the roughness
@@ -199,7 +207,7 @@ namespace Zombera.Editor
 
         private static void EnsureFolders()
         {
-            foreach (var folder in new[] { DestRoot, MeshDir })
+            foreach (var folder in new[] { DestRoot, MeshDir, MatDir })
             {
                 if (AssetDatabase.IsValidFolder(folder)) continue;
                 var parent = Path.GetDirectoryName(folder)!.Replace('\\', '/');
@@ -277,7 +285,7 @@ namespace Zombera.Editor
 
             var result = new Dictionary<string, Material>(StringComparer.Ordinal);
             foreach (var slot in Slots)
-                result[slot.Name] = Opaque(shader, DestRoot + "/" + slot.Name + ".mat",
+                result[slot.Name] = Opaque(shader, MatDir + "/" + slot.Name + ".mat",
                     slot.Colour, slot.Metallic, slot.Smoothness);
             return result;
         }
@@ -616,6 +624,13 @@ namespace Zombera.Editor
                     "  {0,-24} size=({1:F4}, {2:F4}, {3:F4}) minX={4:F4} anchored={5} slots={6} wallType={7} hp={8:F0}",
                     piece.Name, bounds.size.x, bounds.size.y, bounds.size.z,
                     bounds.min.x, anchored, slots, piece.WallType, piece.Health));
+                if (!anchored)
+                {
+                    log.AppendLine(string.Format(
+                        "  {0,-24} PIVOT CONTRACT VIOLATED: minX={1:F4} m, want |minX| < 0.001 m",
+                        piece.Name, bounds.min.x));
+                    return false;
+                }
                 return true;
             }
             finally

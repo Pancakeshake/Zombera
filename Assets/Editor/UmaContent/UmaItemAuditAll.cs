@@ -50,6 +50,11 @@ namespace Zombera.Editor
             var byId = new Dictionary<string, List<string>>(System.StringComparer.OrdinalIgnoreCase);
             var allPaths = new List<string>();
 
+            // An empty itemId is a defect, not a shared identity. Keeping these out of byId is the
+            // whole point: bucketed together they look like N copies of one asset, get pushed into
+            // duplicateGuids, and the report tells the reader to deduplicate unrelated items.
+            var emptyIdPaths = new List<string>();
+
             for (var i = 0; i < guids.Length; i++)
             {
                 var path = AssetDatabase.GUIDToAssetPath(guids[i]);
@@ -59,7 +64,13 @@ namespace Zombera.Editor
 
                 allPaths.Add(path);
 
-                var id = string.IsNullOrWhiteSpace(item.itemId) ? "(empty itemId)" : item.itemId;
+                if (string.IsNullOrWhiteSpace(item.itemId))
+                {
+                    emptyIdPaths.Add(path);
+                    continue;
+                }
+
+                var id = item.itemId;
                 if (!byId.TryGetValue(id, out var list))
                 {
                     list = new List<string>();
@@ -97,9 +108,18 @@ namespace Zombera.Editor
             builder.AppendLine("total ItemDefinitions involved: " + duplicateGuids.Count);
             builder.AppendLine();
 
+            if (emptyIdPaths.Count > 0)
+            {
+                builder.AppendLine("empty itemId (NOT duplicate groups - each asset stands alone): "
+                                   + emptyIdPaths.Count);
+                for (var i = 0; i < emptyIdPaths.Count; i++)
+                    builder.AppendLine("  " + emptyIdPaths[i]);
+                builder.AppendLine();
+            }
+
             if (groups.Count == 0)
             {
-                builder.AppendLine("No duplicates. Nothing to resolve.");
+                builder.AppendLine("No duplicate itemIds. Nothing to deduplicate.");
                 return builder.ToString();
             }
 
@@ -130,7 +150,8 @@ namespace Zombera.Editor
                                "means nothing - both SWEEP every ItemDefinition in the project. Weight scene and " +
                                "prefab references, and which copy owns the referenced WeaponData/ArmorData. " +
                                "Then call UmaItemDeduplication.QueueDeleteDuplicates with the survivor, followed " +
-                               "by UmaItemConsolidation.QueueConsolidate.");
+                               "by UmaItemConsolidation.QueueConsolidate. An empty itemId is listed separately " +
+                               "above and is never a group - give it an id instead of deduplicating it.");
 
             return builder.ToString();
         }

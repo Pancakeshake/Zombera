@@ -14,8 +14,8 @@ This prints the numbers, for the garment and for the body it is being fitted to,
                          `wrap` target is trying to approximate.
   3. GARMENT LOOPS       every boundary loop with its perimeter, in-plane ellipse axes and plane normal.  A
                          cuff, a collar and a hem are all "a loop"; the perimeter is what identifies which.
-  4. CROSS-SECTIONS      garment against body at the same heights, using the convex-hull perimeter so a
-                         garment loop and a body slice can be compared directly.
+  4. CROSS-SECTIONS      garment against the body's torso at the same heights, using the convex-hull
+                         perimeter so a garment loop and a torso slice can be compared directly.
   5. A MATCH TABLE       each garment loop against the body feature whose dimensions it is closest to, with
                          the implied scale.  This is the "which piece is which" question answered numerically
                          instead of by a walk.
@@ -42,11 +42,15 @@ import sleeve_landmark as SL  # noqa: E402
 LANDMARK_BONES = ["Hips", "Spine", "Spine1", "Spine2", "Chest", "Neck", "Head",
                   "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand",
                   "RightShoulder", "RightArm", "RightForeArm", "RightHand"]
-# Names used by the rest of the pipeline, so the report speaks the same language the fit does.
+# Names used by the rest of the pipeline, so the report speaks the same language the fit does. A bone the fit
+# has no name for keeps its own name, because a wrong alias quotes a height for a bone that was not measured:
+# `Spine` is NOT the fit's `lower_back` (that is the `LowerBack` bone, which sits below it - 1.0732 m against
+# this bone's 1.2657 m on the male rig), and `Hips` has no `hips` landmark to point at, while the fallback
+# already prints it as `hips`.
 ALIASES = {"LeftArm": "left_arm", "RightArm": "right_arm",
            "LeftForeArm": "left_elbow", "RightForeArm": "right_elbow",
            "LeftHand": "left_hand", "RightHand": "right_hand",
-           "Neck": "neck", "Spine": "lower_back", "Hips": "hips"}
+           "Neck": "neck"}
 
 
 def parse_args():
@@ -151,13 +155,13 @@ def _eigen3(cov):
     return axes, normal
 
 
-def slice_stats(points, level, half, limit_x=None):
-    """Hull perimeter, extent and count of the points within a z band, optionally restricted in |x|."""
+def slice_stats(points, level, half, limit_x=None, centre_x=0.0):
+    """Hull perimeter, extent and count of the points within a z band, optionally restricted in |x - centre_x|."""
     members = []
     for p in points:
         if abs(p.z - level) > half:
             continue
-        if limit_x is not None and abs(p.x) > limit_x:
+        if limit_x is not None and abs(p.x - centre_x) > limit_x:
             continue
         members.append(p)
     if len(members) < 3:
@@ -264,14 +268,29 @@ def main():
     g_low = min(p.z for p in g_points)
     g_high = max(p.z for p in g_points)
     half = (g_high - g_low) / max(1, args.levels * 4)
+    # THE BODY SLICE IS A TORSO SLICE, not the whole silhouette. At every level between the shoulders and
+    # the wrists a slice of the whole body also cuts both arms, so the hull is torso-plus-arms and a
+    # sleeveless garment is compared against a body measured across its arms - undersized for a reason that
+    # is not the garment. The window is the fit's own (0.85 x the shoulder half-width, what its chest band
+    # uses), taken about the shoulder line so a body standing off the origin is filtered on its own axis.
+    shoulders = (bones.get("LeftArm"), bones.get("RightArm"))
+    torso_x, torso_half = 0.0, None
+    if all(shoulders):
+        torso_x = (shoulders[0][0].x + shoulders[1][0].x) / 2.0
+        torso_half = abs(shoulders[0][0].x - shoulders[1][0].x) / 2.0 * 0.85
     say("4. CROSS-SECTIONS at %d levels across the garment's own height %.3f..%.3f m (band +/- %.4f m)"
         % (args.levels, g_low, g_high, half))
+    if torso_half is None:
+        say("   body slice: WHOLE BODY - LeftArm/RightArm missing, so both arms are in its hull")
+    else:
+        say("   body slice: torso only, |x - %.4f| <= %.4f m (0.85 x shoulder half-width)"
+            % (torso_x, torso_half))
     say("   level   z        garment: n   w       d       hull     body torso: n   w       d       hull    "
         "  g/b hull")
     for step in range(args.levels):
         level = g_low + (g_high - g_low) * (step + 0.5) / args.levels
         g = slice_stats(g_points, level, half)
-        b = slice_stats(b_points, level, half, limit_x=None)
+        b = slice_stats(b_points, level, half, limit_x=torso_half, centre_x=torso_x)
         if g is None or b is None:
             continue
         ratio = (g["perimeter"] / b["perimeter"]) if b["perimeter"] > 1e-6 else float("nan")
@@ -314,7 +333,7 @@ def main():
             body_features.append(("neck", 2.0 * math.pi * mean, neck_bone[0]))
     for step in range(args.levels):
         level = g_low + (g_high - g_low) * (step + 0.5) / args.levels
-        b = slice_stats(b_points, level, half)
+        b = slice_stats(b_points, level, half, limit_x=torso_half, centre_x=torso_x)
         if b is None:
             continue
         body_features.append(("torso at z=%.3f" % level, b["perimeter"], b["centre"]))

@@ -221,6 +221,7 @@ def relax_tangential(points, tris, body, passes=8, strength=0.4, strength_per_ve
             adjacency[j].add(i)
 
     moved = 0
+    moved_distance = 0.0
     for _pass in range(max(0, passes)):
         nxt = list(pts)
         for i in range(n):
@@ -242,9 +243,12 @@ def relax_tangential(points, tris, body, passes=8, strength=0.4, strength_per_ve
             if s2 is not None and s2[0] < preserve_standoff:
                 continue
             nxt[i] = candidate
-            moved += 1
+            step = (candidate - pts[i]).length
+            if step > 1e-9:
+                moved += 1
+                moved_distance += step
         pts = nxt
-    return pts, {"relaxed": moved}
+    return pts, {"relaxed": moved, "relaxed_distance": moved_distance}
 
 
 def equidistribute(points, tris, body, standoff=0.012, passes=10, strength=0.5,
@@ -287,6 +291,7 @@ def equidistribute(points, tris, body, standoff=0.012, passes=10, strength=0.5,
             boundary.add(j)
 
     moved = 0
+    moved_distance = 0.0
     for _pass in range(max(0, passes)):
         nxt = list(pts)
         for i in range(n):
@@ -308,10 +313,13 @@ def equidistribute(points, tris, body, standoff=0.012, passes=10, strength=0.5,
             if s2 is not None:
                 _, loc2, nor2 = s2
                 candidate = loc2 + nor2 * standoff
+            step = (candidate - pts[i]).length
             nxt[i] = candidate
-            moved += 1
+            if step > 1e-9:
+                moved += 1
+                moved_distance += step
         pts = nxt
-    return pts, {"moved": moved, "boundary": len(boundary)}
+    return pts, {"moved": moved, "boundary": len(boundary), "moved_distance": moved_distance}
 
 
 def unfold(points, tris, body, standoff=0.012, passes=10, gain=0.6, max_move=0.004):

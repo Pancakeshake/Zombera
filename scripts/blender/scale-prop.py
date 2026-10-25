@@ -67,6 +67,21 @@ def world_spans(obj):
     return lo, hi
 
 
+def uv_fingerprint(obj):
+    """The UV coordinates themselves, not the layer names: a NAME survives any change to what it holds.
+
+    Same idea as `MergeFemaleUmaBody.male_fingerprint`: capture a count and a coordinate checksum before
+    the change, then compare the whole dict afterwards. The docstring below licenses skipping the re-bake
+    on this claim, so the run now refuses rather than prints a list of names.
+    """
+    layers = []
+    for uv in obj.data.uv_layers:
+        loops = uv.data
+        layers.append({"name": uv.name, "loops": len(loops),
+                       "checksum": sum(loops[i].uv.x + loops[i].uv.y for i in range(len(loops)))})
+    return layers
+
+
 def run(opts):
     rep = STATE["report"]
     bpy.ops.wm.open_mainfile(filepath=opts.blend)
@@ -109,6 +124,9 @@ def run(opts):
         names.append(src_name)
         log("scaling the bake input %r with it, so the file stays self-consistent" % src_name)
 
+    # BEFORE-STATE, captured here because the assertion below is what licenses skipping the re-bake.
+    uv_before = {name: uv_fingerprint(bpy.data.objects[name]) for name in names}
+
     S = Matrix.Scale(factor, 4)
     for name in names:
         obj = bpy.data.objects[name]
@@ -131,9 +149,24 @@ def run(opts):
     log("z range after %.4f .. %.4f  (origin unchanged - the pivot is NOT moved to the ground)"
         % (lo2.z, hi2.z))
 
-    # UVs must be untouched by a geometry-only scale. Assert it rather than assume it.
+    # UVs must be untouched by a geometry-only scale. Assert it rather than assume it - and a layer NAME
+    # cannot be asserted: it survives any change to the coordinates it holds. Compare the coordinates.
     rep["uv_layers"] = [uv.name for uv in target.data.uv_layers]
-    log("uv layers preserved: %s" % rep["uv_layers"])
+    uv_after = {name: uv_fingerprint(bpy.data.objects[name]) for name in names}
+    uv_changed = [name for name in names if uv_before[name] != uv_after[name]]
+    rep["uv_before"] = uv_before
+    rep["uv_after"] = uv_after
+    rep["uv_unchanged"] = not uv_changed
+    for name in names:
+        for was, now in zip(uv_before[name], uv_after[name]):
+            log("uv %r layer %r loops=%d checksum %.6f -> %.6f"
+                % (name, was["name"], now["loops"], was["checksum"], now["checksum"]))
+    if uv_changed:
+        raise SystemExit("a geometry-only scale changed the UV coordinates of %s - the re-bake this "
+                         "stage's docstring says is unnecessary WOULD be needed"
+                         % ", ".join(sorted(uv_changed)))
+    log("uvs unchanged: %d layer(s) on %d mesh(es), coordinates identical before and after"
+        % (sum(len(v) for v in uv_after.values()), len(names)))
 
     os.makedirs(os.path.dirname(os.path.abspath(opts.out)), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=opts.out)

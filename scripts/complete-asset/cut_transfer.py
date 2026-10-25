@@ -57,6 +57,34 @@ FILL_INSET = 0.030
 # A retopo face is only cut if its centroid lands close to the source surface. Further than this the projection is
 # guessing, and a wrong guess deletes a quad from the outside of the garment.
 MAX_PROJECTION = 0.02
+# INVENTED GEOMETRY: a retopo face with NO authored surface under it. Quad Remesher returns a closed surface, so where an
+# authored shell is open it can stretch a membrane across the gap. Measured on the police cap (BVH distance from each
+# retopo face to `Police_Hat_source`): 555 faces sit a median 2.5 mm off the authored surface and ONE connected patch of
+# 85 faces sits a median 103 mm off it - a sheet across the inside of the band that cut every head it was put on, in
+# every placement tried. Between them only 2 faces fall in 20-30 mm, so the limit is in a measured gap, not on a slope.
+# A far face only counts as invented inside a connected patch of `INVENTED_MIN_FACES`: a lone far face is coarse
+# authored geometry, not a membrane. Always REPORTED; only REMOVED for a row that sets `drop_invented`.
+INVENTED_FAR_SHARE = 0.033
+INVENTED_MIN_FACES = 8
+DROP_INVENTED = False
+# A SHELL THAT IS WORN CLOSED OPENS NOTHING. A helmet has no hem, cuff or neck: measured on build 219 the fire helmet's
+# flat crown top read as a seal (1 seal + 1 fill, 48 quads), and deleting it left a 137 mm hole the scalp showed
+# through. `--keep-closed` still runs and LOGS the decision, then removes none of it; `--drop-invented` still applies.
+KEEP_CLOSED = False
+# A SLEEVE'S INBOARD END IS NEVER CUT. A seal is meant to be an opening the body enters through - a hem, a neck, a
+# boot shaft. A sleeve already IS a tube, so the only end of it that needs opening is the CUFF; cutting its shoulder
+# end leaves half a sleeve and there is no cloth left to place. `--keep-sleeve-caps` (set from the item registry for
+# any row that declares its own sleeve handling) refuses exactly that, and the two numbers below are measured on the
+# two assets this project has:
+#
+#   authored armour, the two cuff seals   `where` 0.03 (bottom of the garment), 0.85 of the half-width outboard
+#   rebuilt armour shell, a shoulder dome `where` 0.73 (at the shoulder),         0.45 outboard
+#
+# `where` is the patch's position along its own normal as a fraction of the garment's extent (0 = the low end), so
+# a shoulder cap is high and inboard while a cuff is low and outboard - in both a T-pose and an A-pose.
+SLEEVE_CAP_TOP = 0.60
+SLEEVE_CAP_INBOARD = 0.55
+SLEEVE_CAP_OUTBOARD = 0.55
 
 
 def say(msg=""):
@@ -73,6 +101,20 @@ def slug(name):
 
 
 def padded_blend(name):
+    """The blend holding BOTH the authored mesh and the retopo for this item.
+
+    TWO LAYOUTS HOLD ONE, and the path rule only knows the first. The SWAT retopo wrote
+    `swat-retopo/padded-<slug>/<Name>_padded.blend` with `<Name>` and `<Name>_source` side by side; the Quad
+    Remesher chain writes `<root>/work/<Name>_<quads>_padded.blend` with the SAME two objects, under a build
+    number, and the pipeline launches this script with that file already open. Measured on the redone glove:
+    the rule reported `TRANSFER_SKIP Swat_Gloves no padded blend` while the file it was reading held
+    `Swat_Gloves` (1,356 verts) and `Swat_Gloves_source` (596 verts). So the open file is consulted first, on
+    the same principle `append_object` already uses.
+    """
+    current = bpy.data.filepath
+    if current and bpy.data.objects.get(name) is not None \
+            and bpy.data.objects.get(name + "_source") is not None:
+        return current
     path = os.path.join(ROOT, "padded-%s" % slug(name), "%s_padded.blend" % name)
     return path if os.path.exists(path) else ""
 
@@ -100,7 +142,47 @@ def append_object(blend, object_name):
     return obj
 
 
-def decide_source(obj):
+def sleeve_cap(patch, points):
+    """True for EITHER end of a sleeve: the low/outboard cuff, or the high/inboard shoulder cap.
+
+    `sleeve_inboard_cap` protects only the shoulder end, which leaves the cuff cut open - the version that made a
+    sleeve look chopped. `--keep-sleeves` protects both, so the sleeve is handed to the fit exactly as authored.
+    """
+    xs = [point.x for point in points]
+    zs = [point.z for point in points]
+    if not xs or not zs:
+        return False
+    half = 0.5 * (max(xs) - min(xs))
+    centre_x = 0.5 * (max(xs) + min(xs))
+    height = max(zs) - min(zs)
+    where = (patch["centre"].z - min(zs)) / max(height, 1e-9)
+    outboard = abs(patch["centre"].x - centre_x) / max(half, 1e-9)
+    if where <= SLEEVE_CAP_TOP:
+        return outboard >= SLEEVE_CAP_OUTBOARD          # the cuff end
+    return outboard <= SLEEVE_CAP_INBOARD               # the shoulder end
+
+
+def sleeve_inboard_cap(patch, points):
+    """True when this seal is a sleeve's SHOULDER end rather than its cuff.
+
+    Read from the garment's own bounding box, because the cut runs on the padded blend where there is no body and no
+    rig to ask. A sleeve's cuff is at the far end of the arm: low along the garment and far out in |x|. Its shoulder
+    end is the opposite - high, and no further out than the shoulder itself. Measured values and the reason this
+    guard exists at all are at `SLEEVE_CAP_TOP`.
+    """
+    xs = [point.x for point in points]
+    zs = [point.z for point in points]
+    if not xs or not zs:
+        return False
+    half = 0.5 * (max(xs) - min(xs))
+    centre_x = 0.5 * (max(xs) + min(xs))
+    height = max(zs) - min(zs)
+    where = (patch["centre"].z - min(zs)) / max(height, 1e-9)
+    outboard = abs(patch["centre"].x - centre_x) / max(half, 1e-9)
+    return where >= SLEEVE_CAP_TOP and outboard <= SLEEVE_CAP_INBOARD
+
+
+def decide_source(obj, keep_sleeve_caps=False, keep_sleeves=False):
     """Decision in authored-mesh space: seals, plus a MEASURED CIRCLE for each fill piece.
 
     A fill piece's selection is not a face set to project - it is a circle: the collar's radius, its centre, and a
@@ -117,12 +199,25 @@ def decide_source(obj):
     seals = 0
     profiles = []
     for patch in cut_report.find_closing_patches(points, polys):
-        if patch["verdict"] == "cut" and patch["roundness"] >= cut_report.CUT_MIN_ROUNDNESS:
-            doomed.update(patch["faces"])
-            seals += 1
-            # EACH SEAL'S OWN RING IS THE OUTLINE ITS CUT SHOULD LEAVE. The arm ends are round; the hem is an oval
-            # 0.44 x 0.32, and a circle there would cut a shape the garment does not have.
-            profiles.append([points[index] for index in patch["ring"]])
+        if patch["verdict"] != "cut" or patch["roundness"] < cut_report.CUT_MIN_ROUNDNESS:
+            continue
+        # KEEPING A SEAL KEEPS ITS RING TOO. The ring is what `snap_to_profiles` pulls a cut rim onto, so a kept
+        # sleeve cap that stayed in `profiles` would still drag a cuff-shaped loop onto the shoulder.
+        if keep_sleeves and sleeve_cap(patch, points):
+            say("SEAL_KEEP %s faces=%d ring=%d centre=(%.3f, %.3f, %.3f) - a sleeve end, kept whole"
+                % (patch["id"], patch["face_count"], len(patch["ring"]),
+                   patch["centre"].x, patch["centre"].y, patch["centre"].z))
+            continue
+        if keep_sleeve_caps and sleeve_inboard_cap(patch, points):
+            say("SEAL_KEEP %s faces=%d ring=%d centre=(%.3f, %.3f, %.3f) - a sleeve's shoulder end, not an opening"
+                % (patch["id"], patch["face_count"], len(patch["ring"]),
+                   patch["centre"].x, patch["centre"].y, patch["centre"].z))
+            continue
+        doomed.update(patch["faces"])
+        seals += 1
+        # EACH SEAL'S OWN RING IS THE OUTLINE ITS CUT SHOULD LEAVE. The arm ends are round; the hem is an oval
+        # 0.44 x 0.32, and a circle there would cut a shape the garment does not have.
+        profiles.append([points[index] for index in patch["ring"]])
     enclosed = cut_report.enclosed_faces(points, polys)
     fills, bores, ray_details = 0, [], []
     plug_faces = set()
@@ -504,6 +599,8 @@ tail = argv[sep + 1:] if sep < len(argv) else []
 
 items, out_blend, out_png = [], "", ""
 views = "front,top,bottom"
+keep_sleeve_caps = False
+keep_sleeves = False
 
 i = 0
 while i < len(tail):
@@ -517,6 +614,18 @@ while i < len(tail):
     elif key == "--render" and i + 1 < len(tail):
         out_png = tail[i + 1]
         i += 2
+    elif key == "--keep-sleeve-caps":
+        keep_sleeve_caps = True
+        i += 1
+    elif key == "--keep-sleeves":
+        keep_sleeves = True
+        i += 1
+    elif key == "--drop-invented":
+        DROP_INVENTED = True
+        i += 1
+    elif key == "--keep-closed":
+        KEEP_CLOSED = True
+        i += 1
     elif key == "--view" and i + 1 < len(tail):
         views = tail[i + 1]
         i += 2
@@ -549,7 +658,12 @@ for name in items:
     retopo.data.name = name + "_transferred"
 
     points, polys, doomed, seals, fills, removal, bores, profiles, plug_faces, dish_faces, ray_details = \
-        decide_source(source)
+        decide_source(source, keep_sleeve_caps, keep_sleeves)
+    if KEEP_CLOSED:
+        say("KEEP_CLOSED %-13s decided %d seal(s) + %d fill(s) + %d bore(s) + %d plug/dish face(s) - none removed"
+            % (name, seals, fills, len(bores), len(plug_faces | dish_faces)))
+        doomed, seals, fills, removal, bores, profiles = set(), 0, 0, 0.0, [], []
+        plug_faces, dish_faces, ray_details = set(), set(), []
     selection = plug_faces | dish_faces
     tree = BVHTree.FromPolygons(points, polys, all_triangles=False)
 
@@ -567,13 +681,16 @@ for name in items:
     target_enclosed = []
     chosen, distances, bored, plugged = [], [], 0, 0
     plug_choice = []
+    far_limit = INVENTED_FAR_SHARE * max(max(p[k] for p in points) - min(p[k] for p in points) for k in range(3))
+    far_mask = [False] * len(target_polys)
     for index, face in enumerate(target_polys):
         centroid = cut_report.face_centroid(target_points, face)
+        location, _normal, hit, distance = tree.find_nearest(centroid)
+        far_mask[index] = location is None or distance is None or distance > far_limit
         if bores and in_bore(centroid, bores, cut_report.face_normal(target_points, face)):
             chosen.append(index)
             bored += 1
             continue
-        location, _normal, hit, distance = tree.find_nearest(centroid)
         if location is None or distance is None or distance > MAX_PROJECTION:
             continue
         distances.append(distance)
@@ -600,6 +717,15 @@ for name in items:
         # `plugs` is what the GATE reads to allow a cut that opens nothing, so a dish must not be counted as one: a
         # dish is the inner half of a collar and it always leaves an opening. Kept separate for exactly that reason.
         plugged = len(keep_ids) if plug_faces else 0
+
+    invented = [sorted(group) for group in cut_report.connected_patches(target_polys, far_mask)
+                if len(group) >= INVENTED_MIN_FACES]
+    invented_faces = sorted({index for group in invented for index in group} - set(chosen))
+    say("INVENTED %-13s %d patch(es), %d face(s) more than %.4f from any authored face (largest %d) - %s"
+        % (name, len(invented), len(invented_faces), far_limit, max((len(g) for g in invented), default=0),
+           "REMOVED" if DROP_INVENTED and invented_faces else "reported only"))
+    if DROP_INVENTED:
+        chosen.extend(invented_faces)
 
     area = sum(target_areas[index] for index in chosen)
     openings_before = len(cut_report.ordered_loops(cut_report.boundary_edges(target_polys)))
@@ -633,6 +759,8 @@ for name in items:
     # Slug-keyed and single-line, because the pipeline's gate has to match it and object names contain spaces.
     # `plugs` tells the gate that this cut hollowed a closed shell, which is the one case that leaves the opening
     # count unchanged - see `gates.gate_transfer`.
+    say("CUT_INVENTED slug=%s faces=%d removed=%d" % (slug(name), len(invented_faces),
+                                                      len(invented_faces) if DROP_INVENTED else 0))
     say("CUT_RESULT slug=%s seals=%d fills=%d plugs=%d quads=%d openings_before=%d openings_after=%d"
         % (slug(name), seals, fills, 1 if plugged else 0,
            before - len(after_polys), openings_before, openings_after))

@@ -171,10 +171,14 @@ def main():
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     out = []
+    skipped = []
+    checked = 0
+    total_holes = 0
 
     # ------------------------------------------------------------ pier joint
     name = "Wall_BrickRail_Pier_3m"
     if os.path.exists(os.path.join(kit, name + ".fbx")):
+        checked += 1
         trees = primitive_trees(load(kit, name))
         lines, holes = section(
             trees, "%s - horizontal section across the pier joint" % name,
@@ -189,6 +193,7 @@ def main():
         # the brickwork band (z < 0.45) are joint faults. Above that, an opening
         # between two bars is the railing doing its job.
         brick_holes = [h for h in holes if h[0] < 0.45]
+        total_holes += len(brick_holes)
         out.append("  primitives=%d" % len(trees))
         if brick_holes:
             out.append("  >>> HOLES IN THE JOINT BRICKWORK (%d):" % len(brick_holes))
@@ -198,6 +203,11 @@ def main():
         else:
             out.append("  JOINT BRICKWORK: solid, no hole >= %.0f mm from z=0.05 "
                        "to z=0.45." % (HOLE_MIN_M * 1000))
+    else:
+        skipped.append("pier joint")
+        out.append("  SKIPPED: %s missing - pier joint section not run."
+                   % os.path.join(kit, name + ".fbx"))
+        out.append("")
 
     # ------------------------------------------------- assembled piece-to-piece
     # Sectioning ONE piece is not enough, and that is how a remaining gap was
@@ -205,7 +215,9 @@ def main():
     # about the wall->pier relationship ACROSS a piece boundary. A run is what
     # the player sees, so a run is what gets sectioned.
     seq = ["Wall_BrickRail_Pier_3m", "Wall_BrickRail_Pier_3m"]
-    if all(os.path.exists(os.path.join(kit, n + ".fbx")) for n in seq):
+    missing = [n for n in dict.fromkeys(seq) if not os.path.exists(os.path.join(kit, n + ".fbx"))]
+    if not missing:
+        checked += 1
         cursor = 0.0
         allobjs = []
         boundary = None
@@ -239,6 +251,7 @@ def main():
         out += lines
         out.append("")
         brick_holes = [h for h in holes if h[0] < 0.45]
+        total_holes += len(brick_holes)
         if brick_holes:
             out.append("  >>> HOLES ACROSS THE PIECE BOUNDARY (%d):" % len(brick_holes))
             for z, a, b, w in brick_holes:
@@ -247,10 +260,17 @@ def main():
         else:
             out.append("  PIECE BOUNDARY: solid, no hole >= %.0f mm in the brickwork."
                        % (HOLE_MIN_M * 1000))
+    else:
+        skipped.append("assembled run")
+        for n in missing:
+            out.append("  SKIPPED: %s missing - assembled-run section not run."
+                       % os.path.join(kit, n + ".fbx"))
+        out.append("")
 
     # ------------------------------------------------------------ brick -> rail
     name = "Wall_BrickRail_3m"
     if os.path.exists(os.path.join(kit, name + ".fbx")):
+        checked += 1
         trees = primitive_trees(load(kit, name))
         # Sampled only up to the TOP OF THE BOTTOM RAIL. Above that the railing
         # is deliberately open between its bars, and an earlier version of this
@@ -264,6 +284,7 @@ def main():
             "  Above 0.49 the railing is OPEN between bars by design.")
         out += lines
         out.append("")
+        total_holes += len(holes)
         if holes:
             out.append("  >>> HOLES BETWEEN BRICKWORK AND RAILING (%d):" % len(holes))
             for z, a, b, w in holes:
@@ -273,11 +294,24 @@ def main():
             out.append("  BRICK -> RAILING: no hole >= %.0f mm. Brick shaft, coping "
                        "and bottom rail form one unbroken stack."
                        % (HOLE_MIN_M * 1000))
+    else:
+        skipped.append("brick/rail band")
+        out.append("  SKIPPED: %s missing - brick/rail band section not run."
+                   % os.path.join(kit, name + ".fbx"))
+        out.append("")
+
+    out.append("")
+    out.append("  JOINTS: %d of 3 section(s) checked, %d skipped, %d hole(s) >= %.0f mm"
+               % (checked, len(skipped), total_holes, HOLE_MIN_M * 1000))
 
     text = "\n".join(out)
     print(text)
     with open(os.path.join(kit, "joints.txt"), "w") as fh:
         fh.write(text + "\n")
+    if skipped:
+        print("JOINTS_INCOMPLETE: %d of 3 section(s) not run: %s, joints.txt is not a clean run"
+              % (len(skipped), ", ".join(skipped)))
+        sys.exit(1)
     print("JOINTS_DONE")
 
 

@@ -159,15 +159,25 @@ def run(opts):
     # non-identity matrix_world (from the earlier ARP bind), so local coordinates were not world
     # coordinates. Setting matrix_world lets Blender compose the transform correctly, and transform_apply
     # bakes it so mesh data and armature share one space with both objects at identity.
-    SKELETON_HEIGHT = 1.702            # measured: max Z of the imported skeleton's world bounds
-    s = tsize.z / SKELETON_HEIGHT
+    #
+    # THE SCALE IS DERIVED, NOT A CONSTANT. It used to be `tsize.z / 1.702`, where 1.702 m was the Nurse's
+    # imported skeleton height. Scaling by target/skeleton that way leaves the fitted mesh `tsize.z**2 /
+    # 1.702` tall, i.e. any mesh that is not already 1.702 m is scaled by the SQUARE of its height error,
+    # and the run still reports ok because the rest check cannot see a scale error. The skeleton height is
+    # already measured above (asize2, in the post-transform space the mesh is baked into), and the sibling
+    # rig_transfer_weights.py fits the same pair with source height over target height - this same ratio.
+    skeleton_height = asize2.z
+    if tsize.z <= 0.0 or skeleton_height <= 0.0:
+        raise SystemExit("degenerate height: mesh %.4f m, skeleton %.4f m - cannot fit by height"
+                         % (tsize.z, skeleton_height))
+    s = skeleton_height / tsize.z
     # Place the scaled LOW corner of the mesh on the LOW corner of the skeleton.
     target.matrix_world = (Matrix.Translation(Vector(alo2)) @
                            Matrix.Diagonal(Vector((s, s, s)).to_4d()) @
                            Matrix.Translation(-Vector(tlo)))
     bpy.context.view_layer.update()
-    log("fit transform set: scale=%.6f  (mesh height %.4f / skeleton height %.4f)"
-        % (s, tsize.z, SKELETON_HEIGHT))
+    log("fit transform set: scale=%.6f  (skeleton height %.4f / mesh height %.4f)"
+        % (s, skeleton_height, tsize.z))
 
     for o in bpy.context.view_layer.objects:
         o.select_set(False)
@@ -184,8 +194,16 @@ def run(opts):
            target.matrix_world == Matrix.Identity(4)))
     log("skeleton bounds     %s .. %s"
         % (tuple(round(v, 3) for v in alo2), tuple(round(v, 3) for v in ahi2)))
+    # The fit is a HEIGHT fit, so the one thing it can be checked against is the height it landed on.
+    # Recorded rather than assumed: a scale that misses is otherwise invisible - the bind still looks
+    # plausible and the rest-deviation check below cannot see it.
+    fitted_height = nhi.z - nlo.z
+    fit_scale_error = (fitted_height / skeleton_height) - 1.0
+    log("fit check: fitted height %.4f m vs skeleton %.4f m (%+.4f%%)"
+        % (fitted_height, skeleton_height, fit_scale_error * 100.0))
     rep["fit"] = {"scale": s, "mesh_bounds": [list(nlo), list(nhi)],
-                  "skeleton_bounds": [list(alo2), list(ahi2)]}
+                  "skeleton_bounds": [list(alo2), list(ahi2)],
+                  "height_error_pct": round(fit_scale_error * 100.0, 4)}
 
     # ---- force the rig to its REST pose before binding.
     #
@@ -301,12 +319,16 @@ def run(opts):
         "vertex_groups": len(groups), "weighted": weighted,
         "total": len(target.data.vertices), "modifiers": mods,
         "rest_deviation": round(worst, 6),
+        "fit_height_error_pct": round(fit_scale_error * 100.0, 4),
         "uv_layers": [u.name for u in target.data.uv_layers],
         "materials": [m.name if m else None for m in target.data.materials],
     }
-    rep["ok"] = weighted > 0 and worst < 0.01
+    rep["ok"] = weighted > 0 and worst < 0.01 and abs(fit_scale_error) < 0.01
     if worst >= 0.01:
         log("WARNING rest deviation is %.4f - the bind moves the mesh at rest" % worst)
+    if abs(fit_scale_error) >= 0.01:
+        log("WARNING fitted height is %+.3f%% off the skeleton - the fit scale did not land"
+            % (fit_scale_error * 100.0))
     log("BOUND %r -> %r bones=%d groups=%d weighted=%d/%d uv=%s mats=%s"
         % (target.name, arm.name, len(arm.data.bones), len(groups), weighted,
            len(target.data.vertices), [u.name for u in target.data.uv_layers],

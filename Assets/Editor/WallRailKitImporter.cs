@@ -27,8 +27,23 @@
 // THE SOCKET VALUES ARE PASSED IN, NOT MEASURED. FenceSocketTool derives the span
 // from renderer bounds, which is right for a hand-made prefab and wrong here: the
 // generator already knows each piece's exact pitch, and bounds only equal pitch if no
-// geometry overhangs - a pier's cap is 0.61 m wide over a 0.54 m shaft, so its bounds
-// are NOT its advance. Passing the number removes that assumption.
+// geometry overhangs - a pier's cap is wider than its shaft (0.54 m over 0.45 m, and
+// 0.61 m over 0.50 m on the gate pier), so its bounds are NOT its advance. Passing the
+// number removes that assumption.
+//
+// AND THE PIVOT THE SOCKETS SIT ON IS AUTHORED, NOT MEASURED. Every run-placed builder
+// takes `half = pitch * 0.5` and emits -half .. +half (build_wall_rail_kit.py lines
+// 288/321/353/371), so the 3.00 m panels span -1.5000 .. +1.5000 and the 1.50 m half
+// panel -0.7500 .. +0.7500. The standalone piers use the same centre at another width:
+// brick_pier is called at cx = 0.0 (line 343) and builds foot, shaft, cap and top slab
+// concentric on it, so they span -0.2700 .. +0.2700 and -0.3050 .. +0.3050 - the CAP
+// width, never the shaft. Nothing re-anchors the model the way ArchKitImporter does
+// (588-598): that kit wants min.x = 0 on the LEFT edge, this one is centred, and a
+// shifted FBX root node would move the geometry out from under the sockets while the
+// collider, built from the same measured bounds, still fit. minX is logged per piece so
+// that would be visible. REPORTED, not asserted: the Blender round-trip applies the
+// inverse of the same FBX convention, so it cancels a root offset and no independent
+// engine-side measurement of this pivot exists to gate on.
 //
 // THE COLLIDER IS A BoxCollider, NOT A MeshCollider. This is the fix recorded in
 // docs/handoff-fences.md, section 0: 51,510 non-convex MeshColliders were cooked and
@@ -58,8 +73,9 @@ namespace Zombera.Editor
         private const string MeshDir = DestRoot + "/Meshes";
         private const string MatDir = DestRoot + "/Materials";
 
-        /// <summary>Layer the world's static NavMesh blockers are authored on.</summary>
-        private const int NavMeshBlockerLayer = 7;
+        // The blocker layer is NOT redeclared here. StreamingNavMeshTileService.NavMeshBlockerLayer seeds the
+        // mask the bake collects by, so this importer cannot drift onto a layer the NavMesh no longer reads -
+        // the failure that has no compiler error and no assertion.
 
         /// <summary>
         ///     One shared surface material. The values are copied from
@@ -171,6 +187,12 @@ namespace Zombera.Editor
                 AssetDatabase.Refresh();
             }
 
+            // Import settings must land AFTER the models exist and BEFORE the prefabs are
+            // built from them, or the prefabs capture the default settings and every later
+            // fix silently does nothing.
+            ApplyModelImportSettings(log);
+            AssetDatabase.Refresh();
+
             var materials = BuildMaterials();
             var built = BuildPrefabs(materials, log);
 
@@ -214,6 +236,47 @@ namespace Zombera.Editor
                 var to = Path.Combine(projectRoot, MeshDir, file).Replace('/', Path.DirectorySeparatorChar);
                 File.Copy(from, to, true);
                 log.AppendLine("copied " + file);
+            }
+        }
+
+        // ------------------------------------------------------------ import settings
+
+        /// <summary>
+        ///     The same six pins <see cref="ArchKitImporter"/> and <see cref="GarageKitImporter"/> apply,
+        ///     because a kit that depends on a committed .meta is one review away from arriving welded.
+        /// </summary>
+        private static void ApplyModelImportSettings(System.Text.StringBuilder log)
+        {
+            foreach (var piece in Pieces)
+            {
+                var path = MeshDir + "/" + piece.Name + ".fbx";
+                var importer = AssetImporter.GetAtPath(path) as ModelImporter;
+                if (importer == null)
+                {
+                    log.AppendLine("no ModelImporter for " + path);
+                    continue;
+                }
+
+                // The FBX is exported at 1 unit = 1 m with apply_unit_scale, so the scale is
+                // left at 1 - forcing a factor here is how a kit silently arrives 100x too big.
+                importer.globalScale = 1f;
+                importer.useFileScale = true;
+
+                // No embedded material per model. On THIS importer that also removes the names
+                // ResolveSlotKey reads back: with no material imported, every slot arrives with
+                // no name and takes the FBX-slot-order fallback, so the order declared by
+                // build_wall_rail_kit.py make_materials() is what assigns each surface. It is
+                // brick, coping, iron for every piece, which is why Slots stays in that order.
+                importer.materialImportMode = ModelImporterMaterialImportMode.None;
+
+                // Weld and optimise are OFF on purpose: exact coincident faces are what make the
+                // modular joints line up, and an optimiser that merges vertices across a panel or
+                // pier boundary moves the surface the pitch - and therefore the sockets - assumes.
+                importer.weldVertices = false;
+                importer.optimizeMeshPolygons = false;
+                importer.optimizeMeshVertices = false;
+
+                importer.SaveAndReimport();
             }
         }
 
@@ -295,7 +358,7 @@ namespace Zombera.Editor
                 }
 
                 var slots = ApplyMaterials(root, piece, materials, log);
-                SetLayerRecursively(root, NavMeshBlockerLayer);
+                SetLayerRecursively(root, Zombera.World.StreamingNavMeshTileService.NavMeshBlockerLayer);
 
                 // Box, not mesh: see the header note on handoff-fences.md section 0.
                 var box = root.AddComponent<BoxCollider>();
@@ -313,11 +376,14 @@ namespace Zombera.Editor
                 // the Blender -> Unity trip. If it reads 300 instead of 3, the importer
                 // scale is wrong and every socket pitch is wrong with it. slots is logged
                 // for the same reason - see ResolveSlotKey on why a count below 3 here is
-                // expected for the iron-only pieces and not a failure.
+                // expected for the iron-only pieces and not a failure. minX is the authored
+                // centre made visible: -1.5000 / -0.7500 for the run pieces, -0.2700 and
+                // -0.3050 for the piers. Reported, never asserted - no engine measurement
+                // of this pivot exists, and a gate on it would fail working kits.
                 log.AppendLine(string.Format(
-                    "  {0} size=({1:F4}, {2:F4}, {3:F4}) slots={4} sockets={5}",
+                    "  {0} size=({1:F4}, {2:F4}, {3:F4}) minX={4:F4} slots={5} sockets={6}",
                     piece.Name, bounds.size.x, bounds.size.y, bounds.size.z,
-                    slots, piece.IsRunPiece ? piece.Pitch.ToString("F3") : "-"));
+                    bounds.min.x, slots, piece.IsRunPiece ? piece.Pitch.ToString("F3") : "-"));
                 return true;
             }
             finally

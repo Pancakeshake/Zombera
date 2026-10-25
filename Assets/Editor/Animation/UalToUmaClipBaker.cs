@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using System;
 using System.Collections.Generic;
@@ -169,15 +169,11 @@ namespace Zombera.Editor.Animation
             }
             all.Sort((a, b) => string.Compare(a.name, b.name, StringComparison.Ordinal));
 
-            // A spread of clips, not just the first - the first-only check is what hid the earlier problem.
-            var picks = new List<AnimationClip>();
-            foreach (var c in all)
-            {
-                if (picks.Count >= 8) break;
-                picks.Add(c);
-            }
-
-            report.AppendLine("  clips in folder = " + all.Count + "   sampling " + picks.Count);
+            // EVERY clip, not a prefix. `all` is sorted by name, and this used to take the first eight of it -
+            // so the VERDICT below was computed from the same eight alphabetical names on every run ("three
+            // idles and a jump group" for the player folder) and the other 51 clips could never fail. The
+            // per-clip cost is one 20-sample SampleAnimation, cheap next to a VERDICT covering 14% of the set.
+            report.AppendLine("  clips in folder = " + all.Count + "   verifying all");
             report.AppendLine();
             report.AppendLine("  clip                          len   bones  keys    curves  moved  maxTravel  animated");
             report.AppendLine("  " + new string('-', 96));
@@ -185,6 +181,7 @@ namespace Zombera.Editor.Animation
             var totalKeys = 0L;
             var totalBytes = 0L;
             var allAnimate = true;
+            var noMotion = new List<string>();
 
             foreach (var c in all)
             {
@@ -201,13 +198,14 @@ namespace Zombera.Editor.Animation
                 if (fi.Exists) totalBytes += fi.Length;
             }
 
-            foreach (var clip in picks)
+            foreach (var clip in all)
             {
                 var bindings = AnimationUtility.GetCurveBindings(clip);
                 if (bindings.Length == 0)
                 {
                     report.AppendLine("  " + clip.name.PadRight(30) + "NO BINDINGS");
                     allAnimate = false;
+                    noMotion.Add(clip.name + " (no bindings)");
                     continue;
                 }
 
@@ -291,7 +289,7 @@ namespace Zombera.Editor.Animation
                         if (starts[i].x > 1e6f) movedBones++;
 
                     var animates = movedBones > 0;
-                    if (!animates) allAnimate = false;
+                    if (!animates) { allAnimate = false; noMotion.Add(clip.name); }
 
                     report.AppendLine("  " + clip.name.PadRight(30)
                         + clip.length.ToString("F2").PadRight(6)
@@ -313,8 +311,8 @@ namespace Zombera.Editor.Animation
                 + "  source size=" + (totalBytes / 1048576f).ToString("F1") + " MB"
                 + "  mean keys/clip=" + (all.Count > 0 ? totalKeys / all.Count : 0));
             report.AppendLine("  VERDICT: " + (allAnimate
-                ? "every sampled clip animates its skeleton"
-                : "*** at least one sampled clip does NOT animate ***"));
+                ? "every clip in the folder animates its skeleton"
+                : "*** " + noMotion.Count + " clip(s) do NOT animate: " + string.Join(", ", noMotion) + " ***"));
             report.AppendLine();
         }
 
@@ -428,10 +426,16 @@ namespace Zombera.Editor.Animation
             report.AppendLine("=== CLIP MANIFEST ===");
             report.AppendLine("  requested = " + manifest.Count);
             report.AppendLine("  output    = " + outputFolder);
-            report.AppendLine();
 
             Directory.CreateDirectory(outputFolder);
             AssetDatabase.Refresh();
+
+            // ONE lookup table for the whole run, built after the refresh so these are the clip objects the
+            // bake actually reads. FindUalClip used to call LoadAllAssetsAtPath on UAL2 for every manifest
+            // entry - and on UAL1 too on a miss, up to 112 full sub-asset enumerations per player bake.
+            var ualIndex = BuildUalIndex();
+            report.AppendLine("  ual index = " + ualIndex.Count + " clips from " + UalClipSources.Length + " FBXs");
+            report.AppendLine();
 
             var baked = 0;
             var missing = new List<string>();
@@ -447,7 +451,7 @@ namespace Zombera.Editor.Animation
                     break;
                 }
 
-                var source = FindUalClip(clipName);
+                var source = FindUalClip(ualIndex, clipName);
                 if (source == null) { missing.Add(clipName); continue; }
 
                 try
@@ -493,14 +497,12 @@ namespace Zombera.Editor.Animation
         {
             public readonly int Frames;
             public readonly int Curves;
-            public readonly int MovingCurves;
             public readonly int SkippedChannels;
 
-            public BakeResult(int frames, int curves, int movingCurves, int skippedChannels)
+            public BakeResult(int frames, int curves, int skippedChannels)
             {
                 Frames = frames;
                 Curves = curves;
-                MovingCurves = movingCurves;
                 SkippedChannels = skippedChannels;
             }
         }
@@ -544,7 +546,6 @@ namespace Zombera.Editor.Animation
 
             var clip = new AnimationClip { name = outputName, frameRate = BakeFrameRate };
             var curveCount = 0;
-            var movingCurves = 0;
             var skippedChannels = 0;
 
             for (var b = 0; b < boneCount; b++)
@@ -559,21 +560,21 @@ namespace Zombera.Editor.Animation
                 // every key carried tangents. Only channels that actually move are written.
                 if (ChannelVaries(positions[b], v => v.x, PositionEpsilon))
                 {
-                    AddCurve(clip, path, "m_LocalPosition.x", times, positions[b], v => v.x, ref movingCurves);
+                    AddCurve(clip, path, "m_LocalPosition.x", times, positions[b], v => v.x);
                     curveCount++;
                 }
                 else skippedChannels++;
 
                 if (ChannelVaries(positions[b], v => v.y, PositionEpsilon))
                 {
-                    AddCurve(clip, path, "m_LocalPosition.y", times, positions[b], v => v.y, ref movingCurves);
+                    AddCurve(clip, path, "m_LocalPosition.y", times, positions[b], v => v.y);
                     curveCount++;
                 }
                 else skippedChannels++;
 
                 if (ChannelVaries(positions[b], v => v.z, PositionEpsilon))
                 {
-                    AddCurve(clip, path, "m_LocalPosition.z", times, positions[b], v => v.z, ref movingCurves);
+                    AddCurve(clip, path, "m_LocalPosition.z", times, positions[b], v => v.z);
                     curveCount++;
                 }
                 else skippedChannels++;
@@ -582,12 +583,11 @@ namespace Zombera.Editor.Animation
                 // rotation moves at all, all four are needed to describe it.
                 if (RotationVaries(rotations[b]))
                 {
-                    AddCurve(clip, path, "m_LocalRotation.x", times, rotations[b], v => v.x, ref movingCurves);
-                    AddCurve(clip, path, "m_LocalRotation.y", times, rotations[b], v => v.y, ref movingCurves);
-                    AddCurve(clip, path, "m_LocalRotation.z", times, rotations[b], v => v.z, ref movingCurves);
-                    AddCurve(clip, path, "m_LocalRotation.w", times, rotations[b], v => v.w, ref movingCurves);
+                    AddCurve(clip, path, "m_LocalRotation.x", times, rotations[b], v => v.x);
+                    AddCurve(clip, path, "m_LocalRotation.y", times, rotations[b], v => v.y);
+                    AddCurve(clip, path, "m_LocalRotation.z", times, rotations[b], v => v.z);
+                    AddCurve(clip, path, "m_LocalRotation.w", times, rotations[b], v => v.w);
                     curveCount += 4;
-                    movingCurves += 4;
                 }
                 else skippedChannels += 4;
             }
@@ -596,10 +596,56 @@ namespace Zombera.Editor.Animation
             // sit on a straight line between their neighbours and carry no information. The reduction happens
             // inside AddCurve, on each curve's own value range.
             var assetPath = outputFolder + "/" + outputName + ".anim";
-            AssetDatabase.DeleteAsset(assetPath);
-            AssetDatabase.CreateAsset(clip, assetPath);
 
-            return new BakeResult(times.Length, curveCount, movingCurves, skippedChannels);
+            // OVERWRITE IN PLACE - NEVER DeleteAsset THEN CreateAsset. A deleted clip's GUID is re-minted, and
+            // every AnimatorController state holding the old reference goes null. CopySerialized keeps both.
+            var existing = AssetDatabase.LoadAssetAtPath<AnimationClip>(assetPath);
+            if (existing == null)
+            {
+                AssetDatabase.CreateAsset(clip, assetPath);
+            }
+            else
+            {
+                EditorUtility.CopySerialized(clip, existing);
+                EditorUtility.SetDirty(existing);
+            }
+
+            // CopySerialized above copies the source clip's DEFAULT m_AnimationClipSettings onto the
+            // destination, loopTime included, so the real "Loop Time" flag is written here - on the object
+            // that is actually saved, exactly as UalToProjectShape does it for the converted set.
+            ApplyLoopTime(existing != null ? existing : clip, outputName);
+
+            // times holds frameCount + 1 samples (both ends inclusive), so the frame count is one less.
+            return new BakeResult(times.Length - 1, curveCount, skippedChannels);
+        }
+
+        /// <summary>Writes the real "Loop Time" flag on a clip that has just been written to an asset.</summary>
+        /// <remarks>
+        ///     TWO INDEPENDENT LOOPING NOTIONS, and only one of them makes an Animator state loop. wrapMode says
+        ///     how the clip is SAMPLED past its ends - SampleAnimation and the preview honour it - while
+        ///     AnimationClipSettings.loopTime is the "Loop Time" checkbox the Animator honours. A generated clip
+        ///     carries loopTime = false, so without this every _Loop clip baked here plays once and stops.
+        ///     ClipLoopSettings writes the same flag on its folders, and UalToProjectShape.ApplyLoopTime does it
+        ///     for the converted set; this is the bake path's copy of that same fix.
+        /// </remarks>
+        private static void ApplyLoopTime(AnimationClip clip, string clipName)
+        {
+            var shouldLoop = clipName.EndsWith("_Loop", StringComparison.OrdinalIgnoreCase);
+
+            var settings = AnimationUtility.GetAnimationClipSettings(clip);
+            if (settings.loopTime != shouldLoop)
+            {
+                settings.loopTime = shouldLoop;
+                settings.loopBlend = shouldLoop;
+                settings.loopBlendOrientation = false;
+                settings.loopBlendPositionY = false;
+                settings.loopBlendPositionXZ = false;
+                AnimationUtility.SetAnimationClipSettings(clip, settings);
+            }
+
+            // Still set, because it is what SampleAnimation and the preview honour. It is just not sufficient.
+            clip.wrapMode = shouldLoop ? WrapMode.Loop : WrapMode.Default;
+            EditorUtility.SetDirty(clip);
         }
 
         /// <summary>
@@ -646,20 +692,12 @@ namespace Zombera.Editor.Animation
             string property,
             float[] times,
             T[] values,
-            Func<T, float> selector,
-            ref int movingCurves)
+            Func<T, float> selector)
         {
-            var min = float.MaxValue;
-            var max = float.MinValue;
             var samples = new float[times.Length];
 
             for (var i = 0; i < times.Length; i++)
-            {
-                var v = selector(values[i]);
-                samples[i] = v;
-                if (v < min) min = v;
-                if (v > max) max = v;
-            }
+                samples[i] = selector(values[i]);
 
             // LINEAR KEYS, NOT SMOOTHED TANGENTS. A baked pose sequence already samples every frame, so the
             // curve needs no reconstruction between keys. Smooth tangents store an in-slope, an out-slope and
@@ -668,7 +706,6 @@ namespace Zombera.Editor.Animation
             var keys = ReduceLinear(times, samples);
 
             var curve = new AnimationCurve(keys);
-            if (max - min > 0.0005f) movingCurves++;
 
             var binding = new EditorCurveBinding
             {
@@ -785,14 +822,27 @@ namespace Zombera.Editor.Animation
             return string.Join("/", parts);
         }
 
-        /// <summary>Finds a UAL clip by its bare name, preferring the corrected re-export.</summary>
-        private static AnimationClip FindUalClip(string bareName)
+        /// <summary>The corrected UAL re-exports, searched in this order: UAL2 first, as the per-call scan did.</summary>
+        private static readonly string[] UalClipSources =
         {
-            foreach (var path in new[]
-                     {
-                         "Assets/02_Shared/Animations/Animation Packs/_ReexportTest/UAL2_fixed.fbx",
-                         "Assets/02_Shared/Animations/Animation Packs/_ReexportTest/UAL1_fixed.fbx"
-                     })
+            "Assets/02_Shared/Animations/Animation Packs/_ReexportTest/UAL2_fixed.fbx",
+            "Assets/02_Shared/Animations/Animation Packs/_ReexportTest/UAL1_fixed.fbx"
+        };
+
+        /// <summary>
+        ///     Builds the bare-name -> clip index over both UAL re-exports, once per run.
+        /// </summary>
+        /// <remarks>
+        ///     The old lookup walked UAL2 for every manifest entry and UAL1 as well on a miss - up to 112 full
+        ///     sub-asset enumerations of two 65 MB FBXs for a 56-entry bake. The semantics are unchanged:
+        ///     sources are visited in the same order, and first registration wins, so UAL2 still takes
+        ///     precedence over UAL1 and the first clip of a duplicated name still wins.
+        /// </remarks>
+        private static Dictionary<string, AnimationClip> BuildUalIndex()
+        {
+            var index = new Dictionary<string, AnimationClip>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var path in UalClipSources)
             {
                 foreach (var o in AssetDatabase.LoadAllAssetsAtPath(path))
                 {
@@ -801,10 +851,17 @@ namespace Zombera.Editor.Animation
                     var n = c.name;
                     var bar = n.IndexOf('|');
                     if (bar >= 0) n = n.Substring(bar + 1);
-                    if (string.Equals(n, bareName, StringComparison.OrdinalIgnoreCase)) return c;
+                    if (!index.ContainsKey(n)) index[n] = c;
                 }
             }
-            return null;
+
+            return index;
+        }
+
+        /// <summary>Finds a UAL clip by its bare name in the index built once per run.</summary>
+        private static AnimationClip FindUalClip(Dictionary<string, AnimationClip> index, string bareName)
+        {
+            return index.TryGetValue(bareName, out var clip) ? clip : null;
         }
 
         private static void Write(StringBuilder report)

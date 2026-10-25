@@ -58,37 +58,42 @@ namespace Zombera.Editor.Animation
 
                 var needsHumanoid = importer.animationType != ModelImporterAnimationType.Human;
 
-                if (apply && needsHumanoid)
+                if (!apply)
+                {
+                    report.AppendLine("  dry run - nothing written");
+                    report.AppendLine();
+                    continue;
+                }
+
+                if (needsHumanoid)
                 {
                     importer.animationType = ModelImporterAnimationType.Human;
                     importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                }
 
-                    // Loop flags, same rule as the non-RM files: cycles are the clips named _Loop.
-                    var clips = importer.defaultClipAnimations;
-                    var looped = 0;
-                    for (var i = 0; i < clips.Length; i++)
-                    {
-                        var bare = clips[i].name;
-                        var bar = bare.IndexOf('|');
-                        if (bar >= 0) bare = bare.Substring(bar + 1);
+                // Loop flags, same rule as the non-RM files: cycles are the clips named _Loop. These are
+                // importer settings, not writes to the imported AnimationClip objects, so they are the input
+                // SaveAndReimport applies and must be set before it - a rig change reimports and replaces
+                // those objects. Read after the rig switch, because the defaults carry the rig's clip
+                // metadata, and keep an importer's explicit clip settings so manual edits survive.
+                var clips = importer.defaultClipAnimations;
+                if (!needsHumanoid && importer.clipAnimations != null && importer.clipAnimations.Length > 0)
+                    clips = importer.clipAnimations;
 
-                        var shouldLoop = bare.EndsWith("_Loop", StringComparison.OrdinalIgnoreCase);
-                        clips[i].loopTime = shouldLoop;
-                        clips[i].loopPose = shouldLoop;
-                        if (shouldLoop) looped++;
-                    }
+                var (looped, loopFlagsChanged) = ApplyLoopFlags(clips);
 
+                if (needsHumanoid || loopFlagsChanged)
+                {
                     importer.clipAnimations = clips;
                     importer.SaveAndReimport();
-                    report.AppendLine("  APPLIED: switched to Humanoid and set " + looped + " clips to loop");
-                }
-                else if (!apply)
-                {
-                    report.AppendLine("  dry run - nothing written");
+                    report.AppendLine("  APPLIED: "
+                        + (needsHumanoid ? "switched to Humanoid; " : "already Humanoid; ")
+                        + looped + " clips set to loop");
                 }
                 else
                 {
-                    report.AppendLine("  already Humanoid; only verifying");
+                    report.AppendLine("  already Humanoid; loop flags already correct ("
+                        + looped + " loop clips)");
                 }
 
                 report.AppendLine();
@@ -100,6 +105,34 @@ namespace Zombera.Editor.Animation
             if (!apply) report.AppendLine("(dry run - nothing written)");
             Write(report);
             return report.ToString();
+        }
+
+        /// <summary>Applies the loop rule to the importer's clip settings.</summary>
+        /// <remarks>
+        ///     These are <see cref="ModelImporterClipAnimation" /> importer settings, not writes to the imported
+        ///     <see cref="AnimationClip" /> objects, so they are applied BY the reimport rather than lost to it.
+        ///     Writing the imported clips instead would need <c>AnimationUtility.SetAnimationClipSettings</c>,
+        ///     which is what <see cref="ClipLoopSettings" /> has to do for assets that have no importer.
+        ///     Returns how many clips loop and whether any flag actually changed.
+        /// </remarks>
+        private static (int Looped, bool Changed) ApplyLoopFlags(ModelImporterClipAnimation[] clips)
+        {
+            var looped = 0;
+            var changed = false;
+            for (var i = 0; i < clips.Length; i++)
+            {
+                var bare = clips[i].name;
+                var bar = bare.IndexOf('|');
+                if (bar >= 0) bare = bare.Substring(bar + 1);
+
+                var shouldLoop = bare.EndsWith("_Loop", StringComparison.OrdinalIgnoreCase);
+                if (clips[i].loopTime != shouldLoop || clips[i].loopPose != shouldLoop) changed = true;
+                clips[i].loopTime = shouldLoop;
+                clips[i].loopPose = shouldLoop;
+                if (shouldLoop) looped++;
+            }
+
+            return (looped, changed);
         }
 
         /// <summary>Reports the avatar rest pose and the root motion content of the key clips.</summary>

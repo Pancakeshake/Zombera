@@ -41,8 +41,20 @@ namespace Zombera.Editor
         /// <summary>What a sweep removed, for the run report.</summary>
         public sealed class Report
         {
+            /// <summary>Deleted asset paths, followed by any indented de-registration notes.</summary>
             public readonly List<string> Deleted = new List<string>();
-            public int DeletedCount => Deleted.Count;
+
+            /// <summary>
+            ///     ASSETS that actually left the project. A de-registration note is kept in <see cref="Deleted" />
+            ///     so the operator still sees it, but it deleted no file, so it must not inflate the sweep tally.
+            /// </summary>
+            public int DeletedCount { get; private set; }
+
+            public void RecordDeletion(string path)
+            {
+                Deleted.Add(path);
+                DeletedCount++;
+            }
         }
 
         /// <summary>
@@ -130,12 +142,17 @@ namespace Zombera.Editor
 
                 // An item leaving the project must leave the SAVE REGISTRY too, or it lingers as an entry that
                 // resolves to null - which does not error, it just silently loads nothing.
+                // ORDER: the delete is attempted FIRST and the registry is edited only once it succeeded. The other
+                // way round, a failed delete (a read-only file, an asset held open by an import) left a live
+                // definition that the save system could no longer resolve.
                 var definition = AssetDatabase.LoadAssetAtPath<ItemDefinition>(path);
-                if (definition != null)
-                    Deregister(definition.itemId, report);
+                var itemId = definition != null ? definition.itemId : null;
 
-                if (AssetDatabase.DeleteAsset(path))
-                    report.Deleted.Add(path);
+                if (!AssetDatabase.DeleteAsset(path))
+                    continue;
+
+                report.RecordDeletion(path);
+                Deregister(itemId, report);
             }
         }
 
@@ -177,7 +194,7 @@ namespace Zombera.Editor
                 if (keep.Contains(name)) continue;
 
                 if (AssetDatabase.DeleteAsset(path))
-                    report.Deleted.Add(path);
+                    report.RecordDeletion(path);
             }
         }
 
@@ -209,6 +226,9 @@ namespace Zombera.Editor
                 if (removed <= 0) continue;
 
                 EditorUtility.SetDirty(registry);
+                // SetDirty alone leaves the removal in memory only, and the Refresh at the end of RemoveStale
+                // does not persist dirty objects - it would return on the next domain reload.
+                AssetDatabase.SaveAssets();
                 report.Deleted.Add("  (deregistered '" + itemId + "' from " + registry.name + ")");
             }
         }

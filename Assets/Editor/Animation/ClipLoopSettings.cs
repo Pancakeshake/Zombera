@@ -36,7 +36,17 @@ namespace Zombera.Editor.Animation
         /// <summary>Folders whose _Loop clips should loop.</summary>
         private static readonly string[] Folders =
         {
-            "Assets/02_Shared/Animations/UAL_Converted"
+            "Assets/02_Shared/Animations/UAL_Converted",
+
+            // The baker's own outputs. UalToUmaClipBaker now writes loopTime at bake time; these two cover
+            // clips baked before that fix, which a bare `new AnimationClip` leaves at m_LoopTime: 0.
+            "Assets/02_Shared/Animations/UMA_Baked",
+            "Assets/02_Shared/Animations/Zombie_Baked",
+
+            // KatanaStanceClipBuilder's "armed" cycle. It sets wrapMode only, so this is the repair path for
+            // the clips it has already written (Armature_Sword_Combat_Idle_Loop.anim is m_WrapMode: 2 with
+            // m_LoopTime: 0); the builder still has to write the setting itself.
+            "Assets/02_Shared/Animations/Players/Katana"
         };
 
         public static string ReportPath =>
@@ -93,10 +103,10 @@ namespace Zombera.Editor.Animation
 
                 var settings = AnimationUtility.GetAnimationClipSettings(clip);
                 settings.loopTime = shouldLoop;
-                settings.loopBlend = false;
 
                 // loopPose makes the last pose match the first, which removes a visible snap on cycles that do not
                 // close perfectly. It is not wanted on one-shots.
+                settings.loopBlend = shouldLoop;
                 settings.loopBlendOrientation = false;
                 settings.loopBlendPositionY = false;
                 settings.loopBlendPositionXZ = false;

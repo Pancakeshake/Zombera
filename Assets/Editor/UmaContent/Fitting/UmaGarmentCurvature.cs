@@ -70,6 +70,10 @@ namespace Zombera.Editor
 
                 if (!query.TryClosest(moved[i], out var hit)) continue;
 
+                // `target` is clamped up to FloorMetres, so a vertex already this close can never be clamped.
+                // Deciding that here skips the four body queries LocalRadius would spend on it.
+                if (Mathf.Abs(hit.SignedDistance) <= FloorMetres) continue;
+
                 var normal = hit.Normal;
                 if (normal.sqrMagnitude <= 1e-8f) continue;
 

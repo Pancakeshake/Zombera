@@ -41,11 +41,9 @@ FILL = "Arch_Kit_Garage_Fill"
 ARCH_LEFT = "Arch_Kit_Left"
 ARCH_RIGHT = "Arch_Kit_Right"
 
-TILE = 3.00
-H_TOTAL = 3.00
-
-FRONT_RGB = (0.400, 0.420, 0.440)
-BACK_RGB = (0.300, 0.300, 0.310)
+# The tile is NOT a literal here: the placement below reads it from kit-manifest.json
+# (see verify(), which returns the manifest), because a tile copied into this file keeps
+# placing pieces on a 3 m grid after the generator has moved to another one.
 
 
 # ---------------------------------------------------------------- scene plumbing
@@ -287,6 +285,29 @@ def set_center_x(objs, cx):
 
 # ---------------------------------------------------------------- verification
 
+def wall_face_slots(objs):
+    """
+    The material index carried by the fill's +Y and -Y wall faces.
+
+    BOTH SLOTS BEING PRESENT IS NOT THE CONTRACT. Presence is satisfied by a single
+    polygon, and this piece splits 70/14, so a build that had painted the back faces
+    with slot 0 and the edges with slot 1 would still report "both slots used".
+    build_arch_garage.py tags slot 0 = +Y and slot 1 = -Y at build time, so the two
+    faces that are actually painted differently are the two read here. World normals,
+    because the exported FBX carries its Z-up geometry under a -90 deg X node.
+    """
+    front = back = None
+    for ob in objs:
+        rot = ob.matrix_world.to_3x3()
+        for poly in ob.data.polygons:
+            n = (rot @ poly.normal).normalized()
+            if n.y > 0.5 and front is None:
+                front = poly.material_index
+            elif n.y < -0.5 and back is None:
+                back = poly.material_index
+    return front, back
+
+
 def verify(kit_dir, arch_dir, lines):
     with open(os.path.join(kit_dir, "kit-manifest.json")) as fh:
         manifest = json.load(fh)
@@ -306,7 +327,7 @@ def verify(kit_dir, arch_dir, lines):
     fill = import_fbx(os.path.join(kit_dir, entry["name"] + ".fbx"))
     if not fill:
         lines.append("FILL IMPORT FAILED")
-        return None, None, False
+        return None, None, False, manifest
 
     flo, fhi = world_bounds(fill)
     fsize = fhi - flo
@@ -315,6 +336,8 @@ def verify(kit_dir, arch_dir, lines):
         for poly in ob.data.polygons:
             counts[poly.material_index] = counts.get(poly.material_index, 0) + 1
     names = [m.name if m else None for m in fill[0].data.materials]
+    front_slot, back_slot = wall_face_slots(fill)
+    declared = {int(k): v for k, v in entry["faces_per_slot"].items()}
 
     lines.append("%-24s size=(%.4f, %.4f, %.4f) min=(%.4f, %.4f, %.4f)" % (
         entry["name"], fsize.x, fsize.y, fsize.z, flo.x, flo.y, flo.z))
@@ -327,7 +350,10 @@ def verify(kit_dir, arch_dir, lines):
             ("mesh base at z=0", abs(flo.z) < 1e-6),
             ("centred in X", abs(flo.x + fhi.x) < 1e-6),
             ("within the wall envelope", fsize.y <= entry["t_wall"] + 1e-4),
-            ("both slots used", 0 in counts and 1 in counts)):
+            ("both slots used", 0 in counts and 1 in counts),
+            ("per-slot face counts match the manifest", counts == declared),
+            ("slot 0 on the +Y wall face, slot 1 on the -Y",
+             front_slot == 0 and back_slot == 1)):
         ok = ok and good
         lines.append("  %-38s %s" % (label, "OK" if good else "FAILED"))
 
@@ -337,7 +363,7 @@ def verify(kit_dir, arch_dir, lines):
     arch += import_fbx(os.path.join(arch_dir, ARCH_RIGHT + ".fbx"))
     if not arch:
         lines.append("ARCH IMPORT FAILED - cannot verify the fill against its opening")
-        return None, None, False
+        return None, None, False, manifest
 
     # Assemble the arch: the Left piece at 0..3 and the Right mirrored onto it. Both
     # halves span the full tile in X, so they are OVERLAID rather than chained.
@@ -349,7 +375,7 @@ def verify(kit_dir, arch_dir, lines):
     opening = opening_bounds(arch)
     if opening is None:
         lines.append("COULD NOT MEASURE THE OPENING - sampling found no 2-run/1-run split")
-        return None, None, False
+        return None, None, False, manifest
 
     ox0, ox1, oz0, oz1 = opening
     # EXPRESS THE OPENING RELATIVE TO THE ARCH'S MID-LINE. The arch's mesh runs
@@ -387,7 +413,7 @@ def verify(kit_dir, arch_dir, lines):
 
     lines.append("")
     lines.append("VERDICT: %s" % ("OK" if ok else "FAILED"))
-    return fill, arch, ok
+    return fill, arch, ok, manifest
 
 
 # ---------------------------------------------------------------- rendering
@@ -489,7 +515,8 @@ def main():
     wipe(keep_materials=False)
 
     lines = []
-    fill, arch, ok = verify(kit_dir, arch_dir, lines)
+    fill, arch, ok, manifest = verify(kit_dir, arch_dir, lines)
+    tile = manifest["tile"]
     text = "\n".join(lines)
     print(text)
     with open(os.path.join(kit_dir, "verify-report.txt"), "w", encoding="utf-8") as fh:
@@ -498,7 +525,7 @@ def main():
 
     if fill is None:
         print("VERIFY_FAILED_EARLY")
-        return
+        sys.exit(1)
 
     # ---- showcase: a garage bay, plus the panel on its own
     arch_mats = make_slot_materials("M_Preview_Arch", ARCH_FRONT_RGB, ARCH_BACK_RGB)
@@ -507,6 +534,7 @@ def main():
 
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_EEVEE"
+    scene.eevee.taa_render_samples = SAMPLES
     world = bpy.data.worlds.get("GarageWorld") or bpy.data.worlds.new("GarageWorld")
     scene.world = world
     world.use_nodes = True
@@ -536,13 +564,13 @@ def main():
     bay_r = load(arch_dir, ARCH_RIGHT, arch_mats)
     bay_fill = load(kit_dir, FILL, steel_mats)
     for g in (bay_l, bay_r):
-        place(g, x0=-TILE * 0.5)
+        place(g, x0=-tile * 0.5)
     set_center_x(bay_fill, 0.0)
     bay = bay_l + bay_r + bay_fill
 
     # The loose panel, off to the side, so it can be inspected on its own.
     loose = load(kit_dir, FILL, steel_mats)
-    place(loose, x0=-TILE * 0.5, y=-6.0)
+    place(loose, x0=-tile * 0.5, y=-6.0)
 
     if render:
         # 2.2x padding, not 1.35: the fill panel is 2.50 x 2.50 inside a 3.00 x 3.00
@@ -563,6 +591,9 @@ def main():
     print("VERIFY_DONE")
     if not ok:
         print("VERIFY_VERDICT_FAILED")
+        # Blender's --python does not fail the process on a clean return, so the verdict
+        # has to become the exit status or a gate can only be read by a human.
+        sys.exit(1)
 
 
 main()

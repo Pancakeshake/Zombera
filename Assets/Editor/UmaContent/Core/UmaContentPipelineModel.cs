@@ -70,19 +70,17 @@ namespace Zombera.Editor
         Relaxed
     }
 
-    /// <summary>Canonical description of one stage: what it is, what must precede it, what it writes.</summary>
+    /// <summary>Canonical description of one stage: what it is and what must precede it.</summary>
     public sealed class UmaContentStageDescriptor
     {
         public UmaContentStageDescriptor(
             UmaContentStageId id,
             string displayName,
-            UmaContentStageId[] hardPrerequisites,
-            string[] outputs)
+            UmaContentStageId[] hardPrerequisites)
         {
             Id = id;
             DisplayName = displayName;
             HardPrerequisites = hardPrerequisites ?? System.Array.Empty<UmaContentStageId>();
-            Outputs = outputs ?? System.Array.Empty<string>();
         }
 
         public UmaContentStageId Id { get; }
@@ -91,9 +89,6 @@ namespace Zombera.Editor
 
         /// <summary>Dependency edges. These, not enum order, decide what must run first.</summary>
         public IReadOnlyList<UmaContentStageId> HardPrerequisites { get; }
-
-        /// <summary>Artifact keys this stage produces, for reporting and for a future invalidate pass.</summary>
-        public IReadOnlyList<string> Outputs { get; }
     }
 
     /// <summary>
@@ -162,9 +157,6 @@ namespace Zombera.Editor
         /// <summary>How strictly the fitted garment must match the body surface.</summary>
         public UmaFitQuality FitQuality { get; set; } = UmaFitQuality.Strict;
 
-        /// <summary>Human-readable fit measurements, accumulated by the fit and transfer stages.</summary>
-        public string FitReport { get; set; }
-
         /// <summary>
         ///     The analytic verdict on the fitted geometry, measured by <see cref="UmaFitAcceptance" /> in the fit
         ///     stage and enforced by the verify stage. Held here rather than re-measured there because the body
@@ -212,9 +204,6 @@ namespace Zombera.Editor
         /// </summary>
         public UnityEngine.Mesh WorkMesh { get; set; }
 
-        /// <summary>Project-relative asset path of <see cref="WorkMesh" />, once a stage has persisted it.</summary>
-        public string WorkMeshAssetPath { get; set; }
-
         /// <summary>
         ///     Skin weights sampled from the body for <see cref="WorkMesh" />. Held here rather than written into the
         ///     mesh because the garment has no bone list of its own until the slot exists, and the slot's list is
@@ -232,12 +221,6 @@ namespace Zombera.Editor
         public UMA.CharacterSystem.UMAWardrobeRecipe Recipe { get; set; }
 
         public Zombera.Inventory.ItemDefinition Item { get; set; }
-
-        public Zombera.Data.ArmorData Armor { get; set; }
-
-        public Zombera.Data.WeaponData Weapon { get; set; }
-
-        public UnityEngine.Texture2D Icon { get; set; }
 
         /// <summary>Set by a stage that fails; the runner stops rather than cascading.</summary>
         public string Failure { get; set; }

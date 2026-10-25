@@ -1,4 +1,4 @@
-﻿#if UNITY_EDITOR
+#if UNITY_EDITOR
 // UmaGarmentShell.cs
 // Puts the cloth ON the offset surface: one pass that aims every vertex at the body plus a clearance, with the
 // displacement SMOOTHED across the garment rather than solved per vertex.
@@ -109,8 +109,8 @@ namespace Zombera.Editor
             /// <summary>Triangles the shell had to rewind after its own placement flipped them.</summary>
             public int Rewound;
 
-            /// <summary>Triangles the shell's own chord clear handled, and how many it left.</summary>
-            public int ChordsCleared;
+            /// <summary>Triangles still cutting into the body after the shell's own chord clear.</summary>
+            public int ChordsLeft;
 
             /// <summary>Folds left after the shell's own relax.</summary>
             public int FoldsAfter;
@@ -125,11 +125,14 @@ namespace Zombera.Editor
 
             public string Describe() =>
                 "shell: " + Passes + " pass(es), " + Moved + " vertex move(s), " + RimVertices +
-                " rim vertex/vertices held out, " + Rewound + " rewound, " + RingsPlaced + " ring(s) re-seated, " + Restored + " restored to the source circumference, largest step " +
-                (MaxStepMetres * 1000f).ToString("F1") + " mm; on-shell " + OnShell + "/" + Vertices + " (" +
-                (OnShellFraction * 100f).ToString("F1") + "%), mean deviation " +
+                " rim vertex/vertices held out, " + SnappedOut + " snapped back out of the body, " + Rewound +
+                " rewound, " + ChordsLeft + " chord(s) left cutting, " + RingsPlaced + " ring(s) re-seated, " +
+                Restored + " restored to the source circumference, largest step " +
+                (MaxStepMetres * 1000f).ToString("F1") + " mm; folds after " + FoldsAfter + "; on-shell " + OnShell +
+                "/" + Vertices + " (" + (OnShellFraction * 100f).ToString("F1") + "%), mean deviation " +
                 (MeanDeviationMetres * 1000f).ToString("F1") + " mm from the " +
-                (ClearanceMetres * 1000f).ToString("F1") + " mm target";
+                (ClearanceMetres * 1000f).ToString("F1") + " mm target" +
+                (OpeningReport.Count > 0 ? "; openings: " + string.Join("; ", OpeningReport) : string.Empty);
         }
 
         /// <summary>Applies the shell placement in place and reports how close it got.</summary>
@@ -159,9 +162,20 @@ namespace Zombera.Editor
             // up - its vertices each find their own way onto the arm - and no amount of "don't pull rims inward" fixes that,
             // because a ring collapses by its vertices moving TANGENTIALLY around it, not by moving toward the body. The
             // source's own circumference is the right target: it is the opening the designer actually made.
-            var loops = FindRimLoops(triangles, moved);
-            var perimeters = new float[loops.Count];
-            for (var i = 0; i < loops.Count; i++) perimeters[i] = LoopPerimeter(loops[i], moved);
+            // BUILT ONLY WHEN ONE OF THE TWO RING FEATURES BELOW WILL READ IT. Both are off, and FindRimLoops costs a full
+            // position-group build plus an edge dictionary over three times the triangle count on every fit - and the mesh
+            // it measures is read by nothing else.
+            List<List<int>> loops = null;
+            float[] perimeters = null;
+            if (PlaceRingsByCentroid || RestoreOpeningPerimeters)
+            {
+                loops = FindRimLoops(triangles, moved);
+                if (RestoreOpeningPerimeters)
+                {
+                    perimeters = new float[loops.Count];
+                    for (var i = 0; i < loops.Count; i++) perimeters[i] = LoopPerimeter(loops[i], moved);
+                }
+            }
 
             for (var pass = 0; pass < Passes; pass++)
             {
@@ -217,7 +231,7 @@ namespace Zombera.Editor
             // cuts through it, which on this garment's 200 mm facets is the largest remaining defect: 26 triangles, deepest
             // 57 mm, all of them at the collar. A pass that only guarantees vertices is therefore not a complete placement,
             // so the shell clears its own chords and re-establishes the guarantee after the push.
-            report.ChordsCleared = ClearChords(moved, triangles, query, clearanceMetres);
+            report.ChordsLeft = ClearChords(moved, triangles, query);
 
             // FOLDS ARE THE SHELL'S TOO. Flattening a triangle that faces into the body is the last thing the old pipeline's
             // relax pass did, and leaving it out is what left 23 folds. It runs INSIDE the shell so placement, penetration,
@@ -681,12 +695,11 @@ namespace Zombera.Editor
         ///     Pushes triangle corners until the cloth stops cutting through the body. Runs with NO facet-size skip and a
         ///     budget that can reach the deepest chord, because the shell is responsible for the surface it produces.
         /// </summary>
-        private static int ClearChords(Vector3[] moved, int[] triangles, UmaBodySurfaceQuery query, float clearanceMetres)
+        private static int ClearChords(Vector3[] moved, int[] triangles, UmaBodySurfaceQuery query)
         {
             var chord = UmaGarmentChord.Apply(
                 moved, triangles, query, null, NoFacetSkipMetres, ChordStepMetres, ChordBudgetMetres, ChordPasses);
 
-            _ = clearanceMetres;
             return chord.CuttingAfter;
         }
 

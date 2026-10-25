@@ -124,7 +124,13 @@ namespace Zombera.Editor
             // Either way the net result was an avatar with `renderers=0`.
             //
             // The mesh is generated explicitly below instead, so the deferred path is never needed.
-            EditorApplication.delayCall = null;
+            //
+            // ONLY THIS AVATAR'S ENTRY IS REMOVED. `EditorApplication.delayCall` is ONE multicast delegate,
+            // so the `delayCall = null` this used to do discarded every other pending callback in the editor
+            // as well - another tool's deferred step, a postprocessor continuation - and the loss landed on
+            // whichever tool queued first. UMA queues a method group on the avatar instance, so its entry
+            // can be picked out of the invocation list and the rest left to fire as normal.
+            CancelUmaDeferredBuild(avatar);
 
             // GARMENT ONLY, when asked. An inventory icon is an icon OF THE ITEM - a picture of somebody
             // wearing it is a portrait, and it makes a colour variant hard to read besides.
@@ -184,6 +190,35 @@ namespace Zombera.Editor
                 return null;
 
             return go;
+        }
+
+        /// <summary>
+        ///     Removes UMA's deferred build for <paramref name="avatar" /> from
+        ///     <see cref="EditorApplication.delayCall" /> and leaves every other pending callback alone.
+        ///     <para>
+        ///     UMA's <c>GenerateSingleUMA()</c> queues the private <c>InternalGenerateSingleUMA</c> as a method
+        ///     group bound to the avatar, so the entry is identifiable by its target and method name. Nothing
+        ///     else in the list is touched: clearing the whole list (what this call replaced) cancelled work
+        ///     queued by any other tool in the same editor session.
+        ///     </para>
+        /// </summary>
+        private static void CancelUmaDeferredBuild(DynamicCharacterAvatar avatar)
+        {
+            const string umaEntry = "InternalGenerateSingleUMA";
+
+            var pending = EditorApplication.delayCall;
+            if (pending == null) return;
+
+            System.Delegate remaining = null;
+            var calls = pending.GetInvocationList();
+            for (var i = 0; i < calls.Length; i++)
+            {
+                var call = (EditorApplication.CallbackFunction)calls[i];
+                if (ReferenceEquals(call.Target, avatar) && call.Method.Name == umaEntry) continue;
+                remaining = System.Delegate.Combine(remaining, call);
+            }
+
+            EditorApplication.delayCall = remaining as EditorApplication.CallbackFunction;
         }
 
         /// <summary>
@@ -293,6 +328,13 @@ namespace Zombera.Editor
                 Bounds? framing = null;
                 if (TryGetSlotBounds(avatar, slot, out var slotBounds)) framing = slotBounds;
 
+                // 1f IS THE CLOTHING FRAME, deliberately different from the weapon values. This is not the
+                // whole-object framing the weapon paths use: `framing` is the box around the garment's own
+                // weighted bones, already padded by TryGetSlotBounds, so at 1f the camera sees that box and the
+                // body overflows the cell. Raising the multiplier would crop the garment the icon is OF - the
+                // failure UmaFinalStages measured at zoom 2 (0.83-0.87 fill, katana clipped) - and lowering it
+                // would shrink the garment into a full-body photograph. The subject-fill assertion in the
+                // capture tool measures the result of this choice rather than the constant.
                 return InventoryIconRenderPipelineTool.CaptureLiveObjectIconToPath(
                     subject, iconPath, framing, 1f,
                     InventoryIconRenderPipelineTool.IconBackgroundFor(category), out error);

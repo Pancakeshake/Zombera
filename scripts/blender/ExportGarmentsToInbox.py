@@ -210,9 +210,10 @@ def synthesise_wrappers(armature):
     slot build throws. Blender turned those nodes into the armature OBJECT and EMPTYs, so they are not bones
     here and have to be recreated.
 
-    Every wrapper is placed at the pelvis and the three existing roots are only REPARENTED, never moved:
-    edit_bone head/tail are armature-space, so leaving the 153 real bones untouched preserves each rest
-    position and the skinning is unchanged wherever the wrappers sit.
+    Only `Hips` sits at the pelvis; the four bones above it define the slot's REST SPACE and must sit at the
+    armature origin IN WORLD SPACE - the feet - as they do on a generated UMA avatar. The three existing
+    roots are only REPARENTED, never moved: edit_bone head/tail are armature-space, so leaving the 153 real
+    bones untouched preserves each rest position and the skinning is unchanged wherever the wrappers sit.
     """
     if armature.data.bones.get("Root") is not None:
         return {"synthesised": False, "reason": "a bone named Root already exists"}
@@ -253,11 +254,24 @@ def synthesise_wrappers(armature):
                 length = (probe.tail - probe.head).length
                 break
 
+        # The wrappers above Hips have to reach the FEET - the world origin of the space the meshes are baked
+        # into. Measured, the shirt spans z 0.971..1.744 m there and UMA's own MaleTorso slot spans
+        # z 1.056..1.736. `normalise_armature` removes only the rig's 0.01 SCALE, so the armature OBJECT is
+        # still at the pelvis ((-0.0161, -0.0539, 1.0197) m) and armature-space (0, 0, 0) is NOT the feet.
+        # Converting the point (rather than assuming the two spaces share an origin) is what makes the export
+        # land where UMA expects it however the rig happens to be placed.
+        foot = armature.matrix_world.inverted() @ Vector((0.0, 0.0, 0.0))
+
         previous = None
         for name in WRAPPER_CHAIN:
             bone = edit_bones.get(name) or edit_bones.new(name)
-            bone.head = pelvis
-            bone.tail = pelvis + Vector((0.0, 0.0, length))
+            # Hips and only Hips belongs at the pelvis. The four above it are the rest space the slot is
+            # expressed in; ExportShirtShellToBody.py measured the all-at-the-pelvis form as
+            # worstPositionDeltaBefore=1.046715 m in UmaAlignBindPosesStage, which then applied a non-uniform
+            # scale to the garment (1.17x taller, 0.82x narrower) against a 1:1 body.
+            head = pelvis if name == "Hips" else foot
+            bone.head = head
+            bone.tail = head + Vector((0.0, 0.0, length))
             bone.use_connect = False
             bone.use_deform = False
             if previous is not None:
@@ -275,7 +289,8 @@ def synthesise_wrappers(armature):
         bpy.ops.object.mode_set(mode="OBJECT")
 
     return {"synthesised": True, "chain": WRAPPER_CHAIN, "reparented": reparented,
-            "pelvis": [round(v, 4) for v in pelvis], "bone_length": round(length, 4)}
+            "pelvis": [round(v, 4) for v in pelvis], "foot_armature": [round(v, 4) for v in foot],
+            "bone_length": round(length, 4)}
 
 
 def bake_mesh_transform(obj):
@@ -622,6 +637,10 @@ def main():
     with open(REPORT, "w", encoding="utf-8") as handle:
         json.dump(results, handle, indent=2)
     print("WROTE %s" % REPORT)
+
+    # A caller that reads the exit status must be able to see a failed item without parsing stdout.
+    # `verified` (not `ok`) is the count: export_item hard-codes `"ok": True` before verify() runs.
+    sys.exit(0 if ok == len(results) else 1)
 
 
 main()

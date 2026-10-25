@@ -154,28 +154,31 @@ def run(opts):
                     % (n, size.length, 100.0 * size.length / biggest_dim, c.x, c.y, c.z))
         rep["skipped_loops"] = big
 
+        faces_before = len(bm.faces)
         edges = [e for (_, _, _, g) in small for e in g if len(g) >= opts.min_sides]
-        added = 0
         try:
             result = bmesh.ops.holes_fill(bm, edges=edges, sides=0)
-            added += len(result.get("faces", []))
             log("holes_fill closed %d face(s)" % len(result.get("faces", [])))
         except Exception as exc:  # noqa: BLE001
             log("holes_fill failed: %s: %s" % (type(exc).__name__, exc))
 
-        # Whatever is still open gets the non-planar treatment - AND THE SAME SIZE GATE, because a failed
-        # holes_fill can leave a large loop that triangle_fill would then lid.
+        # Whatever is still open gets the non-planar treatment - AND THE SAME GATES: the size gate, because a
+        # failed holes_fill can leave a large loop that triangle_fill would then lid, and --min-sides, so the
+        # retry cannot hand triangle_fill a loop the first pass was told to keep open.
         mid = boundary_loops(bm, mw)
         mid = [(n, c, size, g) for (n, c, size, g) in mid if size.length <= limit]
-        rest = [e for (_, _, _, g) in mid for e in g]
+        rest = [e for (_, _, _, g) in mid for e in g if len(g) >= opts.min_sides]
         if rest:
             log("%d boundary edge(s) remain under the size limit; retrying with triangle_fill" % len(rest))
             try:
                 result = bmesh.ops.triangle_fill(bm, use_beauty=True, use_dissolve=False, edges=rest)
-                added += len(result.get("geom", []))
                 log("triangle_fill returned %d element(s)" % len(result.get("geom", [])))
             except Exception as exc:  # noqa: BLE001
                 log("triangle_fill failed: %s: %s" % (type(exc).__name__, exc))
+
+        # Count faces from the mesh delta, not the operators' returns: triangle_fill's "geom" holds verts,
+        # edges AND faces, so summing it with holes_fill's faces overstated "faces added" by roughly 3x.
+        added = len(bm.faces) - faces_before
 
         # A THIRD STRATEGY WAS TRIED HERE AND REFUTED - DO NOT ADD IT BACK.
         #
@@ -223,7 +226,13 @@ def run(opts):
 
     rep["verts"] = len(obj.data.vertices)
     rep["polys"] = len(obj.data.polygons)
+    ngons = [p for p in obj.data.polygons if len(p.vertices) > 4]
+    rep["ngons"] = len(ngons)
     log("final: verts=%d polys=%d" % (rep["verts"], rep["polys"]))
+    if ngons:
+        log("%d n-gon(s) in the final mesh (largest %d sides) - this stage does not triangulate, so an "
+            "untriangulated FBX cannot compute tangents for them"
+            % (len(ngons), max(len(p.vertices) for p in ngons)))
 
     os.makedirs(os.path.dirname(os.path.abspath(opts.out)), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=opts.out)

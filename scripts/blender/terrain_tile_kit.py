@@ -39,6 +39,7 @@ SEGS = 100                 # quads per side -> 1 m grid
 SKIRT_DEPTH = 12.0         # skirt drops to this Z below the origin
 EDGE_BAND = 18.0           # metres of border over which interior blends away
 EDGE_AMP = 1.5             # real border relief, +/- metres
+SEAM_TOLERANCE = 1e-4      # metres, seam check limit; mesh verts are float32, so 0.1 mm is noise
 
 OUT_DIR = r"A:\Zombera\Assets\01_Game\02_World\Terrain\Meshes"
 BLEND_PATH = r"A:\Zombera\artifacts\blender\terrain_kit.blend"
@@ -359,7 +360,7 @@ def export_fbx(obj, out_dir):
         use_selection=True,
         global_scale=1.0,
         apply_unit_scale=True,
-        apply_scale_options="FBX_SCALE_NONE",
+        apply_scale_options="FBX_SCALE_ALL",
         axis_forward="-Z",
         axis_up="Y",
         object_types={"MESH"},
@@ -373,12 +374,32 @@ def export_fbx(obj, out_dir):
 
 
 def edge_signature(tile_type):
-    """Border heights, used to prove seams match."""
+    """Border heights from the generator. This is the REFERENCE the built mesh is checked against."""
     step = TILE_SIZE / SEGS
     bottom = [height_at(i * step, 0.0, tile_type) for i in range(SEGS + 1)]
     top = [height_at(i * step, TILE_SIZE, tile_type) for i in range(SEGS + 1)]
     left = [height_at(0.0, j * step, tile_type) for j in range(SEGS + 1)]
     right = [height_at(TILE_SIZE, j * step, tile_type) for j in range(SEGS + 1)]
+    return bottom, top, left, right
+
+
+def mesh_edge_signature(obj):
+    """Border heights read from the BUILT MESH's top ring, in the same order as edge_signature.
+
+    Sampling `height_at` here compared the generator to itself and could not fail: the border
+    weight is `_smooth(0) = 0`, so every type's border is `_edge_profile`, and `_edge_profile`
+    is `% period`-periodic, so bottom vs top was the same function too. Both deltas were
+    0.000000 by construction, and a seam introduced in `build_tile_mesh` (index order, the
+    skirt, the `from_pydata` call) could not move them. These come from the vertices that are
+    actually exported, so they can.
+    """
+    def z_at(i, j):
+        return obj.data.vertices[i * (SEGS + 1) + j].co.z
+
+    bottom = [z_at(i, 0) for i in range(SEGS + 1)]
+    top = [z_at(i, SEGS) for i in range(SEGS + 1)]
+    left = [z_at(0, j) for j in range(SEGS + 1)]
+    right = [z_at(SEGS, j) for j in range(SEGS + 1)]
     return bottom, top, left, right
 
 
@@ -389,9 +410,11 @@ def main():
 
     report = []
     sigs = {}
+    mesh_sigs = {}
     for tile_type in TILE_TYPES:
         obj = create_tile(tile_type, coll, mat)
         sigs[tile_type] = edge_signature(tile_type)
+        mesh_sigs[tile_type] = mesh_edge_signature(obj)
         # relief excludes the skirt, which all sit at exactly -SKIRT_DEPTH
         top_zs = [v.co.z for v in obj.data.vertices if v.co.z > -SKIRT_DEPTH + 1e-6]
         path = export_fbx(obj, OUT_DIR)
@@ -402,20 +425,27 @@ def main():
                os.path.basename(path))
         )
 
-    # --- seam verification: every type's border must equal the reference ---
-    ref = sigs[TILE_TYPES[0]]
+    # --- seam verification: every type's MESH border must equal the reference, and every MESH
+    #     border must equal the generator it was built from ---
+    ref = mesh_sigs[TILE_TYPES[0]]
     worst = 0.0
     for tile_type in TILE_TYPES[1:]:
-        for a, b in zip(sigs[tile_type], ref):
+        for a, b in zip(mesh_sigs[tile_type], ref):
             for x, y in zip(a, b):
                 worst = max(worst, abs(x - y))
     # opposite edges of one tile must also match (self-tiling)
     self_worst = 0.0
     for tile_type in TILE_TYPES:
-        bottom, top, left, right = sigs[tile_type]
+        bottom, top, left, right = mesh_sigs[tile_type]
         self_worst = max(self_worst,
                          max(abs(p - q) for p, q in zip(bottom, top)),
                          max(abs(p - q) for p, q in zip(left, right)))
+    # mesh against the generator: the two sides of this one are separate code paths, so it can fail
+    build_worst = 0.0
+    for tile_type in TILE_TYPES:
+        for a, b in zip(mesh_sigs[tile_type], sigs[tile_type]):
+            for x, y in zip(a, b):
+                build_worst = max(build_worst, abs(x - y))
 
     print("=== TERRAIN TILE KIT ===")
     for line in report:
@@ -424,16 +454,25 @@ def main():
           % (TILE_SIZE, SEGS, -SKIRT_DEPTH, EDGE_AMP))
     print("BORDER range = [%+.3f, %+.3f] m"
           % (min(ref[0]), max(ref[0])))
-    print("SEAM max |type border - reference border| = %.6f m" % worst)
-    print("SELF max |opposite edge delta|            = %.6f m" % self_worst)
+    print("SEAM max |mesh border - reference mesh border| = %.6f m" % worst)
+    print("SELF max |opposite edge delta|                = %.6f m" % self_worst)
+    print("MESH max |mesh border - height_at border|     = %.6f m" % build_worst)
+    seam_ok = max(worst, self_worst, build_worst) <= SEAM_TOLERANCE
+    print("SEAM_CHECK %s  tolerance=%.4f m"
+          % ("PASS" if seam_ok else "FAIL", SEAM_TOLERANCE))
 
     os.makedirs(os.path.dirname(BLEND_PATH), exist_ok=True)
     try:
-        bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
+        bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH, copy=True)
         print("SAVED_BLEND:", BLEND_PATH)
     except Exception as exc:  # exports above are already on disk; do not lose them
         print("BLEND_SAVE_FAILED: %s: %s" % (type(exc).__name__, exc))
     print("OUT_DIR:", OUT_DIR)
+
+    # gate: exports and the blend are already on disk, so a failed check costs nothing on disk -
+    # but it must fail the process, or this verifier is a line of stdout like the old pair was
+    if not seam_ok:
+        raise SystemExit(1)
 
 
 main()

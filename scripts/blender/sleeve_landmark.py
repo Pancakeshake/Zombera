@@ -87,6 +87,16 @@ the whole shoulder neighbourhood holds 24 vertices at 0.26 m, 100-123 at 0.32 m 
 1,564. There is no shoulder pad in this garment to map onto the deltoid, which makes covering it a modelling
 change rather than a fitting one.
 
+TWO MODES, AND ONLY ONE OF THEM REBUILDS THE TUBE.  `mode="map"` reparameterises the sleeve; `mode="rigid"` moves
+it.  The choice is a property of the SOURCE, not a tuning preference: a sleeve that has to be RE-SHAPED needs the
+map, and a sleeve that is already the tube that should ship needs the move.  Getting it the wrong way round is what
+produced the flared cone on the authored armour - the map faithfully re-created the walk's 0.196 m shoulder ring at
+the top of a 0.054 m cuff, because it was asked to re-derive a shape that did not need re-deriving.  Measured in
+`rigid` mode on the authored armour (build 91, male): turned 47.5 / 48.2 deg, axial x0.870 / x0.867 over 0.559 /
+0.555 m, 341 / 339 verts, cuff -> wrist **0.0000 m** on both sides, worst edge stretch x3.48 against the map's
+x4.24 / x3.08.  The axial factor is not a fit - it is the statement "the tube ends at the wrist", and pinning the
+sleeve's own two ends is what makes it true.
+
 THE MAP, and why each part is the way it is:
 
   t = 0 at the armhole, t = 1 at the cuff, from geodesic distance along the surface.
@@ -150,6 +160,7 @@ SECTION_SPREAD = 2.5
 # centroid sits 0.2047 / 0.2053 m from the shoulder joint, so anchoring on it puts the top of the sleeve 20 cm
 # down the arm by construction and no weight profile can bring it back up.
 SLEEVE_ANCHORS = ("armhole", "shoulder")
+SLEEVE_MODES = ("map", "rigid")
 # How the map's weight is spread between full movement and none.
 #   `ramp`    - a smoothstep over `ramp_m` of surface distance. The original, and it cannot help stepping
 #               across a short edge.
@@ -160,8 +171,18 @@ SLEEVE_BLENDS = ("ramp", "relaxed", "arm")
 # Metres of surface either side of the selection boundary over which `relaxed` is allowed to bend the field.
 DEFAULT_DECAY_M = 0.15
 DEFAULT_RELAX_ITERS = 80
-
-
+# The most of the sleeve's own surface length the rigid mode's weight ramp may cover. Below 1 so the CUFF ring is
+# always at full weight and therefore lands exactly on the wrist; 0.6 leaves the ramp most of the sleeve to smooth
+# the armhole seam over while still pinning the end that has to be exact.
+RIGID_RAMP_SHARE = 0.60
+# The body arm radius the garment was AUTHORED around, measured by the fit on the male (0.0718 m, logged every run
+# as "arm radius"). It is the reference the rigid mode's cross-section is sized against: the same tube on a smaller
+# arm is a male-sized tube, and nothing else in the pipeline corrects girth - the only body-size correction is one
+# uniform scale from the collar-to-hem height, which cannot touch circumference at all.
+AUTHORED_ARM_RADIUS = 0.0718
+# The smallest share of the authored cross-section the placement may shrink to. Below this the cuff closes onto the
+# wrist and the fabric stops reading as cloth.
+MIN_RADIAL = 0.80
 def _table(message, say, label="sleeve-landmark"):
     if say is not None:
         say("%s %s" % (label, message))
@@ -263,12 +284,99 @@ def pick_cuff(points, loops, centre, sign, x_span, say=None):
         near.append((offset, len(loop), loop, c, r))
     if not near:
         return None, "no boundary loop outboard on this side"
-    far = filter(lambda row: row[0] >= 0.25 * x_span, near)
-    pool = list(far) or near
-    best = max(pool, key=lambda row: (row[3] - centre).length)
+    # THE OUTBOARD FILTER IS NOT A PREFERENCE. On a garment whose sleeve was kept whole there is no cuff loop at
+    # all, and the fallback below used to accept ANY small loop: measured, it seeded the walk on a pocket at offset
+    # +0.120 m and reported a 0.16 m "sleeve" that folded on the third band. Refusing here lets the caller use the
+    # closed end instead, which is always at the garment's extremity.
+    far = [row for row in near if row[0] >= 0.25 * x_span]
+    if not far:
+        return None, "no boundary loop far enough outboard to be a cuff"
+    best = max(far, key=lambda row: (row[3] - centre).length)
     _table("%s cuff: loop of %d verts, radius %.4f m, offset %+.3f m"
            % ("left" if sign > 0 else "right", best[1], best[4], best[0]), say)
     return best[2], None
+
+
+def pick_cap_ring(points, tris, centre, sign, say=None):
+    """The ring where a CLOSED sleeve's end cap meets the tube.
+
+    A BFS ring from the tip does NOT work: near a pole the levels are concentric circles ON the cap, not
+    cross-sections of the tube (measured: an 8-vertex ring with a 0.72 m perimeter that made the walk fold on its
+    third band). The cap is a FLAT PATCH, so flood-filling from the tip face while the normal stays within 35
+    degrees finds exactly the cap, and its rim is the tube's first cross-section.
+    """
+    centroids = []
+    for face in tris:
+        c = Vector((0.0, 0.0, 0.0))
+        for index in face:
+            c += points[index]
+        centroids.append(c / len(face))
+    tip = max(range(len(tris)), key=lambda k: (centroids[k] - centre).x * sign)
+    first = tris[tip]
+    normal = (points[first[1]] - points[first[0]]).cross(points[first[2]] - points[first[0]])
+    if normal.length < 1e-12:
+        return None, "degenerate tip face"
+    normal.normalize()
+
+    edge_faces = {}
+    for key, face in enumerate(tris):
+        for slot in range(len(face)):
+            a, b = face[slot], face[(slot + 1) % len(face)]
+            edge_faces.setdefault((min(a, b), max(a, b)), []).append(key)
+
+    patch = {tip}
+    frontier = [tip]
+    limit = math.cos(math.radians(35.0))
+    while frontier:
+        nxt = []
+        for key in frontier:
+            face = tris[key]
+            for slot in range(len(face)):
+                a, b = face[slot], face[(slot + 1) % len(face)]
+                for other in edge_faces[(min(a, b), max(a, b))]:
+                    if other in patch:
+                        continue
+                    g = tris[other]
+                    n = (points[g[1]] - points[g[0]]).cross(points[g[2]] - points[g[0]])
+                    if n.length < 1e-12:
+                        continue
+                    if abs(n.normalized().dot(normal)) >= limit:
+                        patch.add(other)
+                        nxt.append(other)
+        frontier = nxt
+
+    counts = {}
+    for key in patch:
+        face = tris[key]
+        for slot in range(len(face)):
+            a, b = face[slot], face[(slot + 1) % len(face)]
+            edge = (min(a, b), max(a, b))
+            counts[edge] = counts.get(edge, 0) + 1
+    rim = [edge for edge, used in counts.items() if used == 1]
+    if len(rim) < 6:
+        return None, "cap patch has %d faces and %d rim edge(s)" % (len(patch), len(rim))
+
+    adjacency = {}
+    for a, b in rim:
+        adjacency.setdefault(a, []).append(b)
+        adjacency.setdefault(b, []).append(a)
+    start = rim[0][0]
+    loop, previous, current = [], None, start
+    while True:
+        loop.append(current)
+        nxt = [x for x in adjacency[current] if x != previous]
+        if not nxt:
+            break
+        previous, current = current, nxt[0]
+        if current == start or len(loop) > len(rim) + 2:
+            break
+    if len(loop) < 6:
+        return None, "cap rim did not close (%d of %d edges)" % (len(loop), len(rim))
+    radius = sum((points[i] - sum((points[j] for j in loop), Vector()) / len(loop)).length
+                 for i in loop) / len(loop)
+    _table("cuff from the closed end: cap of %d faces, rim %d verts, radius %.4f m"
+           % (len(patch), len(loop), radius), say)
+    return loop, None
 
 
 def distance_to_segment(p, a, b):
@@ -523,7 +631,7 @@ def shoulder_cap(points, shoulder, other_shoulder, neck, body_bvh, exclude,
 
 
 def compress_hem(points, tris, target_z, blend_z, arm_segments=(), arm_clear=0.10,
-                 spread=0.10, say=None):
+                 spread=0.10, say=None, current=None):
     """Raise a garment's BOTTOM OPENING to `target_z`, while leaving the arm sleeves where they are.
 
     WHY THIS IS NOT A HEM LIFT.  Measured on the SWAT armour: the torso and BOTH sleeves are one connected
@@ -536,10 +644,20 @@ def compress_hem(points, tris, target_z, blend_z, arm_segments=(), arm_clear=0.1
     vertices are held still.  Between the two, over `spread` metres of shell either side of `arm_clear`, the
     displacement is interpolated by neighbour averaging, so the seam is softened instead of stepped.
 
+    `current` IS THE TORSO HEM, AND PASSING IT IS NOT OPTIONAL ON A SLEEVED GARMENT. Left to itself this
+    function takes `min z` as the bottom to move - which on a garment with sleeves is a CUFF, and the cuff is
+    then HELD STILL by `arm_clear` below.  The ratio is therefore solved against a point that cannot move, and
+    every vertex that can move is over-compressed by the difference.  Measured on builds 109 and 112: `min z`
+    0.9911 (a held sleeve tip) gave ratio 0.819 about `spine1` 1.4447, which lifted a hem the seat had just
+    placed at 1.0432 to **1.1159** - the measured hem ring was 1.116..1.132, 73 mm high, and that is exactly
+    the 23 mm of bare skin between the vest hem (1.116) and the trouser waist (1.093).  Given the hem level
+    1.0432 the ratio is 0.925 and the hem lands on `target_z` = 1.0732.
+
     Vertices far from the arms get the exact compression; vertices within `arm_clear` do not move at all.
     """
     count = len(points)
-    current = min(p.z for p in points)
+    lowest_now = min(p.z for p in points)
+    current = lowest_now if current is None else current
     if target_z is None or blend_z is None:
         return list(points), {"moved": 0.0}
     if target_z <= current + 1e-4:
@@ -641,14 +759,22 @@ def fit(points, tris, L, body_bvh=None, wrap=0.0, clear=0.008, ramp_m=0.20, tube
         max_bands=MAX_BANDS, analyse=False, say=None, dump_path=None, anchor="armhole", looseness=None,
         blend="ramp", decay_m=DEFAULT_DECAY_M, relax_iters=DEFAULT_RELAX_ITERS,
         cap_reach=0.0, cap_over=DEFAULT_CAP_OVER, cap_clear=DEFAULT_CAP_CLEAR, cap_shape=0.0,
-        arm_share=None):
+        arm_share=None, mode="map"):
     """Map both sleeves onto their arms.  Returns (new_points, stats).
+
+    `mode` selects what "onto the arm" means:
+      * "map"   - reparameterise the sleeve band by band onto shoulder -> elbow -> wrist (the original pass).
+                  Correct for a sleeve that has to be re-shaped; it re-derives the cross-section.
+      * "rigid" - swing the authored tube onto the arm and stop its cuff at the wrist. Radii are never scaled,
+                  so the authored cross-section survives; only the axial spacing changes.
 
     `stats["sides"]` carries one row per side and `stats["ok"]` is False if either side was refused; the
     caller fails the item's fit on that, deliberately: a sleeve left where it was authored is a fault, and
     a fault that renders is only safe if it also refuses to pass.
     """
     nverts = len(points)
+    if mode not in SLEEVE_MODES:
+        raise ValueError("unknown sleeve mode %r; known modes are %s" % (mode, ", ".join(SLEEVE_MODES)))
     if anchor not in SLEEVE_ANCHORS:
         raise ValueError("unknown sleeve anchor %r; known anchors are %s"
                          % (anchor, ", ".join(SLEEVE_ANCHORS)))
@@ -687,6 +813,10 @@ def fit(points, tris, L, body_bvh=None, wrap=0.0, clear=0.008, ramp_m=0.20, tube
 
         cuff, why = pick_cuff(points, loops, centre, sign, x_span, say)
         if cuff is None:
+            # A sleeve that was never cut has no boundary loop; fall back to the ring just inside its closed end,
+            # so "do not cut the sleeve" and "place it on the arm" can both be true.
+            cuff, why = pick_cap_ring(points, tris, centre, sign, say)
+        if cuff is None:
             row["reason"] = why
             stats["ok"] = False
             _table("%s REFUSED: %s" % (side, why), say)
@@ -716,6 +846,112 @@ def fit(points, tris, L, body_bvh=None, wrap=0.0, clear=0.008, ramp_m=0.20, tube
                                                                                  100.0 * max_share)
             stats["ok"] = False
             _table("%s REFUSED: %s" % (side, row["reason"]), say)
+            continue
+
+        # ---- rigid placement: the authored tube is MOVED onto the arm, never rebuilt -------------------------
+        #
+        # WHY THIS EXISTS. The map below reparameterises every band onto armhole -> elbow (t=0.5) -> wrist, and
+        # scales each band's radius by the local axial Jacobian. That is right for a sleeve that has to be
+        # RE-SHAPED, and wrong for a sleeve that is already the tube that should ship: on the authored SWAT armour
+        # the walk's top ring is 0.196 m across because it wraps the shoulder, so the map faithfully re-creates a
+        # 0.196 m ring at the top of a 0.054 m cuff - the flared cone. Nothing in the map is at fault; it was asked
+        # to re-derive, and re-derive is exactly the operation that splits a tube that was already correct.
+        #
+        # A rigid placement keeps every ring's radius and every edge within a ring, so the authored cross-section
+        # survives untouched. Two operations about the ARMHOLE RING, which is the seam that is sewn to the torso:
+        #
+        #   * rotate the sleeve's own axis onto the arm's axis - a rigid turn, so the tube is still a tube;
+        #   * scale ONLY ALONG THE ARM AXIS. The radial component is never scaled, so the cross-section is
+        #     invariant: at weight 0 and at weight 1 a ring has the SAME radius, which means the blend between
+        #     them cannot pinch it either. That is the property the map does not have and cannot be given.
+        #
+        # PIVOT ON THE ARMHOLE RING, NOT THE SHOULDER JOINT, and the difference is measurable. The walk stops on a
+        # ring whose centroid sits 0.20 m from the shoulder joint, and that offset is not along the arm: pivoting on
+        # the joint therefore leaves its PERPENDICULAR part as a rigid translation that no axial scale can remove -
+        # measured, the first version of this branch landed the cuff 0.11 m off the wrist. Anchoring on the ring's
+        # own centroid and pointing at the wrist makes the destination a function of the sleeve's two ends, so the
+        # cuff lands ON the wrist by construction rather than by tuning.
+        #
+        # The axial factor is NOT a fit. It is the statement "the tube ends at the wrist": this sleeve is authored
+        # longer than armhole -> wrist, so pinning both ends is precisely what makes the requirement true. Rings
+        # get closer together; they never change size.
+        if mode == "rigid":
+            g_armhole = sum(dist[i] for i in bands[accepted - 1]) / len(bands[accepted - 1])
+            armhole_centre = centroids[accepted - 1]
+            pivot = armhole_centre.copy()
+            cuff_centre = centroids[0]
+            src = cuff_centre - pivot
+            src_len = max(src.length, 1e-6)
+            src_axis = src / src_len
+            to_wrist = wrist - pivot
+            dst_len = max(to_wrist.length, 1e-6)
+            dst_axis = to_wrist / dst_len
+            turn = src_axis.rotation_difference(dst_axis)
+            angle = math.degrees(turn.angle)
+            k_axial = dst_len / src_len
+            # THE CUFF MUST GET FULL WEIGHT, or it cannot land on the wrist. `ramp_m` is a surface distance from the
+            # armhole ring and the sleeve is only a few tens of centimetres long, so a ramp longer than the sleeve
+            # would hold the cuff short of 1 - measured as a residual tip error on the first real run. The cap keeps
+            # the ramp's smoothing while guaranteeing w = 1 the whole way round the cuff ring.
+            ramp_eff = max(1e-6, min(ramp_m, RIGID_RAMP_SHARE * g_armhole))
+            moved = 0
+            weights = {}
+            for i in selected:
+                # ZERO AT THE ARMHOLE RING, ONE `ramp_eff` UP THE SLEEVE. The graded transform does not preserve
+                # edge length, and this garment's rows are 5-10x denser around the armhole than down the sleeve, so
+                # the blend is what stops a weight step opening a 6.6-25 mm edge to 5-10 cm.
+                gap = g_armhole - dist[i]
+                w = min(1.0, max(0.0, gap / ramp_eff))
+                w = w * w * (3.0 - 2.0 * w)
+                weights[i] = w
+                v = turn @ (points[i] - pivot)
+                along = v.dot(dst_axis)
+                v = (v - dst_axis * along) + dst_axis * (along * k_axial)
+                target = pivot + v
+                out[i] = points[i] + (target - points[i]) * w
+                pure[i] = target
+                moved += 1
+            selected_all.update(selected)
+            # ---- CROSS-SECTION SIZED TO THE BODY --------------------------------------------------------------
+            # THE RIGID MODE'S ONE DELIBERATE OMISSION, and it is the reason this garment floats on the female.
+            # Every ring's radius is carried through untouched, which is right ONLY when the body is the one the
+            # garment was authored for: the SWAT armour is authored against a 0.0718 m male arm (the fit measures
+            # it every run), so on a female arm the same tube is a male-sized tube and reads as air around the
+            # limb. Nothing else here corrects girth - the only body-size correction in the whole fit is ONE
+            # uniform scale taken from the collar-to-hem HEIGHT (0.9309 male, 0.8774 female), and a height scale
+            # cannot touch circumference.
+            #
+            # Two differences from an absolute arm radius: it is aimed at `arm_radius / AUTHORED_ARM_RADIUS`, so
+            # the male lands on 1.0 BY CONSTRUCTION and his approved fit cannot move; and it is clamped, so a
+            # fatter body never gets fatter cloth and a very thin one never closes the cuff onto the wrist.
+            radial = 1.0
+            if AUTHORED_ARM_RADIUS > 0.0:
+                radial = max(MIN_RADIAL, min(1.0, arm_radius / AUTHORED_ARM_RADIUS))
+            if radial < 0.999:
+                # THE SAME RAMP AS THE AXIAL PASS. `w` is 0 at the armhole ring, so scaling every selected
+                # vertex's perpendicular offset by `radial` alone dragged that ring - the seam sewn to the
+                # torso - inward by up to 20% of its own radius while the pass above held it still.
+                for i in selected:
+                    v = out[i] - pivot
+                    axial = v.dot(dst_axis)
+                    perp = v - dst_axis * axial
+                    out[i] = pivot + dst_axis * axial + perp * (1.0 + (radial - 1.0) * weights[i])
+                row["radial"] = radial
+                _table("%s cross-section sized to the body: x%.3f about the arm axis (body arm %.4f m over the "
+                       "authored %.4f m)" % (side, radial, arm_radius, AUTHORED_ARM_RADIUS), say)
+            new_cuff = sum((out[i] for i in bands[0]), Vector()) / len(bands[0])
+            cuff_radius_after = sum(((out[i] - new_cuff) - dst_axis * (out[i] - new_cuff).dot(dst_axis)).length
+                                    for i in bands[0]) / len(bands[0])
+            row.update({"mapped_verts": moved, "ok": True, "tip_err": (new_cuff - wrist).length,
+                        "cuff_centre": new_cuff, "rigid_angle": angle, "rigid_axial": k_axial,
+                        "ramp_eff": ramp_eff,
+                        "start_offset": (armhole_centre - shoulder).length,
+                        "length": src_len,
+                        "cuff_radius_after": cuff_radius_after})
+            _table("%s rigid: tube turned %.1f deg onto the arm, axial x%.3f over %.3f m, %d verts / %d faces "
+                   "(%.0f%%), ramp %.3f m, cuff -> wrist %.4f m, cuff r %.4f -> %.4f m (unchanged: rigid)"
+                   % (side, angle, k_axial, src_len, moved, len(sleeve_faces), 100.0 * share, ramp_eff,
+                      row["tip_err"], row["cuff_radius"], cuff_radius_after), say)
             continue
 
         # ---- the map ---------------------------------------------------------------------------------
@@ -760,6 +996,8 @@ def fit(points, tris, L, body_bvh=None, wrap=0.0, clear=0.008, ramp_m=0.20, tube
         # bad measurement took it INSIDE the arm. `wrap` still decides how far to move toward the target, but
         # the target is now the right size.
         looseness_side = None
+        perimeter = 0.0
+        wrist_mean = None
         if looseness is not None:
             looseness_side = float(looseness)
         elif body_bvh is not None:
@@ -773,9 +1011,16 @@ def fit(points, tris, L, body_bvh=None, wrap=0.0, clear=0.008, ramp_m=0.20, tube
                 looseness_side = perimeter / (2.0 * math.pi * wrist_mean)
         row["looseness"] = looseness_side
         if looseness_side is not None:
-            _table("%s looseness: the cuff loop is %.4f m round against a %.4f m wrist section, so this "
-                   "garment is x%.3f the arm by design"
-                   % (side, perimeter, wrist_mean, looseness_side), say)
+            # `perimeter`/`wrist_mean` are bound ONLY inside the `elif body_bvh is not None` branch, so a
+            # looseness supplied by the caller (`--sleeve-looseness`) reached this line with neither name
+            # defined. Print whichever path produced the number instead of reading the measured pair.
+            if wrist_mean is None:
+                _table("%s looseness: x%.3f the arm by design (supplied, not measured)"
+                       % (side, looseness_side), say)
+            else:
+                _table("%s looseness: the cuff loop is %.4f m round against a %.4f m wrist section, so this "
+                       "garment is x%.3f the arm by design"
+                       % (side, perimeter, wrist_mean, looseness_side), say)
 
         def station(t):
             """Destination point for sleeve parameter t.
@@ -820,6 +1065,20 @@ def fit(points, tris, L, body_bvh=None, wrap=0.0, clear=0.008, ramp_m=0.20, tube
                 outward = centroids[b - 1] - centroids[b + 1]
             src_axis.append(outward.normalized() if outward.length > 1e-9 else None)
 
+        # A DEGENERATE BAND HAS NO AXIS OF ITS OWN, and the frame below reads one three times per band: the
+        # transport, `src_side_b`, and the axial component of every vertex offset. Substituting the nearest
+        # measured band (the arm's own direction if there is none) is what makes a fallback frame reachable -
+        # until this, `src_up` evaluated `abs(axis_b.z)` on the None first and the build died with
+        # `AttributeError`, and the world-hint branch written for that case could never run.
+        fallback_axis = lower.normalized() if lower.length > 1e-9 else upper_dir
+        for b in range(accepted):
+            if src_axis[b] is not None:
+                continue
+            near = next((src_axis[j] for j in range(b - 1, -1, -1) if src_axis[j] is not None), None)
+            if near is None:
+                near = next((src_axis[j] for j in range(b + 1, accepted) if src_axis[j] is not None), None)
+            src_axis[b] = near if near is not None else fallback_axis
+
         src_up = []
         for b in range(accepted):
             axis_b = src_axis[b]
@@ -859,15 +1118,13 @@ def fit(points, tris, L, body_bvh=None, wrap=0.0, clear=0.008, ramp_m=0.20, tube
             # 0.1904 -> 0.1947) and diverged only in between (band 10: built 0.0747, measured 0.0288).
             # Transporting the source frame with the MINIMAL rotation from src_axis to axis_t removes the
             # twist by construction, so the destination is a rotated, scaled copy of the band and the blend
-            # mixes it only with itself.
-            if src_axis[b] is None:
-                hint = Vector((0.0, 0.0, 1.0)) if abs(axis_t.z) < 0.9 else Vector((1.0, 0.0, 0.0))
-                up_t = (hint - axis_t * hint.dot(axis_t)).normalized()
-            else:
-                up_t = src_up[b].copy()
-                up_t.rotate(src_axis[b].rotation_difference(axis_t))
-                up_t = (up_t - axis_t * up_t.dot(axis_t))
-                up_t = up_t.normalized() if up_t.length > 1e-9 else axis_t.orthogonal().normalized()
+            # mixes it only with itself. A degenerate band inherits its neighbour's axis above, so it is
+            # transported the same way instead of falling back to the WORLD hint this comment measures as
+            # ~140 deg out on the right sleeve.
+            up_t = src_up[b].copy()
+            up_t.rotate(src_axis[b].rotation_difference(axis_t))
+            up_t = (up_t - axis_t * up_t.dot(axis_t))
+            up_t = up_t.normalized() if up_t.length > 1e-9 else axis_t.orthogonal().normalized()
             side_t = axis_t.cross(up_t)
             k = compress(t)
             target = None
@@ -881,6 +1138,12 @@ def fit(points, tris, L, body_bvh=None, wrap=0.0, clear=0.008, ramp_m=0.20, tube
                     wrapped += 1
                     # the DESIGNED size, not the body's own: loose tactical cuff, not a second skin
                     target = (section * looseness_side) if looseness_side else (section + clear)
+                    if not looseness_side:
+                        # No measured looseness (a missed wrist station, no body, or a supplied value of 0)
+                        # silently swapped the designed size for a fixed clearance. Say so, with the number.
+                        _table("%s band %2d: no measured looseness, so the target is body %.4f m + %.1f mm "
+                               "clearance = %.4f m, not the garment's designed size"
+                               % (side, b, section, clear * 1000.0, target), say)
             band_target.append(target)
             src_side_b = src_axis[b].cross(src_up[b])
             grown_band = []
@@ -985,4 +1248,112 @@ def fit(points, tris, L, body_bvh=None, wrap=0.0, clear=0.008, ramp_m=0.20, tube
             if mean is not None:
                 # THE MAPPED cuff radius, measured about the arm's own axis, NOT the predicted one. Reporting
                 # `cuff_radius * k2` understated the result and hid the effect of `wrap` completely: with
-                # --sleeve-wrap 0.7 the geometry visibly tightened onto the arm while the printed clearance
+                # --sleeve-wrap 0.7 the geometry visibly tightened onto the arm while the printed clearance
+                # stayed at +19 mm, because it was recomputing the unwrapped prediction.
+                radial = 0.0
+                for i in bands[0]:
+                    rel = out[i] - wrist
+                    radial += (rel - lower_dir * rel.dot(lower_dir)).length
+                radial /= max(1, len(bands[0]))
+                row.update({"wrist_section": mean, "wrist_section_max": high,
+                            "cuff_radius_mapped": radial, "cuff_clearance": radial - mean})
+        row["ok"] = True
+        if wrap > 0.0:
+            row.update({"wrap_bands": wrapped, "wrap_skipped": untrusted})
+            _table("%s wrap: %d of %d bands measured a usable arm section, %d kept the faithful radius"
+                   % (side, wrapped, wrapped + untrusted, untrusted), say)
+        _table("%s mapped %d verts / %d faces (%.0f%% of garment), %d bands, sleeve length %.4f m "
+               "(armhole end %.4f m from the shoulder joint)"
+               % (side, row["mapped_verts"], row["faces"], 100.0 * share, accepted, length,
+                  row["start_offset"]), say)
+        _table("%s armhole r %.4f -> cuff r %.4f m, k1 %.3f k2 %.3f (step x%.2f), tip %.4f m, %s"
+               % (side, row["armhole_radius"],
+                  row.get("cuff_radius_mapped", row["cuff_radius"] * k2), k1, k2,
+                  (k2 / k1) if k1 > 1e-9 else 0.0, row["tip_err"],
+                  ("worst stretch x%.2f" % worst) if worst is not None
+                  else "stretch measured once over the whole garment below"), say)
+        if "cuff_clearance" in row:
+            _table("%s wrist section %.4f m (max %.4f), cuff clearance %+.4f m"
+                   % (side, row["wrist_section"], row["wrist_section_max"], row["cuff_clearance"]), say)
+
+    stats["mapped"] = sum(1 for row in stats["sides"] if row["ok"])
+    stats["refused"] = len(stats["sides"]) - stats["mapped"]
+
+    # THE SHOULDER CAP, solved before the field so the same relaxation blends it with the sleeve. It is a
+    # separate pass on purpose: the walk cannot reach the cap (measured - extending the walk moves the anchor
+    # AWAY from the joint), but a sphere about the joint finds the cloth that is already sitting there.
+    if cap_reach > 0.0:
+        if blend != "relaxed":
+            _table("cap requested with blend %r; the cap needs the relaxed field to join the sleeve, so it is "
+                   "skipped - pass --sleeve-blend relaxed" % blend, say)
+        elif body_bvh is None:
+            _table("cap requested but there is no body surface to resize against, so it is skipped", say)
+        else:
+            caps = 0
+            for sign in (+1.0, -1.0):
+                side = "left" if sign > 0 else "right"
+                shoulder = L["left_arm"] if sign > 0 else L["right_arm"]
+                other = L["right_arm"] if sign > 0 else L["left_arm"]
+                c_targets, c_q, c_info = shoulder_cap(
+                    points, shoulder, other, L.get("neck"), body_bvh, selected_all,
+                    reach=cap_reach, over=cap_over, clear=cap_clear, shape=cap_shape, say=say)
+                if not c_targets:
+                    _table("%s cap: %s" % (side, c_info["why"]), say)
+                    continue
+                pure.update(c_targets)
+                selected_all.update(c_targets)
+                q_cap = [-1e9] * nverts
+                for i, value in c_q.items():
+                    q_cap[i] = value
+                q_lists.append(q_cap)
+                caps += len(c_targets)
+            stats["cap_verts"] = caps
+
+    if blend == "relaxed":
+        out = relax_displacement(points, adjacency, pure, q_lists, selected_all,
+                                 decay_m, relax_iters, say)
+
+    # ONE measurement for the whole garment, so `ramp` and `relaxed` compare like for like. It covers every
+    # face with at least one selected vertex, which INCLUDES the seam: the per-side number above deliberately
+    # excluded the seam faces, and the seam is exactly what a bad blend tears.
+    worst_all, over_all = 1.0, 0
+    for face in tris:
+        if not any(i in selected_all for i in face):
+            continue
+        k = len(face)
+        for a in range(k):
+            i, j = face[a], face[(a + 1) % k]
+            before = (points[i] - points[j]).length
+            if before < 1e-9:
+                continue
+            ratio = (out[i] - out[j]).length / before
+            if ratio > worst_all:
+                worst_all = ratio
+            if ratio > 3.0:
+                over_all += 1
+    stats.update({"worst_stretch": worst_all, "over_x3": over_all, "blend": blend, "decay_m": decay_m})
+    _table("worst edge stretch over every face touching the selection: x%.2f (%d over x3), blend %s"
+           % (worst_all, over_all, blend), say)
+    for row in stats["sides"]:
+        if row.get("worst_stretch") is None:
+            row["worst_stretch"] = worst_all
+
+    if dump_path:
+        # The whole mesh, not just the selection: the interesting edges are the ones between a mapped vertex
+        # and an unmapped one, and those are invisible if only the selection is written out.
+        dump_payload["before"] = [[p.x, p.y, p.z] for p in points]
+        dump_payload["after"] = [[p.x, p.y, p.z] for p in out]
+        dump_payload["edges"] = [list(key) for key in edge_use]
+        dump_payload["meta"] = dump_rows
+        out_path = os.path.abspath(dump_path)
+        os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
+        with open(out_path, "w", encoding="utf-8") as handle:
+            json.dump(dump_payload, handle)
+        _table("wrote %d mapped vertices of %d, %d edges, to %s"
+               % (len(dump_rows), nverts, len(edge_use), out_path), say, "sleeve-dump")
+    if analyse:
+        # Measure and report only. Used to read the band table on a garment whose geometry is not to be
+        # touched yet, so the first run of a new item cannot damage a fit that was already approved.
+        return list(points), stats
+    return out, stats
+

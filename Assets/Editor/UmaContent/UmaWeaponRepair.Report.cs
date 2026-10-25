@@ -5,7 +5,10 @@
 // rather than a "dry run" that quietly creates a folder on the way past.
 
 using System;
+using System.Collections.Generic;
 using System.Text;
+using UnityEditor;
+using Zombera.Inventory;
 
 namespace Zombera.Editor
 {
@@ -98,6 +101,96 @@ namespace Zombera.Editor
             }
         }
 
+        /// <summary>
+        ///     The <c>ItemDefinition</c> rewrites <see cref="StampItemDefinition" /> performs AFTER the action
+        ///     list - <c>itemId</c>, <c>displayName</c>, <c>itemType</c>, the equip-slot pair and
+        ///     <c>equippedWeaponData</c>. They are not plan actions, so without this section the dry run never
+        ///     said they happen. Only fields whose value would actually change are printed.
+        /// </summary>
+        /// <returns>The number of fields the stamp would rewrite; 0 when it would change nothing.</returns>
+        private static int AppendItemDefinitionSection(StringBuilder builder, WeaponRepairPlan plan)
+        {
+            if (!WouldStampItemDefinition(plan))
+                return 0;
+
+            var item = AssetDatabase.LoadAssetAtPath<ItemDefinition>(plan.ResolvedItemDefinitionPath);
+            if (item == null)
+                return 0;
+
+            var lines = DescribeItemDefinitionRewrites(plan, item);
+
+            builder.AppendLine();
+            builder.AppendLine("-- ItemDefinition field rewrites (" + lines.Count +
+                               ", applied after the actions above) --");
+
+            if (lines.Count == 0)
+            {
+                builder.AppendLine("  (none - every definitional field already matches)");
+                return 0;
+            }
+
+            for (var i = 0; i < lines.Count; i++)
+                builder.AppendLine("  " + lines[i]);
+
+            return lines.Count;
+        }
+
+        /// <summary>
+        ///     One line per field <see cref="StampItemDefinition" /> would change on the resolved
+        ///     <c>ItemDefinition</c>, in the same order the method writes them. Empty when it would change none.
+        /// </summary>
+        private static List<string> DescribeItemDefinitionRewrites(WeaponRepairPlan plan, ItemDefinition item)
+        {
+            var lines = new List<string>();
+            var expectedId = "weapon_" + plan.Entry.ItemName.ToLowerInvariant();
+            var expectedDisplayName = ChooseDisplayName(plan, item);
+            var weaponDataWillBeAtTarget = WeaponRepairAssets.Exists(plan.TargetWeaponDataPath) ||
+                                           plan.Actions.Exists(a =>
+                                               a.Kind == WeaponRepairActionKind.CreateWeaponData ||
+                                               a.Kind == WeaponRepairActionKind.MoveWeaponData);
+            var currentWeaponData = item.equippedWeaponData != null
+                ? AssetDatabase.GetAssetPath(item.equippedWeaponData)
+                : "(null)";
+
+            if (!string.Equals(item.itemId, expectedId, StringComparison.Ordinal))
+                lines.Add("itemId            : " + (string.IsNullOrEmpty(item.itemId) ? "(empty)" : item.itemId) +
+                          " -> " + expectedId);
+
+            if (!string.Equals(item.displayName, expectedDisplayName, StringComparison.Ordinal))
+                lines.Add("displayName       : " +
+                          (string.IsNullOrEmpty(item.displayName) ? "(empty)" : item.displayName) + " -> " +
+                          expectedDisplayName);
+
+            if (item.itemType != ItemType.Weapon)
+                lines.Add("itemType          : " + item.itemType + " -> " + ItemType.Weapon);
+
+            if (!item.enforceSpecificEquipSlot)
+                lines.Add("enforceSpecificEquipSlot : false -> true");
+
+            if (item.forcedEquipSlot != EquipmentSlot.PrimaryWeapon)
+                lines.Add("forcedEquipSlot   : " + item.forcedEquipSlot + " -> " + EquipmentSlot.PrimaryWeapon);
+
+            if (weaponDataWillBeAtTarget &&
+                !string.Equals(currentWeaponData, plan.TargetWeaponDataPath, StringComparison.OrdinalIgnoreCase))
+            {
+                lines.Add("equippedWeaponData: " + currentWeaponData + " -> " + plan.TargetWeaponDataPath);
+            }
+
+            return lines;
+        }
+
+        /// <summary>
+        ///     Mirrors <see cref="ApplyPlan" />: the stamp runs only on the full-repair path, so the dry run must
+        ///     not advertise it for a blocked, refused, already-repaired or icon-only item.
+        /// </summary>
+        private static bool WouldStampItemDefinition(WeaponRepairPlan plan)
+        {
+            if (plan.BlockerPresent || plan.Collisions.Count > 0)
+                return false;
+
+            return !(plan.AlreadyRepaired && plan.RepairedByTargetRoot) && !NeedsIconOnlyRecovery(plan);
+        }
+
         /// <summary>The first action of a kind, or null - lets the report surface one plan detail inline.</summary>
         private static WeaponRepairAction FindAction(WeaponRepairPlan plan, WeaponRepairActionKind kind)
         {
@@ -176,7 +269,10 @@ namespace Zombera.Editor
                                "what points at the other. This tool does not make it.");
         }
 
-        private static void AppendOutcomeSection(StringBuilder builder, WeaponRepairPlan plan)
+        private static void AppendOutcomeSection(
+            StringBuilder builder,
+            WeaponRepairPlan plan,
+            int itemDefinitionRewrites)
         {
             builder.AppendLine();
             builder.AppendLine("-- outcome --");
@@ -189,16 +285,17 @@ namespace Zombera.Editor
 
             if (plan.AlreadyRepaired && plan.RepairedByTargetRoot)
             {
-                builder.AppendLine("  ALREADY REPAIRED - " + plan.TargetItemDefinitionPath + " and " +
-                                   plan.TargetIconPath + " both exist. The job would do nothing.");
+                builder.AppendLine("  ALREADY REPAIRED - " + plan.TargetItemDefinitionPath + ", " +
+                                   plan.TargetWeaponDataPath + " and " + plan.TargetIconPath +
+                                   " all exist. The job would do nothing.");
                 return;
             }
 
-            if (plan.AlreadyRepaired)
+            if (NeedsIconOnlyRecovery(plan))
             {
-                builder.AppendLine("  ALREADY REPAIRED (target Data + Icons exist) - the job would only capture " +
-                                   "the icon. A second ItemDefinition still exists at " +
-                                   plan.ResolvedItemDefinitionPath + " and is reported, never deleted.");
+                builder.AppendLine("  PARTIAL - " + plan.TargetItemDefinitionPath + " and " +
+                                   plan.TargetWeaponDataPath + " exist but " + plan.TargetIconPath +
+                                   " does not; the job would capture the icon only.");
                 return;
             }
 
@@ -208,8 +305,11 @@ namespace Zombera.Editor
                 return;
             }
 
-            builder.AppendLine("  WOULD REPAIR: " + plan.Actions.Count + " action(s), " +
-                               plan.LeftBehind.Count + " file(s) left alone. Re-run the same item through " +
+            builder.AppendLine("  WOULD REPAIR: " + plan.Actions.Count + " action(s)" +
+                               (itemDefinitionRewrites > 0
+                                   ? " plus " + itemDefinitionRewrites + " ItemDefinition field rewrite(s)"
+                                   : string.Empty) +
+                               ", " + plan.LeftBehind.Count + " file(s) left alone. Re-run the same item through " +
                                "QueueRepair(\"" + plan.Entry.ItemName + "\") to apply.");
         }
     }

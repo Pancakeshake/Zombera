@@ -303,17 +303,34 @@ namespace Zombera.Editor
         {
             generator.GenerateSingleUMA(umaData, true);
 
+            // GenerateSingleUMA returns true even when it bails at its own UMAData.Validate() check
+            // (UMAGeneratorBuiltin.cs:270) having built nothing, so these flags are the only in-band
+            // signal that the requested build did not run. Refuse the race here: everything below this
+            // point (bindpose reset, renderer description, FBX write) would report a half-built avatar
+            // as a success.
             if (umaData.isMeshDirty || umaData.isTextureDirty || umaData.isShapeDirty)
             {
                 report.AppendLine(string.Format(
                     CultureInfo.InvariantCulture,
-                    "WARNING still dirty after GenerateSingleUMA mesh={0} texture={1} shape={2}",
-                    umaData.isMeshDirty,
-                    umaData.isTextureDirty,
-                    umaData.isShapeDirty));
+                    "FAILED generation did not complete, still dirty: {0}",
+                    DirtyFlags(umaData)));
+                return false;
             }
 
             return true;
+        }
+
+        /// <summary>Names only the flags that survived generation, for the failure line.</summary>
+        private static string DirtyFlags(UMAData umaData)
+        {
+            var flags = new List<string>(3);
+            if (umaData.isMeshDirty)
+                flags.Add("mesh");
+            if (umaData.isTextureDirty)
+                flags.Add("texture");
+            if (umaData.isShapeDirty)
+                flags.Add("shape");
+            return string.Join(",", flags);
         }
 
         private static void DescribeRenderers(SkinnedMeshRenderer[] renderers, StringBuilder report)        {

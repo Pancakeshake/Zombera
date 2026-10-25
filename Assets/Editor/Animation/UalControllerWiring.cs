@@ -38,14 +38,17 @@ namespace Zombera.Editor.Animation
             "Assets/02_Shared/Animations/Zombies/Zombie_Default.controller";
 
         /// <summary>
-        ///     Clip sources, in PRIORITY ORDER. The yaw-stripped copies come first so they win over the
-        ///     un-stripped originals when both define the same name.
+        ///     Clip sources, in PRIORITY ORDER. The converted copies come first so they win over the raw FBX
+        ///     originals when both define the same name.
         /// </summary>
         /// <remarks>
-        ///     The stripped set exists because the UAL locomotion clips swing the root yaw by 5-22 degrees per
-        ///     cycle, which shows as the character twisting left and right while running. Turning is owned by
-        ///     UnitController.Rotate, so the swing has no job here. Priority matters: if the un-stripped files
-        ///     were searched first, every state would silently keep the twist.
+        ///     UAL_Converted is first because it holds the DE-RAMPED travel: its clips carry RootT with the linear
+        ///     travel removed and the vertical bob kept, plus the seven zeroed MotionT/MotionQ channels the older
+        ///     pipeline produced. The raw FBX files are only a fallback for names the converted set lacks.
+        ///     NOTHING HERE IS YAW-STRIPPED. RootQ is copied verbatim by UalToProjectShape, because measurement
+        ///     showed the old working clips carried the same RootQ values - so the swing is not the twist it was
+        ///     once blamed for, and there is no stripped set to prefer. Priority still matters: if the raw FBX
+        ///     files were searched first, every state would silently keep the un-de-ramped travel.
         /// </remarks>
         private static readonly string[] UalSources =
         {
@@ -314,9 +317,21 @@ namespace Zombera.Editor.Animation
                 report.AppendLine("  " + state.name.PadRight(24) + "BLENDTREE '" + tree.name + "'  children="
                     + tree.children.Length);
 
+                // NO RECURSION BY DESIGN. No tree in either wired controller nests another tree today, so only
+                // direct children are swapped. A nested tree is reported and skipped rather than walked: walking
+                // it would swap motions this loop has no per-child reporting for, and a swap nobody can see in
+                // the report is the failure mode this whole block exists to avoid.
                 for (var i = 0; i < tree.children.Length; i++)
                 {
                     var motion = tree.children[i].motion;
+
+                    if (motion is BlendTree)
+                    {
+                        report.AppendLine("      [" + i + "] " + DescribeMotion(motion)
+                            + "   (nested tree - NOT walked)");
+                        continue;
+                    }
+
                     if (motion is not AnimationClip clip)
                     {
                         report.AppendLine("      [" + i + "] " + DescribeMotion(motion) + "   (not a clip)");
@@ -363,35 +378,6 @@ namespace Zombera.Editor.Animation
             foreach (var sub in machine.stateMachines)
                 WalkStateMachine(report, sub.stateMachine, clips, map, apply,
                     ref swapped, ref alreadyCorrect, noUalClip);
-        }
-
-        private static void SwapSubTree(
-            StringBuilder report,
-            BlendTree tree,
-            Dictionary<string, AnimationClip> clips,
-            Dictionary<string, string> map,
-            bool apply,
-            ref int swapped,
-            ref int alreadyCorrect)
-        {
-            for (var i = 0; i < tree.children.Length; i++)
-            {
-                var motion = tree.children[i].motion;
-                if (motion is AnimationClip clip)
-                {
-                    if (!map.TryGetValue(Normalise(clip.name), out var target)) continue;
-                    if (!clips.TryGetValue(Normalise(target), out var replacement)) continue;
-                    if (clip == replacement) { alreadyCorrect++; continue; }
-
-                    if (!IsSwappable(replacement)) continue;
-                    if (apply) ReplaceChildMotion(tree, i, replacement);
-                    swapped++;
-                }
-                else if (motion is BlendTree sub)
-                {
-                    SwapSubTree(report, sub, clips, map, apply, ref swapped, ref alreadyCorrect);
-                }
-            }
         }
 
         /// <summary>
@@ -530,7 +516,7 @@ namespace Zombera.Editor.Animation
         ///     matches nothing:
         ///       'Armature|Idle_Loop'   - an FBX sub-asset's own name
         ///       'Armature_Idle_Loop'   - the same sub-asset's file name, and the older ExtractedClips naming
-        ///       'Idle_Loop'            - a standalone .anim, including the yaw-stripped copies
+        ///       'Idle_Loop'            - a standalone .anim, including the converted copies
         ///     Normalising both the map keys and the looked-up name to the bare form makes the mapping immune to
         ///     that. Without it the swap reported zero changes while the index looked perfectly correct.
         /// </remarks>
@@ -565,10 +551,10 @@ namespace Zombera.Editor.Animation
 
             // THE BARE FORM NEEDS THE PREFIXED ALIAS TOO.
             //
-            // The yaw-stripped copies are standalone .anim assets named simply 'Idle_Loop', while the controller
-            // holds clips named 'Armature_Idle_Loop'. Without this branch the stripped copy would only register
-            // under its bare name, the lookup for 'Armature_Idle_Loop' would fall through to the un-stripped FBX,
-            // and every state would silently keep the twist this work exists to remove.
+            // The converted copies are standalone .anim assets named simply 'Idle_Loop', while the controller
+            // holds clips named 'Armature_Idle_Loop'. Without this branch the converted copy would only register
+            // under its bare name, the lookup for 'Armature_Idle_Loop' would fall through to the raw FBX,
+            // and every state would silently keep the travel this conversion exists to remove.
             if (rawName.StartsWith("Armature_", StringComparison.OrdinalIgnoreCase))
             {
                 yield return rawName.Substring("Armature_".Length);

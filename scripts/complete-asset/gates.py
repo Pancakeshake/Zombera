@@ -21,6 +21,10 @@ import re
 # `SKIP emission: ... is neither linked nor non-zero` and carries on.
 REQUIRED_CHANNELS = ("basecolor", "roughness", "normal", "metallic")
 
+# Checks `verify()` records per garment per body. Mirrors `CHECKS_PER_GARMENT` in EquipClothesOnUmaBody.py;
+# the two are pinned together by a self-check because the fit runs inside Blender and cannot import this.
+PER_GARMENT = 10
+
 # The bake darkens, so the padding applies a measured gain. The doc for `measure_albedo_gain.py` records the
 # measurement reading 4.56 where the true ratio was 1.95, so an out-of-window value is a measurement failure,
 # not a brightness one. Real swat set: 1.0285, 1.0373, 1.0418, 1.0589, 1.0878.
@@ -70,6 +74,50 @@ def gate_retopo(log):
     if bad:
         return _fail("phase %s reported ok=False" % ", ".join(bad))
     return True, ", ".join("%s ok=%s" % (ph, ok) for ph, ok in dones)
+
+
+def gate_glove_retopo(log):
+    """2b. The hand-rebuilt glove was retopo'd WITHOUT the surface moving.
+
+    `scripts/complete-asset/retopo_glove.py` prints one line:
+
+        GLOVE_RETOPO|Swat Gloves|result|verts=688 faces=708 quads=644 tris=64 ngons=0
+            quad_pct=91.0|islands=91|coverage=62.3|delta=0.000000|out=...
+
+    Two numbers carry the gate. `quad_pct` proves the triangulated hand shell became a quad mesh (95.3 % is
+    what the converter recovers before the joint loops, 91 % after them). `delta` proves the retopo only
+    changed TOPOLOGY: the 4 mm hand offset - and the 98.8 % finger coverage measured on it - belongs to the
+    surface, so a retopo that moved the surface would invalidate the fit it exists to serve. 0.5 mm is the
+    tolerance; the measured value is 0.000000.
+    """
+    line = ""
+    for candidate in (log or "").splitlines():
+        if candidate.startswith("GLOVE_RETOPO|") and "|result|" in candidate:
+            line = candidate
+            break
+    if not line:
+        return _fail("no 'GLOVE_RETOPO|...|result|' line: the retopo never reported")
+
+    def field(key):
+        hit = re.search(r"%s=([0-9.]+)" % key, line)
+        return float(hit.group(1)) if hit else None
+
+    quad_pct = field("quad_pct")
+    ngons = field("ngons")
+    coverage = field("coverage")
+    delta = field("delta")
+    if quad_pct is None or delta is None:
+        return _fail("result line is missing quad_pct/delta: %s" % line)
+    if quad_pct < 85.0:
+        return _fail("quad_pct=%.1f is under 85: the retopo left the mesh triangulated" % quad_pct)
+    if ngons:
+        return _fail("ngons=%d: a cut plane left polygons the converter cannot pair" % int(ngons))
+    if coverage is not None and coverage < 40.0:
+        return _fail("atlas coverage=%.1f%%: the UV layout is too sparse to paint" % coverage)
+    if delta > 0.0005:
+        return _fail("surface moved %.6f m (limit 0.0005): the retopo is not topology-only" % delta)
+    return True, "quad_pct=%.1f ngons=%d coverage=%.1f%% surface_delta=%.6f m" % (
+        quad_pct, int(ngons or 0), coverage or 0.0, delta)
 
 
 def gate_channels(log):
@@ -182,18 +230,28 @@ def gate_assemble(log, names):
 
 
 def fit_expected_checks(items, bodies, sleeve_items=()):
-    """8 checks are recorded per garment per body: modifier, parent, groups, weighted, stand-off,
-    touches-the-body, one of the cloth/shell pair, and the pose test.
+    """10 checks are recorded per garment per body: modifier, parent, groups, weighted, stand-off,
+    touches-the-body, one of the cloth/shell pair, surface-faces-outward, no-body-through-the-cloth, and the
+    pose test.
+
+    WHY THE TWO IN THE MIDDLE. The eight that came before are all satisfied by a garment that renders with the
+    body showing through it: every one of them samples vertices, and the defects that put skin on screen are a
+    property of the winding and of the face CENTRE. Measured on clothes-fit/build95.blend, the male Swat Armour
+    read 18/18 checks passed while 65% of its visible surface was wound inside-out and 2.9% of its faces had
+    the body outside the cloth.
 
     PLUS one landmark-sleeve check per garment that asked for the landmark sleeve fit, per body. That check is
     recorded for every such garment even when a side is REFUSED (it then records as FAILED rather than being
     skipped), which is what keeps this arithmetic exact: the fit's own `expected` counts a refused side, so a
     refusal fails the verdict instead of quietly shrinking the check set.
+
+    `PER_GARMENT` is duplicated in EquipClothesOnUmaBody as `CHECKS_PER_GARMENT` and the selfcheck pins the
+    two together; the fit cannot import this module, so the pair is checked rather than shared.
     """
     garments = [i for i in items if str(i).strip()]
     counts = [b for b in bodies if str(b).strip()]
     landmark = [i for i in garments if i in set(sleeve_items or ())]
-    return (8 * len(garments) + len(landmark)) * len(counts)
+    return (PER_GARMENT * len(garments) + len(landmark)) * len(counts)
 
 
 def gate_fit(report, items, bodies, sleeve_items=()):
@@ -223,9 +281,9 @@ def gate_fit(report, items, bodies, sleeve_items=()):
     if passed != total:
         return _fail("%d of %d checks failed" % (total - passed, total))
     if total != expected:
-        return _fail("%d checks recorded, %d expected for %d item(s) x %d body(ies) x 8 (+%d landmark sleeve)"
+        return _fail("%d checks recorded, %d expected for %d item(s) x %d body(ies) x %d (+%d landmark sleeve)"
                      % (total, expected, len([i for i in items if str(i).strip()]),
-                        len([b for b in bodies if str(b).strip()]),
+                        len([b for b in bodies if str(b).strip()]), PER_GARMENT,
                         len([i for i in items if i in set(sleeve_items or ())])
                         * len([b for b in bodies if str(b).strip()])))
     if "MISMATCH" in report:
@@ -297,8 +355,26 @@ def gate_transfer(log, slugs):
             problems.append("%s: no CUT_RESULT line" % name)
             continue
         if int(fields.get("quads", 0)) <= 0:
-            problems.append("%s: decision applied to 0 quads (seals=%s fills=%s)"
-                            % (name, fields.get("seals"), fields.get("fills")))
+            # NOTHING TO CUT IS A CORRECT OUTCOME WHEN THE ITEM ARRIVES OPEN. This gate exists because a decision
+            # that fails to recognise a sealing patch removes nothing and looks like success; the converse -
+            # an item whose openings are already boundary loops - removes nothing because there is nothing to
+            # remove. Measured on the re-authored SWAT glove pair (2026-10-22): 4,206 authored polys, its cuffs
+            # already open, `seals=0 fills=0 quads=0 openings 2 -> 2`. Requiring a removal there fails a glove
+            # that is right, so a zero is accepted when the decision found no seal/fill AND the retopo kept its
+            # opening count. `openings_before` must be non-zero, i.e. the garment already HAS its apertures.
+            already_open = (int(fields.get("seals", 0)) == 0 and int(fields.get("fills", 0)) == 0
+                            and int(fields.get("plugs", 0)) == 0
+                            and int(fields.get("openings_before", 0)) > 0
+                            and int(fields.get("openings_after", 0)) == int(fields.get("openings_before", 0)))
+            # OPENED FROM CLOSED is the other legitimate zero: a glove authored as a closed shell has no patch to
+            # remove, so the cut's cuff rule derives the wrist end and opens it. The opening count RISES while
+            # nothing is removed, which the patch rule above cannot express.
+            opened_from_closed = (int(fields.get("openings_before", 0)) == 0
+                                  and int(fields.get("openings_after", 0)) > 0)
+            if not (already_open or opened_from_closed):
+                problems.append("%s: decision applied to 0 quads (seals=%s fills=%s, openings %s -> %s)"
+                                % (name, fields.get("seals"), fields.get("fills"),
+                                   fields.get("openings_before"), fields.get("openings_after")))
             continue
         # A PLUG IS A CLOSED SHELL. Removing it hollows the garment without creating a boundary loop, so it is the
         # one cut that legitimately leaves the opening count unchanged - requiring a new opening failed the helmet,
@@ -404,3 +480,67 @@ def gate_rig_pose(before, after, rigs):
     if problems:
         return _fail("; ".join(problems))
     return True, "%d rig(s) at the pose they were found in" % len(rigs)
+
+
+# -----------------------------------------------------------------------------------------------------------
+# The four-pass material diagnostic. One item, four renders that each remove one explanation for a patch:
+#
+#     lit     what ships            albedo  what was painted into the map (emission, unlit)
+#     flat    geometry alone        uv      the atlas, as a checker
+#
+# The parse is the gate because the failure it was written for is silent: `--background` resolved a relative
+# render path against the DRIVE ROOT while `os.makedirs` resolved it against the working directory, so all four
+# renders were written to `C:\AgentScripts\...` and the script still printed `DIAG_PASS` four times and exited 0.
+# A pass is only real when the file it names is on disk, which is why `exists` is injectable.
+# -----------------------------------------------------------------------------------------------------------
+DIAG_PASSES = ("lit", "albedo", "flat", "uv")
+
+
+def parse_diag_passes(log):
+    """`DIAG_TARGET <object>` then four `DIAG_PASS <pass> <path>` -> [(object, {pass: path})].
+
+    THE OBJECT NAME CONTAINS SPACES, so the split is on the `uv=` field that follows it rather than on
+    whitespace - the same trap as `parse_hash_lines`, and the same consequence (a spaced name silently drops
+    out of the check while the gate still reports success).
+    """
+    sheets = []
+    for line in (log or "").splitlines():
+        line = line.strip()
+        target = re.match(r"^DIAG_TARGET\s+(.+?)\s+uv=", line)
+        if target:
+            sheets.append([target.group(1).strip(), {}])
+            continue
+        passed = re.match(r"^DIAG_PASS\s+(\S+)\s+(.+)$", line)
+        if passed and sheets:
+            sheets[-1][1][passed.group(1)] = passed.group(2).strip()
+    return [(name, passes) for name, passes in sheets]
+
+
+def gate_diag(sheets, expected, exists=None):
+    """Every expected item must have produced every pass, and the file it named must be readable.
+
+    `exists` is a callable so this module stays filesystem-free; the driver passes `os.path.exists`. Without it
+    the check degrades to the log markers, which is exactly the reading that let four missing PNGs pass.
+    """
+    expected = [str(e).strip() for e in expected if str(e).strip()]
+    found = {name: passes for name, passes in sheets}
+    problems = []
+    for name in expected:
+        if name not in found:
+            problems.append("%s never reported a target" % name)
+            continue
+        passes = found[name]
+        missing = [p for p in DIAG_PASSES if p not in passes]
+        if missing:
+            problems.append("%s is missing pass(es) %s" % (name, ", ".join(missing)))
+        if exists is not None:
+            absent = [p for p in DIAG_PASSES if p in passes and not exists(passes[p])]
+            if absent:
+                problems.append("%s wrote no file for %s" % (name, ", ".join(absent)))
+    extra = [name for name in found if name not in expected]
+    if extra:
+        problems.append("rendered but not requested: %s" % ", ".join(sorted(extra)))
+    if problems:
+        return _fail("; ".join(problems[:6]))
+    return True, "%d item(s) x 4 passes on disk" % len(expected)
+

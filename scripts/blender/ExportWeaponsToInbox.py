@@ -284,7 +284,6 @@ def normalise(stem, source_path):
         # How many stale markers were removed. Non-zero is expected while the source files still carry
         # duplicates from the export/ingest loop; it should fall to 0 once they have been rewritten.
         "stale_markers_removed": stale_markers,
-        "ok": True,
     }
 
 
@@ -320,6 +319,7 @@ def main():
             entry["span_ok"] = span_ok
             entry["nodes_clean"] = scale_ok
             all_ok = span_ok and scale_ok
+            entry["ok"] = all_ok
             say("  {}  {:<24} {:.4f} -> {:.4f} m (x{:.4f})  {}: grip={:.4f} muzzle={:.4f} marker={:.4f} nodeScaleErr={:.6f} staleMuzzles={}".format(
                 "OK  " if all_ok else "BAD ",
                 stem, entry["source_longest"], entry["result_longest"], entry["scale_factor"],
@@ -335,6 +335,8 @@ def main():
     ok = sum(1 for r in results if r.get("ok"))
     write_report(results)
     say("EXPORT_DONE ok=%d failed=%d -> %s" % (ok, len(results) - ok, REPORT))
+    # A caller that reads the exit status must be able to see a failed item without parsing stdout.
+    sys.exit(0 if ok == len(results) else 1)
 
 
 main()

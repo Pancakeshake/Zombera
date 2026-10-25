@@ -73,6 +73,34 @@ def tri_count(mesh):
     return sum(len(p.vertices) - 2 for p in mesh.polygons)
 
 
+def triangulate_ngons(obj):
+    """Split faces of more than four sides into triangles; return how many were split.
+
+    WHY THIS EXISTS ON THE SKIP PATH. `holes_fill` in fill-mesh-holes.py closes a boundary with ONE
+    n-gon per loop, and the only thing in this stage that triangulates is the collapse modifier
+    (`use_collapse_triangulate`). An object already under budget returns before that modifier, so the
+    fill-stage n-gons reached the exporter - which refuses to compute tangent space for a mesh with a
+    polygon of more than four vertices, and writes the FBX without tangents for that object. Measured
+    on Sedan_LOD0: "Sedan_Body 6569 tris already at or below target 7200 - untouched", then
+    "Warning: Mesh 'Sedan_Body' has polygons with more than 4 vertices, cannot compute/export tangent
+    space for it"; LOD1/LOD2, where the body was collapsed, carry no warning.
+
+    QUADS ARE LEFT ALONE. Both Blender's tangent computation and Unity's importer handle them, and
+    splitting them would change topology that already exports correctly. Only a >4-sided face is the
+    defect, so only those are split. The triangle total does not move either way: a face of N sides
+    already counts as N-2 triangles, so this only changes how they are stored.
+    """
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    ngons = [f for f in bm.faces if len(f.verts) > 4]
+    if ngons:
+        bmesh.ops.triangulate(bm, faces=ngons)
+        bm.to_mesh(obj.data)
+        obj.data.update()
+    bm.free()
+    return len(ngons)
+
+
 def bounds(obj):
     pts = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
     lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
@@ -197,8 +225,13 @@ def decimate(obj, target_tris, dissolve_angle, delimit, symmetry_axis, weld, max
             log("  %-22s %d parts, within the %d cap - nothing dropped" % (obj.name, found, max_parts))
 
     if before <= target_tris:
-        log("  %-22s %d tris already at or below target %d - untouched" % (obj.name, before, target_tris))
-        return {"name": obj.name, "before": before, "after": before, "skipped": True}
+        ngons = triangulate_ngons(obj)
+        log("  %-22s %d tris already at or below target %d - untouched%s"
+            % (obj.name, before, target_tris,
+               "" if not ngons else "; split %d n-gon(s) into triangles so the FBX can carry tangents"
+               % ngons))
+        return {"name": obj.name, "before": before, "after": before, "skipped": True,
+                "ngons_triangulated": ngons}
 
     if weld > 0:
         m = obj.modifiers.new("Weld", "WELD")
@@ -298,6 +331,18 @@ def run(opts):
     log("TOTAL %d -> %d tris (%.1f%% of original, saved %d)"
         % (total_before, total_after, 100.0 * total_after / max(total_before, 1),
            total_before - total_after))
+
+    # A DRIFTED TIER IS A FAILED STAGE, NOT A WARNING. Bounding-box drift is the only measurement here of
+    # whether a tier is still the vehicle: the runner calls 19-37% "shredded, not simplified", and it used to
+    # gate this stage on exit code + output alone, so the warning line above was the only trace and nothing
+    # acted on it. Fail before anything is written - the caller sees a non-zero exit and re-budgets the tier
+    # instead of exporting it, and `DONE_DECIMATE` is never printed for a damaged mesh.
+    drifts = STATE["report"].get("drift_warnings") or []
+    if drifts:
+        log("!! FAILED: %s (worst per object) - decimated past the drift limit, which is damage rather "
+            "than simplification. Raise the tier's budget. No blend written."
+            % ", ".join("%s %.2f%%" % (d["name"], d["worst_pct"]) for d in drifts))
+        raise SystemExit(1)
 
     rep.update({"total_before": total_before, "total_after": total_after,
                 "symmetry": sym, "dissolve_angle": opts.dissolve_angle,

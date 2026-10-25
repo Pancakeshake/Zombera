@@ -42,6 +42,13 @@ namespace Zombera.Editor
         ///     At 1.3 the effective padding is ~1.54, which leaves each weapon a real margin while still
         ///     filling the cell: the same measurements come to roughly 0.48-0.69. Do not raise this back
         ///     toward 2 to "fill the cell" - filling the cell is what clipped it.
+        ///
+        ///     THE THREE VALUES ARE NOT A DRIFT TO COLLAPSE. The clothing path uses 1f because it frames a
+        ///     garment-relative box (the slot's own bones, padded) rather than whole-object bounds, so 1 is
+        ///     already the tight value there; the legacy weapons batch uses 2f on whole-prefab bounds; this 1.3
+        ///     is the measured value for the canonical weapon path. Changing any of them reframes icons that
+        ///     are already correct, so unify only behind a rendered comparison - the subject-fill assertion in
+        ///     InventoryIconRenderPipelineTool now catches the result if one goes wrong.
         /// </remarks>
         private const float WeaponIconZoomInMultiplier = 1.3f;
 
@@ -109,9 +116,13 @@ namespace Zombera.Editor
 
             item.inventoryIcon = sprite;
             EditorUtility.SetDirty(item);
-            AssetDatabase.SaveAssets();
 
-            context.Icon = sprite.texture;
+            // Save the ONE asset this stage changed, not every dirty asset in the project. A bare
+            // SaveAssets() here is a project-wide flush per item on top of the other per-stage flushes, and
+            // this stage's own persistence is exactly the item - the sprite is already imported by the
+            // capture, and Register (which runs BEFORE this stage) saved the index and registry.
+            AssetDatabase.SaveAssetIfDirty(item);
+
             context.Line("icon=" + iconPath + " (" + sprite.texture.width + "x" + sprite.texture.height + ")");
             context.Line("source=" + captureSource);
         }

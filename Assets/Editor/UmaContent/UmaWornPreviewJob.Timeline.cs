@@ -126,42 +126,66 @@ namespace Zombera.Editor
             List<UmaGarmentFit.PassSnapshot> passes, int[] triangles, UmaBodyReference body, Transform parent,
             GameObject cameraObject, GameObject lightObject, string label)
         {
-            var garmentMaterial = MakeMaterial("garment", new Color(0.84f, 0.86f, 0.90f));
-            var bodyMaterial = MakeMaterial("body", new Color(0.78f, 0.62f, 0.52f));
+            Material garmentMaterial = null;
+            Material bodyMaterial = null;
 
             var subjects = new List<Built>(passes.Count);
-            for (var i = 0; i < passes.Count; i++)
+            try
             {
-                var subject = BuildPassSubject(parent, passes[i], triangles, body, garmentMaterial, bodyMaterial, i);
-                if (subject != null) subjects.Add(subject);
-            }
+                garmentMaterial = MakeMaterial("garment", new Color(0.84f, 0.86f, 0.90f));
+                bodyMaterial = MakeMaterial("body", new Color(0.78f, 0.62f, 0.52f));
 
-            if (subjects.Count == 0) throw new InvalidOperationException("no pass produced a renderable subject");
-
-            var sharedSize = SharedFrameSize(subjects);
-            var written = new List<string>();
-
-            for (var start = 0; start < subjects.Count; start += TimelinePanelsPerSheet)
-            {
-                var chunk = new List<Built>();
-                var panels = new List<Panel>();
-
-                for (var i = start; i < subjects.Count && i < start + TimelinePanelsPerSheet; i++)
+                for (var i = 0; i < passes.Count; i++)
                 {
-                    chunk.Add(subjects[i]);
-                    panels.Add(new Panel
-                    {
-                        subject = subjects[i],
-                        yaw = 0f,
-                        caption = passes[i].Label
-                    });
+                    var subject = BuildPassSubject(parent, passes[i], triangles, body, garmentMaterial, bodyMaterial, i);
+                    if (subject != null) subjects.Add(subject);
                 }
 
-                var sheetLabel = label + "-timeline-" + (start / TimelinePanelsPerSheet + 1);
-                written.Add(WriteSheet(chunk, panels, sharedSize, cameraObject, lightObject, sheetLabel, label + " — fit pass " +
-                    (start + 1) + ".." + (start + panels.Count) + " of " + subjects.Count));
-            }
+                if (subjects.Count == 0) throw new InvalidOperationException("no pass produced a renderable subject");
 
+                var sharedSize = SharedFrameSize(subjects);
+                var written = new List<string>();
+
+                // The FULL subject list, not this chunk: ShowOnly can only deactivate the subjects it is handed, so a
+                // chunk-scoped call leaves the previous chunk's last panel ACTIVE inside every later sheet.
+                for (var start = 0; start < subjects.Count; start += TimelinePanelsPerSheet)
+                {
+                    var panels = new List<Panel>();
+
+                    for (var i = start; i < subjects.Count && i < start + TimelinePanelsPerSheet; i++)
+                    {
+                        panels.Add(new Panel
+                        {
+                            subject = subjects[i],
+                            yaw = 0f,
+                            caption = passes[i].Label
+                        });
+                    }
+
+                    var sheetLabel = label + "-timeline-" + (start / TimelinePanelsPerSheet + 1);
+                    var sheet = WriteSheet(subjects, panels, sharedSize, cameraObject, lightObject, sheetLabel,
+                        label + " — fit pass " + (start + 1) + ".." + (start + panels.Count) + " of " +
+                        subjects.Count, out var renderedPanels);
+                    written.Add(sheet);
+                    if (renderedPanels < panels.Count)
+                        written.Add("  INCOMPLETE: " + renderedPanels + " of " + panels.Count + " panels");
+                }
+
+                return written;
+            }
+            finally
+            {
+                // A failed render must not leak what this method allocated: the meshes and materials carry no
+                // hideFlags and belong to no asset, so nothing in the editor can find a leaked one again.
+                ReleaseSubjectMeshes(subjects);
+                if (garmentMaterial != null) UnityEngine.Object.DestroyImmediate(garmentMaterial);
+                if (bodyMaterial != null) UnityEngine.Object.DestroyImmediate(bodyMaterial);
+            }
+        }
+
+        /// <summary>Destroys each subject's mesh and root; the two materials are released by the caller.</summary>
+        private static void ReleaseSubjectMeshes(List<Built> subjects)
+        {
             for (var i = 0; i < subjects.Count; i++)
             {
                 if (subjects[i].root == null) continue;
@@ -171,10 +195,6 @@ namespace Zombera.Editor
                     if (filters[f].sharedMesh != null) UnityEngine.Object.DestroyImmediate(filters[f].sharedMesh);
                 UnityEngine.Object.DestroyImmediate(root);
             }
-
-            UnityEngine.Object.DestroyImmediate(garmentMaterial);
-            UnityEngine.Object.DestroyImmediate(bodyMaterial);
-            return written;
         }
 
         /// <summary>

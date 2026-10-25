@@ -129,6 +129,17 @@ namespace Zombera.Editor
 
                 // Strip UMA before baking: the objects are ours from here, and a leftover UMAData would
                 // tear the generated meshes down while they are being saved.
+                //
+                // Stripping DESTROYS the UMAData, and its OnDestroy calls CleanMesh(true) (UMAData.cs:2441),
+                // which destroys every renderer AND its sharedMesh (UMAData.cs:2562-2563) - exactly the
+                // objects the loop below copies. staticCharacter is UMA's own "do not tear this down"
+                // switch: OnDestroy returns immediately while it is set (UMAData.cs:2426), which is what
+                // StandAloneDNA sets for the same reason. Without it the strip takes the renderers, their
+                // meshes, the generated materials and the atlas RenderTextures with it.
+                var umaData = go.GetComponentInChildren<UMAData>(true);
+                if (umaData != null)
+                    umaData.staticCharacter = true;
+
                 StripUmaComponents(go, report);
 
                 var failures = 0;
@@ -182,62 +193,71 @@ namespace Zombera.Editor
             GameObject tempRoot, UMAGeneratorBuiltin generator, int seed, StringBuilder report)
         {
             // Seeded so the same civilian comes back every run: UnityEngine.Random drives
-            // AppearanceProfileService.GenerateRandomProfile.
+            // AppearanceProfileService.GenerateRandomProfile. Random is PROCESS-GLOBAL, so a bake must not leave
+            // every later consumer in this editor session starting from a fixed, bake-specific sequence; the state
+            // from before the seed goes back on the way out, including on the early return and on an exception.
+            var randomState = UnityEngine.Random.state;
             UnityEngine.Random.InitState(seed);
-
-            var go = new GameObject("Uma_Civilian");
-            go.transform.SetParent(tempRoot.transform, false);
-            go.AddComponent<Animator>();
-            var avatar = go.AddComponent<DynamicCharacterAvatar>();
-
-            // UMA frees the CPU-side mesh by default; every read after that throws and the bake would
-            // write an empty asset. See UmaRaceBodyExporter's header.
-            avatar.markNotReadable = false;
-            // Keep the generated avatar alive; UMA otherwise tears it down after generation.
-            avatar.keepAvatar = true;
-            avatar.RecreateAnimatorOnRaceChange = false;
-
-            avatar.Initialize();
-            UmaGlobalLibraryService.TryBindAvatarLibrary(avatar, allowGlobalFallback: true);
-            UmaAnimationControllerUtility.EnsureAnimationController(avatar);
-
-            // The game's own randomise-and-apply: a null profile means GenerateRandomProfile("HumanMale").
-            SpawnAppearanceStylingService.ApplySelectedAppearanceProfile(go, null, null);
-
-            var umaData = avatar.umaData;
-            report.AppendLine("race=" + (avatar.activeRace != null ? avatar.activeRace.name : "(null)"));
-            if (umaData == null)
+            try
             {
-                report.AppendLine("FAILED: apply produced no UMAData");
-                return null;
+                var go = new GameObject("Uma_Civilian");
+                go.transform.SetParent(tempRoot.transform, false);
+                go.AddComponent<Animator>();
+                var avatar = go.AddComponent<DynamicCharacterAvatar>();
+
+                // UMA frees the CPU-side mesh by default; every read after that throws and the bake would
+                // write an empty asset. See UmaRaceBodyExporter's header.
+                avatar.markNotReadable = false;
+                // Keep the generated avatar alive; UMA otherwise tears it down after generation.
+                avatar.keepAvatar = true;
+                avatar.RecreateAnimatorOnRaceChange = false;
+
+                avatar.Initialize();
+                UmaGlobalLibraryService.TryBindAvatarLibrary(avatar, allowGlobalFallback: true);
+                UmaAnimationControllerUtility.EnsureAnimationController(avatar);
+
+                // The game's own randomise-and-apply: a null profile means GenerateRandomProfile("HumanMale").
+                SpawnAppearanceStylingService.ApplySelectedAppearanceProfile(go, null, null);
+
+                var umaData = avatar.umaData;
+                report.AppendLine("race=" + (avatar.activeRace != null ? avatar.activeRace.name : "(null)"));
+                if (umaData == null)
+                {
+                    report.AppendLine("FAILED: apply produced no UMAData");
+                    return null;
+                }
+
+                // BuildCharacter only flags the UMAData dirty; the generator would pick it up on a later
+                // frame, which never comes in edit mode. Drive it synchronously.
+                generator.GenerateSingleUMA(umaData, true);
+
+                report.AppendLine(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "stillDirty mesh={0} texture={1} shape={2}",
+                    umaData.isMeshDirty, umaData.isTextureDirty, umaData.isShapeDirty));
+
+                // WHAT THE SEED ACTUALLY PICKED. Without this the submesh count is the only clue that the
+                // randomiser chose no hair, and "the character is bald" looks like a bake defect rather
+                // than a wardrobe draw. GenerateRandomProfile only randomises height + colours + hair/beard.
+                var wardrobe = avatar.WardrobeRecipes;
+                report.AppendLine("wardrobeEntries=" + (wardrobe != null ? wardrobe.Count : 0));
+                if (wardrobe != null)
+                {
+                    foreach (var entry in wardrobe)
+                        report.AppendLine("  wardrobe[" + entry.Key + "]=" +
+                                          (entry.Value != null ? entry.Value.name : "(null)"));
+                }
+
+                var dna = avatar.GetDNA();
+                if (dna != null && dna.TryGetValue("height", out var heightEntry))
+                    report.AppendLine("dna.height=" + heightEntry.Value.ToString("F3", CultureInfo.InvariantCulture));
+
+                return go;
             }
-
-            // BuildCharacter only flags the UMAData dirty; the generator would pick it up on a later
-            // frame, which never comes in edit mode. Drive it synchronously.
-            generator.GenerateSingleUMA(umaData, true);
-
-            report.AppendLine(string.Format(
-                CultureInfo.InvariantCulture,
-                "stillDirty mesh={0} texture={1} shape={2}",
-                umaData.isMeshDirty, umaData.isTextureDirty, umaData.isShapeDirty));
-
-            // WHAT THE SEED ACTUALLY PICKED. Without this the submesh count is the only clue that the
-            // randomiser chose no hair, and "the character is bald" looks like a bake defect rather
-            // than a wardrobe draw. GenerateRandomProfile only randomises height + colours + hair/beard.
-            var wardrobe = avatar.WardrobeRecipes;
-            report.AppendLine("wardrobeEntries=" + (wardrobe != null ? wardrobe.Count : 0));
-            if (wardrobe != null)
+            finally
             {
-                foreach (var entry in wardrobe)
-                    report.AppendLine("  wardrobe[" + entry.Key + "]=" +
-                                      (entry.Value != null ? entry.Value.name : "(null)"));
+                UnityEngine.Random.state = randomState;
             }
-
-            var dna = avatar.GetDNA();
-            if (dna != null && dna.TryGetValue("height", out var heightEntry))
-                report.AppendLine("dna.height=" + heightEntry.Value.ToString("F3", CultureInfo.InvariantCulture));
-
-            return go;
         }
 
         /// <summary>

@@ -1,6 +1,7 @@
 #region
 
 using System;
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
@@ -10,17 +11,27 @@ using UnityEngine;
 namespace Zombera.Editor
 {
     /// <summary>
-    ///     Rewires Player_Default.controller from clips under <c>Assets/Animations/Players</c>.
+    ///     Rewires Player_Default.controller from clips under <c>Assets/02_Shared/Animations/Players</c>.
     ///     Menu: Tools/Utilities/Animation/Rewire Player Default Controller
     /// </summary>
     public static class PlayerAnimatorSetup
     {
-        private const string ClipsFolder = "Assets/Animations/Players";
-        private const string ControllerPath = "Assets/Animations/Players/Player_Default.controller";
+        private const string ClipsFolder = "Assets/02_Shared/Animations/Players";
+        private const string ControllerPath = ClipsFolder + "/Player_Default.controller";
 
         [MenuItem("Tools/Utilities/Animation/Rewire Player Default Controller", priority = -500)]
         public static void RebuildController()
         {
+            // A MISSING FOLDER IS A FAILED RUN, NOT AN EMPTY ONE. Every Clip/ClipAny lookup below is a
+            // LoadAssetAtPath under this folder, so a stale path resolves nothing and the controller is wired
+            // over null motions while the closing log still reports success. Fail before touching any asset.
+            if (!AssetDatabase.IsValidFolder(ClipsFolder))
+            {
+                Debug.LogError("[Zombera] Player_Default NOT rebuilt: clip folder '"
+                               + ClipsFolder + "' does not exist. Nothing was changed.");
+                return;
+            }
+
             // ── Load clips ───────────────────────────────────────────────
             var idle = Clip("Idle/Armature_Idle_Loop");
             var walkLoop = Clip("Walk/Armature_Walk_Loop");
@@ -95,6 +106,35 @@ namespace Zombera.Editor
             var death01 = Clip("Death/Armature_Death01 1");
             var dodgeLeft = Clip("Dodge/Armature_Dodge_Left");
             var dodgeRight = Clip("Dodge/Armature_Dodge_Right");
+
+            // These feed the default state, the walk/jog blend tree and one clip from each chain the closing log
+            // claims. A null here becomes a null motion or an empty blend tree in a controller still reported as
+            // rebuilt, so refuse the run instead of writing one.
+            if (!HasRequiredClips("Player_Default",
+                    ("Idle/Armature_Idle_Loop", idle),
+                    ("Walk/Armature_Walk_Loop", walkLoop),
+                    ("Jog/Armature_Jog_Fwd_Loop", jogFwd),
+                    ("Jog/Armature_Jog_Bwd_Loop", jogBwd),
+                    ("Jog/Armature_Jog_Left_Loop", jogLeft),
+                    ("Jog/Armature_Jog_Right_Loop", jogRight),
+                    ("Sprint/Armature_Sprint_Enter", sprintEnter),
+                    ("Sprint/Armature_Sprint_Loop", sprintLoop),
+                    ("Sprint/Armature_Sprint_Exit", sprintExit),
+                    ("Crouch/Armature_Crouch_Enter", crouchEnter),
+                    ("Crouch/Armature_Crouch_Idle_Loop", crouchIdle),
+                    ("Crawl/Armature_Crawl_Enter", crawlEnter),
+                    ("Crawl/Armature_Crawl_Idle_Loop", crawlIdle),
+                    ("Actions/Armature_GroundSit_Enter", sitEnter),
+                    ("Actions/Armature_GroundSit_Idle_Loop", sitIdle),
+                    ("Bow/Armature_Bow_Aim_Neutral", bowAimNeutral),
+                    ("Bow/Armature_Bow_Notch", bowNotch),
+                    ("Bow/Armature_Bow_Shoot", bowShoot),
+                    ("Hit Reactions/Armature_Hit_Chest", hitChest),
+                    ("Combat/Armature_Punch_Jab", attackJab),
+                    ("Death/Armature_Death01 1", death01),
+                    ("Dodge/Armature_Dodge_Left", dodgeLeft),
+                    ("Dodge/Armature_Dodge_Right", dodgeRight)))
+                return;
 
             // ── Load or create controller ────────────────────────────────
             var ctrl = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
@@ -578,6 +618,26 @@ namespace Zombera.Editor
         }
 
         // ── Helpers ──────────────────────────────────────────────────────
+
+        /// <summary>
+        ///     Logs an error naming every required clip that did not resolve, so a failed run cannot read as a
+        ///     successful one. Returns false when the run must stop.
+        /// </summary>
+        private static bool HasRequiredClips(string controllerName,
+            params (string Label, AnimationClip Clip)[] required)
+        {
+            var missing = new List<string>();
+            foreach (var (label, clip) in required)
+                if (clip == null)
+                    missing.Add(label);
+
+            if (missing.Count == 0) return true;
+
+            Debug.LogError("[Zombera] " + controllerName + " NOT rebuilt: " + missing.Count
+                           + " required clip(s) missing under '" + ClipsFolder + "': "
+                           + string.Join(", ", missing) + ". Nothing was changed.");
+            return false;
+        }
 
         private static AnimationClip Clip(string name)
         {

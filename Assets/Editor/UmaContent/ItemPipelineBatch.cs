@@ -94,7 +94,14 @@ namespace Zombera.Editor
             if (!preset.IsValid(out var presetError))
                 return "refused: preset '" + presetName + "' is invalid: " + presetError;
 
-            var candidates = ItemPipelineDiscovery.Scan(inboxRoot, out _);
+            var candidates = ItemPipelineDiscovery.Scan(inboxRoot, out var discoveryReport);
+            if (candidates.Count == 0)
+            {
+                // The scan report is the only place a missing or empty inbox is explained. For a non-empty
+                // inbox the per-candidate refusals are already reported by RunBatch's items section.
+                return "refused: " + discoveryReport.Trim();
+            }
+
             for (var i = 0; i < candidates.Count; i++)
                 candidates[i].AttachPreset(preset);
 
@@ -297,49 +304,90 @@ namespace Zombera.Editor
 
                 if (dryRun)
                 {
-                    AppendPlannedItem(candidate, target, plan, tally);
+                    // One item's plan must not take the plan - or the report - down with it.
+                    try
+                    {
+                        AppendPlannedItem(candidate, target, plan, tally);
+                    }
+                    catch (Exception exception)
+                    {
+                        tally.Failed++;
+                        plan.AppendLine("FAILED  " + candidate.Category + "/" + candidate.ItemName +
+                                        "  -- unhandled " + exception.GetType().Name + ": " +
+                                        exception.Message);
+                    }
+
                     continue;
                 }
 
-                var result = UmaContentPipelineRunner.RunOneItem(
-                    candidate.Kind, candidate.ModelPath, candidate.Category,
-                    candidate.ItemName, sourceRace, target);
-
-                Accumulate(result, steps);
-
-                if (result.Ok)
-                {
-                    tally.Ok++;
-                    BuildVariants(candidate, result, sourceRace, itemReports, tally);
-                }
-                else
-                    tally.Failed++;
-
-                // SWEEP STALE OUTPUT - AFTER the build, never before it.
+                // ONE ITEM'S THROW MUST NOT END THE BATCH OR LOSE THE REPORT.
                 //
-                // Running it first meant deleting every asset so the run could rebuild from scratch, which
-                // changes their GUIDs and breaks every reference to them. MEASURED: Data/T-shirt.asset came
-                // back with an empty itemId, a null recipe and default field values, so equipping silently did
-                // nothing. Overwriting in place is correct; only assets the current inputs no longer want may
-                // be deleted, which is what this does now.
-                var stale = UmaItemPrune.RemoveStale(
-                    result.ItemFolder, candidate.ItemName, VariantNamesOf(candidate));
-
-                itemReports.AppendLine();
-                itemReports.AppendLine("--- " + candidate.Category + "/" + candidate.ItemName + " : " +
-                                       (result.Ok ? "OK" : "FAILED") + " ---");
-                itemReports.AppendLine("preset=" + (candidate.Preset != null
-                    ? candidate.Preset.DisplayName
-                    : "(none)"));
-                itemReports.AppendLine("model=" + candidate.ModelPath);
-                itemReports.AppendLine(result.Ok ? result.Summary : "error=" + result.Error);
-                itemReports.AppendLine(result.Report);
-
-                if (stale.DeletedCount > 0)
+                // RunOneItem guards each stage, but the work around it - the variant build, the stale sweep,
+                // this item's report block - is unguarded, and the report is written after this loop.
+                // EditorJobQueue's catch only turns an escaping throw into a job error, so an unguarded throw
+                // discarded every item already run. The item is counted at the end of the block, once, so a
+                // throw cannot count it twice.
+                ItemRunResult result = null;
+                try
                 {
-                    itemReports.AppendLine("swept " + stale.DeletedCount + " stale asset(s):");
-                    for (var p = 0; p < stale.Deleted.Count; p++)
-                        itemReports.AppendLine("  " + stale.Deleted[p]);
+                    result = UmaContentPipelineRunner.RunOneItem(
+                        candidate.Kind, candidate.ModelPath, candidate.Category,
+                        candidate.ItemName, sourceRace, target);
+
+                    Accumulate(result, steps);
+
+                    if (result.Ok)
+                        BuildVariants(candidate, result, sourceRace, itemReports, tally);
+
+                    // SWEEP STALE OUTPUT - AFTER the build, never before it.
+                    //
+                    // Running it first meant deleting every asset so the run could rebuild from scratch, which
+                    // changes their GUIDs and breaks every reference to them. MEASURED: Data/T-shirt.asset came
+                    // back with an empty itemId, a null recipe and default field values, so equipping silently did
+                    // nothing. Overwriting in place is correct; only assets the current inputs no longer want may
+                    // be deleted, which is what this does now.
+                    var stale = UmaItemPrune.RemoveStale(
+                        result.ItemFolder, candidate.ItemName, VariantNamesOf(candidate));
+
+                    itemReports.AppendLine();
+                    itemReports.AppendLine("--- " + candidate.Category + "/" + candidate.ItemName + " : " +
+                                           (result.Ok ? "OK" : "FAILED") + " ---");
+                    itemReports.AppendLine("preset=" + (candidate.Preset != null
+                        ? candidate.Preset.DisplayName
+                        : "(none)"));
+                    itemReports.AppendLine("model=" + candidate.ModelPath);
+                    itemReports.AppendLine(result.Ok ? result.Summary : "error=" + result.Error);
+                    itemReports.AppendLine(result.Report);
+
+                    if (stale.DeletedCount > 0)
+                    {
+                        itemReports.AppendLine("swept " + stale.DeletedCount + " stale asset(s):");
+                        for (var p = 0; p < stale.Deleted.Count; p++)
+                            itemReports.AppendLine("  " + stale.Deleted[p]);
+                    }
+
+                    if (result.Ok)
+                        tally.Ok++;
+                    else
+                        tally.Failed++;
+                }
+                catch (Exception exception)
+                {
+                    tally.Failed++;
+                    itemReports.AppendLine();
+                    itemReports.AppendLine("--- " + candidate.Category + "/" + candidate.ItemName +
+                                           " : FAILED (unhandled exception) ---");
+                    itemReports.AppendLine("preset=" + (candidate.Preset != null
+                        ? candidate.Preset.DisplayName
+                        : "(none)"));
+                    itemReports.AppendLine("model=" + candidate.ModelPath);
+                    if (result != null)
+                    {
+                        itemReports.AppendLine(result.Ok ? result.Summary : "error=" + result.Error);
+                        itemReports.AppendLine(result.Report);
+                    }
+
+                    itemReports.AppendLine("error=unhandled " + exception);
                 }
             }
 
@@ -414,18 +462,19 @@ namespace Zombera.Editor
             if (variants == null || variants.Count == 0)
                 return;
 
-            var slotPath = result.ItemFolder + "/" +
-                           UmaContentPipelineRegistry.UmaSubfolderName(candidate.ItemName) + "/" +
-                           candidate.ItemName + "_slot.asset";
-            var slot = AssetDatabase.LoadAssetAtPath<SlotDataAsset>(slotPath);
+            var umaFolder = result.ItemFolder + "/" +
+                            UmaContentPipelineRegistry.UmaSubfolderName(candidate.ItemName);
+            var slot = FindSharedSlot(umaFolder);
             if (slot == null)
             {
-                itemReports.AppendLine("variants: SKIPPED - no slot to share at " + slotPath);
+                itemReports.AppendLine("variants: FAILED - no single SlotDataAsset in " + umaFolder +
+                                       " to share");
                 tally.VariantsFailed += variants.Count;
                 return;
             }
 
-            itemReports.AppendLine("variants: " + variants.Count + " declared, sharing " + slotPath);
+            itemReports.AppendLine("variants: " + variants.Count + " declared, sharing " +
+                                   AssetDatabase.GetAssetPath(slot));
 
             for (var i = 0; i < variants.Count; i++)
             {
@@ -446,6 +495,37 @@ namespace Zombera.Editor
                 for (var n = 0; n < created.Notes.Count; n++)
                     itemReports.AppendLine("      " + created.Notes[n]);
             }
+        }
+
+        /// <summary>
+        ///     The one <see cref="SlotDataAsset" /> in an item's UMA folder. Found by folder rather than by
+        ///     reconstructing <c>UMASlotProcessingUtil.CreateSlotData</c>'s filename, which this batch used to
+        ///     duplicate: a naming change there would have degraded every variant to "no slot to share" with
+        ///     no error. Null when the folder holds none or more than one, so the caller reports the folder
+        ///     instead of guessing.
+        /// </summary>
+        private static SlotDataAsset FindSharedSlot(string umaFolder)
+        {
+            if (!AssetDatabase.IsValidFolder(umaFolder))
+                return null;
+
+            var guids = AssetDatabase.FindAssets("t:SlotDataAsset", new[] { umaFolder });
+            SlotDataAsset found = null;
+            for (var i = 0; i < guids.Length; i++)
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guids[i]);
+                var directory = Path.GetDirectoryName(path);
+                if (directory == null ||
+                    !string.Equals(directory.Replace('\\', '/'), umaFolder, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                if (found != null)
+                    return null;
+
+                found = AssetDatabase.LoadAssetAtPath<SlotDataAsset>(path);
+            }
+
+            return found;
         }
 
         /// <summary>
@@ -588,6 +668,15 @@ namespace Zombera.Editor
             {
                 if (Failed > 0)
                     return EditorJobResult.Failure(Failed + " of " + Total + " item(s) failed.", report.ToString());
+
+                // A COLOUR THE OPERATOR ASKED FOR AND DID NOT GET IS A FAILED RUN. `variantFailures` in Describe
+                // is free text that nothing parses, so a batch whose variants all failed returned Success and a
+                // caller reading the job status saw a clean run with every requested colour missing. The ITEM is
+                // still good - only the variant is not - so the message names the variants, not the items.
+                if (VariantsFailed > 0)
+                    return EditorJobResult.Failure(
+                        VariantsFailed + " of " + (Variants + VariantsFailed) + " colour variant(s) failed.",
+                        report.ToString());
 
                 // Nothing runnable and nothing failed means the inbox held only refusals. That is a failure
                 // of the run even though no stage reported one - the operator asked for work and got none.

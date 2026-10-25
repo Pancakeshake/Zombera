@@ -56,8 +56,44 @@ def safe(name):
     return re.sub(r"[^A-Za-z0-9_.-]", "_", name).replace(".", "_")
 
 
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def write_texture(img, out):
+    """Write `img` to `out` as a real PNG and return its size in MB.
+
+    THE OBVIOUS IMPLEMENTATION IS WRONG HERE. `img.filepath_raw = out; img.file_format = "PNG";
+    img.save()` reads like it encodes, but every car texture is PACKED, and `save()` on a packed image
+    writes the stored buffer verbatim and ignores `file_format`. Measured over the five exported cars:
+    all 15 files in artifacts/export_cars/textures/ began `FF D8 FF E0` - JPEG - under a `.png` name, so
+    Unity refused every map while the stage still logged `wrote 3 texture(s)`.
+
+    `save(filepath=...)` is the call that encodes: it writes the pixel buffer through `file_format`
+    rather than copying the packed file. Measured on Blender 5.1 with a packed JPEG source - output
+    magic `89 50 4E 47`, pixels bit-identical to the packed image's own `.pixels`.
+
+    `save_render()` ALSO WORKS BUT IS WRONG for a texture: it runs the image through the scene's view
+    transform, so with the default AgX the same source pixel `1.0, 0.0, 0.0` came back `0.859, 0.224,
+    0.129`. Setting the scene to Standard fixes it and mutates the artist's session - do not.
+    The magic-byte check is the point of this function: the defect was invisible because nothing ever
+    looked at what had been written.
+    """
+    img.file_format = "PNG"
+    img.save(filepath=out)
+    if not os.path.exists(out):
+        raise ValueError("save wrote no file at %r" % out)
+    with open(out, "rb") as fh:
+        magic = fh.read(len(PNG_SIGNATURE))
+    if magic != PNG_SIGNATURE:
+        os.remove(out)  # never leave JPEG bytes behind under a .png name
+        raise ValueError("wrote %s bytes, not PNG" % magic.hex())
+    return round(os.path.getsize(out) / 1024 / 1024, 2)
+
+
 def run(opts):
     rep = STATE["report"]
+    # Cleared below if a texture fails to write: a car whose maps Unity cannot import is not a success.
+    ok = True
     bpy.ops.wm.open_mainfile(filepath=opts.blend)
 
     meshes = [o for o in bpy.data.objects if o.type == "MESH"]
@@ -162,21 +198,25 @@ def run(opts):
                 continue
             out = os.path.join(opts.textures, "%s.png" % safe(name))
             try:
-                # A packed image has no file on disk to copy, so it is re-saved through Blender.
-                img.filepath_raw = out
-                img.file_format = "PNG"
-                img.save()
-                written.append((os.path.basename(out), round(os.path.getsize(out) / 1024 / 1024, 2)))
+                # A packed image has no file on disk to copy, so it is re-encoded through Blender.
+                written.append((os.path.basename(out), write_texture(img, out)))
             except Exception as exc:  # noqa: BLE001
                 log("  FAILED to write %r: %s: %s" % (name, type(exc).__name__, exc))
         log("wrote %d texture(s) to %s" % (len(written), opts.textures))
         for w in written:
             log("  %-40s %.2f MB" % w)
         rep["textures"] = written
-        if not written:
-            log("WARNING no textures were written - the FBX will import untextured")
+        rep["textures_expected"] = len(wanted)
+        # The flag reports the stage that actually failed. It used to be set unconditionally, which is
+        # how 15 JPEG files under .png names were reported as an OK export.
+        ok = len(written) == len(wanted)
+        if not wanted:
+            log("WARNING the materials sample no image textures - the FBX will import untextured")
+        elif not ok:
+            log("WARNING wrote %d of %d texture(s) - the FBX will import untextured or half-textured"
+                % (len(written), len(wanted)))
 
-    rep["ok"] = True
+    rep["ok"] = ok
     log("DONE_CARFBX")
 
 

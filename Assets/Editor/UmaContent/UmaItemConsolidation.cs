@@ -29,7 +29,7 @@ namespace Zombera.Editor
         /// <summary>Every tree an item's parts have historically been scattered across.</summary>
         private static readonly string[] LegacyRoots =
         {
-            "Assets/01_Game/05_Combat/Weapons",
+            UmaContentPipelineRegistry.WeaponsRoot,
             "Assets/01_Game/03_Characters/Clothing",
             "Assets/02_Shared/ScriptableObjects/Items",
             "Assets/02_Shared/ScriptableObjects/Weapons",
@@ -78,8 +78,26 @@ namespace Zombera.Editor
             var report = Run(itemName, category, apply: true);
             var failed = report.Contains("FAILED") || report.Contains("REFUSING");
             return failed
-                ? EditorJobResult.Failure("consolidation refused or failed; nothing was moved.", report)
+                ? EditorJobResult.Failure(OutcomeHeadline(report), report)
                 : EditorJobResult.Success(report);
+        }
+
+        /// <summary>
+        ///     The outcome line must describe what <c>ApplyMoves</c> actually did. It moves each asset
+        ///     independently, so a run that moved seven and failed one leaves the tree HALF-MIGRATED.
+        ///     Reporting "nothing was moved" for that is false, and it made a partial move indistinguishable
+        ///     from the collision refusal, where nothing really did move.
+        /// </summary>
+        private static string OutcomeHeadline(string report)
+        {
+            var counts = System.Text.RegularExpressions.Regex.Match(report, @"moved=(\d+) failed=(\d+)");
+            if (!counts.Success || counts.Groups[1].Value == "0")
+                return "consolidation refused or failed; nothing was moved.";
+
+            return "consolidation PARTIALLY applied: moved=" + counts.Groups[1].Value +
+                   " failed=" + counts.Groups[2].Value +
+                   " - the item is split between its old and canonical locations; review the report " +
+                   "before re-running.";
         }
 
         // ------------------------------------------------------------------ discovery
@@ -117,6 +135,11 @@ namespace Zombera.Editor
             var movable = new List<Found>();
             var unclassified = new List<Found>();
 
+            // The collision test runs over CLAIMANTS, which include assets already at their canonical path.
+            // Dropping those first hid an occupied destination: the movable asset aimed at it looked like the
+            // only claimant, so no collision was reported and MoveAsset was aimed at an occupied path.
+            var claimants = new List<Found>();
+
             for (var i = 0; i < found.Count; i++)
             {
                 var f = found[i];
@@ -127,6 +150,7 @@ namespace Zombera.Editor
                     continue;
                 }
 
+                claimants.Add(f);
                 var target = BuildTargetPath(itemFolder, f);
                 if (string.Equals(f.Path, target, System.StringComparison.OrdinalIgnoreCase))
                 {
@@ -146,7 +170,7 @@ namespace Zombera.Editor
             // overwrite the last, silently losing two assets and every reference held by whichever survived
             // last. A duplicate asset is a CONTENT decision - which one is real, and what points at the
             // others - so it is reported for a human, never resolved by the tool.
-            var collisions = FindCollisions(movable, itemFolder);
+            var collisions = FindCollisions(claimants, itemFolder);
             if (collisions.Count > 0)
             {
                 builder.AppendLine();
@@ -288,6 +312,17 @@ namespace Zombera.Editor
 
             if (type == typeof(Texture2D))
             {
+                // WHERE A TEXTURE ALREADY LIVES BEATS WHAT IT IS CALLED. Variant icons are named
+                // <Item>_<Variant>.png inside <Item>/Icons/ (UmaVariantFactory.cs:102-104), so the exact-name
+                // test below classified every one as a material texture and moved it out of Icons/ into
+                // Material/ - where UmaItemPrune.Sweep(".../Icons") can no longer see it. A file in an Icons/
+                // folder is an icon whatever its name; the name test still decides for textures found
+                // elsewhere.
+                var containingFolder =
+                    System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(path) ?? string.Empty);
+                if (string.Equals(containingFolder, "Icons", System.StringComparison.OrdinalIgnoreCase))
+                    return new Found { Path = path, TargetSubfolder = "Icons", Note = "icon (in Icons/)" };
+
                 // A texture named after the item is the inventory icon; every other texture in an item's
                 // folders is a MATERIAL INPUT and belongs beside its material in Material/.
                 //
@@ -371,16 +406,37 @@ namespace Zombera.Editor
         ///     Exposed so the reference scan can ask the same question the move path REFUSES on, rather than
         ///     reimplementing discovery. Returns empty when nothing collides, which is the normal case.
         ///     </para>
+        ///     <para>
+        ///     <paramref name="error" /> is null on success and names the problem when the CATEGORY cannot be
+        ///     trusted for this item: an unknown category, or a resolved folder the item's files demonstrably
+        ///     do not use. Callers must not read an empty list as "no duplicates" without checking it - that
+        ///     conflation let a worklist entry with a wrong category report "already de-duplicated".
+        ///     </para>
         /// </summary>
-        public static List<KeyValuePair<string, List<string>>> GetCollisions(string itemName, string category)
+        public static List<KeyValuePair<string, List<string>>> GetCollisions(
+            string itemName, string category, out string error)
         {
             var results = new List<KeyValuePair<string, List<string>>>();
+            error = null;
 
             var itemFolder = ResolveItemFolder(itemName, category, new StringBuilder());
             if (itemFolder == null)
+            {
+                error = "'" + category + "' is neither a WeaponCategory nor a wardrobe slot on every " +
+                        "playable race, so no canonical folder resolved for '" + itemName + "'.";
                 return results;
+            }
 
-            var movable = CollectMovable(Discover(itemName, new StringBuilder()), itemFolder);
+            var otherCategoryFolder = FindFolderOwnedByAnotherCategory(itemName, category, itemFolder);
+            if (otherCategoryFolder != null)
+            {
+                error = "'" + category + "' resolves to '" + itemFolder + "', which does not exist, while the " +
+                        "item's assets live under '" + otherCategoryFolder + "'. The category contradicts " +
+                        "the tree; correct the category or consolidate deliberately.";
+                return results;
+            }
+
+            var movable = CollectMovable(Discover(itemName, new StringBuilder()), itemFolder, includeInPlace: true);
 
             var byTarget = new Dictionary<string, List<string>>(System.StringComparer.OrdinalIgnoreCase);
             for (var i = 0; i < movable.Count; i++)
@@ -404,8 +460,58 @@ namespace Zombera.Editor
             return results;
         }
 
-        /// <summary>Assets that would move, excluding anything already in its canonical place.</summary>
-        private static List<Found> CollectMovable(List<Found> found, string itemFolder)
+        /// <summary>
+        ///     The item folder another category already owns, when the resolved one does not exist.
+        ///     <para>
+        ///     50_Cal is the live case: its worklist category is Melee (from weaponCategory 3) while its item
+        ///     folder is <c>Weapons/Rifle/50_Cal</c>. The query returned no collision, which the migration read
+        ///     as "already de-duplicated", so a contradicting category produced a green no-op. A
+        ///     never-consolidated item also has no canonical folder yet, which is why this only fires when the
+        ///     item IS already consolidated - just under a different category.
+        ///     </para>
+        /// </summary>
+        private static string FindFolderOwnedByAnotherCategory(string itemName, string category, string itemFolder)
+        {
+            if (AssetDatabase.IsValidFolder(itemFolder))
+                return null;
+
+            if (UmaContentPipelineRegistry.IsWeaponCategory(category, out _))
+            {
+                var categories = UmaContentPipelineRegistry.WeaponCategories;
+                for (var i = 0; i < categories.Count; i++)
+                {
+                    if (string.Equals(categories[i], category, System.StringComparison.Ordinal))
+                        continue;
+
+                    var other = UmaContentPipelineRegistry.WeaponItemFolder(categories[i], itemName);
+                    if (AssetDatabase.IsValidFolder(other))
+                        return other;
+                }
+            }
+
+            if (UmaContentPipelineRegistry.IsWardrobeSlotOnAllRaces(category, out _))
+            {
+                var slots = UmaWardrobeSlotMap.KnownWardrobeSlots;
+                for (var i = 0; i < slots.Count; i++)
+                {
+                    if (string.Equals(slots[i], category, System.StringComparison.Ordinal))
+                        continue;
+
+                    var other = UmaContentPipelineRegistry.ClothingItemFolder(slots[i], itemName);
+                    if (AssetDatabase.IsValidFolder(other))
+                        return other;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        ///     Assets that would move. <paramref name="includeInPlace" /> also keeps the ones already at their
+        ///     canonical path, which the collision test needs: a destination that is already occupied must
+        ///     still count as claimed, or the movable asset aimed at it looks like the only claimant.
+        /// </summary>
+        private static List<Found> CollectMovable(List<Found> found, string itemFolder, bool includeInPlace)
         {
             var movable = new List<Found>();
             for (var i = 0; i < found.Count; i++)
@@ -414,7 +520,8 @@ namespace Zombera.Editor
                 if (f.TargetSubfolder == null)
                     continue;
 
-                if (string.Equals(f.Path, BuildTargetPath(itemFolder, f), System.StringComparison.OrdinalIgnoreCase))
+                if (!includeInPlace &&
+                    string.Equals(f.Path, BuildTargetPath(itemFolder, f), System.StringComparison.OrdinalIgnoreCase))
                     continue;
 
                 movable.Add(f);
@@ -435,7 +542,8 @@ namespace Zombera.Editor
         }
 
         /// <summary>
-        ///     Target paths claimed by more than one source asset. Case-insensitive, because Windows
+        ///     Target paths claimed by more than one source asset, INCLUDING an asset already sitting at its
+        ///     canonical path - that is what makes the destination occupied. Case-insensitive, because Windows
         ///     filesystems and Unity's asset paths both treat <c>Katana.asset</c> and <c>katana.asset</c> as
         ///     the same file.
         /// </summary>
@@ -484,6 +592,16 @@ namespace Zombera.Editor
 
                 var targetFolder = System.IO.Path.GetDirectoryName(target)?.Replace('\\', '/');
                 UmaFolderUtility.EnsureFolder(targetFolder);
+
+                // The collision pass only sees assets Discover could classify; anything else sitting on the
+                // destination is invisible to it, so assert the path is free immediately before the move.
+                if (AssetDatabase.LoadAssetAtPath<Object>(target) != null)
+                {
+                    failed++;
+                    builder.AppendLine("  FAILED " + f.Path + " -> " + target +
+                                       " : destination is already occupied by another asset");
+                    continue;
+                }
 
                 // Recorded so the reference check below can prove the GUID survived.
                 var guidBefore = AssetDatabase.AssetPathToGUID(f.Path);

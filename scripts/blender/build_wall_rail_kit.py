@@ -602,6 +602,9 @@ def build_all(scene, out_dir):
     print("KIT_PITCH_VIOLATIONS=%s" % (",".join(bad) if bad else "none"))
     print("KIT_OUT=" + out_dir)
     print("KIT_DONE")
+    if bad:
+        print("KIT_VERDICT_FAILED")
+        sys.exit(1)
     return bad
 
 

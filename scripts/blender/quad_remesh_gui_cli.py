@@ -620,6 +620,28 @@ def import_retopo():
     join_small_pieces(result)
 
 
+def _same_geometry(a, b, tolerance=1e-4):
+    """True only when two meshes are the SAME GEOMETRY, vertex for vertex.
+
+    Two imports of the same FBX keep vertex order, so an index-ordered world-space comparison is
+    sufficient here - and, unlike equal vertex/polygon counts at an equal origin, two DIFFERENT meshes
+    cannot satisfy it by coincidence. A tolerance on each position absorbs import round-off only.
+    """
+    if a is None or b is None:
+        return False
+    if len(a.data.vertices) != len(b.data.vertices):
+        return False
+    if len(a.data.polygons) != len(b.data.polygons):
+        return False
+
+    a_matrix = a.matrix_world
+    b_matrix = b.matrix_world
+    for a_vertex, b_vertex in zip(a.data.vertices, b.data.vertices):
+        if (a_matrix @ a_vertex.co - b_matrix @ b_vertex.co).length > tolerance:
+            return False
+    return True
+
+
 def remove_engine_duplicates(result):
     """Delete the add-on's own copy of the remesh result, if it made one.
 
@@ -628,8 +650,15 @@ def remove_engine_duplicates(result):
     left TWO identical 16755-vert objects at identical bounds in the output, which looks like the
     remesh ran twice. It is matched by TOPOLOGY, not by name, so a differently-named duplicate is
     still caught.
+
+    MATCHING IS DELIBERATELY CONSERVATIVE. Counts and an origin are not identity: a hat and a boot at
+    the scene origin, or two variants of one weapon in a file, can share both, and whatever is deleted
+    is written into the saved output. A candidate is removed only when it is the SAME GEOMETRY vertex
+    for vertex; anything that merely looks similar is KEPT and reported, because a leftover duplicate
+    can be deleted by hand while a distinct mesh cannot be brought back.
     """
     victims = []
+    ambiguous = []
     for obj in bpy.data.objects:
         if obj is result or obj.type != "MESH":
             continue
@@ -641,8 +670,12 @@ def remove_engine_duplicates(result):
         if not same_topology:
             continue
         same_place = (obj.matrix_world.translation - result.matrix_world.translation).length < 1e-6
-        if same_place:
-            victims.append(obj.name)
+        if not same_place:
+            continue
+        if not _same_geometry(obj, result):
+            ambiguous.append(obj.name)
+            continue
+        victims.append(obj.name)
 
     for name in victims:
         obj = bpy.data.objects.get(name)
@@ -651,6 +684,11 @@ def remove_engine_duplicates(result):
     if victims:
         STATE["report"]["removed_engine_duplicates"] = victims
         log("removed %d duplicate object(s) from the add-on: %s" % (len(victims), victims))
+    if ambiguous:
+        STATE["report"]["ambiguous_duplicates_kept"] = ambiguous
+        log("REFUSED to remove %d object(s) that share a topology size and an origin but are NOT the "
+            "same geometry; kept, because deleting a distinct mesh cannot be undone: %s"
+            % (len(ambiguous), ambiguous))
 
 
 def save_output():

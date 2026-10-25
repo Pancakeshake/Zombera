@@ -90,6 +90,7 @@ if (-not $DryRun) {
 $totalFbx = 0
 $totalMap = 0
 $missing = @()
+$textureFailures = @()
 
 "{0,-22} {1,-16} {2,10} {3,6} {4,10}" -f 'TREE','ASSET','FBX MB','MAPS','MAPS MB'
 '-' * 72
@@ -100,19 +101,30 @@ foreach ($t in $Trees) {
 
     $fbxMB = [math]::Round((Get-Item -LiteralPath $srcFbx).Length / 1MB, 1)
 
-    $names  = Get-ReferencedMapNames -FbxPath $srcFbx -Prefix "cgaxis_models_$($t.Num)_"
+    $names  = @(Get-ReferencedMapNames -FbxPath $srcFbx -Prefix "cgaxis_models_$($t.Num)_")
     $mapsD  = Get-MapFolder -FbxPath $srcFbx
 
     $mapBytes = 0
     $copied   = 0
-    if ($mapsD) {
+    $missingMaps = @()
+    if ($names.Count -eq 0) {
+        $textureFailures += "$($t.Slug) ($($t.Num)): FBX references no maps - the scan found none for prefix 'cgaxis_models_$($t.Num)_'"
+    }
+    elseif (-not $mapsD) {
+        $missingMaps = @($names)
+    }
+    else {
         foreach ($n in $names) {
             $srcMap = Join-Path $mapsD $n
-            if (-not (Test-Path -LiteralPath $srcMap)) { continue }
+            if (-not (Test-Path -LiteralPath $srcMap)) { $missingMaps += $n; continue }
             $mapBytes += (Get-Item -LiteralPath $srcMap).Length
             $copied++
             if (-not $DryRun) { Copy-Item -LiteralPath $srcMap -Destination (Join-Path $mapDir $n) -Force }
         }
+    }
+    if ($missingMaps.Count -gt 0) {
+        $textureFailures += ("{0} ({1}): {2} of {3} referenced maps missing: {4}" -f
+            $t.Slug, $t.Num, $missingMaps.Count, $names.Count, ($missingMaps -join ', '))
     }
 
     $mapMB = [math]::Round($mapBytes / 1MB, 1)
@@ -120,6 +132,13 @@ foreach ($t in $Trees) {
     $totalMap += $mapMB
 
     "{0,-22} {1,-16} {2,10} {3,6} {4,10}" -f $t.Slug, $t.Num, $fbxMB, $copied, $mapMB
+
+    if ($copied -eq 0) {
+        # Unity relinks by filename, so copying this FBX would land a textureless tree in
+        # the project and still look like a successful import. Refuse the import instead.
+        $textureFailures += "$($t.Slug) ($($t.Num)): no textures copied - FBX NOT imported"
+        continue
+    }
 
     if (-not $DryRun) {
         # Name the FBX after the species so the TerrainLod wrappers read clearly; maps keep their
@@ -133,4 +152,16 @@ foreach ($t in $Trees) {
 "TOTAL MAPS : $([math]::Round($totalMap,1)) MB"
 "GRAND TOTAL: $([math]::Round($totalFbx + $totalMap,1)) MB"
 if ($missing.Count -gt 0) { "MISSING SOURCES: " + ($missing -join ', ') }
+if ($textureFailures.Count -gt 0) {
+    "TEXTURE FAILURES ($($textureFailures.Count)):"
+    $textureFailures | ForEach-Object { "  - $_" }
+}
+$failed = ($missing.Count -gt 0 -or $textureFailures.Count -gt 0)
+if ($failed) {
+    "RESULT: FAILED - $($missing.Count) source FBX missing, $($textureFailures.Count) texture problem(s)"
+}
+else {
+    "RESULT: OK - every imported tree has all of its referenced maps."
+}
 if ($DryRun) { "`n(DRY RUN - nothing was copied)" }
+if ($failed) { exit 1 }

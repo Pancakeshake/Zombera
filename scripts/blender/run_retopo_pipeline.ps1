@@ -71,6 +71,26 @@ function Get-LastLines($path, $pattern, $count = 6) {
              ForEach-Object { $_.Line.Trim() })
 }
 
+# A crash is not a reported failure: Blender writes a traceback to stderr and exits non-zero, but never
+# emits `DONE phase=... ok=False`. `Test-Path` cannot catch it either, because the previous run's output
+# file is still there. So every stage's real exit code is checked, and the stderr/log tail is quoted so
+# the message names the traceback instead of only the log path.
+function Get-BlenderExitError($code, $log) {
+    if ($code -eq 0) { return $null }
+    $errFile = "$log.err"
+    $tail = @()
+    foreach ($f in @($log, $errFile)) {
+        if (Test-Path $f) {
+            $tail += @(Get-Content $f -Tail 8 -ErrorAction SilentlyContinue)
+        }
+    }
+    return "Blender exited with code $code - see $log and $errFile`n$($tail -join "`n")"
+}
+
+# `--python-exit-code 1` (passed before `--python` on every call below) is the other half of this gate.
+# On an uncaught Python exception Blender prints a traceback, keeps going and still exits 0, so without
+# the flag a stage that raised looks exactly like one that ran - and the output-file checks then pass on
+# the PREVIOUS run's file, which is the defect this gate exists to close.
 Assert-Path $Blender "Blender"
 Assert-Path $Source "Source .blend"
 Assert-Path $Base "Base FBX"
@@ -88,12 +108,16 @@ $fbx = Join-Path $export "${Character}_rigged.fbx"
 Write-Host "=== 1/4  retopologise ($Quads quads, exact) ===" -ForegroundColor Cyan
 # Stage 1 needs a GUI host: the Quad Remesher engine reports ERR:FERRCNT3 and progress -1 without one.
 $log = Join-Path $pipeline "1-retopo.log"
-$p = Start-Process -FilePath $Blender -PassThru -RedirectStandardOutput $log `
+# `-Wait` is required for `$p.ExitCode` to be populated: with -PassThru alone the property stays null
+# even after an explicit WaitForExit(), which would make a successful run look like "exited code ".
+$p = Start-Process -FilePath $Blender -PassThru -Wait -RedirectStandardOutput $log `
     -RedirectStandardError "$log.err" -ArgumentList @(
-    "--factory-startup", "--python", (Join-Path $scripts "quad_remesh_gui_cli.py"), "--",
+    "--factory-startup", "--python-exit-code", "1", "--python", (Join-Path $scripts "quad_remesh_gui_cli.py"), "--",
     "--input", $Source, "--object", $Character, "--output", $retopo,
     "--quads", "$Quads", "--exact", "--symmetry", "X", "--keep-source")
 $p.WaitForExit()
+$exitErr = Get-BlenderExitError $p.ExitCode $log
+if ($exitErr) { throw "stage 1 failed: $exitErr" }
 Get-LastLines $log "imported '|DONE phase" 4 | ForEach-Object { "    $_" }
 if (-not (Test-Path $retopo)) { throw "stage 1 produced no output - see $log" }
 if ((Get-Content $log -Raw) -match "DONE phase=\S+ ok=False") { throw "stage 1 reported failure - see $log" }
@@ -101,8 +125,10 @@ if ((Get-Content $log -Raw) -match "DONE phase=\S+ ok=False") { throw "stage 1 r
 Write-Host "=== 2/4  UV + bake ===" -ForegroundColor Cyan
 # The retopo output has NO UV layer; smart_project + the bake is what creates the usable layout.
 $log = Join-Path $pipeline "2-bake.log"
-& $Blender --background --factory-startup --python (Join-Path $scripts "qr_bake_textures.py") -- `
+& $Blender --background --factory-startup --python-exit-code 1 --python (Join-Path $scripts "qr_bake_textures.py") -- `
     $retopo $Character "${Character}_source" $pipeline 2048 16 *> $log
+$exitErr = Get-BlenderExitError $LASTEXITCODE $log
+if ($exitErr) { throw "stage 2 failed: $exitErr" }
 Get-LastLines $log "BAKED_CHANNELS|REBUILT_MATERIAL|DONE_BAKE" 3 | ForEach-Object { "    $_" }
 if (-not (Test-Path $baked)) { throw "stage 2 produced no output - see $log" }
 if (-not ((Get-Content $log -Raw) -match "DONE_BAKE")) { throw "stage 2 did not report DONE_BAKE - see $log" }
@@ -117,7 +143,11 @@ Write-Host "=== 2b/4 pad the baked textures ===" -ForegroundColor Cyan
 # of the basecolour shipped pure black and the model still rendered ~2.3x dark, while the log said the
 # padding had succeeded. The script now measures the reach it needs and refuses a smaller budget unless
 # --allow-partial-pad is passed, so a too-small value fails loudly instead of quietly under-filling.
-$paddedDir = Join-Path $pipeline "padded_textures"
+# ONE DIRECTORY PER CHARACTER. Shared, the guard below was satisfied by the PREVIOUS character's PNGs, so
+# a crashed stage 2b still passed and stage 4 exported the wrong character's maps. Mirrors the per-weapon
+# `padded\$w` directory in run_weapon_retopo.ps1, and the directory is removed before the run so that
+# `Test-Path` can only pass on PNGs this run wrote.
+$paddedDir = Join-Path $pipeline "padded\$Character"
 $log = Join-Path $pipeline "2b-pad.log"
 
 # MEASURE the bake's brightness against the source texture before padding, and correct it.
@@ -134,7 +164,15 @@ $log = Join-Path $pipeline "2b-pad.log"
 if (-not $SourceObject) { $SourceObject = "${Character}_source" }
 $gainJson = Join-Path $pipeline "${Character}_albedo_gain.json"
 $gainLog = Join-Path $pipeline "2b0-gain.log"
-& $Blender --background --factory-startup --python (Join-Path $scripts "measure_albedo_gain.py") -- `
+
+# THE PREVIOUS REPORT IS DELETED BEFORE THE MEASUREMENT, for the same reason the padded directory is
+# deleted before padding: measure_albedo_gain.py writes its report only on success, so a crashed run left
+# the previous run's JSON for this character in place and the Test-Path below then reused a STALE gain
+# while the log printed nothing. Deleting it first means a failed measurement can only reach the explicit
+# warning + gain 1.0 fallback - still a deliberate fallback, but now a stated one rather than an old number.
+if (Test-Path $gainJson) { Remove-Item $gainJson -Force -ErrorAction Stop }
+
+& $Blender --background --factory-startup --python-exit-code 1 --python (Join-Path $scripts "measure_albedo_gain.py") -- `
     --blend $baked --target $Character --source $SourceObject `
     --atlas (Join-Path $pipeline "${Character}_basecolor_2048.png") --report $gainJson *> $gainLog
 $gain = 1.0
@@ -145,17 +183,26 @@ if ((Test-Path $gainJson) -and ((Get-Content $gainJson -Raw) -match '"gain"')) {
     Write-Host "    WARNING: albedo gain could not be measured; exporting at gain 1.0 (model may render dark)" -ForegroundColor Yellow
 }
 
-& $Blender --background --factory-startup --python (Join-Path $scripts "pad_baked_textures.py") -- `
+if (Test-Path $paddedDir) { Remove-Item $paddedDir -Recurse -Force -ErrorAction Stop }
+& $Blender --background --factory-startup --python-exit-code 1 --python (Join-Path $scripts "pad_baked_textures.py") -- `
     --mesh $baked --output (Join-Path $pipeline "${Character}_padded.blend") --object $Character `
-    --reach 512 --gain $gain *> $log
+    --reach 512 --gain $gain --padded-dir $paddedDir *> $log
+$exitErr = Get-BlenderExitError $LASTEXITCODE $log
+if ($exitErr) { throw "stage 2b failed: $exitErr" }
 Get-LastLines $log "coverage before|empty-reach needed|reach requirement|padding .* reach|VERIFY|DONE_PAD" 8 | ForEach-Object { "    $_" }
 if (-not (Test-Path $paddedDir)) { throw "stage 2b produced no padded textures - see $log" }
+# The directory alone is not proof of padding: a Python-level failure can leave it created and empty, and
+# Blender's default exit code does not report a Python exception. DONE_PAD is only logged after the PNGs
+# were written AND re-read from disk.
+if (-not ((Get-Content $log -Raw) -match "DONE_PAD")) { throw "stage 2b did not report DONE_PAD this run - see $log" }
 if ((Get-Content $log -Raw) -match "padding reach too small") { throw "stage 2b padding reach was too small - see $log" }
 
 Write-Host "=== 3/4  rig (transfer authored weights) ===" -ForegroundColor Cyan
 $log = Join-Path $pipeline "3-rig.log"
-& $Blender --background --factory-startup --python (Join-Path $scripts "rig_transfer_weights.py") -- `
+& $Blender --background --factory-startup --python-exit-code 1 --python (Join-Path $scripts "rig_transfer_weights.py") -- `
     --base $Base --mesh $baked --output $rigged --object $Character *> $log
+$exitErr = Get-BlenderExitError $LASTEXITCODE $log
+if ($exitErr) { throw "stage 3 failed: $exitErr" }
 Get-LastLines $log "transferred:|REST deviation|DONE_RIG" 4 | ForEach-Object { "    $_" }
 if (-not (Test-Path $rigged)) { throw "stage 3 produced no output - see $log" }
 # DONE_RIG ok=False means the bind is not sound; stop rather than exporting a broken rig.
@@ -165,10 +212,12 @@ Write-Host "=== 4/4  apply padded textures + export + self-verify ===" -Foregrou
 # The rig lives in a different .blend from the padded images, so they are swapped in here and packed. The
 # UV layout is identical between the two files, which is what makes the swap valid.
 $log = Join-Path $export "4-export.log"
-& $Blender --background --factory-startup --python (Join-Path $scripts "rig_with_padded.py") -- `
+& $Blender --background --factory-startup --python-exit-code 1 --python (Join-Path $scripts "rig_with_padded.py") -- `
     --rigged $rigged --padded $paddedDir `
     --output (Join-Path $pipeline "${Character}_final.blend") `
     --fbx $fbx --textures (Join-Path $export "textures") --object $Character *> $log
+$exitErr = Get-BlenderExitError $LASTEXITCODE $log
+if ($exitErr) { throw "stage 4 failed: $exitErr" }
 Get-LastLines $log "swapped |localHeight|WROTE |DONE_RIGPAD" 5 | ForEach-Object { "    $_" }
 if (-not (Test-Path $fbx)) { throw "stage 4 produced no output - see $log" }
 if ((Get-Content $log -Raw) -match "no padded texture was applied") { throw "stage 4 applied no padded textures - see $log" }

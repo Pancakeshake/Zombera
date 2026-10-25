@@ -46,16 +46,31 @@ FIT = os.path.join(REPO, "scripts", "blender", "EquipClothesOnUmaBody.py")
 ASSEMBLE = os.path.join(REPO, "AgentScripts", "AssembleGarmentSources.py")
 SKIN = os.path.join(REPO, "AgentScripts", "SetBodySkinMaterial.py")
 SHEET = os.path.join(REPO, "AgentScripts", "render_object_sheet.py")
+# The four-pass material diagnostic: lit / albedo / flat / UV of one item, then `diag_sheet.py` pastes the four
+# into one labelled 2x2. Both are needed - the renderer writes passes, and only the compositor can draw text.
+DIAG_RENDER = os.path.join(REPO, "scripts", "blender", "RenderDiagnosticSheet.py")
 SOURCE_REMESH = os.path.join(REPO, "AgentScripts", "run_clothes_source_remesh.ps1")
 HASH = os.path.join(HERE, "hash_fit.py")
 CUT = os.path.join(HERE, "cut_report.py")
+# The hand-rebuild route for `stage_source`: retopo + re-UV one rebuilt glove into the padded-source contract.
+# Items opt in with `source_method="hand-rebuild"` in items.py.
+GLOVE_RETOPO = os.path.join(HERE, "retopo_glove.py")
+# The generator that precedes it: inflates the body's own hand skin to make the glove mesh.
+REBUILD_GLOVE = os.path.join(REPO, "AgentScripts", "glove_fit_dev.py")
+# The external-retexture kit: FBX + 2048 template + UV wireframe, written from the padded source so the layout
+# that ships is the layout that gets painted.
+GLOVE_KIT = os.path.join(HERE, "export_glove_texture_kit.py")
 # `cut` moved after `source`, so the step it runs is the TRANSFER: decide on `<Item>_source`, apply to the retopo.
 CUT_TRANSFER = os.path.join(HERE, "cut_transfer.py")
+# Opens the cuff of a glove that arrives as a CLOSED shell - see `stage_cut`. The rule is geometric (one wide
+# tube at the wrist against five at the fingers), because a closed shell has no sealing patch to recognise.
+OPEN_CUFFS = os.path.join(REPO, "AgentScripts", "open_cuffs.py")
 CLOTHES = os.path.join(REPO, "clothes-fit")
 MASTER = r"C:\Users\codyc\OneDrive\Desktop\GameDev\Blender_Game_Assets\Master\Master_with_UMA.blend"
 BLENDER = r"C:\Program Files\Blender Foundation\Blender 5.1\blender.exe"
 
 sys.path.insert(0, HERE)
+import diag_sheet  # noqa: E402
 import gates  # noqa: E402
 import items as registry  # noqa: E402
 import steps as steplib  # noqa: E402
@@ -184,6 +199,14 @@ def next_build_number():
 def stage_source(run, ctx):
     """NEW items only: retopo + bake + pad each source object, and return {name: padded blend}.
 
+    THE SOURCE BLEND IS THE RUN'S OWN BASE, NOT A HARDCODED PATH. `run_clothes_source_remesh.ps1` extracts each
+    garment BY NAME from `-Source`, and for a long time that flag was never passed, so it always read
+    `Master_with_UMA.blend` on C: while every other stage read the base. The two drifted apart: on 2026-10-24 the
+    master still carried the OLD Swat meshes (522-v gloves, 528-v shirt) while the builds carried the re-authored
+    ones (953-v gloves, 1,564-v armour), and a newly added garment existed only in the build it was added to. A
+    source run then extracted something other than what the fit would be given - or nothing at all. Reading the
+    base makes "what this run fits" and "what this run retopos" the same file by construction.
+
     Delegated, not reimplemented. `run_clothes_source_remesh.ps1` is the proven chain and it must be launched
     with a LIVE GUI HOST and network - the QuadRemesher engine reports `HostApp com failed` under
     `--background` and needs an HTTPS licence check - so this shells out and is expected to run as a
@@ -195,17 +218,35 @@ def stage_source(run, ctx):
     """
     root = os.path.join(CLOTHES, "retopo-build%d" % run.number)
     groups = {}
+    hand = []
     for row in ctx.rows:
+        if row.get("source_method") == "hand-rebuild":
+            hand.append(row)
+            continue
         groups.setdefault(int(row["poly_budget"]), []).append(row["source_object"])
     padded = {}
+    if hand:
+        padded.update(stage_source_hand(run, ctx, root, hand))
     for quads, names in sorted(groups.items()):
         work = os.path.join(root, "work")
         log = run.log("source-q%d.log" % quads)
         run.note("source: %s at %d quads -> %s" % (", ".join(names), quads, short(root)))
         if ctx.dry:
             continue
+        # A ROW CAN ASK FOR ITS SOURCE TO BE CLOSED FIRST. A ripped import (the police shirt measured 209 open
+        # boundary edges) has no hem to solve, bakes black into its holes and gives the fit nothing to sample, so
+        # the holes are closed into a separate `_clean.blend` that only the REMESHER reads - the bake keeps the
+        # original extraction, because it transfers colour through that mesh's own UVs.
+        clean = [a for a in ("-Clean", "-Weld", "0.0002")
+                 if any(row.get("source_clean") for row in ctx.rows)]
+        reach = max([float(row.get("source_sleeve_reach") or 0.0) for row in ctx.rows] or [0.0])
+        if reach > 0.0:
+            # NAMED, not implied: the sweep grows a tube off whatever is at a garment's X extremes, so applying it
+            # to a whole poly-budget group put sleeves on the trousers and a bar through the cap's brim.
+            sleeves = ",".join(row["source_object"] for row in ctx.rows if row.get("source_sleeve_reach"))
+            clean += ["-SleeveReach", "%.3f" % reach, "-SleeveGarments", sleeves]
         powershell([SOURCE_REMESH, "-Garments", ",".join(names), "-Quads", str(quads), "-Root", root,
-                    "-Stages", "extract,1,2,2b,verify"], log)
+                    "-Source", ctx.base, "-Stages", "extract,1,2,2b,verify"] + clean, log)
         text = read(log)
         for name in names:
             path = os.path.join(work, "%s_%d_padded.blend" % (name, quads))
@@ -217,18 +258,86 @@ def stage_source(run, ctx):
             run.gate("5 padding complete: %s" % name,
                      gates.gate_padding(read(os.path.join(work, "2b-pad-%s.log" % name))))
         # Gate 2 and 3 are per-garment artefacts of stages 1 and 2 whose logs are named by the same scheme.
+        # Gate 2 and 3 read a per-garment stage log. The helper names them `<stage>-<garment>.log` (`1-retopo-`,
+        # `2-bake-`), and the older `1-`/`2-`/`remesh-`/`bake-` spellings are kept for runs that predate that.
         for name in names:
             run.gate("2 retopo ok: %s" % name, gates.gate_retopo(first_existing(
-                work, ["1-%s.log" % name, "remesh-%s.log" % name])))
+                work, ["1-%s.log" % name, "1-retopo-%s.log" % name, "remesh-%s.log" % name])))
             run.gate("3 baked channels: %s" % name, gates.gate_channels(first_existing(
-                work, ["2-%s.log" % name, "bake-%s.log" % name])))
-    run.record(log, root)
+                work, ["2-%s.log" % name, "2-bake-%s.log" % name, "bake-%s.log" % name])))
+    # `log` only exists once the Quad Remesher loop ran. A run whose every row took the hand-rebuild route has
+    # no such log, and `run.record(log, ...)` raised UnboundLocalError before this guard.
+    if groups and not ctx.dry:
+        run.record(log, root)
+    if ctx.dry:
+        # A DRY RUN WRITES NOTHING, so the blends `cut` will read cannot exist yet - but the PLAN still has to
+        # resolve, or `--dry-run` refuses the very command it exists to describe ("step 'cut' needs padded
+        # sources"). Record where each padded blend is going to land so the later steps can be planned.
+        for row in ctx.rows:
+            name = row["source_object"]
+            padded[name] = os.path.join(root, "work", "%s_%d_padded.blend" % (name, int(row["poly_budget"])))
     missing = [r["source_object"] for r in ctx.rows if r["source_object"] not in padded]
     if missing and not ctx.dry:
         raise SystemExit("source produced no padded blend for: %s - see %s"
                          % (", ".join(missing), short(run.step_dir)))
     ctx.padded = padded
     return padded
+
+
+def stage_source_hand(run, ctx, root, rows):
+    r"""The items whose source is REBUILT FROM THE BODY rather than remeshed from an FBX.
+
+    A rebuilt glove is generated from that body's own hand surface, so it is PER RACE (`clothes-fit/gloves/
+    README.md`: "the rebuilt glove is PER BODY"). The fit builds both races from ONE source, so a run that asks
+    for both cannot be honoured here - it is refused rather than silently giving the female the male's hand.
+
+    The retopo itself lives in `retopo_glove.py` and reports `quad_pct`, `ngons`, `coverage` and the surface
+    `delta`; gate 2 reads those numbers, because the whole point of the step is that the mesh lost its
+    triangulation and kept its surface.
+    """
+    work = os.path.join(root, "work")
+    out = {}
+    if len(ctx.bodies) > 1:
+        raise SystemExit(
+            "hand-rebuild sources are PER RACE and this run asks for %s.\n"
+            "The fit builds both races from one padded object, so run them separately:\n"
+            "    --race male   ... then merge - see clothes-fit/gloves/README.md 'the pre-fitted path'"
+            % " + ".join(ctx.bodies))
+    suffix = SUFFIX[ctx.bodies[0]]
+    for row in rows:
+        name = row["source_object"]
+        quads = int(row["poly_budget"])
+        path = os.path.join(work, "%s_%d_padded.blend" % (name, quads))
+        rebuilt = os.path.join(work, "%s_%s_rebuilt.blend" % (name, ctx.bodies[0]))
+        log = run.log("source-%s.log" % registry.slug(name))
+        run.note("source: %s rebuilt from the %s body + retopo -> %s" % (name, ctx.bodies[0], short(path)))
+        if ctx.dry:
+            continue
+        # STEP ONE IS THE GENERATOR, not this pipeline. `glove_fit_dev.py --method rebuild` inflates the body's
+        # own hand skin along the bone radius by 4 mm and adds the cuff band; that is a measured algorithm
+        # (radial, not normal offset: normal offset left 3 mm gaps in folds) and re-implementing it here would
+        # fork a number that the coverage results belong to. This stage owns the retopo and the UV, which is
+        # exactly what the rebuild lacks.
+        text = blender([ctx.base, "--python", REBUILD_GLOVE, "--",
+                        "--out", rebuilt, "--method", "rebuild", "--offset", "radial",
+                        "--shell-clearance", "0.004", "--cuff-length", "0.045",
+                        "--shell-smooth", "0"], log)
+        text += blender([rebuilt, "--python", GLOVE_RETOPO, "--",
+                         "--object", name, "--suffix", suffix, "--out", path,
+                         "--uv-blend", ctx.base], log)
+        if os.path.exists(path):
+            out[name] = path
+            # The retexture kit is written from the PADDED SOURCE, so the layout that ships is the layout that
+            # gets painted. A separate manual export is how a painted map ends up on a layout the build no
+            # longer has.
+            kit = os.path.join(root, "texture-kit", registry.slug(name))
+            text += blender([path, "--python", GLOVE_KIT, "--",
+                             "--object", name, "--outdir", kit, "--size", "2048"], log)
+            run.note("retexture kit: %s" % short(kit))
+        run.gate("2 retopo ok: %s" % name, gates.gate_glove_retopo(text))
+    if not ctx.dry:                      # a dry run creates no step folder, so there is nowhere to record into
+        run.record(log, root)
+    return out
 
 
 def first_existing(directory, names):
@@ -240,11 +349,33 @@ def first_existing(directory, names):
 
 
 def read(path):
+    """Read a log file whatever PowerShell wrote it with.
+
+    THE BUG THIS FIXES. `run_clothes_source_remesh.ps1` writes its stage logs through PowerShell, which defaults to
+    UTF-16LE with a BOM (`FF FE`). Read as UTF-8 those bytes become a run of replacement characters, so a log
+    containing `[pad] DONE_PAD`, `padding 4 images` and `VERIFY ... p05=0.035` reached the gates as unreadable text
+    and three gates failed on a garment whose every stage had succeeded - gates 2, 3 and 5 all reported "never
+    happened" for work that was on disk. A failing gate whose cause is the decoder is worse than no gate: it sends
+    the next person to the remesher, which was never the problem.
+    """
     try:
-        with open(path, "r", encoding="utf-8", errors="replace") as handle:
-            return handle.read()
+        with open(path, "rb") as handle:
+            raw = handle.read()
     except OSError:
         return ""
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        try:
+            return raw.decode("utf-16")
+        except UnicodeDecodeError:
+            pass
+    if raw[:3] == b"\xef\xbb\xbf":
+        raw = raw[3:]
+    elif raw[:2] == b"\xff\xfe":
+        raw = raw[2:]
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode("utf-8", errors="replace")
 
 
 def stage_assemble(run, ctx):
@@ -283,8 +414,16 @@ def stage_fit(run, ctx):
     with open(spec, "w", encoding="utf-8") as handle:
         json.dump([dict(row) for row in ctx.rows], handle, indent=2)
     log = run.log("blender.log")
+    extra = list(ctx.extra)
+    # A hand-rebuilt source is ALREADY ON THE HAND, so `place_gloves` must not run: it re-sizes and re-aims from
+    # the source geometry and would pull the rebuilt glove back off. `--glove-prefitted` is also what skips the
+    # `--shell-clear inside` pass that measured 15 mm on the male and 286 mm on the female.
+    # Derived from the registry row, not passed by hand, so an invocation cannot forget it.
+    if any(row.get("source_method") == "hand-rebuild" for row in ctx.rows) and "--glove-prefitted" not in extra:
+        extra.append("--glove-prefitted")
+        run.note("fit: hand-rebuild source -> --glove-prefitted (placement is skipped)")
     args = [source, "--python", FIT, "--", "--spec", spec, "--output", out, "--report", report,
-            "--bodies", ",".join(run.bodies)] + list(ctx.extra)
+            "--bodies", ",".join(run.bodies)] + extra
     text = blender(args, log)
     # Gate 1 on the fit's own resolution line, which lists what it actually found.
     resolved = []
@@ -293,10 +432,12 @@ def stage_fit(run, ctx):
             resolved = [n.strip() for n in line.split(":", 1)[1].split(",") if n.strip()]
     run.gate("1 requested == resolved", gates.gate_requested_resolved(names, resolved))
     # Gate 7 is the fit's verdict AND its count; freshness matters because the report is the only evidence.
-    # `sleeve_items` moves the expected count: every landmark-sleeve garment records one extra check per body,
-    # including when a side is refused - a refusal records FAILED rather than shrinking the set, so the gate
-    # and the fit agree on the arithmetic without a special case.
-    sleeve_items = [row["source_object"] for row in ctx.rows if row.get("sleeve_fit")]
+    # `sleeve_items` moves the expected count: every garment the fit RUNS a sleeve pass on records one extra check
+    # per body ("landmarks" and "rigid" both do), including when a side is refused - a refusal records FAILED
+    # rather than shrinking the set, so the gate and the fit agree without a special case. A `keep` row records no
+    # such check, which is why it is not counted here.
+    sleeve_items = [row["source_object"] for row in ctx.rows
+                    if row.get("sleeve_fit") in ("landmarks", "rigid")]
     if os.path.exists(report) and os.path.getmtime(report) >= run.started:
         run.gate("7 fit verdict + full checks",
                  gates.gate_fit(read(report), names, run.bodies, sleeve_items))
@@ -323,14 +464,68 @@ def stage_skin(run, ctx):
     return blend
 
 
+def stage_diag(run, ctx, blend, tag):
+    """One four-pass material sheet per item, for ONE race. Returns the files it wrote.
+
+    WHY THIS IS PART OF `render` AND NOT ITS OWN STEP. It answers the same question the sheet does - "is this
+    item right?" - one level down, and it needs exactly what the sheet needs (the fitted blend, the item named
+    by race). A separate step would be a second Blender launch over the same file for no extra evidence.
+
+    WHICH RACE: `auto` takes the first race in the plan. The two races bind the SAME map set - measured on
+    build 62: `Swat Helmet_M` and `Swat Helmet_F` both point at `Swat Helmet_basecolor_1024.png` - so one sheet
+    proves the texture. The `flat` pass is the race-specific one, which is what `--diag all` is for.
+
+    CHEAP BY CONSTRUCTION: 640 px and 24 samples measured 1.2-1.5 s per pass (four passes, one Blender launch,
+    ~9 s wall including startup), so a one-item iteration pays seconds rather than minutes.
+    """
+    out = os.path.join(CLOTHES, "build%d-%s" % (run.number, tag[0]), "diag")
+    names = ["%s%s" % (row["source_object"], SUFFIX[tag]) for row in ctx.rows]
+    log = run.log("render-diag-%s.log" % tag)
+    text = blender([blend, "--python", DIAG_RENDER, "--", "--body", BODY_OF[tag],
+                    "--targets", ",".join(names), "--out", out, "--view", "front",
+                    "--res", "640", "--samples", "24"], log)
+    sheets = gates.parse_diag_passes(text)
+    ok, detail = gates.gate_diag(sheets, names, exists=os.path.exists)
+    if "DIAG_BASECOLOR NOT-FOUND" in text:
+        # A missing albedo turns the "ALBEDO ONLY" cell into a second flat-grey pass, which reads as "the texture
+        # is clean" when it means "there was no texture to look at". Say it rather than let the cell lie.
+        detail += "  (no basecolor map on at least one item - its albedo cell is flat grey)"
+    if ok and ctx.opts.diag != "all" and len(run.bodies) > 1:
+        detail += "  (auto: %s only, --diag all for both)" % tag
+    run.gate("diag 4-pass %s" % tag, (ok, detail))
+    if not ok:
+        return [log]
+    if not diag_sheet.HAS_PILLOW:
+        run.gate("diag sheet %s" % tag,
+                 (False, "Pillow is missing, so the four passes are on disk but unlabelled - pip install pillow"))
+        return [log, out]
+    written = [log, out]
+    for name, passes in sheets:
+        # NAMED FROM `source_object`, NOT `item_name`: the registry's item_name defaults to `<source>_M`
+        # (`items.py:240`, a leftover from the male-only era), which would label the FEMALE's sheet `_M` - and the
+        # race is already in the folder (`build62-F/diag/`).
+        item = next(row["source_object"] for row in ctx.rows
+                    if "%s%s" % (row["source_object"], SUFFIX[tag]) == name)
+        png = os.path.join(out, "%s.png" % item)
+        code = diag_sheet.compose([passes[p] for p in gates.DIAG_PASSES], png,
+                                  title="%s - %s - build %d" % (item, tag, run.number))
+        if code:
+            print("    diag_sheet returned %d for %s" % (code, short(png)), flush=True)
+            continue
+        written.append(png)
+    return written
+
+
 def stage_render(run, ctx):
     blend = ctx.fitted
     if not blend:
         raise SystemExit("render needs a fitted blend: run the fit step first")
     if ctx.dry:
         run.note("(dry-run) would render %s" % ", ".join(run.bodies))
+        if ctx.opts.diag != "none":
+            run.note("(dry-run) would render a four-pass material sheet per item")
         return []
-    dirs = []
+    dirs, extra = [], []
     for tag in run.bodies:
         out = os.path.join(CLOTHES, "build%d-%s" % (run.number, tag[0]))
         keep = [BODY_OF[tag]] + ["%s%s" % (row["source_object"], SUFFIX[tag]) for row in ctx.rows]
@@ -341,8 +536,12 @@ def stage_render(run, ctx):
         run.gate("render %s" % tag, (("DONE_SHEET" in text) and os.path.isdir(out),
                                      short(out) if "DONE_SHEET" in text else "no DONE_SHEET"))
         dirs.append(out)
-    run.record(*([run.log("render-%s.log" % tag) for tag in run.bodies] + dirs))
-    return dirs
+    if ctx.opts.diag != "none":
+        races = run.bodies if ctx.opts.diag == "all" else run.bodies[:1]
+        for tag in races:
+            extra.extend(stage_diag(run, ctx, blend, tag))
+    run.record(*([run.log("render-%s.log" % tag) for tag in run.bodies] + dirs + extra))
+    return dirs + extra
 
 
 def stage_publish(run, ctx):
@@ -430,9 +629,42 @@ def stage_cut(run, ctx):
             continue
         args = [blend, "--python", CUT_TRANSFER, "--", "--items", name,
                 "--out", out, "--tag", registry.slug(name)]
+        # A MEMBRANE THE REMESHER INVENTED is removed only for a row that opts in; every other row still has it
+        # MEASURED and reported (`INVENTED ... reported only`), so the same defect elsewhere shows up in the log.
+        if any(row["source_object"] == name and row.get("drop_invented") for row in ctx.rows):
+            args.append("--drop-invented")
+        # A SHELL WORN CLOSED (a helmet) still has its cut decision logged, but nothing it decides is removed.
+        if any(row["source_object"] == name and row.get("keep_closed") for row in ctx.rows):
+            args.append("--keep-closed")
+        # THE CUT IS NOT TIED TO HOW THE SLEEVE IS PLACED, and it used to be - `sleeve_fit` rows were handed
+        # `--keep-sleeves`, which refuses BOTH sleeve ends so the fit had to seed its walk from a closed cap. That
+        # was the wrong lever: it made the cut a function of the placer, and it turned a measurable cuff and a
+        # measurable hem into a `pick_cap_ring` guess. The cut opens what an opening is (hem, neck, cuff) on every
+        # garment; the sleeve is then moved onto the arm by the placer, which is where "use the tube as it is"
+        # belongs. `--keep-sleeve-caps` / `--keep-sleeves` still exist on `cut_transfer.py` for a hand run.
         if ctx.opts.render:
             args += ["--render", os.path.join(run.step_dir, "cut-%s.png" % registry.slug(name))]
         text = blender(args, log_path)
+        # A GLOVE THAT ARRIVES CLOSED HAS NO PATCH FOR THE CUT TO REMOVE, and that is not the cut's fault: it
+        # recognises the fill a remesher leaves across an opening, and a shell that was never open has no fill.
+        # Measured on the re-authored pair (2026-10-22): the retopo reported `openings 0 -> 0`, seals=0, 0
+        # boundary edges, so the fit then seated the glove on a "nearest vertex" instead of a cuff rim and put
+        # 22 % of it inside the hand. The cuff is a fact about the GEOMETRY, not about a patch - one wide tube at
+        # the wrist against five at the fingers - so it is derived and opened here, and the CUT_RESULT line is
+        # rewritten so every downstream gate sees the openings that now exist.
+        opened = re.search(r"CUT_RESULT\b.*\bopenings_after=(\d+)", text)
+        if opened and int(opened.group(1)) == 0 and os.path.exists(out):
+            cuff_log = run.log("cuffs-%s.log" % registry.slug(name))
+            cuff_text = blender([out, "--python", OPEN_CUFFS, "--", "--object", name, "--write"], cuff_log)
+            after = re.search(r"AFTER\s+(\d+) faces, (\d+) boundary edge", cuff_text)
+            if after:
+                edges = int(after.group(2))
+                run.note("%s arrived a CLOSED shell: cuff opened, %d boundary edge(s) - the placer seats on the "
+                         "cuff rim, so without it the glove is seated on a knuckle" % (name, edges))
+                text += "\nCUT_RESULT slug=%s seals=0 fills=0 plugs=0 quads=0 openings_before=0 openings_after=%d\n" \
+                    % (registry.slug(name), 2 if edges else 0)
+                with open(log_path, "a", encoding="utf-8") as handle:
+                    handle.write("\n[complete-asset] cuff opened: %d boundary edge(s)\n" % edges)
         logs.append(log_path)
         analysed.append(name)
         reports.append(text)
@@ -463,7 +695,13 @@ def discover_padded(rows):
     A FALLBACK FOR ITERATION, not a substitute for `source`. This is the one place that knows the SWAT retopo
     layout (`clothes-fit/swat-retopo/padded-<slug>/`); a run that needs a fresh retopo still runs `source`, which
     writes into `<root>/work/` and sets `ctx.padded` itself.
+
+    THE SOURCE STEP'S OWN OUTPUT IS THE SECOND PLACE TO LOOK. `source` writes `retopo-build<N>/work/<Item>_<quads>
+    _padded.blend`, and an item retopo'd that way (the police uniform, build 218) was invisible to `--only cut`, which
+    refused the run for want of sources sitting right there. The newest such file wins, and the choice is printed.
     """
+    import glob
+
     root = os.path.join(CLOTHES, "swat-retopo")
     found = {}
     for row in rows:
@@ -471,6 +709,12 @@ def discover_padded(rows):
         path = os.path.join(root, "padded-%s" % registry.slug(name), "%s_padded.blend" % name)
         if os.path.exists(path):
             found[name] = path
+            continue
+        candidates = glob.glob(os.path.join(CLOTHES, "retopo-build*", "work", "%s_*_padded.blend" % name))
+        if candidates:
+            found[name] = max(candidates, key=os.path.getmtime)
+            print("    padded source for %s: %s (newest of %d)" % (name, short(found[name]), len(candidates)),
+                  flush=True)
     return found
 
 
@@ -653,6 +897,9 @@ def parse_args(argv):
     p.add_argument("--list-steps", action="store_true", help="print the step catalogue and exit")
     p.add_argument("--skip-retopo", action="store_true", help="the padded source already exists")
     p.add_argument("--no-render", dest="render", action="store_false")
+    p.add_argument("--diag", default="auto", choices=["auto", "none", "all"],
+                   help="four-pass material sheet per item (lit / albedo / flat / UV): 'auto' on the first race "
+                        "in the plan (the two races share one map set), 'all' on every race, 'none' to skip")
     p.add_argument("--dry-run", action="store_true", help="print the plan and the gates that would run")
     p.add_argument("--force", action="store_true", help="publish even if a gate failed, and say so loudly")
     p.add_argument("--keep-builds", type=int, default=0,
@@ -668,12 +915,15 @@ def parse_args(argv):
 def cmd_list():
     for name in sorted(registry.ITEMS):
         row = registry.resolve(name)
+        flags = [k for k in ("conform", "shell-clear", "rotate-z", "route-sleeves", "sleeve-fit",
+                             "shaped", "pants") if row.get(k)]
+        # A boot row's fitting facts live in a dict, so the generic flag join cannot see them. Name it, or
+        # `--list` shows the SWAT boot as an item with no per-item decisions at all.
+        if row.get("boot_fit"):
+            flags.append("boot-fit")
         print("%-12s %-8s placer=%-9s %-5s stand-off %.3f m  budget %-5d  %s"
               % (name, row["slot"], row["placer"], row["acceptance"], row["median_allowed_m"],
-                 row["poly_budget"],
-                 " ".join(k for k in ("conform", "shell-clear", "rotate-z", "route-sleeves", "sleeve-fit",
-                                      "shaped", "pants")
-                          if row.get(k)) or "-"))
+                 row["poly_budget"], " ".join(flags) or "-"))
 
 
 def cmd_check():
@@ -782,11 +1032,23 @@ def main(argv):
     # ---- the loop. A step whose precondition does not apply is SKIPPED AND SAID SO, never silently turned into
     # the previous step's output - "run to render" on a run with no new sources must not re-assemble anything.
     named_fbx = {n.strip() for n in opts.from_fbx.split(",") if n.strip()}
-    new_rows = [r for r in rows if r["source_object"] in named_fbx]
+    # A `hand-rebuild` row needs a source just as much as a --from-fbx one: its mesh has to be retopo'd and
+    # re-UV'd before `cut` can read a padded blend. Leaving it out of this list made `--only source` skip the
+    # step with "no --from-fbx item needs a new source" - a reason that stopped being true.
+    new_rows = [r for r in rows
+                if r["source_object"] in named_fbx or r.get("source_method") == "hand-rebuild"]
+    # A REBUILT GARMENT HAS NOTHING TO CUT. `cut` exists to open apertures that a Quad Remesher sealed shut
+    # (the boots' ankle disks, the armour's neck fill). The hand-rebuilt glove is generated as an open shell
+    # with its two cuffs already boundary loops - measured on build 76: "decision applied to 0 quads
+    # (seals=2 fills=0)", i.e. the decision was made and there was no geometry for it to act on. So the step
+    # is skipped and `assemble` reads the padded blends directly.
+    uncuttable = all(r.get("source_method") == "hand-rebuild" for r in rows)
     for step in plan:
         reason = None
         if step.id == "source" and not new_rows:
             reason = "no --from-fbx item needs a new source"
+        elif step.id == "cut" and uncuttable:
+            reason = "hand-rebuild sources arrive open: no closing patch to cut"
         elif step.id == "assemble" and not ctx.padded and not discover_cut(run, ctx.rows):
             # ASSEMBLE IS NOT A RETOPO STEP. It is the one that puts the CUT objects into a copy of the base, and
             # tying it to `new_rows` meant `--skip-retopo` runs cut every garment and then fitted the un-cut master.
@@ -809,17 +1071,60 @@ def main(argv):
 
         run.enter(step)
         if step.id == "source" and opts.skip_retopo:
+            # `--skip-retopo` MEANS "THE PADDED SOURCE IS ALREADY ON DISK", and two layouts hold one: the Quad
+            # Remesher route writes `<root>/work/<Name>_<quads>_padded.blend`, the SWAT retopo writes
+            # `swat-retopo/padded-<slug>/<Name>_padded.blend`. Reading only the first refuses every hand-rebuilt
+            # item (`Swat Gloves`) for a NEW build number, whose retopo folder cannot exist yet - and a both-race
+            # run cannot re-source a hand-rebuild item at all, because it is generated from ONE body's own hand.
+            # So that refusal had no exit at all and a full outfit could never be built in one pass.
             root = os.path.join(CLOTHES, "retopo-build%d" % run.number)
             run.note("--skip-retopo: taking the padded blends already on disk under %s"
                      % short(root))
-            ctx.padded = {r["source_object"]: os.path.join(root, "work", "%s_%d_padded.blend"
-                                                          % (r["source_object"], r["poly_budget"]))
-                          for r in new_rows}
-            run.record(root)
+            found = {}
+            for r in ctx.rows:
+                path = os.path.join(root, "work", "%s_%d_padded.blend"
+                                    % (r["source_object"], r["poly_budget"]))
+                if os.path.exists(path):
+                    found[r["source_object"]] = path
+            rest = [r for r in ctx.rows if r["source_object"] not in found]
+            # A RETOPO OUTPUT DOES NOT DEPEND ON THE BUILD NUMBER - only on the source object and the poly
+            # budget - so any new build may reuse the newest folder that already holds it. Without this, every
+            # build after the one that did the retopo has to re-source, and a hand-rebuild item cannot be
+            # re-sourced at all; that is what refused build 125 for a padded blend sitting under build 124.
+            if rest:
+                older = []
+                for entry in os.listdir(CLOTHES):
+                    tail = entry[len("retopo-build"):] if entry.startswith("retopo-build") else ""
+                    if tail.isdigit() and os.path.isdir(os.path.join(CLOTHES, entry)):
+                        older.append((int(tail), entry))
+                for r in list(rest):
+                    for _number, entry in sorted(older, reverse=True):
+                        path = os.path.join(CLOTHES, entry, "work", "%s_%d_padded.blend"
+                                            % (r["source_object"], r["poly_budget"]))
+                        if os.path.exists(path):
+                            found[r["source_object"]] = path
+                            run.note("--skip-retopo: %s reused from %s"
+                                     % (r["source_object"], short(path)))
+                            rest.remove(r)
+                            break
+            for name, path in discover_padded(rest).items():
+                found[name] = path
+                run.note("--skip-retopo: %s taken from the SWAT retopo layout (%s)" % (name, short(path)))
+            missing = [r["source_object"] for r in ctx.rows if r["source_object"] not in found]
+            if missing and not ctx.dry:
+                raise SystemExit("--skip-retopo found no padded blend for: %s. Looked under %s and the SWAT "
+                                 "retopo layout; run the source step for these instead."
+                                 % (", ".join(missing), short(root)))
+            ctx.padded = found
+            if not ctx.dry:                  # a dry run creates no step folder, so there is nowhere to record into
+                run.record(root)
         else:
             # Resolve the input FIRST. A step that starts part-way through has to find its predecessor's
             # artifact on disk, and refusing here is cheaper than discovering it inside Blender.
-            resolve_read(step, run, ctx)
+            if step.id == "assemble" and uncuttable and ctx.padded:
+                pass        # the cut step was skipped on purpose: assemble reads the padded sources
+            else:
+                resolve_read(step, run, ctx)
             STAGE[step.id](run, ctx)
 
         # The incremental proof is a gate on the FIT, not a step: it compares the base against what the fit

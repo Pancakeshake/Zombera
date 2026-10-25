@@ -28,6 +28,11 @@ p.add_argument("--views", default="front,three_quarter,side,back")
 p.add_argument("--pad", type=float, default=1.18)
 p.add_argument("--res", type=int, default=900)
 p.add_argument("--margin-z", type=float, default=0.02)
+p.add_argument("--align-to", default="",
+               help="PREVIEW ONLY: give every kept garment the named body's matrix. A fitted garment is built "
+                    "with the body's matrix, but a stale or mis-built object can carry an identity matrix and "
+                    "land 100x away; this shows the geometry the fit actually measured. Never use it to judge "
+                    "the saved transform - report that separately.")
 opts = p.parse_args(args)
 
 VIEWS = {
@@ -60,7 +65,33 @@ for obj in bpy.data.objects:
     if obj.type == "MESH" and obj.name not in keep_names and not obj.hide_render:
         obj.hide_render = True
         hidden += 1
-print("kept=%s hidden=%d" % (sorted(keep_names), hidden))
+# A KEPT OBJECT MUST RENDER, whatever flag the file arrived with. build218.blend was published with the female body at
+# hide_render=True, so a sheet that only HID the others rendered her clothes floating around nothing while it printed
+# her name in `kept=`. The sheet is in memory only; the file is never saved.
+shown = 0
+for name in sorted(keep_names):
+    obj = bpy.data.objects[name]
+    if obj.hide_render:
+        obj.hide_render = False
+        shown += 1
+print("kept=%s hidden=%d unhid=%d" % (sorted(keep_names), hidden, shown))
+
+if opts.align_to:
+    target = bpy.data.objects.get(opts.align_to)
+    if target is None:
+        raise SystemExit("--align-to %r is not an object in this blend" % opts.align_to)
+    for name in sorted(keep_names - {target.name}):
+        ob = bpy.data.objects[name]
+        delta = (ob.matrix_world.to_scale() - target.matrix_world.to_scale()).length
+        if delta > 0.001:
+            print("ALIGN_PREVIEW %-20s matrix scale %s -> %s (the saved object is NOT changed)"
+                  % (name, tuple(round(v, 4) for v in ob.matrix_world.to_scale()),
+                     tuple(round(v, 4) for v in target.matrix_world.to_scale())))
+            ob.parent = target.parent
+            ob.matrix_parent_inverse = target.matrix_parent_inverse.copy()
+            ob.matrix_world = target.matrix_world.copy()
+        else:
+            print("ALIGN_PREVIEW %-20s already shares the body's matrix" % name)
 
 frame_obj = bpy.data.objects.get(opts.frame) if opts.frame else None
 pts = []

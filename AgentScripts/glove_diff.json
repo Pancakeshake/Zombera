@@ -1,0 +1,1002 @@
+{
+ "Swat_Gloves_M": {
+  "name": "Swat_Gloves_M",
+  "topology_same": true,
+  "matrix_identical": true,
+  "matrix_delta": 1.1641532182693481e-10,
+  "rest_displacement_mm": {
+   "median": 31.84313859080722,
+   "p95": 60.97794154100352,
+   "max": 72.14236749317288,
+   "mean": 32.922894785832376,
+   "consistent_direction": 4.015275160175972
+  },
+  "evaluated_displacement_mm": {
+   "median": 31.843159097142955,
+   "p95": 60.977751641584184,
+   "max": 72.14217822892013
+  },
+  "master_clearance": {
+   "all": {
+    "n": 953,
+    "median_mm": 6.118756668541492,
+    "p95_mm": 14.751785257282185,
+    "worst_mm": -2.519534358172779,
+    "inside": 1
+   },
+   "shell0": {
+    "n": 476,
+    "median_mm": 6.000426530559324,
+    "p95_mm": 14.26983826240302,
+    "worst_mm": 1.7634620574009554,
+    "inside": 0
+   },
+   "shell1": {
+    "n": 477,
+    "median_mm": 6.321279954231537,
+    "p95_mm": 14.833947449996524,
+    "worst_mm": -2.519534358172779,
+    "inside": 1
+   }
+  },
+  "build_clearance": {
+   "all": {
+    "n": 953,
+    "median_mm": 13.182476788050117,
+    "p95_mm": 42.74411755037526,
+    "worst_mm": -3.9576714877356465,
+    "inside": 10
+   },
+   "shell0": {
+    "n": 476,
+    "median_mm": 13.527906997562962,
+    "p95_mm": 42.60503754093974,
+    "worst_mm": -3.9576714877356465,
+    "inside": 7
+   },
+   "shell1": {
+    "n": 477,
+    "median_mm": 12.606174307712939,
+    "p95_mm": 42.77362996812113,
+    "worst_mm": -2.993443525467453,
+    "inside": 3
+   }
+  },
+  "master_evaluated_clearance": {
+   "all": {
+    "n": 953,
+    "median_mm": 6.119050130351892,
+    "p95_mm": 14.751738299339257,
+    "worst_mm": -2.5193835623597627,
+    "inside": 1
+   },
+   "shell0": {
+    "n": 476,
+    "median_mm": 6.000429965917174,
+    "p95_mm": 14.269826728498174,
+    "worst_mm": 1.7634620574009554,
+    "inside": 0
+   },
+   "shell1": {
+    "n": 477,
+    "median_mm": 6.32146278610264,
+    "p95_mm": 14.834110938189239,
+    "worst_mm": -2.5193835623597627,
+    "inside": 1
+   }
+  },
+  "body_same": true,
+  "pose_deviation_master": [],
+  "pose_deviation_build": [],
+  "hand_heads_master": {
+   "LeftHand": [
+    0.604469358921051,
+    0.02742895670235157,
+    1.218709111213684
+   ],
+   "RightHand": [
+    -0.6367707848548889,
+    0.02739233337342739,
+    1.2187092304229736
+   ]
+  },
+  "hand_heads_build": {
+   "LeftHand": [
+    0.6044694781303406,
+    0.027428871020674706,
+    1.2187092304229736
+   ],
+   "RightHand": [
+    -0.6367707848548889,
+    0.02739233337342739,
+    1.2187092304229736
+   ]
+  },
+  "fits": [
+   {
+    "shell": "whole",
+    "mode": "rigid",
+    "scale": 1.0,
+    "residual_median_mm": 30.243634494683132,
+    "residual_p95_mm": 53.59348154265739,
+    "residual_max_mm": 62.1614250776951,
+    "rotation_deg": 10.535462440548324,
+    "translation_mm": 212.18843389982746
+   },
+   {
+    "shell": "whole",
+    "mode": "similarity",
+    "scale": 1.0057659590231824,
+    "residual_median_mm": 30.978483583604536,
+    "residual_p95_mm": 51.4835637572572,
+    "residual_max_mm": 60.716976359493856,
+    "rotation_deg": 10.535462440548324,
+    "translation_mm": 212.99307633430595
+   },
+   {
+    "shell": "shell0",
+    "mode": "rigid",
+    "scale": 1.0,
+    "residual_median_mm": 9.204149048096758,
+    "residual_p95_mm": 25.73083493022552,
+    "residual_max_mm": 31.4726517462227,
+    "rotation_deg": 35.1003707671803,
+    "translation_mm": 756.2792730877568
+   },
+   {
+    "shell": "shell0",
+    "mode": "similarity",
+    "scale": 1.0158020981408282,
+    "residual_median_mm": 9.145344144929826,
+    "residual_p95_mm": 25.42857600438639,
+    "residual_max_mm": 30.734696385527673,
+    "rotation_deg": 35.1003707671803,
+    "translation_mm": 762.5316292976715
+   },
+   {
+    "shell": "shell1",
+    "mode": "rigid",
+    "scale": 1.0,
+    "residual_median_mm": 9.588514277731553,
+    "residual_p95_mm": 24.260149605868573,
+    "residual_max_mm": 30.01096777010663,
+    "rotation_deg": 34.833510925476084,
+    "translation_mm": 734.8868497046998
+   },
+   {
+    "shell": "shell1",
+    "mode": "similarity",
+    "scale": 1.0303767803415207,
+    "residual_median_mm": 9.471702981178943,
+    "residual_p95_mm": 23.455080711671243,
+    "residual_max_mm": 32.038955558868196,
+    "rotation_deg": 34.833510925476084,
+    "translation_mm": 747.0652921977579
+   }
+  ],
+  "groups_master": [
+   "LeftForeArmAdjust",
+   "LeftForeArmTwistAdjust",
+   "LeftHand",
+   "LeftHandFinger01_01",
+   "LeftHandFinger01_02",
+   "LeftHandFinger01_03",
+   "LeftHandFinger02_01",
+   "LeftHandFinger02_02",
+   "LeftHandFinger02_03",
+   "LeftHandFinger03_01",
+   "LeftHandFinger03_02",
+   "LeftHandFinger03_03",
+   "LeftHandFinger04_01",
+   "LeftHandFinger04_02",
+   "LeftHandFinger04_03",
+   "LeftHandFinger05_01",
+   "LeftHandFinger05_02",
+   "LeftHandFinger05_03",
+   "RightForeArmAdjust",
+   "RightForeArmTwistAdjust",
+   "RightHand",
+   "RightHandFinger01_01",
+   "RightHandFinger01_02",
+   "RightHandFinger01_03",
+   "RightHandFinger02_01",
+   "RightHandFinger02_02",
+   "RightHandFinger02_03",
+   "RightHandFinger03_01",
+   "RightHandFinger03_02",
+   "RightHandFinger03_03",
+   "RightHandFinger04_01",
+   "RightHandFinger04_02",
+   "RightHandFinger04_03",
+   "RightHandFinger05_01",
+   "RightHandFinger05_02",
+   "RightHandFinger05_03"
+  ],
+  "groups_build": [
+   "LeftForeArmAdjust",
+   "LeftForeArmTwistAdjust",
+   "LeftHand",
+   "LeftHandFinger01_01",
+   "LeftHandFinger01_02",
+   "LeftHandFinger01_03",
+   "LeftHandFinger02_01",
+   "LeftHandFinger02_02",
+   "LeftHandFinger02_03",
+   "LeftHandFinger03_01",
+   "LeftHandFinger03_02",
+   "LeftHandFinger03_03",
+   "LeftHandFinger04_01",
+   "LeftHandFinger04_02",
+   "LeftHandFinger04_03",
+   "LeftHandFinger05_01",
+   "LeftHandFinger05_02",
+   "LeftHandFinger05_03",
+   "RightForeArmAdjust",
+   "RightForeArmTwistAdjust",
+   "RightHand",
+   "RightHandFinger01_01",
+   "RightHandFinger01_02",
+   "RightHandFinger01_03",
+   "RightHandFinger02_01",
+   "RightHandFinger02_02",
+   "RightHandFinger02_03",
+   "RightHandFinger03_01",
+   "RightHandFinger03_02",
+   "RightHandFinger03_03",
+   "RightHandFinger04_01",
+   "RightHandFinger04_02",
+   "RightHandFinger04_03",
+   "RightHandFinger05_01",
+   "RightHandFinger05_02",
+   "RightHandFinger05_03"
+  ],
+  "weight_diff": [
+   {
+    "group": "LeftForeArmAdjust",
+    "shared": 28,
+    "master_only": 0,
+    "build_only": 0,
+    "max_weight_delta": 0.0057
+   },
+   {
+    "group": "LeftForeArmTwistAdjust",
+    "shared": 53,
+    "master_only": 0,
+    "build_only": 1,
+    "max_weight_delta": 0.0613
+   },
+   {
+    "group": "LeftHand",
+    "shared": 250,
+    "master_only": 8,
+    "build_only": 43,
+    "max_weight_delta": 0.2183
+   },
+   {
+    "group": "LeftHandFinger01_01",
+    "shared": 59,
+    "master_only": 80,
+    "build_only": 6,
+    "max_weight_delta": 0.5177
+   },
+   {
+    "group": "LeftHandFinger01_02",
+    "shared": 59,
+    "master_only": 37,
+    "build_only": 0,
+    "max_weight_delta": 0.211
+   },
+   {
+    "group": "LeftHandFinger01_03",
+    "shared": 42,
+    "master_only": 24,
+    "build_only": 0,
+    "max_weight_delta": 0.4804
+   },
+   {
+    "group": "LeftHandFinger02_01",
+    "shared": 68,
+    "master_only": 42,
+    "build_only": 79,
+    "max_weight_delta": 0.492
+   },
+   {
+    "group": "LeftHandFinger02_02",
+    "shared": 83,
+    "master_only": 19,
+    "build_only": 49,
+    "max_weight_delta": 0.5734
+   },
+   {
+    "group": "LeftHandFinger02_03",
+    "shared": 44,
+    "master_only": 59,
+    "build_only": 0,
+    "max_weight_delta": 0.421
+   },
+   {
+    "group": "LeftHandFinger03_01",
+    "shared": 78,
+    "master_only": 84,
+    "build_only": 56,
+    "max_weight_delta": 0.2651
+   },
+   {
+    "group": "LeftHandFinger03_02",
+    "shared": 41,
+    "master_only": 6,
+    "build_only": 57,
+    "max_weight_delta": 0.251
+   },
+   {
+    "group": "LeftHandFinger03_03",
+    "shared": 55,
+    "master_only": 10,
+    "build_only": 0,
+    "max_weight_delta": 0.239
+   },
+   {
+    "group": "LeftHandFinger04_01",
+    "shared": 124,
+    "master_only": 9,
+    "build_only": 14,
+    "max_weight_delta": 0.2553
+   },
+   {
+    "group": "LeftHandFinger04_02",
+    "shared": 72,
+    "master_only": 7,
+    "build_only": 34,
+    "max_weight_delta": 0.1008
+   },
+   {
+    "group": "LeftHandFinger04_03",
+    "shared": 58,
+    "master_only": 1,
+    "build_only": 20,
+    "max_weight_delta": 0.1009
+   },
+   {
+    "group": "LeftHandFinger05_01",
+    "shared": 168,
+    "master_only": 8,
+    "build_only": 19,
+    "max_weight_delta": 0.1236
+   },
+   {
+    "group": "LeftHandFinger05_02",
+    "shared": 125,
+    "master_only": 6,
+    "build_only": 22,
+    "max_weight_delta": 0.1349
+   },
+   {
+    "group": "LeftHandFinger05_03",
+    "shared": 98,
+    "master_only": 3,
+    "build_only": 3,
+    "max_weight_delta": 0.0812
+   },
+   {
+    "group": "RightForeArmAdjust",
+    "shared": 27,
+    "master_only": 0,
+    "build_only": 0,
+    "max_weight_delta": 0.0071
+   },
+   {
+    "group": "RightForeArmTwistAdjust",
+    "shared": 52,
+    "master_only": 3,
+    "build_only": 2,
+    "max_weight_delta": 0.0556
+   },
+   {
+    "group": "RightHand",
+    "shared": 246,
+    "master_only": 14,
+    "build_only": 18,
+    "max_weight_delta": 0.2198
+   },
+   {
+    "group": "RightHandFinger01_01",
+    "shared": 44,
+    "master_only": 91,
+    "build_only": 2,
+    "max_weight_delta": 0.477
+   },
+   {
+    "group": "RightHandFinger01_02",
+    "shared": 64,
+    "master_only": 62,
+    "build_only": 0,
+    "max_weight_delta": 0.3012
+   },
+   {
+    "group": "RightHandFinger01_03",
+    "shared": 38,
+    "master_only": 43,
+    "build_only": 0,
+    "max_weight_delta": 0.5138
+   },
+   {
+    "group": "RightHandFinger02_01",
+    "shared": 61,
+    "master_only": 32,
+    "build_only": 89,
+    "max_weight_delta": 0.5591
+   },
+   {
+    "group": "RightHandFinger02_02",
+    "shared": 78,
+    "master_only": 23,
+    "build_only": 51,
+    "max_weight_delta": 0.3463
+   },
+   {
+    "group": "RightHandFinger02_03",
+    "shared": 44,
+    "master_only": 55,
+    "build_only": 0,
+    "max_weight_delta": 0.3804
+   },
+   {
+    "group": "RightHandFinger03_01",
+    "shared": 86,
+    "master_only": 71,
+    "build_only": 62,
+    "max_weight_delta": 0.2831
+   },
+   {
+    "group": "RightHandFinger03_02",
+    "shared": 32,
+    "master_only": 5,
+    "build_only": 73,
+    "max_weight_delta": 0.2422
+   },
+   {
+    "group": "RightHandFinger03_03",
+    "shared": 48,
+    "master_only": 6,
+    "build_only": 3,
+    "max_weight_delta": 0.2175
+   },
+   {
+    "group": "RightHandFinger04_01",
+    "shared": 122,
+    "master_only": 11,
+    "build_only": 19,
+    "max_weight_delta": 0.3278
+   },
+   {
+    "group": "RightHandFinger04_02",
+    "shared": 70,
+    "master_only": 6,
+    "build_only": 32,
+    "max_weight_delta": 0.0749
+   },
+   {
+    "group": "RightHandFinger04_03",
+    "shared": 54,
+    "master_only": 3,
+    "build_only": 18,
+    "max_weight_delta": 0.0939
+   },
+   {
+    "group": "RightHandFinger05_01",
+    "shared": 173,
+    "master_only": 7,
+    "build_only": 20,
+    "max_weight_delta": 0.1214
+   },
+   {
+    "group": "RightHandFinger05_02",
+    "shared": 128,
+    "master_only": 4,
+    "build_only": 43,
+    "max_weight_delta": 0.1743
+   },
+   {
+    "group": "RightHandFinger05_03",
+    "shared": 101,
+    "master_only": 0,
+    "build_only": 4,
+    "max_weight_delta": 0.0682
+   }
+  ]
+ },
+ "Swat_Gloves_F": {
+  "name": "Swat_Gloves_F",
+  "topology_same": true,
+  "matrix_identical": false,
+  "matrix_delta": 4.225294105708599e-07,
+  "rest_displacement_mm": {
+   "median": 28.352066321490376,
+   "p95": 51.466003909296354,
+   "max": 59.153772806624154,
+   "mean": 29.73184808202106,
+   "consistent_direction": 12.461455352543608
+  },
+  "evaluated_displacement_mm": {
+   "median": 28.352064821789106,
+   "p95": 51.465909784885156,
+   "max": 59.15383418408582
+  },
+  "master_clearance": {
+   "all": {
+    "n": 953,
+    "median_mm": 15.522542766426525,
+    "p95_mm": 31.762813956011062,
+    "worst_mm": 2.9335805810889273,
+    "inside": 0
+   },
+   "shell0": {
+    "n": 476,
+    "median_mm": 15.540319790653065,
+    "p95_mm": 31.15769182421322,
+    "worst_mm": 2.9335805810889273,
+    "inside": 0
+   },
+   "shell1": {
+    "n": 477,
+    "median_mm": 15.522542766426525,
+    "p95_mm": 32.545852421550045,
+    "worst_mm": 3.035141016400626,
+    "inside": 0
+   }
+  },
+  "build_clearance": {
+   "all": {
+    "n": 953,
+    "median_mm": 14.045806057516014,
+    "p95_mm": 41.30192142973091,
+    "worst_mm": -4.445197585960394,
+    "inside": 12
+   },
+   "shell0": {
+    "n": 476,
+    "median_mm": 12.82416054064755,
+    "p95_mm": 27.712613847106752,
+    "worst_mm": -4.445197585960394,
+    "inside": 7
+   },
+   "shell1": {
+    "n": 477,
+    "median_mm": 16.742720690095307,
+    "p95_mm": 50.8956031154292,
+    "worst_mm": -3.9674993776441,
+    "inside": 5
+   }
+  },
+  "master_evaluated_clearance": {
+   "all": {
+    "n": 953,
+    "median_mm": 15.522327556099834,
+    "p95_mm": 31.762818229101175,
+    "worst_mm": 2.9335699649388456,
+    "inside": 0
+   },
+   "shell0": {
+    "n": 476,
+    "median_mm": 15.540317720311755,
+    "p95_mm": 31.15778446713495,
+    "worst_mm": 2.9335699649388456,
+    "inside": 0
+   },
+   "shell1": {
+    "n": 477,
+    "median_mm": 15.522327556099834,
+    "p95_mm": 32.54589236168539,
+    "worst_mm": 3.0349332729061578,
+    "inside": 0
+   }
+  },
+  "body_same": true,
+  "pose_deviation_master": [],
+  "pose_deviation_build": [],
+  "hand_heads_master": {
+   "LeftHand": [
+    2.3683929443359375,
+    0.024143869057297707,
+    1.2114503383636475
+   ],
+   "RightHand": [
+    1.1993076801300049,
+    0.0241073127835989,
+    1.2114531993865967
+   ]
+  },
+  "hand_heads_build": {
+   "LeftHand": [
+    2.3683929443359375,
+    0.024143777787685394,
+    1.2114503383636475
+   ],
+   "RightHand": [
+    1.1993076801300049,
+    0.0241073127835989,
+    1.2114531993865967
+   ]
+  },
+  "fits": [
+   {
+    "shell": "whole",
+    "mode": "rigid",
+    "scale": 1.0,
+    "residual_median_mm": 25.988383360315098,
+    "residual_p95_mm": 47.7320755973823,
+    "residual_max_mm": 58.179306385197044,
+    "rotation_deg": 3.086110023273485,
+    "translation_mm": 54.25512895920248
+   },
+   {
+    "shell": "whole",
+    "mode": "similarity",
+    "scale": 0.9989094638061573,
+    "residual_median_mm": 25.958781275401936,
+    "residual_p95_mm": 47.87021884477529,
+    "residual_max_mm": 58.226956866006375,
+    "rotation_deg": 3.086110023273485,
+    "translation_mm": 53.97863544951268
+   },
+   {
+    "shell": "shell0",
+    "mode": "rigid",
+    "scale": 1.0,
+    "residual_median_mm": 8.954033417506661,
+    "residual_p95_mm": 19.704606411262667,
+    "residual_max_mm": 39.89768243957671,
+    "rotation_deg": 19.847550558941673,
+    "translation_mm": 293.25231397144154
+   },
+   {
+    "shell": "shell0",
+    "mode": "similarity",
+    "scale": 1.052015927488007,
+    "residual_median_mm": 7.120995010986075,
+    "residual_p95_mm": 21.09992969160769,
+    "residual_max_mm": 38.878552617815636,
+    "rotation_deg": 19.847550558941673,
+    "translation_mm": 314.2991968263453
+   },
+   {
+    "shell": "shell1",
+    "mode": "rigid",
+    "scale": 1.0,
+    "residual_median_mm": 8.724763478309121,
+    "residual_p95_mm": 22.03308793715377,
+    "residual_max_mm": 36.03384131912654,
+    "rotation_deg": 34.02580819835103,
+    "translation_mm": 1565.5264323533563
+   },
+   {
+    "shell": "shell1",
+    "mode": "similarity",
+    "scale": 1.049454713686204,
+    "residual_median_mm": 6.658555422154416,
+    "residual_p95_mm": 23.90315063345314,
+    "residual_max_mm": 35.39622338549972,
+    "rotation_deg": 34.02580819835103,
+    "translation_mm": 1609.8135952716746
+   }
+  ],
+  "groups_master": [
+   "LeftForeArmAdjust",
+   "LeftForeArmTwistAdjust",
+   "LeftHand",
+   "LeftHandFinger01_01",
+   "LeftHandFinger01_02",
+   "LeftHandFinger01_03",
+   "LeftHandFinger02_01",
+   "LeftHandFinger02_02",
+   "LeftHandFinger02_03",
+   "LeftHandFinger03_01",
+   "LeftHandFinger03_02",
+   "LeftHandFinger03_03",
+   "LeftHandFinger04_01",
+   "LeftHandFinger04_02",
+   "LeftHandFinger04_03",
+   "LeftHandFinger05_01",
+   "LeftHandFinger05_02",
+   "LeftHandFinger05_03",
+   "RightForeArmAdjust",
+   "RightForeArmTwistAdjust",
+   "RightHand",
+   "RightHandFinger01_01",
+   "RightHandFinger01_02",
+   "RightHandFinger01_03",
+   "RightHandFinger02_01",
+   "RightHandFinger02_02",
+   "RightHandFinger02_03",
+   "RightHandFinger03_01",
+   "RightHandFinger03_02",
+   "RightHandFinger03_03",
+   "RightHandFinger04_01",
+   "RightHandFinger04_02",
+   "RightHandFinger04_03",
+   "RightHandFinger05_01",
+   "RightHandFinger05_02",
+   "RightHandFinger05_03"
+  ],
+  "groups_build": [
+   "LeftForeArmAdjust",
+   "LeftForeArmTwistAdjust",
+   "LeftHand",
+   "LeftHandFinger01_01",
+   "LeftHandFinger02_01",
+   "LeftHandFinger02_02",
+   "LeftHandFinger02_03",
+   "LeftHandFinger03_01",
+   "LeftHandFinger03_02",
+   "LeftHandFinger03_03",
+   "LeftHandFinger04_01",
+   "LeftHandFinger04_02",
+   "LeftHandFinger04_03",
+   "LeftHandFinger05_01",
+   "LeftHandFinger05_02",
+   "LeftHandFinger05_03",
+   "RightForeArmAdjust",
+   "RightForeArmTwistAdjust",
+   "RightHand",
+   "RightHandFinger01_01",
+   "RightHandFinger02_01",
+   "RightHandFinger02_02",
+   "RightHandFinger02_03",
+   "RightHandFinger03_01",
+   "RightHandFinger03_02",
+   "RightHandFinger03_03",
+   "RightHandFinger04_01",
+   "RightHandFinger04_02",
+   "RightHandFinger04_03",
+   "RightHandFinger05_01",
+   "RightHandFinger05_02",
+   "RightHandFinger05_03"
+  ],
+  "weight_diff": [
+   {
+    "group": "LeftForeArmAdjust",
+    "shared": 38,
+    "master_only": 0,
+    "build_only": 0,
+    "max_weight_delta": 0.0203
+   },
+   {
+    "group": "LeftForeArmTwistAdjust",
+    "shared": 45,
+    "master_only": 0,
+    "build_only": 7,
+    "max_weight_delta": 0.0921
+   },
+   {
+    "group": "LeftHand",
+    "shared": 245,
+    "master_only": 0,
+    "build_only": 47,
+    "max_weight_delta": 0.2478
+   },
+   {
+    "group": "LeftHandFinger01_01",
+    "shared": 23,
+    "master_only": 70,
+    "build_only": 0,
+    "max_weight_delta": 0.2555
+   },
+   {
+    "group": "LeftHandFinger01_02",
+    "master_only": 120,
+    "build_only": 0
+   },
+   {
+    "group": "LeftHandFinger01_03",
+    "master_only": 99,
+    "build_only": 0
+   },
+   {
+    "group": "LeftHandFinger02_01",
+    "shared": 48,
+    "master_only": 30,
+    "build_only": 111,
+    "max_weight_delta": 0.5418
+   },
+   {
+    "group": "LeftHandFinger02_02",
+    "shared": 70,
+    "master_only": 48,
+    "build_only": 45,
+    "max_weight_delta": 0.4713
+   },
+   {
+    "group": "LeftHandFinger02_03",
+    "shared": 71,
+    "master_only": 49,
+    "build_only": 2,
+    "max_weight_delta": 0.6087
+   },
+   {
+    "group": "LeftHandFinger03_01",
+    "shared": 51,
+    "master_only": 43,
+    "build_only": 99,
+    "max_weight_delta": 0.3405
+   },
+   {
+    "group": "LeftHandFinger03_02",
+    "shared": 30,
+    "master_only": 45,
+    "build_only": 121,
+    "max_weight_delta": 0.3056
+   },
+   {
+    "group": "LeftHandFinger03_03",
+    "shared": 69,
+    "master_only": 10,
+    "build_only": 23,
+    "max_weight_delta": 0.6814
+   },
+   {
+    "group": "LeftHandFinger04_01",
+    "shared": 121,
+    "master_only": 8,
+    "build_only": 19,
+    "max_weight_delta": 0.163
+   },
+   {
+    "group": "LeftHandFinger04_02",
+    "shared": 79,
+    "master_only": 4,
+    "build_only": 36,
+    "max_weight_delta": 0.1935
+   },
+   {
+    "group": "LeftHandFinger04_03",
+    "shared": 75,
+    "master_only": 4,
+    "build_only": 17,
+    "max_weight_delta": 0.5215
+   },
+   {
+    "group": "LeftHandFinger05_01",
+    "shared": 156,
+    "master_only": 18,
+    "build_only": 13,
+    "max_weight_delta": 0.0697
+   },
+   {
+    "group": "LeftHandFinger05_02",
+    "shared": 122,
+    "master_only": 10,
+    "build_only": 9,
+    "max_weight_delta": 0.0906
+   },
+   {
+    "group": "LeftHandFinger05_03",
+    "shared": 106,
+    "master_only": 1,
+    "build_only": 10,
+    "max_weight_delta": 0.0713
+   },
+   {
+    "group": "RightForeArmAdjust",
+    "shared": 37,
+    "master_only": 0,
+    "build_only": 0,
+    "max_weight_delta": 0.0134
+   },
+   {
+    "group": "RightForeArmTwistAdjust",
+    "shared": 48,
+    "master_only": 1,
+    "build_only": 3,
+    "max_weight_delta": 0.0689
+   },
+   {
+    "group": "RightHand",
+    "shared": 260,
+    "master_only": 0,
+    "build_only": 42,
+    "max_weight_delta": 0.2008
+   },
+   {
+    "group": "RightHandFinger01_01",
+    "shared": 43,
+    "master_only": 48,
+    "build_only": 4,
+    "max_weight_delta": 0.4039
+   },
+   {
+    "group": "RightHandFinger01_02",
+    "master_only": 112,
+    "build_only": 0
+   },
+   {
+    "group": "RightHandFinger01_03",
+    "master_only": 95,
+    "build_only": 0
+   },
+   {
+    "group": "RightHandFinger02_01",
+    "shared": 47,
+    "master_only": 25,
+    "build_only": 115,
+    "max_weight_delta": 0.4101
+   },
+   {
+    "group": "RightHandFinger02_02",
+    "shared": 94,
+    "master_only": 13,
+    "build_only": 41,
+    "max_weight_delta": 0.3675
+   },
+   {
+    "group": "RightHandFinger02_03",
+    "shared": 55,
+    "master_only": 70,
+    "build_only": 1,
+    "max_weight_delta": 0.4252
+   },
+   {
+    "group": "RightHandFinger03_01",
+    "shared": 80,
+    "master_only": 33,
+    "build_only": 60,
+    "max_weight_delta": 0.2521
+   },
+   {
+    "group": "RightHandFinger03_02",
+    "shared": 11,
+    "master_only": 58,
+    "build_only": 83,
+    "max_weight_delta": 0.2586
+   },
+   {
+    "group": "RightHandFinger03_03",
+    "shared": 56,
+    "master_only": 22,
+    "build_only": 38,
+    "max_weight_delta": 0.7912
+   },
+   {
+    "group": "RightHandFinger04_01",
+    "shared": 115,
+    "master_only": 2,
+    "build_only": 42,
+    "max_weight_delta": 0.2571
+   },
+   {
+    "group": "RightHandFinger04_02",
+    "shared": 84,
+    "master_only": 4,
+    "build_only": 29,
+    "max_weight_delta": 0.2383
+   },
+   {
+    "group": "RightHandFinger04_03",
+    "shared": 74,
+    "master_only": 3,
+    "build_only": 18,
+    "max_weight_delta": 0.7238
+   },
+   {
+    "group": "RightHandFinger05_01",
+    "shared": 165,
+    "master_only": 10,
+    "build_only": 11,
+    "max_weight_delta": 0.0749
+   },
+   {
+    "group": "RightHandFinger05_02",
+    "shared": 130,
+    "master_only": 0,
+    "build_only": 7,
+    "max_weight_delta": 0.0433
+   },
+   {
+    "group": "RightHandFinger05_03",
+    "shared": 109,
+    "master_only": 0,
+    "build_only": 2,
+    "max_weight_delta": 0.0744
+   }
+  ]
+ }
+}

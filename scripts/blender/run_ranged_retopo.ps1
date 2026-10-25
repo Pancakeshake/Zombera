@@ -111,6 +111,26 @@ $ErrorActionPreference = "Continue"
 if (-not (Test-Path $Blender)) { throw "Blender not found: $Blender" }
 if (-not (Test-Path $Master))  { throw "Master blend not found: $Master" }
 
+# A crash is not a reported failure: Blender writes a traceback to stderr and exits non-zero, but never
+# emits `DONE ... ok=False`, and the previous run's output still satisfies Test-Path. Check the real exit
+# code at every stage and quote the stderr/log tail, so the message names the traceback.
+function Get-BlenderExitError($code, $log) {
+    if ($code -eq 0) { return $null }
+    $errFile = "$log.err"
+    $tail = @()
+    foreach ($f in @($log, $errFile)) {
+        if (Test-Path $f) {
+            $tail += @(Get-Content $f -Tail 8 -ErrorAction SilentlyContinue)
+        }
+    }
+    return "Blender exited with code $code - see $log and $errFile`n$($tail -join "`n")"
+}
+
+# `--python-exit-code 1` (passed before `--python` on every call below) is the other half of this gate.
+# On an uncaught Python exception Blender prints a traceback, keeps going and still exits 0, so without
+# the flag a stage that raised looks exactly like one that ran - and the output-file checks then pass on
+# the PREVIOUS run's file, which is the defect this gate exists to close.
+#
 # THE DEFAULT SET IS BUILT HERE, NOT IN THE param() BLOCK. This is the third design and the first that
 # survives being launched as a scheduled/background process.
 #
@@ -217,8 +237,14 @@ foreach ($w in $WeaponList) {
         $status.extract = "skipped"
     } else {
         $log = Join-Path $OutDir "$w-0-extract.log"
-        & $Blender --background --factory-startup --python (Join-Path $scripts "extract-weapon-source.py") -- `
+        & $Blender --background --factory-startup --python-exit-code 1 --python (Join-Path $scripts "extract-weapon-source.py") -- `
             --blend $Master --object $w --output $src *> $log
+        $exitErr = Get-BlenderExitError $LASTEXITCODE $log
+        if ($exitErr) {
+            Write-Host "  0/5 extract  FAILED: $exitErr" -ForegroundColor Red
+            $results += [pscustomobject]$status
+            if ($StopAfterFirst) { break } else { continue }
+        }
         if (-not (Test-Path $src)) {
             Write-Host "  0/5 extract  FAILED - see $log" -ForegroundColor Red
             $results += [pscustomobject]$status
@@ -240,13 +266,21 @@ foreach ($w in $WeaponList) {
         $modeArg = @()
         if ($Mode -ne "adaptive") { $modeArg = @("--exact") }
         Write-Host "  1/5 retopo   launching GUI Blender, mode=$Mode (Quad Remesher needs a live host)..." -ForegroundColor DarkGray
-        $proc = Start-Process -FilePath $Blender -PassThru -RedirectStandardOutput $log `
+        # `-Wait` is required for `$proc.ExitCode` to be populated: with -PassThru alone it stays null
+        # even after an explicit WaitForExit(), which would make a successful run look like a crash.
+        $proc = Start-Process -FilePath $Blender -PassThru -Wait -RedirectStandardOutput $log `
             -RedirectStandardError "$log.err" -ArgumentList (@(
-            "--factory-startup", "--python", (Join-Path $scripts "quad_remesh_gui_cli.py"), "--",
+            "--factory-startup", "--python-exit-code", "1", "--python", (Join-Path $scripts "quad_remesh_gui_cli.py"), "--",
             "--input", $src, "--object", $w, "--output", $retopo,
             "--quads", "$Quads", "--adaptive", "$AdaptiveSize", "--symmetry", "none", "--keep-source"
         ) + $modeArg)
         $proc.WaitForExit()
+        $exitErr = Get-BlenderExitError $proc.ExitCode $log
+        if ($exitErr) {
+            Write-Host "  1/5 retopo   FAILED: $exitErr" -ForegroundColor Red
+            $results += [pscustomobject]$status
+            if ($StopAfterFirst) { break } else { continue }
+        }
 
         if (-not (Test-Path $retopo)) {
             Write-Host "  1/5 retopo   FAILED - see $log and $log.err" -ForegroundColor Red
@@ -286,8 +320,14 @@ foreach ($w in $WeaponList) {
 
     # ---- 2. UV unwrap + bake
     $log = Join-Path $OutDir "$w-2-bake.log"
-    & $Blender --background --factory-startup --python (Join-Path $scripts "qr_bake_textures.py") -- `
+    & $Blender --background --factory-startup --python-exit-code 1 --python (Join-Path $scripts "qr_bake_textures.py") -- `
         $retopo $w "${w}_source" $OutDir $Res 16 *> $log
+    $exitErr = Get-BlenderExitError $LASTEXITCODE $log
+    if ($exitErr) {
+        Write-Host "  2/5 bake     FAILED: $exitErr" -ForegroundColor Red
+        $results += [pscustomobject]$status
+        if ($StopAfterFirst) { break } else { continue }
+    }
     if (-not (Test-Path $baked)) {
         Write-Host "  2/5 bake     FAILED (no $baked) - see $log" -ForegroundColor Red
         $results += [pscustomobject]$status
@@ -304,8 +344,14 @@ foreach ($w in $WeaponList) {
 
     # ---- 3. pad (per-weapon directory)
     $log = Join-Path $OutDir "$w-3-pad.log"
-    & $Blender --background --factory-startup --python (Join-Path $scripts "pad_baked_textures.py") -- `
+    & $Blender --background --factory-startup --python-exit-code 1 --python (Join-Path $scripts "pad_baked_textures.py") -- `
         --mesh $baked --output $padded --object $w --reach $Reach --padded-dir $padDir *> $log
+    $exitErr = Get-BlenderExitError $LASTEXITCODE $log
+    if ($exitErr) {
+        Write-Host "  3/5 pad      FAILED: $exitErr" -ForegroundColor Red
+        $results += [pscustomobject]$status
+        if ($StopAfterFirst) { break } else { continue }
+    }
     if (-not ((Get-Content $log -Raw) -match "DONE_PAD")) {
         Write-Host "  3/5 pad      did not report DONE_PAD - see $log" -ForegroundColor Red
         $tail = Get-Content $log -ErrorAction SilentlyContinue | Select-Object -Last 4
@@ -321,9 +367,15 @@ foreach ($w in $WeaponList) {
 
     # ---- 4. export
     $log = Join-Path $ExportDir "$w-4-export.log"
-    & $Blender --background --factory-startup --python (Join-Path $scripts "rig_with_padded.py") -- `
+    & $Blender --background --factory-startup --python-exit-code 1 --python (Join-Path $scripts "rig_with_padded.py") -- `
         --rigged $padded --padded $padDir --output $final `
         --fbx $fbx --textures $texDir --object $w *> $log
+    $exitErr = Get-BlenderExitError $LASTEXITCODE $log
+    if ($exitErr) {
+        Write-Host "  4/5 export   FAILED: $exitErr" -ForegroundColor Red
+        $results += [pscustomobject]$status
+        if ($StopAfterFirst) { break } else { continue }
+    }
     if (-not (Test-Path $fbx)) {
         Write-Host "  4/5 export   FAILED - see $log" -ForegroundColor Red
         $results += [pscustomobject]$status

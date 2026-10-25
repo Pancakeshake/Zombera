@@ -1,11 +1,11 @@
-# Diff the bone names UMA declares in its TPose assets against the bone names of the rig we
+﻿# Diff the bone names UMA declares in its TPose assets against the bone names of the rig we
 # author garments against (dumped from Blender into bone-compare.json).
 #
 # Reads only; writes uma-export/rig-name-diff.txt.
 
 $ErrorActionPreference = 'Stop'
 
-$dump   = 'A:\Zombera\artifacts\jobs\artifacts\uma-export\unity-rig-dump.txt'
+$dump   = 'A:\Zombera\artifacts\uma-export\unity-rig-dump.txt'
 $json   = 'A:\Zombera\artifacts\uma-export\bone-compare.json'
 $out    = 'A:\Zombera\artifacts\uma-export\rig-name-diff.txt'
 
@@ -47,9 +47,27 @@ Add-Line ""
 Add-Line ("our authored rig : armature='$workArm'  bones=" + $workBones.Count)
 Add-Line ""
 
+# UMA adds these bones to every race's TPose. They are not bones of the rig garments are
+# authored against, so they belong on the TPose side of the diff and are not a disagreement.
+#   Global, Position, Hips   UMA's wrapper chain, pinned at the avatar's feet (AGENTS.md).
+#   <Race>_Unified           the race's own root bone.
+#   <Race>_Unified(Clone)    the _Mecanim TPoses carry that root as a clone of itself.
+#   UMA_<Race>_Rig           UMA's rig wrapper bone.
+#   UMA_Human_<Race>         UMA's human wrapper bone.
+$expectedUmaBones = @(
+    'Global', 'Position', 'Hips',
+    'Male_Unified', 'Male_Unified(Clone)', 'Female_Unified', 'Female_Unified(Clone)',
+    'UMA_Male_Rig', 'UMA_Female_Rig', 'UMA_Human_Male', 'UMA_Human_Female'
+)
+
+$sectionsCompared = 0
+$sectionsDiffer   = 0
+$seenExpected     = New-Object System.Collections.Generic.HashSet[string]
+
 foreach ($path in ($sections.Keys | Sort-Object)) {
     $tp = @($sections[$path])
     if ($tp.Count -eq 0) { continue }
+    $sectionsCompared++
 
     $tpset  = New-Object System.Collections.Generic.HashSet[string]
     foreach ($n in $tp) { [void]$tpset.Add($n) }
@@ -58,16 +76,38 @@ foreach ($path in ($sections.Keys | Sort-Object)) {
 
     $inTpOnly  = @($tp | Where-Object { -not $workset.Contains($_) } | Sort-Object -Unique)
     $inWorkOnly = @($workBones | Where-Object { -not $tpset.Contains($_) } | Sort-Object -Unique)
+    $expectedHere = @($inTpOnly | Where-Object { $expectedUmaBones -contains $_ } | Sort-Object -Unique)
+    $unexpected   = @($inTpOnly | Where-Object { $expectedUmaBones -notcontains $_ } | Sort-Object -Unique)
+    foreach ($n in $expectedHere) { [void]$seenExpected.Add($n) }
     $shared = 0
     foreach ($n in $workBones) { if ($tpset.Contains($n)) { $shared++ } }
 
     Add-Line ("--- " + (Split-Path $path -Leaf) + " ---")
     Add-Line ("  declared=" + $tp.Count + "  ours=" + $workBones.Count + "  shared=" + $shared)
-    Add-Line ("  in TPose only (" + $inTpOnly.Count + "): " + (($inTpOnly -join ', ') -replace '^$', '(none)'))
+    Add-Line ("  expected UMA bones (" + $expectedHere.Count + "): " + (($expectedHere -join ', ') -replace '^$', '(none)'))
+    Add-Line ("  in TPose only (" + $unexpected.Count + "): " + (($unexpected -join ', ') -replace '^$', '(none)'))
     Add-Line ("  in ours only  (" + $inWorkOnly.Count + "): " + (($inWorkOnly -join ', ') -replace '^$', '(none)'))
     Add-Line ""
+
+    if ($unexpected.Count -gt 0 -or $inWorkOnly.Count -gt 0) { $sectionsDiffer++ }
 }
+
+# The expected list is an assertion, not a skip-list: any expected bone the dump no longer
+# declares means the expectation itself is stale and must not pass silently.
+$staleExpected = @($expectedUmaBones | Where-Object { -not $seenExpected.Contains($_) } | Sort-Object)
 
 $text = $sb.ToString()
 Set-Content -Path $out -Value $text -Encoding UTF8
 Write-Output $text
+
+if ($sectionsDiffer -gt 0 -or $staleExpected.Count -gt 0) {
+    if ($sectionsDiffer -gt 0) {
+        Write-Output ("FAILED: " + $sectionsDiffer + " of " + $sectionsCompared + " TPose section(s) disagree with the authored rig")
+    }
+    if ($staleExpected.Count -gt 0) {
+        Write-Output ("FAILED: expected UMA bone(s) not declared by this dump: " + ($staleExpected -join ', '))
+    }
+    exit 1
+}
+Write-Output ("OK: " + $sectionsCompared + " TPose section(s) match the authored rig; only UMA's expected wrapper bones differ")
+

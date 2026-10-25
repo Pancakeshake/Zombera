@@ -152,6 +152,28 @@ namespace Zombera.Editor
         public float CellSize => _cellSize;
 
         /// <summary>
+        ///     Signed distance recorded for a point this query could not resolve at all. "The query found nothing"
+        ///     means the point was never measured - a degenerate triangle set, or a ring walk that ran out before
+        ///     touching the body - so it must not read as clearance. It is recorded as penetrating, one full metre
+        ///     inside, which is past every tolerance in the acceptance gate.
+        /// </summary>
+        public const float UnresolvedSignedDistanceMetres = -1f;
+
+        /// <summary>
+        ///     The nearest-surface answer for a point whose distance MUST be measured. <see cref="TryClosest" /> can
+        ///     fail, and an empty answer is an UNMEASURED point rather than a point clear of the body, so the failure
+        ///     is substituted with a hit that records penetration at <see cref="UnresolvedSignedDistanceMetres" />.
+        ///     Both consumers read the answer through here - the fit, which reports <c>InsideAfter</c> and
+        ///     <c>ResidualRmsAfter</c>, and the acceptance gate's nearest pass - so the same empty result cannot be
+        ///     "clear" to one and "penetrating" to the other.
+        /// </summary>
+        public BodySurfaceHit ClosestOrUnresolved(Vector3 point)
+        {
+            if (TryClosest(point, out var hit)) return hit;
+            return new BodySurfaceHit(point, Vector3.zero, 0f, -1, UnresolvedSignedDistanceMetres);
+        }
+
+        /// <summary>
         ///     Finds the closest point on the body. Expands ring by ring and stops when the next ring cannot beat
         ///     the best hit, so a point far outside the body costs more than one inside it but stays bounded.
         /// </summary>

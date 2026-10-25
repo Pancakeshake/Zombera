@@ -30,6 +30,14 @@ namespace Zombera.Editor
         {
             public int Regenerated;
             public int Skipped;
+
+            /// <summary>
+            ///     Items this folder was asked to regenerate and could not. A skip is deliberate - the walk
+            ///     admits every ItemDefinition and one that is not UMA clothing is not an error - so a batch
+            ///     may only report success when nothing failed.
+            /// </summary>
+            public int Failed;
+
             public readonly List<string> Lines = new List<string>();
         }
 
@@ -42,6 +50,7 @@ namespace Zombera.Editor
             if (!AssetDatabase.IsValidFolder(dataFolder))
             {
                 result.Lines.Add("no Data folder at " + dataFolder);
+                result.Failed++;
                 return result;
             }
 
@@ -50,6 +59,7 @@ namespace Zombera.Editor
             if (generator == null)
             {
                 result.Lines.Add("no UMAGeneratorBuiltin in the open scene; icons need one to dress an avatar.");
+                result.Failed++;
                 return result;
             }
 
@@ -61,13 +71,17 @@ namespace Zombera.Editor
             {
                 var itemPath = AssetDatabase.GUIDToAssetPath(guids[i]);
                 var item = AssetDatabase.LoadAssetAtPath<ItemDefinition>(itemPath);
-                if (item == null) continue;
+                if (item == null)
+                {
+                    result.Failed++;
+                    result.Lines.Add("  FAILED " + itemPath + ": listed as an ItemDefinition but it does not load");
+                    continue;
+                }
 
                 var recipe = item.appearanceWardrobeRecipe as UMAWardrobeRecipe;
                 if (recipe == null)
                 {
-                    result.Skipped++;
-                    result.Lines.Add("  skip " + item.name + ": no wardrobe recipe (not UMA clothing)");
+                    RecordUnresolvedRecipe(item, result);
                     continue;
                 }
 
@@ -89,7 +103,7 @@ namespace Zombera.Editor
                 if (!UmaDressedAvatar.CaptureIcon(recipe, ResolveRace(recipe), slot, category, iconPath,
                         out var error))
                 {
-                    result.Skipped++;
+                    result.Failed++;
                     result.Lines.Add("  FAILED " + item.name + ": " + error);
                     continue;
                 }
@@ -97,7 +111,7 @@ namespace Zombera.Editor
                 var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(iconPath);
                 if (sprite == null)
                 {
-                    result.Skipped++;
+                    result.Failed++;
                     result.Lines.Add("  FAILED " + item.name + ": wrote " + iconPath + " but it is not a Sprite");
                     continue;
                 }
@@ -112,6 +126,27 @@ namespace Zombera.Editor
 
             AssetDatabase.SaveAssets();
             return result;
+        }
+
+        /// <summary>
+        ///     Records what an item with no loadable wardrobe recipe means. The pipeline writes the reference
+        ///     and the name together, and the runtime falls back to the name when the reference is gone
+        ///     (EquipmentSystem.TryApplyWardrobeRecipeName), so a name with no loadable recipe is clothing whose
+        ///     recipe asset is missing - a failure. Both empty is an item that is not UMA clothing at all, which
+        ///     is a deliberate skip.
+        /// </summary>
+        private static void RecordUnresolvedRecipe(ItemDefinition item, Result result)
+        {
+            if (!string.IsNullOrEmpty(item.appearanceWardrobeRecipeName))
+            {
+                result.Failed++;
+                result.Lines.Add("  FAILED " + item.name + ": recipe '" + item.appearanceWardrobeRecipeName +
+                                 "' is not a loadable UMAWardrobeRecipe");
+                return;
+            }
+
+            result.Skipped++;
+            result.Lines.Add("  skip " + item.name + ": no wardrobe recipe (not UMA clothing)");
         }
 
         /// <summary>The slot a recipe actually loads, which is the one its mesh comes from.</summary>
@@ -152,7 +187,7 @@ namespace Zombera.Editor
         {
             return EditorJobQueue.TryBegin(
                 "uma-regenerate-icons",
-                () => EditorJobResult.Success(RegenerateEverything()),
+                RegenerateEverything,
                 out var error)
                 ? "queued"
                 : "refused: " + error;
@@ -165,19 +200,25 @@ namespace Zombera.Editor
         [MenuItem("Tools/Items/Inventory Icons/Regenerate UMA Clothing Icons", priority = -490)]
         public static void RegenerateAllClothingIcons()
         {
-            Debug.Log(RegenerateEverything());
+            var result = RegenerateEverything();
+            if (result.Ok)
+                Debug.Log(result.Details);
+            else
+                Debug.LogError(result.Error + "\n" + result.Details);
         }
 
         /// <summary>
         ///     Walks every clothing folder that holds an ItemDefinition and re-renders its icons. Returns the
-        ///     summary as a string rather than logging it, so the result and the menu item share one path and
-        ///     the queued job can hand it straight to the job queue's details block.
+        ///     result rather than logging it, so the menu item and the queued job share one path: the job queue
+        ///     takes the EditorJobResult straight to its status file, and the menu logs its details. A run that
+        ///     failed anywhere is a failing result, so a missing root or a broken rig cannot look like a clean
+        ///     one.
         /// </summary>
-        private static string RegenerateEverything()
+        private static EditorJobResult RegenerateEverything()
         {
             const string root = "Assets/01_Game/03_Characters/Clothing";
             if (!AssetDatabase.IsValidFolder(root))
-                return "[UmaIconRegenerator] no clothing root at " + root;
+                return EditorJobResult.Failure("[UmaIconRegenerator] no clothing root at " + root);
 
             var folders = new List<string>();
             foreach (var guid in AssetDatabase.FindAssets("t:ItemDefinition", new[] { root }))
@@ -194,22 +235,34 @@ namespace Zombera.Editor
             var report = new System.Text.StringBuilder();
             var regenerated = 0;
             var skipped = 0;
+            var failed = 0;
 
             for (var i = 0; i < folders.Count; i++)
             {
                 var result = RegenerateAll(folders[i]);
                 regenerated += result.Regenerated;
                 skipped += result.Skipped;
+                failed += result.Failed;
 
-                report.AppendLine(folders[i] + " -> " + result.Regenerated + " regenerated, " +
-                                  result.Skipped + " skipped");
+                var folderLine = folders[i] + " -> " + result.Regenerated + " regenerated, " +
+                                 result.Skipped + " skipped";
+                if (result.Failed > 0) folderLine += ", " + result.Failed + " failed";
+                report.AppendLine(folderLine);
                 for (var l = 0; l < result.Lines.Count; l++)
                     report.AppendLine(result.Lines[l]);
             }
 
+            // The success text is byte-identical when nothing failed; a failing run adds its count here and
+            // names every individual failure in the lines above.
             report.AppendLine("done: " + regenerated + " icon(s) regenerated across " +
-                              folders.Count + " folder(s), " + skipped + " skipped.");
-            return report.ToString();
+                              folders.Count + " folder(s), " + skipped + " skipped" +
+                              (failed > 0 ? ", " + failed + " failed" : "") + ".");
+
+            var details = report.ToString();
+            return failed == 0
+                ? EditorJobResult.Success(details)
+                : EditorJobResult.Failure(
+                    failed + " failure(s) during icon regeneration; the report names each one.", details);
         }
     }
 }

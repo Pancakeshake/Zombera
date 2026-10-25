@@ -180,10 +180,16 @@ def _bm_dimensions(bm):
 
 
 def _bevel(bm, style):
-    """Chamfer edges so facets catch light. Non-fatal if the op signature differs."""
+    """Chamfer edges so facets catch light; a bevel that bites nothing is a failure.
+
+    bmesh.ops.bevel does not raise when it cannot bite (offset clamped away by
+    clamp_overlap, degenerate edges) - it returns no new faces - so the face count is
+    compared before and after and a no-op is recorded, not passed off as success.
+    """
     bm.faces.ensure_lookup_table()
     dim = max(_bm_dimensions(bm)) or 1.0
     offset = dim * BEVEL_FRACTION
+    faces_before = len(bm.faces)
     try:
         bmesh.ops.bevel(
             bm,
@@ -197,6 +203,12 @@ def _bevel(bm, style):
         )
     except Exception as exc:  # noqa: BLE001 - record and keep the rock un-bevelled
         BEVEL_FAILURES.append("%s: %s" % (style, exc))
+        return
+
+    if len(bm.faces) <= faces_before:
+        BEVEL_FAILURES.append(
+            "%s: bevel produced no geometry (offset=%.5f, faces %d -> %d)"
+            % (style, offset, faces_before, len(bm.faces)))
 
 
 def _normalize(bm, target_size):
@@ -420,11 +432,61 @@ def main():
 
     os.makedirs(os.path.dirname(BLEND_PATH), exist_ok=True)
     try:
-        bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
+        # copy=True. A plain save_as_mainfile writes the CURRENT session to BLEND_PATH
+        # and then re-points the session at it, so an MCP run (which happens inside the
+        # artist's live GUI session) publishes whatever they had open into this artifact
+        # and their next Ctrl+S lands there instead of in their own file. copy=True
+        # writes the same file and leaves the session on the file it came from.
+        bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH, copy=True)
         print("SAVED_BLEND:", BLEND_PATH)
     except Exception as exc:  # exports above are already on disk
         print("BLEND_SAVE_FAILED: %s: %s" % (type(exc).__name__, exc))
     print("OUT_DIR:", OUT_DIR)
+    if BEVEL_FAILURES:
+        # Every asset was asked for a chamfer, and that chamfer is the only thing making
+        # the facets catch light, so a recorded bevel failure is a failed build - not a note.
+        raise RuntimeError("%d requested bevel(s) failed or produced no geometry: %s"
+                           % (len(BEVEL_FAILURES), BEVEL_FAILURES[:3]))
 
 
-main()
+def drop_temp_scene(scene):
+    """Remove the throwaway scene, leaving the artist's own scene exactly as it was.
+
+    The kit's collection, meshes and material are deliberately NOT deleted: they are in
+    bpy.data, which is where riprap_preview.py reads the RIPRAP_KIT collection from, so
+    the documented "run riprap_kit.py, then riprap_preview.py" flow still works. They
+    are unlinked from every scene once this scene goes, so a later save of the artist's
+    own file does not carry them.
+    """
+    bpy.data.scenes.remove(scene)
+
+
+def run():
+    """Build in a throwaway scene, then hand a live session its own scene back.
+
+    The documented invocation is `blender_mcp_client.py exec`, i.e. inside a GUI
+    session whose open file is somebody's work. ensure_collection() links into
+    bpy.context.scene.collection and main() clears the selection, so building straight
+    into that scene edits it, and read_factory_settings would DESTROY it (the
+    wall-rail builder's header records exactly that). A temp scene gives the same
+    isolation build_arch_kit3.py uses and is removed afterwards.
+    """
+    if bpy.app.background or bpy.context.window is None:
+        main()
+        return
+
+    original = bpy.context.window.scene
+    temp = bpy.data.scenes.new("RiprapKit_BUILD")
+    bpy.context.window.scene = temp
+    print("MCP_SAFE_MODE original_scene=%r temp_scene=%r" % (original.name, temp.name))
+    try:
+        main()
+    finally:
+        bpy.context.window.scene = original
+        drop_temp_scene(temp)
+        print("MCP_RESTORED scene=%r scenes_now=%s" % (
+            bpy.context.window.scene.name,
+            ",".join(s.name for s in bpy.data.scenes)))
+
+
+run()

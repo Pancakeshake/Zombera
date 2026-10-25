@@ -1,4 +1,4 @@
-# Fitting a Meshy garment onto a UMA body, inside Unity, without Blender
+﻿# Fitting a Meshy garment onto a UMA body, inside Unity, without Blender
 
 This records what the fitted-garment pipeline actually does and, more importantly, the things that were **measured and
 wrong** along the way. Every number below came from a run in this repo on the Meshy white T-shirt
@@ -109,7 +109,7 @@ Three separate defects all landed in the same 30 cm of cloth:
   With the acceptance gate in place the split became measurable: **28 of 28 remaining chords sit on facets wider than
   80 mm** — every single one on a triangle the pass refuses to look at. That is why it reported `30 → 2 after 6 passes`
   while the surface still cut **33 mm** into the arm at (±0.37, z 1.45–1.55). The second guard compounds it:
-  `MaxTotalMetres` (25 mm) is smaller than the displacement the deepest chord needs. Both are now settable statics and
+  `MaxTotalMetres` (25 mm) is smaller than the displacement the deepest chord needs. Both are now fixed guards (per-fit overrides go through the explicit-guard overload; they were settable statics until finding #231, which fixed them leaking across every later fit in a session) and
   are being re-measured, because a spike is caught independently by the gate's edge-growth check instead of by keeping
   the guard shut.
 - **The push that creates slivers** — the chord pass once moved a sleeve vertex 6 × 3 cm = 18 cm and stretched the
@@ -283,8 +283,10 @@ Two of those gates had to be fixed before they were worth anything, and both wer
 cannot be answered by a nearest-point test in a concavity: at the armpit the closest cloth is the chest panel *beside*
 the point rather than the sleeve over it, so correctly covered geometry still reads as 36 "behind the body" + 12
 "facing the wrong way". Making it decisive needs a ray cast along the body normal — and even then a hole's own rim
-looks exactly like the hem's. What it *is* good for is finding a garment that is not over the body at all, and saying
-where; the counts, the reason breakdown and a bounding box of the uncovered points are printed above the verdict.
+looks exactly like the hem's. What it *is* good for is finding a hole *inside* the region the garment covers, and saying
+where; the denominator is only the body points with cloth within 80 mm, so a garment that is not over the body at all
+drops out of the measurement instead of failing it. The counts, the reason breakdown and a bounding box of the uncovered
+points are printed above the verdict.
 
 
 ## What a garment SHOULD look like — measured from UMA's own content
@@ -345,3 +347,4 @@ preservation cannot work either (measured: both 6,000 and 9,000 budgets produced
 - A single dark notch at the collar rim (a rim triangle, not a body poke-through).
 - `IconCapture` still renders through its own path and warns that it is using the active scene rather than the icon
   render scene.
+

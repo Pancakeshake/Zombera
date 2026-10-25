@@ -368,8 +368,6 @@ def build_all(scene, out_dir):
 
     width_ok = abs(size[0] - EXPECT_W) < 1e-6
     height_ok = abs(size[2] - EXPECT_H) < 1e-6
-    thickness_ok = abs(size[1] - (PANEL_T + max(RIB_OUT, FRAME_T, HANDLE_OUT)
-                                 + PANEL_T * 0.5)) < 0.02
     base_ok = abs(min(zs)) < 1e-6
     centred_ok = abs(min(xs) + max(xs)) < 1e-6
     two_sided = SLOT_FRONT in slots and SLOT_BACK in slots
@@ -432,6 +430,9 @@ def build_all(scene, out_dir):
     print("GARAGE_VIOLATIONS=%s" % (",".join(bad) if bad else "none"))
     print("GARAGE_OUT=" + out_dir)
     print("GARAGE_DONE")
+    if bad:
+        print("GARAGE_VERDICT_FAILED")
+        sys.exit(1)
     return bad
 
 

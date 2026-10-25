@@ -421,7 +421,14 @@ if _flip_winding:
     say("reversed the face winding before export (cancels the axis-conversion handedness flip)")
 
 os.makedirs(os.path.dirname(TARGET), exist_ok=True)
-bpy.ops.export_scene.fbx(
+# DELETE THE STALE TARGET FIRST. The byte count below is read from whatever is at TARGET, so an export that
+# wrote nothing used to report the PREVIOUS run's file - and the re-import then certified that file, because
+# it opens TARGET rather than the mesh this run exported. A fresh target is also what makes "it exists"
+# mean "this run produced it".
+if os.path.exists(TARGET):
+    os.remove(TARGET)
+exported_verts = len(shirt.data.vertices)
+export_result = bpy.ops.export_scene.fbx(
     filepath=TARGET,
     object_types={"ARMATURE", "MESH"},
     global_scale=1.0,
@@ -437,6 +444,11 @@ bpy.ops.export_scene.fbx(
     path_mode="AUTO",
     embed_textures=False,
 )
+# The operator's own result, not the file's existence: 'FINISHED' is what the exporter returns on a real
+# write, and a bare getsize() below would raise OSError (or succeed on a zero-byte file) without this.
+if "FINISHED" not in export_result or not os.path.exists(TARGET):
+    raise SystemExit("export did not write %s (operator result %s); refusing to verify a stale file"
+                     % (TARGET, export_result))
 say("wrote %s (%d bytes)" % (TARGET, os.path.getsize(TARGET)))
 say("")
 
@@ -504,6 +516,12 @@ if meshes:
     if max(influences) > 4:
         problems.append("up to %d influences per vertex (Unity is FourBones)" % max(influences))
 
+    # The file this run wrote, not merely a file at TARGET: a re-import of the PREVIOUS garment passes every
+    # check above (they only measure what was imported), so the count is what ties the verdict to the export.
+    if len(mesh.data.vertices) != exported_verts:
+        problems.append("vertex count %d != source %d"
+                        % (len(mesh.data.vertices), exported_verts))
+
     if len(mesh.data.uv_layers) == 0:
         problems.append("no UV layer in export")
 else:
@@ -517,3 +535,10 @@ say("VERDICT: %s" % ("OK - garment is skinnable and rig-complete" if not problem
 with open(REPORT, "w", encoding="utf-8") as fh:
     fh.write("\n".join(lines))
 print("WROTE %s" % REPORT)
+
+# The verdict is the gate. Without this the script printed PROBLEMS and exited 0, so neither a caller nor
+# Blender could tell a failed verification from a passing one. The report is written first so the evidence
+# survives the failure; SystemExit then quits the Blender process (docs/quad-remesher-cli.md:369-372) and
+# `--python-exit-code 1` is what makes that non-zero.
+if problems:
+    raise SystemExit("export verification FAILED: " + "; ".join(problems))

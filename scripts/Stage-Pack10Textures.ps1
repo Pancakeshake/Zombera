@@ -14,7 +14,8 @@ WHAT IT EMITS, per sheet:
     <name>_basecolor_diffuse.jpg   sRGB colour      (q92)
     <name>_normal.png              normal map       (PNG - precision matters, JPEG artifacts here
                                                      show as faceting under UnpackNormalScale)
-    <name>_arm.png                 AO / Rough / Metal packed R/G/B, PNG (a data map, so no JPEG)
+    <name>_arm.jpg                 AO / Rough / Metal packed R/G/B, JPEG - see the note at the Arm()
+                                                     call for why this data map is not PNG
 
 WHY ARM IS COMPOSED. RoadSurfaceCommon.hlsl reads all three channels:
     occlusion = lerp(1.0, arm.r, _Occlusion)
@@ -150,10 +151,22 @@ $sheets = [ordered]@{
     'dusty_sidewalk_with_draining_69_97' = 0
 }
 
+# The staging tree is what a consumer copies, so it must hold this run's output and nothing else. A
+# sheet whose source folder is missing used to be a warning plus `continue`: its folder survived from
+# an earlier run, the printed size was measured over that stale folder, and the grand total was still
+# reported. So empty the tree first, and refuse to finish a run that cannot produce every sheet.
+if (Test-Path $Staging) {
+    $stagingRoot = (Resolve-Path -LiteralPath $Staging).ProviderPath
+    if ($stagingRoot -eq [System.IO.Path]::GetPathRoot($stagingRoot)) {
+        throw "refusing to clear a drive root: $stagingRoot"
+    }
+    Remove-Item -LiteralPath $stagingRoot -Recurse -Force
+}
+
 $total = 0L
 foreach ($name in $sheets.Keys) {
     $srcDir = Join-Path $Source "${name}_4K"
-    if (-not (Test-Path $srcDir)) { Write-Warning "missing source folder: $srcDir"; continue }
+    if (-not (Test-Path $srcDir)) { throw "missing source folder: $srcDir" }
 
     $cropSize = $sheets[$name]
     if ($cropSize -le 0) { $cropSize = $SourceSize }

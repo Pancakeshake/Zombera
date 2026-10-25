@@ -23,12 +23,6 @@ namespace Zombera.Editor
 {
     public static partial class UmaWeaponRepair
     {
-        private static readonly string[] TuningFields =
-        {
-            "baseDamage", "effectiveRange", "fireRate", "magazineSize",
-            "recoilForce", "spreadAngle", "reloadTimeSeconds"
-        };
-
         private static bool ApplyCreateWeaponData(WeaponRepairPlan plan, StringBuilder builder)
         {
             if (WeaponRepairAssets.Exists(plan.TargetWeaponDataPath))
@@ -71,11 +65,6 @@ namespace Zombera.Editor
             weapon.displayName = plan.Entry.ItemName;
             weapon.weaponCategory = (Zombera.Combat.WeaponCategory)plan.CategoryValue;
 
-            // Convention, not invention: the LOWERCASE CATEGORY NAME selects the animation set. The values
-            // that ship today are 'melee', 'rifle' and 'bow'; 'pistol' and 'shotgun' are correct but have no
-            // shipped example yet, because no pistol or shotgun ever had a working WeaponData.
-            weapon.animationProfileId = plan.Category.ToLowerInvariant();
-
             EditorUtility.SetDirty(weapon);
 
             if (previousCategory != weapon.weaponCategory)
@@ -93,14 +82,16 @@ namespace Zombera.Editor
         private static void ApplyBalanceTable(WeaponData weapon, WeaponRepairPlan plan, StringBuilder builder)
         {
             var serialized = new SerializedObject(weapon);
-            for (var i = 0; i < TuningFields.Length; i++)
+            var properties = new SerializedProperty[TuningColumns.Length];
+            for (var i = 0; i < TuningColumns.Length; i++)
             {
                 // A null-conditional cannot appear on the left of an assignment, and a renamed serialized
                 // field must not become a silent no-op - so a miss is reported.
-                var property = serialized.FindProperty(TuningFields[i]);
+                var property = serialized.FindProperty(TuningColumns[i]);
+                properties[i] = property;
                 if (property == null)
                 {
-                    builder.AppendLine("  WARNING serialized field '" + TuningFields[i] +
+                    builder.AppendLine("  WARNING serialized field '" + TuningColumns[i] +
                                        "' not found on WeaponData; that value keeps its default.");
                     continue;
                 }
@@ -111,13 +102,19 @@ namespace Zombera.Editor
             serialized.ApplyModifiedPropertiesWithoutUndo();
 
             EditorUtility.SetDirty(weapon);
-            builder.AppendLine("  tuning (PLACEHOLDER row [" + plan.CategoryValue + "] " + plan.Category + "): " +                               TuningColumns[0] + "=" + Format(weapon.baseDamage) +
-                               " " + TuningColumns[1] + "=" + Format(weapon.effectiveRange) +
-                               " " + TuningColumns[2] + "=" + Format(weapon.fireRate) +
-                               " " + TuningColumns[3] + "=" + weapon.magazineSize +
-                               " " + TuningColumns[4] + "=" + Format(weapon.recoilForce) +
-                               " " + TuningColumns[5] + "=" + Format(weapon.spreadAngle) +
-                               " " + TuningColumns[6] + "=" + Format(weapon.reloadTimeSeconds));
+
+            // The label and the written field come from the SAME ordered table (TuningColumns, in Plan.cs), and
+            // the value is read back from the serialized object - so a reordered column cannot print one field's
+            // name against another field's number, and a clamp shows its applied value.
+            var tuning = new StringBuilder("  tuning (PLACEHOLDER row [" + plan.CategoryValue + "] " +
+                                           plan.Category + "):");
+            for (var i = 0; i < TuningColumns.Length; i++)
+            {
+                tuning.Append(' ').Append(TuningColumns[i]).Append('=');
+                tuning.Append(properties[i] == null ? "(missing)" : Format(properties[i].floatValue));
+            }
+
+            builder.AppendLine(tuning.ToString());
         }
 
         private static string Format(float value) => value.ToString("0.###", CultureInfo.InvariantCulture);

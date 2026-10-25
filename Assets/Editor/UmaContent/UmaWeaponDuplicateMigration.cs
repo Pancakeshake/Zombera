@@ -20,6 +20,7 @@
 using System.Collections.Generic;
 using System.Text;
 using UnityEditor;
+using UnityEngine;
 
 namespace Zombera.Editor
 {
@@ -37,7 +38,10 @@ namespace Zombera.Editor
             public string Note;
         }
 
-        private const string WeaponFolder = "Assets/01_Game/05_Combat/Weapons/";
+        // The root is NOT restated here. UmaContentPipelineRegistry.WeaponsRoot is the canonical
+        // folder-layout constant every other derived path uses, so this worklist cannot drift onto a
+        // tree the consolidation and the pipeline stages do not read; it only needs the separator.
+        private const string WeaponFolder = UmaContentPipelineRegistry.WeaponsRoot + "/";
 
         private static readonly Entry[] Worklist =
         {
@@ -93,15 +97,47 @@ namespace Zombera.Editor
             var deduped = 0;
             var consolidated = 0;
             var deferred = new List<string>();
+            var failures = new List<string>();
 
             for (var i = 0; i < Worklist.Length; i++)
             {
                 var entry = Worklist[i];
                 report.AppendLine("=== " + entry.Item + " ===");
 
-                var dedupe = UmaItemDeduplication.RunNow(entry.Item, entry.Category, entry.Canonical);
-                report.AppendLine(dedupe.Details ?? dedupe.Error);
-                if (dedupe.Ok) deduped++;
+                // ASK FIRST, AND ASK THE HELPER'S OWN QUESTION. A migration with no duplicate group left has
+                // SUCCEEDED, and deciding that from how many assets claim one target path - the public form of
+                // the query UmaItemDeduplication itself uses (UmaItemConsolidation.cs:368-374) - needs no
+                // parsing of its verdict. An already-applied re-run therefore stays green with deduped=0;
+                // making it red would leave the red meaning nothing.
+                var collisions = UmaItemConsolidation.GetCollisions(entry.Item, entry.Category, out var categoryError);
+                if (!string.IsNullOrEmpty(categoryError))
+                {
+                    // An empty list used to mean BOTH "no duplicate group" and "the category did not resolve
+                    // to a folder this item uses", so a wrong category read as a completed no-op. A
+                    // destructive migration must not report that as done: name the category and stop before
+                    // touching the item.
+                    report.AppendLine("FAILED: " + categoryError);
+                    failures.Add(entry.Item + ": " + categoryError);
+                    report.AppendLine();
+                    continue;
+                }
+
+                if (collisions.Count == 0)
+                {
+                    report.AppendLine("already de-duplicated: no duplicate group left for this item.");
+                    if (AssetDatabase.LoadAssetAtPath<Object>(entry.Canonical) == null)
+                        report.AppendLine("  note: the worklist canonical does not resolve (" + entry.Canonical +
+                                          ") - the survivor has moved, and there is nothing to delete here.");
+                }
+                else
+                {
+                    var dedupe = UmaItemDeduplication.RunNow(entry.Item, entry.Category, entry.Canonical);
+                    report.AppendLine(dedupe.Details ?? dedupe.Error);
+                    if (DeDuplicated(dedupe))
+                        deduped++;
+                    else if (!dedupe.Ok)
+                        failures.Add(entry.Item + " (dedupe): " + dedupe.Error);
+                }
 
                 if (!entry.Consolidate)
                 {
@@ -113,13 +149,16 @@ namespace Zombera.Editor
 
                 var consolidate = UmaItemConsolidation.RunNow(entry.Item, entry.Category, apply: true);
                 report.AppendLine(consolidate);
-                if (consolidate.Contains("failed=0") && !consolidate.Contains("REFUSING")) consolidated++;
+                if (ConsolidationFailed(consolidate))
+                    failures.Add(entry.Item + " (consolidate): refused or failed, see the report above");
+                else if (ConsolidatedSomething(consolidate))
+                    consolidated++;
 
                 report.AppendLine();
             }
 
             report.AppendLine("deduped=" + deduped + " consolidated=" + consolidated +
-                              " deferred=" + deferred.Count);
+                              " deferred=" + deferred.Count + " failed=" + failures.Count);
 
             if (deferred.Count > 0)
             {
@@ -129,7 +168,52 @@ namespace Zombera.Editor
                     report.AppendLine("  " + deferred[i]);
             }
 
-            return EditorJobResult.Success(report.ToString());
+            if (failures.Count > 0)
+            {
+                report.AppendLine();
+                report.AppendLine("FAILED items (" + failures.Count + "):");
+                for (var i = 0; i < failures.Count; i++)
+                    report.AppendLine("  " + failures[i]);
+            }
+
+            // A destructive migration must not report Success when an item refused. The counters stay for the
+            // human reading the report, but the JOB outcome is what gets alerted on, so it carries the failure.
+            return failures.Count == 0
+                ? EditorJobResult.Success(report.ToString())
+                : EditorJobResult.Failure(
+                    failures.Count + " failure(s): " + string.Join("; ", failures),
+                    report.ToString());
+        }
+
+        /// <summary>
+        ///     True only when the de-duplication actually removed an asset.
+        ///     <c>UmaItemDeduplication</c> also returns <c>Success</c> for "Nothing to delete for this type"
+        ///     (<c>UmaItemDeduplication.cs:127-131</c>), and counting that no-op as a de-duplication is what
+        ///     made <c>deduped=</c> read clean on a run that changed nothing. Only the real delete path writes
+        ///     the <c>deleted=</c> line (155) before returning Success, so that line is the discriminator.
+        /// </summary>
+        private static bool DeDuplicated(EditorJobResult result) =>
+            result.Ok && result.Details != null && result.Details.Contains("deleted=");
+
+        /// <summary>
+        ///     The consolidation helper returns its REPORT, not a result, so a refusal is detected exactly the
+        ///     way its own queued entry point detects one: <c>UmaItemConsolidation.cs:79</c>.
+        /// </summary>
+        private static bool ConsolidationFailed(string report) =>
+            report.Contains("FAILED") || report.Contains("REFUSING");
+
+        /// <summary>
+        ///     True only when the consolidation actually MOVED something. The verdict is read off the
+        ///     report's own summary line (<c>moved=N failed=N</c>, <c>UmaItemConsolidation.cs:634</c>)
+        ///     with the same regex the helper's <c>OutcomeHeadline</c> already uses for it (93), anchored
+        ///     to the start of a line: the summary is the whole line, so prose elsewhere cannot vote. A
+        ///     re-run over an already-consolidated item prints <c>moved=0 failed=0</c>, and counting that
+        ///     as a consolidation is the same lie as counting a no-op de-duplication.
+        /// </summary>
+        private static bool ConsolidatedSomething(string report)
+        {
+            var counts = System.Text.RegularExpressions.Regex.Match(report, @"(?m)^moved=(\d+) failed=(\d+)");
+            return counts.Success && counts.Groups[1].Value != "0" && counts.Groups[2].Value == "0";
         }
     }
 }

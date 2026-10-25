@@ -170,12 +170,35 @@ namespace Zombera.Editor
             sets[b].Add(a);
         }
 
-        public int CountOf(int vertex) =>
-            _offsets == null || vertex < 0 || vertex >= VertexCount
-                ? 0
-                : _offsets[vertex + 1] - _offsets[vertex];
+        /// <summary>
+        ///     How many neighbours this FIELD vertex has, i.e. how many of them <see cref="NeighbourAt" /> can return.
+        ///     <para>
+        ///     A position-welded graph answers in VERTEX indices, because that is the array its callers hold - the
+        ///     neighbours of a vertex are the positions adjacent to its own, addressed through one member each. One
+        ///     member per position rather than every copy of it: a position is one point of cloth and its copies carry
+        ///     the same value, so counting them would only weight a seam against the interior.
+        ///     </para>
+        ///     Before this branch existed the group constructor answered 0 for every vertex (it leaves
+        ///     <c>_offsets</c> null), so a pass reading this accessor saw no neighbours at all and zeroed its field
+        ///     instead of averaging - the ring pass was inert on every welded garment.
+        /// </summary>
+        public int CountOf(int vertex)
+        {
+            if (vertex < 0 || vertex >= VertexCount) return 0;
+            if (_groups == null) return _offsets == null ? 0 : _offsets[vertex + 1] - _offsets[vertex];
 
-        public int NeighbourAt(int vertex, int index) => _neighbours[_offsets[vertex] + index];
+            var group = _groups[vertex];
+            return _groupOffsets[group + 1] - _groupOffsets[group];
+        }
+
+        public int NeighbourAt(int vertex, int index)
+        {
+            if (_groups == null) return _neighbours[_offsets[vertex] + index];
+
+            var group = _groups[vertex];
+            var neighbour = _groupNeighbours[_groupOffsets[group] + index];
+            return _members[_memberOffsets[neighbour]];
+        }
 
         /// <summary>
         ///     Blends a per-vertex vector field with the mean of its neighbours, in place. A vertex with no neighbours

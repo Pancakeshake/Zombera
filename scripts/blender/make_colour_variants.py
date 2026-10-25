@@ -58,11 +58,11 @@ def log(m):
 # ---------------------------------------------------------------------------------------------
 # 1. Region classification from the skeleton (same rules as bake_region_mask.py)
 # ---------------------------------------------------------------------------------------------
-LEG_BONES = {"LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase",
-             "RightUpLeg", "RightLeg", "RightFoot", "RightToeBase", "Hips"}
-ARM_BONES = {"LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand",
-             "RightShoulder", "RightArm", "RightForeArm", "RightHand"}
 HEAD_BONES = {"Head", "head_end", "headfront", "neck"}
+
+# Arms split by dominant bone, as in AgentScripts/bake_region_mask.py: hand and forearm are SKIN (may
+# be bare), the shoulder and upper arm are CLOTH because these characters wear long sleeves - that
+# sleeve is exactly what a cloth variant is meant to recolour. Every other bone is cloth as well.
 SKIN_ARM_BONES = {"LeftHand", "RightHand", "LeftForeArm", "RightForeArm"}
 
 
@@ -287,24 +287,32 @@ def main():
 
         out = base.copy()
         out[:, :, :3] = rgb
-        img = bpy.data.images.new("%s" % name, width=w, height=h, alpha=False)
-        img.pixels = out.reshape(-1).tolist()
-        path = os.path.join(opts.out, "%s.png" % name)
-        img.filepath_raw = os.path.abspath(path)
-        img.file_format = "PNG"
-        img.save()
 
-        # VERIFY, do not assume. A variant whose masked pixels did not move is a silent no-op, and a
-        # variant that moved the SKIN is changing the face, which these are not meant to do.
+        # VERIFY BEFORE WRITING, do not assume. A variant whose masked pixels did not move is a silent
+        # no-op, and a variant that moved the SKIN is changing the face, which these are not meant to
+        # do. A leak means the atlas would ship with a region recoloured that the variant never asked
+        # for, so it stops the run instead of being logged beside a texture that was saved anyway.
         parts = []
+        leaked = []
         for key in ("hair", "cloth", "skin"):
             sel = mask[:, :, names.index(key)] > 0.5
             d = float(np.abs(rgb[sel] - base_rgb[sel]).mean()) if sel.any() else 0.0
             tag = "CHANGED" if (d > 0.01 and targets[key] is not None) else "kept"
             if d > 0.01 and targets[key] is None:
                 tag = "LEAKED"
+                leaked.append("%s=%.4f" % (key, d))
             parts.append("%s=%.4f(%s)" % (key, d, tag))
         log("  %-20s %s" % (name, "  ".join(parts)))
+        if leaked:
+            raise SystemExit("variant %r recoloured a region it was not given (%s); %s.png not written"
+                             % (name, ", ".join(leaked), name))
+
+        img = bpy.data.images.new("%s" % name, width=w, height=h, alpha=False)
+        img.pixels = out.reshape(-1).tolist()
+        path = os.path.join(opts.out, "%s.png" % name)
+        img.filepath_raw = os.path.abspath(path)
+        img.file_format = "PNG"
+        img.save()
         written.append(path)
         bpy.data.images.remove(img)
 

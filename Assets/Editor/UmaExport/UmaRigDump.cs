@@ -176,7 +176,8 @@ namespace Zombera.Editor.UmaExport
 
             foreach (var smr in renderers)
             {
-                var names = smr.bones.Where(b => b != null).Select(b => b.name).ToArray();
+                var bones = smr.bones.Where(b => b != null).ToArray();
+                var names = bones.Select(b => b.name).ToArray();
                 var unique = new HashSet<string>(names);
                 var dupes = names.GroupBy(n => n).Where(g => g.Count() > 1)
                     .Select(g => g.Key + "x" + g.Count()).ToArray();
@@ -189,8 +190,12 @@ namespace Zombera.Editor.UmaExport
                               + " rootBone=" + (smr.rootBone == null ? "(null)" : smr.rootBone.name));
                 sb.AppendLine("  duplicates=" + (dupes.Length == 0 ? "(none)" : string.Join(", ", dupes)));
 
-                var roots = smr.bones.Count(b => b != null && !names.Contains(b.parent ? b.parent.name : null));
-                sb.AppendLine("  roots=" + roots + " (bones whose parent is not itself in the array)");
+                // Transform IDENTITY, not the parent's NAME: the duplicate census above is the proof that names are
+                // not unique here, and the converter's CountArmatureRoots counts this way. Two counts of the same
+                // metric must use the same key or they disagree on a duplicated name.
+                var joints = new HashSet<Transform>(bones);
+                var roots = bones.Count(b => b.parent == null || !joints.Contains(b.parent));
+                sb.AppendLine("  roots=" + roots + " (bones whose parent is not itself one of these bones)");
 
                 // Which of these are actually weighted? A joint list can carry entries no vertex uses.
                 var weighted = WeightedBoneNames(smr);

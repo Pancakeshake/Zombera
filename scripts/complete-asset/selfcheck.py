@@ -13,7 +13,9 @@ SOMEONE ELSE EDITS THE PIPELINE, which is exactly when a stale registry starts s
 """
 
 import ast
+import math
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -23,6 +25,9 @@ import gates      # noqa: E402
 import items      # noqa: E402
 
 FIT = os.path.abspath(os.path.join(HERE, "..", "blender", "EquipClothesOnUmaBody.py"))
+sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "blender")))
+
+import glove_field   # noqa: E402  (pure: no bpy, so this runs under --check)
 
 _results = []
 
@@ -58,6 +63,71 @@ def pipeline_dicts(path):
             except ValueError:
                 pass
     return found
+
+
+def fit_boot_options(path):
+    """The `--boot-*` switches the fit actually declares, as argparse destination names.
+
+    Parsed from the source rather than duplicated: a registry key that names no switch is exactly the
+    silent-loss failure this file exists to catch.
+    """
+    with open(path, "r", encoding="utf-8") as handle:
+        tree = ast.parse(handle.read())
+    found = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        if getattr(node.func, "attr", None) != "add_argument" or not node.args:
+            continue
+        flag = node.args[0]
+        if isinstance(flag, ast.Constant) and isinstance(flag.value, str):
+            if flag.value.startswith("--boot-"):
+                found.add(flag.value[2:].replace("-", "_"))
+    return found
+
+
+def fit_boot_schema(path):
+    """The fit's own boot-fit schema, so the registry's copy cannot drift from the runtime one."""
+    with open(path, "r", encoding="utf-8") as handle:
+        tree = ast.parse(handle.read())
+    found = {}
+    for node in tree.body:
+        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+            continue
+        target = node.targets[0]
+        if not isinstance(target, ast.Name):
+            continue
+        if target.id in ("BOOT_FIT_NUMBERS", "BOOT_FIT_INTS", "BOOT_FIT_BOOLS", "BOOT_FIT_CHOICES"):
+            try:
+                found[target.id] = ast.literal_eval(node.value)
+            except ValueError:
+                pass
+    return found
+
+
+def check_boot_fit():
+    """The registry's boot keys must exist as flags, and the two boot items must stay different."""
+    fit_opts = fit_boot_options(FIT)
+    missing = sorted({"boot_" + key for key in items.BOOT_FIT_KEYS} - fit_opts)
+    check("every registry boot_fit key is a fit flag", not missing,
+          "missing %s" % ", ".join(missing) if missing else
+          "%d keys, all declared" % len(items.BOOT_FIT_KEYS))
+
+    fit_schema = fit_boot_schema(FIT)
+    drift = [key for key in ("BOOT_FIT_NUMBERS", "BOOT_FIT_INTS", "BOOT_FIT_BOOLS", "BOOT_FIT_CHOICES")
+             if fit_schema.get(key) != getattr(items, key)]
+    check("the boot_fit schema is identical on both sides", not drift,
+          "drifted %s" % ", ".join(drift) if drift else "types, ranges and choices match")
+
+    swat = items.resolve("Swat Boots").get("boot_fit") or {}
+    camo = items.resolve("Camo_boots").get("boot_fit") or {}
+    check("the SWAT boot opts into plan-separate", swat.get("plan_separate") is True,
+          "sole aspect 3.14 against a 2.13 foot")
+    check("the SWAT boot pins the measured mean height", swat.get("height_follow") == "mean",
+          "0.310 m shaft; 0.396 m read as a mid-calf bucket, 0.232 m as a deflated shoe")
+    check("the Camo boot keeps the uniform fit",
+          "plan_separate" not in camo or camo.get("plan_separate") is False,
+          "sole aspect 2.18 against a 2.13 foot - the defaults were measured on it")
 
 
 def check_reproduction():
@@ -97,9 +167,19 @@ def check_reproduction():
 
     # The pipeline's comma-list DEFAULTS name two garments. Those two are the only ones a spec-less run
     # conforms, so the registry declaring them as conform=True is what keeps an incremental run identical.
-    check("the two conform defaults are the two registry conforms",
-          sorted(n for n in items.ITEMS if items.resolve(n)["conform"]) == ["Camo_Pants", "White_Shirt"],
-          "run_swat_build.ps1 and build 24 confirm this is the shipped behaviour")
+    # THE SET GREW, THE FACT DID NOT: the police shirt and trousers ask for the conform too, so the check is now
+    # "the two defaults conform, and anything else that conforms is a declared exception" rather than "exactly
+    # two rows conform" - which would have made adding a garment look like breaking build 24.
+    conforming = sorted(n for n in items.ITEMS if items.resolve(n)["conform"])
+    defaults = set(items.CONFORM_DEFAULTS)
+    check("the two conform defaults are declared conform in the registry",
+          defaults <= set(conforming),
+          "missing %s" % ", ".join(sorted(defaults - set(conforming))) if defaults - set(conforming)
+          else "%s" % ", ".join(sorted(defaults)))
+    check("every other conform row is a declared exception",
+          set(conforming) - defaults == set(items.CONFORM_EXTRAS),
+          "undeclared %s / stale %s" % (", ".join(sorted(set(conforming) - defaults - set(items.CONFORM_EXTRAS))) or "none",
+                                        ", ".join(sorted(set(items.CONFORM_EXTRAS) - (set(conforming) - defaults))) or "none"))
 
 
 def check_refusals():
@@ -121,7 +201,7 @@ def check_refusals():
     check("a slot with no placer refuses rather than guessing", True, "Underwear is declared placer=None")
 
     check("stand-off must be positive metres",
-          _raises(lambda: items.validate({"source_object": "X", "placer": "hat", "acceptance": "shell",
+          _raises(lambda: items.validate({"source_object": "X", "placer": "headwear_helmet", "acceptance": "shell",
                                           "median_allowed_m": 0.0, "poly_budget": 10})),
           "0.0 is rejected, not treated as 'touch the skin'")
 
@@ -131,7 +211,7 @@ def check_refusals():
           _raises(lambda: items.validate({"source_object": "X", "placer": "shirt", "acceptance": "cloth",
                                           "median_allowed_m": 0.05, "poly_budget": 10,
                                           "sleeve_fit": "magic"})),
-          "only 'landmarks' or False")
+          "only 'landmarks', 'keep' or False")
     check("sleeve_fit and route_sleeves cannot both be set",
           _raises(lambda: items.validate({"source_object": "X", "placer": "shirt", "acceptance": "cloth",
                                           "median_allowed_m": 0.05, "poly_budget": 10,
@@ -142,6 +222,93 @@ def check_refusals():
                                               "median_allowed_m": 0.05, "poly_budget": 10,
                                               "sleeve_fit": False})),
           "False is the default every other row carries")
+    # 'keep' says the sleeve is ALREADY the tube that ships, so the landmark knobs have nothing to act on. Without
+    # this refusal a row could carry `sleeve_wrap` and look tuned while no code reads it.
+    check("sleeve_fit='keep' is a method, not a typo",
+          not _raises(lambda: items.validate({"source_object": "X", "placer": "shirt", "acceptance": "cloth",
+                                              "median_allowed_m": 0.05, "poly_budget": 10,
+                                              "sleeve_fit": "keep"})),
+          "a row may declare that its sleeve is not re-placed")
+    check("sleeve_fit='keep' refuses the landmark knobs",
+          _raises(lambda: items.validate({"source_object": "X", "placer": "shirt", "acceptance": "cloth",
+                                          "median_allowed_m": 0.05, "poly_budget": 10,
+                                          "sleeve_fit": "keep", "sleeve_wrap": 0.7})),
+          "wrap/ramp/anchor belong to the landmark map, which keep skips")
+
+    # BOOT FIT: a key the placer does not read is the drift this registry exists to stop, so it must refuse
+    # rather than sit in a row looking authoritative.
+    _boot = {"source_object": "X", "placer": "boots", "acceptance": "shell",
+             "median_allowed_m": 0.09, "poly_budget": 500}
+    check("boot_fit refuses an unknown key",
+          _raises(lambda: items.validate(dict(_boot, boot_fit={"plan_seperate": True}))),
+          "a typo cannot become a value nothing reads")
+    check("boot_fit refuses a non-boot placer",
+          _raises(lambda: items.validate({"source_object": "X", "placer": "shirt", "acceptance": "cloth",
+                                           "median_allowed_m": 0.05, "poly_budget": 10,
+                                           "boot_fit": {"plan_separate": True}})),
+          "boot_fit only means anything on a boot")
+    check("boot_fit refuses a height_follow typo",
+          _raises(lambda: items.validate(dict(_boot, boot_fit={"height_follow": "magic"}))),
+          "the choice is width / length / mean")
+    check("boot_fit refuses a bool where a number belongs",
+          _raises(lambda: items.validate(dict(_boot, boot_fit={"length_gain": True}))),
+          "True is not 1.0 here")
+
+    # HEADWEAR: the placers were renamed without an alias, and the SWAT seat became the helmet default.
+    _helmet = {"source_object": "X", "placer": "headwear_helmet", "acceptance": "shell",
+               "median_allowed_m": 0.06, "poly_budget": 500}
+    check("the old headwear placer names refuse",
+          _raises(lambda: items.validate(dict(_helmet, placer="hat")))
+          and _raises(lambda: items.validate(dict(_helmet, placer="cap"))),
+          "`hat` / `cap` are now headwear_helmet / headwear_cap")
+    check("the old hat_seat key refuses",
+          _raises(lambda: items.validate(dict(_helmet, hat_seat={"pitch_deg": 6.0}))),
+          "renamed headwear_seat, so a stale row cannot carry an unread seat")
+    check("headwear_seat refuses a non-helmet placer",
+          _raises(lambda: items.validate(dict(_helmet, placer="headwear_cap", headwear_seat={"dz": 0.01}))),
+          "a seat only means anything on headwear_helmet")
+    check("headwear_seat refuses an unknown key",
+          _raises(lambda: items.validate(dict(_helmet, headwear_seat={"pitch": 6.0}))),
+          "a typo cannot become a value nothing reads")
+    swat_seat = items.resolve("Swat Helmet").get("headwear_seat")
+    check("the SWAT helmet resolves to the default seat",
+          swat_seat == items.HEADWEAR_SEAT_DEFAULT,
+          "%r" % (swat_seat,))
+    check("the Camo cap is a headwear_cap with its bill declared",
+          items.resolve("Camo_Hat")["placer"] == "headwear_cap" and items.resolve("Camo_Hat").get("front_axis") == "-Y",
+          "bill at -Y in the source")
+    check("the fire helmet's no-seat A/B is explicit; the police helmet still takes the default",
+          items.resolve("Fire_Man_Helmet").get("headwear_seat") == {}
+          and items.resolve("Police_Helmet").get("headwear_seat") == items.HEADWEAR_SEAT_DEFAULT
+          and all(items.resolve(n).get("front_axis") == "-Y" for n in ("Fire_Man_Helmet", "Police_Helmet")),
+          "Fire_Man_Helmet opts out for the 2026-10-24 A/B; an empty seat is documented in its row")
+    check("a cap row carries no helmet seat",
+          "headwear_seat" not in items.resolve("Police_Hat"),
+          "headwear_cap seats itself")
+    _cap = dict(_helmet, placer="headwear_cap")
+    check("a cap without a front_axis refuses",
+          _raises(lambda: items.validate(_cap)),
+          "the old geometric rules turned the police cap 180 deg; the front is declared, not guessed")
+    check("front_axis refuses a non-axis value",
+          _raises(lambda: items.validate(dict(_cap, front_axis="front"))),
+          "one of %s" % ", ".join(items.CAP_FRONT_AXES))
+    check("front_axis refuses a non-headwear placer",
+          _raises(lambda: items.validate(dict(_helmet, placer="shirt", acceptance="cloth", front_axis="-Y"))),
+          "only the headwear placers read it")
+    check("front_axis is optional on a helmet",
+          not _raises(lambda: items.validate(dict(_helmet, sleeve_fit=False)))
+          and not _raises(lambda: items.validate(dict(_helmet, sleeve_fit=False, front_axis="-Y"))),
+          "declared, it replaces the thin-end flip; absent, the SWAT path is unchanged")
+    check("the police cap's front is its peak side",
+          items.resolve("Police_Hat").get("front_axis") == "-Y",
+          "peak and badge island both at -Y in the source")
+    check("the new helmets are cut closed; other rows default open",
+          all(items.resolve(n)["keep_closed"] is True for n in ("Fire_Man_Helmet", "Police_Helmet"))
+          and items.resolve("Police_Hat")["keep_closed"] is False,
+          "the fire helmet's crown top read as a seal and left a 137 mm hole")
+    check("keep_closed refuses a non-bool",
+          _raises(lambda: items.validate(dict(_helmet, sleeve_fit=False, keep_closed="yes"))),
+          "True or False")
 
 
 def _raises(fn):
@@ -191,8 +358,8 @@ REAL_ASSEMBLE_FAIL = """ASSEMBLE Swat Helmet    NOT IN A:\\Zombera\\x.blend
 ASSEMBLE saved A:\\Zombera\\clothes-fit\\swat-padded-src.blend
 """
 REAL_FIT = """  sources : Swat Helmet, Swat Armour
-  80 / 80 checks passed
-  80 checks expected (5 garments x 2 bodies x 8), 80 recorded: OK
+  100 / 100 checks passed
+  100 checks expected (5 garments x 2 bodies x 10), 100 recorded: OK
 DONE_EQUIP verdict=PASS
 """
 
@@ -222,24 +389,39 @@ def check_gates():
 
     check("gate 7 accepts a full-count PASS", gates.gate_fit(REAL_FIT, ["a"] * 5, ["M", "F"])[0],
           gates.gate_fit(REAL_FIT, ["a"] * 5, ["M", "F"])[1])
-    few = REAL_FIT.replace("80 / 80", "72 / 72").replace("80 checks expected (5 garments x 2 bodies x 8), "
-                                                         "80 recorded: OK",
-                                                         "80 checks expected (5 garments x 2 bodies x 8), "
-                                                         "72 recorded: MISMATCH - 8 missing or collided")
-    check("gate 7 rejects 72/72 when 80 were expected", not gates.gate_fit(few, ["a"] * 5, ["M", "F"])[0],
+    few = REAL_FIT.replace("100 / 100", "90 / 90").replace("100 checks expected (5 garments x 2 bodies x 10), "
+                                                           "100 recorded: OK",
+                                                           "100 checks expected (5 garments x 2 bodies x 10), "
+                                                           "90 recorded: MISMATCH - 10 missing or collided")
+    check("gate 7 rejects 90/90 when 100 were expected", not gates.gate_fit(few, ["a"] * 5, ["M", "F"])[0],
           gates.gate_fit(few, ["a"] * 5, ["M", "F"])[1])
     fail = REAL_FIT.replace("verdict=PASS", "verdict=FAIL")
     check("gate 7 rejects verdict=FAIL", not gates.gate_fit(fail, ["a"] * 5, ["M", "F"])[0],
           gates.gate_fit(fail, ["a"] * 5, ["M", "F"])[1])
-    check("gate 7's 8-per-garment-per-body matches build 24",
-          gates.fit_expected_checks([1, 2, 3, 4, 5], ["M", "F"]) == 80, "5 garments x 2 bodies x 8 = 80")
+    check("gate 7's 10-per-garment-per-body matches the fit",
+          gates.fit_expected_checks([1, 2, 3, 4, 5], ["M", "F"]) == 100,
+          "5 garments x 2 bodies x 10 = 100")
+    # The fit runs inside Blender and cannot import this module, so its own `CHECKS_PER_GARMENT` is the copy
+    # that can silently drift. Reading it from the source is the only way this check sees the real number.
+    try:
+        with open(FIT, "r", encoding="utf-8") as _fh:
+            fit_src = _fh.read()
+    except OSError as exc:
+        fit_src = ""
+        check("the fit's check count is readable", False, str(exc))
+    if fit_src:
+        found = re.search(r"^CHECKS_PER_GARMENT\s*=\s*(\d+)", fit_src, re.M)
+        check("the fit records as many checks per garment per body as this gate expects",
+              found is not None and int(found.group(1)) == gates.PER_GARMENT,
+              "fit CHECKS_PER_GARMENT=%s, gates.PER_GARMENT=%d"
+              % (found.group(1) if found else "not found", gates.PER_GARMENT))
     # The landmark sleeve check is recorded per garment per body, so it moves the expected count. A refused
     # side records FAILED rather than shrinking the set, which is what keeps this arithmetic exact.
     check("gate 7 adds one sleeve check per landmark garment per body",
-          gates.fit_expected_checks(["a", "b"], ["M", "F"], ["a"]) == 34,
-          "2 garments x 2 bodies x 8 = 32, plus 1 landmark garment x 2 bodies")
+          gates.fit_expected_checks(["a", "b"], ["M", "F"], ["a"]) == 42,
+          "2 garments x 2 bodies x 10 = 40, plus 1 landmark garment x 2 bodies")
     check("gate 7 ignores a landmark item that is not in the run",
-          gates.fit_expected_checks(["a", "b"], ["M"], ["a", "z"]) == 17,
+          gates.fit_expected_checks(["a", "b"], ["M"], ["a", "z"]) == 21,
           "declaring z landmark does not raise the count when z is not being fitted")
 
     before = gates.parse_hash_lines("HASH A_M verts=v1 mats=m1 images=i1\n")
@@ -258,6 +440,32 @@ def check_gates():
     spaced = gates.parse_hash_lines("HASH Swat Armour_F verts=v1 mats=m1 images=i1\n"
                                     "HASH UMA_Human_Male verts=v2 mats=m2 images=i2\n")
     check("hash lines parse names containing spaces", len(spaced) == 2, "parsed %d of 2" % len(spaced))
+
+    # THE FOUR-PASS DIAGNOSTIC. Two things it has to get right, both of them silent when wrong: a spaced object
+    # name (same trap as the hash lines), and the fact that a `DIAG_PASS` line is NOT evidence a file was written.
+    # Measured: `--background` resolved the relative render path against the drive root, so all four passes went to
+    # `C:\AgentScripts\...` while the script printed them and exited 0.
+    diag_log = ("DIAG_TARGET Swat Helmet_M  uv=UVMap  centre=(0.0, 0.0, 1.8)\n"
+                + "".join("DIAG_PASS %s C:/diag/helmet_%s.png\n" % (name, name) for name in gates.DIAG_PASSES)
+                + "DIAG_TARGET UMA_Human_Male  uv=UVSet0  centre=(0.0, 0.0, 1.0)\n"
+                + "".join("DIAG_PASS %s C:/diag/body_%s.png\n" % (name, name) for name in gates.DIAG_PASSES))
+    parsed = gates.parse_diag_passes(diag_log)
+    both = ["Swat Helmet_M", "UMA_Human_Male"]
+    check("diag lines parse a spaced object name", bool(parsed) and parsed[0][0] == "Swat Helmet_M",
+          "first target %r" % (parsed[0][0] if parsed else None))
+    check("diag gate accepts four passes per item",
+          gates.gate_diag(parsed, both, exists=lambda path: True)[0],
+          gates.gate_diag(parsed, both, exists=lambda path: True)[1])
+    check("diag gate rejects passes whose files are missing",
+          not gates.gate_diag(parsed, both, exists=lambda path: False)[0],
+          gates.gate_diag(parsed, both, exists=lambda path: False)[1])
+    check("diag gate rejects an item that was rendered but not requested",
+          not gates.gate_diag(parsed, ["Swat Helmet_M"], exists=lambda path: True)[0],
+          gates.gate_diag(parsed, ["Swat Helmet_M"], exists=lambda path: True)[1])
+    truncated = gates.parse_diag_passes("\n".join(diag_log.splitlines()[:3]) + "\n")
+    check("diag gate rejects an item that rendered two of four passes",
+          not gates.gate_diag(truncated, ["Swat Helmet_M"], exists=lambda path: True)[0],
+          gates.gate_diag(truncated, ["Swat Helmet_M"], exists=lambda path: True)[1])
 
     check("gate 1 catches a name that resolved to nothing",
           not gates.gate_requested_resolved(["Swat Helmet", "Swat Armor"], ["Swat Helmet"])[0],
@@ -306,6 +514,80 @@ def check_steps():
     check("`until` with no step refuses", _raises(lambda: steplib.select("until", None)), "needs a step")
 
 
+def check_glove_field():
+    """The glove correction is DATA now, so its guard rails are testable without Blender.
+
+    What is pinned here is the pair of guarantees that make it safe to ship: the signature must not survive an
+    index permutation (that is the shredded-glove failure in data form), and every refusal must leave the mesh
+    untouched rather than half-moved.
+    """
+    import tempfile
+
+    points = [(0.10, 0.20, 0.30), (0.11, 0.20, 0.30), (0.12, 0.21, 0.30),
+              (0.13, 0.21, 0.31), (0.14, 0.22, 0.31), (0.15, 0.22, 0.32)]
+    tris = [(0, 1, 2), (2, 3, 4)]
+    deltas = [(0.001, 0.0, 0.0), (0.0, 0.002, 0.0), (0.0, 0.0, 0.003),
+              (-0.001, 0.0, 0.0), (0.0, -0.002, 0.0), (0.0, 0.0, -0.003)]
+
+    sig = glove_field.signature(points, tris)
+    doc = glove_field.make_field("Test_Gloves", "Human", points, tris, deltas,
+                                 provenance={"note": "selfcheck"})
+    check("the field signature is stable for the same mesh",
+          sig == glove_field.signature(list(points), list(tris)), sig)
+
+    nudged = list(points)
+    nudged[2] = (0.1201, 0.21, 0.30)
+    nudged_kept, nudged_stats = glove_field.apply_field(nudged, tris, doc)
+    check("a 0.1 mm nudge is tolerated (below the 1 mm anchor tolerance)",
+          glove_field.signature(nudged, tris) == sig and nudged_stats["ok"],
+          "sub-millimetre drift is not a different mesh; millimetres are")
+
+    # A RE-ORDERED EXPORT, the real-world case: same glove, different vertex order, faces remapped to match. The
+    # signature is topology-only (counts + face index lists), so it changes here for the right reason - the face
+    # lists name different indices - and `apply_field` must then refuse rather than write deltas onto the wrong
+    # vertices. Geometry is pinned separately by the anchors; that split is deliberate, because folding positions
+    # into the signature would invalidate the field on every placement tweak and invite the guard to be bypassed.
+    order = [2, 0, 1, 5, 4, 3]                      # new index -> old index
+    new_of = {old: new for new, old in enumerate(order)}
+    reordered_pts = [points[i] for i in order]
+    reordered_tris = [tuple(new_of[i] for i in face) for face in tris]
+    kept_p, pstats_sig = glove_field.apply_field(reordered_pts, reordered_tris, doc)
+    check("a re-ordered export refuses instead of writing deltas",
+          glove_field.signature(reordered_pts, reordered_tris) != sig and not pstats_sig["ok"],
+          pstats_sig["why"][:60])
+
+    moved, stats = glove_field.apply_field(points, tris, doc)
+    ok_exact = stats["ok"] and all(
+        abs(moved[i][k] - (points[i][k] + deltas[i][k])) < 1e-6 for i in range(len(points)) for k in range(3))
+    check("applying a field reproduces its deltas exactly", ok_exact,
+          "%d vertex/vertices moved, worst %.3f mm" % (stats["moved"], stats["worst"] * 1000.0))
+
+    pushed, pstats = glove_field.apply_field(points, tris, doc, offset_m=0.002)
+    grew = pstats["ok"] and all(
+        math.dist(pushed[i], points[i]) > math.dist(moved[i], points[i]) for i in range(len(points)))
+    check("the clearance offset pushes along each delta", grew, "2 mm per vertex")
+
+    bad = dict(doc)
+    bad["signature"] = "0" * 16
+    kept, bstats = glove_field.apply_field(points, tris, bad)
+    check("a wrong signature refuses and moves nothing",
+          (not bstats["ok"]) and kept == [tuple(p) for p in points], bstats["why"][:60])
+
+    shifted = [(p[0] + 0.005, p[1], p[2]) for p in points]
+    kept2, astats = glove_field.apply_field(shifted, tris, doc)
+    same_sig = astats["signature"] == doc["signature"]
+    check("an anchor mismatch refuses even with a matching signature",
+          (not astats["ok"]) and kept2 == [tuple(p) for p in shifted],
+          "signature %s, %s" % ("matched" if same_sig else "differed", astats["why"][:48]))
+
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "field.json")
+        glove_field.save_field(path, doc)
+        back = glove_field.load_field(path)
+        check("a field survives a save/load round trip",
+              back["signature"] == doc["signature"] and back["field"] == doc["field"], os.path.basename(path))
+
+
 def main():
     print("=" * 96)
     print("COMPLETE ASSET PIPELINE - self-checks")
@@ -316,10 +598,13 @@ def main():
     check_steps()
     print("\n-- refusals")
     check_refusals()
+    check_boot_fit()
     check_slugs()
     check_proposal()
     print("\n-- gates, against real log fragments")
     check_gates()
+    print("\n-- the glove correction as data")
+    check_glove_field()
 
     failed = [name for name, ok, _ in _results if not ok]
     print("\n  %d / %d checks passed" % (len(_results) - len(failed), len(_results)))

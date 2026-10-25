@@ -103,6 +103,10 @@ namespace Zombera.Editor
                 UmaFolderUtility.EnsureFolder(iconFolder);
                 var iconPath = iconFolder + "/" + variantItemName + ".png";
 
+                // THREE OUTCOMES, AND ALL THREE MUST SAY SOMETHING. A capture that returned true but left no
+                // imported Sprite recorded nothing at all - the item kept a null inventoryIcon while the run still
+                // reported it created, so the manifest and the assets disagreed with no diagnostic. The shape's own
+                // icon goes through UmaIconCaptureStage, which fails on exactly this; a variant never reaches it.
                 if (UmaDressedAvatar.CaptureIcon(recipe, sourceRace, slot, category, iconPath, out var iconError))
                 {
                     var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(iconPath);
@@ -113,14 +117,23 @@ namespace Zombera.Editor
                         AssetDatabase.SaveAssets();
                         result.IconPath = iconPath;
                     }
+                    else
+                    {
+                        result.Error = "icon was written but did not import as a Sprite: " + iconPath;
+                        result.Notes.Add(result.Error);
+                    }
                 }
                 else
                 {
-                    result.Notes.Add("icon not captured: " + iconError);
+                    result.Error = "icon not captured: " + iconError;
+                    result.Notes.Add(result.Error);
                 }
             }
 
-            result.Ok = true;
+            // OK REQUIRES THE ICON THAT WAS REQUESTED. The recipe, item and armor exist either way, but an item
+            // whose inventoryIcon is null is not the variant the caller asked for, so it is reported as a failure
+            // rather than counted as created.
+            result.Ok = !captureIcon || result.IconPath != null;
             return result;
         }
 
@@ -160,10 +173,19 @@ namespace Zombera.Editor
                 AssetDatabase.CreateAsset(recipe, recipePath);
             }
 
+            // THE CHECK THAT CAN FAIL, BEFORE THE CALL THAT WRITES. `recipe` is either a loaded asset or
+            // CreateInstance's result, which is never null, so the old `recipe == null` after Save could not fire -
+            // and a failed CreateAsset leaves an unpersisted object in memory, which then went out as a RecipePath
+            // with nothing behind it. The asset actually existing on disk is the real test.
+            if (AssetDatabase.LoadAssetAtPath<UMAWardrobeRecipe>(recipePath) == null)
+            {
+                error = "recipe could not be created at " + recipePath;
+                return null;
+            }
+
             recipe.Save(umaRecipe, UMAContextBase.Instance);
             EditorUtility.SetDirty(recipe);
 
-            if (recipe == null) error = "recipe could not be created at " + recipePath;
             return recipe;
         }
 
@@ -202,10 +224,13 @@ namespace Zombera.Editor
             item.appearanceWardrobeRecipeName = recipe.name;
             item.appearanceWardrobeSlotOverride = category;
 
-            if (UmaContentPipelineRegistry.TryGetEquipmentSlot(category, out var equipSlot))
+            // Null means "no single slot" - unmapped, or ambiguous such as "Hands". Never default(): that is
+            // PrimaryWeapon = 0, which would force every glove into the primary-weapon hand.
+            var equipSlot = UmaContentPipelineRegistry.TryGetEquipmentSlot(category);
+            if (equipSlot.HasValue)
             {
                 item.enforceSpecificEquipSlot = true;
-                item.forcedEquipSlot = equipSlot;
+                item.forcedEquipSlot = equipSlot.Value;
             }
             else
             {
@@ -237,8 +262,11 @@ namespace Zombera.Editor
 
             armor.armorId = variantItemName;
             armor.displayName = displayName;
-            if (recipe != null && UmaContentPipelineRegistry.TryGetEquipmentSlot(recipe.wardrobeSlot, out var slot))
-                armor.equipSlot = slot;
+            if (recipe != null)
+            {
+                var slot = UmaContentPipelineRegistry.TryGetEquipmentSlot(recipe.wardrobeSlot);
+                if (slot.HasValue) armor.equipSlot = slot.Value;
+            }
 
             EditorUtility.SetDirty(armor);
             return armor;

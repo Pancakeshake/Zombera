@@ -11,13 +11,13 @@ using UnityEngine;
 namespace Zombera.Editor
 {
     /// <summary>
-    ///     Rewires Zombie_Default.controller from clips under <c>Assets/Animations/Zombies</c>.
+    ///     Rewires Zombie_Default.controller from clips under <c>Assets/02_Shared/Animations/Zombies</c>.
     ///     Menu: Tools/Utilities/Animation/Rewire Zombie Default Controller
     /// </summary>
     public static class ZombieAnimatorSetup
     {
-        private const string ClipsFolder = "Assets/Animations/Zombies";
-        private const string ControllerPath = "Assets/Animations/Zombies/Zombie_Default.controller";
+        private const string ClipsFolder = "Assets/02_Shared/Animations/Zombies";
+        private const string ControllerPath = ClipsFolder + "/Zombie_Default.controller";
 
         // ── Clip names ───────────────────────────────────────────────────
         // Deaths  : Armature_Death01, Armature_Death02, Death3
@@ -29,6 +29,16 @@ namespace Zombera.Editor
         [MenuItem("Tools/Utilities/Animation/Rewire Zombie Default Controller", priority = -500)]
         public static void RebuildController()
         {
+            // A MISSING FOLDER IS A FAILED RUN, NOT AN EMPTY ONE. Every clip lookup below is a LoadAssetAtPath
+            // plus a FindAssets scan of this folder, so a stale path returns null ~20 times, builds a controller
+            // over null motions and still logged "rebuilt". Fail before touching any asset instead.
+            if (!AssetDatabase.IsValidFolder(ClipsFolder))
+            {
+                Debug.LogError("[Zombera] Zombie_Default NOT rebuilt: clip folder '"
+                               + ClipsFolder + "' does not exist. Nothing was changed.");
+                return;
+            }
+
             // Deaths
             var death01 = LoadClip("Death/Armature_Death01");
             var death02 = LoadClip("Death/Armature_Death02");
@@ -74,6 +84,26 @@ namespace Zombera.Editor
             if (combatIdleClip == null) combatIdleClip = idleClip;
 
             if (hitChest == null) hitChest = hitReaction;
+
+            // The states below are wired unconditionally, so a null here becomes a null motion (or an empty
+            // blend tree) in a controller that the closing log calls rebuilt. Refuse the run instead.
+            if (!HasRequiredClips("Zombie_Default",
+                    ("Idle/Zombie_Idle", idleClip),
+                    ("Walk/Armature_Zombie_Walk_Fwd_Loop", walkFwd),
+                    ("Walk/Armature_Zombie_Walk_Bwd_Loop", walkBwd),
+                    ("Walk/Armature_Zombie_Walk_L_Loop", walkL),
+                    ("Walk/Armature_Zombie_Walk_R_Loop", walkR),
+                    ("Walk/Armature_Zombie_Walk_Fwd_L_Loop", walkFwdL),
+                    ("Walk/Armature_Zombie_Walk_Fwd_R_Loop", walkFwdR),
+                    ("Walk/Armature_Zombie_Walk_Bwd_L_Loop", walkBwdL),
+                    ("Walk/Armature_Zombie_Walk_Bwd_R_Loop", walkBwdR),
+                    ("Combat/Zombie_Bite", biteClip),
+                    ("Combat/Zombie_Scratch", scratchClip),
+                    ("Hit Reactions/Hit_Chest_Light", hitChest),
+                    ("Death/Armature_Death01", death01),
+                    ("Death/Armature_Death02", death02),
+                    ("Actions/Zombie_Spawn", spawnClip)))
+                return;
 
             // ── Load or create controller (in-place to preserve GUID) ────
             var ctrl = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
@@ -279,6 +309,26 @@ namespace Zombera.Editor
                           ? "  Deaths    : Death01 / Death02 / Death03 via DeathRoll + runtime death overrides\n"
                           : "  Deaths    : Death01 (DeathRoll < 0.5) | Death02 (DeathRoll >= 0.5), randomised by ZombieAnimationController\n")
                       + "  Walk      : FreeformCartesian2D blend (8 clips)");
+        }
+
+        /// <summary>
+        ///     Logs an error naming every required clip that did not resolve, so a failed run cannot read as a
+        ///     successful one. Returns false when the run must stop.
+        /// </summary>
+        private static bool HasRequiredClips(string controllerName,
+            params (string Label, AnimationClip Clip)[] required)
+        {
+            var missing = new List<string>();
+            foreach (var (label, clip) in required)
+                if (clip == null)
+                    missing.Add(label);
+
+            if (missing.Count == 0) return true;
+
+            Debug.LogError("[Zombera] " + controllerName + " NOT rebuilt: " + missing.Count
+                           + " required clip(s) missing under '" + ClipsFolder + "': "
+                           + string.Join(", ", missing) + ". Nothing was changed.");
+            return false;
         }
 
         private static AnimationClip LoadClip(string clipPathOrName)

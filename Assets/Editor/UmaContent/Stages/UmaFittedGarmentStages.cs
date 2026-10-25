@@ -60,12 +60,21 @@ namespace Zombera.Editor
             var target = modelFolder + "/" + fileName;
             if (!string.Equals(target, source, StringComparison.Ordinal))
             {
-                AssetDatabase.DeleteAsset(target);
-                if (!AssetDatabase.CopyAsset(source, target))
+                // OVERWRITE THE FILE - NEVER DeleteAsset THEN CopyAsset. Deleting the target removes its .meta,
+                // so the re-copied model gets a new GUID and every reference to it silently breaks. Writing the
+                // bytes through the existing file keeps the .meta (and GUID); this is the same copy pattern
+                // UmaIngestStage already uses for the clothing branch.
+                try
                 {
-                    context.Fail("could not copy " + source + " to " + target);
+                    File.Copy(ToAbsolute(source), ToAbsolute(target), overwrite: true);
+                }
+                catch (Exception exception)
+                {
+                    context.Fail("could not copy " + source + " to " + target + ": " + exception.Message);
                     return;
                 }
+
+                AssetDatabase.ImportAsset(target, ImportAssetOptions.ForceSynchronousImport);
             }
 
             var importer = AssetImporter.GetAtPath(target) as ModelImporter;
@@ -75,14 +84,33 @@ namespace Zombera.Editor
                 return;
             }
 
-            // These five mirror UmaIngestStage exactly. Generic rather than Humanoid because a Humanoid import
-            // builds an Avatar and REMAPS bone names, and isReadable because UMA frees its mesh after generating.
+            // These mirror UmaIngestStage's garment-branch settings. Generic rather than Humanoid because a Humanoid
+            // import builds an Avatar and REMAPS bone names, and isReadable because UMA frees its mesh after
+            // generating.
             importer.animationType = ModelImporterAnimationType.Generic;
             importer.importAnimation = false;
+            importer.importBlendShapes = false;
             importer.isReadable = true;
             importer.materialImportMode = ModelImporterMaterialImportMode.None;
             importer.useFileScale = false;
+
+            // GLOBAL SCALE IS PINNED TO 1 FOR THE SAME REASON UmaIngestStage PINS IT: it is a multiplier Unity keeps
+            // ON THE IMPORTER, so it survives our copy-and-reimport and is not a property of the file. The copy above
+            // is skipped when the source already sits at Model/<file>, so whatever globalScale the file arrived with
+            // - MeshyImportPipelineRunner sets 100 - is the one the fit would consume; measured, that left 50_Cal
+            // 190.98 m long while the same FBX measures 1.91 m in Blender.
+            var previousGlobalScale = importer.globalScale;
+            importer.globalScale = 1f;
+            if (!Mathf.Approximately(previousGlobalScale, 1f))
+                context.Line("globalScale was " + previousGlobalScale.ToString("F4") +
+                             ", pinned to 1 so the model imports in metres");
+
             importer.SaveAndReimport();
+
+            // THE UNIT GUARD IS COPIED FROM UmaIngestStage.SwapFileScaleIfOversized, because this branch has no other
+            // size check: a centimetre-valued FBX reads 100x too large with useFileScale off, and the first test here
+            // would be the fit's post-fit height, after decimation and the fit have both consumed the 100x mesh.
+            SwapFileScaleIfOversized(importer, target, context);
 
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(target);
             if (prefab == null)
@@ -133,7 +161,57 @@ namespace Zombera.Editor
             context.Line("mesh=" + mesh.name + " verts=" + mesh.vertexCount +
                          " tris=" + (mesh.triangles.Length / 3) + " submeshes=" + mesh.subMeshCount +
                          " uv0=" + uvs.Length);
-            context.Line("importer: animationType=Generic importAnimation=false isReadable=true useFileScale=false");
+            context.Line("importer: animationType=Generic importAnimation=false importBlendShapes=false isReadable=true " +
+                         "useFileScale=" + importer.useFileScale + " fileScale=" + importer.fileScale.ToString("F4") +
+                         " globalScale=" + importer.globalScale.ToString("F4"));
+        }
+
+        /// <summary>
+        ///     Re-imports with file scale ENABLED when the model arrives absurdly large, which is the signature of a
+        ///     centimetre-valued FBX read as metres. Copied from <see cref="UmaIngestStage" />, whose copy is private;
+        ///     reported the same way so the correction is never silent.
+        /// </summary>
+        private static void SwapFileScaleIfOversized(ModelImporter importer, string modelAssetPath,
+            UmaContentContext context)
+        {
+            if (importer.useFileScale) return;
+
+            var size = LargestDimension(modelAssetPath);
+            if (size <= 0f || size <= OversizedModelMetres) return;
+
+            importer.useFileScale = true;
+            importer.SaveAndReimport();
+
+            var corrected = LargestDimension(modelAssetPath);
+            context.Line("unit guard: model measured " + size.ToString("F2")
+                         + " m across, which is " + (size / Mathf.Max(1e-4f, corrected)).ToString("F0")
+                         + "x too large - the file is centimetre-valued, so useFileScale was enabled"
+                         + " (now " + corrected.ToString("F4") + " m)");
+        }
+
+        /// <summary>A dimension above this cannot be a garment or a handheld item in this project.</summary>
+        private const float OversizedModelMetres = 10f;
+
+        private static float LargestDimension(string modelAssetPath)
+        {
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(modelAssetPath);
+            if (model == null) return 0f;
+
+            var skin = model.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            if (skin != null && skin.sharedMesh != null)
+            {
+                var size = skin.sharedMesh.bounds.size;
+                return Mathf.Max(size.x, Mathf.Max(size.y, size.z));
+            }
+
+            var filter = model.GetComponentInChildren<MeshFilter>(true);
+            if (filter != null && filter.sharedMesh != null)
+            {
+                var size = filter.sharedMesh.bounds.size;
+                return Mathf.Max(size.x, Mathf.Max(size.y, size.z));
+            }
+
+            return 0f;
         }
 
         private static string ToAbsolute(string projectRelative) =>
@@ -178,6 +256,16 @@ namespace Zombera.Editor
         ///     curvature term costs nothing and simply spends whatever triangles there are at the armhole and collar.
         /// </summary>
         public static bool PreserveCurvature = true;
+
+        /// <summary>
+        ///     How far over <see cref="UmaContentContext.TriangleBudget" /> the achieved count may land before the stage fails.
+        ///     <para>
+        ///     THIS STAGE HAS NO PARAMETER OF ITS OWN, so the figure is borrowed rather than invented: the Blender
+        ///     decimator that feeds this content gates the same way with its own <c>--tolerance 0.05</c>, and 5% is also
+        ///     the band its retry loop treats as converged. The budget is a ceiling, so landing under it always passes.
+        ///     </para>
+        /// </summary>
+        public const float BudgetTolerance = 0.05f;
 
         public void Execute(UmaContentContext context)
         {
@@ -278,6 +366,20 @@ namespace Zombera.Editor
             }
 
             var reducedTris = reduced.triangles.Length / 3;
+
+            // THE BUDGET IS A CEILING, NOT A LINE IN THE REPORT. Nothing used to compare the achieved count with it, and
+            // the class note above records what that cost: with border/seam preservation on, both the 6,000 and the 9,000
+            // budget produced 11,848 triangles and the stage still handed the mesh to the fit, the weights and the slot
+            // on a green run. Fail here, before WorkMesh changes, so an over-budget mesh is never built into a slot.
+            var budgetLimit = context.TriangleBudget * (1.0 + BudgetTolerance);
+            if (reducedTris > budgetLimit)
+            {
+                context.Fail("decimation missed the triangle budget: " + reducedTris + " tris against a budget of " +
+                             context.TriangleBudget + " (" + (BudgetTolerance * 100.0).ToString("F0") +
+                             "% tolerance allows " + ((int)budgetLimit) + ").");
+                return;
+            }
+
             reduced.name = source.name + "_decimated";
 
 
@@ -304,9 +406,9 @@ namespace Zombera.Editor
         }
 
         /// <summary>
-        ///     Writes the working mesh into the item folder so each stage's output is inspectable, and records the
-        ///     path on the context. Later stages read the context, not the asset, so this is for humans and for a
-        ///     re-runnable fit - not a dependency of the pipeline itself.
+        ///     Writes the working mesh into the item folder so each stage's output is inspectable. Later stages read
+        ///     the context, not the asset, so this is for humans and for a re-runnable fit - not a dependency of the
+        ///     pipeline itself.
         /// </summary>
         private void Persist(UmaContentContext context, Mesh mesh, int sourceTris)
         {
@@ -317,11 +419,23 @@ namespace Zombera.Editor
             }
 
             var path = context.ItemFolder + "/Model/" + context.ItemName + "_Fitted.asset";
-            AssetDatabase.DeleteAsset(path);
-            AssetDatabase.CreateAsset(mesh, path);
+
+            // OVERWRITE IN PLACE - NEVER DeleteAsset THEN CreateAsset. Deleting removes the .meta, so the
+            // recreated mesh gets a new GUID and anything referencing the old one silently loses its link.
+            // CopySerialized writes through the existing object, preserving its identity (and its GUID).
+            var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (existing == null)
+            {
+                AssetDatabase.CreateAsset(mesh, path);
+            }
+            else
+            {
+                EditorUtility.CopySerialized(mesh, existing);
+                EditorUtility.SetDirty(existing);
+            }
+
             AssetDatabase.SaveAssets();
 
-            context.WorkMeshAssetPath = path;
             context.Line("persisted=" + path + " (" + (mesh.triangles.Length / 3) + " tris, from " + sourceTris + ")");
         }
     }
@@ -413,6 +527,22 @@ namespace Zombera.Editor
                 return;
             }
 
+            // THE BONE FRAME IS NOT THE VERTEX FRAME, AND THE FIT NEEDS IT TO BE. Accumulating umaBones' local TRS
+            // under the TPose's Global leaves every origin rotated 180 degrees about Z from the vertex clouds it drives
+            // - measured 0.874 m centred rms identity against 0.045 m after rotZ180 (UmaRaceBonePose.CalibrateTo).
+            // Without this call the reconciliation had NO caller, so the region centre and every distance the fit
+            // measures carried the uncalibrated frame's offset. Refused rather than fitted anyway: nothing downstream
+            // would bind correctly against the wrong frame, and the failure would not be visible in any fit number.
+            if (!pose.CalibrateTo(body, out var calibrationReason))
+            {
+                context.Fail("could not reconcile the " + context.SourceRace + " bone frame with its vertices: " +
+                             calibrationReason);
+                return;
+            }
+
+            context.Line("frame: " + pose.CalibrationLabel + " rms " + pose.CalibrationResidual.ToString("F3") +
+                         " m against the bone/vertex cloud pairs");
+
             if (!UmaFitRegionCatalog.TryResolve(context.Category, pose, body, out var region, out var regionReason))
             {
                 context.Fail("no fit region for category '" + context.Category + "': " + regionReason);
@@ -426,10 +556,22 @@ namespace Zombera.Editor
             var fitWatch = System.Diagnostics.Stopwatch.StartNew();
             UmaBodySurfaceQuery.ResetProfile();
             UmaBodySurfaceQuery.ProfileQueries = true;
-            var fittedOk = UmaGarmentFit.TryFit(
-                mesh.vertices, mesh.triangles, body, query, clearance, region,
-                pose, UseSleevePose, out var fit, out var fitReason);
-            UmaBodySurfaceQuery.ProfileQueries = false;
+            UmaFitResult fit;
+            string fitReason;
+            bool fittedOk;
+            try
+            {
+                fittedOk = UmaGarmentFit.TryFit(
+                    mesh.vertices, mesh.triangles, body, query, clearance, region,
+                    pose, UseSleevePose, out fit, out fitReason);
+            }
+            finally
+            {
+                // THE FLAG IS STATIC, SO IT HAS TO BE CLEARED EVEN WHEN THE FIT THROWS. The runner catches a stage
+                // exception and moves on, so a fault in here would otherwise leave profiling on - and the stopwatch
+                // in every later query - for the rest of the session.
+                UmaBodySurfaceQuery.ProfileQueries = false;
+            }
             var fitQueries = UmaBodySurfaceQuery.Queries;
             var fitQueryMilliseconds = UmaBodySurfaceQuery.ProfileMilliseconds;
             fitWatch.Stop();
@@ -460,7 +602,13 @@ namespace Zombera.Editor
             var bodyHeight = body.Bounds.size.z;
             if (bodyHeight > 0.01f && fitted.bounds.size.z > bodyHeight * 1.6f)
             {
-                context.Fail("fitted mesh is " + fitted.bounds.size.z.ToString("F2") + " m tall against a body " +
+                var fittedHeight = fitted.bounds.size.z;
+
+                // RELEASE THE CLONE ON THE REJECTION PATH. This is the path a unit error takes, and the one most
+                // likely to be hit repeatedly while the source model is being fixed, so without this each failed run
+                // keeps a Mesh alive until the next domain reload.
+                UnityEngine.Object.DestroyImmediate(fitted);
+                context.Fail("fitted mesh is " + fittedHeight.ToString("F2") + " m tall against a body " +
                              bodyHeight.ToString("F2") + " m - that is a character or a unit error, not a garment.");
                 return;
             }
@@ -471,8 +619,6 @@ namespace Zombera.Editor
 
             for (var i = 0; i < body.Diagnostics.Count; i++)
                 context.Line("body: " + body.Diagnostics[i]);
-
-            context.FitReport = report;
 
             // THE FACET CAP RUNS HERE, after the fit and before the verdict, and the order is measured rather than
             // preferred - see UmaFittedGarmentStages.Acceptance.cs. Refining first fed the fit midpoints that start
@@ -487,8 +633,15 @@ namespace Zombera.Editor
             var acceptanceWatch = System.Diagnostics.Stopwatch.StartNew();
             UmaBodySurfaceQuery.ResetProfile();
             UmaBodySurfaceQuery.ProfileQueries = true;
-            var acceptance = MeasureAcceptance(context, fitted, mesh, body, query, clearance);
-            UmaBodySurfaceQuery.ProfileQueries = false;
+            UmaFitAcceptance.Result acceptance;
+            try
+            {
+                acceptance = MeasureAcceptance(context, fitted, mesh, body, query, clearance);
+            }
+            finally
+            {
+                UmaBodySurfaceQuery.ProfileQueries = false;
+            }
             var acceptanceQueries = UmaBodySurfaceQuery.Queries;
             var acceptanceQueryMilliseconds = UmaBodySurfaceQuery.ProfileMilliseconds;
             context.FitAcceptance = acceptance;
@@ -518,11 +671,22 @@ namespace Zombera.Editor
             if (string.IsNullOrEmpty(context.ItemFolder)) return;
 
             var path = context.ItemFolder + "/Model/" + context.ItemName + "_FittedAligned.asset";
-            AssetDatabase.DeleteAsset(path);
-            AssetDatabase.CreateAsset(mesh, path);
+
+            // OVERWRITE IN PLACE - NEVER DeleteAsset THEN CreateAsset. See UmaDecimateMeshStage.Persist:
+            // DeleteAsset drops the .meta and re-mints the GUID, breaking every reference to the old asset.
+            var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (existing == null)
+            {
+                AssetDatabase.CreateAsset(mesh, path);
+            }
+            else
+            {
+                EditorUtility.CopySerialized(mesh, existing);
+                EditorUtility.SetDirty(existing);
+            }
+
             AssetDatabase.SaveAssets();
 
-            context.WorkMeshAssetPath = path;
             context.Line("persisted=" + path);
         }
     }

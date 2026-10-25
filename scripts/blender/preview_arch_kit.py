@@ -314,9 +314,9 @@ def preview_hero(out_dir):
     padding factor is the same approach preview_wall_rail_kit.py uses, and it
     survives the archway changing size.
 
-    The shot faces the FRONT (+Z) side at an angle, so the lit face is the front
-    material and the reveal into the opening shows both slots at once - a piece
-    that lost a slot cannot hide in this framing.
+    The shot faces the FRONT (+Y) side at an angle, so the front material is the
+    face toward the camera and the reveal into the opening shows both slots at
+    once - a piece that lost a slot cannot hide in this framing.
     """
     clear()
     setup_world(0.06)
@@ -336,9 +336,9 @@ def preview_hero(out_dir):
     cam = add_camera()
     cam.data.lens_unit = "FOV"
     cam.data.angle = math.radians(FOV)
-    # azimuth 35 puts the camera at +X and +Z, i.e. looking at the front face from
+    # azimuth 145 puts the camera at +X and +Y, i.e. looking at the front face from
     # the side, which is the only angle that shows a face AND a reveal together.
-    aim(cam, centre, distance, 35.0, 14.0)
+    aim(cam, centre, distance, 145.0, 14.0)
     print("HERO radius=%.3f distance=%.3f centre=(%.3f, %.3f, %.3f)" % (
         radius, distance, centre.x, centre.y, centre.z))
     render_to(os.path.join(out_dir, "preview-hero.png"))
@@ -407,12 +407,14 @@ def verify(out_dir):
     lines.append("-" * 100)
 
     summary = {}
+    ok = True
     for entry in manifest["pieces"]:
         name = entry["name"]
         wipe()
         objs = import_fbx(os.path.join(out_dir, name + ".fbx"))
         if not objs:
             lines.append("%-28s IMPORT FAILED" % name)
+            ok = False
             continue
 
         lo, hi = world_bounds(objs)
@@ -422,7 +424,11 @@ def verify(out_dir):
         names = [m.name if m else None for m in objs[0].data.materials]
 
         drift = max(abs(size.x - entry["size_x"]), abs(size.z - entry["size_z"]))
-        flag = "" if drift < 1e-4 else "  <-- BOUNDS DRIFT %.5f" % drift
+        if drift < 1e-4:
+            flag = ""
+        else:
+            flag = "  <-- BOUNDS DRIFT %.5f" % drift
+            ok = False
 
         lines.append("%-28s (%.4f, %.4f, %.4f)  (%.4f, %.4f, %.4f)  %s%s" % (
             name, size.x, size.y, size.z, lo.x, lo.y, lo.z, slot_text, flag))
@@ -432,6 +438,7 @@ def verify(out_dir):
         # height (z=2.50) - the placer puts the transform at ground level, so those
         # pieces would have floated 2.50 m up.
         if abs(lo.z) > 1e-6:
+            ok = False
             lines.append("%-28s   BASE FAULT: mesh base is at z=%.5f, not 0 - "
                          "stack height must come from placement" % ("", lo.z))
 
@@ -442,6 +449,7 @@ def verify(out_dir):
         # as a defect, which is exactly the mistake build_arch_kit.py's first
         # PITCH_BY_NAME table made.
         if name in EXPECT_CENTRED and abs(lo.x + hi.x) > 1e-6:
+            ok = False
             lines.append("%-28s   CENTRING FAULT: x centre is %.5f, not 0" % ("", (lo.x + hi.x) * 0.5))
 
         summary[name] = {
@@ -474,6 +482,7 @@ def verify(out_dir):
     part_infos = [summary.get(n) for n in ARCH_PARTS]
 
     if whole is None or any(p is None for p in part_infos):
+        ok = False
         lines.append("SKIPPED - a piece failed to import")
     else:
         plo = [min(p["lo"][i] for p in part_infos) for i in range(3)]
@@ -487,6 +496,8 @@ def verify(out_dir):
 
         delta = max(abs(whole["lo"][i] - plo[i]) for i in range(3))
         delta = max(delta, max(abs(whole["hi"][i] - phi[i]) for i in range(3)))
+        if delta >= 1e-6:
+            ok = False
         lines.append("UNION BOUNDS: %s (max delta %.9f)" % (
             "EXACT MATCH" if delta < 1e-6 else "MISMATCH", delta))
 
@@ -494,6 +505,8 @@ def verify(out_dir):
         # cannot see: two pieces both emitting the lintel would still union to the
         # right box while z-fighting along its whole span.
         pc = sum(p["faces"] for p in part_infos)
+        if whole["faces"] != pc:
+            ok = False
         lines.append("face count: whole=%d parts=%d  %s" % (
             whole["faces"], pc,
             "MATCH" if whole["faces"] == pc else "MISMATCH - a slab is missing or doubled"))
@@ -505,11 +518,16 @@ def verify(out_dir):
 
     lines.append("")
     lines.append("--- stack arithmetic ---")
+    stack = manifest["flank_panel_h"] + manifest["band_h"]
+    stack_ok = abs(stack - manifest["h_total"]) < 1e-9
+    if not stack_ok:
+        ok = False
     lines.append("flank panel %.3f + band %.3f = %.3f   (h_total %.3f) %s" % (
-        manifest["flank_panel_h"], manifest["band_h"],
-        manifest["flank_panel_h"] + manifest["band_h"], manifest["h_total"],
-        "OK" if abs(manifest["flank_panel_h"] + manifest["band_h"]
-                    - manifest["h_total"]) < 1e-9 else "MISMATCH"))
+        manifest["flank_panel_h"], manifest["band_h"], stack, manifest["h_total"],
+        "OK" if stack_ok else "MISMATCH"))
+
+    lines.append("")
+    lines.append("VERDICT: %s" % ("PASS" if ok else "FAIL"))
 
     text = "\n".join(lines)
     out = os.path.join(out_dir, "preview-verify.txt")
@@ -517,6 +535,7 @@ def verify(out_dir):
         fh.write(text + "\n")
     print(text)
     print("WROTE " + out)
+    return ok
 
 
 def main():
@@ -525,14 +544,15 @@ def main():
     if "--kit" in argv:
         out_dir = argv[argv.index("--kit") + 1]
 
-    verify(out_dir)
-    # azimuth 180 puts the camera at +Z looking back, so this is the FRONT (+Y is
-    # the front material). At azimuth 0 the camera sits at -Z and shows the back -
+    ok = verify(out_dir)
+    # azimuth 180 puts the camera at +Y looking back, so this is the FRONT (+Y is
+    # the front material). At azimuth 0 the camera sits at -Y and shows the back -
     # which is what the first run of this script rendered while calling it "front".
     preview_lineup(out_dir, "", 180.0)
     preview_lineup(out_dir, "-back", 0.0)
     preview_hero(out_dir)
-    print("PREVIEW_DONE")
+    print("PREVIEW_DONE" if ok else "PREVIEW_FAILED - see preview-verify.txt")
+    sys.exit(0 if ok else 1)
 
 
 main()

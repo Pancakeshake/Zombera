@@ -80,11 +80,15 @@ namespace Zombera.Editor.Animation
 
             // The source begins and ends at the same pose (measured), so its WHOLE range is already a cycle.
             CopyResampled(source, clip, 0f, source.length, 12);
-            clip.wrapMode = WrapMode.Loop;
 
             EnsureFolder(StancePath);
             AssetDatabase.DeleteAsset(StancePath);
             AssetDatabase.CreateAsset(clip, StancePath);
+
+            // AFTER the write, and on the object that is actually saved. A clip built with `new AnimationClip`
+            // carries loopTime = false, and wrapMode alone does not make an Animator state loop - so the stance
+            // was written as a cycle that played exactly once. Written HERE so it no longer needs repairing.
+            ApplyLoopTime(clip, clip.name);
             AssetDatabase.SaveAssets();
 
             report.AppendLine("wrote " + StancePath);
@@ -139,12 +143,54 @@ namespace Zombera.Editor.Animation
             EnsureFolder(DrawPath);
             AssetDatabase.DeleteAsset(DrawPath);
             AssetDatabase.CreateAsset(clip, DrawPath);
+
+            // The draw is a one-shot, so this writes loopTime = false - which is what ClipLoopSettings.Run expects
+            // for it. Stated explicitly rather than left to the clip's default, because that default being
+            // loopTime = false is the exact accident that broke the stance above.
+            ApplyLoopTime(clip, clip.name);
             AssetDatabase.SaveAssets();
 
             report.AppendLine("wrote " + DrawPath);
             report.AppendLine("   length=" + DrawLength.ToString("F2") + "s  keys=4"
                 + "  channels=" + AnimationUtility.GetCurveBindings(clip).Length);
             return report.ToString();
+        }
+
+        /// <summary>Writes the real "Loop Time" flag on a clip that has just been written to an asset.</summary>
+        /// <remarks>
+        ///     TWO INDEPENDENT LOOPING NOTIONS, and only one of them makes an Animator state loop. wrapMode says
+        ///     how the clip is SAMPLED past its ends - SampleAnimation and the preview honour it - while
+        ///     AnimationClipSettings.loopTime is the "Loop Time" checkbox the Animator honours. A generated clip
+        ///     carries loopTime = false, so without this every cycle built here plays once and stops.
+        ///
+        ///     The rule is the same one ClipLoopSettings.Run repairs with - "_Loop" in the name means loop - so
+        ///     once this has written the flag the repair pass has nothing left to do on these clips. The two
+        ///     must agree on that rule, or each run would undo the other.
+        ///
+        ///     MIRRORS UalToUmaClipBaker.ApplyLoopTime and UalToProjectShape.ApplyLoopTime. This is a third copy
+        ///     because both are private static to their own builder, and ClipLoopSettings exposes only a
+        ///     folder-wide Run(bool) - sharing either would mean editing a second file, while calling Run from
+        ///     here would turn a build step into a repair pass that rescans four folders and rewrites assets
+        ///     belonging to other builders.
+        /// </remarks>
+        private static void ApplyLoopTime(AnimationClip clip, string clipName)
+        {
+            var shouldLoop = clipName.EndsWith("_Loop", StringComparison.OrdinalIgnoreCase);
+
+            var settings = AnimationUtility.GetAnimationClipSettings(clip);
+            if (settings.loopTime != shouldLoop)
+            {
+                settings.loopTime = shouldLoop;
+                settings.loopBlend = shouldLoop;
+                settings.loopBlendOrientation = false;
+                settings.loopBlendPositionY = false;
+                settings.loopBlendPositionXZ = false;
+                AnimationUtility.SetAnimationClipSettings(clip, settings);
+            }
+
+            // Still set, because it is what SampleAnimation and the preview honour. It is just not sufficient.
+            clip.wrapMode = shouldLoop ? WrapMode.Loop : WrapMode.Default;
+            EditorUtility.SetDirty(clip);
         }
 
         /// <summary>

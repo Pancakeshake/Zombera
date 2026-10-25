@@ -343,19 +343,12 @@ namespace Zombera.Editor
                 summary.RenamedModels++;
             }
 
-            modelPaths = MeshyAssetPathUtility.FindDirectModelPaths(folderPath);
-            for (var i = 0; i < modelPaths.Count; i++)
-            {
-                var modelPath = modelPaths[i];
-                var modelSubfolder = folderPath + "/Model";
-                MeshyAssetPathUtility.EnsureFolderHierarchy(modelSubfolder);
-                var targetPath = modelSubfolder + "/" + Path.GetFileName(modelPath);
-                if (MeshyAssetPathUtility.TryMoveAssetIfNeeded(modelPath, targetPath, out _))
-                {
-                    // moved
-                }
-            }
-
+            // THE MODELS ARE MOVED INTO <folder>/Model LAST, ON PURPOSE.
+            //
+            // Everything below resolves against this folder's DIRECT children: the primary-model scan, the folder
+            // rename (which renames this import folder, not the Model subfolder) and the texture/material renames.
+            // Moving the models first left that scan with nothing to find, so the stage returned Ok having done
+            // one of its four jobs.
             modelPaths = MeshyAssetPathUtility.FindDirectAssetPaths(folderPath, "t:GameObject", ".fbx", ".obj", ".dae", ".blend");
             if (modelPaths.Count == 0)
                 return true;
@@ -389,6 +382,19 @@ namespace Zombera.Editor
 
             NormalizeTexturesInFolder(updatedFolderPath, summary);
             RenameMaterialAssetsForModel(primaryModelPath, cleanedName, summary);
+
+            modelPaths = MeshyAssetPathUtility.FindDirectModelPaths(updatedFolderPath);
+            for (var i = 0; i < modelPaths.Count; i++)
+            {
+                var modelPath = modelPaths[i];
+                var modelSubfolder = updatedFolderPath + "/Model";
+                MeshyAssetPathUtility.EnsureFolderHierarchy(modelSubfolder);
+                var targetPath = modelSubfolder + "/" + Path.GetFileName(modelPath);
+                if (MeshyAssetPathUtility.TryMoveAssetIfNeeded(modelPath, targetPath, out _))
+                {
+                    // moved
+                }
+            }
 
             return true;
         }
@@ -515,7 +521,20 @@ namespace Zombera.Editor
                 return false;
             }
 
-            var destinationFolder = MeshyAssetPathUtility.BuildUniqueFolderPath(destinationParent, folderName);
+            // NOT uniquified. A suffixed folder is a second copy of the same item: the re-imported
+            // prefab gets a new name, ItemsCatalogBuildTool builds a second ItemDefinition from it,
+            // and the duplicate becomes a second inventory entry. BuildUniqueFolderPath made that
+            // collision impossible to see by always returning a free name, so a re-export could
+            // never converge on the folder the first import created. Refuse instead of duplicating -
+            // this stage deletes nothing, so the existing item keeps every GUID it has.
+            var destinationFolder = destinationParent.TrimEnd('/') + "/" + folderName;
+            if (AssetDatabase.IsValidFolder(destinationFolder))
+            {
+                failureReason = "Destination folder already exists: " + destinationFolder +
+                                ". Refusing to create a second copy; delete or rename it before re-importing.";
+                return false;
+            }
+
             var moveError = AssetDatabase.MoveAsset(sourceFolder, destinationFolder);
             if (!string.IsNullOrWhiteSpace(moveError))
             {

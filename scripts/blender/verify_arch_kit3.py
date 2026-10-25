@@ -47,12 +47,6 @@ TOP = "Arch_Kit_Top_3m"
 MIDDLE = "Arch_Kit_Middle"
 STANDARD = "Arch_Kit_Standard_3m"
 
-# Read from the manifest at run time and asserted against it, so a change to the
-# generator cannot leave these stale.
-TILE = 3.00
-LEG_H = 2.50
-BAND_H = 0.50
-
 FRONT_RGB = (0.560, 0.267, 0.190)
 BACK_RGB = (0.800, 0.778, 0.735)
 
@@ -225,6 +219,13 @@ def verify(kit_dir, lines):
     with open(os.path.join(kit_dir, "kit-manifest.json")) as fh:
         manifest = json.load(fh)
 
+    # The manifest is the spec, so the expectations are read from it rather than
+    # repeated as literals that a generator change could leave stale.
+    tile = manifest["tile"]
+    leg_w = manifest["leg_w"]
+    leg_h = manifest["leg_h"]
+    band_h = manifest["band_h"]
+
     lines.append("manifest h_total=%.3f tile=%.3f band=%.3f leg_w=%.3f leg_h=%.3f "
                  "opening=%.3f x %.3f" % (
                      manifest["h_total"], manifest["tile"], manifest["band_h"],
@@ -263,9 +264,9 @@ def verify(kit_dir, lines):
             lines.append("%-24s   BASE FAULT: mesh base at z=%.5f, not 0" % ("", lo.z))
 
         intervals = {z: material_intervals(objs, z) for z in SLICE_HEIGHTS}
-        # Boxes are SNAPSHOTTED here, as plain tuples, because the next iteration's
-        # wipe() invalidates every object reference - holding objs and calling
-        # piece_boxes() later is exactly the dangling-StructRNA bug this verifier
+        # Measurements are SNAPSHOTTED here, as plain numbers, because the next
+        # iteration's wipe() invalidates every object reference - holding objs and
+        # reading geometry later is exactly the dangling-StructRNA bug this verifier
         # already died on once. Plain numbers cannot go stale.
         summary[name] = {
             "lo": tuple(lo), "hi": tuple(hi), "faces": face_count(objs),
@@ -273,7 +274,6 @@ def verify(kit_dir, lines):
             "two": 0 in counts and 1 in counts,
             "intervals": intervals,
             "width": size.x,
-            "boxes": piece_boxes(objs),
         }
 
     lines.append("")
@@ -288,7 +288,7 @@ def verify(kit_dir, lines):
 
     if any(n not in summary for n in (LEFT, RIGHT, TOP, MIDDLE, STANDARD)):
         lines.append("SKIPPED - a piece failed to import")
-        return summary, False
+        return summary, False, manifest
 
     ok = True
 
@@ -307,9 +307,8 @@ def verify(kit_dir, lines):
     # directly, and it catches an L that is too wide, misplaced, or missing the head.
     lines.append("--- composition A: each L piece is the standard arch LESS ONE LEG ---")
     std = summary[STANDARD]
-    std_boxes = std["boxes"]
 
-    for name, inner in ((LEFT, (2.75, 3.0)), (RIGHT, (0.0, 0.25))):
+    for name, inner in ((LEFT, (tile - leg_w, tile)), (RIGHT, (0.0, leg_w))):
         info = summary[name]
         same_size = (abs(info["width"] - std["width"]) < 1e-6
                      and abs(info["hi"][2] - std["hi"][2]) < 1e-6)
@@ -348,12 +347,12 @@ def verify(kit_dir, lines):
     mid_band = summary[MIDDLE]["intervals"][0.25]
     top_band = summary[TOP]["intervals"][0.25]
     mid_solid = (len(mid_band) == 1 and abs(mid_band[0][0]) < 1e-6
-                 and abs(mid_band[0][1] - TILE) < 1e-6)
+                 and abs(mid_band[0][1] - tile) < 1e-6)
     top_solid = (len(top_band) == 1 and abs(top_band[0][0]) < 1e-6
-                 and abs(top_band[0][1] - TILE) < 1e-6)
+                 and abs(top_band[0][1] - tile) < 1e-6)
     mid_h = summary[MIDDLE]["hi"][2] - summary[MIDDLE]["lo"][2]
     top_h = summary[TOP]["hi"][2] - summary[TOP]["lo"][2]
-    mid_band_only = abs(mid_h - BAND_H) < 1e-6
+    mid_band_only = abs(mid_h - band_h) < 1e-6
     ok = ok and mid_solid and top_solid and mid_band_only
 
     # Re-import Middle to ask a question its recorded slices cannot answer (a height
@@ -373,23 +372,23 @@ def verify(kit_dir, lines):
     # own z=0.25 finds the band itself and answers a different question. What matters
     # is that one band-height above its base is empty, which is what makes it a band
     # and not a panel.
-    band_only = material_intervals(mid_objs, BAND_H + 0.25) == []
+    band_only = material_intervals(mid_objs, band_h + 0.25) == []
     ok = ok and band_only
     lines.append("  Middle is band-height only, nothing above its own head: %s" % band_only)
     lines.append("  (its own frame spans 0.00..%.2f; placed at %.2f it fills %.2f..%.2f)"
-                 % (mid_h, LEG_H, LEG_H, LEG_H + mid_h))
+                 % (mid_h, leg_h, leg_h, leg_h + mid_h))
     lines.append("")
 
     # ---- C: the 9.00 m run is three tiles and the MIDDLE BAY IS OPEN.
     #
-    # Middle is placed at z=LEG_H because its mesh base is 0 like every piece; in its
+    # Middle is placed at z=leg_h because its mesh base is 0 like every piece; in its
     # own frame it contributes at z=0.25 (the 0.00..0.50 band). Comparing a placed
     # 2.50-lifted piece against heights measured in the run's frame is what made an
     # earlier version of this report call Top "empty at 2.75" - the piece was
     # continuous, just not at the height it was being sampled at. So each piece's
     # contribution is translated into RUN space before the slices are compared.
     lines.append("--- composition C: the 9.00 m run = Left + Middle + Right ---")
-    run = ((LEFT, 0.0, 0.0), (MIDDLE, 3.0, LEG_H), (RIGHT, 6.0, 0.0))
+    run = ((LEFT, 0.0, 0.0), (MIDDLE, tile, leg_h), (RIGHT, 2.0 * tile, 0.0))
     placed = {}
     for name, x0, z0 in run:
         info = summary[name]
@@ -423,7 +422,7 @@ def verify(kit_dir, lines):
     # band is FOR, and it is what breaks if the band is the wrong height or missing.
     head = merge_intervals(placed[LEFT][2.75] + placed[MIDDLE][2.75] + placed[RIGHT][2.75])
     head_ok = (len(head) == 1 and abs(head[0][0]) < 1e-6
-               and abs(head[0][1] - 9.0) < 1e-6)
+               and abs(head[0][1] - 3.0 * tile) < 1e-6)
     ok = ok and head_ok
     lines.append("  head at z=2.75 is one unbroken 0.00..9.00 band: %s" % head_ok)
 
@@ -431,20 +430,14 @@ def verify(kit_dir, lines):
     # band, so the run reads as two arches with a bridging span rather than an arch,
     # a wall, and an arch.
     below = merge_intervals(placed[LEFT][1.25] + placed[MIDDLE][1.25] + placed[RIGHT][1.25])
-    two_openings = intervals_equal(below, [(0.0, 0.25), (8.75, 9.0)])
+    two_openings = intervals_equal(below, [(0.0, leg_w),
+                                          (3.0 * tile - leg_w, 3.0 * tile)])
     ok = ok and two_openings
     lines.append("  at z=1.25 material is only the two outer legs %s: %s" % (
         " ".join("[%.2f..%.2f]" % iv for iv in below), two_openings))
     lines.append("")
     lines.append("COMPOSITION: %s" % ("OK" if ok else "FAILED"))
-    return summary, ok
-
-
-def mirror_intervals(intervals, span):
-    """Reflect intervals about x = span/2, and re-sort."""
-    out = [(span - hi, span - lo) for lo, hi in intervals]
-    out.sort()
-    return out
+    return summary, ok, manifest
 
 
 def subtract_interval(intervals, hole):
@@ -467,36 +460,6 @@ def subtract_interval(intervals, hole):
         if hi > h1:
             out.append((h1, hi))
     return out
-
-
-def piece_boxes(objs):
-    """
-    The piece's SOLID REGIONS as (x0, x1, z0, z1), from its material polygons.
-
-    Each box this kit emits is axis-aligned with only TWO distinct values per axis,
-    so all six of its faces share the same bounding box. Grouping faces by their
-    exact rounded coordinate tuple therefore recovers the boxes directly.
-
-    GROUPING BY Z-BAND DOES NOT WORK, and an earlier version tried it: a leg's front
-    and back faces span its full height while its bottom and top caps sit at single Z
-    values, so the caps key to different bands and one slab fragments into three.
-    That produced phantom "extra" boxes and failed correct geometry. Keying on the
-    whole coordinate tuple collapses all six faces of a box together.
-
-    A box contributes each corner coordinate twice, so the raw list has exact
-    duplicates, collapsed by the set. Used for composition A, where the claim is
-    about which SLABS a piece has ("the standard arch less one leg") rather than
-    about material at a height.
-    """
-    regions = set()
-    for ob in objs:
-        for poly in ob.data.polygons:
-            pts = [ob.matrix_world @ ob.data.vertices[i].co for i in poly.vertices]
-            xs = [p.x for p in pts]
-            zs = [p.z for p in pts]
-            regions.add((round(min(xs), 6), round(max(xs), 6),
-                         round(min(zs), 6), round(max(zs), 6)))
-    return sorted(regions)
 
 
 def slot_counts(objs):
@@ -610,6 +573,7 @@ def main():
 
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_EEVEE"
+    scene.eevee.taa_render_samples = SAMPLES
 
     world = bpy.data.worlds.get("ArchWorld") or bpy.data.worlds.new("ArchWorld")
     scene.world = world
@@ -619,7 +583,7 @@ def main():
     bg.inputs[1].default_value = 1.0
 
     lines = ["=== 3 m TILE ARCH KIT VERIFICATION ===", ""]
-    summary, ok = verify(kit_dir, lines)
+    summary, ok, manifest = verify(kit_dir, lines)
     text = "\n".join(lines)
     print(text)
     with open(os.path.join(kit_dir, "verify-report.txt"), "w", encoding="utf-8") as fh:
@@ -646,24 +610,24 @@ def main():
 
     # ---- the 9.00 m run at y=0: Left, Middle, Right, one tile each.
     #
-    # Middle goes at z=LEG_H: its mesh base is 0 and it is the band that bridges the
-    # two L arms, so dropping it at ground level would put a 0.50 m stub on the floor
-    # in the middle of the opening - the exact bug the generator's base_ok check
-    # exists to prevent, and one this scene would otherwise introduce by itself.
+    # Middle goes at the manifest's leg_h: its mesh base is 0 and it is the band that
+    # bridges the two L arms, so dropping it at ground level would put a 0.50 m stub on
+    # the floor in the middle of the opening - the exact bug the generator's base_ok
+    # check exists to prevent, and one this scene would otherwise introduce by itself.
     run_left = load(LEFT)
     run_mid = load(MIDDLE)
     run_right = load(RIGHT)
     place(run_left, 0.0)
-    place(run_mid, 3.0, z=LEG_H)
-    place(run_right, 6.0)
+    place(run_mid, manifest["tile"], z=manifest["leg_h"])
+    place(run_right, 2.0 * manifest["tile"])
     run = run_left + run_mid + run_right
 
     # ---- a single tile at y=-7, three ways, so the split can be compared directly
     # against the one-piece arch.
     #
-    # The Top piece is placed as a CAPPING COURSE at z=LEG_H, which is the only place
-    # it belongs: its mesh base is 0 like every other piece, and dropping it at
-    # ground level would put a 0.50 m stub on the floor - exactly the bug the
+    # The Top piece is placed as a CAPPING COURSE at the manifest's leg_h, which is the
+    # only place it belongs: its mesh base is 0 like every other piece, and dropping it
+    # at ground level would put a 0.50 m stub on the floor - exactly the bug the
     # generator's base_ok check exists to prevent.
     single_l = load(LEFT)
     single_r = load(RIGHT)
@@ -676,7 +640,7 @@ def main():
     caps_top = load(TOP)
     place(caps_l, 4.0, y=-7.0)
     place(caps_r, 4.0, y=-7.0)
-    place(caps_top, 4.0, y=-7.0, z=LEG_H)
+    place(caps_top, 4.0, y=-7.0, z=manifest["leg_h"])
     tile_with_top = caps_l + caps_r + caps_top
 
     standard = load(STANDARD)
@@ -713,6 +677,7 @@ def main():
     print("VERIFY_DONE")
     if not ok:
         print("VERIFY_COMPOSITION_FAILED")
+        sys.exit(1)
 
 
 main()

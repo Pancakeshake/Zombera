@@ -54,10 +54,10 @@ namespace Zombera.Editor
         public string DisplayName => string.IsNullOrWhiteSpace(_displayName) ? name : _displayName;
 
         /// <summary>
-        ///     The category a run is keyed on: a wardrobe slot for clothing, a weapon category for a
-        ///     weapon. This is what the inbox folder name used to supply.
+        ///     The category a run is keyed on: a wardrobe slot for a garment (clothing or fitted), a weapon
+        ///     category for a weapon. This is what the inbox folder name used to supply.
         /// </summary>
-        public string Category => _kind == UmaContentKind.Clothing ? _wardrobeSlot : _weaponCategory;
+        public string Category => _kind == UmaContentKind.Weapon ? _weaponCategory : _wardrobeSlot;
 
         /// <summary>
         ///     True when the preset can actually route a build. A preset that names a slot the race does
@@ -66,7 +66,10 @@ namespace Zombera.Editor
         /// </summary>
         public bool IsValid(out string reason)
         {
-            if (_kind == UmaContentKind.Clothing)
+            // FittedGarment is the same family as Clothing, not a weapon: UmaEnsureFolderLayoutStage builds
+            // Clothing/<slot>/<Item> for every Kind != Weapon, and the fitted run's Category is its wardrobe
+            // slot. Validating it against the weapon categories is how a fitted preset became unroutable.
+            if (_kind != UmaContentKind.Weapon)
             {
                 if (UmaWardrobeSlotMap.IsUsableWardrobeSlot(_wardrobeSlot))
                 {

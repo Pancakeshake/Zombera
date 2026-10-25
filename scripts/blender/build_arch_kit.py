@@ -223,9 +223,15 @@ class Emitter:
             self.fm.append(slot)
 
 
-def slab(em, x0, x1, z0, z1=None, t=T_WALL, cull=()):
+def slab(em, x0, x1, z0, height, t=T_WALL, cull=()):
     """
-    A wall slab of thickness `t`, CENTRED ON y=0 and spanning x0..x1, z0..z1.
+    A wall slab of thickness `t`, CENTRED ON y=0 and spanning x0..x1 from z0 up
+    `height` metres.
+
+    THE LAST ARGUMENT IS A HEIGHT, NOT A TOP Z, which is why it is not named z1.
+    Only a slab that starts at the floor makes the two readings the same number, and
+    the head does not: slab(..., OPENING_H, BAND_H) must be 2.50..3.00, while reading
+    BAND_H as an absolute top Z would give a head 2.50 m thick.
 
     Centred on zero rather than on [0, t] because that is what Wall.prefab does
     (its mesh runs -0.05..+0.05), and because a piece that is symmetric about the
@@ -238,7 +244,7 @@ def slab(em, x0, x1, z0, z1=None, t=T_WALL, cull=()):
     the mesh.
 
     """
-    em.box(x0, x1, -t * 0.5, t * 0.5, z0, z0 + z1, cull)
+    em.box(x0, x1, -t * 0.5, t * 0.5, z0, z0 + height, cull)
 
 
 # ---------------------------------------------------------------- kit pieces
@@ -661,7 +667,11 @@ def build_all(scene, out_dir):
     print("KIT_SINGLE_SIDED=%s" % (",".join(one_sided) if one_sided else "none"))
     print("KIT_OUT=" + out_dir)
     print("KIT_DONE")
-    return bad_pitch + bad_h + bad_base + one_sided
+    bad = bad_pitch + bad_h + bad_base + one_sided
+    if bad:
+        print("KIT_VERDICT_FAILED")
+        sys.exit(1)
+    return bad
 
 
 def main():

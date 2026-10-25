@@ -176,6 +176,11 @@ namespace Zombera.Editor.Animation
                     EditorUtility.CopySerialized(clip, existing);
                     EditorUtility.SetDirty(existing);
                 }
+
+                // Everything above leaves the destination with a DEFAULT m_AnimationClipSettings, loopTime
+                // included, so the real loop flag is written here - on the object that is actually saved.
+                var destination = existing != null ? existing : clip;
+                ApplyLoopTime(destination, isCycle);
                 written++;
 
                 report.AppendLine("  " + Short(name).PadRight(34)
@@ -322,6 +327,29 @@ namespace Zombera.Editor.Animation
             }
 
             return clip;
+        }
+
+        /// <summary>Writes the real "Loop Time" flag on a clip that has just been written to an asset.</summary>
+        /// <remarks>
+        ///     An AnimationClip has TWO independent looping notions. wrapMode says how the clip is SAMPLED past
+        ///     its ends and affects SampleAnimation; AnimationClipSettings.loopTime is the "Loop Time" checkbox
+        ///     an Animator state actually honours. Convert sets only wrapMode, the fresh clip's default settings
+        ///     carry loopTime = false, and CopySerialized copies them over the existing asset - so without this,
+        ///     the 45 _Loop clips play once and freeze after every converter run. ClipLoopSettings writes the
+        ///     same flag on the same folder; it exists because this was missed twice.
+        /// </remarks>
+        private static void ApplyLoopTime(AnimationClip clip, bool isCycle)
+        {
+            var settings = AnimationUtility.GetAnimationClipSettings(clip);
+            if (settings.loopTime == isCycle) return;
+
+            settings.loopTime = isCycle;
+            settings.loopBlend = isCycle;
+            settings.loopBlendOrientation = false;
+            settings.loopBlendPositionY = false;
+            settings.loopBlendPositionXZ = false;
+            AnimationUtility.SetAnimationClipSettings(clip, settings);
+            EditorUtility.SetDirty(clip);
         }
 
         private static void AddConstant(AnimationClip clip, string property, float[] times, float value)

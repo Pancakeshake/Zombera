@@ -37,6 +37,21 @@ param(
     [string]$Source = "C:\Users\codyc\OneDrive\Desktop\GameDev\Blender_Game_Assets\Master\Master_with_UMA.blend",
     [string]$Root = "A:\Zombera\pants-remesh",
     [string[]]$Stages = @("extract", "1", "2", "2b", "verify", "proof"),
+    # CLOSE THE SOURCE'S HOLES before it is remeshed, into a SEPARATE `<name>_clean.blend`. The bake keeps reading
+    # the original extraction, because it transfers colour through the source's own UVs. Needed for a ripped
+    # import: the police shirt measured 209 open boundary edges, which is why it had no hem to solve and black
+    # smudges in its baked atlas. See AgentScripts/clean_source_mesh.py.
+    [switch]$Clean,
+    [double]$Weld = 0.0002,
+    # Metres of NEW SLEEVE to grow down each arm, in the source's own frame. A short-sleeve garment has no sleeve
+    # edge to re-place and no length knob that reaches the arms, so the sleeve is generated (AgentScripts/
+    # extend_sleeves.py) on the cleaned copy - after the holes are closed, because the sweep needs a closed cuff.
+    [double]$SleeveReach = 0.0,
+    # WHICH garments may have sleeves grown, because the sweep is blind and the run is grouped by poly budget.
+    # Measured the hard way: with the reach applied to a whole 1000-quad group, the TROUSERS grew "sleeves" off
+    # their waistband and the CAP grew a bar through its own brim, and the remesher then produced 3,014-vertex
+    # trousers full of holes. A garment name that is not listed is left exactly as it was.
+    [string]$SleeveGarments = "",
     # Read the remesh input from work\<garment>_density.blend instead of work\<garment>_source.blend, and
     # let that file's vertex-colour attribute vary the local quad density. Paint it with
     # scripts/complete-asset/density_paint.py first. Measured on the SWAT armour: painting only the collar
@@ -44,6 +59,21 @@ param(
     [switch]$DensityMap,
     [string]$Blender = "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe"
 )
+
+# A COMMA-JOINED STAGE LIST ARRIVES AS ONE STRING under `powershell -File` (and from `pipeline.py`, which passes
+# "-Stages" "extract,1,2,2b,verify" to protect the commas). `-contains "extract"` then matches nothing and EVERY
+# stage is skipped - the script prints its header, prints each garment name, and reports remesh=False with no
+# extract log at all. That is what a first real retopo of a new garment hit: the source step had never run through
+# this path. Normalising here fixes every caller instead of asking each one to know the trap.
+$Stages = @($Stages | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+
+# THE SAME TRAP BITES `-Garments`, AND IT COST A RUN. `pipeline.py` groups the items by poly budget and passes
+# them as one comma-joined argument, so two pieces that share a budget arrive as the single name
+# "Police_Shirt,Police_Pants" - the loop then runs ONCE, the extract reports
+# `object 'Police_Shirt,Police_Pants' not found`, and the run dies at the bake gate with both items missing
+# while the third (which had its own budget) succeeded. Measured on build 218. Every previous source run was
+# affected too; it was invisible only because those runs happened to pass one garment at a time.
+$Garments = @($Garments | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 
 # NOT "Stop": Blender writes DeprecationWarnings to stderr on a healthy run, and PowerShell turns a
 # native command's stderr into a terminating error. Failures are detected explicitly, by exit status
@@ -89,6 +119,26 @@ function Invoke-Extract($g) {
         return $false
     }
     Log-Tail $log "EXTRACT verts=|EXTRACT material" 4 | ForEach-Object { Say "      $_" }
+    if ($Clean) {
+        $clean = Join-Path $work "${g}_clean.blend"
+        $clog = Join-Path $work "0-clean-$g.log"
+        & $Blender --background --factory-startup --python (Join-Path $agent "clean_source_mesh.py") -- `
+            --blend $out --object $g --output $clean --weld $Weld *> $clog
+        if (Test-Path $clean) {
+            Log-Tail $clog "CLEAN\|" 3 | ForEach-Object { Say "      $_" }
+        } else {
+            Say "  [$g] CLEAN FAILED - the remesh will read the raw extraction"
+            Log-Tail $clog "CLEAN|Error|Traceback" 5 | ForEach-Object { Say "      $_" }
+        }
+        $sleeveList = @($SleeveGarments | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } |
+                        Where-Object { $_ })
+        if ($SleeveReach -gt 0 -and ($sleeveList -contains $g) -and (Test-Path $clean)) {
+            $slog = Join-Path $work "0-sleeve-$g.log"
+            & $Blender --background --factory-startup --python (Join-Path $agent "extend_sleeves.py") -- `
+                --blend $clean --object $g --output $clean --reach $SleeveReach *> $slog
+            Log-Tail $slog "SLEEVE\|" 4 | ForEach-Object { Say "      $_" }
+        }
+    }
     return $true
 }
 
@@ -96,6 +146,10 @@ function Invoke-Extract($g) {
 
 function Invoke-Remesh($g) {
     $src = Join-Path $work "${g}_source.blend"
+    # THE CLEANED COPY WINS WHEN IT EXISTS: it is the same garment with its holes closed, which is what the
+    # remesher and everything downstream (hem solve, bake coverage) actually needs.
+    $clean = Join-Path $work "${g}_clean.blend"
+    if ($Clean -and (Test-Path $clean)) { $src = $clean }
     $out = Join-Path $work "${g}_$Quads.blend"
     $log = Join-Path $work "1-retopo-$g.log"
     $extra = @()

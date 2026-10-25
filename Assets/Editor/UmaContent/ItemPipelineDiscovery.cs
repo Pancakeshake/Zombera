@@ -147,6 +147,13 @@ namespace Zombera.Editor
             {
                 if (variants[i] == null) continue;
                 if (!variants[i].IsValid(out _)) continue; // an invalid row is reported by the window, not built
+
+                // TWO ROWS, ONE NAME, ONE SET OF FILES. Every path a variant writes is derived from
+                // itemName + "_" + variantName, so a second row with the same name would load the first row's
+                // recipe and item and overwrite them - one variant on disk while both are reported. The first
+                // row keeps the name; later ones are dropped (the window marks them before a run).
+                if (UmaContentVariant.IndexOfName(_variants, variants[i].Name) >= 0) continue;
+
                 _variants.Add(variants[i]);
             }
         }
@@ -154,13 +161,26 @@ namespace Zombera.Editor
         /// <summary>One report line: status, category, item, and why not when refused.</summary>
         public string Describe()
         {
-            var subject = string.IsNullOrEmpty(SourceFolder)
-                ? ItemName
-                : SourceFolder + "/" + ItemName;
+            var subject = Subject();
             var reason = BlockReason;
 
             return (IsRunnable ? "Runnable" : "Refused") + "  " + Category + "  " + subject
                    + (string.IsNullOrEmpty(reason) ? string.Empty : "  -- " + reason);
+        }
+
+        /// <summary>
+        ///     The path the operator can find on disk. <see cref="SourceFolder" /> already names the item's
+        ///     folder, so appending <see cref="ItemName" /> to it printed <c>Hat/Hat</c> - a path that does
+        ///     not exist. A resolved entry names its model file; a folder-level refusal names the folder.
+        /// </summary>
+        private string Subject()
+        {
+            if (string.IsNullOrEmpty(SourceFolder))
+                return ItemName;
+
+            return Status == ItemPipelineCandidateStatus.Resolved
+                ? SourceFolder + "/" + Path.GetFileName(ModelPath)
+                : SourceFolder;
         }
     }
 
@@ -233,7 +253,7 @@ namespace Zombera.Editor
             Array.Sort(folders, StringComparer.OrdinalIgnoreCase);
             builder.AppendLine("itemFolders=" + folders.Length);
             for (var i = 0; i < folders.Length; i++)
-                ScanItemFolder(folders[i], candidates);
+                ScanItemFolder(folders[i], root, candidates);
 
             Deduplicate(candidates, builder);
 
@@ -245,9 +265,17 @@ namespace Zombera.Editor
             return candidates;
         }
 
-        private static void ScanItemFolder(string itemFolder, List<ItemPipelineCandidate> candidates)
+        private static void ScanItemFolder(
+            string itemFolder, string inboxRoot, List<ItemPipelineCandidate> candidates)
         {
             var itemName = Path.GetFileName(itemFolder);
+            // Relative to the inbox root, which is what SourceFolder's contract says. Handing it the item
+            // name conflated the two fields; on a flat inbox the two strings are equal, so the report is
+            // fixed by printing this once (Describe) rather than by the value here.
+            var sourceFolder = itemFolder.StartsWith(inboxRoot, StringComparison.OrdinalIgnoreCase)
+                ? itemFolder.Substring(inboxRoot.Length)
+                    .TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                : itemName;
             var files = Directory.GetFiles(itemFolder);
             Array.Sort(files, StringComparer.OrdinalIgnoreCase);
 
@@ -261,7 +289,7 @@ namespace Zombera.Editor
             if (found.Count == 0)
             {
                 candidates.Add(new ItemPipelineCandidate(
-                    itemName, itemName, itemFolder, ItemPipelineCandidateStatus.MissingModel,
+                    sourceFolder, itemName, itemFolder, ItemPipelineCandidateStatus.MissingModel,
                     "item folder holds no model file (.fbx/.obj/.dae/.blend)."));
                 return;
             }
@@ -269,26 +297,35 @@ namespace Zombera.Editor
             if (found.Count > 1)
             {
                 candidates.Add(new ItemPipelineCandidate(
-                    itemName, itemName, itemFolder, ItemPipelineCandidateStatus.MultipleModels,
+                    sourceFolder, itemName, itemFolder, ItemPipelineCandidateStatus.MultipleModels,
                     "item folder holds " + found.Count + " models (" + string.Join(", ", ToNames(found)) +
                     "); keep exactly one so the item is unambiguous."));
                 return;
             }
 
             candidates.Add(new ItemPipelineCandidate(
-                itemName, itemName, found[0], ItemPipelineCandidateStatus.Resolved, "ok"));
+                sourceFolder, itemName, found[0], ItemPipelineCandidateStatus.Resolved, "ok"));
         }
 
         /// <summary>
         ///     Marks every entry sharing an item name as a duplicate - ALL of them, not just the later ones.
         ///     Which of the two is "the real one" is not ours to decide, and running either would be a coin
         ///     flip that silently overwrites the other's assets.
+        ///     <para>
+        ///     Only RESOLVED entries count. A folder the folder scan already refused (no model, several
+        ///     models) is not a second copy of the item, so counting it refused the only real model:
+        ///     <c>&lt;inbox&gt;/Hat.fbx</c> beside a texture-only <c>&lt;inbox&gt;/Hat/</c> reported "supplied
+        ///     2 times; keep one" for a duplicate that does not exist.
+        ///     </para>
         /// </summary>
         private static void Deduplicate(List<ItemPipelineCandidate> candidates, StringBuilder builder)
         {
             var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             for (var i = 0; i < candidates.Count; i++)
             {
+                if (candidates[i].Status != ItemPipelineCandidateStatus.Resolved)
+                    continue;
+
                 counts.TryGetValue(candidates[i].ItemName, out var count);
                 counts[candidates[i].ItemName] = count + 1;
             }

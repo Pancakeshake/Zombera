@@ -71,12 +71,15 @@ namespace Zombera.Editor
         ///     one asset is how the stale-weight failure gets reintroduced, so the refusal is the safety property.
         ///     </para>
         ///     <para>
-        ///     The default target is <c>DecimateMesh</c> for now. <c>Verify</c> becomes the default once
-        ///     FitToBody/TransferWeights/BuildFittedSlot exist; until then the later stages cannot produce a slot.
+        ///     The default target is <c>Verify</c>. The precondition the old <c>DecimateMesh</c> default named is
+        ///     satisfied: FitToBody/TransferWeights/BuildFittedSlot and the shared overlay/recipe/item/register/
+        ///     icon stages all exist, so a short default decimated, stopped at stage 3 of 12 and still reported
+        ///     success - no fit, no weights, no slot, no recipe, no item. A deliberate partial run names its
+        ///     target explicitly.
         ///     </para>
         /// </summary>
         public static string QueueFittedGarment(string inboxPath, string wardrobeSlot, string itemName,
-            string sourceRace = "HumanMale", int triangleBudget = 0, string targetStage = "DecimateMesh")
+            string sourceRace = "HumanMale", int triangleBudget = 0, string targetStage = "Verify")
         {
             return Queue(UmaContentKind.FittedGarment, inboxPath, wardrobeSlot, itemName, sourceRace, targetStage,
                 triangleBudget);
@@ -91,6 +94,13 @@ namespace Zombera.Editor
             string targetStage,
             int triangleBudget = 0)
         {
+            // REFUSE IN PLAY MODE, with the batch's own message. These doors run the same slot-building stages,
+            // and UMA's builder saves a temporary skinned prefab that play mode blocks - surfacing as
+            // "CreateSlotData returned null", which reads like a broken model. Refuse before anything under
+            // Assets/ is written.
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+                return "refused: the editor is in play mode.";
+
             if (!Enum.TryParse<UmaContentStageId>(targetStage, ignoreCase: true, out var target))
             {
                 return "refused: unknown target stage '" + targetStage + "'. Known: " +
@@ -121,6 +131,23 @@ namespace Zombera.Editor
             UmaContentStageId target,
             int triangleBudget = 0)
         {
+            // AND AGAIN AT EXECUTION, because EditorJobQueue holds a job for ~1.5 s before running it: a play
+            // mode entered in that window would otherwise reach the stages. Same report and message as
+            // ItemPipelineBatch.RunBatch, whose guard exists for exactly this failure.
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                var refused = new StringBuilder();
+                refused.AppendLine("REFUSED: the editor is in play mode.");
+                refused.AppendLine();
+                refused.AppendLine("The pipeline writes SlotDataAssets, and UMA's slot builder saves a temporary");
+                refused.AppendLine("skinned prefab while doing it. Play mode blocks that, and UMA reports it as");
+                refused.AppendLine("'CreateSlotData returned null' - which looks like a broken model and is not.");
+                refused.AppendLine("Exit play mode and run again; nothing has been changed.");
+
+                WriteReport(ReportRelativePath, refused.ToString());
+                return EditorJobResult.Failure("refused: the editor is in play mode.", refused.ToString());
+            }
+
             var result = RunOneItem(kind, inboxPath, category, itemName, sourceRace, target, triangleBudget);
 
             WriteReport(ReportRelativePath, result.Report);

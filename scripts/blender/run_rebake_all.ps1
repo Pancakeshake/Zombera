@@ -92,7 +92,9 @@ foreach ($c in $characters) {
     New-Item -ItemType Directory -Force -Path $out | Out-Null
     $log = Join-Path $out "rebake.log"
 
-    $blenderArgs = @("--background", "--factory-startup", "--python", $script, "--",
+    # `--python-exit-code 1` (before `--python`) is half of the gate: on an uncaught Python exception Blender
+    # otherwise prints a traceback and still exits 0, so `$code` below would never see the crash.
+    $blenderArgs = @("--background", "--factory-startup", "--python-exit-code", "1", "--python", $script, "--",
                      "--character", $c.Name,
                      "--retopo-blend", $c.Retopo,
                      "--source-blend", $c.Source,
@@ -122,23 +124,50 @@ foreach ($c in $characters) {
     $roughName = if ($names.Count -ge 3) { $names[2] } else { $null }
     $msName = if ($c.Name -eq "Swat") { "Swat_metallic_smoothness.png" } else { "metallic_smoothness.png" }
     $msPath = Join-Path $c.Pub $msName
+    $packedMs = $false
     if ($roughName -and (Test-Path (Join-Path $c.Pub $roughName)) -and (Test-Path $msPath)) {
         $packLog = Join-Path $out "pack.log"
+        # DELETE THE STALE ATLAS FIRST, for the same measured reason the Blender stages do: the pack overwrites
+        # in place, so "the file exists" cannot tell a fresh pack from the OLD atlas - and under "Continue" a
+        # missing `python` only raises a non-terminating error, leaving `$LASTEXITCODE` on Blender's 0. Removing
+        # the target is what makes "the output exists" mean "this run produced it".
+        Remove-Item $msPath -Force
         & python $pack (Join-Path $c.Pub $roughName) $msPath *> $packLog
+        $packCode = $LASTEXITCODE
         Select-String -Path $packLog -Pattern "wrote|smoothness" | ForEach-Object { Write-Host "  pack: $($_.Line.Trim())" }
+        # An unread exit code is a silent pass: without this the loop moved on and the run ended REBAKE ALL OK
+        # with the surface still shading from the old atlas.
+        if ($packCode -ne 0 -or -not (Test-Path $msPath)) {
+            Write-Host "  pack FAILED (exit $packCode) - see $packLog" -ForegroundColor Red
+            Select-String -Path $packLog -Pattern "Error|Traceback|raise SystemExit" | Select-Object -Last 4 |
+                ForEach-Object { Write-Host "    $($_.Line)" -ForegroundColor Red }
+            $failed += $c.Name
+            continue
+        }
+        $packedMs = $true
     } elseif ($roughName) {
         Write-Host "  pack: skipped (no roughness map at $(Join-Path $c.Pub $roughName))" -ForegroundColor Yellow
     }
 
     # A green log is not evidence. Each published file is checked for existence and a non-zero size, because
-    # the failure this guards against is a bake that reports success and writes nothing.
+    # the failure this guards against is a bake that reports success and writes nothing. The metallic-gloss
+    # atlas is part of that set whenever the pack ran - it is a published deliverable, not a side effect.
+    $checkNames = @($names)
+    if ($packedMs) { $checkNames += $msName }
     $published = @()
-    foreach ($n in $names) {
+    foreach ($n in $checkNames) {
         $p = Join-Path $c.Pub $n
         if (Test-Path $p) { $published += [pscustomobject]@{ Name = $n; KB = [math]::Round((Get-Item $p).Length / 1KB) } }
     }
     Write-Host "  published:" -ForegroundColor Green
     $published | ForEach-Object { Write-Host ("    {0,-34} {1,8} KB" -f $_.Name, $_.KB) }
+    # A publish that wrote one of three files used to print a green list and end REBAKE ALL OK. Compare the
+    # count to what the character is supposed to publish and fail the character, not just the file.
+    if ($published.Count -ne $checkNames.Count) {
+        Write-Host ("  published {0} of {1} expected file(s) - the publish is short" -f $published.Count, $checkNames.Count) -ForegroundColor Red
+        $failed += $c.Name
+        continue
+    }
 
     $json = Join-Path $out "rebake.json"
     $data = $null

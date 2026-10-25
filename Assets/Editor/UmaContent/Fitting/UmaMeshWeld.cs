@@ -79,6 +79,15 @@ namespace Zombera.Editor
             var hasUv2 = uv2 != null && uv2.Length == vertices.Length;
 
             var tolerance = Mathf.Max(positionToleranceMetres, 1e-6f);
+
+            // POSITION IS A DISTANCE TEST, NOT BIN EQUALITY. A quantised key hashes every coordinate, so it merges a
+            // pair only when no coordinate rounds into a different cell - and for a pair separated by d the straddle
+            // probability is about d/tolerance, roughly one in two at half the 0.2 mm tolerance. Each survivor keeps
+            // blocking collapses at exactly the seam the weld was meant to free. UmaPositionGroups checks the 27
+            // cells around each vertex and compares squared distance, which is the same test the rest of the fit's
+            // position-welded passes use. UV and normal stay exact-bucket agreements: merging across a UV island or a
+            // hard edge is the one thing this weld must not do.
+            var positionGroups = UmaPositionGroups.Build(vertices, tolerance, out _, out _);
             var map = new Dictionary<Key, int>(vertices.Length);
             var remap = new int[vertices.Length];
 
@@ -92,7 +101,7 @@ namespace Zombera.Editor
             for (var v = 0; v < vertices.Length; v++)
             {
                 var key = new Key(
-                    Quantise(vertices[v], tolerance),
+                    positionGroups[v],
                     hasUvs ? Quantise(uvs[v].x, UvTolerance) : 0,
                     hasUvs ? Quantise(uvs[v].y, UvTolerance) : 0,
                     hasNormals ? Quantise(normals[v].x, NormalTolerance) : 0,
@@ -178,20 +187,17 @@ namespace Zombera.Editor
         private static int Quantise(float value, float tolerance) =>
             Mathf.RoundToInt(value / tolerance);
 
-        private static Vector3Int Quantise(Vector3 value, float tolerance) =>
-            new(Quantise(value.x, tolerance), Quantise(value.y, tolerance), Quantise(value.z, tolerance));
-
-        /// <summary>One distinct corner: position bucket, UV bucket and normal bucket.</summary>
+        /// <summary>One distinct corner: position group, UV bucket and normal bucket.</summary>
         private readonly struct Key
         {
-            private readonly Vector3Int _position;
+            private readonly int _positionGroup;
             private readonly int _u;
             private readonly int _v;
             private readonly Vector3Int _normal;
 
-            public Key(Vector3Int position, int u, int v, int nx, int ny, int nz)
+            public Key(int positionGroup, int u, int v, int nx, int ny, int nz)
             {
-                _position = position;
+                _positionGroup = positionGroup;
                 _u = u;
                 _v = v;
                 _normal = new Vector3Int(nx, ny, nz);
@@ -201,7 +207,7 @@ namespace Zombera.Editor
             {
                 unchecked
                 {
-                    var hash = _position.GetHashCode();
+                    var hash = _positionGroup.GetHashCode();
                     hash = (hash * 397) ^ _u;
                     hash = (hash * 397) ^ _v;
                     hash = (hash * 397) ^ _normal.GetHashCode();
@@ -210,7 +216,7 @@ namespace Zombera.Editor
             }
 
             public bool Equals(Key other) =>
-                _position == other._position && _u == other._u && _v == other._v && _normal == other._normal;
+                _positionGroup == other._positionGroup && _u == other._u && _v == other._v && _normal == other._normal;
 
             public override bool Equals(object obj) => obj is Key other && Equals(other);
         }

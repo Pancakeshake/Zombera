@@ -30,8 +30,14 @@ namespace Zombera.Editor
 
         /// <summary>
         ///     A single pass moves a position at most this far, so one bad triangle cannot fling the garment.
+        ///     <para>
+        ///     The three guards on this pass are CONSTANTS, not settable statics. A value tuned for one experiment
+        ///     would otherwise still be in force for every later fit in the same editor session, which is a difference
+        ///     no report could show. A caller that needs different guards passes them to the explicit-guard overload,
+        ///     and <see cref="Report.Describe" /> prints the three values the run actually used.
+        ///     </para>
         /// </summary>
-        public static float MaxStepMetres = 0.03f;
+        public const float MaxStepMetres = 0.03f;
 
         /// <summary>
         ///     Total displacement allowed per position across every pass. MEASURED: without this the pass moved one sleeve
@@ -39,13 +45,13 @@ namespace Zombera.Editor
         ///     the worn render. Raising it to 4 cm reproduced that exactly (longest edge 18.45 cm, 19 chords left instead
         ///     of 2), so 2.5 cm was the measured compromise at the time.
         ///     <para>
-        ///     SETTABLE, AND RE-MEASURED SINCE, because that budget was measured on the build BEFORE the weld was made
-        ///     consistent at 0.2 mm, before the penetration sign flips, and before UmaFitAcceptance existed. A spike is
-        ///     now caught by the acceptance gate's edge-growth check rather than by trusting this number, so the budget
-        ///     can be raised on evidence instead of by assumption.
+        ///     RE-MEASURED SINCE, because that budget was measured on the build BEFORE the weld was made consistent at
+        ///     0.2 mm, before the penetration sign flips, and before UmaFitAcceptance existed. A spike is now caught by
+        ///     the acceptance gate's edge-growth check rather than by trusting this number, so the budget can be raised
+        ///     on evidence instead of by assumption.
         ///     </para>
         /// </summary>
-        public static float MaxTotalMetres = 0.025f;
+        public const float MaxTotalMetres = 0.025f;
 
         /// <summary>
         ///     Triangles longer than this across were once not pushed at all. A sliver or an oversized facet spans the
@@ -55,10 +61,12 @@ namespace Zombera.Editor
         ///     MEASURED CONSEQUENCE OF THAT SKIP: with UmaFitAcceptance in place, ALL 28 of the garment's remaining
         ///     chords sit on facets wider than 80 mm - i.e. every one of them is on a triangle this pass refuses to
         ///     touch, which is why the pass reports "30 -> 2" while the surface still cuts 33 mm into the arm. The skip
-        ///     is therefore the thing to re-measure, not a setting to trust.
+        ///     is therefore the thing to re-measure, not a setting to trust. A skipped facet is now still SURVEYED and
+        ///     counted as cutting - only the push is skipped - so this guard can no longer hide a chord: the report says
+        ///     how many of the remaining chords sit on skipped facets, and re-tuning the guard moves that number.
         ///     </para>
         /// </summary>
-        public static float MaxTriangleEdgeMetres = 0.08f;
+        public const float MaxTriangleEdgeMetres = 0.08f;
 
         public sealed class Report
         {
@@ -68,9 +76,23 @@ namespace Zombera.Editor
             public int Moved;
             public float DeepestBefore;
 
+            /// <summary>
+            ///     How many of <see cref="CuttingAfter" /> sit on a facet over the guard, so the pass counted them but
+            ///     refuses to push them. They are IN the cutting count, so convergence cannot be claimed over them.
+            /// </summary>
+            public int WideSkipped;
+
+            /// <summary>The guards this pass ran with, recorded so its numbers cannot be read without them.</summary>
+            public float StepMetres;
+            public float TotalMetres;
+            public float FacetSkipMetres;
+
             public string Describe() =>
                 "chords: " + CuttingBefore + " triangle(s) cut into the body (deepest " +
-                DeepestBefore.ToString("F4") + " m) -> " + CuttingAfter + " after " + Passes + " pass(es)";
+                DeepestBefore.ToString("F4") + " m) -> " + CuttingAfter + " after " + Passes + " pass(es); " +
+                WideSkipped + " sit on facets over the " + FacetSkipMetres.ToString("F3") +
+                " m guard (counted, never pushed); step " + StepMetres.ToString("F3") + " m, budget " +
+                TotalMetres.ToString("F3") + " m";
         }
 
         public static Report Apply(
@@ -81,14 +103,19 @@ namespace Zombera.Editor
         /// <summary>
         ///     The same pass with its guards given explicitly. A caller that has just REFINED the mesh needs a different
         ///     pair of guards from the normal fit - the facets are smaller, so nothing needs skipping, and the budget has
-        ///     to be able to clear a chord that survived the split - and giving them here is preferable to mutating the
-        ///     statics the ordinary fit reads, which would change its behaviour as a side effect.
+        ///     to be able to clear a chord that survived the split - and this overload is the ONLY way to do it: the
+        ///     defaults are constants, so one fit's guards cannot become every later fit's in the same editor session.
         /// </summary>
         public static Report Apply(
             Vector3[] moved, int[] triangles, UmaBodySurfaceQuery query, HashSet<int> freeEdgeVertices,
             float maxEdgeMetres, float maxStepMetres, float maxTotalMetres, int maxPasses)
         {
-            var report = new Report();
+            var report = new Report
+            {
+                StepMetres = maxStepMetres,
+                TotalMetres = maxTotalMetres,
+                FacetSkipMetres = maxEdgeMetres
+            };
             if (moved == null || moved.Length == 0 || triangles == null || triangles.Length < 3 || query == null)
                 return report;
 
@@ -114,8 +141,10 @@ namespace Zombera.Editor
             var push = new Vector3[groupCount];
             var spent = new float[groupCount];
 
+            var wideSkipped = 0;
             report.CuttingBefore = Survey(
-                centres, groups, triangles, query, need, push, freeEdgeVertices, maxEdgeMetres, out var deepest);
+                centres, groups, triangles, query, need, push, freeEdgeVertices, maxEdgeMetres, out var deepest,
+                out wideSkipped);
             report.DeepestBefore = deepest;
             report.CuttingAfter = report.CuttingBefore;
 
@@ -145,8 +174,11 @@ namespace Zombera.Editor
                 if (movedThisPass == 0) break;
 
                 report.CuttingAfter = Survey(
-                    centres, groups, triangles, query, need, push, freeEdgeVertices, maxEdgeMetres, out _);
+                    centres, groups, triangles, query, need, push, freeEdgeVertices, maxEdgeMetres, out _,
+                    out wideSkipped);
             }
+
+            report.WideSkipped = wideSkipped;
 
             for (var g = 0; g < groupCount; g++)
             {
@@ -163,9 +195,11 @@ namespace Zombera.Editor
         /// </summary>
         private static int Survey(
             Vector3[] centres, int[] groups, int[] triangles, UmaBodySurfaceQuery query,
-            float[] need, Vector3[] push, HashSet<int> freeEdgeVertices, float maxEdgeMetres, out float deepest)
+            float[] need, Vector3[] push, HashSet<int> freeEdgeVertices, float maxEdgeMetres, out float deepest,
+            out int wideSkipped)
         {
             deepest = 0f;
+            wideSkipped = 0;
             for (var g = 0; g < need.Length; g++)
             {
                 need[g] = 0f;
@@ -186,15 +220,16 @@ namespace Zombera.Editor
                      freeEdgeVertices.Contains(cornerC)))
                     continue;
 
-                // An oversized facet spans the whole crease, so pushing its corners only lengthens it. Skipped, and
-                // counted as still cutting, because the honest reading is that the mesh is too coarse there.
+                // An oversized facet spans the whole crease, so pushing its corners only lengthens it. It is still
+                // SAMPLED and counted as cutting, because a chord the pass refuses to move is still a chord - the
+                // honesty of the convergence claim depends on it - but its corners are never recorded for pushing.
                 var longestCorner = Mathf.Max(
                     (centres[groups[cornerA]] - centres[groups[cornerB]]).sqrMagnitude,
                     Mathf.Max(
                         (centres[groups[cornerB]] - centres[groups[cornerC]]).sqrMagnitude,
                         (centres[groups[cornerC]] - centres[groups[cornerA]]).sqrMagnitude));
 
-                if (longestCorner > maxEdgeMetres * maxEdgeMetres) continue;
+                var tooWide = longestCorner > maxEdgeMetres * maxEdgeMetres;
 
                 var ga = groups[cornerA];
                 var gb = groups[cornerB];
@@ -237,6 +272,12 @@ namespace Zombera.Editor
 
                 var depth = MarginMetres - worst;
                 if (depth > deepest) deepest = depth;
+
+                if (tooWide)
+                {
+                    wideSkipped++;
+                    continue;
+                }
 
                 if (!query.TryClosest(worstPoint, out var hit)) continue;
 

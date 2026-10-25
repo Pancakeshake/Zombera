@@ -1,4 +1,4 @@
-﻿#if UNITY_EDITOR
+#if UNITY_EDITOR
 // UmaGarmentFit.cs
 // Places a bare garment mesh onto a race body: size it, put it on the right part of the body, then give it
 // clearance. Weights come AFTER this, in UmaTransferWeightsStage - the order is the whole safety property, because a
@@ -51,6 +51,15 @@ namespace Zombera.Editor
         public Vector3[] Vertices = Array.Empty<Vector3>();
         public Vector3 Translation;
         public float Scale = 1f;
+
+        /// <summary>
+        ///     Determinant of the rotation the fit applied to place the garment. A proper rotation is +1; a reflection is
+        ///     -1, which mirrors the mesh and inverts every triangle's winding while every distance metric in this folder
+        ///     still scores it - measured here, <c>diag(1,-1,1)</c> reached the same 4.8 mm residual as
+        ///     <c>diag(-1,-1,1)</c>.
+        /// </summary>
+        public float FrameDeterminant = 1f;
+
         public string RegionLabel = string.Empty;
         public Vector3 RegionCentre;
         public float RegionHeight;
@@ -63,7 +72,6 @@ namespace Zombera.Editor
         public int InsideAfter;
         public int PushedOut;
         public int Tightened;
-        public int Floored;
         public int Welded;
         public int GraphGroups;
         public UmaGarmentShell.Report Shell;
@@ -112,6 +120,8 @@ namespace Zombera.Editor
                           "  (garment was " + GarmentHeightBefore.ToString("F3") + " m tall)");
             sb.AppendLine("placement translation = (" + Translation.x.ToString("F4") + ", " +
                           Translation.y.ToString("F4") + ", " + Translation.z.ToString("F4") + ") m");
+            sb.AppendLine("fit frame determinant = " + FrameDeterminant.ToString("F4") +
+                          " (a proper rotation is +1; a reflection is -1 and mirrors the mesh)");
             sb.AppendLine("fitted bounds centre=(" + BoundsAfter.center.x.ToString("F3") + ", " +
                           BoundsAfter.center.y.ToString("F3") + ", " + BoundsAfter.center.z.ToString("F3") +
                           ") size=(" + BoundsAfter.size.x.ToString("F3") + ", " + BoundsAfter.size.y.ToString("F3") +
@@ -121,10 +131,9 @@ namespace Zombera.Editor
                           MeanAbsDistanceAfter.ToString("F4") + " m");
             sb.AppendLine("vertices penetrating the body = " + InsideBefore + " -> " + InsideAfter + "  (" +
                           PushedOut + " pushed out for clearance)");
-            sb.AppendLine("tightened " + Tightened + " vert(s) toward the body, cap = " +
-                          MaxOffsetMetres.ToString("F4") + " m");
-            sb.AppendLine("enclosed " + Floored + " push(es) to the clearance target; welded " + Welded +
-                          " coincident seam vert(s)");
+            sb.AppendLine("shrinkwrap projected " + Tightened + " vert(s) to the " +
+                          MaxOffsetMetres.ToString("F4") + " m offset");
+            sb.AppendLine("welded " + Welded + " coincident seam vert(s)");
             sb.AppendLine("smoothing graph = " + GraphGroups + " position(s) for " + Vertices.Length +
                           " vert(s) (position-welded)");
             if (Shell != null) sb.AppendLine(Shell.Describe());
@@ -157,20 +166,6 @@ namespace Zombera.Editor
 
         /// <summary>Inside-fraction at which placement counts the garment as enclosing the body.</summary>
         private const float EncloseTargetFraction = 0.02f;
-
-        /// <summary>
-        ///     The furthest a garment vertex may sit from the body, as a multiple of the clearance target. Measured:
-        ///     the Meshy T-shirt arrives at a mean 6.25 cm off the chest, which is a tent; at 1.5x the 3 cm chest
-        ///     clearance the cap is 4.5 cm, close to how a real tee hangs.
-        /// </summary>
-        private const float TightenFactor = 1.5f;
-
-        /// <summary>
-        ///     Minimum offset as a multiple of the clearance target. Half is chosen against measured extremes: full
-        ///     clearance inflated the whole garment and distorted 88 triangles, and no floor at all left skin showing
-        ///     through the middle of triangles.
-        /// </summary>
-        private const float FloorFactor = 0.5f;
 
         /// <summary>
         ///     Fits <paramref name="source" /> onto the body and returns new vertex positions. Never mutates the input.
@@ -271,6 +266,13 @@ namespace Zombera.Editor
             // neckline test could not settle it (front and back collar differ by 5 mm), but the shirt reads as
             // backwards on screen, so the orientation is applied explicitly here rather than assumed.
             var yaw = Quaternion.AngleAxis(180f, Vector3.forward);
+
+            // A DETERMINANT IS REPORTED BECAUSE NO OTHER NUMBER HERE CAN SEE A MIRROR. Mean distance, penetration,
+            // chords, folds and coverage are all near-invariant under a reflection of a near-symmetric body - measured
+            // in this repo, diag(1,-1,1) scored the same 4.8 mm residual as diag(-1,-1,1) while mirroring the mesh and
+            // inverting every triangle's winding. The yaw below is a rotation, so this reads +1; a frame that ever
+            // becomes a reflection reads -1, and its mesh is inside-out however well it scores.
+            result.FrameDeterminant = Matrix4x4.Rotate(yaw).determinant;
             for (var i = 0; i < moved.Length; i++)
                 moved[i] = region.Centre + yaw * (moved[i] - region.Centre);
 
@@ -328,7 +330,6 @@ namespace Zombera.Editor
             var tightened = Shrinkwrap(moved, query, maxOffset, graph);
             UmaGarmentRings.Restore(holdShrink, moved, triangles);
             Lap("shrinkwrap", moved, triangles);
-            var floored = tightened;
             pushed += Clearance(moved, query, clearanceMetres);
 
             // ---- pass 4b: treat the OPEN EDGES as free edges. The shrinkwrap makes the garment a uniform offset shell,
@@ -479,7 +480,6 @@ namespace Zombera.Editor
             result.Translation = shift;
             result.PushedOut = pushed;
             result.Tightened = tightened;
-            result.Floored = floored;
             result.MaxOffsetMetres = maxOffset;
             result.BoundsAfter = BoundsOf(moved);
             Lap("normals", moved, triangles);
@@ -675,60 +675,6 @@ namespace Zombera.Editor
             return projected;
         }
 
-        private static int PushToClearance(Vector3[] moved, UmaBodySurfaceQuery query, float clearanceMetres)
-        {
-            var moved1 = 0;
-
-            for (var i = 0; i < moved.Length; i++)
-            {
-                if (!query.TryClosest(moved[i], out var hit)) continue;
-                if (hit.SignedDistance >= clearanceMetres) continue;
-
-                var away = moved[i] - hit.Point;
-                var direction = away.sqrMagnitude > 1e-12f ? away.normalized : hit.Normal;
-                if (hit.SignedDistance < 0f) direction = -direction;
-
-                var candidate = hit.Point + direction * clearanceMetres;
-                if (!query.TryClosest(candidate, out var check)) continue;
-                if (check.SignedDistance <= hit.SignedDistance) continue;
-
-                moved[i] = candidate;
-                moved1++;
-            }
-
-            return moved1;
-        }
-
-        private static int EnsureEnclosure(
-            Vector3[] moved, UmaBodySurfaceQuery query, float clearanceMetres, UmaVertexNeighbours graph)
-        {
-            var displaced = new Vector3[moved.Length];
-            var touched = 0;
-
-            for (var i = 0; i < moved.Length; i++)
-            {
-                if (!query.TryClosest(moved[i], out var hit)) continue;
-                if (hit.SignedDistance >= clearanceMetres) continue;
-
-                var away = moved[i] - hit.Point;
-                var direction = away.sqrMagnitude > 1e-12f ? away.normalized : hit.Normal;
-                if (hit.SignedDistance < 0f) direction = -direction;
-
-                displaced[i] = direction * (clearanceMetres - hit.SignedDistance);
-                touched++;
-            }
-
-            if (touched == 0) return 0;
-
-            graph?.Smooth(displaced, 2, 0.5f);
-
-            for (var i = 0; i < moved.Length; i++)
-                if (displaced[i].sqrMagnitude > 0f)
-                    moved[i] += displaced[i];
-
-            return touched;
-        }
-
         /// <summary>
         ///     Resolves PENETRATION only: every vertex that is inside the body is moved out to a safety margin, and
         ///     every vertex that is already outside is left exactly where the author put it.
@@ -868,7 +814,10 @@ namespace Zombera.Editor
 
             for (var i = 0; i < points.Length; i++)
             {
-                if (!query.TryClosest(points[i], out var hit)) continue;
+                // Unresolved is unmeasured, not clear: the shared reading counts it as penetrating at the same
+                // sentinel distance the acceptance gate uses, so InsideAfter cannot read zero on a vertex the
+                // query never resolved.
+                var hit = query.ClosestOrUnresolved(points[i]);
                 total += Mathf.Abs(hit.SignedDistance);
                 if (hit.SignedDistance < 0f) inside++;
                 counted++;
@@ -906,7 +855,9 @@ namespace Zombera.Editor
 
             for (var i = 0; i < points.Length; i++)
             {
-                if (!query.TryClosest(points[i], out var hit)) continue;
+                // Same reading as MeanAbsDistance: an unresolved point contributes the gate's penetration sentinel
+                // squared, so a query that found nothing cannot leave the residual reading clean.
+                var hit = query.ClosestOrUnresolved(points[i]);
                 sum += hit.SignedDistance * hit.SignedDistance;
                 counted++;
             }

@@ -47,6 +47,15 @@ namespace Zombera.Editor
             Directory.CreateDirectory(Path.GetDirectoryName(absoluteTarget) ?? absoluteTarget);
             File.Copy(context.InboxSourcePath, absoluteTarget, overwrite: true);
 
+            // THE MODEL IS IMPORTED TWICE ON PURPOSE, AND THE TWO IMPORTS CANNOT BE BATCHED (finding #181).
+            // The first import is what CREATES the ModelImporter - AssetImporter.GetAtPath below returns null
+            // until it has landed - and the second one applies the settings. Every result is read before the
+            // next step runs: the settings are decided from the item kind, and SwapFileScaleIfOversized then
+            // measures the mesh this second import produced. Wrapping either call in
+            // StartAssetEditing/StopAssetEditing would hand the next line a missing or stale asset - a paused
+            // batch does not put a new asset in the database at all - and batching one asset's imports saves
+            // nothing, because there is no sibling write to share the pass with. The texture set in
+            // UmaOverlayTextures is where the batch pays: that is three files written in a row.
             AssetDatabase.ImportAsset(relativeTarget, ImportAssetOptions.ForceSynchronousImport);
 
             var importer = AssetImporter.GetAtPath(relativeTarget) as ModelImporter;
@@ -102,6 +111,8 @@ namespace Zombera.Editor
             context.ModelAssetPath = relativeTarget;
             context.Line("imported " + relativeTarget);
 
+            CopySourceTextures(context, modelFolder);
+
             // ------------------------------------------------------------------ unit-scale guard
             //
             // USE-FILE-SCALE IS DECIDED ABOVE BY WHAT CONSUMES THE MESH, BUT THAT ASSUMES THE FILE IS
@@ -123,6 +134,60 @@ namespace Zombera.Editor
                          "useFileScale=" + importer.useFileScale +
                          (keepFileScale ? " (weapon: node scale carries the size)" : " (garment: mesh-local stays in metres)") +
                          " fileScale=" + importer.fileScale.ToString("F4"));
+        }
+
+        /// <summary>
+        ///     Copies the PNGs sitting BESIDE the inbox model into <c>&lt;ItemFolder&gt;/Model</c>, which is the
+        ///     only folder <c>UmaOverlayTextures.ImportSourceTextures</c> can search for a clothing build.
+        ///     <para>
+        ///     WHY THIS IS NOT COSMETIC: <c>ImportSourceTextures</c> reads the folder of
+        ///     <c>MeshSourcePath</c> when that is set, and for a <c>Clothing</c> run it is deliberately null -
+        ///     so the resolver falls back to <c>&lt;ItemFolder&gt;/Model</c>. Copying only the MODEL there left
+        ///     the maps in the inbox, <c>candidates.Length == 0</c>, and every channel fell back to a generated
+        ///     flat: recorded against ten items as <c>[0] _BaseMap &lt;- generated '&lt;Item&gt;_Albedo_Mask'</c>
+        ///     while the authored 2048 maps sat one folder up, unused. <c>UmaOutfitSetRunner.Stage</c> has always
+        ///     written both folders, which is why the outfit-set door ships textured items and this one did not.
+        ///     The maps are already IN the inbox here, so only <c>Model</c> needs the copy.
+        ///     </para>
+        ///     <para>
+        ///     SKIPPED WHEN THE FOLDER DOES NOT BELONG TO ONE ITEM. The inbox also accepts a loose
+        ///     <c>&lt;Item&gt;.fbx</c> in a flat root, where the PNGs beside it are not scoped to any single item;
+        ///     copying them all would give every garment the alphabetically first albedo, so more than one model
+        ///     in the folder is reported and left alone rather than guessed at.
+        ///     </para>
+        /// </summary>
+        private static void CopySourceTextures(UmaContentContext context, string modelFolder)
+        {
+            var sourceFolder = Path.GetDirectoryName(context.InboxSourcePath);
+            if (string.IsNullOrEmpty(sourceFolder) || !Directory.Exists(sourceFolder))
+                return;
+
+            var pngs = Directory.GetFiles(sourceFolder, "*.png", SearchOption.TopDirectoryOnly);
+            if (pngs.Length == 0)
+                return;
+
+            var files = Directory.GetFiles(sourceFolder, "*", SearchOption.TopDirectoryOnly);
+            var models = 0;
+            for (var i = 0; i < files.Length; i++)
+            {
+                if (ItemPipelineAssetUtility.IsSupportedModelPath(files[i]))
+                    models++;
+            }
+
+            if (models > 1)
+            {
+                context.Line("textures: " + pngs.Length + " PNG(s) sit beside " + models + " models in '" +
+                             sourceFolder + "', so they cannot be attributed to this item - left in the inbox.");
+                return;
+            }
+
+            var absoluteModelFolder = UmaFolderUtility.ToAbsolute(modelFolder);
+            for (var i = 0; i < pngs.Length; i++)
+            {
+                File.Copy(pngs[i], Path.Combine(absoluteModelFolder, Path.GetFileName(pngs[i])), overwrite: true);
+            }
+
+            context.Line("textures: " + pngs.Length + " PNG(s) staged into " + modelFolder);
         }
 
         /// <summary>

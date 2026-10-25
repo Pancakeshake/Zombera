@@ -1,4 +1,4 @@
-﻿#if UNITY_EDITOR
+#if UNITY_EDITOR
 // UmaGarmentRefine.cs
 // Caps how large a single facet may be, by splitting long edges before the fit.
 //
@@ -173,27 +173,44 @@ namespace Zombera.Editor
             var positions = new List<Vector3>(mesh.vertices);
             var uvs = new List<Vector2>(mesh.uv ?? System.Array.Empty<Vector2>());
             var normals = new List<Vector3>(mesh.normals ?? System.Array.Empty<Vector3>());
-            var triangles = new List<int>(mesh.triangles);
+
+            // MATERIAL GROUPS ARE PART OF THE ASSET. `mesh.triangles` concatenates every submesh, so rebuilding the mesh
+            // from that one list came back with one submesh and one material slot - the per-material assignment was gone.
+            // UmaMeshWeld.Weld keeps `source.subMeshCount` for exactly this reason. Each group's list is split on its
+            // own instead: SplitEdgesOnce keys a split per TRIANGLE CORNER and never shares a midpoint with a
+            // neighbour, so which list a triangle sits in cannot change how it is split.
+            var subMeshCount = Mathf.Max(1, mesh.subMeshCount);
+            var subTriangles = new List<int>[subMeshCount];
+            for (var sub = 0; sub < subMeshCount; sub++) subTriangles[sub] = new List<int>(mesh.GetTriangles(sub));
 
             var hasUvs = uvs.Count == positions.Count;
             var hasNormals = normals.Count == positions.Count;
 
             report.VerticesBefore = positions.Count;
-            report.TrianglesBefore = triangles.Count / 3;
-            report.MaxEdgeBefore = LongestEdge(positions, triangles);
+            report.TrianglesBefore = CountTriangles(subTriangles);
+            report.MaxEdgeBefore = LongestEdge(positions, subTriangles);
 
             for (var round = 0; round < maxRounds; round++)
             {
-                var splits = SplitEdgesOnce(positions, uvs, normals, hasUvs, hasNormals, triangles, limitMetres, report.Splits);
-                if (splits.Count == 0) break;
+                var splitThisRound = 0;
 
-                report.EdgesSplit += splits.Count;
-                triangles = RebuildTriangles(triangles, splits);
+                for (var sub = 0; sub < subMeshCount; sub++)
+                {
+                    var splits = SplitEdgesOnce(positions, uvs, normals, hasUvs, hasNormals, subTriangles[sub],
+                        limitMetres, report.Splits);
+                    if (splits.Count == 0) continue;
+
+                    splitThisRound += splits.Count;
+                    subTriangles[sub] = RebuildTriangles(subTriangles[sub], splits);
+                }
+
+                if (splitThisRound == 0) break;
+                report.EdgesSplit += splitThisRound;
             }
 
             report.VerticesAfter = positions.Count;
-            report.TrianglesAfter = triangles.Count / 3;
-            report.MaxEdgeAfter = LongestEdge(positions, triangles);
+            report.TrianglesAfter = CountTriangles(subTriangles);
+            report.MaxEdgeAfter = LongestEdge(positions, subTriangles);
 
             if (report.TrianglesAfter == report.TrianglesBefore) return report;
 
@@ -201,8 +218,8 @@ namespace Zombera.Editor
             mesh.SetVertices(positions);
             if (hasUvs) mesh.SetUVs(0, uvs);
             if (hasNormals) mesh.SetNormals(normals);
-            mesh.subMeshCount = 1;
-            mesh.SetTriangles(triangles, 0);
+            mesh.subMeshCount = subMeshCount;
+            for (var sub = 0; sub < subMeshCount; sub++) mesh.SetTriangles(subTriangles[sub], sub);
             mesh.RecalculateBounds();
             return report;
         }
@@ -338,6 +355,21 @@ namespace Zombera.Editor
             output.Add(a);
             output.Add(b);
             output.Add(c);
+        }
+
+        private static int CountTriangles(List<int>[] groups)
+        {
+            var total = 0;
+            for (var i = 0; i < groups.Length; i++) total += groups[i].Count / 3;
+            return total;
+        }
+
+        /// <summary>Longest edge over every material group - `mesh.triangles` concatenates them, so this must too.</summary>
+        private static float LongestEdge(List<Vector3> positions, List<int>[] groups)
+        {
+            var longest = 0f;
+            for (var i = 0; i < groups.Length; i++) longest = Mathf.Max(longest, LongestEdge(positions, groups[i]));
+            return longest;
         }
 
         private static float LongestEdge(List<Vector3> positions, List<int> triangles)

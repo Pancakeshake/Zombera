@@ -48,9 +48,17 @@ namespace Zombera.Editor
                 index, source.vertexCount, source.subMeshCount, smr.bones != null ? smr.bones.Length : 0));
 
             // (1) COPY before it becomes an asset - UMA owns the original and destroys it with the avatar.
+            //
+            // The RENDERER INDEX belongs in the name, exactly as it already is in the material
+            // (`CivilianMat_<seed>_<r>_<m>`) and texture (`CivilianTex_<seed>_<r>_<m>_<prop>`) names: this
+            // method runs once per SkinnedMeshRenderer, so two renderers sharing one name would have the
+            // second DeleteAsset the first's just-created mesh and create its own in that slot, leaving
+            // renderer 0 pointing at a deleted asset while the prefab saved cleanly.
+            var meshName = "CivilianMesh_" + seed.ToString(CultureInfo.InvariantCulture) + "_" +
+                           index.ToString(CultureInfo.InvariantCulture);
             var meshCopy = UnityEngine.Object.Instantiate(source);
-            meshCopy.name = "CivilianMesh_" + seed.ToString(CultureInfo.InvariantCulture);
-            var meshPath = TargetFolder + "/" + meshCopy.name + ".asset";
+            meshCopy.name = meshName;
+            var meshPath = TargetFolder + "/" + meshName + ".asset";
             AssetDatabase.DeleteAsset(meshPath);
             AssetDatabase.CreateAsset(meshCopy, meshPath);
             smr.sharedMesh = meshCopy;

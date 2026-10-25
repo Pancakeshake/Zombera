@@ -153,28 +153,32 @@ namespace Zombera.Editor
                           "\nshared frame size=" + Format(shared) + "\n";
 
                 // The bare avatar is also a measuring stick on its own, so it gets a portrait shot before the sheet.
+                // FAILED CAPTURES ARE COLLECTED, NOT WRITTEN: a failed render used to be added to `written` as
+                // "(no render: ...)", which the details block printed as "wrote (no render: ...)" while the run
+                // still returned Success. A failure is not a file, so it goes in its own list and fails the job.
                 var written = new List<string>();
+                var failures = new List<string>();
                 ShowOnly(avatars, bare);
-                written.Add(RenderSingle(FrameFor(bare, shared), cameraObject, lightObject, label, "bare-front", 0f));
+                RenderView(written, failures, FrameFor(bare, shared), cameraObject, lightObject, label, "bare-front", 0f);
 
                 ShowOnly(avatars, worn);
-                written.Add(RenderSingle(FrameFor(worn, shared), cameraObject, lightObject, label, "front", 0f));
-                written.Add(RenderSingle(FrameFor(worn, shared), cameraObject, lightObject, label, "back", 180f));
-                written.Add(RenderSingle(FrameFor(worn, shared), cameraObject, lightObject, label, "side", 90f));
+                RenderView(written, failures, FrameFor(worn, shared), cameraObject, lightObject, label, "front", 0f);
+                RenderView(written, failures, FrameFor(worn, shared), cameraObject, lightObject, label, "back", 180f);
+                RenderView(written, failures, FrameFor(worn, shared), cameraObject, lightObject, label, "side", 90f);
 
                 // CLOSE-UP ON THE SHOULDER. The full-body panels are the wrong instrument for a defect a few
                 // centimetres across: at 780 px for 2 m, one pixel is 2.6 mm, so a torn armhole is indistinguishable
                 // from a shading crease. This frames a 30 cm box on the right shoulder where the shards are.
                 var shoulder = ShoulderFrame(worn);
-                written.Add(RenderSingle(shoulder, cameraObject, lightObject, label, "shoulder", 0f));
-                written.Add(RenderSingle(shoulder, cameraObject, lightObject, label, "shoulder-45", 45f));
+                RenderView(written, failures, shoulder, cameraObject, lightObject, label, "shoulder", 0f);
+                RenderView(written, failures, shoulder, cameraObject, lightObject, label, "shoulder-45", 45f);
 
                 // THE SAME FRAME WITH NO SHIRT. This is the only way to settle what a bright patch on the close-up
                 // actually is: if the same skin is in the same place on the bare body then the cloth is not covering it,
                 // while if the bare render is plain there then the patch is the garment's own interior surface. Framed on
                 // the BARE avatar's own bounds - the two bodies stand 2.2 m apart, so the worn frame renders empty space.
                 ShowOnly(avatars, bare);
-                written.Add(RenderSingle(ShoulderFrame(bare), cameraObject, lightObject, label, "shoulder-bare", 45f));
+                RenderView(written, failures, ShoulderFrame(bare), cameraObject, lightObject, label, "shoulder-bare", 45f);
 
                 // ONE RENDER PER RENDERER, so "which mesh is the body" is answered by looking rather than by assuming.
                 // An earlier attempt to hide "the body" picked a renderer by vertex count and produced a blank image,
@@ -194,8 +198,8 @@ namespace Zombera.Editor
                     var vertices = target.sharedMesh != null ? target.sharedMesh.vertexCount : 0;
                     var material = target.sharedMaterial != null ? target.sharedMaterial.name : "(none)";
                     details += "renderer " + i + ": " + vertices + " vert(s), material '" + material + "'\n";
-                    written.Add(RenderSingle(ShoulderFrame(worn), cameraObject, lightObject, label,
-                        "mesh-" + i + "-" + vertices, 45f));
+                    RenderView(written, failures, ShoulderFrame(worn), cameraObject, lightObject, label,
+                        "mesh-" + i + "-" + vertices, 45f);
 
                     for (var k = 0; k < wornRenderers.Length; k++)
                         if (wornRenderers[k] != null)
@@ -216,18 +220,27 @@ namespace Zombera.Editor
 
                 var title = Path.GetFileNameWithoutExtension(recipePath).Replace('_', ' ').ToUpperInvariant() +
                             "   -   " + race.ToUpperInvariant() + "   -   GAME MATERIALS";
-                var sheet = WriteSheet(avatars, panels, shared, cameraObject, lightObject, label, title);
+                var sheet = WriteSheet(avatars, panels, shared, cameraObject, lightObject, label, title,
+                    out var renderedPanels);
                 written.Add(sheet);
+                if (renderedPanels < panels.Count)
+                    failures.Add("sheet: " + renderedPanels + " of " + panels.Count + " panels");
 
-                // The old name is kept because the runbook and earlier notes point at it.
+                // The old name is kept because the runbook and earlier notes point at it. `sheet` is now always a
+                // real path, so a partial sheet is copied rather than handed to File.Copy as a description of
+                // itself - which surfaced as a FileNotFoundException naming a file that did not exist.
                 var comparePath = Path.Combine(ArtifactsRoot, "uma-export", "worn-" + label + "-compare.png");
                 File.Copy(sheet, comparePath, true);
                 written.Add(comparePath);
 
                 for (var i = 0; i < written.Count; i++)
                     details += "wrote " + written[i] + "\n";
+                for (var i = 0; i < failures.Count; i++)
+                    details += "FAILED " + failures[i] + "\n";
 
-                return EditorJobResult.Success(details);
+                return failures.Count == 0
+                    ? EditorJobResult.Success(details)
+                    : EditorJobResult.Failure(failures.Count + " preview capture(s) failed.", details);
             }
             catch (Exception exception)
             {
@@ -280,8 +293,16 @@ namespace Zombera.Editor
 
             avatar.ChangeRace(race);
 
-            if (recipe != null)
-                avatar.SetSlot(recipe.wardrobeSlot, recipe.name);
+            // PASS THE RECIPE OBJECT, NOT ITS NAME - the fix UmaDressedAvatar.cs:86-93 records, applied here too because this
+            // file carries its own copy of the builder. SetSlot(slotName, recipeName) resolves by NAME through
+            // AvailableRecipes -> FindSlotRecipe (DynamicCharacterAvatar.cs:1855, :1669) and does NOTHING on a miss: the
+            // only signal is a Debug.LogWarning behind `if (Debug.isDebugBuild)` (:1856-1864). The object overload takes
+            // wardrobeSlot off the asset, cannot go stale, and RETURNS the outcome - so a refusal fails the run instead of
+            // returning a sheet of bare bodies whose near-zero `growth size=` reads as a fitted garment.
+            if (recipe != null && !avatar.SetSlot(recipe))
+                throw new InvalidOperationException(
+                    "SetSlot refused recipe '" + recipe.name + "' for wardrobe slot '" + recipe.wardrobeSlot +
+                    "' on race '" + race + "' - it cannot be worn, so the preview would show a bare body");
 
             avatar.BuildCharacter();
             if (avatar.umaData == null)
@@ -490,23 +511,43 @@ namespace Zombera.Editor
             sun.transform.position = frame.center + sun.transform.forward * -radius * 4f;
         }
 
+        /// <summary>
+        ///     Renders one view and returns the path it wrote, or null with <paramref name="message" /> set to why
+        ///     nothing was written. It must NOT return a description in place of a path: that is how
+        ///     "(no render: ...)" ended up in the written-file list while the job still reported ok.
+        /// </summary>
         private static string RenderSingle(
             Bounds frame, GameObject cameraObject, GameObject lightObject,
-            string label, string view, float yaw)
+            string label, string view, float yaw, out string message)
         {
             var camera = EnsureCamera(cameraObject);
             PlaceCamera(camera, frame, yaw, Width, Height);
             PlaceLight(lightObject, frame, yaw, frame.extents.magnitude);
 
-            var pixels = CapturePixels(camera, Width, Height, out var message);
+            var pixels = CapturePixels(camera, Width, Height, out message);
             if (pixels == null)
-                return "(no render: " + message + ")";
+                return null;
 
             var directory = Path.Combine(ArtifactsRoot, "uma-export");
             Directory.CreateDirectory(directory);
             var path = Path.Combine(directory, "worn-" + label + "-" + view + ".png");
             File.WriteAllBytes(path, Encode(pixels, Width, Height));
             return path;
+        }
+
+        /// <summary>
+        ///     Renders one view into <paramref name="written" />, or records in <paramref name="failures" /> why
+        ///     there is no file. The two lists stay separate so a failure can never be printed as `wrote ...`.
+        /// </summary>
+        private static void RenderView(
+            List<string> written, List<string> failures, Bounds frame,
+            GameObject cameraObject, GameObject lightObject, string label, string view, float yaw)
+        {
+            var path = RenderSingle(frame, cameraObject, lightObject, label, view, yaw, out var message);
+            if (path != null)
+                written.Add(path);
+            else
+                failures.Add(view + ": " + message);
         }
 
         private static string Format(Vector3 value) =>

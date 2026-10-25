@@ -131,12 +131,21 @@ namespace Zombera.Editor
                     EditorStyles.miniLabel);
             }
 
+            // The popup is an index into _presets, and deleting a preset asset leaves this [NonSerialized]
+            // field past the end of the shortlist ReloadPresets rebuilds - no domain reload happens, so it
+            // survives. Reset it to "(none)" rather than clamping to the last preset: after a delete, clamping
+            // would leave bulk-assign pointed at a preset the operator never chose, one click from applying it.
+            if (_bulkPresetIndex < 0 || _bulkPresetIndex > _presets.Count)
+                _bulkPresetIndex = 0;
+
             using (new EditorGUILayout.HorizontalScope())
             {
                 EditorGUILayout.LabelField("Bulk assign", GUILayout.Width(76f));
                 _bulkPresetIndex = EditorGUILayout.Popup(_bulkPresetIndex, _presetNamesArray);
 
-                using (new EditorGUI.DisabledScope(_selectedItems.Count == 0 || _bulkPresetIndex <= 0))
+                using (new EditorGUI.DisabledScope(
+                           _selectedItems.Count == 0 || _bulkPresetIndex <= 0
+                           || _bulkPresetIndex > _presets.Count))
                 {
                     if (GUILayout.Button("to " + _selectedItems.Count + " selected", GUILayout.Width(120f)))
                         AssignToSelected(_presets[_bulkPresetIndex - 1]);

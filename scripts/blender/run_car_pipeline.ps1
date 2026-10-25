@@ -109,6 +109,10 @@ param(
 
 $ErrorActionPreference = "Continue"
 
+# Every call below passes `--python-exit-code 1`, and each stage folds `$code = $LASTEXITCODE` into its own
+# existing FAILED branch, so an uncaught Python exception fails THAT car and the others still run. The code is
+# never the only test: it is ANDed with the stage's output file (and its log marker, where one is already read),
+# because an output left by a previous run must not be able to read as success.
 if (-not (Test-Path $Blender)) { throw "Blender not found: $Blender" }
 if (-not (Test-Path $Master))  { throw "Master blend not found: $Master" }
 
@@ -196,7 +200,7 @@ foreach ($car in $CarList) {
 
     $status = [ordered]@{
         car = $car; extracted = 0; holes = ""; length = ""; wheels = ""
-        trisBefore = 0; trisAfter = 0; objects = 0; ok = $false
+        trisBefore = 0; trisAfter = 0; objects = 0; ok = $false; lodFail = ""
     }
 
     # ---- 0. extract from the master
@@ -217,10 +221,11 @@ foreach ($car in $CarList) {
                              "--output", $src, "--rename-to", $car)
             Write-Host "  0/5 extract  from $($CarSources[$car].Blend) object '$($CarSources[$car].Object)'" -ForegroundColor DarkGray
         }
-        & $Blender --background --factory-startup --python (Join-Path $Scripts "extract-weapon-source.py") -- @extractArgs *> $log
+        & $Blender --background --factory-startup --python-exit-code 1 --python (Join-Path $Scripts "extract-weapon-source.py") -- @extractArgs *> $log
+        $code = $LASTEXITCODE
         $logText = (Get-Content $log -Raw -ErrorAction SilentlyContinue)
-        if (-not (Test-Path $src) -or $logText -notmatch "DONE_EXTRACT") {
-            Write-Host "  0/5 extract  FAILED - see $log" -ForegroundColor Red
+        if ($code -ne 0 -or -not (Test-Path $src) -or $logText -notmatch "DONE_EXTRACT") {
+            Write-Host "  0/5 extract  FAILED (exit $code) - see $log" -ForegroundColor Red
             Get-Content $log -ErrorAction SilentlyContinue | Select-Object -Last 4 | ForEach-Object { Write-Host "               $_" -ForegroundColor DarkRed }
             $results += [pscustomobject]$status
             if ($StopAfterFirst) { break } else { continue }
@@ -231,13 +236,16 @@ foreach ($car in $CarList) {
     }
 
     # ---- 1. fill holes
+    # DELETE THE STALE OUTPUT FIRST: an exit-0 stage that writes nothing must not leave an older file to satisfy the check.
+    if (Test-Path $filled) { Remove-Item $filled -Force }
     $log = Join-Path $OutDir "$car-1-fill.log"
-    & $Blender -b --factory-startup --python (Join-Path $Scripts "fill-mesh-holes.py") -- `
+    & $Blender -b --factory-startup --python-exit-code 1 --python (Join-Path $Scripts "fill-mesh-holes.py") -- `
         --blend $src --object $car --out $filled *> $log
+    $code = $LASTEXITCODE
     $b = (Select-String -Path $log -Pattern "before:" | Select-Object -Last 1).Line
     $a = (Select-String -Path $log -Pattern "after:"  | Select-Object -Last 1).Line
-    if (-not (Test-Path $filled)) {
-        Write-Host "  1/5 fill     FAILED - see $log" -ForegroundColor Red
+    if ($code -ne 0 -or -not (Test-Path $filled)) {
+        Write-Host "  1/5 fill     FAILED (exit $code) - see $log" -ForegroundColor Red
         $results += [pscustomobject]$status; continue
     }
     $status.holes = if ($b -match "boundary edge\(s\) over (\d+) loop") { $Matches[1] } else { "?" }
@@ -248,16 +256,30 @@ foreach ($car in $CarList) {
     $work = $filled
     if ($CarLengths.ContainsKey($car)) {
         $len = $CarLengths[$car]
+        # DELETE THE STALE OUTPUT FIRST, for the same measured reason as stage 0: this stage's only success
+        # test is "does $scaled exist", so a failed run would otherwise pass off the PREVIOUS run's file and
+        # every later stage would run on old geometry, reporting DONE while shipping it. Removing the target
+        # first is what makes "the output exists" mean "this run produced it".
+        if (Test-Path $scaled) { Remove-Item $scaled -Force }
         $log = Join-Path $OutDir "$car-2-scale.log"
-        & $Blender -b --factory-startup --python (Join-Path $Scripts "scale-prop.py") -- `
+        & $Blender -b --factory-startup --python-exit-code 1 --python (Join-Path $Scripts "scale-prop.py") -- `
             --blend $filled --object $car --target-length $len --out $scaled *> $log
-        if (Test-Path $scaled) {
+        $code = $LASTEXITCODE
+        if ($code -eq 0 -and (Test-Path $scaled)) {
             $line = (Select-String -Path $log -Pattern "spans after" | Select-Object -Last 1).Line
             $status.length = "$len m"
             Write-Host "  2/5 scale    to $len m -> $($line -replace '^\[scale\]\s*','')" -ForegroundColor Green
             $work = $scaled
         } else {
-            Write-Host "  2/5 scale    FAILED - continuing unscaled" -ForegroundColor Red
+            # A car that could not be scaled is a unit-cube toy in a real world - the exact thing $CarLengths
+            # exists to prevent - so it FAILS here, like every other stage. Falling through left `$work` on the
+            # filled (unscaled) blend, and every later stage then succeeded on it: `DONE <car>` in green, a
+            # blank `length` cell, and exit 0. `$status.ok` stays $false, so the table and the exit code below
+            # report it; the other cars still run.
+            Write-Host "  2/5 scale    FAILED (exit $code) - see $log" -ForegroundColor Red
+            Get-Content $log -ErrorAction SilentlyContinue | Select-Object -Last 4 | ForEach-Object { Write-Host "               $_" -ForegroundColor DarkRed }
+            $status.length = "FAILED"
+            $results += [pscustomobject]$status; continue
         }
     } else {
         Write-Host "  2/5 scale    NO LENGTH FOR '$car' in `$CarLengths - left unscaled (it is a unit-cube export)" -ForegroundColor Yellow
@@ -267,8 +289,9 @@ foreach ($car in $CarList) {
     # ---- 3. split wheels. Always dry-run first: the split is only valid if exactly four wheels are found,
     # and the dry run is what proves that before anything is written.
     $log = Join-Path $OutDir "$car-3-split.log"
-    & $Blender -b --factory-startup --python (Join-Path $Scripts "split-car-wheels.py") -- `
+    & $Blender -b --factory-startup --python-exit-code 1 --python (Join-Path $Scripts "split-car-wheels.py") -- `
         --blend $work --object $car --out $split --dry-run *> $log
+    $code = $LASTEXITCODE
     # The trailing `\S+\s+centre=` matters: the stage also prints a summary line starting
     # "[split] wheel geometry = ...", which a looser "^\[split\] wheel " pattern counts as a fifth wheel.
     # Measured - it reported "found 5 of 4 wheels" on a split that was perfectly good.
@@ -280,8 +303,8 @@ foreach ($car in $CarList) {
     $layout = if ($layoutLine -and $layoutLine.Line -match "chosen layout: (\w+)") { $Matches[1] } else { "?" }
     $expectedWheels = if ($layout -eq "bike") { 2 } else { 4 }
     $warn = (Select-String -Path $log -Pattern "WARNING" | Select-Object -Last 1).Line
-    if ($wheelLines.Count -ne $expectedWheels) {
-        Write-Host "  3/5 split    FAILED: layout '$layout' expects $expectedWheels wheel(s), found $($wheelLines.Count) - see $log" -ForegroundColor Red
+    if ($code -ne 0 -or $wheelLines.Count -ne $expectedWheels) {
+        Write-Host "  3/5 split    FAILED (exit $code): layout '$layout' expects $expectedWheels wheel(s), found $($wheelLines.Count) - see $log" -ForegroundColor Red
         Get-Content $log | Select-String -Pattern "FAIL|REJECTED|group " | Select-Object -First 14 | ForEach-Object { Write-Host "               $_" -ForegroundColor DarkRed }
         $results += [pscustomobject]$status; continue
     }
@@ -291,11 +314,14 @@ foreach ($car in $CarList) {
     $status.wheels = "$expectedWheels"
 
     if (-not $DryRun) {
+        # DELETE THE STALE OUTPUT FIRST: an exit-0 stage that writes nothing must not leave an older file to satisfy the check.
+        if (Test-Path $split) { Remove-Item $split -Force }
         $log = Join-Path $OutDir "$car-3-split-run.log"
-        & $Blender -b --factory-startup --python (Join-Path $Scripts "split-car-wheels.py") -- `
+        & $Blender -b --factory-startup --python-exit-code 1 --python (Join-Path $Scripts "split-car-wheels.py") -- `
             --blend $work --object $car --out $split *> $log
-        if (-not (Test-Path $split)) {
-            Write-Host "  3/5 split    FAILED to write - see $log" -ForegroundColor Red
+        $code = $LASTEXITCODE
+        if ($code -ne 0 -or -not (Test-Path $split)) {
+            Write-Host "  3/5 split    FAILED to write (exit $code) - see $log" -ForegroundColor Red
             $results += [pscustomobject]$status; continue
         }
     }
@@ -345,12 +371,28 @@ foreach ($car in $CarList) {
             continue
         }
 
+        # DELETE THE STALE OUTPUT FIRST: an exit-0 stage that writes nothing must not leave an older file to satisfy the check.
+        if (Test-Path $decimated) { Remove-Item $decimated -Force }
         $log = Join-Path $OutDir "$car-4-decimate-$($lod.Name).log"
-        & $Blender -b --factory-startup --python (Join-Path $Scripts "decimate-car.py") -- `
+        & $Blender -b --factory-startup --python-exit-code 1 --python (Join-Path $Scripts "decimate-car.py") -- `
             --blend $split --out $decimated --body-tris $bodyTris --wheel-tris $wheelTris `
             --max-parts $maxParts --dissolve-angle $DissolveAngle *> $log
-        if (-not (Test-Path $decimated)) {
-            Write-Host "  $($lod.Name)  decimate FAILED - see $log" -ForegroundColor Red
+        $code = $LASTEXITCODE
+        if ($code -ne 0 -or -not (Test-Path $decimated)) {
+            Write-Host "  $($lod.Name)  decimate FAILED (exit $code) - see $log" -ForegroundColor Red
+            # A FAILED TIER FAILS THE CAR. LOD0 succeeding was the only thing that set `ok`, so this `continue`
+            # left the car green: COMPLETE printed, the run exited 0, and the table's LOD0 numbers agreed with
+            # the short chain. Carry the tier that did not export into the status and the exit code.
+            $status.ok = $false
+            $status.lodFail = if ($status.lodFail) { "$($status.lodFail),$($lod.Name)" } else { $lod.Name }
+            # The drift gate fails by exit code, so its reason exists only inside the redirected log. Echo the
+            # offending lines: "FAILED (exit 1)" says nothing about which object drifted or by how much, and
+            # the operator is looking at this line, not at a JSON nobody opens.
+            if (Test-Path $log) {
+                Select-String -Path $log -Pattern "!! WARNING|!! FAILED" | ForEach-Object {
+                    Write-Host "    $($_.Line.Trim())" -ForegroundColor Red
+                }
+            }
             continue
         }
         $tot = (Select-String -Path $log -Pattern "TOTAL (\d+) -> (\d+)" | Select-Object -Last 1)
@@ -372,9 +414,19 @@ foreach ($car in $CarList) {
         if ($texDir) { $exportArgs += @("--textures", $texDir) }
         if ($WheelMode -eq "join") { $exportArgs += "--join" }
         if ($WheelMode -eq "parent") { $exportArgs += "--parent-wheels" }
-        & $Blender -b --factory-startup --python (Join-Path $Scripts "export-car-fbx.py") -- @exportArgs *> $log
-        if (-not (Test-Path $fbx)) {
-            Write-Host "  $($lod.Name)  export FAILED - see $log" -ForegroundColor Red
+        # DELETE THE STALE OUTPUT FIRST, for the same measured reason as stages 0 and 2 - and here it matters
+        # most: the FBX is the DELIVERABLE, not an intermediate that a later stage re-reads. A crashed export
+        # can leave a truncated .fbx that `Test-Path` accepts, and nothing downstream can tell it from a
+        # complete one; the exit code fails the run but would leave that corpse looking publishable.
+        if (Test-Path $fbx) { Remove-Item $fbx -Force }
+        & $Blender -b --factory-startup --python-exit-code 1 --python (Join-Path $Scripts "export-car-fbx.py") -- @exportArgs *> $log
+        $code = $LASTEXITCODE
+        if ($code -ne 0 -or -not (Test-Path $fbx)) {
+            Write-Host "  $($lod.Name)  export FAILED (exit $code) - see $log" -ForegroundColor Red
+            # Same as the decimate branch: the tier is part of the car's result, so a missing FBX must not
+            # leave `ok` true off an earlier tier.
+            $status.ok = $false
+            $status.lodFail = if ($status.lodFail) { "$($status.lodFail),$($lod.Name)" } else { $lod.Name }
             continue
         }
         $line = (Select-String -Path $log -Pattern "WROTE .*objects=" | Select-Object -Last 1).Line
@@ -391,7 +443,13 @@ foreach ($car in $CarList) {
     }
 
     $results += [pscustomobject]$status
-    Write-Host "  DONE $car" -ForegroundColor Green
+    if ($status.ok) {
+        Write-Host "  DONE $car" -ForegroundColor Green
+    } else {
+        # `DONE` in green is what the green-job read was made of, so it is only printed for a car whose every
+        # requested tier exported. The missing tier is named here as well as in its own stage line.
+        Write-Host "  INCOMPLETE $car - $($status.lodFail) did not export; the LOD chain is short" -ForegroundColor Red
+    }
 }
 
 Write-Host ""

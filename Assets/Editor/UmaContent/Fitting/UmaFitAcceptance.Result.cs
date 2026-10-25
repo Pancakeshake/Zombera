@@ -55,6 +55,13 @@ namespace Zombera.Editor
             public int InvertedTriangles { get; set; }
             public int Slivers { get; set; }
             public int StretchedEdges { get; set; }
+
+            /// <summary>
+            ///     The multiple of the median edge <see cref="StretchedEdges" /> was counted against - the limit the
+            ///     gate actually used, so a Relaxed run reports the 8 it was judged by instead of a fixed 6.
+            /// </summary>
+            public float StretchFactor { get; set; }
+
             public float MedianEdgeMetres { get; set; }
             public float LongestEdgeMetres { get; set; }
 
@@ -118,7 +125,8 @@ namespace Zombera.Editor
                 text.AppendLine("  edges       median " + Millimetres(MedianEdgeMetres) + ", longest " +
                                 Millimetres(LongestEdgeMetres) + " vs " +
                                 Millimetres(ReferenceLongestEdgeMetres) + " before (x" +
-                                EdgeGrowth.ToString("F2") + "), over 6x median: " + StretchedEdges);
+                                EdgeGrowth.ToString("F2") + "), over " + StretchFactor.ToString("0.###") +
+                                "x median: " + StretchedEdges);
                 text.AppendLine("  coverage    " + CoveredSamples + "/" + CoverageSamples +
                                 " body point(s) covered, " + UncoveredBeyondGap + " past the gap limit, widest " +
                                 "opening " + Millimetres(WorstUncoveredGapMetres) + " (" + RimSamples +

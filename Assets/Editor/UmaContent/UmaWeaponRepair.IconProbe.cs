@@ -21,7 +21,10 @@
 // NOTHING IS INSTANTIATED INTO THE OPEN SCENE. Every measurement runs in its own temporary ADDITIVE
 // scene which is closed again on the way out - SceneManager.CreateScene is play-mode-only in the editor,
 // so EditorSceneManager.NewScene is used - and dirtiness is cleared in memory around it, so measuring
-// cannot save, dirty or otherwise disturb whatever the user has open.
+// cannot save, dirty or otherwise disturb whatever the user has open. THAT GUARANTEE IS THIS FILE'S: the
+// RENDER probes in UmaWeaponRepair.IconProbe.Render.cs go through PrepareIconScene, which opens the icon
+// render scene in Single mode whenever a switch is required, and so CAN replace the open scene - a probe
+// that renders must report that switch, or it turns a diagnostic into the side effect it exists to expose.
 
 using System;
 using System.Text;
@@ -276,7 +279,10 @@ namespace Zombera.Editor
                 Size = bounds.size;
                 Radius = bounds.extents.magnitude;
                 RendererCount = rendererCount;
-                LongestAxis = Mathf.Max(bounds.size.x, bounds.size.y);
+                // ALL THREE axes. A weapon is normally modelled along Z (the FBX convention) and that is also
+                // the axis the icon camera looks down, so an x/y-only maximum dropped the barrel - the longest
+                // dimension of exactly the meshes predictedFill exists to explain.
+                LongestAxis = Mathf.Max(bounds.size.x, Mathf.Max(bounds.size.y, bounds.size.z));
             }
         }
 

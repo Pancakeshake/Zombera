@@ -191,23 +191,6 @@ namespace Zombera.Editor
             return true;
         }
 
-        internal static string BuildUniqueFolderPath(string parentFolder, string folderName)
-        {
-            var candidate = parentFolder.TrimEnd('/') + "/" + folderName;
-            if (!AssetDatabase.IsValidFolder(candidate))
-                return candidate;
-
-            var index = 1;
-            while (true)
-            {
-                candidate = parentFolder.TrimEnd('/') + "/" + folderName + "_" + index;
-                if (!AssetDatabase.IsValidFolder(candidate))
-                    return candidate;
-
-                index++;
-            }
-        }
-
         internal static string StripMeshyPrefix(string value)
         {
             if (string.IsNullOrWhiteSpace(value)) return string.Empty;

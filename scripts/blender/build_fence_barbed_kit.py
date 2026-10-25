@@ -287,8 +287,9 @@ def add_wire_run(v, f, z, y, r):
 
 def add_barb(v, f, cx, cy, cz):
     """
-    Four spurs in the classic barbed-wire cross, at 45 degree steps, as thin rods
-    splayed in the YZ plane - the plane perpendicular to the strand.
+    Four spurs in the classic barbed-wire cross, at 90 degree steps, as thin rods
+    splayed in the YZ plane - the plane perpendicular to the strand. Each spur runs
+    from the strand axis (cy, cz) outward to BARB_REACH, so it crosses the strand.
 
     THE PLANE IS YZ BECAUSE THE STRAND RUNS ALONG X, and getting that wrong is easy
     and was got wrong once here. The arms splay in X, so the wire spans X, so the
@@ -302,12 +303,16 @@ def add_barb(v, f, cx, cy, cz):
     plain vertical tick. Both revisions render; only this one produces a cross.
     """
     for k in range(4):
-        ang = math.radians(45.0 * k)
+        ang = math.radians(90.0 * k)
         uy, uz = math.cos(ang), math.sin(ang)
+        # FROM THE STRAND AXIS OUT TO BARB_REACH, not a 7 mm cube centred at BARB_REACH: a cube whose
+        # centre is 30 mm out leaves a 22 mm air gap to the 4.5 mm strand, which is 192 detached cubes.
+        y0, y1 = sorted((cy, cy + uy * BARB_REACH))
+        z0, z1 = sorted((cz, cz + uz * BARB_REACH))
         add_box(v, f,
                 cx - BARB_ROD_R, cx + BARB_ROD_R,
-                cy + uy * BARB_REACH - BARB_ROD_R, cy + uy * BARB_REACH + BARB_ROD_R,
-                cz + uz * BARB_REACH - BARB_ROD_R, cz + uz * BARB_REACH + BARB_ROD_R)
+                y0 - BARB_ROD_R, y1 + BARB_ROD_R,
+                z0 - BARB_ROD_R, z1 + BARB_ROD_R)
 
 
 def panel_chainlink_barbed(pitch=PITCH, fence_h=H_FABRIC, post_h=POST_H):
@@ -472,8 +477,8 @@ def main():
         # changed its mind, and that is worth failing loudly over because it is
         # invisible in the mesh and only shows up as a solid-steel or furry panel.
         if fabric_tag is not None and fabric_faces != 6:
-            print("FABRIC_TAG_UNEXPECTED name=%s faces=%d (expected 6)" %
-                  (name, fabric_faces))
+            raise RuntimeError("FABRIC_TAG_UNEXPECTED name=%s faces=%d (expected 6) - refusing to export"
+                               % (name, fabric_faces))
 
         ob.select_set(True)
         bpy.context.view_layer.objects.active = ob

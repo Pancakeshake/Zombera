@@ -2,10 +2,12 @@
 // UmaWeaponRepair.Run.cs
 // The job: loop the worklist, guard, apply the plan, log.
 //
-// Every step re-derives its own preconditions from the AssetDatabase rather than trusting a plan computed
-// earlier, and every step is IDEMPOTENT. The first act per item is the guard - when the target root already
-// holds both Data/<Item>.asset and Icons/<Item>.png the item is reported ALREADY REPAIRED and nothing is
-// done - so a re-run after a partial failure, or a client retry after a domain reload, is harmless.
+// Each item is planned ONCE per run, but every apply step still re-derives its own preconditions from the
+// AssetDatabase rather than trusting that plan's snapshot, and every step is IDEMPOTENT. The first act per
+// item is the guard - when the target root already holds Data/<Item>.asset, Data/<Item>_WeaponData.asset and
+// Icons/<Item>.png the item is reported ALREADY REPAIRED and nothing is done - so a re-run after a partial
+// failure, or a retry after a domain reload, is harmless. An item with no WeaponData is NOT "already
+// repaired": it would equip a weapon that fires nothing.
 //
 // NOTHING IS EVER DELETED. If a step fails the item is left in whatever half-moved state it reached and
 // reported; re-running is the recovery path, and the guard makes the already-completed parts no-ops.
@@ -34,17 +36,18 @@ namespace Zombera.Editor
             builder.AppendLine();
 
             var entries = onlyThisItem ? OneEntry(itemName) : new List<WeaponRepairEntry>(Worklist);
+            var plans = BuildPlans(entries);
             var completed = 0;
             var failed = 0;
 
             SceneDirtiness.ClearAll();
-            PrepareIconSceneIfNeeded(entries, builder);
+            PrepareIconSceneIfNeeded(plans, builder);
 
             for (var i = 0; i < entries.Count; i++)
             {
                 try
                 {
-                    if (ApplyOneItem(entries[i], builder))
+                    if (ApplyOneItem(plans[i], builder))
                         completed++;
                     else
                         failed++;
@@ -87,23 +90,41 @@ namespace Zombera.Editor
         }
 
         /// <summary>
+        ///     Plans every entry ONCE for this run, so the icon pre-pass and the apply loop share one plan instead of
+        ///     building it twice. A plan is not cheap: it walks the item's flat folder twice (AddSortActions and
+        ///     CollectLeftBehind), so every duplicate plan pays that enumeration again.
+        ///     <para>
+        ///     SAFE TO CARRY ACROSS THE LOOP because a plan reads only its OWN item's state: TargetRoot and FlatFolder
+        ///     are keyed on the item's unique name, and the only whole-project query - ItemDefinitions that share a
+        ///     prefab - feeds the REPORTED Duplicates, never an action. Applying an earlier item therefore cannot
+        ///     change a later item's plan.
+        /// </para>
+        /// </summary>
+        private static List<WeaponRepairPlan> BuildPlans(List<WeaponRepairEntry> entries)
+        {
+            var plans = new List<WeaponRepairPlan>(entries.Count);
+            for (var i = 0; i < entries.Count; i++) plans.Add(BuildPlan(entries[i]));
+            return plans;
+        }
+
+        /// <summary>
         ///     Switches to the dedicated icon scene, but ONLY when some item on this run actually needs an icon
         ///     RENDERED. An item that merely moves an existing sprite into Icons/ (50_Cal) must not trigger a
         ///     scene switch - there is no reason to disturb the editor's open scene for a file move.
         /// </summary>
-        private static void PrepareIconSceneIfNeeded(List<WeaponRepairEntry> entries, StringBuilder builder)
+        private static void PrepareIconSceneIfNeeded(List<WeaponRepairPlan> plans, StringBuilder builder)
         {
-            if (!AnyItemNeedsRenderedIcon(entries))
+            if (!AnyItemNeedsRenderedIcon(plans))
                 return;
 
-            PrepareIconScene(builder);
+            PrepareIconScene(plans, builder);
         }
 
-        private static bool AnyItemNeedsRenderedIcon(List<WeaponRepairEntry> entries)
+        private static bool AnyItemNeedsRenderedIcon(List<WeaponRepairPlan> plans)
         {
-            for (var i = 0; i < entries.Count; i++)
+            for (var i = 0; i < plans.Count; i++)
             {
-                if (NeedsRenderedIcon(BuildPlan(entries[i])))
+                if (NeedsRenderedIcon(plans[i]))
                     return true;
             }
 
@@ -141,17 +162,18 @@ namespace Zombera.Editor
             builder.AppendLine();
 
             var entries = onlyThisItem ? OneEntry(itemName) : new List<WeaponRepairEntry>(Worklist);
+            var plans = BuildPlans(entries);
             var completed = 0;
             var failed = 0;
 
             SceneDirtiness.ClearAll();
-            PrepareIconSceneIfNeeded(entries, builder);
+            PrepareIconSceneIfNeeded(plans, builder);
 
             for (var i = 0; i < entries.Count; i++)
             {
                 try
                 {
-                    if (ReiconOneItem(entries[i], builder))
+                    if (ReiconOneItem(plans[i], builder))
                         completed++;
                     else
                         failed++;
@@ -183,18 +205,17 @@ namespace Zombera.Editor
                 : EditorJobResult.Failure(failed + " of " + entries.Count + " icon(s) did not re-render.", report);
         }
 
-        private static bool ReiconOneItem(WeaponRepairEntry entry, StringBuilder builder)
+        private static bool ReiconOneItem(WeaponRepairPlan plan, StringBuilder builder)
         {
             builder.AppendLine();
-            builder.AppendLine("ITEM " + entry.ItemName);
+            builder.AppendLine("ITEM " + plan.Entry.ItemName);
 
-            var plan = BuildPlan(entry);
             var item = AssetDatabase.LoadAssetAtPath<ItemDefinition>(plan.TargetItemDefinitionPath);
             if (item == null)
             {
                 builder.AppendLine("  REFUSED: no ItemDefinition at " + plan.TargetItemDefinitionPath +
-                                   ". This entry point renders icons ONLY; run QueueRepair(\"" + entry.ItemName +
-                                   "\") first to consolidate the item.");
+                                   ". This entry point renders icons ONLY; run QueueRepair(\"" +
+                                   plan.Entry.ItemName + "\") first to consolidate the item.");
                 return false;
             }
 
@@ -228,13 +249,13 @@ namespace Zombera.Editor
         // ------------------------------------------------------------------ one item
 
         /// <summary>Applies the plan for one item. Returns false when the item did not complete.</summary>
-        private static bool ApplyOneItem(WeaponRepairEntry entry, StringBuilder builder)
+        private static bool ApplyOneItem(WeaponRepairPlan plan, StringBuilder builder)
         {
             builder.AppendLine();
             builder.AppendLine("----------------------------------------------------------------");
-            builder.AppendLine("ITEM " + entry.ItemName + "  (category " + entry.Category + ")");
+            builder.AppendLine("ITEM " + plan.Entry.ItemName + "  (category " + plan.Entry.Category + ")");
 
-            return ApplyPlan(BuildPlan(entry), builder);
+            return ApplyPlan(plan, builder);
         }
 
         private static bool ApplyPlan(WeaponRepairPlan plan, StringBuilder builder)
@@ -253,15 +274,31 @@ namespace Zombera.Editor
 
             if (plan.AlreadyRepaired && plan.RepairedByTargetRoot)
             {
-                builder.AppendLine("  ALREADY REPAIRED: " + plan.TargetItemDefinitionPath + " and " +
-                                   plan.TargetIconPath + " both exist; nothing done.");
+                builder.AppendLine("  ALREADY REPAIRED: " + plan.TargetItemDefinitionPath + ", " +
+                                   plan.TargetWeaponDataPath + " and " + plan.TargetIconPath +
+                                   " all exist; nothing done.");
                 return true;
             }
 
-            return plan.AlreadyRepaired
+            // AlreadyRepaired requires the icon, so the state this method's message advertises - consolidated
+            // but icon missing - is NOT already repaired and used to fall through to ApplyFullRepair, leaving
+            // the recovery branch unreachable. Route that state here explicitly.
+            return NeedsIconOnlyRecovery(plan)
                 ? FinishPartiallyRepairedItem(plan, builder)
                 : ApplyFullRepair(plan, builder);
         }
+
+        /// <summary>
+        ///     True when the consolidation half is on disk and ONLY the icon is missing - the one state
+        ///     <see cref="FinishPartiallyRepairedItem" /> can recover from. The ItemDefinition must load at the
+        ///     target, the WeaponData must be there, nothing else may still be planned (a pending icon MOVE
+        ///     must not be skipped in favour of a render), and the icon must be absent.
+        /// </summary>
+        private static bool NeedsIconOnlyRecovery(WeaponRepairPlan plan) =>
+            plan.Actions.Count == 0 &&
+            AssetDatabase.LoadAssetAtPath<ItemDefinition>(plan.TargetItemDefinitionPath) != null &&
+            WeaponRepairAssets.Exists(plan.TargetWeaponDataPath) &&
+            !WeaponRepairAssets.Exists(plan.TargetIconPath);
 
         private static void AppendCollisionFailure(StringBuilder builder, WeaponRepairPlan plan)
         {

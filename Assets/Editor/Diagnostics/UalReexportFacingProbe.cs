@@ -42,10 +42,34 @@ namespace Zombera.Editor.Diagnostics
             Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "ual-reexport", "facing-result.txt");
 
         /// <summary>Runs the whole probe and writes a report. Safe to re-run.</summary>
+        /// <remarks>
+        ///     The import state of every file this probe changes is captured first and put back in a <c>finally</c>.
+        ///     The shipped UAL1/UAL2 are Generic by design (AGENTS.md §1): left on Humanoid they re-derive all 524
+        ///     clips as muscle curves from a generated avatar, which is a deliberate change rather than a measurement
+        ///     side effect. If a restore does not take, the run throws instead of returning a report that implies the
+        ///     probe cleaned up after itself.
+        /// </remarks>
         public static string Run()
         {
             var report = new StringBuilder();
+            var changed = new List<(string Path, ModelImporterAnimationType Type, ModelImporterAvatarSetup Setup)>();
 
+            try
+            {
+                RunProbe(report, changed);
+            }
+            finally
+            {
+                RestoreImportState(changed);
+            }
+
+            Write(report);
+            return report.ToString();
+        }
+
+        private static void RunProbe(StringBuilder report,
+            List<(string Path, ModelImporterAnimationType Type, ModelImporterAvatarSetup Setup)> changed)
+        {
             report.AppendLine("UAL RE-EXPORT FACING PROBE");
             report.AppendLine("  isPlaying = " + Application.isPlaying);
             report.AppendLine("  time      = " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
@@ -79,7 +103,9 @@ namespace Zombera.Editor.Diagnostics
 
                 if (importer.animationType != ModelImporterAnimationType.Human)
                 {
-                    report.AppendLine("  " + file.Label + " : switching to Humanoid and reimporting...");
+                    changed.Add((file.Path, importer.animationType, importer.avatarSetup));
+                    report.AppendLine("  " + file.Label +
+                                      " : switching to Humanoid for the measurement (restored afterwards)...");
                     importer.animationType = ModelImporterAnimationType.Human;
                     importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
                     importer.SaveAndReimport();
@@ -129,16 +155,14 @@ namespace Zombera.Editor.Diagnostics
                 }
                 report.AppendLine();
                 report.AppendLine("  VERDICT rule: hips.forward under 45 deg from +Z = faces the Unity forward axis.");
-                Write(report);
-                return report.ToString();
+                return;
             }
 
             var animator = player.GetComponentInChildren<Animator>();
             if (animator == null || animator.avatar == null)
             {
                 report.AppendLine("  player has no humanoid animator");
-                Write(report);
-                return report.ToString();
+                return;
             }
 
             var hips = animator.GetBoneTransform(HumanBodyBones.Hips);
@@ -165,9 +189,30 @@ namespace Zombera.Editor.Diagnostics
 
             report.AppendLine();
             report.AppendLine("  VERDICT rule: under 45 deg vs root = facing correctly, over 135 = backwards.");
+        }
 
-            Write(report);
-            return report.ToString();
+        /// <summary>Puts back every import setting the probe changed; throws if one does not take.</summary>
+        private static void RestoreImportState(
+            List<(string Path, ModelImporterAnimationType Type, ModelImporterAvatarSetup Setup)> changed)
+        {
+            for (var i = 0; i < changed.Count; i++)
+            {
+                var entry = changed[i];
+                var importer = AssetImporter.GetAtPath(entry.Path) as ModelImporter;
+                if (importer == null)
+                    throw new InvalidOperationException(
+                        "cannot restore import state: no ModelImporter for " + entry.Path);
+
+                importer.animationType = entry.Type;
+                importer.avatarSetup = entry.Setup;
+                importer.SaveAndReimport();
+
+                importer = AssetImporter.GetAtPath(entry.Path) as ModelImporter;
+                if (importer == null || importer.animationType != entry.Type)
+                    throw new InvalidOperationException(
+                        "import state was not restored on " + entry.Path + " (expected " + entry.Type + ", got " +
+                        (importer != null ? importer.animationType.ToString() : "no importer") + ")");
+            }
         }
 
         /// <summary>

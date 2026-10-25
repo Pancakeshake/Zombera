@@ -79,24 +79,37 @@ def parse_opts():
     return p.parse_args(args)
 
 
-def coverage(obj, res=256):
-    """Fraction of the UV atlas the mesh's islands occupy."""
+def coverage_grid(obj, w, h):
+    """Which texels this object's UV islands cover, at w x h.
+
+    ONE rasteriser for both the logged coverage percentage and the background mask (see
+    make_filled_mask): the same measurement at two resolutions was two formulas that could disagree,
+    and the mask's resolution is the one that actually decides what gets padded.
+    """
     uv = obj.data.uv_layers.active
     if uv is None:
-        return 0.0
-    grid = bytearray(res * res)
+        return None
+    grid = bytearray(w * h)
     for poly in obj.data.polygons:
         loop = [uv.data[li].uv for li in poly.loop_indices]
-        xs = [p[0] * res for p in loop]
-        ys = [p[1] * res for p in loop]
-        x0, x1 = max(0, int(min(xs))), min(res - 1, int(max(xs)) + 1)
-        y0, y1 = max(0, int(min(ys))), min(res - 1, int(max(ys)) + 1)
+        xs = [p[0] * w for p in loop]
+        ys = [p[1] * h for p in loop]
+        x0, x1 = max(0, int(min(xs))), min(w - 1, int(max(xs)) + 1)
+        y0, y1 = max(0, int(min(ys))), min(h - 1, int(max(ys)) + 1)
         for gy in range(y0, y1 + 1):
             py = gy + 0.5
             for gx in range(x0, x1 + 1):
                 px = gx + 0.5
-                if point_in_poly(px / res, py / res, loop):
-                    grid[gy * res + gx] = 1
+                if point_in_poly(px / w, py / h, loop):
+                    grid[gy * w + gx] = 1
+    return grid
+
+
+def coverage(obj, res=256):
+    """Fraction of the UV atlas the mesh's islands occupy (diagnostic only - nothing gates on it)."""
+    grid = coverage_grid(obj, res, res)
+    if grid is None:
+        return 0.0
     return sum(grid) / float(res * res)
 
 
@@ -113,8 +126,16 @@ def point_in_poly(x, y, poly):
     return inside
 
 
-def make_filled_mask(img):
-    """Which texels carry useful colour, and which are empty and need padding."""
+def make_filled_mask(img, covered=None):
+    """Which texels carry useful colour, and which are empty and need padding.
+
+    `covered` is the UV coverage mask at this image's own resolution (see coverage_grid). Where it is
+    given, a texel INSIDE an island counts as filled whatever its colour: the bake's black background
+    and an authored black texel are the same three floats, so the luminance test below used to repaint
+    every black strap, patch and eye from a neighbour (`px[j*channels] = px[i*channels]`) and to skip it
+    in `apply_gain_to_islands`, which brightened everything around it. A texel no island covers is
+    background whether it is transparent, black, or the flat normal, so the rules are unchanged there.
+    """
     w, h = img.size
     px = list(img.pixels)
     channels = 4
@@ -130,6 +151,11 @@ def make_filled_mask(img):
         g = px[i * channels + 1]
         b = px[i * channels + 2]
         a = px[i * channels + 3]
+        if covered is not None:
+            # Only the ALPHA test survives inside an island: a texel the bake left transparent is still
+            # padding geometry, not a black BFS source.
+            filled[i] = 1 if (covered[i] and a > 0.004) else 0
+            continue
         if a <= 0.004:
             filled[i] = 0
             continue
@@ -207,7 +233,7 @@ def apply_gain_to_islands(img, gain, filled):
     return changed
 
 
-def dilate_image(img, max_dist, gain=1.0):
+def dilate_image(img, max_dist, gain=1.0, covered=None):
     """Pad an image outward, copying each empty texel the colour of the NEAREST island texel."""
     w, h = img.size
     if w == 0 or h == 0:
@@ -216,7 +242,7 @@ def dilate_image(img, max_dist, gain=1.0):
     channels = 4
     n = w * h
 
-    filled = make_filled_mask(img)
+    filled = make_filled_mask(img, covered)
     start_filled = sum(filled)
 
     if abs(gain - 1.0) >= 1e-4:
@@ -270,6 +296,15 @@ def dilate_image(img, max_dist, gain=1.0):
     img.pixels = px
     img.update()
     return filled_count - start_filled
+
+
+def lum_percentiles(img):
+    """p05/p50/p95 of a strided luminance sample of `img`, so a reloaded file can be compared by number."""
+    n = img.size[0] * img.size[1]
+    stride = max(1, n // 20000)
+    p = img.pixels
+    lum = sorted((p[i * 4] + p[i * 4 + 1] + p[i * 4 + 2]) / 3.0 for i in range(0, n, stride))
+    return (lum[int(len(lum) * 0.05)], lum[int(len(lum) * 0.50)], lum[int(len(lum) * 0.95)])
 
 
 def run(opts):
@@ -390,8 +425,15 @@ def run(opts):
     # _EMISSION keyword is off in the material. Padding it to the basecolour's reach is enough.
     reach_by_image = {}
     paddable = []
+    # The UV coverage mask is what separates an authored black texel from the bake's black background
+    # (see make_filled_mask). It is rasterised ONCE per image size and shared by every channel, because
+    # the channels share the island layout and rasterising a 2048² atlas is the expensive half of the mask.
+    covered_by_size = {}
     for img in targets:
-        mask = make_filled_mask(img)
+        size = (img.size[0], img.size[1])
+        if size not in covered_by_size:
+            covered_by_size[size] = coverage_grid(obj, size[0], size[1])
+        mask = make_filled_mask(img, covered_by_size[size])
         filled = sum(mask)
         # A CHANNEL WITH NO ISLANDS HAS NOTHING TO PAD, AND THAT IS NOT AN ERROR.
         #
@@ -439,6 +481,8 @@ def run(opts):
 
     padded = {}
     saved = {}
+    start_lum = {}
+    padded_lum = {}
     for img in targets:
         # A normal map stores a direction, not a colour: scaling it by a brightness gain would tilt
         # every normal. Only the colour channels get the gain.
@@ -449,8 +493,12 @@ def run(opts):
             img_gain = opts.gain if opts.gain_image.lower() in lower else 1.0
         if abs(img_gain - 1.0) >= 1e-4:
             log("  %-34s applying brightness gain x%.4f" % (img.name, img_gain))
-        added = dilate_image(img, effective, img_gain)
+        start_lum[img.name] = lum_percentiles(img)
+        added = dilate_image(img, effective, img_gain, covered_by_size[(img.size[0], img.size[1])])
         padded[img.name] = added
+        # What this file must measure if the DILATED pixels are the ones that were written. A PNG is
+        # 8-bit, so a gain-scaled value quantises by up to ~1/255; the on-disk check allows for that.
+        padded_lum[img.name] = lum_percentiles(img)
         stem = img.name if img.name.lower().endswith(".png") else "%s.png" % img.name
         path = os.path.join(out_dir, stem)
         try:
@@ -481,18 +529,38 @@ def run(opts):
     rep["saved"] = saved
     if not saved:
         raise SystemExit("no padded image could be written - nothing would change")
+    missing = [img.name for img in targets if img.name not in saved]
+    if missing:
+        raise SystemExit("padded pixels were not written for %s - that channel would ship the "
+                         "unpadded atlas" % ", ".join(missing))
 
     # Verify on disk, so "padded" is a measured claim rather than an in-memory one.
-    for name, path in list(saved.items())[:1]:
-        chk = bpy.data.images.load(path)
-        p = list(chk.pixels)
-        n = len(p) // 4
-        stride = max(1, n // 20000)
-        lum = sorted((p[i * 4] + p[i * 4 + 1] + p[i * 4 + 2]) / 3.0 for i in range(0, n, stride))
-        log("  VERIFY %s on disk: lum p05=%.3f p50=%.3f p95=%.3f"
-            % (name, lum[int(len(lum) * 0.05)], lum[int(len(lum) * 0.50)], lum[int(len(lum) * 0.95)]))
-        rep["verify"] = {"image": name, "p05": round(lum[int(len(lum) * 0.05)], 4),
-                         "p50": round(lum[int(len(lum) * 0.50)], 4)}
+    #
+    # EVERY saved channel, not `list(saved.items())[:1]`: a per-image `save()` failure is caught above
+    # and skipped, so the old loop verified one image while three of four channels could keep bytes that
+    # were never padded, and `rep["verify"]` described whichever image was written first. A channel is
+    # stale when the FILE still measures what that channel measured BEFORE padding, while the dilation
+    # moved its percentiles in memory. That guard is what makes the check usable on all four channels: a
+    # nearly black emission map and a normal map whose background and islands are both near flat move
+    # their p05/p50 by less than the tolerance, so "unchanged" is only a failure where the padding was
+    # observable to begin with. The driver (basecolour) is verified LAST so the two callers that read the
+    # last VERIFY line from the log still get the basecolour rather than an arbitrary channel.
+    rep["verify"] = {}
+    wrong = []
+    for name in sorted(saved, key=lambda n: n == driver.name):
+        p05, p50, p95 = lum_percentiles(bpy.data.images.load(saved[name]))
+        log("  VERIFY %s on disk: lum p05=%.3f p50=%.3f p95=%.3f" % (name, p05, p50, p95))
+        rep["verify"][name] = {"p05": round(p05, 4), "p50": round(p50, 4)}
+        start = start_lum[name]
+        want = padded_lum[name]
+        moved = abs(want[0] - start[0]) > 0.02 or abs(want[1] - start[1]) > 0.02
+        stale = abs(p05 - start[0]) <= 0.02 and abs(p50 - start[1]) <= 0.02
+        if moved and stale:
+            wrong.append("%s (p50 %.3f on disk, still the %.3f measured before padding)"
+                         % (name, p50, start[1]))
+    if wrong:
+        raise SystemExit("padded pixels did not reach disk for %s - the .blend would reference the "
+                         "unpadded atlas" % ", ".join(wrong))
 
     # Pack them into the .blend so the result is self-contained, as the bake step does.
     try:

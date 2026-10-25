@@ -137,11 +137,9 @@ namespace Zombera.Editor.Animation
             var clips = IndexConverted();
 
             var totalStates = 0;
-            var totalChildren = 0;
             var unresolved = new List<string>();
 
             totalStates += RepairController(report, "PLAYER", PlayerControllerPath, clips, PlayerStates, PlayerTrees, unresolved);
-            totalChildren += 0;
             report.AppendLine();
 
             totalStates += RepairController(report, "ZOMBIE", ZombieControllerPath, clips, ZombieStates, ZombieTrees, unresolved);
@@ -172,6 +170,7 @@ namespace Zombera.Editor.Animation
             var sm = controller.layers[0].stateMachine;
             var repaired = 0;
             var stillEmpty = new List<string>();
+            var notedUnresolved = new HashSet<string>();
 
             report.AppendLine("=== " + label + " ===");
 
@@ -214,6 +213,7 @@ namespace Zombera.Editor.Animation
 
                 if (!clips.TryGetValue(target, out var replacement))
                 {
+                    notedUnresolved.Add(state.name);
                     unresolved.Add(label + " '" + state.name + "' -> clip '" + target + "' not found");
                     continue;
                 }
@@ -223,15 +223,27 @@ namespace Zombera.Editor.Animation
                 report.AppendLine("   STATE '" + state.name + "' -> '" + replacement.name + "'");
             }
 
-            // Report anything still empty so a null is never silently left behind.
+            // Report anything still empty so a null is never silently left behind - and count it as unresolved.
+            // A state whose name is in no mapping table never reached the fill above, so listing it only in the
+            // per-controller parenthetical used to leave the run summary reading unresolved = 0 while nulls remained.
             foreach (var cs in sm.states)
             {
                 var state = cs.state;
                 if (state == null) continue;
-                if (state.motion == null) { stillEmpty.Add(state.name); continue; }
+                if (state.motion == null)
+                {
+                    stillEmpty.Add(state.name);
+                    if (notedUnresolved.Add(state.name)) unresolved.Add(label + " '" + state.name + "' still empty");
+                    continue;
+                }
+
                 if (state.motion is BlendTree t)
                     for (var i = 0; i < t.children.Length; i++)
-                        if (t.children[i].motion == null) stillEmpty.Add(t.name + "[" + i + "]");
+                        if (t.children[i].motion == null)
+                        {
+                            stillEmpty.Add(t.name + "[" + i + "]");
+                            unresolved.Add(label + " '" + t.name + "[" + i + "]' still empty");
+                        }
             }
 
             report.AppendLine("   repaired = " + repaired

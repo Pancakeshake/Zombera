@@ -155,16 +155,25 @@ namespace Zombera.Editor
                 return false;
             }
 
-            skeleton = new UmaRaceSkeleton(raceName, bindPoses, slotNames,
-                ReadRestPose(raceData, bindPoses.Count));
+            // An unreadable TPose is a FAILURE, not an empty table to cache: the rest pose is the only source
+            // that puts a garment's umaBones on the race skeleton, so a cached skeleton with no rest poses
+            // would leave every later build in the session aligning against nothing. Not caching it also
+            // means a retry re-reads the TPose instead of reusing the hollow success.
+            var restPose = ReadRestPose(raceData, bindPoses.Count);
+            if (restPose.Count == 0)
+            {
+                reason = "race '" + raceName + "' TPose yielded no readable bone rest poses.";
+                return false;
+            }
+
+            skeleton = new UmaRaceSkeleton(raceName, bindPoses, slotNames, restPose);
             Cache[raceName] = skeleton;
             return true;
         }
 
         /// <summary>
-        ///     Reads the race TPose into local-transform-per-hash. Non-fatal: a race without a readable TPose
-        ///     yields an empty table, and the stage that consumes it then reports that it could not align rather
-        ///     than silently doing nothing.
+        ///     Reads the race TPose into local-transform-per-hash. An unreadable TPose yields an empty table;
+        ///     <see cref="TryLoad" /> treats that as a load failure, so it can neither be cached nor consumed.
         /// </summary>
         private static Dictionary<int, UmaBoneRestPose> ReadRestPose(RaceData raceData, int expectedBones)
         {
@@ -226,6 +235,71 @@ namespace Zombera.Editor
             }
 
             return worst;
+        }
+    }
+
+    /// <summary>
+    ///     Drops the session cache when an asset it was read from is (re)imported, deleted or moved. The cache
+    ///     is keyed on race name alone and editing a RaceData, its base recipe, a base slot or a TPose does
+    ///     not reload the domain, so without this a run started after such an edit keeps aligning against the
+    ///     old skeleton for the rest of the session. Runs once per import batch, never per frame.
+    /// </summary>
+    internal sealed class UmaRaceSkeletonAssetWatcher : AssetPostprocessor
+    {
+        private static void OnPostprocessAllAssets(string[] importedAssets, string[] deletedAssets,
+            string[] movedAssets, string[] movedFromAssetPaths)
+        {
+            if (deletedAssets.Length > 0 || movedAssets.Length > 0)
+            {
+                UmaRaceSkeleton.ClearCache();
+                return;
+            }
+
+            for (var i = 0; i < importedAssets.Length; i++)
+            {
+                if (!IsSkeletonSource(importedAssets[i]))
+                    continue;
+
+                UmaRaceSkeleton.ClearCache();
+                return;
+            }
+        }
+
+        internal static bool IsSkeletonSource(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+                return false;
+
+            var type = AssetDatabase.GetMainAssetTypeAtPath(path);
+            if (type == null)
+                return false;
+
+            return typeof(RaceData).IsAssignableFrom(type) ||
+                   typeof(UMARecipeBase).IsAssignableFrom(type) ||
+                   typeof(SlotDataAsset).IsAssignableFrom(type) ||
+                   typeof(UmaTPose).IsAssignableFrom(type);
+        }
+    }
+
+    /// <summary>
+    ///     Drops the same cache when an asset it was read from is saved from inside the editor. A save does
+    ///     not reimport the asset, so <see cref="UmaRaceSkeletonAssetWatcher" /> would not see an in-place
+    ///     edit such as the jaw fix that re-serialises a TPose and then calls SaveAssets.
+    /// </summary>
+    internal sealed class UmaRaceSkeletonSaveWatcher : AssetModificationProcessor
+    {
+        private static string[] OnWillSaveAssets(string[] paths)
+        {
+            for (var i = 0; i < paths.Length; i++)
+            {
+                if (!UmaRaceSkeletonAssetWatcher.IsSkeletonSource(paths[i]))
+                    continue;
+
+                UmaRaceSkeleton.ClearCache();
+                break;
+            }
+
+            return paths;
         }
     }
 }

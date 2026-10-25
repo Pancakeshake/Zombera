@@ -32,6 +32,17 @@ def log(m):
     sys.stdout.flush()
 
 
+def skip(message):
+    """Record an expected-but-undone restore. A run that skipped anything cannot end DONE.
+
+    Every path through this function used to log its own line and then `continue` or
+    return None, leaving no count and no record, so a run that restored 0 atlases wrote
+    the same report and the same DONE_RESTORE token as one that restored all of them.
+    """
+    STATE["report"]["skipped"].append(message)
+    log(message + " - SKIPPED")
+
+
 def parse_opts():
     argv = sys.argv
     args = argv[argv.index("--") + 1:] if "--" in argv else []
@@ -41,7 +52,8 @@ def parse_opts():
     p.add_argument("--only", default=None, help="comma-separated character subset")
     p.add_argument("--dry-run", dest="dry_run", action="store_true")
     p.add_argument("--verify", action="store_true",
-                   help="after writing, reload each file and report its size and image dimensions")
+                   help="after writing, reload each file and report its size and image dimensions "
+                        "(--dry-run writes nothing, so there is nothing to reload)")
     return p.parse_args(args)
 
 
@@ -112,6 +124,13 @@ def main():
     opts = parse_opts()
     rep = STATE["report"]
     rep["characters"] = {}
+    # Counted so the report and the closing token describe what happened rather than
+    # what was attempted. `expected` is every published atlas this run set out to
+    # restore; `restored` is every one that landed on disk.
+    rep["expected"] = 0
+    rep["restored"] = 0
+    rep["skipped"] = []
+    rep["dry_run"] = bool(opts.dry_run)
 
     bpy.ops.wm.open_mainfile(filepath=os.path.abspath(opts.master))
     coll = bpy.data.collections.get("Retopo")
@@ -134,6 +153,7 @@ def main():
         if img.packed_file is None:
             log("  %-10s '%s' is NOT packed - cannot reproduce it byte-for-byte; SKIPPED"
                 % (label, img.name))
+            rep["skipped"].append("%s: %s <- '%s' is not packed" % (character, label, img.name))
             return None
         # UNPACK first, then copy the file that unpacking produced.
         #
@@ -148,6 +168,7 @@ def main():
             img.unpack(method="WRITE_ORIGINAL")
         except Exception as exc:  # noqa: BLE001
             log("  %-10s unpack failed (%s: %s) - SKIPPED" % (label, type(exc).__name__, exc))
+            rep["skipped"].append("%s: %s unpack failed (%s)" % (character, label, type(exc).__name__))
             return None
         src = bpy.path.abspath(img.filepath)
         if not src or not os.path.exists(src):
@@ -155,6 +176,7 @@ def main():
             guess = os.path.join(scratch_dir, os.path.basename(img.filepath or img.name))
             if not os.path.exists(guess):
                 log("  %-10s unpacked to '%s' which does not exist - SKIPPED" % (label, src))
+                rep["skipped"].append("%s: %s unpacked to a file that does not exist" % (character, label))
                 img.pack()
                 return None
             src = guess
@@ -172,24 +194,51 @@ def main():
         size = os.path.getsize(dst)
         if size == 0:
             raise SystemExit("%s: restoring %s produced a zero-byte file" % (character, dst))
+        entry = {"path": dst, "bytes": size, "source_image": img.name}
         log("  restored   %-10s <- '%s'  -> %s (%d -> %d bytes)"
             % (label, img.name, os.path.basename(dst), old, size))
-        return {"path": dst, "bytes": size, "source_image": img.name}
+        if opts.verify:
+            # Reload the FILE that was just copied, so this reports what Unity's importer
+            # will open rather than the buffer this .blend holds. A fresh datablock is
+            # forced because the packed original is already bound to the same filepath;
+            # reading a written file back with `bpy.data.images.load` is this repo's
+            # established pattern (`pack-orm-for-unity.py:74`).
+            try:
+                check = bpy.data.images.load(dst, check_existing=False)
+            except RuntimeError as exc:
+                raise SystemExit("%s: --verify could not reload %s (%s)"
+                                 % (character, dst, exc)) from None
+            try:
+                width, height = check.size[0], check.size[1]
+                if width <= 0 or height <= 0:
+                    # A datablock already bound to this path can come back with no
+                    # pixels (reunwrap_rebake.py measured exactly that), so re-read the
+                    # file once before calling what was just written unreadable.
+                    check.reload()
+                    width, height = check.size[0], check.size[1]
+            finally:
+                bpy.data.images.remove(check)
+            entry["dims"] = [width, height]
+            log("  verified   %-10s %dx%d px, %d bytes on disk" % (label, width, height, size))
+            if width <= 0 or height <= 0:
+                raise SystemExit("%s: %s reloaded as %dx%d px - the restore wrote an "
+                                 "unreadable image" % (character, dst, width, height))
+        return entry
 
     for character, obj_name, folder, fbx_stem in CHARACTERS:
         if only and character not in only:
             continue
         obj = by_name.get(obj_name)
         if obj is None:
-            log("%s: no '%s' in the Retopo collection - SKIPPED" % (character, obj_name))
+            skip("%s: no '%s' in the Retopo collection" % (character, obj_name))
             continue
         pub = os.path.join(assets, folder.replace("/", os.sep))
         if not os.path.isdir(pub):
-            log("%s: published folder not found (%s) - SKIPPED" % (character, pub))
+            skip("%s: published folder not found (%s)" % (character, pub))
             continue
         imgs = palette(character, obj)
         if not imgs:
-            log("%s: no usable material channels - SKIPPED" % character)
+            skip("%s: no usable material channels" % character)
             continue
         log("")
         log("%s  ->  %s" % (character, pub))
@@ -208,14 +257,24 @@ def main():
                     wanted.append((label, name))
                     break
         for label, name in wanted:
+            rep["expected"] += 1
             img = imgs.get(label)
             if img is None:
+                rep["skipped"].append("%s: %s ('%s') has no image on the material"
+                                      % (character, label, name))
                 log("  %-10s no image on the material - '%s' left as-is" % (label, name))
                 continue
             result = write(img, os.path.join(pub, name), label, character)
             if result:
                 entry[name] = result
+                rep["restored"] += 1
         rep["characters"][character] = entry
+
+    # `expected` counts every published atlas this run set out to restore, so a run that
+    # attempted nothing (0/0) and a run that skipped everything (0/30) are both failures.
+    # Only a run that restored every one of them may say DONE.
+    ok = rep["expected"] > 0 and rep["restored"] == rep["expected"] and not rep["skipped"]
+    rep["ok"] = ok
 
     out = os.path.join(os.path.abspath(opts.root), "artifacts", "retopo-rebake",
                        "restore_report.json")
@@ -225,7 +284,17 @@ def main():
         json.dump(rep, fh, indent=2)
     log("")
     log("report: %s" % out)
-    log("DONE_RESTORE")
+    if not ok:
+        log("RESTORE_INCOMPLETE restored=%d/%d skipped=%d"
+            % (rep["restored"], rep["expected"], len(rep["skipped"])))
+        raise SystemExit("restore incomplete: %d of %d published atlases were not restored, "
+                         "%d path(s) skipped" % (rep["expected"] - rep["restored"],
+                                                 rep["expected"], len(rep["skipped"])))
+    if rep["dry_run"]:
+        log("DRY_RUN_RESTORE would_restore=%d/%d (nothing written)"
+            % (rep["restored"], rep["expected"]))
+    else:
+        log("DONE_RESTORE restored=%d/%d" % (rep["restored"], rep["expected"]))
 
 
 main()

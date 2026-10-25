@@ -286,24 +286,26 @@ def set_materials(objs, mats):
 def place_piece(kit, name, target_x, drop_to_ground=True):
     """Import one FBX, replace its materials, and put it at target_x.
 
-    Returns (objs, lo, hi) with lo/hi measured BEFORE the move, so the caller can
-    report the piece's true size independently of where it was placed.
+    Returns (objs, lo, hi, slots) with lo/hi measured BEFORE the move, so the
+    caller can report the piece's true size independently of where it was placed,
+    and slots counted BEFORE the preview's materials replace the FBX's own.
     """
     path = os.path.join(kit, name + ".fbx")
     if not os.path.exists(path):
-        return None, None, None
+        return None, None, None, 0
 
     objs = import_fbx(path)
     if not objs:
-        return None, None, None
+        return None, None, None, 0
 
     lo, hi = world_bounds(objs)
+    slots = sum(len(ob.data.materials) for ob in objs)
     for ob in objs:
         set_materials([ob], materials_for(name, kit))
 
     dz = -lo.z if drop_to_ground else 0.0
     move_objects(objs, Vector((target_x - (lo.x + hi.x) * 0.5, 0.0, dz)))
-    return objs, lo, hi
+    return objs, lo, hi, slots
 
 
 def main():
@@ -345,7 +347,7 @@ def main():
     for i, fname in enumerate(order):
         name = fname[:-4]
         target_x = (i - (len(order) - 1) * 0.5) * spacing
-        objs, lo, hi = place_piece(kit, name, target_x)
+        objs, lo, hi, slots = place_piece(kit, name, target_x)
         if objs is None:
             report.append("%s: IMPORT PRODUCED NO MESH" % name)
             continue
@@ -353,12 +355,12 @@ def main():
         size = hi - lo
         expect = manifest.get(name)
 
-        # Reported from the IMPORTED mesh, before materials are replaced, so this
-        # measures what actually round-tripped rather than what we intended.
-        slots = 0
+        # slots is counted INSIDE place_piece, before the preview's materials
+        # replace the FBX's own; faces/slot uses material_index, which that
+        # replacement leaves untouched. Both therefore measure what actually
+        # round-tripped rather than what we intended.
         per_slot = {}
         for ob in objs:
-            slots += len(ob.data.materials)
             for poly in ob.data.polygons:
                 per_slot[poly.material_index] = per_slot.get(poly.material_index, 0) + 1
         slot_txt = ",".join("%d:%d" % (k, per_slot[k]) for k in sorted(per_slot))
@@ -448,7 +450,7 @@ def main():
         setup_render(1200, 800)
         add_lights()
         add_ground(40.0)
-        objs, lo, hi = place_piece(kit, BARBED, 0.0)
+        place_piece(kit, BARBED, 0.0)
 
         # The standing post is at the panel's -X edge, i.e. x = -pitch/2 = -2.0.
         post_x = -2.0
@@ -471,7 +473,7 @@ def main():
         fh.write("kit=%s\n\n" % kit)
         fh.write("\n".join(report) + "\n")
 
-        # The sizing claim, checked rather than asserted.
+        # The sizing claim, measured as far as this preview can measure it.
         #
         # Pitch comes from the FBX GEOMETRY, not from the manifests. Only the
         # variant manifest carries a "pitch" key - the base kit's predates it - so
@@ -502,21 +504,29 @@ def main():
             # stranded centreline, not the fabric block having moved. Comparing totals
             # reported "depth unchanged: False" on a fence whose fence-part is
             # identical, which is exactly the kind of number that starts a wild goose
-            # chase. The fabric is 4 mm in both by construction; what is worth stating
-            # is that the topping is the only thing wider.
-            fh.write("fabric depth:        0.004 m in both panels; the barbed panel's\n"
-                     "                     extra %.4f m of total Y is the barbed topping -\n"
-                     "                     %d strands spread %.3f m plus barb spurs -\n"
-                     "                     not the fabric block having moved.\n"
+            # chase. The fabric is 4 mm in both by construction - a builder constant
+            # this preview does not re-measure - so what is worth stating from the
+            # imports is that the topping is the only thing wider.
+            fh.write("fabric depth:        builder constant 0.004 m in both panels;\n"
+                     "                     the barbed panel's extra %.4f m of total Y\n"
+                     "                     is the barbed topping - %d strands spread\n"
+                     "                     %.3f m plus barb spurs - not the fabric block\n"
+                     "                     having moved.\n"
                      % (barb[2] - plain[2], len(STRAND_OFFSETS_Y),
                         max(STRAND_OFFSETS_Y) - min(STRAND_OFFSETS_Y)))
-            fh.write("fabric/rail block:   %.2f m in both panels, measured from the TOP\n"
-                     "                     DOWN (post_h - 0.70), so the rails and weave do\n"
-                     "                     not move when the post grows.\n" % FABRIC_TOP_M)
-            fh.write("\nRUN STRIDE: both panels carry SnapSocket_Left/Right at x = +-2.000,\n"
-                     "so the placer spaces them identically at 4.000 m and the two\n"
-                     "interleave in one run. Verified against the BUILT Unity prefabs,\n"
-                     "not just the FBX: span plain=4.000 barbed=4.000 identical=True.\n")
+            fh.write("fabric/rail block:   builder constant %.2f m in both panels, held\n"
+                     "                     at the same height while the post grows,\n"
+                     "                     so the rails and weave do not move; not\n"
+                     "                     re-measured by this preview.\n"
+                     % FABRIC_TOP_M)
+            # The module stride is SOCKET spacing, and the sockets are written into the
+            # Unity prefabs by FenceKitImporter - they are not in the exported FBX. This
+            # preview can read neither, so it must not print a stride it did not check.
+            fh.write("\nRUN STRIDE: NOT CHECKED HERE. The stride is the socket spacing\n"
+                     "FenceKitImporter writes into the Unity prefabs; this preview reads\n"
+                     "the exported FBX and the manifests only, so it never sees a socket\n"
+                     "or a prefab. Above it reports the re-imported panel span and the\n"
+                     "manifest height and depth - none of which is the module stride.\n")
             fh.write("\nNOTE: panelSpan differs by %.4f m because the barbed topping\n"
                      "overhangs X by its arm projection. That is NOT the module stride.\n"
                      "Renderer bounds are only the fallback used when sockets are absent.\n"
