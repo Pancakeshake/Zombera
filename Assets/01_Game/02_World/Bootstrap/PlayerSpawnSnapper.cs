@@ -67,6 +67,7 @@ namespace Zombera.Characters
             _trySampleGroundFromPhysics = trySampleGroundFromPhysics;
         }
 
+        /// <summary>Snaps a candidate spawn position onto the terrain/NavMesh ground and returns the adjusted position.</summary>
         public Vector3 SnapSpawnPosition(
             Vector3 spawnPosition,
             bool spawnPointWasNull,

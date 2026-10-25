@@ -89,8 +89,16 @@ function Quote-Arg([string] $Value) {
 if (-not $DshEntry) {
     $shim = Get-Command dsh -ErrorAction SilentlyContinue
     if ($shim) {
-        $candidate = Join-Path (Split-Path $shim.Source) '..\@deepseek-ai\dsh\lib\bin.js'
-        if (Test-Path $candidate) { $DshEntry = (Resolve-Path $candidate).Path }
+        $shimDir = Split-Path $shim.Source
+        # npx layout (shim in node_modules\.bin) first, then a global install
+        # (shim beside node_modules).
+        $candidates = @(
+            (Join-Path $shimDir '..\@deepseek-ai\dsh\lib\bin.js'),
+            (Join-Path $shimDir 'node_modules\@deepseek-ai\dsh\lib\bin.js')
+        )
+        foreach ($candidate in $candidates) {
+            if (Test-Path $candidate) { $DshEntry = (Resolve-Path $candidate).Path; break }
+        }
     }
 }
 if (-not $DshEntry -or -not (Test-Path $DshEntry)) {

@@ -71,6 +71,34 @@ Every task shares one working tree, and this is a Unity project:
   run alone — the editor is a single instance. Use `-MaxParallel 1` for those.
 - Pure source edits and docs parallelise safely.
 
+## Rules learned from live runs
+
+Each of these cost a run. They apply to every brief.
+
+- **Lock the scope at the top of the brief.** One run ignored its brief and launched a different
+  five-garment batch into `clothes-fit/retopo-build218`, overwriting gitignored results that git
+  cannot restore. Open every brief with: ignore earlier sessions/memory; the one garment/file/stage
+  it may touch; the only folder it may write; folders it must never write.
+- **Write the brief with the Write tool, not a shell heredoc.** Backslashes in Windows paths were
+  mangled (`A:\Zombera\artifacts\remesh` became `A:\Zomberartifactsemesh`) by two layers of escaping.
+- **The bridge writes nothing until the run ends.** A long run looks frozen. Always pass
+  `-TimeoutSec` sized for the job (trivial 30-60, Blender stage 300-420). At the cap it kills only
+  the `dsh` node process: the report is lost and child processes may be orphaned. Check the process
+  tree (`Get-CimInstance Win32_Process`) before assuming it is clean.
+- **Judge success from files on disk, never the exit code.** `run_clothes_source_remesh.ps1` exits 0
+  when a garment fails. The bridge itself exits 0 on a DeepSeek "success" that describes a failure
+  correctly, which is fine, but read what it says. Use `last-batch.txt`, the stage logs, and the
+  expected output files.
+- **Ask for a short report.** An unbounded "also compare/verify" brief doubled a 6 s job to 55 s.
+  List exactly which numbers to report and forbid extras.
+- **Find `dsh`.** `npm i -g @deepseek-ai/dsh` puts the entry at `%APPDATA%\npm\node_modules\@deepseek-ai\dsh\lib\bin.js`.
+  `Invoke-DeepSeek.ps1` resolves both the npx and global layouts. `-DshEntry <bin.js>` overrides.
+  `dsh web` (the browser UI) is separate and not needed by the bridge.
+- **Read-only means say so in the brief.** Name the only folder it may create files in; the bridge's
+  `danger-full-access` mode will not stop it otherwise.
+- **Never kill by name.** Stop only the PIDs of the chain you started (`Win32_Process` ParentProcessId).
+  The user may have their own `blender.exe` and `node.exe` (dsh web, SigMap) open.
+
 ## Verifying
 
 Do not repeat DeepSeek's summary as fact. Read `changes.txt`, then the hunks that

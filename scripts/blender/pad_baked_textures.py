@@ -41,6 +41,7 @@ import os
 import sys
 
 import bpy
+import numpy as np
 
 STATE = {"report": {}}
 
@@ -302,9 +303,10 @@ def lum_percentiles(img):
     """p05/p50/p95 of a strided luminance sample of `img`, so a reloaded file can be compared by number."""
     n = img.size[0] * img.size[1]
     stride = max(1, n // 20000)
-    p = img.pixels
-    lum = sorted((p[i * 4] + p[i * 4 + 1] + p[i * 4 + 2]) / 3.0 for i in range(0, n, stride))
-    return (lum[int(len(lum) * 0.05)], lum[int(len(lum) * 0.50)], lum[int(len(lum) * 0.95)])
+    buf = np.empty(n * 4, dtype=np.float32)
+    img.pixels.foreach_get(buf)
+    lum = sorted(buf.reshape(-1, 4)[::stride, :3].sum(axis=1) / 3.0)
+    return (float(lum[int(len(lum) * 0.05)]), float(lum[int(len(lum) * 0.50)]), float(lum[int(len(lum) * 0.95)]))
 
 
 def run(opts):
