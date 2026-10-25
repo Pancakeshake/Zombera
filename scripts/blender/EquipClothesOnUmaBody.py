@@ -10428,6 +10428,13 @@ def build_garment(src, name, L, rig, body, bvh_data, collection, max_influences)
             if _left > 0.02:
                 _seat2 = _sleeve_mod.seat_cuffs(placed, stats["sleeve"], tris_for_fit)
                 log("      arm sleeve: cuff re-seated again by %.4f m" % _seat2)
+        if src.name in SLEEVE_JACKET_GARMENTS and garment_jacket_sleeve is not None:
+            # THE LAST PASS THAT CAN PULL THE JACKET SLEEVE BACK IN. The re-seat above is a translation and
+            # the conform settle projects toward the body; neither knows the sleeve is a closed ring around a
+            # limb, so the selected sleeve is pushed out once more here - sleeve-only, no whole-garment conform.
+            placed, _limb = garment_jacket_sleeve.clear_sleeve(
+                placed, stats["sleeve"], L, body_bvh=bvh_data["bvh"], say=log, tris=tris_for_fit)
+            log("      jacket sleeve: final limb clearance %d vertex-moves" % _limb["moved"])
         _sleeve_mod.tip_errors(placed, stats["sleeve"])
         for _row in stats["sleeve"].get("sides") or []:
             log("      arm sleeve %s final: %s"

@@ -7,20 +7,19 @@ wrist but finds the sleeve by an UNBOUNDED graph walk from the cuff; on a jacket
 the front/hem into the torso and the conform then warps the front panels into the sleeve (build 248:
 High_Collared 65/55 % coverage but the front gone, Plaid 63.8/51.3 % with the chest bare).
 
-The reverted `artifacts/sleeves-2/reverted-code/garment_sleeve_seat.py` measured the right primitive: rebuild
-each band as a tube on the arm at limb radius + 12-20 mm. This module keeps that band rebuild but bounds the
-selection first: grow from the cuff boundary loop, stop before any other boundary loop (hem/front), a
+The reverted `artifacts/sleeves-2/reverted-code/garment_sleeve_seat.py` measured the right primitive: rebuild each
+band as a tube on the arm at limb radius + 12-20 mm. This module keeps that band rebuild but bounds the selection first: grow from the cuff boundary loop, stop before any other boundary loop (hem/front), a
 ring-width/radius jump (armhole), a crossing of the centre line, or the ring nearest the shoulder joint.
 Then rotate the selected rings about the shoulder joint (axis: armhole centre -> cuff centre, onto shoulder
 -> wrist) with the rotation blended to zero over the three rings nearest the armhole. The per-band tube
-rebuild in `garment_jacket_tube.py` follows. Vertices only: count, order, faces and UVs are untouched. Off
-unless a registry row says `sleeve_fit="jacket"`.
+rebuild in `garment_jacket_tube.py` follows. Vertices only: count, order, faces/UVs untouched, off by default.
 """
 
 import math
 
-from garment_jacket_tube import (CLEAR, _add, _centroid, _cross, _dot, _length, _mul, _ring, _same,
-                                 _sub, _unit, _xyz, boundary_loops, geodesic, graph, rebuild_tube)
+from garment_jacket_clear import LIMB_CLEAR, clear_inside, clear_sleeve
+from garment_jacket_tube import (CLEAR, _add, _centroid, _cross, _dot, _length, _mul, _ring, _same, _sub,
+                                 _unit, _xyz, boundary_loops, geodesic, graph, rebuild_tube)
 
 CUFF_MIN_VERTS = 8
 CUFF_MIN_RADIUS = 0.010
@@ -30,6 +29,7 @@ MIN_BANDS = 5
 MAX_BANDS = 40
 RING_WIDTH_GAIN = 1.7
 RADIUS_GAIN = 3.2
+ARMHOLE_REACH = 0.30
 SHOULDER_STEP = 0.002
 BLEND_RINGS = 3
 
@@ -63,19 +63,28 @@ def select_sleeve(points, adjacency, boundary, cuff, shoulder, centre_x, sign, m
     """Grow cuff -> shoulder, stopping before anything that is not the sleeve's own tube.
 
     Stops before the first candidate ring that (a) contains a boundary vertex other than the cuff (hem/front),
-    (b) crosses to the other side of centre, (c) is 1.7x the cuff width, (d) is 3.2x the cuff radius, or
-    (e) stops approaching the shoulder. The last accepted ring is the armhole seam.
+    (b) crosses to the other side of centre, (c) is 1.7x the cuff width, (d) is 3.2x the cuff radius AND is
+    within ARMHOLE_REACH of the shoulder, or (e) stops approaching the shoulder. The last accepted ring is the
+    armhole seam.
+
+    MEASURED REASON for the reach guard: Brown/Fur-left flare 3.2x the cuff at 0.38-0.46 m from the shoulder
+    (bell cuff / fur band), while every working armhole stops at 0.17-0.23 m; the radius rule only applies near
+    the shoulder, so the four working jackets (0.173-0.227 m) are unchanged.
     """
     cuff = sorted(cuff)
     cuff_centre, cuff_radius = _ring(points, cuff)
     shoulder_dir = _unit(_sub(_xyz(shoulder), cuff_centre))
-    rings, centroids, radii = [], [], []
+    rings, centroids, radii, table = [], [], [], []
     seen = set(cuff)
     frontier = list(cuff)
     previous_shoulder = previous_progress = None
     reason = "reached max bands"
     for b in range(max_bands):
         centre, radius = _ring(points, frontier)
+        radial = sorted(_length(_sub(_xyz(points[i]), centre)) for i in frontier)
+        table.append({"band": b, "n": len(frontier), "r": round(radius, 4),
+                      "med": round(radial[len(radial) // 2], 4), "hi": round(radial[-1], 4),
+                      "d": round(_length(_sub(centre, _xyz(shoulder))), 4)})
         if b >= 1:
             if any(i in boundary for i in frontier):
                 reason = "ring reached the hem/front boundary before the armhole"
@@ -83,15 +92,16 @@ def select_sleeve(points, adjacency, boundary, cuff, shoulder, centre_x, sign, m
             if len(frontier) > RING_WIDTH_GAIN * len(cuff):
                 reason = "ring is %.1fx the cuff width (torso)" % (len(frontier) / float(len(cuff)))
                 break
-            if radius > RADIUS_GAIN * cuff_radius:
-                reason = "ring radius %.4f m over %.1fx the cuff" % (radius, RADIUS_GAIN)
+            d = _length(_sub(centre, _xyz(shoulder)))
+            if radius > RADIUS_GAIN * cuff_radius and d <= ARMHOLE_REACH:
+                reason = "ring radius %.4f m over %.1fx the cuff at %.3f m from the shoulder" \
+                         % (radius, RADIUS_GAIN, d)
                 break
             if any(sign * (_xyz(points[i])[0] - centre_x) < 0.0 for i in frontier):
                 reason = "ring crossed the centre line (torso)"
                 break
             if b >= 2:
                 progress = _dot(_sub(centre, cuff_centre), shoulder_dir)
-                d = _length(_sub(centre, _xyz(shoulder)))
                 if previous_progress is not None and progress < previous_progress - 0.005:
                     reason = "ring stopped moving along the sleeve axis"
                     break
@@ -115,7 +125,7 @@ def select_sleeve(points, adjacency, boundary, cuff, shoulder, centre_x, sign, m
             reason = "reached the mesh boundary"
             break
         frontier = nxt
-    return {"rings": rings, "centroids": centroids, "radii": radii,
+    return {"rings": rings, "centroids": centroids, "radii": radii, "table": table,
             "verts": sum(len(r) for r in rings), "stop": reason,
             "armhole": centroids[-1] if centroids else None,
             "cuff_centre": cuff_centre, "cuff_radius": cuff_radius}
@@ -193,7 +203,13 @@ def fit(points, tris, L, body_bvh=None, say=None, clear=CLEAR):
         sel = select_sleeve(base, adjacency, boundary, sleeve["loop"], shoulder, centre_x, sign)
         row = {"side": sleeve["side"], "ok": False, "reason": sel["stop"],
                "cuff_loop": len(sleeve["loop"]), "cuff_indices": list(sleeve["loop"]),
-               "bands": len(sel["rings"]), "selected": sel["verts"], "wrist": list(wrist)}
+               "bands": len(sel["rings"]), "selected": sel["verts"], "wrist": list(wrist),
+               "table": sel["table"]}
+        if say is not None and sel["table"]:
+            # PER-RING MEASUREMENTS: both refusals are a stop-rule question, and the four working jackets'
+            # tables are the control. `band:width,mean(median,hi),distance-from-shoulder`.
+            rows = ["%d:%d,%.4f(%.4f,%.4f),%.4f" % (t["band"], t["n"], t["r"], t["med"], t["hi"], t["d"]) for t in sel["table"]]
+            say("      jacket selector %s: %s | stop %s" % (sleeve["side"], " ".join(rows), sel["stop"]))
         if len(sel["rings"]) < MIN_BANDS:
             row["reason"] = "only %d band(s) accepted (%s)" % (len(sel["rings"]), sel["stop"])
             stats["sides"].append(row)
@@ -205,6 +221,10 @@ def fit(points, tris, L, body_bvh=None, say=None, clear=CLEAR):
         out, rot = rotate_region(out, sel["rings"], shoulder,
                                  _sub(cuff_centre, armhole), _sub(wrist, shoulder))
         out = rebuild_tube(out, sel["rings"], dist, L, sign, body_bvh, say=say, clear=clear)
+        # SLEEVE-ONLY, after the rebuild: the armhole ring is not rebuilt, so measure and push only the
+        # selected rings out of the limb. Never a conform - outside vertices are left where they are.
+        out, _limb = clear_inside(out, sel["rings"], L, sign, body_bvh, clear=LIMB_CLEAR, say=say)
+        row["limb_clear"] = _limb
         row.update({"ok": True, "rings": len(sel["rings"]), "turn_deg": rot["angle_deg"],
                     "rotated": rot["moved"], "stop": sel["stop"],
                     "armhole": list(armhole), "cuff_centre": list(cuff_centre),
@@ -232,9 +252,13 @@ def reseat_tube(points, stats, L, body_bvh=None, say=None, clear=CLEAR):
             continue
         out = rebuild_tube(out, row["selection"], row["dist"], L, row["sign"], body_bvh,
                            say=say, clear=clear)
+        out, _limb = clear_inside(out, row["selection"], L, row["sign"], body_bvh,
+                                  clear=LIMB_CLEAR, say=say)
+        row["limb_clear"] = _limb
     out = [_same(points[i], out[i]) for i in range(len(points))]
     tip_errors(out, stats)
     return out, stats
+
 
 
 def seat_cuffs(points, stats, tris, rings=3):

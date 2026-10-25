@@ -31,6 +31,7 @@ import glove_field   # noqa: E402  (pure: no bpy, so this runs under --check)
 import garment_openings  # noqa: E402  (pure since the measure refactor; pins the leg z rule)
 import garment_sizing  # noqa: E402  (pure: the opening-based scale rule)
 import garment_jacket_sleeve  # noqa: E402  (pure: the bounded jacket selector and rotation)
+import garment_jacket_clear   # noqa: E402  (pure: the sleeve-only push-out, nearest injected)
 
 _results = []
 
@@ -801,12 +802,29 @@ def check_pair_split():
 
 
 def check_jacket_sleeve():
-    """The jacket selector stops at the armhole on a synthetic sleeve+torso, and the rotation maps an axis.
+    """The jacket selector stops at the armhole, the reach-guarded radius stop still fires, and the rotation.
 
     Pure: `garment_jacket_sleeve.py` imports mathutils only inside a Blender-only BVH call. The synthetic
     mesh is an 8-vertex sleeve tube with a 20-vertex torso grafted on: the width jump is the armhole.
     """
     import math
+
+    def tube(radii, nring=8, step=0.05):
+        """Open sleeve tube: one ring per radius, ring 0 is the cuff."""
+        verts, faces = [], []
+        for b, r in enumerate(radii):
+            for k in range(nring):
+                a = 2.0 * math.pi * k / nring
+                verts.append((r * math.cos(a), r * math.sin(a), step * b))
+        for b in range(len(radii) - 1):
+            for k in range(nring):
+                a, c = b * nring + k, b * nring + (k + 1) % nring
+                d, e = (b + 1) * nring + k, (b + 1) * nring + (k + 1) % nring
+                faces.append((a, c, e, d))
+        adjacency, edge_use = garment_jacket_sleeve.graph(faces, len(verts))
+        boundary = set(i for edge in edge_use if edge_use[edge] == 1 for i in edge)
+        return verts, adjacency, boundary
+
     verts, faces, nring = [], [], 8
     for b in range(9):
         for k in range(nring):
@@ -836,10 +854,36 @@ def check_jacket_sleeve():
     sel = garment_jacket_sleeve.select_sleeve(verts, adjacency, boundary, list(range(nring)),
                                               (0.1, 0.0, 1.0), 0.0, 1.0)
     picked = set(i for ring in sel["rings"] for i in ring)
-    torso = set(range(base, len(verts)))
+    torso = set(range(base + n_torso, len(verts)))   # the graft ring is the armhole seam, not torso body
     check("jacket selector stops before the torso at the armhole",
-          sel["verts"] == 9 * nring and not (picked & torso) and "radius" in sel["stop"],
+          sel["verts"] == 10 * nring and not (picked & torso) and "boundary" in sel["stop"],
           "%d rings, %d verts, stop '%s'" % (len(sel["rings"]), sel["verts"], sel["stop"]))
+    # THE REACH-GUARDED RADIUS STOP, both directions. A radius jump at the armhole (0.05 m from the shoulder)
+    # must stop; the same jump 2.75 m down a flared sleeve must not, because a bell/fur cuff is not an armhole.
+    verts, adjacency, boundary = tube([0.03] * 5 + [0.12] + [0.03])
+    near = garment_jacket_sleeve.select_sleeve(verts, adjacency, boundary, list(range(8)),
+                                               (0.0, 0.0, 0.30), -1.0, 1.0, max_bands=12)
+    check("jacket loosened radius stop still stops at the armhole",
+          near["verts"] == 5 * 8 and "radius" in near["stop"],
+          "%d rings, stop '%s'" % (len(near["rings"]), near["stop"]))
+    verts, adjacency, boundary = tube([0.03] * 5 + [0.12] + [0.03] * 6)
+    far = garment_jacket_sleeve.select_sleeve(verts, adjacency, boundary, list(range(8)),
+                                              (0.0, 0.0, 3.0), -1.0, 1.0, max_bands=12)
+    check("jacket radius stop ignores a bell cuff far from the shoulder",
+          far["verts"] == 11 * 8 and "radius" not in far["stop"],
+          "%d rings, stop '%s'" % (len(far["rings"]), far["stop"]))
+    # SLEEVE-ONLY CLEARANCE: inside points move out to the clearance, outside points do not move at all.
+    def nearest(p):
+        r = max(1e-9, math.sqrt(p[0] * p[0] + p[1] * p[1]))
+        return ((0.05 * p[0] / r, 0.05 * p[1] / r, p[2]), (p[0] / r, p[1] / r, 0.0))
+    pts = [(0.03, 0.0, 0.0), (0.08, 0.0, 0.0), (0.0, 0.04, 0.0)]
+    out, info = garment_jacket_clear.push_out(pts, [[0, 2]], ((0.0, 0.0, -1.0), (0.0, 0.0, 0.0),
+                                                          (0.0, 0.0, 1.0)), nearest)
+    radius = lambda p: math.sqrt(p[0] * p[0] + p[1] * p[1])  # noqa: E731
+    check("jacket sleeve-only push-out clears inside and leaves outside points",
+          info["moved"] == 2 and abs(radius(out[0]) - 0.056) < 1e-6 and out[1] == (0.08, 0.0, 0.0)
+          and abs(radius(out[2]) - 0.056) < 1e-6,
+          "%d moved, radii %.4f / %.4f, outside %s" % (info["moved"], radius(out[0]), radius(out[2]), out[1]))
     source, target = (0.0, 0.0, -1.0), (0.75, 0.0, -0.6614)
     norm = math.sqrt(sum(v * v for v in target))
     unit_target = tuple(v / norm for v in target)

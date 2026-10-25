@@ -967,13 +967,19 @@ ITEMS = {
     "Denim_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
                          drop_invented=True, source_clean="rips", openings="jacket"),  # front loop only, no cuffs
     "Fur_Rimmed_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
-                              drop_invented=True, source_clean="rips", openings="jacket"),  # collar only
+                              drop_invented=True, source_clean="rips", openings="jacket",
+                              # lab jacket-sleeve-2: 19/22, inside 5/6 <= 3/1+5, visible 75.0/73.8 %.
+                              sleeve_fit="jacket"),  # collar only
     "Hi_Vis_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
                           drop_invented=True, source_clean="rips", openings="jacket"),  # hem+collar+2 cuffs
     "High_Collared_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
-                                 drop_invented=True, source_clean="rips", openings="jacket"),  # hem+collar+2 cuffs
+                                 drop_invented=True, source_clean="rips", openings="jacket",
+                                 # lab jacket-sleeve-2: 20/22, inside 7/0 <= 2/0+5, visible 71.2/68.8 %.
+                                 sleeve_fit="jacket"),  # hem+collar+2 cuffs
     "Plaid_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
-                         drop_invented=True, source_clean="rips", openings="jacket"),  # front loop + 2 cuffs
+                         drop_invented=True, source_clean="rips", openings="jacket",
+                         # lab jacket-sleeve-2: 20/22, inside 5/7 <= 0/2+5, visible 68.8/76.2 %.
+                         sleeve_fit="jacket"),  # front loop + 2 cuffs
 }
 
 # Fields a caller may override per run without editing this file.
