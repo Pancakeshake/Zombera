@@ -488,6 +488,12 @@ def check_gates():
     check("openings gate fails a shirt whose collar and hem were sealed",
           not gates.gate_openings(openings_bad, ["Long_shirt"])[0],
           gates.gate_openings(openings_bad, ["Long_shirt"])[1])
+    # A FLIP-FLOP HAS NO APERTURE. The cut is right to remove nothing (0 -> 0); the openings gate still
+    # catches any garment whose kind needs one.
+    thongs = "CUT_RESULT slug=black-thongs seals=0 fills=0 plugs=0 quads=0 openings_before=0 openings_after=0"
+    check("cut gate accepts an item with no apertures at all",
+          gates.gate_transfer(thongs, ["black-thongs"])[0],
+          gates.gate_transfer(thongs, ["black-thongs"])[1])
     check("openings gate fails when a garment has no CUT_OPENINGS line",
           not gates.gate_openings(openings_ok, ["Long_shirt", "Button_Up_Shirt"])[0],
           gates.gate_openings(openings_ok, ["Long_shirt", "Button_Up_Shirt"])[1])
@@ -509,6 +515,69 @@ def check_gates():
           and garment_openings.compare_openings("legwear", leg_labels)[0] == [],
           "z 0.31 -> %s, z 0.036 -> %s (limit %.2f)"
           % (",".join(leg_labels[1:3]), ",".join(leg_labels[3:]), garment_openings.LEG_MAX_Z_FRAC))
+
+    # THE 2026-10-25 KINDS. The three existing kinds must be byte-identical: a closed shirt still classifies as
+    # hem + collar + 2 cuffs, which is the same answer the fields above produce. The new kinds are pinned with
+    # measures from the measured loop table (`artifacts/new-sources-18/REPORT.md`), including the FALSE friends:
+    # a thumb tube that is not on the hand's shell, and a 253 mm sole rim that is not at the top of a shoe.
+    def pair_measure(radius, z_frac, lateral, signed_x, z_lo, z_hi, main=True):
+        return {"radius_m": radius, "z_frac": z_frac, "lateral_frac": lateral, "signed_x": signed_x,
+                "z_lo": z_lo, "z_hi": z_hi, "on_main_island": main}
+
+    shirt_measures = [pair_measure(0.20, 0.04, 0.01, 0.00, 0.02, 0.06),      # hem
+                      pair_measure(0.10, 0.96, 0.01, 0.00, 0.94, 0.99),      # collar
+                      pair_measure(0.09, 0.52, 0.83, -0.40, 0.50, 0.54),     # cuff
+                      pair_measure(0.09, 0.52, 0.82, +0.40, 0.50, 0.54)]     # cuff
+    shirt_labels = garment_openings.classify(shirt_measures, "shirt")
+    check("shirt behaviour is unchanged by the new kinds",
+          shirt_labels == ["hem", "collar", "cuff", "cuff"]
+          and garment_openings.compare_openings("shirt", shirt_labels)[0] == [],
+          ",".join(shirt_labels))
+
+    front_measures = [pair_measure(0.21, 0.42, 0.01, +0.00, 0.03, 0.92),     # one hem->collar loop
+                      pair_measure(0.05, 0.03, 0.88, -0.40, 0.01, 0.05),     # cuff
+                      pair_measure(0.05, 0.03, 0.88, +0.40, 0.01, 0.05)]     # cuff
+    front_labels = garment_openings.classify(front_measures, "jacket")
+    check("jacket accepts one front-opening loop spanning hem to collar + 2 cuffs",
+          front_labels == ["front", "cuff", "cuff"]
+          and garment_openings.compare_openings("jacket", front_labels)[0] == [],
+          ",".join(front_labels))
+    check("jacket still accepts hem + collar + 2 cuffs and rejects a front with no cuffs",
+          garment_openings.compare_openings("jacket", shirt_labels)[0] == []
+          and garment_openings.compare_openings("jacket", front_labels[:1])[0] == ["cuff", "cuff"],
+          "closed missing=%s, open-no-cuffs missing=%s"
+          % (garment_openings.compare_openings("jacket", shirt_labels)[0],
+             garment_openings.compare_openings("jacket", front_labels[:1])[0]))
+
+    glove_measures = [pair_measure(0.05, 0.03, 0.50, -0.25, 0.02, 0.05),     # wrist, main shell
+                      pair_measure(0.05, 0.03, 0.50, +0.25, 0.02, 0.05),     # wrist, main shell
+                      pair_measure(0.143, 0.28, 0.47, +0.22, 0.27, 0.29, main=False)]  # Boxing thumb tube
+    glove_labels = garment_openings.classify(glove_measures, "gloves")
+    check("gloves takes one wrist per hand and rejects a detached thumb tube",
+          glove_labels == ["wrist", "wrist", "other"]
+          and garment_openings.compare_openings("gloves", glove_labels)[0] == [],
+          ",".join(glove_labels))
+    # THE BOXING CASE, measured on its CUT blend: the wrist sits at z_frac 0.301 because the closed cuff strap
+    # hangs below it. An end-of-axis test failed the glove with its wrists visibly open; this pins the fix.
+    boxing_cut = [pair_measure(0.117, 0.301, 0.507, -0.239, 0.282, 0.318),   # wrist, main shell
+                  pair_measure(0.117, 0.301, 0.509, +0.239, 0.282, 0.318),   # wrist, main shell
+                  pair_measure(0.143, 0.282, 0.465, -0.219, 0.275, 0.294, main=False),  # thumb tube end
+                  pair_measure(0.143, 0.041, 0.466, +0.219, 0.036, 0.047, main=False)]  # thumb tube end
+    boxing_labels = garment_openings.classify(boxing_cut, "gloves")
+    check("gloves accepts a wrist 30 % up the bbox when the cuff strap extends below it",
+          boxing_labels == ["wrist", "wrist", "other", "other"]
+          and garment_openings.compare_openings("gloves", boxing_labels)[0] == [],
+          ",".join(boxing_labels))
+
+    shoe_measures = [pair_measure(0.141, 0.68, 0.46, -0.16, 0.34, 1.00),     # ankle
+                     pair_measure(0.141, 0.66, 0.35, +0.12, 0.26, 0.99),     # ankle
+                     pair_measure(0.253, 0.20, 0.45, +0.15, 0.08, 0.30),     # 253 mm SOLE rim
+                     pair_measure(0.035, 0.83, 0.37, -0.13, 0.72, 0.91)]     # 35 mm decorative rim
+    shoe_labels = garment_openings.classify(shoe_measures, "footwear")
+    check("footwear takes one ankle per foot and rejects a big low sole rim",
+          shoe_labels == ["ankle", "ankle", "other", "other"]
+          and garment_openings.compare_openings("footwear", shoe_labels)[0] == [],
+          ",".join(shoe_labels))
 
     check("gate 1 catches a name that resolved to nothing",
           not gates.gate_requested_resolved(["Swat Helmet", "Swat Armor"], ["Swat Helmet"])[0],

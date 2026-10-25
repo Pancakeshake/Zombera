@@ -337,7 +337,8 @@ ITEMS = {
     # NO `boot_fit`: this source is the item the global boot defaults were measured on. Its sole is
     # 0.435 x 0.200 m (aspect 2.18) against a 0.319 x 0.150 m foot (aspect 2.13), so the uniform scale is
     # already the right answer and a plan-separate row here would be a solution in search of a problem.
-    "Camo_boots":    dict(slot="Feet",   median_allowed_m=0.075),
+    "Camo_boots":    dict(slot="Feet", openings="none",  # pinned: pair lies toe-to-heel along Y, not side by X
+                          median_allowed_m=0.075),
     # The backpack is authored in the Cape slot, not Shoulders - `scripts/blender/ExportOutfitSet.ps1:60,66`
     # is the project's own working manifest and it says Cape. Shoulders has no placer of its own.
     "Backpack":      dict(slot="Cape",   median_allowed_m=0.320),
@@ -496,7 +497,8 @@ ITEMS = {
     # `cover_faces`: the SWAT heel under-cut lets a face of the body's foot through even when every vertex
     # is inside (measured 0.6 mm worst at mean height; 6.3 mm at the tall height); without it the heel shows
     # a pink triangle.
-    "Swat Boots":    dict(slot="Feet",   median_allowed_m=0.090, poly_budget=500,
+    "Swat Boots":    dict(slot="Feet", openings="none",  # pinned, not measured under the 2026-10-25 rule
+                          median_allowed_m=0.090, poly_budget=500,
                           boot_fit=dict(plan_separate=True, height_follow="mean",
                                         length_gain=1.12, width_gain=1.24,
                                         # THE BOOT STILL NEEDS A LITTLE WIDENING: with `shaft_gain=0` the male
@@ -557,7 +559,9 @@ ITEMS = {
     # frame-matching placer as `Fire_Mans_Gloves`: the thumb side decides the hand, one rotation decides the
     # pose, the hand's own middle finger decides the size, the cuff lands on the wrist. The conform numbers
     # below were measured on this glove family and are kept.
-    "Swat_Gloves": dict(slot="Hands", median_allowed_m=0.060, shell_clear=False, poly_budget=1000,
+    # `openings="none"`: PINNED. The Hands slot now defaults to the `gloves` (one wrist per hand) gate added
+    # 2026-10-25; this row's cut output was not measured against that rule, so it keeps the old no-gate behaviour.
+    "Swat_Gloves": dict(slot="Hands", openings="none", median_allowed_m=0.060, shell_clear=False, poly_budget=1000,
                         glove_conform=True, source_method=False, glove_fingers=False, glove_slide=True,
                         glove_placer="frames", glove_register=True,
                         # THE FROZEN SEAT IS KEPT, MEASURED. Removing it so the frame placer owns the seat was
@@ -777,7 +781,8 @@ ITEMS = {
     # the fit leaves the body's fingertips outside the cloth and the poke-through gate fails at 1.71 % against a
     # 1.0 % limit. That pass slides each finger's cloth along that finger only, fading to zero at the knuckle, so
     # the palm, cuff and back of the hand do not move. It is a property of the SOURCE, not tuning of the result.
-    "Fire_Mans_Gloves": dict(slot="Hands", median_allowed_m=0.060, shell_clear=False, poly_budget=1000,
+    "Fire_Mans_Gloves": dict(slot="Hands", openings="none",  # pinned, not measured under the 2026-10-25 rule
+                             median_allowed_m=0.060, shell_clear=False, poly_budget=1000,
                              glove_conform=True, source_method=False, glove_fingers=False, glove_slide=True,
                              # ONE INITIAL PLACEMENT, THEN EYES. `glove_placer="frames"` places each shell by
                              # matching an orthonormal frame built the same way on the glove and on the hand's
@@ -837,6 +842,76 @@ ITEMS = {
     "Leather_Pants":   dict(slot="Legs", poly_budget=1000, drop_invented=True,
                             conform=True, pants=True, place_lift_m=0.03,
                             source_clean="rips"),  # source's openings are authored
+    # -----------------------------------------------------------------------------------------------------------
+    # NEW SOURCES 18, 2026-10-25, added by hand to `Clothes Source` in build218.blend: five glove pairs, five
+    # footwear pairs, two trousers, six jackets. Measured (read-only) in `artifacts/new-sources-18/REPORT.md`:
+    # every one has location (0,0,0), rotation 0 and scale 1, one material, and lives under `Clothes Source/<set>`;
+    # the bbox centre is the world origin. The normalised ~0.95 m largest side is the AUTHORED size and is left
+    # alone (the fit's opening-based sizing is a later stage).
+    #
+    # `source_clean="rips"` ON ALL 18: every loop measured is either an authored aperture or a decorative rim
+    # above the 10 mm rip threshold. The only loop the clean step fills is Hi_Vis_Pants' one 3.83 mm pinhole.
+    # Nothing here is a ripped import, so `"all"` is never right.
+    # `drop_invented=True` on all 18: the remesher invents membranes across apertures (measured on Police_Shirt
+    # and the six 2026-10-25 sources); the cut must remove them rather than only report them.
+    # `source_method=False` on the five gloves: the Hands slot otherwise defaults to a per-body hand REBUILD.
+    # These are imported pairs and the brief is explicit that the source must go through the ordinary chain.
+    # Every fitting field is copied from the closest existing row and is UNTESTED - this task stops at `cut`.
+    # No new row is added to EquipClothesOnUmaBody.py's PLACERS yet, so `registry invents no extra items` fails
+    # by design until the fit is authorised.
+    # -----------------------------------------------------------------------------------------------------------
+    # gloves (pair). Budget 1000: the two existing glove rows both use 1000, so this is not a reduction.
+    # Measured wrists: 4 of 5 sources are CLOSED shells (0 boundary loops) - Black_Tactical 0, Brown_Leather 0,
+    # Rubber 0, Surgical 0 - so their wrists can only come from `cut`'s open_cuffs fallback. Boxing has 4 loops
+    # (r 143.4-144.0 mm at z_frac 0.041/0.282), all on the two 61-vert THUMB tubes, not on the 335/333-vert hand
+    # shells, so the classifier rejects them as wrists.
+    "Black_Tactical_Gloves": dict(slot="Hands", poly_budget=1000, source_method=False,  # copied from Swat_Gloves, untested
+                                  drop_invented=True, source_clean="rips", openings="gloves"),  # 0 loops: closed shell
+    "Brown_Leather_Gloves": dict(slot="Hands", poly_budget=1000, source_method=False,  # copied from Swat_Gloves, untested
+                                 drop_invented=True, source_clean="rips", openings="gloves"),  # 0 loops: closed shell
+    "Boxing_Gloves": dict(slot="Hands", poly_budget=1000, source_method=False,  # copied from Swat_Gloves, untested
+                          drop_invented=True, source_clean="rips", openings="gloves"),  # 4 loops, all thumb tubes
+    "Rubber_Gloves": dict(slot="Hands", poly_budget=1000, source_method=False,  # copied from Swat_Gloves, untested
+                          drop_invented=True, source_clean="rips", openings="gloves"),  # 0 loops: closed shell
+    "Surgical_Gloves": dict(slot="Hands", poly_budget=1000, source_method=False,  # copied from Swat_Gloves, untested
+                            drop_invented=True, source_clean="rips", openings="gloves"),  # 0 loops: closed shell
+    # footwear (pair). Budget 500: the existing boot rows use 500, so it IS lower than 1000 and is used here.
+    # Measured ankles: canvas 141.21/141.53 mm zhi 1.000/0.999; dress 99.80/159.30 zhi 0.999/1.000; joggers
+    # 47.59/48.79 zhi 0.565/0.564; cowboy 134.22/145.65 zhi 0.984/0.989.
+    "Black_Canvas_Shoes": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
+                               drop_invented=True, source_clean="rips", openings="footwear"),
+    "Black_Dress_Shoes": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
+                              drop_invented=True, source_clean="rips", openings="footwear"),
+    # A flip-flop has no ankle aperture. Measured: one 11.75 mm loop at z_frac 0.238 (a strap/plug rim, and it
+    # fails the z_hi >= 0.35 top test too). `none` means no gate, which is the correct expectation here.
+    "Black_Thongs": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
+                         drop_invented=True, source_clean="rips", openings="none"),
+    # Running SHOES, not trousers (user confirmed): they live in `Clothes Source/Shoes`. The two loops are the
+    # only apertures, 47.59/48.79 mm, one per foot.
+    "Red_Joggers": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
+                        drop_invented=True, source_clean="rips", openings="footwear"),
+    "Brown_Cowboy_Boots": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
+                               drop_invented=True, source_clean="rips", openings="footwear"),
+    # trousers. Budget 1000 (Legs slot default; the pants rows use 1000).
+    "Hi_Vis_Pants": dict(slot="Legs", poly_budget=1000,  # copied from Leather_Pants, untested
+                         drop_invented=True, source_clean="rips", openings="legwear"),  # 1 loop: a 3.83 mm rip
+    "Suit_Pants": dict(slot="Legs", poly_budget=1000,  # copied from Leather_Pants, untested
+                       drop_invented=True, source_clean="rips", openings="legwear"),  # waist + 2 legs
+    # jackets. Chest is the registry's only upper-body layer: SLOT_DEFAULTS has no outer-layer slot
+    # (Helmet/Chest/Legs/Feet/Hands/Cape/Underwear), so a jacket is a Chest item and the `jacket` openings kind
+    # is the only thing that distinguishes it from a shirt. Budget 1000 (Chest default).
+    "Brown_Leather_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
+                                 drop_invented=True, source_clean="rips", openings="jacket"),  # 0 loops: closed
+    "Denim_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
+                         drop_invented=True, source_clean="rips", openings="jacket"),  # front loop only, no cuffs
+    "Fur_Rimmed_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
+                              drop_invented=True, source_clean="rips", openings="jacket"),  # collar only
+    "Hi_Vis_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
+                          drop_invented=True, source_clean="rips", openings="jacket"),  # hem+collar+2 cuffs
+    "High_Collared_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
+                                 drop_invented=True, source_clean="rips", openings="jacket"),  # hem+collar+2 cuffs
+    "Plaid_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
+                         drop_invented=True, source_clean="rips", openings="jacket"),  # front loop + 2 cuffs
 }
 
 # Fields a caller may override per run without editing this file.
@@ -890,7 +965,11 @@ def resolve(source_object, overrides=None):
     # are not a shirt's cuffs, so `Singlet_Shirt` overrides with `openings="singlet"`. `none` means no gate -
     # hats, boots, gloves and helmets keep their previous behaviour. The expected sets live in
     # `scripts/blender/garment_openings.py`.
-    merged.setdefault("openings", {"Chest": "shirt", "Legs": "legwear"}.get(slot, "none"))
+    # Feet/Hands are gated by the paired rule added 2026-10-25 (`footwear`: one ankle per foot, `gloves`: one
+    # wrist per hand). The four pre-existing Hands/Feet rows pin `openings="none"` in their own rows because
+    # their cut output was never measured under the paired rule - a default must not silently re-gate them.
+    merged.setdefault("openings", {"Chest": "shirt", "Legs": "legwear", "Feet": "footwear",
+                                   "Hands": "gloves"}.get(slot, "none"))
     # A HANDS ITEM IS REAUTHORED FROM THE HAND BY DEFAULT. The imported glove cannot be fitted to this hand by
     # any placement: measured four ways (rigid placer, +45 deg roll, per-finger lengthening, and a by-eye hand
     # placement) it leaves 55-64 % of the hand skin outside the shell, because the authored fingers are 22-91 mm
@@ -1062,9 +1141,10 @@ def validate(row):
         raise ItemError("%r has keep_closed %r; must be True or False" % (name, row.get("keep_closed")))
     if row.get("acceptance") not in ("cloth", "shell"):
         raise ItemError("%r has acceptance %r; must be 'cloth' or 'shell'" % (name, row.get("acceptance")))
-    if row.get("openings", "none") not in ("shirt", "singlet", "legwear", "none"):
-        raise ItemError("%r has openings %r; must be one of shirt, singlet, legwear, none"
-                        % (name, row.get("openings")))
+    if row.get("openings", "none") not in ("shirt", "singlet", "legwear", "jacket", "gloves", "footwear",
+                                           "none"):
+        raise ItemError("%r has openings %r; must be one of shirt, singlet, legwear, jacket, gloves, footwear, "
+                        "none" % (name, row.get("openings")))
     # `True` is accepted here too and means "rips", so a hand-built row (the self-check, a caller's override)
     # cannot smuggle a value that no mode reads.
     if row.get("source_clean", False) not in (False, True, "rips", "all"):

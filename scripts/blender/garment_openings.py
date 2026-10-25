@@ -37,19 +37,46 @@ RIP_EQ_RADIUS_M = 0.010
 LEG_MAX_Z_FRAC = 0.15
 
 # Labels a loop can receive. `other` is a rim we do not understand (a pocket, a flap, a belt loop): KEPT.
-LABELS = ("hem", "collar", "neck", "cuff", "armhole", "waist", "leg", "rip", "other")
+# `front` is an open-front jacket's single loop that spans hem to collar; `wrist`/`ankle` are the paired
+# openings of a glove/footwear source (one per hand/foot).
+LABELS = ("hem", "collar", "neck", "cuff", "armhole", "waist", "leg", "front", "wrist", "ankle", "rip", "other")
 
-# What each garment kind must have after the cut. Counted as a multiset by `compare_openings`.
+# What each garment kind must have after the cut. Counted as a multiset by `compare_openings`. For a kind with
+# more than one acceptable shape, `EXPECTED` is the first option and `EXPECTED_ALTERNATIVES` holds them all.
 EXPECTED = {
     "shirt": ("hem", "collar", "cuff", "cuff"),
     "singlet": ("hem", "neck", "armhole", "armhole"),
     "legwear": ("waist", "leg", "leg"),
+    # An open-front jacket's hem + front edge + collar are ONE loop: a single boundary that starts at the hem,
+    # runs up both front edges and closes across the collar. `artifacts/new-sources-18` measured it on Plaid_Jacket
+    # (zlo 0.033, zhi 0.923) and Denim_Jacket (0.046, 0.905), while every closed jacket (Hi_Vis, High_Collared)
+    # keeps the ordinary hem + collar. Both shapes are accepted.
+    "jacket": ("front", "cuff", "cuff"),
+    "gloves": ("wrist", "wrist"),
+    "footwear": ("ankle", "ankle"),
     "none": (),
 }
+EXPECTED_ALTERNATIVES = {
+    "jacket": (("hem", "collar", "cuff", "cuff"), ("front", "cuff", "cuff")),
+}
+
+# A `front` loop must reach from the hem band to the collar band of the garment. Measured: Plaid zlo 0.033 /
+# zhi 0.923, Denim 0.046 / 0.905; the highest non-front central loop on the closed jackets starts at zlo 0.585.
+# 0.20 / 0.80 is 4.3x above the highest real hem start and 0.12 below the lowest real collar top.
+FRONT_SPAN_LO = 0.20
+FRONT_SPAN_HI = 0.80
+# A wrist/ankle aperture is a real opening, not a decorative rim. Measured real ones: ankle 47.59-159.30 mm,
+# the smallest real glove/boot aperture on the existing Camo_boots pair 19.77 mm. The rims below are 21-39 mm
+# but fail the island test below; 15 mm is 2.1x under the smallest real wrist/ankle.
+PAIR_MIN_RADIUS_M = 0.015
+# A shoe's ankle opening reaches the top of its own shell. Measured z_hi: canvas 1.000, dress 1.000, cowboy
+# 0.984/0.989, joggers 0.565. The 253 mm sole rims on Black_Dress_Shoes reach only 0.304 and are excluded here;
+# 0.35 is 0.046 above them and 0.215 below the lowest real ankle.
+FOOTWEAR_MIN_ZHI = 0.35
 
 # Sort order for a `keep=` log list, so `hem,collar,cuff,cuff` reads in a stable order whatever the walk order.
 _ORDER = {label: i for i, label in enumerate(("hem", "collar", "neck", "cuff", "armhole", "waist", "leg",
-                                             "other", "rip"))}
+                                             "front", "wrist", "ankle", "other", "rip"))}
 
 
 def boundary_edges_from_polys(polys):
@@ -134,6 +161,8 @@ def measure_loop(points, bbox):
     count = len(points)
     cx = sum(p.x for p in points) / count
     cz = sum(p.z for p in points) / count
+    z_lo_point = min(p.z for p in points)
+    z_hi_point = max(p.z for p in points)
     ax = ay = az = 0.0
     perimeter = 0.0
     for i, point in enumerate(points):
@@ -153,6 +182,9 @@ def measure_loop(points, bbox):
         "perimeter_m": perimeter,
         "radius_m": math.sqrt(area / math.pi),
         "z_frac": (cz - min_z) / height,
+        # The loop's OWN extent, which is what tells an open-front jacket's hem-to-collar loop from a hem.
+        "z_lo": (z_lo_point - min_z) / height,
+        "z_hi": (z_hi_point - min_z) / height,
         "lateral_frac": abs(cx - bbox["centre_x"]) / half,
         "signed_x": cx - bbox["centre_x"],
     }
@@ -165,13 +197,49 @@ def bbox_of(points):
             "width": max(xs) - min(xs), "min_z": min(zs), "height": max(zs) - min(zs)}
 
 
+def _components(bm):
+    """(vert_index -> component id, {id: vert count}, {id: centroid x}) over the mesh's connected islands."""
+    comp, sizes, centre_x = {}, {}, {}
+    for vert in bm.verts:
+        if vert.index in comp:
+            continue
+        cid = len(sizes)
+        stack = [vert]
+        comp[vert.index] = cid
+        members = []
+        while stack:
+            current = stack.pop()
+            members.append(current)
+            for edge in current.link_edges:
+                other = edge.other_vert(current)
+                if other.index not in comp:
+                    comp[other.index] = cid
+                    stack.append(other)
+        sizes[cid] = len(members)
+        centre_x[cid] = sum(v.co.x for v in members) / len(members)
+    return comp, sizes, centre_x
+
+
 def measures_from_bmesh(bm):
-    """[(loop_vertex_indices, measures)] for every boundary loop of a bmesh."""
+    """[(loop_vertex_objects, measures)] for every boundary loop of a bmesh.
+
+    Each measure also carries `on_main_island`: whether its loop is on the biggest island on its side of centre.
+    A glove/footwear pair splits into one hand/foot per side, and a detached thumb tube or a decorative patch is
+    NOT the shell whose aperture is the wrist/ankle - measured on Boxing_Gloves, all four of its loops are two
+    ends of the two thumb tubes, and the hand shells are closed.
+    """
     bbox = bbox_of([v.co.copy() for v in bm.verts])
+    comp, sizes, centre_x = _components(bm)
     out = []
     for loop in walk_loops(boundary_edges_from_bmesh(bm)):
         points = [v.co.copy() for v in loop]
-        out.append((loop, measure_loop(points, bbox)))
+        measure = measure_loop(points, bbox)
+        cid = comp[loop[0].index]
+        side = 1 if measure["signed_x"] >= 0 else -1
+        same_side = [sizes[other] for other in sizes if centre_x[other] * side >= 0]
+        measure["island_verts"] = sizes[cid]
+        measure["on_main_island"] = sizes[cid] >= max(same_side or [0])
+        out.append((loop, measure))
     return out
 
 
@@ -249,6 +317,72 @@ def _legwear(measures, labels, used):
             used.add(hit)
 
 
+def _jacket(measures, labels, used):
+    """A closed jacket is a shirt; an OPEN-FRONT one has a single hem->collar loop instead of hem + collar."""
+    for i, m in enumerate(measures):
+        if i in used or not _central(m):
+            continue
+        if m["z_lo"] <= FRONT_SPAN_LO and m["z_hi"] >= FRONT_SPAN_HI:
+            labels[i] = "front"
+            used.add(i)
+    central = [i for i, m in enumerate(measures) if i not in used and _central(m)]
+    # STRICTER THAN `_shirt`: a hem must be LOW and a collar must be HIGH. `_shirt` falls back to the lowest
+    # central loop even when it is high, which would call Fur_Rimmed_Jacket's 71 mm collar (z_frac 0.807) a hem.
+    low = [i for i in central if measures[i]["z_frac"] <= 0.35]
+    hem = _pick(measures, low, lambda m: m["z_frac"], False)
+    if hem is not None:
+        labels[hem] = "hem"
+        used.add(hem)
+    high = [i for i in central if i not in used and measures[i]["z_frac"] >= 0.55]
+    collar = _pick(measures, high, lambda m: m["z_frac"], True)
+    if collar is not None:
+        labels[collar] = "collar"
+        used.add(collar)
+    for i in _side_loops(measures, used, 0.45):
+        labels[i] = "cuff"
+        used.add(i)
+
+
+def _gloves(measures, labels, used):
+    """One wrist aperture per hand: the widest aperture on the hand's own shell.
+
+    NOT an end-of-axis test. Measured on Boxing_Gloves' CUT blend: the wrist loops are r 117.17/117.66 mm at
+    z_frac 0.301 on the 448-vert hand shells, because the glove's closed cuff STRAP hangs 0.16 m below the wrist
+    opening, so the opening is 30 % up the pair's bounding box - an end test (z_frac <= 0.20) called it `other`
+    and failed the gate on a glove whose wrists are visibly open. The island test is what keeps this honest: the
+    four r 142-143 mm loops on the same pair are the two ends of the detached 87-vert THUMB tubes, and without
+    `on_main_island` the widest-aperture rule would call those wrists instead.
+    """
+    for side in (1, -1):
+        pool = [i for i, m in enumerate(measures)
+                if i not in used and m["signed_x"] * side > 0
+                and m.get("on_main_island", True)
+                and m["radius_m"] >= PAIR_MIN_RADIUS_M]
+        hit = _pick(measures, pool, lambda m: m["radius_m"], True)
+        if hit is not None:
+            labels[hit] = "wrist"
+            used.add(hit)
+
+
+def _footwear(measures, labels, used):
+    """One ankle/foot aperture per foot: the widest aperture on that foot's own shell that reaches its top.
+
+    Largest radius, not highest z: on Black_Canvas_Shoes the ankle loop is 141 mm while nine decorative rims on
+    the same shell are 30-39 mm, and on Black_Dress_Shoes a 159 mm ankle beats the 253 mm SOLE rim at z_hi 0.304,
+    which is excluded by the top test rather than by size.
+    """
+    for side in (1, -1):
+        pool = [i for i, m in enumerate(measures)
+                if i not in used and m["signed_x"] * side > 0
+                and m.get("on_main_island", True)
+                and m["radius_m"] >= PAIR_MIN_RADIUS_M
+                and m["z_hi"] >= FOOTWEAR_MIN_ZHI]
+        hit = _pick(measures, pool, lambda m: m["radius_m"], True)
+        if hit is not None:
+            labels[hit] = "ankle"
+            used.add(hit)
+
+
 def classify(measures, kind):
     """One label per loop. `rip` always wins; every unclaimed loop stays `other` and is kept."""
     labels = ["rip" if is_rip(m) else "other" for m in measures]
@@ -259,6 +393,12 @@ def classify(measures, kind):
         _singlet(measures, labels, used)
     elif kind == "legwear":
         _legwear(measures, labels, used)
+    elif kind == "jacket":
+        _jacket(measures, labels, used)
+    elif kind == "gloves":
+        _gloves(measures, labels, used)
+    elif kind == "footwear":
+        _footwear(measures, labels, used)
     return labels
 
 
@@ -272,19 +412,33 @@ def expected_openings(kind):
     return list(EXPECTED.get(kind, ()))
 
 
+def expected_alternatives(kind):
+    """Every acceptable expected multiset for a kind. One option for all but `jacket`."""
+    return [tuple(option) for option in EXPECTED_ALTERNATIVES.get(kind, (EXPECTED.get(kind, ()),))]
+
+
 def compare_openings(kind, labels):
-    """(missing, extra, found) as label multisets. `found` keeps duplicates: two cuffs read `cuff,cuff`."""
-    expected = {}
-    for label in expected_openings(kind):
-        expected[label] = expected.get(label, 0) + 1
+    """(missing, extra, found) as label multisets. `found` keeps duplicates: two cuffs read `cuff,cuff`.
+
+    A kind with more than one acceptable shape reports the option with the FEWEST missing labels, so an
+    open-front jacket that has both cuffs reads `missing=-` rather than failing its unused hem/collar half.
+    """
     found = {}
     for label in labels:
         if label in ("rip", "other"):
             continue
         found[label] = found.get(label, 0) + 1
-    missing = []
-    for label, count in expected.items():
-        missing.extend([label] * max(0, count - found.get(label, 0)))
+    missing = None
+    for option in expected_alternatives(kind):
+        expected = {}
+        for label in option:
+            expected[label] = expected.get(label, 0) + 1
+        candidate = []
+        for label, count in expected.items():
+            candidate.extend([label] * max(0, count - found.get(label, 0)))
+        if missing is None or len(candidate) < len(missing):
+            missing = candidate
+    missing = missing or []
     # `other` rims are KEPT (pockets, flaps), so they are reported as extra rather than failed.
     extra = sum(1 for label in labels if label == "other")
     extra += sum(max(0, count - expected.get(label, 0)) for label, count in found.items())

@@ -685,8 +685,15 @@ def stage_cut(run, ctx):
         # 22 % of it inside the hand. The cuff is a fact about the GEOMETRY, not about a patch - one wide tube at
         # the wrist against five at the fingers - so it is derived and opened here, and the CUT_RESULT line is
         # rewritten so every downstream gate sees the openings that now exist.
+        # THE OPENER IS A GLOVE RULE, GATED ON THE SLOT. It was gated only on `openings_after == 0`, so the
+        # 2026-10-25 footwear run opened a BLACK_THONGS flip-flop (`cuff opened, 32 boundary edge(s)`) - a
+        # garment whose row says `openings="none"` precisely because it has no ankle aperture. Slot Hands keeps
+        # the existing Swat_Gloves / Fire_Mans_Gloves behaviour (their `openings="none"` is a GATE opt-out, not
+        # a statement that they are not gloves), while a closed shoe is left closed.
+        row = next((r for r in ctx.rows if r["source_object"] == name), {})
         opened = re.search(r"CUT_RESULT\b.*\bopenings_after=(\d+)", text)
-        if opened and int(opened.group(1)) == 0 and os.path.exists(out):
+        if (opened and int(opened.group(1)) == 0 and os.path.exists(out)
+                and row.get("slot") == "Hands"):
             cuff_log = run.log("cuffs-%s.log" % registry.slug(name))
             cuff_text = blender([out, "--python", OPEN_CUFFS, "--", "--object", name, "--write"], cuff_log)
             after = re.search(r"AFTER\s+(\d+) faces, (\d+) boundary edge", cuff_text)

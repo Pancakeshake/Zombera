@@ -371,7 +371,16 @@ def gate_transfer(log, slugs):
             # nothing is removed, which the patch rule above cannot express.
             opened_from_closed = (int(fields.get("openings_before", 0)) == 0
                                   and int(fields.get("openings_after", 0)) > 0)
-            if not (already_open or opened_from_closed):
+            # NOTHING TO OPEN is the third legitimate zero: a garment with no apertures at all and no opening to
+            # derive. Measured on Black_Thongs (2026-10-25): a flip-flop arrives a closed shell, its registry kind
+            # is `none` because a flip-flop has no ankle, and the cut correctly removes nothing (0 -> 0). An item
+            # that DOES need an aperture is still caught by `gate_openings` (`missing=...`), so accepting the
+            # empty result here cannot hide a sealed hem, collar, cuff, wrist or ankle.
+            nothing_to_open = (int(fields.get("openings_before", 0)) == 0
+                               and int(fields.get("openings_after", 0)) == 0
+                               and int(fields.get("seals", 0)) == 0
+                               and int(fields.get("fills", 0)) == 0)
+            if not (already_open or opened_from_closed or nothing_to_open):
                 problems.append("%s: decision applied to 0 quads (seals=%s fills=%s, openings %s -> %s)"
                                 % (name, fields.get("seals"), fields.get("fills"),
                                    fields.get("openings_before"), fields.get("openings_after")))

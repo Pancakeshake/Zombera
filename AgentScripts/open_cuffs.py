@@ -110,11 +110,16 @@ for index, faces in enumerate(groups):
           (index, len(faces), size.x, size.y, size.z, "XYZ"[k]))
     print("     -%s end: %d component(s), area %.5f" % ("XYZ"[k], c_lo, a_lo))
     print("     +%s end: %d component(s), area %.5f" % ("XYZ"[k], c_hi, a_hi))
-    # CUFF = fewer components; a tie goes to the larger area
+    # CUFF = fewer components; a tie goes to the larger area.
+    # THE DELETION FLAG MUST NAME THE CUFF'S OWN END. It was inverted until 2026-10-25: `cuff = min` paired with
+    # `cut_hi = True`, and the delete loop cuts the MAX end when cut_hi is true - so every run opened the end
+    # OPPOSITE the one it had just identified. Measured on Surgical_Gloves (build 234): the log says
+    # `cuff = the min end` and the only boundary loops after it are two r 35.26 mm holes at z_frac 0.998, i.e.
+    # the middle FINGERTIPS, with the wrists still closed. `cut_hi` now follows the named end.
     if (c_lo, -a_lo) < (c_hi, -a_hi):
-        cuff, cut_hi = "min", True
+        cuff, cut_hi = "min", False
     else:
-        cuff, cut_hi = "max", False
+        cuff, cut_hi = "max", True
     print("     cuff = the %s end" % cuff)
     report.append((faces, direction, amin, amax, length, cut_hi))
 

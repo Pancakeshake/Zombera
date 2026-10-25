@@ -572,7 +572,14 @@ def fill_faces(points, polys, component, enclosed, axial=AXIAL_FILL, whole_share
         return list(component), "whole", share
     bore, detail = bore_faces(points, polys, component, enclosed, axial=axial)
     if bore:
-        return bore, "bore r=%.4f m" % detail["radius"], share
+        # `bore_faces` also returns a non-empty AXIAL SET with no ring (line "no ring round the fill"), and that
+        # detail has no `radius`. Formatting it crashed the whole cut on Hi_Vis_Jacket (build 236): KeyError
+        # 'radius'. The face set is still the right answer - there is simply no measured radius to quote.
+        if "radius" in detail:
+            rule = "bore r=%.4f m" % detail["radius"]
+        else:
+            rule = "bore (%s)" % detail.get("reason", "no radius")
+        return bore, rule, share
     if inside:
         return inside, "enclosed", share
     return [], "nothing", share
