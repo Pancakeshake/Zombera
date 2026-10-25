@@ -268,13 +268,18 @@ ITEMS = {
     # hers +10.1 cm -> -7.0 cm. The last step was the only one that closed HER: her front panel is a separate
     # island from the shell AND its hem sits ~13 cm above the back's, so a shared delta tracked it 10 cm behind
     # through three runs (10.1 -> 7.2 -> 5.9 -> 4.5 cm) while he closed after the first.
+    # `drop_invented`: the remesher stretches a membrane across the collar (124 faces). Without it the cut leaves no
+    # collar loop and the openings gate fails (`missing=collar`, build 218 and 224); with it the cut finds hem, collar
+    # and both cuffs, and the fit improved (chest-step4: score 88.57/104.49 -> 84.41/92.53, folds 58/197 -> 42/80).
     "Police_Shirt":  dict(slot="Chest", conform=True, shaped=False, hem_to_waist=0.085, hem_blend_below=0.22, hem_island=True,
-                          source_clean=True, set_name="Police"),
+                          drop_invented=True, source_clean="all", set_name="Police"),  # ripped import: keep build-218 clean
     # ...and the trousers wear HIGHER, which is the other half of closing that gap. `place_lift_m` on a trouser is
     # the rise: it lifts the waistband seat rigidly (seat 1.0832 -> 1.1132 m on him, 1.1268 -> 1.1568 m on her),
     # so the waist comes up without stretching the legs - the knob did not exist for a trouser until now.
+    # NOT `drop_invented`: tried in build 226 - its 4 membranes (61 faces) are not the leg ends. Removing them cut
+    # holes in the thighs and hip (r 74-100 mm at z 0.31-0.72) while both ankle ends stayed capped.
     "Police_Pants":  dict(slot="Legs", conform=True, pants=False, place_lift_m=0.03,
-                          source_clean=True, set_name="Police"),
+                          source_clean="all", set_name="Police"),  # ripped import: keep build-218 behaviour
     # THE CAP HAS ITS OWN PLACER (`headwear_cap`), and it replaces the hand seat that was here. `place_headwear_helmet`
     # anchors a hat's top 4 mm BELOW the skull's top, which puts the skull outside the crown by construction - measured
     # 232 of 580 face centres inside the body (40 %) and a pink disc at the crown in the render. `place_headwear_cap`
@@ -287,7 +292,7 @@ ITEMS = {
     # `Police_Hat_source` has nothing there (1 face in that volume); the retopo has 85 connected faces a median 103 mm
     # from any authored face. `drop_invented` has the cut remove them (`AgentScripts/probe_retopo_invented.py`).
     "Police_Hat":    dict(slot="Helmet", median_allowed_m=0.050, placer="headwear_cap", front_axis="-Y",
-                          drop_invented=True, source_clean=True, set_name="Police"),
+                          drop_invented=True, source_clean="all", set_name="Police"),  # ripped import: keep build-218
     # HEADWEAR TEST SET, added by hand 2026-10-24 to `Clothes Source` in build218.blend: two more shapes for the helmet
     # placer beside the SWAT control. Both fronts were read off side projections of the source, not guessed:
     #   Fire_Man_Helmet - dome, tall FRONT SHIELD and short peak at -Y, long tail brim at +Y, chin strap. The shield
@@ -309,9 +314,9 @@ ITEMS = {
     # evidence for whether the seat drives the interior headband 15-42 mm into the forehead.
     # Revert to the default if coverage, stand-off or the opaque render get worse.
     "Fire_Man_Helmet": dict(slot="Helmet", front_axis="-Y", poly_budget=1000, drop_invented=True,
-                            keep_closed=True, source_clean=True, set_name="Fireman", headwear_seat={}),
+                            keep_closed=True, source_clean="all", set_name="Fireman", headwear_seat={}),  # ripped import: build-218
     "Police_Helmet": dict(slot="Helmet", front_axis="-Y", drop_invented=True, keep_closed=True,
-                          source_clean=True, set_name="Police"),
+                          source_clean="all", set_name="Police"),  # ripped import: keep build-218 behaviour
     # 2026-10-24, TWO ONE-CHANGE ATTEMPTS. The source is a T-pose T-shirt with short, wide sleeves, and the fit
     # shows no sleeve down the arm. First tried the RIGID placement the SWAT armour uses: it refused the male's
     # left sleeve (only 2 bands survived the walk) and stretched the right x6.39 to reach the wrist, so it is
@@ -779,6 +784,48 @@ ITEMS = {
                              glove_placer="frames", glove_register=True,
                         glove_xform="0.4; 140,-11,55; 0.68,0.01,1.14; 140,11,-55; -0.71,0.01,1.14",
                         glove_standoff=0.006, glove_max_move=0.028, glove_register_gain=0.5, glove_girth=1.0),
+    # -----------------------------------------------------------------------------------------------------------
+    # NEW SOURCES, 2026-10-25, added by hand to `Clothes Source` in build218.blend. Six imported shells (one
+    # material, 2048 packed images, no rig), so they take the ordinary retopo -> re-UV -> bake -> pad -> cut
+    # chain, not the hand-rebuild route.
+    #
+    # MEASURED ORIENTATION/SCALE/POSITION (artifacts/new-sources-218/REPORT.md) against the Police controls in
+    # the same blend: all six have location (0,0,0), rotation 0 and scale 1, and their bbox centre is the world
+    # origin, exactly like Police_Shirt / Police_Pants whose MESH data is centred and whose OBJECT sits at
+    # +0.4787 m / +0.2599 m in X. No rotation or scale defect was measured; the odd proportions in the brief
+    # are in the authored GEOMETRY, not in the object transform. Do not "fix" them here.
+    #
+    # 1000 QUADS FOR ALL SIX: the repo's shirt target is 1000-1500 (never 500), and the Chest/Legs slot defaults
+    # are both 1000. `drop_invented=True` on all six: the remesher invents membranes across the openings (measured
+    # on Police_Shirt), and every row below must have them removed rather than reported only.
+    #
+    # EVERY FITTING FIELD IS COPIED FROM THE CLOSEST EXISTING ROW AND IS UNTESTED. This run stops at `cut`; the
+    # copy only records where the fit would start from. The measured per-garment knobs of the Police rows
+    # (`hem_to_waist`, `hem_blend_below`, `hem_island`, `place_lift_m`) are deliberately NOT copied, because each
+    # is a number measured on the Police mesh and would reshape an unmeasured import with someone else's number.
+    # `set_name` is left to the default ("General"): none of these names carries a maker prefix.
+    # `conform=True` is NOT copied: selfcheck.py requires every conforming row to be listed in CONFORM_EXTRAS,
+    # and this task's only permitted edit is appending these six rows, so the six rows leave conform at the
+    # slot default (False) instead of shipping a registry that fails its own self-check.
+    "Button_Up_Shirt": dict(slot="Chest", poly_budget=1000, drop_invented=True,
+                            shaped=False,        # copied from Police_Shirt, untested
+                            source_clean="rips"),  # source's openings are authored
+    "Long_shirt":      dict(slot="Chest", poly_budget=1000, drop_invented=True,
+                            shaped=False,        # copied from Police_Shirt, untested
+                            source_clean="rips"),  # source's openings are authored
+    "Singlet_Shirt":   dict(slot="Chest", poly_budget=1000, drop_invented=True,
+                            openings="singlet",  # a tank top's armholes are not a shirt's cuffs
+                            shaped=False,        # copied from Police_Shirt, untested
+                            source_clean="rips"),  # source's openings are authored
+    "Denim_Shorts":    dict(slot="Legs", poly_budget=1000, drop_invented=True,
+                            pants=False,         # copied from Police_Pants, untested
+                            source_clean="rips"),  # source's openings are authored
+    "Gym_Shorts":      dict(slot="Legs", poly_budget=1000, drop_invented=True,
+                            pants=False,         # copied from Police_Pants, untested
+                            source_clean="rips"),  # source's openings are authored
+    "Leather_Pants":   dict(slot="Legs", poly_budget=1000, drop_invented=True,
+                            pants=False,         # copied from Police_Pants, untested
+                            source_clean="rips"),  # source's openings are authored
 }
 
 # Fields a caller may override per run without editing this file.
@@ -827,6 +874,12 @@ def resolve(source_object, overrides=None):
     merged = dict(SLOT_DEFAULTS[slot])
     merged.update({k: v for k, v in row.items() if k != "slot"})
     merged["slot"] = slot
+    # THE APERTURES A GARMENT MUST STILL HAVE AFTER `cut`, as a KIND rather than a name. Defaulted from the
+    # wardrobe slot so a new shirt or trouser row is gated without remembering the key; a tank top's armholes
+    # are not a shirt's cuffs, so `Singlet_Shirt` overrides with `openings="singlet"`. `none` means no gate -
+    # hats, boots, gloves and helmets keep their previous behaviour. The expected sets live in
+    # `scripts/blender/garment_openings.py`.
+    merged.setdefault("openings", {"Chest": "shirt", "Legs": "legwear"}.get(slot, "none"))
     # A HANDS ITEM IS REAUTHORED FROM THE HAND BY DEFAULT. The imported glove cannot be fitted to this hand by
     # any placement: measured four ways (rigid placer, +45 deg roll, per-finger lengthening, and a by-eye hand
     # placement) it leaves 55-64 % of the hand skin outside the shell, because the authored fingers are 22-91 mm
@@ -925,6 +978,12 @@ def resolve(source_object, overrides=None):
             raise ItemError("cannot override %r - known fields are %s"
                             % (key, ", ".join(sorted(merged))))
         merged[key] = value
+    # `source_clean` IS A MODE, not a flag: False = no clean, "rips" = fill only measured rips (the default for
+    # a garment whose openings are authored), "all" = the old fill-every-hole clean, for a ripped import whose
+    # build-218 output must be reproduced. `True` was the original spelling and is accepted as "rips".
+    if merged.get("source_clean") is True:
+        merged["source_clean"] = "rips"
+    merged.setdefault("source_clean", False)
     validate(merged)
     return merged
 
@@ -986,6 +1045,14 @@ def validate(row):
         raise ItemError("%r has keep_closed %r; must be True or False" % (name, row.get("keep_closed")))
     if row.get("acceptance") not in ("cloth", "shell"):
         raise ItemError("%r has acceptance %r; must be 'cloth' or 'shell'" % (name, row.get("acceptance")))
+    if row.get("openings", "none") not in ("shirt", "singlet", "legwear", "none"):
+        raise ItemError("%r has openings %r; must be one of shirt, singlet, legwear, none"
+                        % (name, row.get("openings")))
+    # `True` is accepted here too and means "rips", so a hand-built row (the self-check, a caller's override)
+    # cannot smuggle a value that no mode reads.
+    if row.get("source_clean", False) not in (False, True, "rips", "all"):
+        raise ItemError("%r has source_clean %r; must be False, 'rips' (True is accepted as 'rips') or 'all'"
+                        % (name, row.get("source_clean")))
     standoff = row.get("median_allowed_m")
     if not isinstance(standoff, (int, float)) or standoff <= 0.0:
         raise ItemError("%r has median_allowed_m %r; must be a positive number of metres"

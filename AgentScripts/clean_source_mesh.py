@@ -1,26 +1,33 @@
-"""Close an imported garment's holes before it is remeshed, and report what was closed.
+"""Keep a garment's real openings open, and fill only the import rips, before it is remeshed.
 
-WHY THIS EXISTS. The police shirt arrived with **209 open boundary edges** across 19 small loops (all 3-24
-vertices, 1-2 mm across) - a ripped or patchwork import, not a closed garment. That single fact explains three
-separate symptoms that were being investigated as three separate problems:
+WHY THIS EXISTS, AND WHAT CHANGED. The police shirt arrived from an FBX import with **209 open boundary
+edges**: a ripped or patchwork mesh with no continuous hem for the hem solve to find, holes that bake to dark
+smudges, and faces where the surface is not. So this step used to close EVERY boundary loop with
+`bmesh.ops.holes_fill(sides=0)`, on the written assumption that the loops "are 3-24 edges so none is a garment
+opening". Measured on the 2026-10-25 six sources that assumption is false: each is one clean island whose hem,
+collar/cuffs (or waist/legs) are modelled openings. The old fill turned them into continuous surfaces -
+Long_shirt 76 -> 0 boundary edges, Singlet 135 -> 0, Gym 91 -> 0, Button_Up capped=1, Denim capped=6,
+Leather capped=2 - and the later `cut` could only re-open the few it recognised.
 
-  * no hem: the hem solve targets the lowest BOUNDARY LOOP, and this shirt has no large loop at all - what it
-    has is a scatter of hole edges, so the "hem" it found was a hole, and the front panel never moved;
-  * black smudges in the baked atlas: a hole leaves its neighbourhood unbaked, and the padding floods the gap
-    with the nearest dark colour, which is what the render showed as shards on the chest and thighs;
-  * poke-through counts that will not improve: the checks sample faces, and a mesh with holes has faces where
-    the surface is not.
+So the loops are MEASURED first (`scripts/blender/garment_openings.py`), and only loops that module calls
+`rip` are filled. Every other loop - a hem, collar, neck, cuff, armhole, waist, leg, or an `other` rim such as
+a pocket/flap - is kept open. When nothing is a rip the mesh is not touched at all (`decision=skip`), and the
+clean blend is still written because `run_clothes_source_remesh.ps1` reads it as the remesh input.
 
-THE BAKE SOURCE IS NOT TOUCHED. This writes a SEPARATE `<name>_clean.blend`; the bake keeps reading the
-original extraction, because the bake transfers colour through the source's own UVs and the faces added here
-have no meaningful UV. Retopo reads the cleaned copy, the bake reads the original - each gets the mesh it
-needs.
+`--mode rips` (the default) is that measured rule. `--mode all` is the OLD fill-every-hole code path, kept for
+a ripped import whose build-218 output must be reproduced; it still measures and logs the loops, with
+`decision=all`. A registry `True` resolves to `rips`.
+
+THE BAKE SOURCE IS STILL NOT TOUCHED. This writes a SEPARATE `<name>_clean.blend`; the bake keeps reading the
+original extraction, because the bake transfers colour through the source's own UVs.
 
     blender -b <source.blend> --python AgentScripts/clean_source_mesh.py -- \
-        --object Police_Shirt --output <clean.blend> [--weld 0.0002]
+        --object Police_Shirt --output <clean.blend> [--weld 0.0002] [--openings shirt] [--mode rips|all]
 
-Reports the boundary-edge count before and after, so "closed" is a measurement rather than a hope.
+Reports `SOURCE_OPENINGS|...` (the measured loops and the decision) before the unchanged `CLEAN|...` lines,
+including the boundary-edge count before and after, so "closed" is a measurement rather than a hope.
 """
+import os
 import sys
 from collections import Counter
 
@@ -39,9 +46,17 @@ NAME = opt("--object", "")
 OUT = opt("--output", "")
 WELD = float(opt("--weld", "0.0002"))
 BLEND = opt("--blend", "")
+KIND = opt("--openings", "none")
+MODE = opt("--mode", "rips")
 
 if not NAME or not OUT:
     raise SystemExit("--object and --output are required")
+if MODE not in ("all", "rips"):
+    raise SystemExit("--mode %r must be 'all' or 'rips'" % MODE)
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                "scripts", "blender"))
+import garment_openings  # noqa: E402
 
 # THE EXTRACTED SOURCE HAS TO BE OPENED HERE. This is launched with `--factory-startup` (an empty scene), so
 # without this the lookup fails with `object 'X' is not a mesh in ` - an empty file path, which is exactly what
@@ -64,28 +79,29 @@ def boundary_edges(mesh):
     return sum(1 for n in use.values() if n == 1), sum(1 for n in use.values() if n > 2)
 
 
-before_edges, before_nonmanifold = boundary_edges(ob.data)
-print("CLEAN|%s|before|verts=%d|faces=%d|boundary_edges=%d|nonmanifold_edges=%d"
-      % (NAME, len(ob.data.vertices), len(ob.data.polygons), before_edges, before_nonmanifold))
+def classified(bm):
+    """[(vertex_loop, measures, label)] for every boundary loop of `bm`."""
+    rows = garment_openings.measures_from_bmesh(bm)
+    labels = garment_openings.classify([measure for _loop, measure in rows], KIND)
+    return [(loop, measure, label) for (loop, measure), label in zip(rows, labels)]
 
-bm = bmesh.new()
-bm.from_mesh(ob.data)
-bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=WELD)
-welded = len(bm.verts)
 
-# Fill every hole. `sides=0` means no limit, and the loops here are 3-24 edges so none is a garment opening
-# worth keeping - a shirt's own openings are holes too, and that is exactly what we want closed for remeshing:
-# QuadRemesher produces a surface with no boundary, which is what a hem solve and a bake both want.
-open_edges = [e for e in bm.edges if len(e.link_faces) == 1]
-if open_edges:
-    bmesh.ops.holes_fill(bm, edges=open_edges, sides=0)
+def rip_edges(bm, rows):
+    """The BMEdges belonging to loops classified `rip`."""
+    wanted = set()
+    for loop, _measure, label in rows:
+        if label != "rip":
+            continue
+        for i, vert in enumerate(loop):
+            nxt = loop[(i + 1) % len(loop)]
+            wanted.add((min(vert.index, nxt.index), max(vert.index, nxt.index)))
+    return [edge for edge in bm.edges if len(edge.link_faces) == 1
+            and (min(edge.verts[0].index, edge.verts[1].index),
+                 max(edge.verts[0].index, edge.verts[1].index)) in wanted]
 
-# `holes_fill` DOES NOT CLOSE THEM ALL, and the measurement said so: 209 open edges -> 136, not 0. What is left
-# is not a hole in a surface but a GAP BETWEEN PANELS - edges whose two sides belong to different patches - and
-# no hole-filler joins those. A boundary loop can always be closed with one face, so each remaining loop is
-# walked and capped. The cap is a single n-gon, which the remesher only needs as "closed"; it is never shaded.
+
 def boundary_loops(bm):
-    """Walk the open edges into ordered vertex loops."""
+    """Walk the open edges into ordered vertex loops - the `all` mode's cap pass, unchanged from git HEAD."""
     adj = {}
     for e in bm.edges:
         if len(e.link_faces) == 1:
@@ -111,20 +127,82 @@ def boundary_loops(bm):
     return loops
 
 
-capped = 0
-for loop in boundary_loops(bm):
-    try:
-        bm.faces.new(loop)
-        capped += 1
-    except ValueError:
-        pass          # a face already spans these verts - the loop was closed by a previous cap
-bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+before_edges, before_nonmanifold = boundary_edges(ob.data)
+before_verts, before_faces = len(ob.data.vertices), len(ob.data.polygons)
+bm = bmesh.new()
+bm.from_mesh(ob.data)
+bm.verts.index_update()
+rows = classified(bm)
+rips = [row for row in rows if row[2] == "rip"]
+keep = garment_openings.keep_list([row[2] for row in rows])
+loop_count = len(rows)
+
+welded, capped = len(bm.verts), 0
+if MODE == "all":
+    # THE OLD CODE PATH, UNCHANGED from git HEAD: weld, fill EVERY open loop (`sides=0`), then cap whatever
+    # `holes_fill` leaves with one n-gon per walked loop. This is what a ripped import needs to reproduce its
+    # build-218 clean; the measured `rips` rule below would keep its hem, cuffs and panel slits open.
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=WELD)
+    welded = len(bm.verts)
+    open_edges = [e for e in bm.edges if len(e.link_faces) == 1]
+    if open_edges:
+        bmesh.ops.holes_fill(bm, edges=open_edges, sides=0)
+    for loop in boundary_loops(bm):
+        try:
+            bm.faces.new(loop)
+            capped += 1
+        except ValueError:
+            pass
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+elif rips:
+    # A WELD ONLY RUNS WHEN THERE IS SOMETHING TO FILL. `decision=skip` promises the mesh is untouched, and a
+    # 0.2 mm remove_doubles is still a mesh change.
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=WELD)
+    welded = len(bm.verts)
+    bm.verts.index_update()
+    edges = rip_edges(bm, classified(bm))
+    if edges:
+        bmesh.ops.holes_fill(bm, edges=edges, sides=0)
+    # `holes_fill` DOES NOT CLOSE THEM ALL (measured: 209 -> 136 before the original cap pass). Any rip loop
+    # still open is capped with one n-gon; a loop that a face already spans raises ValueError and is skipped.
+    for loop, _measure, label in classified(bm):
+        if label != "rip":
+            continue
+        try:
+            bm.faces.new(loop)
+            capped += 1
+        except ValueError:
+            pass
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+
+# Measured before the bmesh is freed: in `all` mode every loop was a target, so what is left is what it missed.
+remaining = len(boundary_loops(bm)) if MODE == "all" else 0
 
 bm.to_mesh(ob.data)
 bm.free()
 ob.data.update()
 
+# `.bgl`-free recount on the WRITTEN mesh, so `filled` is a measurement rather than the number of attempts.
+if MODE == "rips" and rips:
+    check = bmesh.new()
+    check.from_mesh(ob.data)
+    check.verts.index_update()
+    remaining = len([row for row in classified(check) if row[2] == "rip"])
+    check.free()
+if MODE == "all":
+    kept, measured, filled, decision = "-", loop_count, loop_count - remaining, "all"
+else:
+    kept, measured = (",".join(keep) or "-"), len(rips)
+    filled, decision = len(rips) - remaining, ("clean" if rips else "skip")
 after_edges, after_nonmanifold = boundary_edges(ob.data)
+
+# THE OPENINGS LINE COMES FIRST, before the unchanged CLEAN lines, and once only. `filled` is known here
+# because the fill above has already run; the CLEAN lines are buffered rather than printed early so the
+# decision line can lead them without moving the work.
+print("SOURCE_OPENINGS|%s|kind=%s|loops=%d|keep=%s|rips=%d|filled=%d|decision=%s"
+      % (NAME, KIND, loop_count, kept, measured, filled, decision))
+print("CLEAN|%s|before|verts=%d|faces=%d|boundary_edges=%d|nonmanifold_edges=%d"
+      % (NAME, before_verts, before_faces, before_edges, before_nonmanifold))
 print("CLEAN|%s|after|verts=%d|faces=%d|boundary_edges=%d|nonmanifold_edges=%d|welded_to=%d|capped=%d"
       % (NAME, len(ob.data.vertices), len(ob.data.polygons), after_edges, after_nonmanifold, welded, capped))
 

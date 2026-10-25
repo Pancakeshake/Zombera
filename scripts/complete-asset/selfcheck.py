@@ -309,6 +309,14 @@ def check_refusals():
     check("keep_closed refuses a non-bool",
           _raises(lambda: items.validate(dict(_helmet, sleeve_fit=False, keep_closed="yes"))),
           "True or False")
+    # `source_clean` IS A MODE: `all` must survive resolve, the original `True` spelling must become `rips`,
+    # and an unknown mode must refuse rather than reach the clean as a value nothing reads.
+    check("source_clean 'all' resolves, True becomes 'rips', junk refuses",
+          items.resolve("Police_Shirt").get("source_clean") == "all"
+          and items.resolve("Button_Up_Shirt").get("source_clean") == "rips"
+          and items.resolve("Police_Shirt", overrides={"source_clean": True}).get("source_clean") == "rips"
+          and _raises(lambda: items.validate(dict(_helmet, source_clean="holes"))),
+          "'all' -> all, True -> rips, 'holes' refused")
 
 
 def _raises(fn):
@@ -466,6 +474,21 @@ def check_gates():
     check("diag gate rejects an item that rendered two of four passes",
           not gates.gate_diag(truncated, ["Swat Helmet_M"], exists=lambda path: True)[0],
           gates.gate_diag(truncated, ["Swat Helmet_M"], exists=lambda path: True)[1])
+
+    # THE OPENINGS GATE. Two quoted lines: a shirt that still has its hem, collar and both cuffs, and the same
+    # shirt after a clean that sealed them. Build 220 is the failure this exists for - six garments with filled
+    # apertures and 25/25 gates passed.
+    openings_ok = "CUT_OPENINGS|Long_shirt|kind=shirt|found=collar,cuff,hem|missing=-|extra=0"
+    openings_bad = "CUT_OPENINGS|Long_shirt|kind=shirt|found=cuff|missing=hem,collar,cuff|extra=2"
+    check("openings gate accepts a shirt with hem, collar and 2 cuffs",
+          gates.gate_openings(openings_ok, ["Long_shirt"])[0],
+          gates.gate_openings(openings_ok, ["Long_shirt"])[1])
+    check("openings gate fails a shirt whose collar and hem were sealed",
+          not gates.gate_openings(openings_bad, ["Long_shirt"])[0],
+          gates.gate_openings(openings_bad, ["Long_shirt"])[1])
+    check("openings gate fails when a garment has no CUT_OPENINGS line",
+          not gates.gate_openings(openings_ok, ["Long_shirt", "Button_Up_Shirt"])[0],
+          gates.gate_openings(openings_ok, ["Long_shirt", "Button_Up_Shirt"])[1])
 
     check("gate 1 catches a name that resolved to nothing",
           not gates.gate_requested_resolved(["Swat Helmet", "Swat Armor"], ["Swat Helmet"])[0],

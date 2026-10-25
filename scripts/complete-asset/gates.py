@@ -390,6 +390,53 @@ def gate_transfer(log, slugs):
     return True, "%d item(s) cut on their retopo, %d quad(s) removed" % (len(results), quads)
 
 
+def gate_openings(log, items):
+    """Every garment must still have the openings its KIND requires after the cut.
+
+    The line is written by `scripts/complete-asset/openings_probe.py`, which opens each CUT blend and calls
+    `scripts/blender/garment_openings.py`:
+
+        CUT_OPENINGS|Long_shirt|kind=shirt|found=collar,cuff,hem|missing=-|extra=0
+        CUT_OPENINGS|Leather_Pants|kind=legwear|found=leg,waist|missing=-|extra=2
+
+    WHY THIS EXISTS. Build 220's cut run reported `25 / 25 gates passed` on six garments whose apertures had
+    been filled by the clean step: Long_shirt kept hem + both cuffs but its collar was sealed, Button_Up kept
+    one cuff, Singlet kept one armhole, Gym's leg ends were 1.5 cm pinholes, and Leather had no waist. No gate
+    looked at the openings, so every one of those passed. `extra` counts rims the classifier calls `other`
+    (pockets, flaps): reported, never a failure, because keeping them is the correct behaviour.
+    """
+    log = log or ""
+    items = [str(i).strip() for i in items if str(i).strip()]
+    rows = {}
+    for line in log.splitlines():
+        if not line.strip().startswith("CUT_OPENINGS|"):
+            continue
+        parts = [part.strip() for part in line.strip().split("|")]
+        if len(parts) < 3:
+            continue
+        fields = dict(part.split("=", 1) for part in parts[2:] if "=" in part)
+        rows[parts[1]] = fields
+    problems = []
+    checked = 0
+    for name in items:
+        fields = rows.get(name)
+        if fields is None:
+            problems.append("%s: no CUT_OPENINGS line" % name)
+            continue
+        if fields.get("kind", "none") == "none":
+            continue
+        checked += 1
+        if "missing" not in fields:
+            problems.append("%s: CUT_OPENINGS line has no missing= field" % name)
+            continue
+        missing = [label for label in fields["missing"].split(",") if label and label != "-"]
+        if missing:
+            problems.append("%s (%s): missing %s" % (name, fields.get("kind"), ", ".join(missing)))
+    if problems:
+        return _fail("cut left openings sealed - " + "; ".join(problems))
+    return True, "%d garment(s) have the openings their kind requires" % checked
+
+
 def gate_cut_images(log, objects):
     """One rendered view set per object, when rendering was asked for."""
     objects = [str(o).strip() for o in objects if str(o).strip()]

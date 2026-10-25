@@ -43,6 +43,15 @@ param(
     # smudges in its baked atlas. See AgentScripts/clean_source_mesh.py.
     [switch]$Clean,
     [double]$Weld = 0.0002,
+    # WHAT THE CLEAN FILLS, as `Name=all` / `Name=rips` pairs. `all` runs the old fill-every-hole clean (a ripped
+    # import, whose build-218 behaviour must be kept); `rips` fills only loops that measure as rips, so a
+    # garment whose openings are authored keeps them. A garment not named here is not cleaned.
+    [string]$CleanMode = "",
+    # WHICH OPENINGS THIS GARMENT MUST KEEP, as `Name=kind` pairs (`shirt`, `singlet`, `legwear`, `none`).
+    # `clean_source_mesh.py` fills only loops that measure as RIPs and leaves every other loop open, and the
+    # kind tells it which openings to name in `SOURCE_OPENINGS`. Passed per garment because one poly-budget
+    # group can hold shirts and trousers.
+    [string]$Openings = "",
     # Metres of NEW SLEEVE to grow down each arm, in the source's own frame. A short-sleeve garment has no sleeve
     # edge to re-place and no length knob that reaches the arms, so the sleeve is generated (AgentScripts/
     # extend_sleeves.py) on the cleaned copy - after the holes are closed, because the sweep needs a closed cuff.
@@ -119,13 +128,33 @@ function Invoke-Extract($g) {
         return $false
     }
     Log-Tail $log "EXTRACT verts=|EXTRACT material" 4 | ForEach-Object { Say "      $_" }
-    if ($Clean) {
+    # WHICH MODE THIS GARMENT ASKS FOR. A group can hold a ripped import (`all`) beside an authored source
+    # (`rips`), so the mode is looked up by name; a garment the list does not name is not cleaned at all.
+    # The local name is NOT `$cleanMode`: PowerShell variables are case-insensitive, so that would overwrite the
+    # `$CleanMode` parameter and make every garment look unnamed (measured on build 223, which skipped the clean).
+    $fillMode = "rips"
+    $cleanThis = [bool]$Clean
+    if ($Clean -and $CleanMode) {
+        $cleanThis = $false
+        foreach ($pair in @($CleanMode -split ",")) {
+            $kv = @($pair -split "=", 2)
+            if ($kv.Count -eq 2 -and $kv[0].Trim() -eq $g) { $fillMode = $kv[1].Trim(); $cleanThis = $true }
+        }
+    }
+    if ($cleanThis) {
         $clean = Join-Path $work "${g}_clean.blend"
         $clog = Join-Path $work "0-clean-$g.log"
+        $kind = "none"
+        if ($Openings) {
+            foreach ($pair in @($Openings -split ",")) {
+                $kv = @($pair -split "=", 2)
+                if ($kv.Count -eq 2 -and $kv[0].Trim() -eq $g) { $kind = $kv[1].Trim() }
+            }
+        }
         & $Blender --background --factory-startup --python (Join-Path $agent "clean_source_mesh.py") -- `
-            --blend $out --object $g --output $clean --weld $Weld *> $clog
+            --blend $out --object $g --output $clean --weld $Weld --openings $kind --mode $fillMode *> $clog
         if (Test-Path $clean) {
-            Log-Tail $clog "CLEAN\|" 3 | ForEach-Object { Say "      $_" }
+            Log-Tail $clog "SOURCE_OPENINGS\||CLEAN\|" 6 | ForEach-Object { Say "      $_" }
         } else {
             Say "  [$g] CLEAN FAILED - the remesh will read the raw extraction"
             Log-Tail $clog "CLEAN|Error|Traceback" 5 | ForEach-Object { Say "      $_" }

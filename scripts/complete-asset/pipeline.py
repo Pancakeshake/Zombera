@@ -65,6 +65,10 @@ CUT_TRANSFER = os.path.join(HERE, "cut_transfer.py")
 # Opens the cuff of a glove that arrives as a CLOSED shell - see `stage_cut`. The rule is geometric (one wide
 # tube at the wrist against five at the fingers), because a closed shell has no sealing patch to recognise.
 OPEN_CUFFS = os.path.join(REPO, "AgentScripts", "open_cuffs.py")
+# Measures a CUT blend's boundary loops and prints `CUT_OPENINGS|...` for `gates.gate_openings`. It imports
+# `scripts/blender/garment_openings.py`, the same classifier the clean step used, so "kept" and "present after
+# the cut" are one definition rather than two.
+OPENINGS_PROBE = os.path.join(HERE, "openings_probe.py")
 CLOTHES = os.path.join(REPO, "clothes-fit")
 MASTER = r"C:\Users\codyc\OneDrive\Desktop\GameDev\Blender_Game_Assets\Master\Master_with_UMA.blend"
 BLENDER = r"C:\Program Files\Blender Foundation\Blender 5.1\blender.exe"
@@ -239,6 +243,17 @@ def stage_source(run, ctx):
         # original extraction, because it transfers colour through that mesh's own UVs.
         clean = [a for a in ("-Clean", "-Weld", "0.0002")
                  if any(row.get("source_clean") for row in ctx.rows)]
+        if clean:
+            # The clean step fills RIP loops only and keeps the garment's openings, so it needs the KIND from
+            # the registry row (`shirt` / `singlet` / `legwear` / `none`). Passed per garment because a poly
+            # budget group mixes shirts and trousers.
+            clean += ["-Openings", ",".join("%s=%s" % (row["source_object"], row.get("openings", "none"))
+                                            for row in ctx.rows)]
+            # THE MODE TRAVELS WITH THE NAME: `all` reproduces the old fill-every-hole clean for a ripped
+            # import, `rips` fills only measured rips so the source's authored openings survive. Passed per
+            # garment for the same reason as the kind.
+            clean += ["-CleanMode", ",".join("%s=%s" % (row["source_object"], row["source_clean"])
+                                             for row in ctx.rows if row.get("source_clean"))]
         reach = max([float(row.get("source_sleeve_reach") or 0.0) for row in ctx.rows] or [0.0])
         if reach > 0.0:
             # NAMED, not implied: the sweep grows a tube off whatever is at a garment's X extremes, so applying it
@@ -665,6 +680,14 @@ def stage_cut(run, ctx):
                     % (registry.slug(name), 2 if edges else 0)
                 with open(log_path, "a", encoding="utf-8") as handle:
                     handle.write("\n[complete-asset] cuff opened: %d boundary edge(s)\n" % edges)
+        # OPENINGS AFTER THE CUT, measured on the cut blend by the same classifier the clean step used. A
+        # garment whose clean or cut sealed an aperture has no other symptom: every previous gate passed.
+        kind = next((row.get("openings", "none") for row in ctx.rows
+                     if row["source_object"] == name), "none")
+        if kind != "none" and os.path.exists(out):
+            probe_log = run.log("openings-%s.log" % registry.slug(name))
+            text += "\n" + blender([out, "--python", OPENINGS_PROBE, "--",
+                                    "--object", name, "--kind", kind], probe_log)
         logs.append(log_path)
         analysed.append(name)
         reports.append(text)
@@ -680,6 +703,9 @@ def stage_cut(run, ctx):
     combined = "\n".join(reports)
     run.gate("cut decided and applied for every item",
              gates.gate_transfer(combined, [registry.slug(name) for name in analysed]))
+    opening_items = [row["source_object"] for row in ctx.rows if row.get("openings", "none") != "none"]
+    if opening_items:
+        run.gate("cut kept the openings", gates.gate_openings(combined, opening_items))
     run.record(*logs, *[path for path in cut.values()])
     ctx.padded = cut
     return cut
