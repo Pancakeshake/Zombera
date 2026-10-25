@@ -897,7 +897,13 @@ ITEMS = {
                           glove_placer="frames", glove_register=True),  # 0 loops: closed shell
     "Surgical_Gloves": dict(slot="Hands", poly_budget=1000, source_method=False,  # copied from Swat_Gloves, untested
                             drop_invented=True, source_clean="rips", openings="gloves",
-                            shell_clear=False, glove_conform=True),  # 0 loops: closed shell
+                            shell_clear=False, glove_conform=True,
+                            # MEASURED 2026-10-26: the source's two hand islands (388 v / 387 v) are only
+                            # 2.49 mm apart at centre X, and at 1000 quads with `--symmetry X` Quad Remesher
+                            # bridged them into ONE 751-vert island spanning -0.4754..0.4754 plus a 17-vert
+                            # centre scrap. The fit then wore the whole pair on one hand. Opt this row into
+                            # the half-at-a-time remesh; every other glove already comes back 2 islands.
+                            remesh_split="x"),  # 0 loops: closed shell
     # footwear (pair). Budget 500: the existing boot rows use 500, so it IS lower than 1000 and is used here.
     # Measured ankles: canvas 141.21/141.53 mm zhi 1.000/0.999; dress 99.80/159.30 zhi 0.999/1.000; joggers
     # 47.59/48.79 zhi 0.565/0.564; cowboy 134.22/145.65 zhi 0.984/0.989.
@@ -1133,6 +1139,9 @@ def resolve(source_object, overrides=None):
     if merged.get("source_clean") is True:
         merged["source_clean"] = "rips"
     merged.setdefault("source_clean", False)
+    # The pair is remeshed one half at a time so the engine cannot bridge the two hands. "" / False = the
+    # ordinary single-object remesh, which is what every row that does not opt in must keep.
+    merged.setdefault("remesh_split", False)
     validate(merged)
     return merged
 
@@ -1203,6 +1212,9 @@ def validate(row):
     if row.get("source_clean", False) not in (False, True, "rips", "all"):
         raise ItemError("%r has source_clean %r; must be False, 'rips' (True is accepted as 'rips') or 'all'"
                         % (name, row.get("source_clean")))
+    if row.get("remesh_split", False) not in (False, "x"):
+        raise ItemError("%r has remesh_split %r; the only split rule is 'x' (or False for the ordinary remesh)"
+                        % (name, row.get("remesh_split")))
     standoff = row.get("median_allowed_m")
     if not isinstance(standoff, (int, float)) or standoff <= 0.0:
         raise ItemError("%r has median_allowed_m %r; must be a positive number of metres"

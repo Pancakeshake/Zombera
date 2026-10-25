@@ -52,6 +52,12 @@ param(
     # kind tells it which openings to name in `SOURCE_OPENINGS`. Passed per garment because one poly-budget
     # group can hold shirts and trousers.
     [string]$Openings = "",
+    # PAIRS THAT MUST BE REMESHED ONE HALF AT A TIME, as a comma list. Measured 2026-10-26 on Surgical_Gloves:
+    # its two hand islands are 2.49 mm apart at centre X and Quad Remesher at 1000 turned them into ONE 751-vert
+    # island spanning both sides, so the fit put the pair on one hand. A row opts in with `remesh_split="x"`;
+    # `AgentScripts/remesh_pair_halves.py` splits at centre X, remeshes each half (half the budget, symmetry
+    # none), joins them and keeps `<Item>_source` for the single bake. A name not listed here is untouched.
+    [string]$SplitPairs = "",
     # Metres of NEW SLEEVE to grow down each arm, in the source's own frame. A short-sleeve garment has no sleeve
     # edge to re-place and no length knob that reaches the arms, so the sleeve is generated (AgentScripts/
     # extend_sleeves.py) on the cleaned copy - after the holes are closed, because the sweep needs a closed cuff.
@@ -200,14 +206,28 @@ function Invoke-Remesh($g) {
     }
     if (Test-Path $out) { Remove-Item $out -Force }
 
-    # GUI host: the engine needs a live Blender window, so this cannot use &.
-    $argList = @(
-        "--factory-startup", "--python", (Join-Path $scripts "quad_remesh_gui_cli.py"), "--",
-        "--input", $src, "--object", $g, "--output", $out,
-        "--quads", "$Quads", "--exact", "--symmetry", "X", "--keep-source", "--timeout", "900") + $extra
-    $p = Start-Process -FilePath $Blender -PassThru -RedirectStandardOutput $log `
-        -RedirectStandardError "$log.err" -ArgumentList $argList
-    $null = $p.WaitForExit(1200000)
+    # A PAIR THAT FUSES IS REMESHED AS TWO HALVES. The driver runs the two GUI remeshes SEQUENTIALLY (concurrent
+    # runs share the engine's temp FBX and corrupt each other), then joins them and adds the authored source back
+    # so the one bake still has `<Item>_source` to sample. The branch exists only for a named row; every other
+    # garment takes the same Start-Process call, with the same arguments, as before.
+    $splitList = @($SplitPairs | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } |
+                   Where-Object { $_ })
+    if ($splitList -contains $g) {
+        $halfQuads = [int][math]::Round($Quads / 2.0)
+        Say "      [$g] PAIR-SPLIT remesh: 2 halves at $halfQuads quads each"
+        & python (Join-Path $agent "remesh_pair_halves.py") --input $src --object $g --output $out `
+            --quads $Quads --blender $Blender --remesh (Join-Path $scripts "quad_remesh_gui_cli.py") `
+            --temp (Join-Path $work "${g}_halves") *> $log
+    } else {
+        # GUI host: the engine needs a live Blender window, so this cannot use &.
+        $argList = @(
+            "--factory-startup", "--python", (Join-Path $scripts "quad_remesh_gui_cli.py"), "--",
+            "--input", $src, "--object", $g, "--output", $out,
+            "--quads", "$Quads", "--exact", "--symmetry", "X", "--keep-source", "--timeout", "900") + $extra
+        $p = Start-Process -FilePath $Blender -PassThru -RedirectStandardOutput $log `
+            -RedirectStandardError "$log.err" -ArgumentList $argList
+        $null = $p.WaitForExit(1200000)
+    }
 
     if (-not (Test-Path $out)) {
         Say "  [$g] REMESH FAILED - no output"

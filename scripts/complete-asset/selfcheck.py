@@ -774,6 +774,31 @@ def check_sizing():
           "scale %.4f" % matching)
 
 
+def check_pair_split():
+    """The pair-split decision: two mirror islands -> split at X; one island -> no split.
+
+    Pure: the rule lives in `AgentScripts/remesh_pair_halves.py`, which imports bpy only when it is
+    available. Measured on Surgical_Gloves: 2 islands of 388/387 verts whose nearest vertices are 2.49 mm
+    apart at centre X, each crossing the plane by only 0.23% of the pair width -> split. The remesh the
+    fit actually wore was ONE 751-vert island spanning both sides -> no split.
+    """
+    sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "..", "AgentScripts")))
+    import remesh_pair_halves as pair
+
+    check("pair split: two mirror islands -> split at centre X",
+          pair.split_decision(2, [-1, 1], 0.0023, [0.52, 0.52]) == "x",
+          "2 islands, 2.49 mm gap, 0.23% crossing")
+    check("pair split: one fused island -> no split",
+          pair.split_decision(1, [1], 0.0, [0.0]) is None, "the 751-vert Surgical remesh")
+    check("pair split: an island straddling centre is refused",
+          pair.split_decision(2, [-1, 1], 0.40, [0.52, 0.52]) is None, "40% of the pair width")
+    check("pair split: only the measured row opts in",
+          items.resolve("Surgical_Gloves").get("remesh_split") == "x"
+          and not any((items.ITEMS[name] or {}).get("remesh_split")
+                      for name in items.ITEMS if name != "Surgical_Gloves"),
+          "Surgical_Gloves = x; every other row False")
+
+
 def main():
     print("=" * 96)
     print("COMPLETE ASSET PIPELINE - self-checks")
@@ -795,6 +820,8 @@ def main():
     check_glove_field()
     print("\n-- the closed-cap opener")
     check_open_missing()
+    print("\n-- the pair remesh split")
+    check_pair_split()
 
     failed = [name for name, ok, _ in _results if not ok]
     print("\n  %d / %d checks passed" % (len(_results) - len(failed), len(_results)))

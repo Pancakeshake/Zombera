@@ -269,6 +269,14 @@ def stage_source(run, ctx):
             # to a whole poly-budget group put sleeves on the trousers and a bar through the cap's brim.
             sleeves = ",".join(row["source_object"] for row in ctx.rows if row.get("source_sleeve_reach"))
             clean += ["-SleeveReach", "%.3f" % reach, "-SleeveGarments", sleeves]
+        # A PAIR THAT FUSES IS REMESHED AS TWO HALVES. Opt-in per row (`remesh_split="x"`), because the other
+        # four gloves already come back one island per hand and splitting them would change their retopo for no
+        # defect. Only rows in THIS poly-budget group are named, and a row that does not opt in passes no flag,
+        # so its remesh command line is byte-identical to before.
+        split = [row["source_object"] for row in ctx.rows
+                 if row.get("remesh_split") and row["source_object"] in names]
+        if split:
+            clean += ["-SplitPairs", ",".join(split)]
         powershell([SOURCE_REMESH, "-Garments", ",".join(names), "-Quads", str(quads), "-Root", root,
                     "-Source", ctx.base, "-Stages", "extract,1,2,2b,verify"] + clean, log)
         text = read(log)
