@@ -6,25 +6,24 @@ Long_shirt is a long-sleeved shirt whose source cuffs are real boundary loops: 2
 the male body arm is at **41.63 deg**. `size_from="openings"` puts its torso right (hem at the waist, 19/20),
 but `sleeve_fit="rigid"` cannot recover the sleeves:
 
-  * rigid runs AFTER the conform. By then this thin cloth sleeve has been flattened onto the hip: its cuff
-    loop measures **r 0.0103 m at |x-c| 0.283 m** instead of 0.0346 / 0.449, and the walk keeps only **2
-    bands on the male left** (axis kink **42.7 deg**) and **12 on the male right**, the top ring **0.083 m**
-    from the cuff. Rigid then scales that lower-sleeve stub by **x5.58**, pins its rim on the wrist and
-    leaves the upper arm bare. SWAT (the control) walks **16 bands**, 0.770 m, to armhole radius 0.205 m -
-    its thick tactical tube survives the conform, which is why the same code is 22/22 there.
+  * rigid runs AFTER the conform, when this thin sleeve is already flattened onto the hip: cuff loop **r
+    0.0103 m at |x-c| 0.283 m** instead of 0.0346 / 0.449; only **2 bands on the male left** (axis kink
+    **42.7 deg**) and **12 on the male right** (top ring 0.083 m), scaled **x5.58** onto the wrist. SWAT
+    (control) walks **16 bands**, 0.770 m, to armhole radius 0.205 m - its thick tube survives, hence 22/22.
 
 So the pass runs BEFORE the conform, while the tube still measures 0.0346 m, and leaves the torso alone. It
-is the "arm" mode of `sleeve_fit`, DEFAULT OFF: only a row that says `sleeve_fit="arm"` reaches it, and no
-other garment's bytes change. Vertices only - count, order, faces and UVs are unchanged. Per sleeve: pick
-the cuff loop; walk rings cuff -> armhole; map the sleeve's arc onto `wrist -> elbow -> armhole ring` (so the
-axis follows BOTH arm bones and the elbow bends); scale along the path (`dest_len / src_len`) and grow a ring
-radially ONLY where it is narrower than the measured limb + 12 mm, as a similarity about the path point.
-The armhole ring is weighted 0, so the seam stays on the shoulder; the conform / clearance passes follow.
+is `sleeve_fit="arm"`, DEFAULT OFF. Vertices only: count, order, faces and UVs unchanged. Per sleeve: cuff
+loop, rings cuff -> armhole, map onto `wrist -> elbow -> armhole ring`, scale along it and grow a ring
+radially only where narrower than limb + 12 mm. Rings STILL narrower after that cap are rebuilt as circles
+by `garment_sleeve_ring` (data-driven: the male has none, so his bytes are untouched); the armhole ring keeps
+weight 0, so the seam stays on the shoulder.
 """
 
 import math
 
 from mathutils import Vector
+
+import garment_sleeve_ring
 
 # Guards: a garment with no cuff (a closed jacket) is refused rather than fitted from a pocket or a front hem.
 CUFF_MIN_VERTS = 8
@@ -119,10 +118,7 @@ def walk_sleeve(points, adjacency, cuff, shoulder, max_bands=MAX_BANDS):
 def _path_point(t, wrist, elbow, anchor):
     """Point at sleeve parameter t: 0 = cuff at the wrist, 1 = armhole at its own placed centroid.
 
-    The returned axis points OUTWARD, from the armhole towards the cuff, because that is the direction the
-    sleeve's own ring axes point (`centroids[b-1] - centroids[b+1]`). Returning the tangent of increasing t
-    instead put the two axes 180 deg apart and measured a 162.4 deg turn on a sleeve that only has to turn
-    ~57 deg - the destination frame was flipped inside out and the conform then dragged the cuff 0.32 m.
+    The OUTWARD axis (armhole -> cuff) matches the ring axes; an increasing-t tangent flipped the frame 180 deg, measured a 162.4 deg turn and let the conform drag the cuff 0.32 m.
     """
     l1 = (elbow - wrist).length
     l2 = (anchor - elbow).length
@@ -176,23 +172,20 @@ def fit_sleeve(points, adjacency, dist, sleeve, rings, centroids, wrist, elbow, 
         else:
             axis = centroids[b - 1] - centroids[b + 1]
         src_axes.append(axis.normalized() if axis.length > 1e-9 else (wrist - anchor).normalized())
-    out, moved, turn_max = {}, 0, 0.0
-    grow_max = 1.0
+    out, moved, turn_max, grow_max, diag = {}, 0, 0.0, 1.0, []
     for b, members in enumerate(rings):
         t = 1.0 - (g_armhole - sum(dist[i] for i in members) / float(len(members))) / max(1e-6, g_armhole)
         dst_point, dst_axis, _total = _path_point(t, wrist, elbow, anchor)
-        # THE AUTHORED RING MAY BE NARROWER THAN THE LIMB IT SITS ON, so a ring is grown only if it is
-        # narrower than the measured section + clearance, as a similarity about the path point (no shrink).
-        ring_grow = 1.0
+        # Grow only where narrower than the limb + clearance (no shrink); `wrap_section` refuses a bad station.
+        section, ring_r, ring_grow = None, 0.0, 1.0
         if body_bvh is not None:
             import sleeve_landmark
-            # `wrap_section` refuses a station where a ray misses or one runs past the median (torso crossing),
-            # so a refused station keeps the faithful radius instead of ballooning (measured: x2.0 cap, 6%).
             section, _info = sleeve_landmark.wrap_section(body_bvh, dst_point, dst_axis)
             if section:
                 ring_r = sum((points[i] - centroids[b]).length for i in members) / float(len(members))
                 ring_grow = max(1.0, min(RADIAL_GROW_MAX, (section + CUFF_CLEAR) / max(ring_r, 1e-6)))
         grow_max = max(grow_max, ring_grow)
+        weights = {}
         turn = src_axes[b].rotation_difference(dst_axis)
         turn_max = max(turn_max, math.degrees(turn.angle))
         for i in members:
@@ -203,14 +196,21 @@ def fit_sleeve(points, adjacency, dist, sleeve, rings, centroids, wrist, elbow, 
             if ring_grow > 1.0:
                 target = dst_point + (target - dst_point) * ring_grow
             out[i] = points[i] + (target - points[i]) * w
+            weights[i] = w
             moved += 1
+        diag.append({"band": b, "members": list(members), "station": dst_point.copy(),
+                     "axis": dst_axis.copy(), "section": section, "ring_r": ring_r,
+                     "grow": ring_grow, "seam": b == len(rings) - 1, "weights": weights})
+    # THE RULE READS THE RING THE WARP ACTUALLY PRODUCED: the mapped point is scaled about `dst_point`, so
+    # the ring's radius about its station can still be under the limb after a below-cap similarity.
+    narrow = garment_sleeve_ring.select(diag, out, CUFF_CLEAR)
     _say(say, "arm sleeve %s: %d bands, source %.4f m -> arm path %.4f m (axial x%.3f), turned up to %.1f deg, "
-              "%d verts, ramp %.3f m, rings grown up to x%.3f against the body, armhole ring %.4f m from the "
-              "shoulder joint"
-         % (side, len(rings), source_len, dest_len, axial, turn_max, moved, ramp, grow_max,
-            (anchor - shoulder).length))
-    row.update({"ok": True, "moved": moved, "turn_deg": turn_max, "ramp": ramp,
-                "radial_grow": grow_max, "selected": sorted(out.keys())})
+              "%d verts, ramp %.3f m, rings grown up to x%.3f against the body, %d ring(s) rebuilt, armhole ring "
+              "%.4f m from the shoulder joint; narrow bands %s"
+         % (side, len(rings), source_len, dest_len, axial, turn_max, moved, ramp, grow_max, len(narrow),
+            (anchor - shoulder).length, [row["band"] for row in narrow]))
+    row.update({"ok": True, "moved": moved, "turn_deg": turn_max, "ramp": ramp, "narrow": narrow,
+                "ring_diag": diag, "radial_grow": grow_max, "selected": sorted(out.keys())})
     return row, out
 
 
@@ -253,10 +253,8 @@ def fit(points, tris, L, body_bvh=None, say=None):
 def seat_cuffs(points, stats, tris, rings=3):
     """Translate each cuff ring (fading over `rings` graph rings) onto its wrist; returns the worst move.
 
-    THE LAST 0.03 m IS NOT THE WARP'S JOB. After the warp measured 0.0000 m, the torso-finishing passes
-    that follow - neck levelling's `clear_penetration` and the face-centre clearance - moved the cuff end by
-    0.05-0.13 m, because they are global clearance passes with no per-part mask. This re-seats the sleeve's
-    own end so the check certifies the FINAL positions.
+    THE LAST 0.03 m IS NOT THE WARP'S JOB: neck levelling's `clear_penetration` and face-centre clearance
+    moved the end 0.05-0.13 m as global passes with no per-part mask, so this re-seats it for the check.
     """
     import sleeve_landmark
 

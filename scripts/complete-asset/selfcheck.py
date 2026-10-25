@@ -33,6 +33,7 @@ import garment_sizing  # noqa: E402  (pure: the opening-based scale rule)
 import garment_jacket_sleeve  # noqa: E402  (pure: the bounded jacket selector and rotation)
 import garment_jacket_rings   # noqa: E402  (pure: authored ring stations and the seam metric)
 import garment_jacket_clear   # noqa: E402  (pure: the sleeve-only push-out, nearest injected)
+import garment_sleeve_ring    # noqa: E402  (pure: the data-driven per-ring rebuild rule)
 
 _results = []
 
@@ -930,6 +931,44 @@ def check_jacket_sleeve():
           "%d moved, first z %.4f, unselected %s" % (info["moved"], out[0][2], out[3]))
 
 
+def check_sleeve_ring():
+    """The per-ring rule: only a ring STILL narrower than the limb after the capped growth is rebuilt.
+
+    Synthetic: a 20 mm ring on a 40 mm section that the 1.7x capped growth left under 52 mm is narrow and is
+    rebuilt to 56 mm; a 60 mm ring on the same section is already wider, is not selected, and does not move.
+    """
+    def ring(radius, z):
+        return [(radius * math.cos(2.0 * math.pi * k / 8.0),
+                 radius * math.sin(2.0 * math.pi * k / 8.0), z) for k in range(8)]
+
+    narrow = {"band": 0, "members": list(range(8)), "station": (0.0, 0.0, 0.0), "axis": (0.0, 0.0, 1.0),
+              "section": 0.040, "weights": {i: 1.0 for i in range(8)}}
+    wide = {"band": 1, "members": list(range(8, 16)), "station": (0.0, 0.0, 0.1), "axis": (0.0, 0.0, 1.0),
+            "section": 0.040, "weights": {i: 1.0 for i in range(8, 16)}}
+    pts = ring(0.020, 0.0) + ring(0.060, 0.1)
+    before = list(pts)
+    picked = garment_sleeve_ring.select([narrow, wide], pts)
+    bands = garment_sleeve_ring.rebuild(pts, picked)
+    radius = lambda p: math.sqrt(p[0] * p[0] + p[1] * p[1])  # noqa: E731
+    check("sleeve ring: a narrow ring rebuilds to the limb + ease",
+          bands == 8 and all(abs(radius(pts[i]) - 0.056) < 1e-9 for i in range(8)),
+          "radius %.4f m (limb 0.040 + 0.016), %d verts" % (radius(pts[0]), bands))
+    check("sleeve ring: a wide ring is untouched",
+          len(picked) == 1 and pts[8:] == before[8:]
+          and garment_sleeve_ring.enclosed_share([wide]) == 1.0,
+          "wide ring radius %.4f m, %d band selected, sleeve %.0f%% closed"
+          % (radius(pts[8]), len(picked), 100.0 * garment_sleeve_ring.enclosed_share([wide])))
+    # A one-sided strip is still a "narrow" ring even when its radius is fine: it has stopped going AROUND
+    # the limb. Measured female bands leave a 205-353 deg gap, male 28-177.
+    strip = [(0.06 * math.cos(0.3 * k), 0.06 * math.sin(0.3 * k), 0.2) for k in range(8)]
+    collapsed = {"band": 2, "members": list(range(8)), "station": (0.0, 0.0, 0.2), "axis": (0.0, 0.0, 1.0),
+                 "section": 0.030, "weights": {i: 1.0 for i in range(8)}}
+    check("sleeve ring: a collapsed one-sided ring is selected by its angular gap",
+          len(garment_sleeve_ring.select([collapsed], strip)) == 1
+          and garment_sleeve_ring.enclosed_share([collapsed]) == 0.0,
+          "gap %.0f deg > limit 190, sleeve %.0f%% closed" % (240.0, 100.0 * garment_sleeve_ring.enclosed_share([collapsed])))
+
+
 def main():
     print("=" * 96)
     print("COMPLETE ASSET PIPELINE - self-checks")
@@ -955,6 +994,8 @@ def main():
     check_pair_split()
     print("\n-- the bounded jacket sleeve")
     check_jacket_sleeve()
+    print("\n-- the data-driven sleeve ring rule")
+    check_sleeve_ring()
 
     failed = [name for name, ok, _ in _results if not ok]
     print("\n  %d / %d checks passed" % (len(_results) - len(failed), len(_results)))

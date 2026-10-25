@@ -1152,6 +1152,10 @@ try:
 except ImportError as exc:                       # pragma: no cover - keeps the old path working
     garment_long_sleeve = None
 try:
+    import garment_sleeve_ring
+except ImportError as exc:                       # pragma: no cover - keeps the old path working
+    garment_sleeve_ring = None
+try:
     import garment_jacket_sleeve
 except ImportError as exc:                       # pragma: no cover - keeps the old path working
     garment_jacket_sleeve = None
@@ -10424,6 +10428,25 @@ def build_garment(src, name, L, rig, body, bvh_data, collection, max_influences)
         # certifies the cuff is on the wrist; measuring that before the conform/clearance passes is exactly
         # the stale-number failure the rigid path's comment records. Re-seat the sleeve end (a translation
         # with a fade over 3 rings) and re-measure on the final positions.
+        if src.name in SLEEVE_ARM_GARMENTS and garment_sleeve_ring is not None:
+            # PROTECT THE REBUILT RINGS. The conform/equidistribute family replaces a vertex by a local
+            # average of its neighbours, and for a ring around a limb that mean is the limb AXIS (measured
+            # female outward coverage 20/40 after conform -> 3/40 after the later passes). Put back only the
+            # bands that were still narrower than the limb after the capped growth; the male has none.
+            for _row in stats["sleeve"].get("sides") or []:
+                _diag = _row.get("ring_diag") or []
+                _narrow = garment_sleeve_ring.select(_diag, placed, garment_sleeve_ring.CLEAR)
+                if _narrow and garment_sleeve_ring.enclosed_share(_diag) < 0.5:
+                    garment_sleeve_ring.rebuild(placed, _narrow, bvh_data["bvh"], say=log,
+                                                label=_row.get("side", ""))
+                    _fc = garment_sleeve_ring.clear_centres(placed, _narrow, tris_for_fit,
+                                                            bvh_data["bvh"], clear=0.016,
+                                                            passes=3, cap=0.050)
+                    log("      arm sleeve ring face clear %s: %d vertex-moves"
+                        % (_row.get("side", ""), _fc))
+                elif _narrow:
+                    log("      arm sleeve ring rebuild %s: kept - the sleeve is still %.0f%% closed"
+                        % (_row.get("side", ""), 100.0 * garment_sleeve_ring.enclosed_share(_diag)))
         _sleeve_mod = (garment_jacket_sleeve if src.name in SLEEVE_JACKET_GARMENTS
                        else garment_long_sleeve)
         _seat = _sleeve_mod.seat_cuffs(placed, stats["sleeve"], tris_for_fit)
