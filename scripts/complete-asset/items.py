@@ -821,16 +821,17 @@ ITEMS = {
                             source_clean="rips"),  # source's openings are authored
     "Long_shirt":      dict(slot="Chest", poly_budget=1000, drop_invented=True,
                             conform=True, shaped=True,
+                            size_from="openings", sleeve_drop_measured="centre",
                             source_clean="rips"),  # source's openings are authored
     "Singlet_Shirt":   dict(slot="Chest", poly_budget=1000, drop_invented=True,
                             openings="singlet",  # a tank top's armholes are not a shirt's cuffs
                             conform=True, shaped=False,
                             source_clean="rips"),  # source's openings are authored
     "Denim_Shorts":    dict(slot="Legs", poly_budget=1000, drop_invented=True,
-                            conform=True, pants=False,
+                            conform=True, pants=False, size_from="openings",
                             source_clean="rips"),  # source's openings are authored
     "Gym_Shorts":      dict(slot="Legs", poly_budget=1000, drop_invented=True,
-                            conform=True, pants=False,
+                            conform=True, pants=False, size_from="openings",
                             source_clean="rips"),  # source's openings are authored
     "Leather_Pants":   dict(slot="Legs", poly_budget=1000, drop_invented=True,
                             conform=True, pants=True, place_lift_m=0.03,
@@ -908,6 +909,12 @@ def resolve(source_object, overrides=None):
     # (the garment's own cuff->armhole walk). It is set per item rather than per slot because the drop is
     # correct for a T-posed source and wrong for an A-posed one, which is a property of the MESH.
     merged.setdefault("sleeve_fit", False)
+    # Opening-based sizing. "" keeps the placer's bounding-box scale (every existing row). "openings"
+    # sizes a source authored at the wrong scale from its waist/collar loop against the body's own
+    # section (garment_sizing.py); it is set ONLY on the three rows measured to be mis-scaled.
+    merged.setdefault("size_from", "")
+    # NO DEFAULT for `sleeve_drop_measured`: an absent key must let the run's --sleeve-drop-measured
+    # reach the placer, exactly as before. Long_shirt declares "centre" explicitly.
     # How far to pull the sleeve's radius onto the arm's own measured section, 0..1, on top of the faithful
     # scaling. 0.0 = keep the authored cross-section. None = take the run's flag.
     merged.setdefault("sleeve_wrap", None)

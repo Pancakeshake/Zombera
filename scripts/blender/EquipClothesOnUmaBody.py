@@ -825,6 +825,10 @@ _p.add_argument("--place-pitch", dest="place_pitch_deg", type=float, default=0.0
                help="degrees to pitch the placer's output about its OWN centre, about +X. SHIRT only; a row that "
                     "sets it on any other placer is refused. Positive tips the top of the garment toward +Y, which "
                     "is the body's back")
+_p.add_argument("--size-from", dest="size_from", choices=["", "openings"], default="",
+               help="'' (default) keeps the placer's bounding-box scale. 'openings' sizes the garment from a "
+                    "measured opening against the body's own waist/neck section (garment_sizing.py). Set per "
+                    "registry row, never for a garment whose scale is already right")
 _p.add_argument("--seat-by", dest="seat_by", choices=["hem", "shoulders"], default="hem",
                help="what the placer seats the garment on. 'hem' (default) is the existing behaviour: the torso "
                     "hem is moved onto the waist line and the WHOLE garment follows, which lifts a top that was "
@@ -1105,6 +1109,11 @@ try:
 except ImportError as exc:                       # pragma: no cover - keeps the old path working
     garment_pose = None
 try:
+    import garment_sizing
+except ImportError as exc:                       # pragma: no cover - keeps the old path working
+    garment_sizing = None
+    _sizing_import_error = exc
+try:
     import sleeve_landmark
 except ImportError as exc:                       # pragma: no cover - keeps the old path working
     sleeve_landmark = None
@@ -1201,6 +1210,7 @@ BOOT_FIT_KEYS = tuple(sorted(set(BOOT_FIT_NUMBERS) | set(BOOT_FIT_INTS)
 PER_ITEM_OPTS = ("collar_lift", "collar_radius_m", "collar_dip_m", "torso_hem_bone", "hem_lift", "hem_to_waist",
                  "hem_blend_below", "hem_island",
                  "garment_stretch_z",
+                 "size_from", "sleeve_drop_measured",
                  "place_lift_m", "place_shift_y_m", "place_shift_x_m", "place_pitch_deg",
                  "sleeve_wrap", "sleeve_ramp_m", "sleeve_anchor", "glove_roll",
                  "shoulder_pad_arc", "shoulder_pad_bias",
@@ -2251,6 +2261,25 @@ def _measured_sleeve_drop(points, L, obj):
     return angles
 
 
+def _opening_scale(kind, points, obj, L):
+    """The opening-derived scale for this garment, or None to keep the placer's box scale.
+
+    Only when the registry row says `size_from="openings"`; the body sections are measured once
+    per body and cached on `L`, which is shared across the garments placed on that body.
+    """
+    if opts.size_from != "openings" or garment_sizing is None or obj is None:
+        return None
+    girths = L.get("_girths")
+    if girths is None:
+        surface = L.get("_surface")
+        girths = (garment_sizing.body_girths(
+            surface.verts, surface.tris, L["lower_back"].z + 0.01, L["neck"].z,
+            (L.get("centre_x", 0.0), L.get("y_mid", 0.0))) if surface is not None else {})
+        L["_girths"] = girths
+    tris = [tuple(p.vertices) for p in obj.data.polygons]
+    return garment_sizing.scale_for(kind, points, tris, girths, _PLACING_ITEM[0], log=log)
+
+
 def place_shirt(points, L, obj):
     """T-shirt: a T-pose source has to come down to the body's measured A-pose arm angle."""
     if L.get("_source") in BODY_BUILT_GARMENTS:
@@ -2268,7 +2297,13 @@ def place_shirt(points, L, obj):
     target = L["shoulder_top_z"] - (L["lower_back"].z - 0.03)
     s = opts.garment_scale * target / (e0[5] - e0[4])
     pivot = Vector(((e0[0] + e0[1]) / 2.0, (e0[2] + e0[3]) / 2.0, e0[4]))
-    log("      scale %.4f (collar-to-hem target %.4f m)" % (s, target))
+    info = _opening_scale("shirt", points, obj, L)
+    if info is not None:
+        s = info["scale"]
+        log("      scale %.4f (from %s opening %.4f m / body %.4f m)"
+            % (s, info["basis"], info["garment"], info["body"]))
+    else:
+        log("      scale %.4f (collar-to-hem target %.4f m)" % (s, target))
     pts = scale_about(points, s, pivot)
     # LENGTH ONLY, hanging from the collar. A uniform scale would also widen the garment, and the widths were
     # measured to match the body; the hand-equipped reference puts the hem far lower, so the length is the part
@@ -2470,8 +2505,14 @@ def place_pants(points, L, obj):
     target = (L["lower_back"].z + 0.01) - (L["left_foot"].z - 0.02)
     s = target / (e0[5] - e0[4])
     pivot = Vector(((e0[0] + e0[1]) / 2.0, (e0[2] + e0[3]) / 2.0, e0[5]))
+    info = _opening_scale("legwear", points, obj, L)
+    if info is not None:
+        s = info["scale"]
+        log("      scale %.4f (from %s opening %.4f m / body %.4f m)"
+            % (s, info["basis"], info["garment"], info["body"]))
+    else:
+        log("      scale %.4f (waist-to-ankle target %.4f m)" % (s, target))
     pts = scale_about(points, s, pivot)
-    log("      scale %.4f (waist-to-ankle target %.4f m)" % (s, target))
     if opts.garment_stretch_z != 1.0:
         top = extents(pts)[5]
         pts = [Vector((p.x, p.y, top - (top - p.z) * opts.garment_stretch_z)) for p in pts]
@@ -5220,6 +5261,8 @@ def apply_spec(path):
     pit_along = []
     pit_levels = []
     place_lifts = []
+    size_froms = []
+    sleeve_drops = []
     place_shift_ys = []
     place_shift_xs = []
     place_pitches = []
@@ -5413,6 +5456,16 @@ def apply_spec(path):
             pit_levels.append((name, int(row["pit_levels"])))
         if row.get("place_lift_m") is not None:
             place_lifts.append((name, float(row["place_lift_m"])))
+        if row.get("size_from"):
+            if row["size_from"] != "openings":
+                raise SystemExit("%r has size_from %r; the only sizing mode is 'openings'"
+                                 % (name, row["size_from"]))
+            size_froms.append((name, str(row["size_from"])))
+        if row.get("sleeve_drop_measured"):
+            if row["sleeve_drop_measured"] not in ("off", "centre", "normal"):
+                raise SystemExit("%r has sleeve_drop_measured %r; must be 'off', 'centre', 'normal' or absent"
+                                 % (name, row["sleeve_drop_measured"]))
+            sleeve_drops.append((name, str(row["sleeve_drop_measured"])))
         if row.get("place_shift_y_m") is not None:
             place_shift_ys.append((name, float(row["place_shift_y_m"])))
         if row.get("place_shift_x_m") is not None:
@@ -5520,6 +5573,7 @@ def apply_spec(path):
                             (pit_conforms, "pit_conform"), (pit_standoffs, "pit_standoff"),
                             (pit_wedges, "pit_wedge"), (pit_along, "pit_along"), (pit_levels, "pit_levels"),
                             (place_lifts, "place_lift_m"), (place_shift_ys, "place_shift_y_m"),
+                            (size_froms, "size_from"), (sleeve_drops, "sleeve_drop_measured"),
                             (place_shift_xs, "place_shift_x_m"), (place_pitches, "place_pitch_deg"),
                             (deltoid_conforms, "deltoid_conform"), (deltoid_standoffs, "deltoid_standoff"),
                             (deltoid_along, "deltoid_along"), (deltoid_levels, "deltoid_levels"),

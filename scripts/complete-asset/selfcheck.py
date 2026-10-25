@@ -29,6 +29,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "blender")))
 
 import glove_field   # noqa: E402  (pure: no bpy, so this runs under --check)
 import garment_openings  # noqa: E402  (pure since the measure refactor; pins the leg z rule)
+import garment_sizing  # noqa: E402  (pure: the opening-based scale rule)
 
 _results = []
 
@@ -630,6 +631,15 @@ def check_glove_field():
               back["signature"] == doc["signature"] and back["field"] == doc["field"], os.path.basename(path))
 
 
+def check_sizing():
+    """The sizing rule's arithmetic only: an opening twice the body halves, a matching one is 1.0."""
+    doubled, _ = garment_sizing.factor(2.00, 1.00)   # garment waist twice the body's
+    matching, _ = garment_sizing.factor(1.00, 1.00)
+    check("sizing: a 2x waist gives scale ~0.5", abs(doubled - 0.5) < 1e-9, "scale %.4f" % doubled)
+    check("sizing: a matching waist gives scale ~1.0", abs(matching - 1.0) < 1e-9,
+          "scale %.4f" % matching)
+
+
 def main():
     print("=" * 96)
     print("COMPLETE ASSET PIPELINE - self-checks")
@@ -645,6 +655,8 @@ def main():
     check_proposal()
     print("\n-- gates, against real log fragments")
     check_gates()
+    print("\n-- opening-based sizing")
+    check_sizing()
     print("\n-- the glove correction as data")
     check_glove_field()
 
