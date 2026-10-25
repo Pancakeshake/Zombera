@@ -216,6 +216,15 @@ _p.add_argument("--conform-relax-strength", type=float, default=0.6,
                help="tangential relax strength per pass. 12 passes at 0.6 measured folds 5.9%% and "
                     "lumpiness 11.2%% on the female shirt, against 11.0%% and 21.2%% with no conform - "
                     "this is what irons out the wrinkles authored into the cloth")
+_p.add_argument("--conform-taubin", action="store_true",
+               help="replace the conform relax's plain neighbour-averaging with a Taubin lambda|mu "
+                    "step, which does not shrink an open boundary (hem, cuffs, collar) on every pass. "
+                    "OFF by default; with it off the relax is the original arithmetic. Measured against "
+                    "the crop-top problem: 24 conform iterations without it pulled the hem to the ribs")
+_p.add_argument("--conform-pin-boundary", type=int, default=0, metavar="RINGS",
+               help="pin every vertex within RINGS graph rings of an open boundary (hem, cuffs, "
+                    "collar) so the relax cannot move it; 0 pins nothing. Measured against the crop-top "
+                    "problem, where repeated relax passes walked the hem 20+ cm up the torso")
 _p.add_argument("--conform-stiffness", type=float, default=0.85)
 _p.add_argument("--conform-max-move", type=float, default=0.06,
                help="metres a vertex may be displaced per conform iteration. The stage trace showed conform "
@@ -402,6 +411,15 @@ _p.add_argument("--hem-blend-below", dest="hem_blend_below", type=float, default
                     "on the cropped police shirt, a -0.14 m lift blended from spine1 pulled the shoulder and "
                     "sleeve junctions down with the skirt and opened the hem corners. A local band keeps the "
                     "sleeves, shoulders and collar exactly where the placer put them.")
+_p.add_argument("--hem-restore", action="store_true", default=False,
+               help="AFTER the conform relax, put the hem back on the waist line (lower_back - 0.03 m) with the "
+                    "same `set_hem` blend from spine1 the placer uses. The relax shrinks an open boundary, so the "
+                    "hem climbs with iterations: measured on the male shirt 8 -> 0.993 m, 16 -> 1.094, 24 -> 1.164, "
+                    "32 -> 1.217. Pinning the boundary holds the hem but freezes the COLLAR loop too high (it "
+                    "flares over the face), so restoring afterwards is the move that touches only the skirt")
+_p.add_argument("--hem-restore-offset", type=float, default=0.0,
+               help="metres added to the `--hem-restore` target. Positive shortens, negative lengthens - the same "
+                    "sign convention as `--hem-offset`. Only meaningful with `--hem-restore`")
 SHAPED_GARMENTS = {"White_Shirt"}
 PANTS_GARMENTS = {"Camo_Pants"}
 # Pieces that accept a hand-sculpt field (--bake-field) WITHOUT being dragged into every SHAPED_GARMENTS gate.
@@ -741,6 +759,14 @@ _p.add_argument("--bust-pad-standoff", dest="bust_pad_standoff", type=float, def
                help="metres the bust patch stands off the body")
 _p.add_argument("--torso-girth", dest="torso_girth", action="store_true", default=False,
                help="match the torso CIRCUMFERENCE to the body, not just its height. The uniform collar-to-hem scale cannot: the two rigs are 0.08%% apart in height and 19%% apart around the chest. Male lands on x1.000 by construction - see `scale_torso_girth`")
+_p.add_argument("--face-clearance", dest="face_clearance", action="store_true", default=False,
+               help="ITERATION 14, default OFF. Push inside/under-standoff FACE CENTRES out along the body "
+                    "normal, spreading the push over the face's vertices and half of it into their 1-ring. "
+                    "Points only: vertex count, faces and UVs are unchanged (unlike --chest-conform).")
+_p.add_argument("--face-clearance-standoff", dest="face_clearance_standoff", type=float, default=0.008,
+               help="metres a face centre is held clear of the body; 0.008 (8 mm) is the default")
+_p.add_argument("--face-clearance-passes", dest="face_clearance_passes", type=int, default=4,
+               help="maximum face-centre clearance passes; stops early when no face centre is inside")
 _p.add_argument("--chest-conform", dest="chest_conform", action="store_true", default=False,
                help="refine the chest band and place it ON the body instead of leaving the panel flat. Required to shape a bust: the body already has the form, and the panel needs vertices to carry it - see `conform_chest`")
 _p.add_argument("--chest-levels", dest="chest_levels", type=int, default=1,
@@ -795,6 +821,12 @@ _p.add_argument("--place-pitch", dest="place_pitch_deg", type=float, default=0.0
                help="degrees to pitch the placer's output about its OWN centre, about +X. SHIRT only; a row that "
                     "sets it on any other placer is refused. Positive tips the top of the garment toward +Y, which "
                     "is the body's back")
+_p.add_argument("--seat-by", dest="seat_by", choices=["hem", "shoulders"], default="hem",
+               help="what the placer seats the garment on. 'hem' (default) is the existing behaviour: the torso "
+                    "hem is moved onto the waist line and the WHOLE garment follows, which lifts a top that was "
+                    "already at `shoulder_top_z`. 'shoulders' skips that whole-garment move so the top stays where "
+                    "the placer put it and the sleeve drop pivots on the body's shoulder joint; the hem passes "
+                    "still set the length. SHAPED_GARMENTS only - ignored elsewhere")
 _p.add_argument("--deltoid-conform", dest="deltoid_conform", action="store_true", default=False,
                help="cover the deltoid on the garment's OWN surface: subdivide the shoulder band and push "
                     "the cloth that is inside the body out to body+standoff. Replaces the separate shoulder-pad "
@@ -990,6 +1022,20 @@ _p.add_argument("--sleeve-trim-start", dest="sleeve_trim_start", type=float, def
                     "102 and made the final state WORSE: self-intersections 7 -> 9, sharp edges 22 -> 23, "
                     "and the conform peak 64 -> 74, with tucks unchanged at 7. Trimming cloth in at the "
                     "seam fights the clearance that conform is doing there")
+_p.add_argument("--sleeve-size", action="store_true", default=False,
+               help="ITERATION 18, default OFF. Size each sleeve ring from the arm's own section BEFORE conform: "
+                    "recentre every ring on the shoulder->elbow axis (weight 1 on the cuff, fading to 0 at "
+                    "--sleeve-size-rings) and grow it to arm section + standoff + clear, never shrinking. "
+                    "Measured on the female: her sleeve enters the conform 0.089 m off the arm axis, so the "
+                    "projection pushes the opening to one side and bunches it (radius 0.031 m against a 0.063 m "
+                    "arm); recentred it lands at 0.061 m. On the male it raised folds 14 -> 63, so the shirt "
+                    "build applies it to F only")
+_p.add_argument("--sleeve-size-clear", type=float, default=0.012,
+               help="metres of extra clearance over arm section + standoff when growing a sleeve ring")
+_p.add_argument("--sleeve-size-rings", type=int, default=10,
+               help="graph rings from each cuff loop treated as sleeve; the recentre/grow weight fades to 0 here")
+_p.add_argument("--sleeve-size-bodies", default="M,F",
+               help="which body suffixes --sleeve-size applies to, same parsing as --cuff-radius-bodies")
 _p.add_argument("--sleeve-fade-gain", type=float, default=2.5,
                help="how many arm radii the sleeve-drop rotation takes to fade out. This band IS the seam "
                     "between the sleeve and the torso: measured, every remaining tuck on the female shirt "
@@ -1094,6 +1140,11 @@ try:
     import glove_xform
 except ImportError as exc:                       # pragma: no cover - keeps the old path working
     glove_xform = None
+try:
+    # Iteration 14: face-centre clearance, default OFF (see --face-clearance). Points only, no topology change.
+    import garment_clearance
+except ImportError as exc:                       # pragma: no cover - keeps the old path working
+    garment_clearance = None
 
 # -----------------------------------------------------------------------------------------------------------
 # Per-item values for the options the passes read off `opts`.
@@ -2130,6 +2181,38 @@ def trim_sleeve(points, L, mult=1.9, strength=0.85, t_start=0.12, region_mult=3.
     return out, {"trimmed": applied, "worst": worst}
 
 
+def _seat_shirt_hem(points, hem, L, item, seat_by):
+    """Put the torso hem on the waist line, or leave the placer's top alone under `--seat-by shoulders`.
+
+    The placer already set the TOP at `shoulder_top_z` and dropped the sleeves about the body's shoulder
+    joint. Moving the whole garment to seat a long source shirt's hem therefore lifts the collar, the
+    shoulders and the dropped sleeves with it; `shoulders` skips that move so the sleeve pivot and the body
+    agree, and the hem passes (which target an absolute height) still set the length. `place_lift_m`
+    survives as the per-item nudge either way.
+    """
+    if hem is None:
+        return points
+    want = L["lower_back"].z - 0.03
+    if seat_by == "shoulders":
+        if item not in SHAPED_GARMENTS:
+            log("      --seat-by shoulders ignored: %r is not a SHAPED garment" % item)
+        else:
+            log("      hem seat SKIPPED (--seat-by shoulders): torso hem at %.4f m, waist target %.4f m"
+                % (hem, want))
+            if opts.place_lift_m != 0.0:
+                points = [p + Vector((0.0, 0.0, opts.place_lift_m)) for p in points]
+                log("      hem nudge: %+.4f m (seat skipped)" % opts.place_lift_m)
+            return points
+    if abs(want - hem) > 1e-4:
+        points = [p + Vector((0.0, 0.0, want - hem)) for p in points]
+        log("      hem seated: %.4f -> %.4f m (waist target), whole garment moved %+.4f m"
+            % (hem, want, want - hem))
+    if opts.place_lift_m != 0.0:
+        points = [p + Vector((0.0, 0.0, opts.place_lift_m)) for p in points]
+        log("      hem nudge: %+.4f m on top of the seat" % opts.place_lift_m)
+    return points
+
+
 def place_shirt(points, L, obj):
     """T-shirt: a T-pose source has to come down to the body's measured A-pose arm angle."""
     if L.get("_source") in BODY_BUILT_GARMENTS:
@@ -2177,7 +2260,6 @@ def place_shirt(points, L, obj):
     # for cloth close to the arm's axis and fades to nothing for cloth further than the arm is fat.
     mode = opts.sleeve_weights
     if mode == "axis":
-        axes = {"L": (L["left_arm"], L["left_hand"]), "R": (L["right_arm"], L["right_hand"])}
         radius = L.get("arm_radius", 0.05)
         full = radius * opts.sleeve_axis_gain
         # THE BAND PRINTED HERE MUST BE THE BAND USED. This read `radius * 1.35` while `drop()` below used
@@ -2340,16 +2422,7 @@ def place_shirt(points, L, obj):
     #
     # The pitch runs before this so the seat is exact, and `place_lift_m` survives as a per-item nudge on top.
     hem = hem_level(pts, L.get("centre_x", 0.0), 0.6 * float(L.get("shoulder_half_width") or 0.20))
-    if hem is not None:
-        want = L["lower_back"].z - 0.03
-        if abs(want - hem) > 1e-4:
-            pts = [p + Vector((0.0, 0.0, want - hem)) for p in pts]
-            log("      hem seated: %.4f -> %.4f m (waist target), whole garment moved %+.4f m"
-                % (hem, want, want - hem))
-        if opts.place_lift_m != 0.0:
-            pts = [p + Vector((0.0, 0.0, opts.place_lift_m)) for p in pts]
-            log("      hem nudge: %+.4f m on top of the seat" % opts.place_lift_m)
-    return pts
+    return _seat_shirt_hem(pts, hem, L, _PLACING_ITEM[0], opts.seat_by)
 
 
 def place_pants(points, L, obj):
@@ -6550,6 +6623,33 @@ def set_hem(points, hem_target_z, blend_start_z, mask=None, hem_band=None):
     return out, {"moved": need}
 
 
+def restore_hem_after_conform(points, L, offset, say):
+    """Put the hem back on the waist line after the conform relax has shrunk it up the torso.
+
+    `garment_fit.conform` relaxes tangentially, and on an OPEN boundary that shrinks the cloth instead of just
+    smoothing it: measured on the male shirt the hem climbed with iterations, 8 -> 0.993 m, 16 -> 1.094,
+    24 -> 1.164, 32 -> 1.217. Pinning the boundary holds the hem but also freezes the COLLAR loop too high, so
+    it flares over the face - that is why pinning was rejected. Restoring afterwards reuses `set_hem`, whose
+    blend starts at spine1, so the collar, shoulders and sleeves stay exactly where the conform put them.
+
+    `set_hem` clamps ONE call to `MAX_HEM_MOVE` per vertex, so a move bigger than that is repeated (at most
+    three calls) until the hem is within 1 mm of the target. `offset` is metres added to the target, with the
+    same sign convention as `--hem-offset` (positive shortens).
+    """
+    target = L["lower_back"].z - 0.03 + offset
+    half_width = 0.6 * float(L.get("shoulder_half_width") or 0.20)
+    before = hem_level(points, L.get("centre_x", 0.0), half_width)
+    if before is None or abs(before - target) <= 1e-3:
+        return points
+    for _attempt in range(3):
+        points, _stats = set_hem(points, target, L["spine1"].z)
+        after = hem_level(points, L.get("centre_x", 0.0), half_width)
+        if after is None or abs(after - target) <= 1e-3:
+            break
+    say("hem restored: %.4f -> %.4f m (target %.4f)" % (before, after, target))
+    return points
+
+
 def set_collar_radius(points, tris, neck_xy, radius, blend_rings=3, body_bvh=None, standoff=0.0):
     """Set the collar opening to a real radius around the neck axis, on the FINISHED geometry.
 
@@ -9389,6 +9489,16 @@ def build_garment(src, name, L, rig, body, bvh_data, collection, max_influences)
     use_conform = (opts.conform and garment_fit is not None and src.name in conform_names)
     strength = None
     if use_conform:
+        _size_bodies = {s.strip().lstrip("_").upper()[:1]
+                        for s in opts.sleeve_size_bodies.split(",") if s.strip()}
+        if opts.sleeve_size and src.name in SHAPED_GARMENTS and body_tag(L) in _size_bodies:
+            import garment_sleeve_size
+            placed, szstats = garment_sleeve_size.size_sleeves(
+                placed, _fit_tris, L, bvh_data["verts"], opts.standoff,
+                opts.sleeve_size_clear, opts.sleeve_size_rings, log)
+            stats["sleeve_size"] = szstats
+            _trace.append(("sleevesize", self_hits(placed, _fit_tris), sharp_edges(placed, _fit_tris)))
+            dump_stage(opts.stage_dir, "sleevesize", placed, _fit_tris)
         tris = [tuple(ply.vertices) for ply in obj.data.polygons]
         surface = garment_fit.BodySurface(bvh_data["verts"], bvh_data["polys"], bvh_data["bvh"])
         # Damp the projection where it does damage. The stage trace put conform at 8 -> 31 sharp edges on
@@ -9427,7 +9537,8 @@ def build_garment(src, name, L, rig, body, bvh_data, collection, max_influences)
             smooth_passes=opts.conform_smooth, relax_passes=opts.conform_relax,
             boundary_scale=(opts.pants_boundary if src.name in PANTS_GARMENTS
                             else opts.conform_boundary), strength=strength,
-            relax_strength=opts.conform_relax_strength, max_move=opts.conform_max_move)
+            relax_strength=opts.conform_relax_strength, max_move=opts.conform_max_move,
+            taubin=opts.conform_taubin, pin_boundary_rings=opts.conform_pin_boundary)
         stats["conform"] = cstats
         log("      conform: %d boundary verts, chords %d->%d, folds %d->%d, worst move %.4f m"
             % (cstats["boundary_vertices"], cstats["chords_before"], cstats["chords_after"],
@@ -9435,6 +9546,8 @@ def build_garment(src, name, L, rig, body, bvh_data, collection, max_influences)
         _trace.append(("conform", self_hits(placed, _fit_tris), sharp_edges(placed, _fit_tris)))
     elif opts.conform and garment_fit is None:
         log("      conform SKIPPED: garment_fit module not importable (%s)" % _conform_import_error)
+    if opts.hem_restore and src.name in SHAPED_GARMENTS:
+        placed = restore_hem_after_conform(placed, L, opts.hem_restore_offset, log)
 
     # Final stand-off guarantee.
     #
@@ -9902,6 +10015,19 @@ def build_garment(src, name, L, rig, body, bvh_data, collection, max_influences)
     # THE CHEST, LAST, because every pass above can flatten it and the neck levelling in particular lifts the panel
     # clear of the pecs. See `expand_chest`: it sets a DEPTH from the body rather than a floor, which is what gives
     # the male chest its slab and the female bust its shape from one garment.
+
+    # ITERATION 14: FACE-CENTRE CLEARANCE, the last geometry step for a shaped garment. Every pass above moves
+    # VERTICES; none owns the middle of a face, and on the female shirt 6 of 1442 face centres still sit inside
+    # the body by up to 31.6 mm while 0 of 1493 vertices do. Points only - no vertices/faces/UVs are added, so
+    # the atlas survives (subdivision, --chest-conform, loses it and the build refuses). Default OFF.
+    if opts.face_clearance and src.name in SHAPED_GARMENTS and garment_clearance is not None:
+        placed, _fcstats = garment_clearance.clear_face_centres(
+            placed, tris_for_fit, bvh_data["bvh"],
+            standoff=opts.face_clearance_standoff, passes=opts.face_clearance_passes, say=log)
+        stats["face_clearance"] = _fcstats
+        _trace.append(("faceclear", self_hits(placed, tris_for_fit),
+                       sharp_edges(placed, tris_for_fit)))
+        dump_stage(opts.stage_dir, "faceclear", placed, tris_for_fit)
 
     if len(_trace) > 1:
         log("      self-intersections / sharp edges by stage: %s"

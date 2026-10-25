@@ -591,7 +591,7 @@ def settle(points, tris, body, standoff=0.012, passes=8, smooth_passes=2,
 def conform(points, tris, body, standoff=0.012, iterations=3, stiffness=0.85,
             smooth_passes=3, relax_passes=2, relax_strength=0.35,
             boundary_scale=0.18, near_limit=0.14, chord_passes=2, chord_gain=0.55,
-            fold_gain=0.25, max_move=0.06, strength=None):
+            fold_gain=0.25, max_move=0.06, strength=None, taubin=False, pin_boundary_rings=0):
     """Return (new_points, stats). Input points are world-space and are not modified in place.
 
     `strength` is an optional per-vertex multiplier, folded into every move. It is how a caller damps
@@ -602,6 +602,17 @@ def conform(points, tris, body, standoff=0.012, iterations=3, stiffness=0.85,
     pts = [p.copy() for p in points]
     n = len(pts)
     adjacency, boundary, rings = topology(tris, n)
+
+    # Both relax options are DEFAULT OFF. The module is imported lazily so the original path never
+    # depends on it, and `pinned` is empty when pinning is off - the relax loop below is then the
+    # original arithmetic, vertex for vertex.
+    garment_relax = None
+    pinned = set()
+    if taubin or pin_boundary_rings > 0:
+        import garment_relax as _garment_relax
+        garment_relax = _garment_relax
+        if pin_boundary_rings > 0:
+            pinned = garment_relax.boundary_pin_set(adjacency, boundary, pin_boundary_rings)
 
     # boundary protection: 0 at a boundary vertex, rising to 1 a few rings in
     weight = []
@@ -684,21 +695,27 @@ def conform(points, tris, body, standoff=0.012, iterations=3, stiffness=0.85,
             stats["projected"] += 1
 
         # ---------------------------------------------------------------- 3. tangential relax
-        for _pass in range(max(0, relax_passes)):
-            nxt = list(pts)
-            for i in range(n):
-                if not adjacency[i]:
-                    continue
-                acc = Vector((0.0, 0.0, 0.0))
-                for j in adjacency[i]:
-                    acc += pts[j]
-                avg = acc / len(adjacency[i])
-                delta = avg - pts[i]
-                hit = body.nearest(pts[i])
-                if hit is not None:
-                    delta = delta - hit[1] * delta.dot(hit[1])
-                nxt[i] = pts[i] + delta * relax_strength * weight[i]
-            pts = nxt
+        if taubin:
+            # Taubin's lambda|mu pair, weighted and pinned exactly like the original relax.
+            pts = garment_relax.taubin_relax(
+                pts, adjacency, body, relax_passes, relax_strength,
+                weights=weight, pinned=pinned)
+        else:
+            for _pass in range(max(0, relax_passes)):
+                nxt = list(pts)
+                for i in range(n):
+                    if i in pinned or not adjacency[i]:
+                        continue
+                    acc = Vector((0.0, 0.0, 0.0))
+                    for j in adjacency[i]:
+                        acc += pts[j]
+                    avg = acc / len(adjacency[i])
+                    delta = avg - pts[i]
+                    hit = body.nearest(pts[i])
+                    if hit is not None:
+                        delta = delta - hit[1] * delta.dot(hit[1])
+                    nxt[i] = pts[i] + delta * relax_strength * weight[i]
+                pts = nxt
 
     # ---------------------------------------------------------------- 4. repair chords and folds
     for _pass in range(max(0, chord_passes)):

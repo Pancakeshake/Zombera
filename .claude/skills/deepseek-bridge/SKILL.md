@@ -75,10 +75,15 @@ Every task shares one working tree, and this is a Unity project:
 
 Each of these cost a run. They apply to every brief.
 
-- **Lock the scope at the top of the brief.** One run ignored its brief and launched a different
-  five-garment batch into `clothes-fit/retopo-build218`, overwriting gitignored results that git
-  cannot restore. Open every brief with: ignore earlier sessions/memory; the one garment/file/stage
-  it may touch; the only folder it may write; folders it must never write.
+- **Lock the scope at the top of the brief.** Open every brief with: ignore earlier sessions/memory;
+  the one garment/file/stage it may touch; the only folder it may write; folders it must never write.
+  (Correction: a five-garment batch that once wrote into `clothes-fit/retopo-build218` was first
+  blamed on a bridge run ignoring its brief. The dsh web chat history shows it was the user's own
+  separate chat. The scope lock is still good practice, but it was not what that run showed.)
+- **Never assume a process belongs to your bridge run.** The user may have their own dsh web chats
+  running other jobs. Before stopping anything, walk the parent chain from the bridge's
+  `Invoke-DeepSeek.ps1` PID down (`Win32_Process.ParentProcessId`) and stop only that chain. Stopping
+  by "looks related" killed a different chat's work.
 - **Write the brief with the Write tool, not a shell heredoc.** Backslashes in Windows paths were
   mangled (`A:\Zombera\artifacts\remesh` became `A:\Zomberartifactsemesh`) by two layers of escaping.
 - **The bridge writes nothing until the run ends.** A long run looks frozen. Always pass
