@@ -248,7 +248,12 @@ CRADLE_GARMENTS = {"White_Shirt", "Camo_Pants", "Swat Armour", "Swat Pants", "Sw
                    # The six 2026-10-25 imports accept as cloth (the slot default), and `selfcheck` holds this
                    # set to the registry's `acceptance` in both directions.
                    "Button_Up_Shirt", "Long_shirt", "Singlet_Shirt", "Denim_Shorts", "Gym_Shorts",
-                   "Leather_Pants"}
+                   "Leather_Pants",
+                   # The six jackets are Chest/cloth, so the registry resolves them `shaped`; both literals
+                   # are what `selfcheck` compares the resolved row against, and every one of these is set
+                   # by `apply_spec` in a spec run. They are a new ITEM here, not a new decision.
+                   "Denim_Jacket", "Hi_Vis_Jacket", "High_Collared_Jacket", "Plaid_Jacket",
+                   "Brown_Leather_Jacket", "Fur_Rimmed_Jacket"}
 # Garments whose sleeves are mapped by `sleeve_landmark.py` from the garment's own natural points (cuff
 # loop -> armhole walk -> elbow at half length, wrist at full length) instead of by the graded drop. The
 # drop is SKIPPED for these, because the two are different answers to the same question and running both
@@ -287,6 +292,12 @@ GLOVE_REFLECT = {}
 # selection, then a turn about the shoulder onto the arm's axis and an axial-only scale that stops the cuff on the
 # wrist. Radii are never scaled, so the authored tube survives. `apply_spec` is the only writer.
 SLEEVE_RIGID_GARMENTS = set()
+# Garments whose long sleeve is placed BEFORE the conform by `garment_long_sleeve.py` (`sleeve_fit="arm"`):
+# cuff -> armhole walk, then a bend at the elbow onto wrist -> elbow -> the sleeve's own armhole ring, with an
+# axial-only scale. The conform has already flattened the thin Long_shirt sleeve by the time the rigid pass
+# sees it (measured: cuff r 0.0346 -> 0.0103, 2 bands survived, 42.7 deg kink), which is why this one runs
+# earlier. `apply_spec` is the only writer; empty means every other garment is byte-identical.
+SLEEVE_ARM_GARMENTS = set()
 _p.add_argument("--conform-sleeve", type=float, default=1.0,
                help="conform strength outboard of the shoulder joint. Projecting a sleeve as hard as the "
                     "torso collapses the sleeve tube into a flat shelf, so <1 is sometimes better")
@@ -424,7 +435,9 @@ _p.add_argument("--hem-restore", action="store_true", default=False,
 _p.add_argument("--hem-restore-offset", type=float, default=0.0,
                help="metres added to the `--hem-restore` target. Positive shortens, negative lengthens - the same "
                     "sign convention as `--hem-offset`. Only meaningful with `--hem-restore`")
-SHAPED_GARMENTS = {"White_Shirt", "Button_Up_Shirt", "Long_shirt"}
+SHAPED_GARMENTS = {"White_Shirt", "Button_Up_Shirt", "Long_shirt",
+                   "Denim_Jacket", "Hi_Vis_Jacket", "High_Collared_Jacket", "Plaid_Jacket",
+                   "Brown_Leather_Jacket", "Fur_Rimmed_Jacket"}
 PANTS_GARMENTS = {"Camo_Pants", "Leather_Pants"}
 # Pieces that accept a hand-sculpt field (--bake-field) WITHOUT being dragged into every SHAPED_GARMENTS gate.
 # The field contract is index-based, so the only requirement is that the piece reaches the shoe by the same
@@ -1117,6 +1130,10 @@ try:
     import sleeve_landmark
 except ImportError as exc:                       # pragma: no cover - keeps the old path working
     sleeve_landmark = None
+try:
+    import garment_long_sleeve
+except ImportError as exc:                       # pragma: no cover - keeps the old path working
+    garment_long_sleeve = None
 try:
     import bust_pad
 except ImportError as exc:                       # pragma: no cover - keeps the old path working
@@ -2421,7 +2438,7 @@ def place_shirt(points, L, obj):
         # recorded against `--sleeve-ramp`. On a source whose sleeve was built along the bone path there is nothing
         # to gain and a tube to lose, so the sleeve is left exactly where the placer put it.
         log("      sleeve drop SKIPPED: sleeve-fit=keep (the authored tube ships as it is, not re-placed)")
-    elif L.get("_source") in SLEEVE_LANDMARK_GARMENTS:
+    elif L.get("_source") in (SLEEVE_LANDMARK_GARMENTS | SLEEVE_ARM_GARMENTS):
         # THE DROP IS THE WRONG PRIMITIVE FOR THIS GARMENT, and `sleeve_landmark.py` replaces it. Two reasons,
         # both measured on the SWAT armour: the drop applies the body's arm angle (41.63 deg) as an INCREMENT
         # to a sleeve already authored 62.4 deg below horizontal, so it lands at 104 deg - past vertical and
@@ -2429,10 +2446,12 @@ def place_shirt(points, L, obj):
         # shell's 981 vertices, so most of the sleeve never rotates at all. The landmark pass runs after this
         # placer and moves the sleeve onto the arm, so pre-rotating it only gives that pass worse geometry to
         # start from. Skipping it is the single change that makes the two methods exclusive.
+        _mode = ("rigid" if L.get("_source") in SLEEVE_RIGID_GARMENTS else
+                 ("arm" if L.get("_source") in SLEEVE_ARM_GARMENTS else "landmarks"))
         log("      sleeve drop SKIPPED: sleeve-fit=%s (%s after placement)"
-            % ("rigid" if L.get("_source") in SLEEVE_RIGID_GARMENTS else "landmarks",
-               "the authored tube is moved" if L.get("_source") in SLEEVE_RIGID_GARMENTS
-               else "reparameterised"))
+            % (_mode, "the authored tube is moved" if _mode == "rigid" else
+               ("the tube is warped onto the arm bones before the conform" if _mode == "arm"
+                else "reparameterised")))
     elif mode == "auto" and surface is not None and tris:
         scored = sorted(((count_folds(drop(pts, m), tris, surface), m) for m in ("axis", "x")),
                         key=lambda t: t[0])
@@ -2450,7 +2469,8 @@ def place_shirt(points, L, obj):
     # by `build_garment` after the landmark map has put the sleeve on the arm. Measured on the armour as it
     # stands, before the map: 36 vertices pulled in, worst 0.0522 m, and tucks 492 -> 495, i.e. slightly
     # WORSE - it was trimming a sleeve that was not where it was assumed to be.
-    if opts.sleeve_trim > 0.0 and L.get("_source") not in (SLEEVE_LANDMARK_GARMENTS | SLEEVE_KEEP_GARMENTS):
+    if opts.sleeve_trim > 0.0 and L.get("_source") not in (SLEEVE_LANDMARK_GARMENTS | SLEEVE_KEEP_GARMENTS
+                                                          | SLEEVE_ARM_GARMENTS):
         before_folds = count_folds(pts, tris, surface) if (surface is not None and tris) else -1
         pts, tstats = trim_sleeve(pts, L, mult=opts.sleeve_trim,
                                  strength=opts.sleeve_trim_strength,
@@ -5080,6 +5100,17 @@ PLACERS = {
     "Denim_Shorts": place_pants,
     "Gym_Shorts": place_pants,
     "Leather_Pants": place_pants,
+    # THE SIX JACKETS (builds 236 / 238 cut blends). A jacket is a Chest item - SLOT_DEFAULTS has no outer
+    # layer - and its opening gate is `openings="jacket"`, so it shares the shirt placer exactly as the
+    # shirts do. Registered here because `pipeline.py --check` fails on a registry row this fit cannot place
+    # ("registry invents no extra items"); the sleeves themselves are unchanged until a row opts into
+    # `sleeve_fit="arm"`.
+    "Denim_Jacket": place_shirt,
+    "Hi_Vis_Jacket": place_shirt,
+    "High_Collared_Jacket": place_shirt,
+    "Plaid_Jacket": place_shirt,
+    "Brown_Leather_Jacket": place_shirt,
+    "Fur_Rimmed_Jacket": place_shirt,
 }
 
 # Per-item SEATS for the `headwear_helmet` placer, keyed by source object name. The SWAT helmet is not a cap:
@@ -5178,6 +5209,15 @@ ON_BODY_MEDIAN = {
     "Denim_Shorts": 0.050,
     "Gym_Shorts": 0.050,
     "Leather_Pants": 0.050,
+    # The six jackets are ordinary cloth over a body: the same 50 mm the shirts declare (the value the
+    # registry gives each row via `median_allowed_m`), not an outerwear allowance - the row does not declare
+    # a different number, and inventing one here would make the fit and the registry disagree.
+    "Denim_Jacket": 0.050,
+    "Hi_Vis_Jacket": 0.050,
+    "High_Collared_Jacket": 0.050,
+    "Plaid_Jacket": 0.050,
+    "Brown_Leather_Jacket": 0.050,
+    "Fur_Rimmed_Jacket": 0.050,
 }
 # Whatever the garment's design stand-off, SOME part of it must be close to the body, or it is not worn.
 ON_BODY_NEAREST = 0.045
@@ -5395,6 +5435,8 @@ def apply_spec(path):
          else SLEEVE_RIGID_GARMENTS.discard)(name)
         (SLEEVE_KEEP_GARMENTS.add if row.get("sleeve_fit") == "keep"
          else SLEEVE_KEEP_GARMENTS.discard)(name)
+        (SLEEVE_ARM_GARMENTS.add if row.get("sleeve_fit") == "arm"
+         else SLEEVE_ARM_GARMENTS.discard)(name)
         (BODY_BUILT_GARMENTS.add if row.get("body_built") else BODY_BUILT_GARMENTS.discard)(name)
         (GLOVE_FINGER_GARMENTS.add if row.get("glove_fingers")
          else GLOVE_FINGER_GARMENTS.discard)(name)
@@ -5648,6 +5690,8 @@ def apply_spec(path):
             problems.append("%s sleeve-rigid" % name)
         if (name in SLEEVE_KEEP_GARMENTS) != (row.get("sleeve_fit") == "keep"):
             problems.append("%s sleeve-keep" % name)
+        if (name in SLEEVE_ARM_GARMENTS) != (row.get("sleeve_fit") == "arm"):
+            problems.append("%s sleeve-arm" % name)
         if (name in BODY_BUILT_GARMENTS) != bool(row.get("body_built")):
             problems.append("%s body-built" % name)
         if row.get("sleeve_fit") and row.get("route_sleeves"):
@@ -9591,12 +9635,39 @@ def build_garment(src, name, L, rig, body, bvh_data, collection, max_influences)
                        round(before[5] - before[4], 4))
 
     conform_names = {n.strip() for n in opts.conform_garments.split(",") if n.strip()}
+
+    def _arm_sleeves():
+        """`sleeve_fit="arm"`: warp the long sleeve onto the arm bones BEFORE the conform flattens it.
+
+        The measured reason is in `garment_long_sleeve.py`. It runs after `--sleeve-size` (which recentres
+        ring-by-ring on the upper-arm axis) and before `garment_fit.conform`, and every clearance pass that
+        follows sees the sleeve already on the arm. Off unless a registry row says `sleeve_fit="arm"`.
+        """
+        nonlocal placed
+        if src.name not in SLEEVE_ARM_GARMENTS:
+            return
+        if garment_long_sleeve is None:
+            log("      arm sleeve SKIPPED: garment_long_sleeve.py not importable")
+            return
+        placed, _armstats = garment_long_sleeve.fit(placed, _fit_tris, L, body_bvh=bvh_data["bvh"], say=log)
+        stats["sleeve"] = _armstats
+        garment_long_sleeve.tip_errors(placed, _armstats)
+        for _row in _armstats.get("sides") or []:
+            if _row.get("ok"):
+                log("      arm sleeve %s after the warp: cuff -> wrist %.4f m"
+                    % (_row["side"], _row.get("tip_err", 9.99)))
+        _trace.append(("arm", self_hits(placed, _fit_tris), sharp_edges(placed, _fit_tris)))
+        dump_stage(opts.stage_dir, "arm", placed, _fit_tris)
     # The whole conform FAMILY - conform, equidistribute, iron - is gated on this, not just conform
     # itself. Measured per garment: the draped pieces improve dramatically (shirt 0 self-intersections,
     # trousers 0), but a closed shell around a limb or a head is destroyed by it - the cap went to 697
     # self-intersecting face pairs and the boots to 473, against 6 and 7 in their sources. A cap and a
     # boot are SUPPOSED to stand off; projecting them onto the body collapses them.
     use_conform = (opts.conform and garment_fit is not None and src.name in conform_names)
+    if not use_conform:
+        # No conform means there is no `sleeve-size` and no projection to hand the arm to, but the arm path
+        # still places the sleeve and the caller's clearance passes still run, so it runs here instead.
+        _arm_sleeves()
     strength = None
     if use_conform:
         _size_bodies = {s.strip().lstrip("_").upper()[:1]
@@ -9609,6 +9680,7 @@ def build_garment(src, name, L, rig, body, bvh_data, collection, max_influences)
             stats["sleeve_size"] = szstats
             _trace.append(("sleevesize", self_hits(placed, _fit_tris), sharp_edges(placed, _fit_tris)))
             dump_stage(opts.stage_dir, "sleevesize", placed, _fit_tris)
+        _arm_sleeves()
         tris = [tuple(ply.vertices) for ply in obj.data.polygons]
         surface = garment_fit.BodySurface(bvh_data["verts"], bvh_data["polys"], bvh_data["bvh"])
         # Damp the projection where it does damage. The stage trace put conform at 8 -> 31 sharp edges on
@@ -9641,6 +9713,22 @@ def build_garment(src, name, L, rig, body, bvh_data, collection, max_influences)
                 strength.append(s)
             log("      conform damping: shoulder x%.2f within %.3f m (fading to %.3f), sleeve x%.2f"
                 % (opts.conform_shoulder, near, far, opts.conform_sleeve))
+        if src.name in SLEEVE_ARM_GARMENTS and stats.get("sleeve"):
+            # THE CUFF RING IS THE ANCHOR, and only the cuff ring. Measured: leaving the whole placed sleeve
+            # unpinned let the conform slide the cuff 0.287 m (M) / 0.410 m (F) up the arm, because a tube
+            # projected onto a limb has a null direction ALONG the limb and nothing held its end; pinning the
+            # WHOLE tube instead left it inside the arm (16/22, body-through and low penetration) because the
+            # conform's chord/fold repair could not touch it. So the cuff ring stays exactly where the warp put
+            # it and the rest of the sleeve is conformed normally, which is what resolves the penetration.
+            _sel = set()
+            for _row in stats["sleeve"].get("sides") or []:
+                if _row.get("ok"):
+                    _sel.update(_row.get("cuff_indices") or [])
+            if strength is None:
+                strength = [1.0] * len(placed)
+            for _i in _sel:
+                strength[_i] = 0.0
+            log("      arm sleeve: %d cuff-ring verts pinned through the conform (strength 0)" % len(_sel))
         placed, cstats = garment_fit.conform(
             placed, tris, surface, standoff=opts.standoff,
             iterations=opts.conform_iterations, stiffness=opts.conform_stiffness,
@@ -9653,6 +9741,20 @@ def build_garment(src, name, L, rig, body, bvh_data, collection, max_influences)
         log("      conform: %d boundary verts, chords %d->%d, folds %d->%d, worst move %.4f m"
             % (cstats["boundary_vertices"], cstats["chords_before"], cstats["chords_after"],
                cstats["folds_before"], cstats["folds_after"], cstats["worst_move"]))
+        if src.name in SLEEVE_ARM_GARMENTS and stats.get("sleeve") is not None:
+            garment_long_sleeve.tip_errors(placed, stats["sleeve"])
+            for _r in stats["sleeve"].get("sides") or []:
+                if not _r.get("ok"):
+                    continue
+                _c = sum((placed[i] for i in _r["cuff_indices"]), Vector()) / len(_r["cuff_indices"])
+                log("      arm sleeve after conform: %s %.4f m, cuff centre (%.3f, %.3f, %.3f), wrist %s"
+                    % (_r["side"], _r.get("tip_err", 9.99), _c.x, _c.y, _c.z, _r["wrist"]))
+                for _i in _r["cuff_indices"][:4]:
+                    _hit = bvh_data["bvh"].find_nearest(placed[_i], 0.4)
+                    if _hit[0] is not None:
+                        log("        cuff v%d (%.3f, %.3f, %.3f) nearest (%.3f, %.3f, %.3f) d %.4f"
+                            % (_i, placed[_i].x, placed[_i].y, placed[_i].z,
+                               _hit[0].x, _hit[0].y, _hit[0].z, _hit[3]))
         _trace.append(("conform", self_hits(placed, _fit_tris), sharp_edges(placed, _fit_tris)))
     elif opts.conform and garment_fit is None:
         log("      conform SKIPPED: garment_fit module not importable (%s)" % _conform_import_error)
@@ -10209,6 +10311,32 @@ def build_garment(src, name, L, rig, body, bvh_data, collection, max_influences)
     # LANDMARK SLEEVES. Last of the placement passes, on the unchanged source topology: the rigid tube is moved
     # onto the arm after the torso has stopped moving, so nothing drags it afterwards. It is also why the placer
     # must NOT have dropped the sleeve first - see the skip in `place_shirt`.
+    if src.name in SLEEVE_ARM_GARMENTS and stats.get("sleeve") is not None:
+        # THE CUFF ERROR MUST BE THE FINAL ONE. The arm path ran before the conform, and the check below
+        # certifies the cuff is on the wrist; measuring that before the conform/clearance passes is exactly
+        # the stale-number failure the rigid path's comment records. Re-seat the sleeve end (a translation
+        # with a fade over 3 rings) and re-measure on the final positions.
+        _seat = garment_long_sleeve.seat_cuffs(placed, stats["sleeve"], tris_for_fit)
+        log("      arm sleeve: cuff re-seated on the wrist after the clearance passes (worst %.4f m)" % _seat)
+        if use_conform and garment_fit is not None:
+            # THE RE-SEAT IS A TRANSLATION AND CAN PUSH THE END RING INTO THE BODY, so it is followed by a
+            # short settle. Measured without it: 46/990 vertices inside (low penetration) and 3.17% face
+            # centres through the cloth on a sleeve whose cuff had been re-seated 55 mm. The settle is 3
+            # passes, not a full conform, and only moves vertices that are actually inside.
+            placed, _seatfix = garment_fit.settle(
+                placed, tris_for_fit, surface, standoff=opts.standoff, passes=3,
+                smooth_passes=1, max_step=opts.settle_step)
+            log("      arm sleeve: re-seat settle %d vertex-moves" % _seatfix["moved"])
+            garment_long_sleeve.tip_errors(placed, stats["sleeve"])
+            _left = max((r.get("tip_err", 0.0) for r in stats["sleeve"].get("sides") or []), default=0.0)
+            if _left > 0.02:
+                _seat2 = garment_long_sleeve.seat_cuffs(placed, stats["sleeve"], tris_for_fit)
+                log("      arm sleeve: cuff re-seated again by %.4f m" % _seat2)
+        garment_long_sleeve.tip_errors(placed, stats["sleeve"])
+        for _row in stats["sleeve"].get("sides") or []:
+            log("      arm sleeve %s final: %s"
+                % (_row["side"], ("REFUSED - " + _row["reason"]) if not _row["ok"]
+                   else ("cuff -> wrist %.4f m" % _row.get("tip_err", 9.99))))
     if src.name in SLEEVE_KEEP_GARMENTS:
         # NOTHING RUNS. The sleeve is already the tube that ships, so the map is not a fit here - it is a
         # re-derivation of geometry the source already placed on the bone path (see `sleeve_landmark.fit`: it
@@ -11003,7 +11131,8 @@ def main():
     # PLUS one landmark-sleeve check per landmark garment per body. A refused side records that check as
     # FAILED rather than skipping it, so every landmark garment contributes exactly one extra check per body
     # and the arithmetic below cannot drift from `gates.fit_expected_checks`.
-    sleeve_garments = [g for g in garment_names if g in SLEEVE_LANDMARK_GARMENTS]
+    sleeve_garments = [g for g in garment_names
+                       if g in SLEEVE_LANDMARK_GARMENTS or g in SLEEVE_ARM_GARMENTS]
     # 10, not 8: `surface faces outward` and `no body through the cloth` were added because the eight that
     # were here are all satisfied by a garment that renders with the body showing through it. The multiplier
     # lives here and in `gates.fit_expected_checks` and nowhere else.

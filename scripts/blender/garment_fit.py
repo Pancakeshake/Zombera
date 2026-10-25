@@ -252,7 +252,7 @@ def relax_tangential(points, tris, body, passes=8, strength=0.4, strength_per_ve
 
 
 def equidistribute(points, tris, body, standoff=0.012, passes=10, strength=0.5,
-                   hold_boundary=True, near_limit=0.25):
+                   hold_boundary=True, near_limit=0.25, strength_per_vertex=None):
     """Spread the garment evenly over the body SURFACE by pulling each vertex toward where its
     neighbours actually are on that surface, then clamping it back to the shell.
 
@@ -299,6 +299,9 @@ def equidistribute(points, tris, body, standoff=0.012, passes=10, strength=0.5,
                 continue
             if hold_boundary and i in boundary:
                 continue
+            w = 1.0 if strength_per_vertex is None else max(0.0, min(1.0, strength_per_vertex[i]))
+            if w <= 0.0:
+                continue
             acc = Vector((0.0, 0.0, 0.0))
             for j in adjacency[i]:
                 acc += pts[j]
@@ -308,7 +311,7 @@ def equidistribute(points, tris, body, standoff=0.012, passes=10, strength=0.5,
                 continue
             _, loc, nor = s
             target = loc + nor * standoff
-            candidate = pts[i] + (target - pts[i]) * strength
+            candidate = pts[i] + (target - pts[i]) * (strength * w)
             s2 = body.signed(candidate, near_limit)
             if s2 is not None:
                 _, loc2, nor2 = s2

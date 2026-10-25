@@ -147,7 +147,7 @@ def set_name(source_object):
 #                lands on the wrist while every ring keeps its authored radius. This is the answer for a sleeve
 #                that is already a tube and has to end at the wrist - the map re-derives the cross-section, and
 #                on the SWAT armour that turned a 0.196 m shoulder ring into the top of a 0.054 m cuff (a cone).
-SLEEVE_FIT_METHODS = ("landmarks", "rigid", "keep")
+SLEEVE_FIT_METHODS = ("landmarks", "rigid", "keep", "arm")
 # Must match `sleeve_landmark.SLEEVE_ANCHORS`; kept here so the registry can refuse a typo at plan time rather
 # than have the Blender pass refuse it mid-run.
 SLEEVE_ANCHORS = ("armhole", "shoulder")
@@ -827,6 +827,15 @@ ITEMS = {
     "Long_shirt":      dict(slot="Chest", poly_budget=1000, drop_invented=True,
                             conform=True, shaped=True,
                             size_from="openings", sleeve_drop_measured="centre",
+                            # LONG SLEEVES, MEASURED (artifacts/long-sleeves/lab/LAB.csv). The rigid path
+                            # cannot fit this source: it runs after the conform has flattened the thin
+                            # sleeve (cuff r 0.0346 -> 0.0103 m) and keeps only 2 bands (42.7 deg kink).
+                            # `arm` place the sleeve before the conform: 20/22 vs 19/20, cuff -> wrist
+                            # 0.004/0.020 m (base 0.30/0.45), male arm coverage 86.2% (base 15.0%).
+                            # REMAINING: female arm coverage 7.5% (base 10.0%) - her thin sleeve is not
+                            # carried outside the arm by this path; the F stand-off is the baseline's own
+                            # failure. Reported as USABLE WITH ISSUES in the long-sleeves report.
+                            sleeve_fit="arm",
                             source_clean="rips"),  # source's openings are authored
     "Singlet_Shirt":   dict(slot="Chest", poly_budget=1000, drop_invented=True,
                             openings="singlet",  # a tank top's armholes are not a shirt's cuffs
