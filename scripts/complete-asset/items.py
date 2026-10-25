@@ -832,6 +832,7 @@ ITEMS = {
                             source_clean="rips"),  # source's openings are authored
     "Gym_Shorts":      dict(slot="Legs", poly_budget=1000, drop_invented=True,
                             conform=True, pants=False, size_from="openings",
+                            place_lift_m=0.10,  # waistband top to the waist (lab: -9.8/-8.1 cm -> within 3 cm, 20/20)
                             source_clean="rips"),  # source's openings are authored
     "Leather_Pants":   dict(slot="Legs", poly_budget=1000, drop_invented=True,
                             conform=True, pants=True, place_lift_m=0.03,
