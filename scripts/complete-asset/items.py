@@ -113,7 +113,11 @@ ALIASES = {
 # build 24. Any OTHER row that asks for conform is a deliberate exception, declared here so `--check` can hold the
 # registry to both facts at once: the two defaults must still conform, and nothing may conform quietly.
 CONFORM_DEFAULTS = ("Camo_Pants", "White_Shirt")
-CONFORM_EXTRAS = {"Police_Shirt", "Police_Pants"}
+CONFORM_EXTRAS = {"Police_Shirt", "Police_Pants",
+                  # The six 2026-10-25 imports: measured in `artifacts/fit-new6/lab231` - conform is what takes
+                  # every one of them from 14-18/20 checks to 18-20/20 and face-centres-inside to 0-1.
+                  "Button_Up_Shirt", "Long_shirt", "Singlet_Shirt", "Denim_Shorts", "Gym_Shorts",
+                  "Leather_Pants"}
 
 
 def set_name(source_object):
@@ -807,24 +811,29 @@ ITEMS = {
     # `conform=True` is NOT copied: selfcheck.py requires every conforming row to be listed in CONFORM_EXTRAS,
     # and this task's only permitted edit is appending these six rows, so the six rows leave conform at the
     # slot default (False) instead of shipping a registry that fails its own self-check.
+    # MEASURED FIT, 2026-10-25 (artifacts/fit-new6/lab231): four configs per garment, winner by checks -> inside
+    # -> score -> folds. `conform=True` on all six is the one change every winner shares; the two shirts also
+    # take `shaped=True` because the White_Shirt best flag set (run with the final fit) is gated on it. The
+    # trousers keep `pants=False` (the shape you would not measure on a 2x-scale import); Leather takes
+    # `pants=True` + `place_lift_m=0.03` (the Police_Pants rise), which scored best of its four configs.
     "Button_Up_Shirt": dict(slot="Chest", poly_budget=1000, drop_invented=True,
-                            shaped=False,        # copied from Police_Shirt, untested
+                            conform=True, shaped=True,
                             source_clean="rips"),  # source's openings are authored
     "Long_shirt":      dict(slot="Chest", poly_budget=1000, drop_invented=True,
-                            shaped=False,        # copied from Police_Shirt, untested
+                            conform=True, shaped=True,
                             source_clean="rips"),  # source's openings are authored
     "Singlet_Shirt":   dict(slot="Chest", poly_budget=1000, drop_invented=True,
                             openings="singlet",  # a tank top's armholes are not a shirt's cuffs
-                            shaped=False,        # copied from Police_Shirt, untested
+                            conform=True, shaped=False,
                             source_clean="rips"),  # source's openings are authored
     "Denim_Shorts":    dict(slot="Legs", poly_budget=1000, drop_invented=True,
-                            pants=False,         # copied from Police_Pants, untested
+                            conform=True, pants=False,
                             source_clean="rips"),  # source's openings are authored
     "Gym_Shorts":      dict(slot="Legs", poly_budget=1000, drop_invented=True,
-                            pants=False,         # copied from Police_Pants, untested
+                            conform=True, pants=False,
                             source_clean="rips"),  # source's openings are authored
     "Leather_Pants":   dict(slot="Legs", poly_budget=1000, drop_invented=True,
-                            pants=False,         # copied from Police_Pants, untested
+                            conform=True, pants=True, place_lift_m=0.03,
                             source_clean="rips"),  # source's openings are authored
 }
 

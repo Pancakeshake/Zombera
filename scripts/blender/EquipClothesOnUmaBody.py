@@ -244,7 +244,11 @@ _p.add_argument("--conform-garments", default="White_Shirt,Camo_Pants",
 # THE POLICE SHIRT AND TROUSERS ARE CLOTH, not shells: they are a soft uniform over a body, and `--check` holds
 # this set and the registry's `acceptance` to the same answer in both directions.
 CRADLE_GARMENTS = {"White_Shirt", "Camo_Pants", "Swat Armour", "Swat Pants", "Swat_Gloves",
-                   "Fire_Mans_Gloves", "Police_Shirt", "Police_Pants"}
+                   "Fire_Mans_Gloves", "Police_Shirt", "Police_Pants",
+                   # The six 2026-10-25 imports accept as cloth (the slot default), and `selfcheck` holds this
+                   # set to the registry's `acceptance` in both directions.
+                   "Button_Up_Shirt", "Long_shirt", "Singlet_Shirt", "Denim_Shorts", "Gym_Shorts",
+                   "Leather_Pants"}
 # Garments whose sleeves are mapped by `sleeve_landmark.py` from the garment's own natural points (cuff
 # loop -> armhole walk -> elbow at half length, wrist at full length) instead of by the graded drop. The
 # drop is SKIPPED for these, because the two are different answers to the same question and running both
@@ -420,8 +424,8 @@ _p.add_argument("--hem-restore", action="store_true", default=False,
 _p.add_argument("--hem-restore-offset", type=float, default=0.0,
                help="metres added to the `--hem-restore` target. Positive shortens, negative lengthens - the same "
                     "sign convention as `--hem-offset`. Only meaningful with `--hem-restore`")
-SHAPED_GARMENTS = {"White_Shirt"}
-PANTS_GARMENTS = {"Camo_Pants"}
+SHAPED_GARMENTS = {"White_Shirt", "Button_Up_Shirt", "Long_shirt"}
+PANTS_GARMENTS = {"Camo_Pants", "Leather_Pants"}
 # Pieces that accept a hand-sculpt field (--bake-field) WITHOUT being dragged into every SHAPED_GARMENTS gate.
 # The field contract is index-based, so the only requirement is that the piece reaches the shoe by the same
 # vertex order it was sculpted in - not that it is a draped shirt. Keeping this separate matters: adding a name
@@ -5026,6 +5030,15 @@ PLACERS = {
     # helmet (front shield + long tail brim) and a full-face police helmet on `headwear_helmet`, beside the SWAT control.
     "Fire_Man_Helmet": place_headwear_helmet,
     "Police_Helmet": place_headwear_helmet,
+    # THE SIX 2026-10-25 IMPORTS (build 228's padded+cut sources). Imported shells in the same convention as
+    # every other row here (longest dimension ~1, one UV layer, no vertex groups), so each reuses the strategy
+    # its wardrobe slot already has: a shirt/singlet is `place_shirt`, legwear is `place_pants`.
+    "Button_Up_Shirt": place_shirt,
+    "Long_shirt": place_shirt,
+    "Singlet_Shirt": place_shirt,
+    "Denim_Shorts": place_pants,
+    "Gym_Shorts": place_pants,
+    "Leather_Pants": place_pants,
 }
 
 # Per-item SEATS for the `headwear_helmet` placer, keyed by source object name. The SWAT helmet is not a cap:
@@ -5117,6 +5130,13 @@ ON_BODY_MEDIAN = {
     # The headwear test set takes the Helmet slot default, the same 60 mm the SWAT helmet is held to.
     "Fire_Man_Helmet": 0.060,
     "Police_Helmet": 0.060,
+    # The six 2026-10-25 imports are ordinary cloth over a body: the same 50 mm White_Shirt/Camo_Pants declare.
+    "Button_Up_Shirt": 0.050,
+    "Long_shirt": 0.050,
+    "Singlet_Shirt": 0.050,
+    "Denim_Shorts": 0.050,
+    "Gym_Shorts": 0.050,
+    "Leather_Pants": 0.050,
 }
 # Whatever the garment's design stand-off, SOME part of it must be close to the body, or it is not worn.
 ON_BODY_NEAREST = 0.045
