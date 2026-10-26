@@ -122,11 +122,17 @@ BODY_PINS = {
         308, "posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shirt_M, fit verify 9/10)"),
     ("Button_Up_Shirt", "F"): (
         309, "posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shirt_F, fit verify 10/10)"),
+    ("Long_shirt", "M"): (
+        314, "cloth-drape v2 adopted from artifacts/shirtdrape3 (Long_shirt_drape_M_A: placement v3, "
+             "collar scale 1.1208, seat top; fit verify 9/10, only stand-off p95 73.8 mm)"),
+    ("Long_shirt", "F"): (
+        315, "cloth-drape v2 adopted from artifacts/shirtdrape3 (Long_shirt_drape_F_A: placement v3, "
+             "shared authored scale 1.1208, seat top; fit verify 9/10, only stand-off p95 76.1 mm)"),
     ("Singlet_Shirt", "M"): (
-        313, "posed fit re-run after the zero-weight fix (artifacts/posedweights): 42 armhole-rim "
-             "vertices limit_arm_weights had left at weight sum 0 are flood-filled from their nearest "
-             "weighted neighbours + normalised; geometry identical to build 310 (max displacement 0), "
-             "fit verify 9/10 (only the pre-existing stand-off p95 52.9 mm remains)"),
+        316, "cloth-drape adopted from artifacts/shirtdrape3 (Singlet_Shirt_drape_M_A: placement v3, "
+             "median scale 0.84564, seat top; fit verify 9/10, only stand-off p95 76.7 mm). Replaces "
+             "the posed build 313 for this body; geometry/weights cleaned before staging (max "
+             "displacement vs the drape output 0, weight sums 0.999999959-1.000000041)"),
     ("Singlet_Shirt", "F"): (
         311, "posed fit adopted from artifacts/posedshirts/v2 (Singlet_Shirt_F, fit verify 10/10)"),
     ("White_Shirt", "M"): (

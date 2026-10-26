@@ -10,13 +10,21 @@
       "build": 308,
       "reason": "posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shirt_M, fit verify 9/10)"
     },
+    "Long_shirt|F": {
+      "build": 315,
+      "reason": "cloth-drape v2 adopted from artifacts/shirtdrape3 (Long_shirt_drape_F_A: placement v3, shared authored scale 1.1208, seat top; fit verify 9/10, only stand-off p95 76.1 mm)"
+    },
+    "Long_shirt|M": {
+      "build": 314,
+      "reason": "cloth-drape v2 adopted from artifacts/shirtdrape3 (Long_shirt_drape_M_A: placement v3, collar scale 1.1208, seat top; fit verify 9/10, only stand-off p95 73.8 mm)"
+    },
     "Singlet_Shirt|F": {
       "build": 311,
       "reason": "posed fit adopted from artifacts/posedshirts/v2 (Singlet_Shirt_F, fit verify 10/10)"
     },
     "Singlet_Shirt|M": {
-      "build": 313,
-      "reason": "posed fit re-run after the zero-weight fix (artifacts/posedweights): 42 armhole-rim vertices limit_arm_weights had left at weight sum 0 are flood-filled from their nearest weighted neighbours + normalised; geometry identical to build 310 (max displacement 0), fit verify 9/10 (only the pre-existing stand-off p95 52.9 mm remains)"
+      "build": 316,
+      "reason": "cloth-drape adopted from artifacts/shirtdrape3 (Singlet_Shirt_drape_M_A: placement v3, median scale 0.84564, seat top; fit verify 9/10, only stand-off p95 76.7 mm). Replaces the posed build 313 for this body; geometry/weights cleaned before staging (max displacement vs the drape output 0, weight sums 0.999999959-1.000000041)"
     },
     "White_Shirt|M": {
       "build": 312,
@@ -7301,22 +7309,52 @@
       "status": "derived"
     },
     {
+      "body_builds": {
+        "F": 315,
+        "M": 314
+      },
+      "body_fitted_blend": {
+        "F": "A:\\Zombera\\clothes-fit\\build315\\steps\\04-fit\\fitted.blend",
+        "M": "A:\\Zombera\\clothes-fit\\build314\\steps\\04-fit\\fitted.blend"
+      },
+      "body_pins": {
+        "F": {
+          "build": 315,
+          "checks": {
+            "expected": 10,
+            "passed": 9
+          },
+          "evidence": "report",
+          "fit_args": "--item Long_shirt --race female --preset shirt --variant A --placement v3 --v3-seat top --scale 1.1208",
+          "reason": "cloth-drape v2 adopted from artifacts/shirtdrape3 (Long_shirt_drape_F_A: placement v3, shared authored scale 1.1208, seat top; fit verify 9/10, only stand-off p95 76.1 mm)"
+        },
+        "M": {
+          "build": 314,
+          "checks": {
+            "expected": 10,
+            "passed": 9
+          },
+          "evidence": "report",
+          "fit_args": "--item Long_shirt --race male --preset shirt --variant A --placement v3 --v3-seat top --scale-basis collar",
+          "reason": "cloth-drape v2 adopted from artifacts/shirtdrape3 (Long_shirt_drape_M_A: placement v3, collar scale 1.1208, seat top; fit verify 9/10, only stand-off p95 73.8 mm)"
+        }
+      },
       "checks": {
         "Female": {
-          "expected": 11,
+          "expected": 10,
           "failing": [
             "stand-off as designed"
           ],
           "inferred": false,
-          "passed": 10
+          "passed": 9
         },
         "Male": {
-          "expected": 11,
+          "expected": 10,
           "failing": [
-            "no body through the cloth"
+            "stand-off as designed"
           ],
           "inferred": false,
-          "passed": 10
+          "passed": 9
         }
       },
       "checks_source": "report",
@@ -7324,44 +7362,47 @@
       "expected_checks_per_body": 11,
       "failing": [
         "Male Long_shirt: no body through the cloth",
-        "Female Long_shirt: stand-off as designed"
+        "Female Long_shirt: stand-off as designed",
+        "Male Long_shirt: stand-off as designed"
       ],
       "fingerprints": {
         "F": {
           "bounds": {
             "max": [
-              67.926399,
-              66.25676,
-              12.705404
+              64.194298,
+              61.996521,
+              12.081846
             ],
             "min": [
-              3.766099,
-              -65.787537,
-              -23.806824
+              3.443937,
+              -62.274071,
+              -22.961197
             ]
           },
+          "build": 315,
           "object": "Long_shirt_F",
           "polys": 946,
-          "sha1": "d322befc4924716f76507629f9618e6091875472",
-          "verts": 990
+          "sha1": "446a8241cfd1f520e3ee21b318e2884870ce3024",
+          "verts": 989
         },
         "M": {
           "bounds": {
             "max": [
-              68.463173,
-              65.297432,
-              17.348616
+              69.85537,
+              65.933167,
+              16.614889
             ],
             "min": [
-              9.354838,
-              -65.375778,
-              -30.354654
+              6.320948,
+              -67.84301,
+              -26.489252
             ]
           },
+          "build": 314,
           "object": "Long_shirt_M",
           "polys": 946,
-          "sha1": "c0abe757427b9f7950b5ab2e3eac03db84a2c6aa",
-          "verts": 990
+          "sha1": "437a06744d87f7889e4d8be1e8663a856b2276f1",
+          "verts": 989
         }
       },
       "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
@@ -7373,9 +7414,11 @@
       "item": "Long_shirt",
       "keep_builds": [
         "build240",
+        "build314",
+        "build315",
         "retopo-build228"
       ],
-      "reason": "shipped long-sleeve fit: artifacts/long-sleeves final run (build 240) with the White_Shirt best flags; build 233 is the earlier all-six run",
+      "reason": "shipped long-sleeve fit: artifacts/long-sleeves final run (build 240) with the White_Shirt best flags; build 233 is the earlier all-six run; BODY PIN M -> build 314 (cloth-drape v2 adopted from artifacts/shirtdrape3 (Long_shirt_drape_M_A: placement v3, collar scale 1.1208, seat top; fit verify 9/10, only stand-off p95 73.8 mm)): 9/10 checks; BODY PIN F -> build 315 (cloth-drape v2 adopted from artifacts/shirtdrape3 (Long_shirt_drape_F_A: placement v3, shared authored scale 1.1208, seat top; fit verify 9/10, only stand-off p95 76.1 mm)): 9/10 checks",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Long_shirt\" --race both --until fit --build 240",
       "slot": "Chest",
       "source": {
@@ -7485,11 +7528,11 @@
     {
       "body_builds": {
         "F": 311,
-        "M": 313
+        "M": 316
       },
       "body_fitted_blend": {
         "F": "A:\\Zombera\\clothes-fit\\build311\\steps\\04-fit\\fitted.blend",
-        "M": "A:\\Zombera\\clothes-fit\\build313\\steps\\04-fit\\fitted.blend"
+        "M": "A:\\Zombera\\clothes-fit\\build316\\steps\\04-fit\\fitted.blend"
       },
       "body_pins": {
         "F": {
@@ -7503,14 +7546,14 @@
           "reason": "posed fit adopted from artifacts/posedshirts/v2 (Singlet_Shirt_F, fit verify 10/10)"
         },
         "M": {
-          "build": 313,
+          "build": 316,
           "checks": {
             "expected": 10,
             "passed": 9
           },
           "evidence": "report",
-          "fit_args": "--race male",
-          "reason": "posed fit re-run after the zero-weight fix (artifacts/posedweights): 42 armhole-rim vertices limit_arm_weights had left at weight sum 0 are flood-filled from their nearest weighted neighbours + normalised; geometry identical to build 310 (max displacement 0), fit verify 9/10 (only the pre-existing stand-off p95 52.9 mm remains)"
+          "fit_args": "--item Singlet_Shirt --race male --preset shirt --variant A --placement v3 --v3-seat top --scale-basis median",
+          "reason": "cloth-drape adopted from artifacts/shirtdrape3 (Singlet_Shirt_drape_M_A: placement v3, median scale 0.84564, seat top; fit verify 9/10, only stand-off p95 76.7 mm). Replaces the posed build 313 for this body; geometry/weights cleaned before staging (max displacement vs the drape output 0, weight sums 0.999999959-1.000000041)"
         }
       },
       "checks": {
@@ -7558,20 +7601,20 @@
         "M": {
           "bounds": {
             "max": [
-              66.010887,
-              29.768766,
-              21.105461
+              66.098366,
+              29.571287,
+              21.16613
             ],
             "min": [
-              -14.811857,
-              -29.715343,
-              -26.162531
+              -15.570099,
+              -29.535202,
+              -26.030602
             ]
           },
-          "build": 313,
+          "build": 316,
           "object": "Singlet_Shirt_M",
           "polys": 1006,
-          "sha1": "d57939902c5fe8ae3f22b600008b7ced411f8365",
+          "sha1": "36230dd49a0a34e2e343603042ba94ff97dabe02",
           "verts": 1072
         }
       },
@@ -7585,10 +7628,10 @@
       "keep_builds": [
         "build233",
         "build311",
-        "build313",
+        "build316",
         "retopo-build228"
       ],
-      "reason": "fewest failing checks (0) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie; BODY PIN M -> build 313 (posed fit re-run after the zero-weight fix (artifacts/posedweights): 42 armhole-rim vertices limit_arm_weights had left at weight sum 0 are flood-filled from their nearest weighted neighbours + normalised; geometry identical to build 310 (max displacement 0), fit verify 9/10 (only the pre-existing stand-off p95 52.9 mm remains)): 9/10 checks; BODY PIN F -> build 311 (posed fit adopted from artifacts/posedshirts/v2 (Singlet_Shirt_F, fit verify 10/10)): 10/10 checks",
+      "reason": "fewest failing checks (0) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie; BODY PIN M -> build 316 (cloth-drape adopted from artifacts/shirtdrape3 (Singlet_Shirt_drape_M_A: placement v3, median scale 0.84564, seat top; fit verify 9/10, only stand-off p95 76.7 mm). Replaces the posed build 313 for this body; geometry/weights cleaned before staging (max displacement vs the drape output 0, weight sums 0.999999959-1.000000041)): 9/10 checks; BODY PIN F -> build 311 (posed fit adopted from artifacts/posedshirts/v2 (Singlet_Shirt_F, fit verify 10/10)): 10/10 checks",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Singlet_Shirt\" --race both --until fit --build 233",
       "slot": "Chest",
       "source": {
@@ -11605,7 +11648,9 @@
     "build309",
     "build311",
     "build312",
-    "build313",
+    "build314",
+    "build315",
+    "build316",
     "retopo-build140",
     "retopo-build177",
     "retopo-build218",
@@ -11874,15 +11919,39 @@
         }
       ]
     },
-    "build313": {
-      "bytes": 308752583,
+    "build314": {
+      "bytes": 589615849,
+      "items": [
+        "Long_shirt"
+      ],
+      "paths": [
+        {
+          "bytes": 589615849,
+          "path": "build314/"
+        }
+      ]
+    },
+    "build315": {
+      "bytes": 589616014,
+      "items": [
+        "Long_shirt"
+      ],
+      "paths": [
+        {
+          "bytes": 589616014,
+          "path": "build315/"
+        }
+      ]
+    },
+    "build316": {
+      "bytes": 308797132,
       "items": [
         "Singlet_Shirt"
       ],
       "paths": [
         {
-          "bytes": 308752583,
-          "path": "build313/"
+          "bytes": 308797132,
+          "path": "build316/"
         }
       ]
     },
@@ -12054,8 +12123,8 @@
       ]
     }
   },
-  "keep_builds_size": "20.4 GiB",
-  "keep_builds_size_bytes": 21903054705,
+  "keep_builds_size": "21.5 GiB",
+  "keep_builds_size_bytes": 23082331117,
   "pins": {
     "Brown_Cowboy_Boots": {
       "build": 242,

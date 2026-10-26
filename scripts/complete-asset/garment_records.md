@@ -15,7 +15,7 @@ GOOD build for pruning:
 
 Status counts: **derived**=18, **pinned**=9, **shipped**=13
 `keep_builds` (top level) is the union of every row's good/pinned/best-candidate `build<N>`, the
-folder its approved `_retopo` came from, and any legacy retopo folder: **31 folders, 20.4 GiB** on disk.
+folder its approved `_retopo` came from, and any legacy retopo folder: **33 folders, 21.5 GiB** on disk.
 
 | item | slot | good build | status | checks M | checks F | failing | reason |
 |---|---|---|---|---|---|---|---|
@@ -36,8 +36,8 @@ folder its approved `_retopo` came from, and any legacy retopo folder: **31 fold
 | Swat_Gloves | Hands | 218 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (b75fc4e4166994b7fa1ed298a29ac8079479f786 / bd1ad410a8d0560b958b15550be20a6c172ee017); oldest of 27 male and 26 female match(es) - both bodies match; this build's report records no checks for... |
 | Fire_Mans_Gloves | Hands | 297 | derived | 11/11 | 11/11 | - | fewest failing checks (0) among 4 build(s) that recorded the full current 11 checks/body and ran the row's fit_args; newest on a tie |
 | Button_Up_Shirt | Chest | 233 | derived | 9/10 | 10/10 | Male Button_Up_Shirt: stand-off as designed | fewest failing checks (1) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie; BODY PIN M -> build 308 (posed fit adopted from artifacts/posedshirts/v2 (Button_Up... |
-| Long_shirt | Chest | 240 | pinned | 10/11 | 10/11 | Male Long_shirt: no body through the cloth; Female Long_shirt: stand-off as designed | shipped long-sleeve fit: artifacts/long-sleeves final run (build 240) with the White_Shirt best flags; build 233 is the earlier all-six run |
-| Singlet_Shirt | Chest | 233 | derived | 9/10 | 10/10 | Male Singlet_Shirt: stand-off as designed | fewest failing checks (0) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie; BODY PIN M -> build 313 (posed fit re-run after the zero-weight fix (artifacts/pose... |
+| Long_shirt | Chest | 240 | pinned | 9/10 | 9/10 | Male Long_shirt: no body through the cloth; Female Long_shirt: stand-off as designed; Male Long_shirt: stand-off as designed | shipped long-sleeve fit: artifacts/long-sleeves final run (build 240) with the White_Shirt best flags; build 233 is the earlier all-six run; BODY PIN M -> build 314 (cloth-drape v2 adopted from artifacts/shirtdrape3 (... |
+| Singlet_Shirt | Chest | 233 | derived | 9/10 | 10/10 | Male Singlet_Shirt: stand-off as designed | fewest failing checks (0) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie; BODY PIN M -> build 316 (cloth-drape adopted from artifacts/shirtdrape3 (Singlet_Sh... |
 | Denim_Shorts | Legs | 233 | derived | 10/10 | 10/10 | - | fewest failing checks (0) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
 | Gym_Shorts | Legs | 233 | derived | 10/10 | 10/10 | - | fewest failing checks (0) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
 | Leather_Pants | Legs | 233 | derived | 10/10 | 10/10 | - | fewest failing checks (0) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
@@ -117,14 +117,16 @@ selection, so only these rows can differ body by body.
 
 - `Button_Up_Shirt` F -> build 309 - posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shirt_F, fit verify 10/10)
 - `Button_Up_Shirt` M -> build 308 - posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shirt_M, fit verify 9/10)
+- `Long_shirt` F -> build 315 - cloth-drape v2 adopted from artifacts/shirtdrape3 (Long_shirt_drape_F_A: placement v3, shared authored scale 1.1208, seat top; fit verify 9/10, only stand-off p95 76.1 mm)
+- `Long_shirt` M -> build 314 - cloth-drape v2 adopted from artifacts/shirtdrape3 (Long_shirt_drape_M_A: placement v3, collar scale 1.1208, seat top; fit verify 9/10, only stand-off p95 73.8 mm)
 - `Singlet_Shirt` F -> build 311 - posed fit adopted from artifacts/posedshirts/v2 (Singlet_Shirt_F, fit verify 10/10)
-- `Singlet_Shirt` M -> build 313 - posed fit re-run after the zero-weight fix (artifacts/posedweights): 42 armhole-rim vertices limit_arm_weights had left at weight sum 0 are flood-filled from their nearest weighted neighbours + normalised; geometry identical to build 310 (max displacement 0), fit verify 9/10 (only the pre-existing stand-off p95 52.9 mm remains)
+- `Singlet_Shirt` M -> build 316 - cloth-drape adopted from artifacts/shirtdrape3 (Singlet_Shirt_drape_M_A: placement v3, median scale 0.84564, seat top; fit verify 9/10, only stand-off p95 76.7 mm). Replaces the posed build 313 for this body; geometry/weights cleaned before staging (max displacement vs the drape output 0, weight sums 0.999999959-1.000000041)
 - `White_Shirt` M -> build 312 - posed fit adopted from artifacts/posedshirts/v2 (White_Shirt_M, fit verify 9/10)
 
 ## keep_builds
 
 Union over all 40 rows of the good/pinned/best-candidate fit build + the retopo folder.
-**31 folders, 20.4 GiB**. Size is everything the folder owns: `<folder>/` recursively
+**33 folders, 21.5 GiB**. Size is everything the folder owns: `<folder>/` recursively
 plus `<folder>.blend` when it exists.
 
 | folder | size | kept for |
@@ -147,7 +149,9 @@ plus `<folder>.blend` when it exists.
 | build309 | 300.4 MiB | Button_Up_Shirt |
 | build311 | 299.8 MiB | Singlet_Shirt |
 | build312 | 292.4 MiB | White_Shirt |
-| build313 | 294.4 MiB | Singlet_Shirt |
+| build314 | 562.3 MiB | Long_shirt |
+| build315 | 562.3 MiB | Long_shirt |
+| build316 | 294.5 MiB | Singlet_Shirt |
 | retopo-build140 | 77.0 MiB | Fire_Mans_Gloves |
 | retopo-build177 | 94.0 MiB | Swat_Gloves |
 | retopo-build218 | 311.6 MiB | Police_Shirt, Police_Pants, Police_Hat |
