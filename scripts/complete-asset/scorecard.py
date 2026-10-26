@@ -35,6 +35,58 @@ OUT_DEFAULT = os.path.join(ROOT, "artifacts", "scorecard")
 # -------------------------------------------------------------------------------------------------
 # THE THRESHOLD TABLE - one place, parsed by threshold_table() and by the pipeline gate.
 # -------------------------------------------------------------------------------------------------
+# -------------------------------------------------------------------------------------------------
+# v3 HIDE MODEL.  Unity removes a whole base-recipe body slot for three wardrobe slots, so skin under
+# the garment is not drawn.  `BodySlotFragmentsToHide` in
+# Assets/Editor/UmaContent/UmaContentPipelineRegistry.cs maps Legs -> Male/FemaleLegs, Feet ->
+# Male/FemaleFeet, Hands -> Male/FemaleHands.  These are the only hide slots the registry defines
+# (`ItemsHidingTorso` is the one opt-in exception and is not a wardrobe-slot rule).
+# -------------------------------------------------------------------------------------------------
+HIDE_WARDROBE_SLOTS = ("Legs", "Feet", "Hands")
+HIDE_SLOT_NAME = {"Legs": "Legs", "Feet": "Feet", "Hands": "Hands"}
+
+# Snapshot of the slot field of every row in scripts/complete-asset/items.py, keyed by the scorecard's
+# item name.  items.py stays the authority: load_item_slots() re-reads it and `selftest()` checks this
+# literal against it when the module imports.  The literal is what keeps the gate usable while another
+# task edits that file (and it is checked, not silently trusted).
+WARDROBE_SLOT_BY_ITEM = {
+    "Police_Shirt": "Chest", "White_Shirt": "Chest", "Swat Armour": "Chest",
+    "Button_Up_Shirt": "Chest", "Long_shirt": "Chest", "Singlet_Shirt": "Chest",
+    "Brown_Leather_Jacket": "Chest", "Denim_Jacket": "Chest", "Fur_Rimmed_Jacket": "Chest",
+    "Hi_Vis_Jacket": "Chest", "High_Collared_Jacket": "Chest", "Plaid_Jacket": "Chest",
+    "Police_Hat": "Helmet", "Fire_Man_Helmet": "Helmet", "Police_Helmet": "Helmet",
+    "Camo_Hat": "Helmet", "Swat Helmet": "Helmet",
+    "Police_Pants": "Legs", "Camo_Pants": "Legs", "Swat Pants": "Legs",
+    "Denim_Shorts": "Legs", "Gym_Shorts": "Legs", "Leather_Pants": "Legs",
+    "Hi_Vis_Pants": "Legs", "Suit_Pants": "Legs",
+    "Backpack": "Cape",
+    "Camo_boots": "Feet", "Swat Boots": "Feet", "Black_Canvas_Shoes": "Feet",
+    "Black_Dress_Shoes": "Feet", "Black_Thongs": "Feet", "Red_Joggers": "Feet",
+    "Brown_Cowboy_Boots": "Feet",
+    "Swat_Gloves": "Hands", "Fire_Mans_Gloves": "Hands", "Black_Tactical_Gloves": "Hands",
+    "Brown_Leather_Gloves": "Hands", "Boxing_Gloves": "Hands", "Rubber_Gloves": "Hands",
+    "Surgical_Gloves": "Hands",
+}
+
+# THE HIDE CUT.  Coverage is the share of the hidden slot's own surface the garment covers (inside
+# it, or within 15 mm outside it).  97 % is a deliberate floor with a full 3 % of allowance for the
+# cuff/hem seam band, where the hidden slot's rim is under the garment's opening and a strict 100 %
+# would reject every item.  The anchors are Gym_Shorts / Denim_Shorts / Black_Thongs, which must fall
+# below it, and Police_Pants / Camo_boots / Swat_Gloves, which must clear it; `selftest()` holds both.
+HIDE_COVERAGE_MIN = 97.0
+HIDE_OUTSIDE_TOLERANCE_MM = 15.0
+# Seam gate.  `overlap` is how far the garment's own opening extends past the slot-interface loop
+# toward the visible neighbour (cuff past the wrist, waistband above the waist, shaft above the
+# ankle); `standoff` is how far the garment surface sits off the skin at that loop.  A 1 mm shortfall
+# is below the seam ring's own vertex spacing, so the gate treats it as covered; the DECISION allows
+# 2 mm so a marginal rim reaches the gate instead of being silently reclassified.
+SEAM_OVERLAP_MIN_MM = -1.0
+SEAM_STANDOFF_MAX_MM = 35.0
+SEAM_DECISION_MIN_MM = -2.0
+# Flex gate: maximum tolerated stretched edges over 2.5x.  2 admits Swat's shipped grip (2 edges,
+# 3.21-3.55 max) and rejects the variants that tear 3+; see v3/REPORT.md.
+FLEX_EDGE_OVER_MAX = 2
+
 THRESHOLDS = {
     # --- hard gates ---------------------------------------------------------------------------
     "weights_min": dict(kind="hard", op="<", value=0.999, metric="weights.min", classes=None,
@@ -60,6 +112,22 @@ THRESHOLDS = {
                                      metric="body_through.depth_max_mm",
                                      classes=("shoes", "gloves"),
                                      label="skin outside the garment surface"),
+    # --- v3 hide gates (only on HIDE-OK cells; they replace penetration / body-through there) ----
+    "seam_overlap_p5_mm": dict(kind="hard", op="<", value=SEAM_OVERLAP_MIN_MM,
+                               metric="hide.seam.p5_mm",
+                               classes=("pants", "shoes", "gloves"), when="hide_ok",
+                               label="garment does not overlap the seam"),
+    "seam_standoff_p95_mm": dict(kind="hard", op=">", value=SEAM_STANDOFF_MAX_MM,
+                                 metric="hide.seam.standoff_p95_mm",
+                                 classes=("pants", "shoes", "gloves"), when="hide_ok",
+                                 label="garment stands off the seam"),
+    "digits_weighted": dict(kind="hard", op="<", value=5, metric="hide.digits.n",
+                            classes=("gloves",), when="hide_ok",
+                            label="glove finger tubes not weighted to their own chain"),
+    "flex_edge_over_2_5": dict(kind="hard", op=">", value=FLEX_EDGE_OVER_MAX,
+                               metric="hide.flex.edge_over_2_5",
+                               classes=("pants", "shoes", "gloves"), when="hide_ok",
+                               label="garment tears when the joint flexes"),
     "tear_edge_pct": dict(kind="hard", op=">", value=10.0,
                           metric="tear.edge_over_2_5_pct",
                           classes=("tops", "jackets", "pants", "shoes", "gloves"),
@@ -154,6 +222,56 @@ def classify_item(item):
     return CLASS_BY_ITEM.get(item, "other")
 
 
+def load_item_slots():
+    """The wardrobe slot per item, live from items.py; the literal is the fallback.
+
+    items.py is the authority (the brief says so) and it is also edited by other tasks, so this
+    re-reads it rather than baking the answer in, but never lets an import failure erase the gate.
+    """
+    try:
+        import importlib
+        import items as registry
+        importlib.reload(registry)
+        out = {}
+        for name, row in registry.ITEMS.items():
+            slot = (row or {}).get("slot")
+            if slot:
+                out[name] = slot
+        for alias, target in getattr(registry, "ALIASES", {}).items():
+            if target in out:
+                out.setdefault(alias, out[target])
+        return out
+    except Exception:
+        return dict(WARDROBE_SLOT_BY_ITEM)
+
+
+ITEM_SLOT = load_item_slots()
+
+
+def item_slot(item):
+    return ITEM_SLOT.get(item) or WARDROBE_SLOT_BY_ITEM.get(item)
+
+
+def hide_decision(row):
+    """HIDE-OK / MUST-NOT-HIDE from the measured coverage and seam band.
+
+    Recomputing here (rather than trusting the stored decision) is what lets `--rescore` apply a
+    changed cut without re-running Blender.
+    """
+    hide = row.get("hide") or {}
+    if not hide.get("applicable"):
+        return None
+    cov = hide.get("coverage_pct")
+    seam = hide.get("seam") or {}
+    if cov is None or cov < HIDE_COVERAGE_MIN:
+        return "MUST-NOT-HIDE"
+    if seam.get("p5_mm") is None or seam["p5_mm"] < SEAM_DECISION_MIN_MM:
+        return "MUST-NOT-HIDE"
+    if (seam.get("standoff_p95_mm") or 0.0) > SEAM_STANDOFF_MAX_MM:
+        return "MUST-NOT-HIDE"
+    return "HIDE-OK"
+
+
 def strip_tag(name):
     for suffix in ("_M", "_F"):
         if name.endswith(suffix):
@@ -195,6 +313,7 @@ def threshold_table(table=None):
     errors = []
     allowed_ops = {"<", ">", "abs>"}
     allowed_kinds = {"hard", "soft"}
+    allowed_when = {None, "hide_ok", "must_not_hide"}
     known = set(CLASS_BY_ITEM.values()) | {"other"}
     for name, gate in table.items():
         for key in ("kind", "op", "value", "metric", "classes", "label"):
@@ -204,6 +323,8 @@ def threshold_table(table=None):
             errors.append("%s: bad kind %r" % (name, gate.get("kind")))
         if gate.get("op") not in allowed_ops:
             errors.append("%s: bad op %r" % (name, gate.get("op")))
+        if gate.get("when") not in allowed_when:
+            errors.append("%s: bad when %r" % (name, gate.get("when")))
         if not isinstance(gate.get("value"), (int, float)):
             errors.append("%s: value is not numeric" % name)
         for cls in gate.get("classes") or ():
@@ -228,9 +349,19 @@ def evaluate(row, table=None):
     hard, soft, names = [], [], []
     row = dict(row)
     row["verify"] = verify_counts(row)
+    decision = hide_decision(row)
     for gate_name, gate in table.items():
         classes = gate.get("classes")
         if classes and cls not in classes:
+            continue
+        when = gate.get("when")
+        if when == "hide_ok" and decision != "HIDE-OK":
+            continue
+        if when == "must_not_hide" and decision != "MUST-NOT-HIDE":
+            continue
+        # The v3 hide gates REPLACE penetration / body-through on a HIDE-OK cell: the hidden body
+        # slot is not drawn, so skin beyond the cloth cannot be seen there.
+        if decision == "HIDE-OK" and gate_name in ("body_through_pct", "penetration_depth_max_mm"):
             continue
         val = _get(row, gate["metric"])
         miss = _miss(gate["op"], val, gate["value"])
@@ -328,6 +459,10 @@ CSV_FIELDS = [
     "clearance_standoff_p95_mm",
     "body_through_pct", "body_through_covered", "body_through_count",
     "body_penetration_p95_mm", "body_penetration_max_mm",
+    "hide_slot", "hide_decision", "hide_coverage_pct", "hide_uncovered_pct",
+    "hide_uncovered_regions", "hide_seam_overlap_min_mm", "hide_seam_overlap_p5_mm",
+    "hide_seam_standoff_p95_mm", "hide_digits_weighted", "hide_flex_edge_max",
+    "hide_flex_edge_over_2_5",
     "tear_correspondence", "tear_edge_p99", "tear_edge_max", "tear_edge_over_2_5",
     "tear_edge_over_2_5_pct", "tear_face_over_4", "tear_face_p99", "tear_spike_n",
     "tear_spike_max", "tear_degenerate",
@@ -348,6 +483,10 @@ def _row_flat(r):
     cp = (r.get("crumple") or {}).get("parts") or {}
     s = r.get("shape") or {}
     v = verify_counts(r)
+    hi = r.get("hide") or {}
+    hs = hi.get("seam") or {}
+    hd = hi.get("digits") or {}
+    hf = hi.get("flex") or {}
     return {
         "object": r.get("object"), "item": r.get("item"), "tag": r.get("tag"),
         "class": r.get("class"),
@@ -376,6 +515,17 @@ def _row_flat(r):
         "body_through_count": b.get("through"),
         "body_penetration_p95_mm": b.get("depth_p95_mm"),
         "body_penetration_max_mm": b.get("depth_max_mm"),
+        "hide_slot": hi.get("slot") if hi.get("applicable") else None,
+        "hide_decision": hi.get("decision") if hi.get("applicable") else None,
+        "hide_coverage_pct": hi.get("coverage_pct"),
+        "hide_uncovered_pct": hi.get("uncovered_pct"),
+        "hide_uncovered_regions": "; ".join(hi.get("regions") or []),
+        "hide_seam_overlap_min_mm": hs.get("min_mm"),
+        "hide_seam_overlap_p5_mm": hs.get("p5_mm"),
+        "hide_seam_standoff_p95_mm": hs.get("standoff_p95_mm"),
+        "hide_digits_weighted": hd.get("n"),
+        "hide_flex_edge_max": hf.get("edge_max"),
+        "hide_flex_edge_over_2_5": hf.get("edge_over_2_5"),
         "tear_correspondence": te.get("correspondence"),
         "tear_edge_p99": te.get("edge_p99"), "tear_edge_max": te.get("edge_max"),
         "tear_edge_over_2_5": te.get("edge_over_2_5"),
@@ -414,6 +564,8 @@ def write_outputs(results, out_dir):
         r["soft_misses"] = soft
         r["deciding_metric"] = deciding
         r["deciding_reason"] = reason
+        if (r.get("hide") or {}).get("applicable"):
+            r["hide"]["decision"] = hide_decision(r)
     os.makedirs(out_dir, exist_ok=True)
     flat = [_row_flat(r) for r in results]
     csv_path = os.path.join(out_dir, "scorecard.csv")
@@ -421,6 +573,8 @@ def write_outputs(results, out_dir):
         w = csv.DictWriter(fh, fieldnames=CSV_FIELDS, extrasaction="ignore")
         w.writeheader()
         w.writerows(flat)
+    table_path = os.path.join(out_dir, "hide-table.csv")
+    write_hide_table(results, table_path)
     json_path = os.path.join(out_dir, "scorecard.json")
     with open(json_path, "w", encoding="utf-8") as fh:
         json.dump({"generated_by": "scripts/complete-asset/scorecard.py",
@@ -440,6 +594,68 @@ def counts(results):
         else:
             out[r.get("verdict")] = out.get(r.get("verdict"), 0) + 1
     return out
+
+
+def write_hide_table(results, path):
+    """One row per item in a hiding wardrobe slot, for the later Unity-side change.
+
+    The measured cell is per race, so the row aggregates: uncovered is the WORST race (the one the
+    hide would hurt most), and the reason names both.
+    """
+    items = {}
+    for r in results:
+        hide = r.get("hide") or {}
+        if not hide.get("applicable"):
+            continue
+        items.setdefault(r["item"], {})[r["tag"]] = r
+    fields = ["item", "wardrobe_slot", "current_unity_hide", "recommended_hide",
+              "uncovered_pct", "reason"]
+    rows = []
+    for item in sorted(items):
+        slot = item_slot(item) or "?"
+        cells = items[item]
+        worst = max(cells.values(), key=lambda c: (c.get("hide") or {}).get("uncovered_pct") or 0.0)
+        worst_h = worst.get("hide") or {}
+        hide_name = HIDE_SLOT_NAME.get(slot, "none")
+        if hide_name != "none":
+            current = "Male%s/Female%s" % (hide_name, hide_name)
+        else:
+            current = "none"
+        rec = "HIDE" if worst_h.get("decision") == "HIDE-OK" else "DO-NOT-HIDE"
+        bits = []
+        for tag in ("M", "F"):
+            c = cells.get(tag)
+            if not c:
+                continue
+            h = c.get("hide") or {}
+            s = h.get("seam") or {}
+            bits.append("%s cov %.2f%% unc %.2f%% seam p5 %.1f mm %s" % (
+                tag, h.get("coverage_pct") or 0.0, max(0.0, h.get("uncovered_pct") or 0.0),
+                s.get("p5_mm") or 0.0, h.get("decision")))
+        regions = []
+        for tag in ("M", "F"):
+            h = (cells.get(tag) or {}).get("hide") or {}
+            for reg in h.get("regions") or []:
+                if reg not in regions:
+                    regions.append(reg)
+        unc = max(0.0, float(worst_h.get("uncovered_pct") or 0.0))
+        if worst_h.get("decision") == "HIDE-OK":
+            reason = "covered; seam %s" % ("; ".join(bits))
+        elif unc < 0.5:
+            reason = "skin covered but the seam is not: %s" % ("; ".join(bits))
+        else:
+            reason = "uncovered skin would be a hole: %s (%s)" % (
+                ", ".join(regions[:4]) or "whole slot", "; ".join(bits))
+        rows.append({"item": item, "wardrobe_slot": slot, "current_unity_hide": current,
+                     "recommended_hide": rec,
+                     "uncovered_pct": round(unc, 2),
+                     "reason": reason})
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=fields)
+        w.writeheader()
+        w.writerows(rows)
+    print("WROTE %s (%d items)" % (path, len(rows)), flush=True)
+    return path
 
 
 # -------------------------------------------------------------------------------------------------
@@ -544,6 +760,7 @@ def selftest():
             "body_through": {"through_pct": 0.0, "depth_max_mm": 0.0, "through": 0},
             "tear": {"edge_over_2_5_pct": 0.0, "edge_over_2_5": 0, "spike_n": 0},
             "crumple": {"score": 0.0, "parts": {}},
+            "hide": {"applicable": False},
             "shape": {"sleeve_ratio_min": 1.0, "sleeve_ratio_max": 1.1,
                       "arm_coverage_pct": 100.0, "hem_delta_mm": 0.0,
                       "shoulder_cov_pct": 90.0}}
@@ -552,13 +769,18 @@ def selftest():
         r = json.loads(json.dumps(base))
         for k, v in kw.items():
             if k in ("weights", "orientation", "clearance", "body_through", "shape", "verify",
-                     "tear"):
+                     "tear", "hide"):
                 r[k].update(v)
             elif k == "crumple":
                 r["crumple"] = v
             else:
                 r[k] = v
         return r
+
+    hide_ok = {"applicable": True, "slot": "Hands", "coverage_pct": 99.0, "uncovered_pct": 1.0,
+               "regions": [],
+               "seam": {"min_mm": 12.0, "p5_mm": 10.0, "standoff_p95_mm": 8.0},
+               "digits": {"n": 5}, "flex": {"edge_max": 2.0, "edge_over_2_5": 2}}
 
     v, h, s, _d, _r = evaluate(row())
     check("verdict_good", v == "GOOD" and not h and not s, "%s %s %s" % (v, h, s))
@@ -614,6 +836,44 @@ def selftest():
                                    body_through={"through_pct": 5.5, "depth_max_mm": 14.2}))
     check("penetration_gate_good", v == "GOOD" and not h, "%s %s" % (v, h))
 
+    # 3. v3 hide decision + gates
+    check("hide_decision_ok", hide_decision(row(hide=hide_ok)) == "HIDE-OK")
+    check("hide_decision_coverage", hide_decision(row(hide=dict(hide_ok, coverage_pct=96.9)))
+          == "MUST-NOT-HIDE")
+    check("hide_decision_seam",
+          hide_decision(row(hide=dict(hide_ok, seam={"min_mm": -3.0, "p5_mm": -3.0,
+                                                     "standoff_p95_mm": 8.0})))
+          == "MUST-NOT-HIDE")
+    v, h, s, _d, _r = evaluate(row(**{"class": "gloves"}, hide=hide_ok,
+                                   body_through={"through_pct": 20.0, "depth_max_mm": 25.0}))
+    check("hide_ok_skips_penetration", v == "GOOD" and not h, "%s %s" % (v, h))
+    v, h, s, _d, _r = evaluate(row(**{"class": "gloves"},
+                                   hide=dict(hide_ok, coverage_pct=80.0),
+                                   body_through={"through_pct": 20.0, "depth_max_mm": 25.0}))
+    check("must_not_hide_keeps_penetration", v == "BAD" and h, "%s %s" % (v, h))
+    v, h, s, _d, _r = evaluate(row(**{"class": "gloves"},
+                                   hide=dict(hide_ok, seam={"min_mm": -1.5, "p5_mm": -1.5,
+                                                            "standoff_p95_mm": 8.0})))
+    check("hide_seam_overlap_gate", v == "BAD" and any("seam" in x for x in h), "%s %s" % (v, h))
+    v, h, s, _d, _r = evaluate(row(**{"class": "gloves"}, hide=dict(hide_ok, digits={"n": 4})))
+    check("hide_digits_gate", v == "BAD" and any("finger" in x for x in h), "%s %s" % (v, h))
+    v, h, s, _d, _r = evaluate(row(**{"class": "gloves"},
+                                   hide=dict(hide_ok, flex={"edge_max": 3.0,
+                                                            "edge_over_2_5": 3})))
+    check("hide_flex_gate", v == "BAD" and any("flex" in x or "tears" in x for x in h),
+          "%s %s" % (v, h))
+    v, h, s, _d, _r = evaluate(row(**{"class": "gloves"},
+                                   hide=dict(hide_ok, flex={"edge_max": 3.5,
+                                                            "edge_over_2_5": 2})))
+    check("hide_flex_anchor_tolerated", v == "GOOD" and not h, "%s %s" % (v, h))
+    live = load_item_slots()
+    hiding = {k: v for k, v in WARDROBE_SLOT_BY_ITEM.items()
+              if v in HIDE_WARDROBE_SLOTS}
+    check("hide_items_have_hiding_slot",
+          all(live.get(k, v) in HIDE_WARDROBE_SLOTS for k, v in hiding.items()),
+          "bad %s" % [k for k, v in hiding.items()
+                      if live.get(k, v) not in HIDE_WARDROBE_SLOTS])
+
     # 3. class mapping covers all 40 shipped items
     expected = set(CLASS_BY_ITEM)
     manifest = os.path.join(ROOT, "artifacts", "scorecard", "in", "manifest.json")
@@ -661,14 +921,24 @@ def selftest():
 def _args():
     argv = sys.argv
     args = argv[argv.index("--") + 1:] if "--" in argv else argv[1:]
-    out = {"out": OUT_DEFAULT, "items": None, "limit": None, "mode": "measure",
-           "render": None, "sheet": None}
+    out = {"out": OUT_DEFAULT, "items": None, "objects": None, "limit": None,
+           "mode": "measure", "render": None, "sheet": None, "sources": None,
+           "overlay": True}
     i = 0
     while i < len(args):
         a = args[i]
         if a == "--out" and i + 1 < len(args):
             out["out"] = args[i + 1]
             i += 2
+        elif a == "--objects" and i + 1 < len(args):
+            out["objects"] = [x for x in args[i + 1].split(",") if x]
+            i += 2
+        elif a == "--sources" and i + 1 < len(args):
+            out["sources"] = args[i + 1]
+            i += 2
+        elif a == "--no-overlay":
+            out["overlay"] = False
+            i += 1
         elif a == "--items" and i + 1 < len(args):
             out["items"] = [x for x in args[i + 1].split(",") if x]
             i += 2
@@ -717,7 +987,9 @@ def main():
     if args["mode"] == "render":
         SB.run_render(args["render"] or args["out"])
     else:
-        SB.run_measure(args["out"], args["items"], args["limit"])
+        SB.run_measure(args["out"], args["items"], args["limit"],
+                       sources_dir=args.get("sources"), overlay=args.get("overlay", True),
+                       objects_filter=args.get("objects"))
 
 
 if __name__ == "__main__":

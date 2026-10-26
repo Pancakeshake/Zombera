@@ -23,7 +23,7 @@ import os
 
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
@@ -33,6 +33,18 @@ RECORDS = os.path.join(ROOT, "scripts", "complete-asset", "garment_records.json"
 CREASE_NEW = 60.0
 CREASE_OLD = 30.0
 COMPRESS = 0.70
+
+# UMA's base-recipe slots, dumped from Unity in slot space.  The frame from slot space to this blend is
+# solved per race by the exporter's own solve (ExportShirtShellToBody.solve_frame); see
+# build_slot_frames() below.  Only the three slots Unity actually hides for a wardrobe slot are used.
+SLOT_JSON = {"M": os.path.join(ROOT, "master-shirt-export", "uma-body.json"),
+             "F": os.path.join(ROOT, "master-shirt-export", "uma-body-female.json")}
+SLOT_BY_HIDE = {"Hands": ("MaleHands", "FemaleHands"),
+                "Feet": ("MaleFeet", "FemaleFeet"),
+                "Legs": ("MaleLegs", "FemaleLegs")}
+HIDE_STANDOFF_M = 0.015       # "within 15 mm outside, or inside the garment" (brief)
+SEAM_BAND_M = 0.020           # hidden-slot vertices this close to a visible slot form the seam band
+SEAM_SEARCH_M = 0.12          # garment-opening search radius from a seam vertex
 
 
 # ------------------------------------------------------------------------------------------------
@@ -361,6 +373,545 @@ def body_penetration(garment_verts, garment_polys, garment_edges, body_verts, bo
         "min_component_verts": min_component_verts,
         "dots": dots,
     }
+
+
+# ------------------------------------------------------------------------------------------------
+# UMA hide slots: the exporter's per-race frame solve, reused verbatim (not re-derived)
+# ------------------------------------------------------------------------------------------------
+def _bbox_centre(points):
+    low = Vector((min(p[i] for p in points) for i in range(3)))
+    high = Vector((max(p[i] for p in points) for i in range(3)))
+    return (low + high) * 0.5
+
+
+def _slot_kd(points):
+    from mathutils import kdtree
+    tree = kdtree.KDTree(len(points))
+    for index, point in enumerate(points):
+        tree.insert(point, index)
+    tree.balance()
+    return tree
+
+
+def _median_nn(points, tree):
+    distances = sorted(tree.find(point)[2] for point in points)
+    return distances[len(distances) // 2]
+
+
+def solve_slot_frame(slot_points, blend_points):
+    """`blend ~= R * slot + offset` - the SAME solve as ExportShirtShellToBody.solve_frame.
+
+    Copied rather than imported because that module runs `main()` at import time.  The rotation is the
+    proven proper half turn about Z, diag(-1,-1,1); the offset is the bbox-centre estimate refined by
+    the same 5x5x5 +/-2 cm grid search on median nearest-neighbour distance.  Residual is that median.
+    """
+    rotated = [Vector((-p.x, -p.y, p.z)) for p in slot_points]
+    offset = _bbox_centre(blend_points) - _bbox_centre(rotated)
+    tree = _slot_kd(blend_points)
+    distance = _median_nn([point + offset for point in rotated], tree)
+    step = 0.01
+    best = offset
+    for dx in (-2, -1, 0, 1, 2):
+        for dy in (-2, -1, 0, 1, 2):
+            for dz in (-2, -1, 0, 1, 2):
+                candidate = offset + Vector((dx * step, dy * step, dz * step))
+                d = _median_nn([point + candidate for point in rotated], tree)
+                if d < distance:
+                    distance = d
+                    best = candidate
+    return np.array([-1.0, -1.0, 1.0]), np.array(best, dtype=np.float64), float(distance)
+
+
+def load_slot_json(path):
+    payload = json.load(open(path, encoding="utf-8"))
+    out = []
+    for slot in payload["slots"]:
+        raw = slot["triangles"]
+        polys = [(raw[i], raw[i + 1], raw[i + 2]) for i in range(0, len(raw) - 2, 3)]
+        out.append((slot["name"], np.asarray(slot["vertices"], dtype=np.float64), polys))
+    return out
+
+
+def slot_edges(polys):
+    edges = set()
+    for p in polys:
+        for k in range(len(p)):
+            a, b = int(p[k]), int(p[(k + 1) % len(p)])
+            edges.add((a, b) if a < b else (b, a))
+    return sorted(edges)
+
+
+def _vertex_normals(verts, polys):
+    nrm = np.zeros_like(verts)
+    for p in polys:
+        a, b, c = verts[p[0]], verts[p[1]], verts[p[2]]
+        n = np.cross(b - a, c - a)
+        for i in p:
+            nrm[i] += n
+    ln = np.linalg.norm(nrm, axis=1)
+    ln[ln < 1e-12] = 1.0
+    return nrm / ln[:, None]
+
+
+def build_slot_frames(body_verts):
+    """tag -> solved frame + the three hidden slots' surfaces, seam bands and visible BVHs."""
+    frames = {}
+    for tag in "MF":
+        slots = load_slot_json(SLOT_JSON[tag])
+        all_points = [Vector(p) for _n, verts, _p in slots for p in verts]
+        sign, offset, residual = solve_slot_frame(all_points, [Vector(p) for p in body_verts[tag]])
+        placed = {}
+        for name, verts, polys in slots:
+            placed[name] = {"verts": verts * sign + offset, "polys": polys}
+        out = {"residual_m": residual, "offset": offset.tolist(), "slots": placed}
+        for hide, names in SLOT_BY_HIDE.items():
+            key = names[0] if tag == "M" else names[1]
+            if key not in placed:
+                continue
+            slot = placed[key]
+            vis = {}
+            other_v, other_p = [], []
+            for name, data in placed.items():
+                if name == key:
+                    continue
+                base = len(other_v)
+                other_v.extend(data["verts"])
+                other_p.extend([tuple(i + base for i in p) for p in data["polys"]])
+                vis[name] = (bvh_of(data["verts"], data["polys"]),
+                             np.asarray(data["verts"]).mean(axis=0))
+            vis_bvh = bvh_of(np.asarray(other_v), other_p)
+            # THE SEAM IS THE STITCHED BOUNDARY.  UMA's slots meet at duplicated vertices (distance
+            # ~0) rather than overlapping surfaces: a 1 mm cap on boundary vertices finds the wrist
+            # (18 verts), ankle (22) and waist+ankle (43) rings.  Each seam vertex's "past the loop"
+            # direction is toward the visible slot it touches: up at the waist, up at the ankle into
+            # the boot shaft, proximal at the wrist.
+            band, normals = [], []
+            hidden_c = np.asarray(slot["verts"]).mean(axis=0)
+            for i in sorted(boundary_verts(slot_edges(slot["polys"]), slot["polys"])):
+                p = Vector(slot["verts"][i])
+                best = None
+                for name, (bv, bc) in vis.items():
+                    loc, nor, _idx, d = bv.find_nearest(p, 0.10)
+                    if loc is None or d is None:
+                        continue
+                    if best is None or d < best[0]:
+                        best = (d, Vector(loc), np.asarray(bc))
+                if best is None or best[0] > 0.001:
+                    continue
+                n = best[1] - p
+                if n.length < 1e-7:
+                    n = Vector(best[2]) - p
+                if n.length < 1e-7:
+                    n = Vector(hidden_c) - p
+                if n.length <= 1e-9:
+                    continue
+                band.append(i)
+                normals.append(tuple(n.normalized()))
+            slot["visible_bvh"] = vis_bvh
+            slot["vis_slots"] = vis
+            slot["hit_slot"] = key
+            slot["hide"] = hide
+            slot["seam_band"] = band
+            slot["seam_n"] = normals
+            slot["edges"] = slot_edges(slot["polys"])
+            slot["normals"] = _vertex_normals(slot["verts"], slot["polys"])
+            slot["boundary"] = sorted(boundary_verts(slot["edges"], slot["polys"]))
+            out[hide] = slot
+        frames[tag] = out
+    return frames
+
+
+def _dist_point_seg(p, a, b):
+    ab = b - a
+    t = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.length_squared, 1e-12)))
+    return (p - (a + ab * t)).length
+
+
+def finger_chains(rig):
+    """[(side, digit, [bone names])] for the 10 body finger chains."""
+    out = []
+    for side in ("Left", "Right"):
+        for digit in ("01", "02", "03", "04", "05"):
+            names = ["%sHandFinger%s_%02d" % (side, digit, k) for k in (1, 2, 3)]
+            if rig and all(n in rig.data.bones for n in names):
+                out.append((side, digit, names))
+    return out
+
+
+def _chain_segments(rig, names):
+    mw = rig.matrix_world
+    segs = []
+    for n in names:
+        b = rig.data.bones.get(n)
+        if b is not None:
+            segs.append((mw @ b.head_local, mw @ b.tail_local))
+    return segs
+
+
+def digits_weighted(ob, rig):
+    """Each glove finger tube dominantly weighted to its own body finger CHAIN (all three bones)."""
+    chains = finger_chains(rig)
+    if not chains:
+        return {"n": 0, "of": 5, "worst_hand": 0, "tubes": [], "reason": "no finger bones"}
+    segs = {i: _chain_segments(rig, c[2]) for i, c in enumerate(chains)}
+    groups = {g.index: g.name for g in ob.vertex_groups}
+    chain_of_group = {}
+    for i, (_s, _d, names) in enumerate(chains):
+        for n in names:
+            chain_of_group[n] = i
+    assignment = {}
+    for v in ob.data.vertices:
+        p = ob.matrix_world @ v.co
+        best, best_d = None, 1e9
+        for i, ss in segs.items():
+            for a, b in ss:
+                d = _dist_point_seg(p, a, b)
+                if d < best_d:
+                    best, best_d = i, d
+        if best is not None and best_d <= 0.030:
+            assignment.setdefault(best, []).append(v.index)
+    tubes = []
+    passed = {"Left": 0, "Right": 0}
+    for i, (side, digit, names) in enumerate(chains):
+        idx = assignment.get(i) or []
+        votes = {j: 0.0 for j in range(len(chains))}
+        for vi in idx:
+            for g in ob.data.vertices[vi].groups:
+                j = chain_of_group.get(groups.get(g.group, ""))
+                if j is not None:
+                    votes[j] += g.weight
+        total_w = sum(votes.values())
+        dom = max(votes, key=votes.get) if votes else None
+        n = len(idx)
+        share = (votes.get(i, 0.0) / total_w) if total_w > 1e-9 else 0.0
+        ok = (n >= 6 and dom == i and share >= 0.5)
+        passed[side] += int(ok)
+        tubes.append({"side": side, "digit": digit, "n": n,
+                      "chain_share": share, "dominant": chains[dom][0] + chains[dom][1]
+                      if dom is not None else None, "ok": bool(ok)})
+    worst = min(passed.values()) if passed else 0
+    return {"n": worst, "of": 5, "worst_hand": worst, "per_hand": passed,
+            "passed_total": sum(passed.values()), "tubes": tubes}
+
+
+def reset_pose(rig):
+    rig.data.pose_position = "POSE"
+    for pb in rig.pose.bones:
+        pb.matrix_basis = Matrix.Identity(4)
+    bpy.context.view_layer.update()
+
+
+def _rotate_local_x(rig, names, deg):
+    for n in names:
+        pb = rig.pose.bones.get(n)
+        if pb is None:
+            continue
+        pb.rotation_mode = "XYZ"
+        pb.rotation_euler = (math.radians(deg), 0.0, 0.0)
+
+
+def _rotate_world_axis(rig, names, axis_world, deg):
+    inv = rig.matrix_world.to_3x3().inverted()
+    for n in names:
+        pb = rig.pose.bones.get(n)
+        if pb is None:
+            continue
+        axis_local = (pb.matrix.to_3x3().inverted() @ (inv @ axis_world)).normalized()
+        pb.rotation_mode = "QUATERNION"
+        pb.rotation_quaternion = Quaternion(axis_local, math.radians(deg))
+
+
+def _grip_sign(rig, names, wrist):
+    pb = rig.pose.bones.get(names[0])
+    if pb is None:
+        return 1.0
+    x = (pb.matrix.to_3x3() @ Vector((1.0, 0.0, 0.0))).normalized()
+    v = pb.tail - pb.head
+    d = x.cross(v)
+    return 1.0 if d.dot(wrist - pb.tail) > 0.0 else -1.0
+
+
+def _edge_stretch(rest_v, rest_edges, posed_v):
+    ratios = []
+    for a, b in rest_edges:
+        l0 = float(np.linalg.norm(rest_v[int(a)] - rest_v[int(b)]))
+        if l0 < 1e-7:
+            continue
+        ratios.append(float(np.linalg.norm(posed_v[int(a)] - posed_v[int(b)])) / l0)
+    return {"edges": len(ratios), "edge_max": max(ratios) if ratios else None,
+            "edge_p99": pct(ratios, 0.99),
+            "edge_over_2_5": int(sum(1 for r in ratios if r > 2.5))}
+
+
+def flex_test(ob, rig, kind, rest_v, rest_edges):
+    """Rest -> posed edge stretch: glove grip (60 deg), ankle +/-20 deg, hip 45 deg."""
+    if rig is None:
+        return {"applicable": False, "reason": "no rig"}
+    reset_pose(rig)
+    posed = [evaluated_mesh(ob)[0]]
+    try:
+        if kind == "grip":
+            for side in ("Left", "Right"):
+                hand = rig.pose.bones.get(side + "Hand")
+                wrist = (rig.matrix_world @ hand.head) if hand else Vector((0, 0, 0))
+                for _s, _d, names in finger_chains(rig):
+                    if not names[0].startswith(side):
+                        continue
+                    sign = _grip_sign(rig, names, wrist)
+                    _rotate_local_x(rig, names, sign * 20.0)
+            bpy.context.view_layer.update()
+            posed = [evaluated_mesh(ob)[0]]
+            best = _edge_stretch(rest_v, rest_edges, posed[0])
+            best["pose"] = "grip"
+        else:
+            bones = (["LeftFoot", "RightFoot"] if kind == "ankle"
+                     else ["LeftUpLeg", "RightUpLeg"])
+            angles = (20.0, -20.0) if kind == "ankle" else (-45.0, 45.0)
+            best = None
+            for ang in angles:
+                reset_pose(rig)
+                _rotate_world_axis(rig, bones, Vector((1.0, 0.0, 0.0)), ang)
+                bpy.context.view_layer.update()
+                m = _edge_stretch(rest_v, rest_edges, evaluated_mesh(ob)[0])
+                m["pose"] = "%s %+.0f" % (kind, ang)
+                if best is None or (m["edge_max"] or 0.0) > (best["edge_max"] or 0.0):
+                    best = m
+    finally:
+        rest_pose()
+    best["applicable"] = True
+    return best
+
+
+def _uncovered_regions(points, tag, cls, rig):
+    """Coarse anatomical labels for the uncovered skin, with each label's share of the uncovered."""
+    if not points:
+        return []
+    labels = []
+    if cls == "gloves":
+        chains = finger_chains(rig)
+        segs = {i: _chain_segments(rig, c[2]) for i, c in enumerate(chains)}
+        for p in points:
+            best, bd = None, 1e9
+            for i, ss in segs.items():
+                for a, b in ss:
+                    d = _dist_point_seg(p, a, b)
+                    if d < bd:
+                        best, bd = i, d
+            if best is not None and bd <= 0.035:
+                labels.append("finger %s%s" % (chains[best][0][0], chains[best][1]))
+            else:
+                labels.append("palm/back of hand")
+    elif cls == "shoes":
+        toes = [rig.matrix_world @ rig.data.bones[n].head_local
+                for n in ("LeftToeBase", "RightToeBase") if n in rig.data.bones]
+        ankle = [rig.matrix_world @ rig.data.bones[n].head_local
+                 for n in ("LeftFoot", "RightFoot") if n in rig.data.bones]
+        for p in points:
+            if toes and min((p - t).length for t in toes) <= 0.075:
+                labels.append("toes")
+            elif ankle and p.z <= min(a.z for a in ankle) - 0.02:
+                labels.append("sole/heel")
+            else:
+                labels.append("instep/ankle")
+    else:
+        hip = [rig.matrix_world @ rig.data.bones[n].head_local
+               for n in ("LeftUpLeg", "RightUpLeg") if n in rig.data.bones]
+        knee = [rig.matrix_world @ rig.data.bones[n].head_local
+                for n in ("LeftLeg", "RightLeg") if n in rig.data.bones]
+        ankle = [rig.matrix_world @ rig.data.bones[n].head_local
+                 for n in ("LeftFoot", "RightFoot") if n in rig.data.bones]
+        hz = max(z.z for z in hip) if hip else 1e9
+        kz = max(z.z for z in knee) if knee else 0.5
+        az = max(z.z for z in ankle) if ankle else 0.1
+        for p in points:
+            if p.z >= hz - 0.10:
+                labels.append("waist/hip")
+            elif p.z >= kz:
+                labels.append("thigh")
+            elif p.z >= az:
+                labels.append("calf")
+            else:
+                labels.append("ankle")
+    counts = {}
+    for x in labels:
+        counts[x] = counts.get(x, 0) + 1
+    total = max(1, len(labels))
+    return ["%s %.0f%%" % (k, 100.0 * v / total) for k, v in
+            sorted(counts.items(), key=lambda kv: -kv[1])[:5]]
+
+
+def _inside_bvh(bvh, p, direction, limit=64):
+    """Ray-parity point-in-mesh test (an odd number of forward hits = inside)."""
+    count = 0
+    origin = Vector(p)
+    for _ in range(limit):
+        loc, nor, idx, d = bvh.ray_cast(origin, direction, 2.0)
+        if loc is None:
+            break
+        count += 1
+        origin = Vector(loc) + direction * 1e-4
+    return count % 2 == 1
+
+
+_INSIDE_DIRS = (Vector((0.37, 0.53, 0.76)), Vector((-0.62, 0.31, 0.72)),
+                Vector((0.19, -0.71, 0.68)))
+
+
+def _inside_majority(bvh, p):
+    return sum(1 for d in _INSIDE_DIRS if _inside_bvh(bvh, p, d)) >= 2
+
+
+def _seam_dir(hide, vis_name, p, rig):
+    """Unit direction from the seam ring into the visible neighbour (the limb's own axis)."""
+    if hide == "Hands":
+        for side in ("Left", "Right"):
+            hand = rig.pose.bones.get(side + "Hand") if rig else None
+            elbow = None
+            if rig:
+                fa = rig.data.bones.get(side + "ForeArm")
+                arm = rig.data.bones.get(side + "Arm")
+                if fa is not None:
+                    elbow = rig.matrix_world @ fa.head_local
+                elif arm is not None:
+                    elbow = rig.matrix_world @ arm.tail_local
+            if hand is None or elbow is None:
+                continue
+            wrist = rig.matrix_world @ hand.head
+            if (Vector(p) - wrist).length <= 0.12:
+                d = elbow - wrist
+                if d.length > 1e-9:
+                    return d.normalized()
+    if hide == "Feet":
+        return Vector((0.0, 0.0, 1.0))
+    if vis_name and "Torso" in vis_name:
+        return Vector((0.0, 0.0, 1.0))
+    return Vector((0.0, 0.0, -1.0))
+
+
+def measure_hide(garment_v, garment_polys, garment_edges, slot, tag, cls, rig):
+    """Coverage of the hidden slot's DRAWN surface + the visible seam ring, for one cell.
+
+    UMA's slots overlap: the top of MaleLegs is inside MaleTorso and the top of MaleFeet is inside
+    MaleLegs, so those vertices are not drawn even today and cannot become a hole when the slot is
+    removed.  They are excluded from the denominator (outside the visible body by >1 mm only), which
+    is what turns Police_Pants' raw 93 % into the real coverage of the leg the player can see.
+    """
+    if slot is None:
+        return {"applicable": False, "reason": "no solved slot"}
+    gbvh = bvh_of(garment_v, garment_polys)
+    slot_v = slot["verts"]
+    vis_bvh = slot["visible_bvh"]
+    n_v = len(slot_v)
+    exposed = np.ones(n_v, dtype=bool)
+    normals = slot.get("normals")
+    for i, p in enumerate(slot_v):
+        if cls == "shoes" and normals is not None and float(normals[i][2]) < -0.45:
+            exposed[i] = False      # sole-facing skin: never drawn in game, never a visible hole
+            continue
+        loc, nor, _idx, d = vis_bvh.find_nearest(Vector(p), 0.30)
+        if loc is None or nor is None:
+            continue
+        signed = float((Vector(p) - loc).dot(nor))
+        exposed[i] = signed > 0.001
+    covered = np.zeros(n_v, dtype=bool)
+    for i, p in enumerate(slot_v):
+        if not exposed[i]:
+            continue
+        loc, nor, _idx, d = gbvh.find_nearest(Vector(p), 0.30)
+        if loc is None or nor is None:
+            continue
+        signed = float((Vector(p) - loc).dot(nor))
+        covered[i] = (d <= HIDE_STANDOFF_M) or (signed < -0.002) or _inside_majority(gbvh, Vector(p))
+    total = covered_area = 0.0
+    for p in slot["polys"]:
+        q = [int(x) for x in p]
+        a = slot_v[q[0]]
+        area = 0.5 * float(np.linalg.norm(np.cross(slot_v[q[1]] - a, slot_v[q[2]] - a)))
+        ex = sum(1 for x in q if exposed[x]) / 3.0
+        total += area * ex
+        covered_area += area * sum(1 for x in q if exposed[x] and covered[x]) / 3.0
+    cov_pct = 100.0 * covered_area / max(total, 1e-12) if total > 1e-9 else None
+    unc = [Vector(slot_v[i]) for i in range(n_v) if exposed[i] and not covered[i]]
+    regions = _uncovered_regions(unc, tag, cls, rig)
+    # The seam is the boundary of the EXPOSED patch - the ring where the hidden slot disappears
+    # into its visible neighbour (wrist, ankle, waist).  It is not the raw mesh boundary, which also
+    # carries the sole slit and the buried top ring.
+    adj = adjacency(n_v, slot["edges"])
+    for pass_i in range(2):
+        if pass_i:
+            # grow the buried region one ring so the seam sits where the two slots actually meet
+            grown = exposed.copy()
+            for i in range(n_v):
+                if not exposed[i]:
+                    for j in adj[i]:
+                        grown[j] = False
+            seam_ids = [i for i in range(n_v) if exposed[i] and not grown[i]]
+        else:
+            seam_ids = []
+        if seam_ids:
+            break
+    if not seam_ids:
+        seam_ids = [i for i in range(n_v) if exposed[i] and
+                    any(not exposed[j] for j in adj[i])]
+    vis_slots = slot.get("vis_slots") or {}
+    gt = KDTree(len(garment_v))
+    for i, p in enumerate(garment_v):
+        gt.insert(p, i)
+    gt.balance()
+    overlaps, stands = [], []
+    dbg = []
+    for i in seam_ids:
+        pv = Vector(slot_v[i])
+        # "past the loop" points into whichever visible slot this bit of the ring touches.
+        best = None
+        for name, (bv, bc) in vis_slots.items():
+            loc, nor, _idx, d = bv.find_nearest(pv, 0.10)
+            if loc is None or d is None:
+                continue
+            if best is None or d < best[0]:
+                best = (d, np.asarray(bc), name)
+        if best is None:
+            continue
+        # A garment has ONE interface it is responsible for: the waist for trousers, the ankle for
+        # footwear, the wrist for gloves.  The trousers' other interface is the ankle, which the boots
+        # cover anyway - judging the trousers on it would reject every full-length pair.
+        if slot.get("hide") == "Legs" and "Torso" not in (best[2] or ""):
+            continue
+        if slot.get("hide") == "Feet" and "Leg" not in (best[2] or ""):
+            continue
+        n = _seam_dir(slot.get("hide"), best[2], pv, rig)
+        ln = float(n.length)
+        if ln < 1e-9:
+            continue
+        n = np.asarray(n, dtype=np.float64) / ln
+        loc, nor, _idx, d = gbvh.find_nearest(pv, 0.30)
+        stands.append(d if loc is not None else 0.30)
+        # how far the garment reaches from this seam vertex toward the visible neighbour
+        hits = gt.find_range(pv, 0.05)
+        if not hits:
+            overlaps.append(0.0)
+            if len(dbg) < 10:
+                dbg.append({"p": list(pv), "n": list(n), "ov": 0.0, "vis": best[2]})
+            continue
+        ov = 1000.0 * max(float((np.asarray(co) - np.asarray(pv)).dot(n))
+                          for co, _j, _dd in hits)
+        overlaps.append(ov)
+        if len(dbg) < 10:
+            dbg.append({"p": list(pv), "n": list(n), "ov": ov, "vis": best[2],
+                        "stand": float(d)})
+    seam = {
+        "band_n": len(seam_ids),
+        "min_mm": min(overlaps) if overlaps else None,
+        "p5_mm": pct(overlaps, 0.05),
+        "overlap_p95_mm": pct(overlaps, 0.95),
+        "standoff_p95_mm": 1000.0 * (pct(stands, 0.95) or 0.0),
+        "standoff_max_mm": 1000.0 * (max(stands) if stands else 0.0),
+        "debug": dbg,
+    }
+    return {"applicable": True, "slot": slot.get("hide"),
+            "coverage_pct": cov_pct, "uncovered_pct": (100.0 - cov_pct) if cov_pct is not None else None,
+            "covered_verts": int(covered.sum()), "exposed_verts": int(exposed.sum()),
+            "slot_verts": n_v, "regions": regions, "seam": seam}
 
 
 # ------------------------------------------------------------------------------------------------
@@ -989,7 +1540,10 @@ def build_sources(manifest_rows, raw_rows, cache_npz, cache_json):
 # ------------------------------------------------------------------------------------------------
 # per-cell measurement
 # ------------------------------------------------------------------------------------------------
-def measure_cell(ob, tag, item, source, body, body_bvh, rig, lm, records, cls):
+def measure_cell(ob, tag, item, source, body, body_bvh, rig, lm, records, cls, slot_frame=None):
+    import sys
+    sys.path.insert(0, os.path.join(ROOT, "scripts", "complete-asset"))
+    import scorecard as SC
     fit_v, fit_polys, fit_edges = evaluated_mesh(ob)
     body_v, body_polys, _be = evaluated_mesh(body)
     body_pts = [tuple(p) for p in body_v]
@@ -1015,6 +1569,21 @@ def measure_cell(ob, tag, item, source, body, body_bvh, rig, lm, records, cls):
         bt = {"applicable": False, "covered": None, "through": None, "through_pct": None,
               "depth_p95_mm": None, "depth_max_mm": None, "dots": []}
     row["body_through"] = bt
+
+    # ---- v3 hide decision (wardrobe slot -> the base-recipe slot Unity removes)
+    wardrobe = SC.item_slot(item)
+    hide = {"applicable": False, "slot": None, "wardrobe_slot": wardrobe,
+            "decision": None}
+    slot = (slot_frame or {}).get(wardrobe) if wardrobe in SC.HIDE_WARDROBE_SLOTS else None
+    if slot is not None:
+        hide = measure_hide(fit_v, fit_polys, fit_edges, slot, tag, cls, rig)
+        hide["wardrobe_slot"] = wardrobe
+        if cls == "gloves":
+            hide["digits"] = digits_weighted(ob, rig)
+        kind = "grip" if cls == "gloves" else ("ankle" if cls == "shoes" else "hip")
+        hide["flex"] = flex_test(ob, rig, kind, fit_v, fit_edges)
+        hide["decision"] = SC.hide_decision({"hide": hide}) if hasattr(SC, "hide_decision") else None
+    row["hide"] = hide
 
     # ---- tear vs the pre-fit source
     row["tear"] = None
@@ -1193,7 +1762,8 @@ def measure_cell(ob, tag, item, source, body, body_bvh, rig, lm, records, cls):
     return row
 
 
-def run_measure(out_dir, items_filter=None, limit=None):
+def run_measure(out_dir, items_filter=None, limit=None, sources_dir=None, overlay=True,
+                objects_filter=None):
     script_dir = os.path.dirname(os.path.abspath(__file__))
     sys_path = os.path.join(ROOT, "scripts", "complete-asset")
     import sys
@@ -1213,6 +1783,9 @@ def run_measure(out_dir, items_filter=None, limit=None):
             item, tag = ob.name, ("M" if ob.name.endswith("_M") else "F")
             rows.append({"object": ob.name, "item": SC.strip_tag(ob.name), "tag": tag,
                          "verts": len(ob.data.vertices), "source_build": None})
+    if objects_filter:
+        want_obj = {s.strip() for s in objects_filter}
+        rows = [r for r in rows if r["object"] in want_obj]
     if items_filter:
         want = {s.strip().lower() for s in items_filter}
         rows = [r for r in rows if r["item"].lower() in want]
@@ -1229,8 +1802,16 @@ def run_measure(out_dir, items_filter=None, limit=None):
     if os.path.exists(os.path.join(TOOLS, "raw_metrics.json")):
         raw_rows = json.load(open(os.path.join(TOOLS, "raw_metrics.json"), encoding="utf-8"))
     viewer = bpy.data.filepath
-    sources = build_sources(rows, raw_rows, os.path.join(out_dir, "sources.npz"),
-                            os.path.join(out_dir, "sources.json"))
+    cache_npz = os.path.join(out_dir, "sources.npz")
+    cache_json = os.path.join(out_dir, "sources.json")
+    if sources_dir and not (os.path.exists(cache_npz) and os.path.exists(cache_json)):
+        for name in ("sources.npz", "sources.json"):
+            src = os.path.join(sources_dir, name)
+            if os.path.exists(src):
+                import shutil
+                os.makedirs(out_dir, exist_ok=True)
+                shutil.copy2(src, os.path.join(out_dir, name))
+    sources = build_sources(rows, raw_rows, cache_npz, cache_json)
     if bpy.data.filepath != viewer:
         bpy.ops.wm.open_mainfile(filepath=viewer, load_ui=False)
 
@@ -1243,6 +1824,12 @@ def run_measure(out_dir, items_filter=None, limit=None):
             raise RuntimeError("body missing: %s" % name)
         v, p, e = evaluated_mesh(ob)
         bodies[tag] = (ob, v, p, bvh_of(v, p))
+    slot_frames = build_slot_frames({tag: bodies[tag][1] for tag in "MF"})
+    for tag in "MF":
+        print("SLOT_FRAME %s residual=%.4f m slots=%s" % (
+            tag, slot_frames[tag]["residual_m"],
+            ",".join(sorted(k for k in ("Hands", "Feet", "Legs") if k in slot_frames[tag]))),
+            flush=True)
     rigs = {"M": bpy.data.objects.get("Hips"),
             "F": bpy.data.objects.get("Hips_Female")}
     for tag in "MF":
@@ -1261,21 +1848,27 @@ def run_measure(out_dir, items_filter=None, limit=None):
         try:
             cls = SC.classify_item(item)
             row = measure_cell(ob, tag, item, src, bodies[tag][0], bodies[tag][3],
-                               rigs[tag], lms[tag], records, cls)
+                               rigs[tag], lms[tag], records, cls, slot_frames[tag])
             row["class"] = cls
             row["source_build"] = r.get("source_build")
             row["source_used"] = src.get("file") if src else None
             row["source_approx"] = bool(src.get("approx")) if src else None
             results.append(row)
+            h = row.get("hide") or {}
             print("CELL %2d/%2d %-24s %s io=%5.1f dot=%6.3f clear=%4.0f%%/%5.1fmm "
-                  "pen=%s/%5.1fmm cov=%s tear=%s/%s"
+                  "pen=%s/%5.1fmm cov=%s tear=%s/%s hide=%s cov=%s seam=%s flex=%s"
                   % (i, len(rows), item, tag, row["orientation"]["inward_pct"],
                      row["orientation"]["mean_dot"] or 0.0,
                      row["clearance"]["inside_pct"], row["clearance"]["max_depth_mm"],
                      row["body_through"]["through"], row["body_through"]["depth_max_mm"] or 0.0,
                      row["shape"].get("arm_coverage_pct", "n/a"),
                      row["tear"].get("edge_over_2_5") if row.get("tear") else "n/a",
-                     row["tear"].get("spike_n") if row.get("tear") else "n/a"), flush=True)
+                     row["tear"].get("spike_n") if row.get("tear") else "n/a",
+                     h.get("decision") or "-",
+                     "%.1f" % h["coverage_pct"] if h.get("coverage_pct") is not None else "-",
+                     "%.1f" % h["seam"]["p5_mm"] if (h.get("seam") or {}).get("p5_mm") is not None else "-",
+                     "%s/%s" % (h["flex"].get("edge_max"), h["flex"].get("edge_over_2_5"))
+                     if h.get("flex") and h["flex"].get("applicable") else "-"), flush=True)
         except Exception as exc:
             import traceback
             print("CELL_FAIL %s %s: %s" % (item, tag, exc), flush=True)
@@ -1283,6 +1876,8 @@ def run_measure(out_dir, items_filter=None, limit=None):
             results.append({"object": r["object"], "item": item, "tag": tag, "error": str(exc)})
 
     SC.write_outputs(results, out_dir)
+    if overlay and len(rows) >= 80:
+        render_slots_overlay(out_dir, slot_frames, bodies)
     print("MEASURE_DONE rows=%d -> %s" % (len(results), out_dir), flush=True)
 
 
@@ -1370,6 +1965,103 @@ def textured_setup():
 def garment_bounds(ob):
     v, _p, _e = evaluated_mesh(ob)
     return v.min(axis=0), v.max(axis=0)
+
+
+def emission_material(name, color, strength=1.2):
+    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    em = nt.nodes.new("ShaderNodeEmission")
+    em.inputs["Color"].default_value = color
+    em.inputs["Strength"].default_value = strength
+    nt.links.new(em.outputs["Emission"], out.inputs["Surface"])
+    return mat
+
+
+def slot_object(name, slot, color, body_bvh, offset_m=0.030):
+    verts = np.asarray(slot["verts"], dtype=np.float64)
+    polys = slot["polys"]
+    vv = np.empty_like(verts)
+    for i, p in enumerate(verts):
+        loc, nor, _idx, d = body_bvh.find_nearest(Vector(p), 0.25)
+        if loc is None or nor is None:
+            vv[i] = p
+        else:
+            vv[i] = np.asarray(p) + np.asarray(nor) * offset_m
+    me = bpy.data.meshes.new("SC_" + name)
+    me.from_pydata([tuple(v) for v in vv], [], [tuple(p) for p in polys])
+    me.update()
+    ob = bpy.data.objects.new("SC_" + name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.data.materials.append(emission_material("SC_" + name, color))
+    return ob
+
+
+def render_slots_overlay(out_dir, frames, bodies):
+    """One check image: Hands red, Feet green, Legs blue, tinted over both Blender bodies."""
+    ensure_lighting()
+    cam = make_camera()
+    scene = bpy.context.scene
+    keep = {bodies[t][0].name for t in "MF"}
+    for ob in bpy.data.objects:
+        if ob.type == "MESH":
+            ob.hide_render = ob.name not in keep
+    colors = {"Hands": (0.95, 0.08, 0.05, 1.0), "Feet": (0.10, 0.95, 0.20, 1.0),
+              "Legs": (0.10, 0.30, 1.00, 1.0)}
+    made = []
+    for tag in "MF":
+        bbvh = bodies[tag][3]
+        for hide, color in colors.items():
+            slot = frames[tag].get(hide)
+            if slot is not None:
+                made.append(slot_object("%s_%s" % (tag, hide), slot, color, bbvh))
+    lo = np.array([min(bodies[t][1][:, i].min() for t in "MF") for i in range(3)])
+    hi = np.array([max(bodies[t][1][:, i].max() for t in "MF") for i in range(3)])
+    c = Vector(((lo + hi) / 2.0).tolist())
+    ext = hi - lo
+    scene.render.resolution_x = 1800
+    scene.render.resolution_y = 900
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.filepath = os.path.join(out_dir, "slots-overlay.png")
+    cam.data.type = "ORTHO"
+    cam.data.ortho_scale = max(float(ext[0]) * 1.12, float(ext[2]) * 1.1)
+    cam.data.clip_start = 0.05
+    cam.data.clip_end = 40.0
+    cam.location = Vector((c[0], c[1] - 6.0, c[2]))
+    cam.rotation_euler = (c - cam.location).to_track_quat("-Z", "Y").to_euler()
+    bpy.ops.render.render(write_still=True)
+    print("WROTE %s (male left, female right)" % scene.render.filepath, flush=True)
+    for ob in made:
+        bpy.data.objects.remove(ob, do_unlink=True)
+
+
+def body_with_slot_removed(body_ob, slot, radius=0.012):
+    """A render-only copy of the body with the hidden slot's region deleted, as Unity draws it."""
+    import bmesh
+    me = body_ob.data.copy()
+    copy = body_ob.copy()
+    copy.data = me
+    bpy.context.scene.collection.objects.link(copy)
+    mw = copy.matrix_world
+    sbvh = bvh_of(slot["verts"], slot["polys"])
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    kill = []
+    for f in bm.faces:
+        c = mw @ f.calc_center_median()
+        loc, _nor, _idx, d = sbvh.find_nearest(c, 0.06)
+        if loc is not None and d <= radius:
+            kill.append(f)
+    if kill:
+        bmesh.ops.delete(bm, geom=kill, context="FACES")
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    copy.hide_render = False
+    return copy
 
 
 def frame_box(cam, lo, hi, view, margin=1.25):
@@ -1505,6 +2197,33 @@ def run_render(out_dir):
     os.makedirs(close_dir, exist_ok=True)
     body = {"M": bpy.data.objects.get("UMA_Human_Male"),
             "F": bpy.data.objects.get("UMA_Human_Female")}
+    body_v = {tag: evaluated_mesh(body[tag])[0] for tag in "MF"}
+    frames = build_slot_frames(body_v)
+    game_cache = {}
+
+    def game_body(tag, hide):
+        key = (tag, hide)
+        if key not in game_cache:
+            slot = (frames.get(tag) or {}).get(hide)
+            game_cache[key] = (body_with_slot_removed(body[tag], slot)
+                               if slot is not None else None)
+        return game_cache[key]
+
+    def activate(tag, row):
+        """Show this race's body - with the hidden slot's region removed when the item is HIDE-OK."""
+        for gb0 in game_cache.values():
+            if gb0 is not None:
+                gb0.hide_render = True
+        h = row.get("hide") or {}
+        gb = None
+        if h.get("decision") == "HIDE-OK" and h.get("slot") in ("Hands", "Feet", "Legs"):
+            gb = game_body(tag, h["slot"])
+        for other in "MF":
+            body[other].hide_render = (other != tag) or (gb is not None and other == tag)
+        if gb is not None:
+            gb.hide_render = False
+        return gb
+
     # UMA slot bodies face -Y (verified in a render; the toe-extent heuristic is wrong because the
     # heel is longer than the toe box).
     front_sign = {"M": -1.0, "F": -1.0}
@@ -1523,8 +2242,7 @@ def run_render(out_dir):
             ob = bpy.data.objects.get(r["object"])
             if ob is None:
                 continue
-            for other in "MF":
-                body[other].hide_render = (other != tag)
+            activate(tag, r)
             ob.hide_render = False
             lo, hi = garment_bounds(ob)
             for view in ("front", "back"):
@@ -1541,8 +2259,7 @@ def run_render(out_dir):
             ob = bpy.data.objects.get(r["object"])
             if ob is None:
                 continue
-            for other in "MF":
-                body[other].hide_render = (other != tag)
+            activate(tag, r)
             ob.hide_render = False
             lo, hi = garment_bounds(ob)
             for view in ("front", "side", "back"):
@@ -1566,8 +2283,7 @@ def run_render(out_dir):
             ob = bpy.data.objects.get(r["object"])
             if ob is None:
                 continue
-            for other in "MF":
-                body[other].hide_render = (other != tag)
+            activate(tag, r)
             ob.hide_render = False
             v, _p, _e = evaluated_mesh(ob)
             lo, hi = v.min(axis=0), v.max(axis=0)
