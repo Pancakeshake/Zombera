@@ -1,0 +1,1603 @@
+"""Blender-side measurement for scorecard.py.  NOT importable without bpy.
+
+Every metric is measured in WORLD space on the EVALUATED mesh in the REST pose
+(`armature.data.pose_position = 'REST'`), so a posed viewer measures the same shape as a build.
+
+The metric definitions are copied from the read-only tools that established them:
+  * inside-out / mean body-normal dot, curvature roughness, self-intersections,
+    triangle strain vs the pre-fit source, new-crease %, anisotropy
+        -> artifacts/crumple/tools/measure.py  (+ make_scores.py for the weights)
+  * sleeve length, cuff-to-wrist, hem level, shoulder coverage, arm-station coverage
+        -> artifacts/fit-stages/tools/measure_extra.py and
+           artifacts/jacketdrape4/tools/render_compare3.py
+  * weight sums
+        -> scripts/blender/ProbeGarmentWeights.py
+No module under artifacts/ is imported; the geometry data those tools catalogued is reused as data
+(see load_sources()).
+
+Written 2026-10-26.  Read-only: no file is saved.
+"""
+import json
+import math
+import os
+
+import bpy
+import numpy as np
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
+
+ROOT = r"A:\Zombera"
+TOOLS = os.path.join(ROOT, "artifacts", "crumple", "tools")
+RECORDS = os.path.join(ROOT, "scripts", "complete-asset", "garment_records.json")
+CREASE_NEW = 60.0
+CREASE_OLD = 30.0
+COMPRESS = 0.70
+
+
+# ------------------------------------------------------------------------------------------------
+# scene / mesh helpers
+# ------------------------------------------------------------------------------------------------
+def rest_pose():
+    for ob in bpy.data.objects:
+        if ob.type == "ARMATURE":
+            try:
+                ob.data.pose_position = "REST"
+            except Exception:
+                pass
+    bpy.context.view_layer.update()
+
+
+def force_visible():
+    def walk(lc):
+        lc.hide_viewport = False
+        lc.exclude = False
+        try:
+            lc.collection.hide_viewport = False
+        except Exception:
+            pass
+        for ch in lc.children:
+            walk(ch)
+
+    walk(bpy.context.view_layer.layer_collection)
+    for ob in bpy.data.objects:
+        ob.hide_viewport = False
+        try:
+            ob.hide_set(False)
+        except Exception:
+            pass
+    bpy.context.view_layer.update()
+
+
+def evaluated_mesh(ob):
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = ob.evaluated_get(dg)
+    me = ev.to_mesh()
+    mw = ob.matrix_world
+    verts = np.empty((len(me.vertices), 3), np.float64)
+    for i, v in enumerate(me.vertices):
+        w = mw @ v.co
+        verts[i] = (w.x, w.y, w.z)
+    polys = [tuple(p.vertices) for p in me.polygons]
+    edges = [tuple(e.vertices) for e in me.edges]
+    ev.to_mesh_clear()
+    return verts, polys, edges
+
+
+def bvh_of(verts, polys):
+    return BVHTree.FromPolygons([Vector(v) for v in verts], polys, all_triangles=False)
+
+
+def face_frames(verts, polys):
+    """Face normals + centres; None for degenerate faces."""
+    normals, centres = [], []
+    for p in polys:
+        if len(p) < 3:
+            normals.append(None)
+            centres.append(None)
+            continue
+        c = verts[list(p)]
+        centre = c.mean(axis=0)
+        n = np.cross(c[1] - c[0], c[2] - c[0])
+        ln = np.linalg.norm(n)
+        normals.append(n / ln if ln > 1e-14 else None)
+        centres.append(centre)
+    return normals, centres
+
+
+def face_against_body(verts, polys, body_bvh):
+    """inside %, mean normal dot, signed clearance per face, stand-off p95."""
+    normals, centres = face_frames(verts, polys)
+    inward = checked = 0
+    dots = []
+    signed = []
+    dists = []
+    for i, centre in enumerate(centres):
+        n = normals[i]
+        if centre is None or n is None:
+            continue
+        hit = body_bvh.find_nearest(Vector(centre), 1.0)
+        if hit[0] is None or hit[1] is None:
+            continue
+        checked += 1
+        dot = float(np.dot(n, hit[1]))
+        dots.append(dot)
+        if dot < 0.0:
+            inward += 1
+        s = float((centre - np.array(hit[0])).dot(np.array(hit[1])))
+        signed.append(s)
+        dists.append((centre - np.array(hit[0])).dot(centre - np.array(hit[0])) ** 0.5)
+    inside = 100.0 * sum(1 for s in signed if s < -0.0005) / max(1, checked)
+    max_depth = 1000.0 * max([-s for s in signed] + [0.0])
+    depth_p95 = 1000.0 * pct([max(0.0, -s) for s in signed], 0.95)
+    covered = [s for s, d in zip(signed, dists) if d <= 0.06]
+    standoff = 1000.0 * pct([s for s in covered if s > 0.0], 0.95)
+    return {
+        "inside_pct": inside,
+        "max_depth_mm": max_depth,
+        "depth_p95_mm": depth_p95,
+        "standoff_p95_mm": standoff,
+        "inward_pct": 100.0 * inward / max(1, checked),
+        "mean_dot": float(np.mean(dots)) if dots else None,
+        "faces": checked,
+    }
+
+
+def rim_faces(edges, polys):
+    """Faces within one ring of an open boundary (hems, cuffs, neck): excluded from body-through."""
+    ef = edge_faces(edges, polys)
+    bverts = set()
+    for e, fs in ef.items():
+        if len(fs) == 1:
+            bverts.update(e)
+    rim = set()
+    for fi, p in enumerate(polys):
+        if any(int(v) in bverts for v in p):
+            rim.add(fi)
+    band = set(rim)
+    for e, fs in ef.items():
+        if any(f in rim for f in fs):
+            band.update(fs)
+    return band
+
+
+def body_vertex_normals(body_v, body_polys):
+    n = np.zeros((len(body_v), 3), dtype=np.float64)
+    for p in body_polys:
+        if len(p) < 3:
+            continue
+        c = body_v[list(p)]
+        fn = np.cross(c[1] - c[0], c[2] - c[0])
+        for vi in p:
+            n[vi] += fn
+    ln = np.linalg.norm(n, axis=1)
+    ln[ln < 1e-14] = 1.0
+    return n / ln[:, None]
+
+
+def boundary_verts(edges, polys):
+    """Vertices on an open boundary loop (cuff, collar, hem, ankle opening)."""
+    ef = edge_faces(edges, polys)
+    out = set()
+    for e, fs in ef.items():
+        if len(fs) == 1:
+            out.update(int(x) for x in e)
+    return out
+
+
+def convex_hull_bvh(verts):
+    """Convex hull of the garment, as a BVH; the 'supposed to cover' volume for shoes/gloves."""
+    import bmesh
+    bm = bmesh.new()
+    for co in verts:
+        bm.verts.new(Vector(co))
+    bm.verts.ensure_lookup_table()
+    try:
+        bmesh.ops.convex_hull(bm, input=list(bm.verts))
+    except Exception:
+        bm.free()
+        return None
+    me = bpy.data.meshes.new("SC_Hull")
+    bm.to_mesh(me)
+    bm.free()
+    hv = np.array([v.co[:] for v in me.vertices], dtype=np.float64)
+    hp = [tuple(p.vertices) for p in me.polygons]
+    bpy.data.meshes.remove(me)
+    if not hp:
+        return None
+    # bmesh does not guarantee a consistent winding; orient every hull face outward so the
+    # nearest-face normal sign is a reliable inside/outside test.
+    centre = hv.mean(axis=0)
+    fixed = []
+    for p in hp:
+        if len(p) < 3:
+            continue
+        a, b, c = hv[p[0]], hv[p[1]], hv[p[2]]
+        n = np.cross(b - a, c - a)
+        fc = hv[list(p)].mean(axis=0)
+        fixed.append(p if float(np.dot(n, fc - centre)) >= 0.0 else tuple(reversed(p)))
+    if not fixed:
+        return None
+    return bvh_of(hv, fixed)
+
+
+def component_volumes(verts, polys, edges):
+    """Per connected piece (a pair of gloves is two pieces): hull + opening plane.
+
+    The opening plane is the best-fit plane of that piece's open boundary loop, oriented into the
+    piece.  A body vertex is only in the cover volume when it is on the garment side of that plane
+    (by `plane_margin`), so a leg above a boot opening / a forearm beyond a cuff is not counted.
+    """
+    comps = connected_components(len(verts), edges)
+    comp_of = np.full(len(verts), -1, dtype=np.int64)
+    for ci, comp in enumerate(comps):
+        comp_of[comp] = ci
+    vols = []
+    for comp in comps:
+        vol = {"hull": None, "plane_n": None, "plane_c": None}
+        if len(comp) >= 4:
+            cset = set(int(v) for v in comp)
+            sub_v = verts[comp]
+            local = {int(g): i for i, g in enumerate(comp)}
+            sub_polys = [tuple(local[int(v)] for v in p) for p in polys
+                         if int(p[0]) in cset]
+            sub_edges = [(local[int(e[0])], local[int(e[1])]) for e in edges
+                         if int(e[0]) in cset and int(e[1]) in cset]
+            try:
+                vol["hull"] = convex_hull_bvh(sub_v)
+            except Exception:
+                vol["hull"] = None
+            bv = boundary_verts(sub_edges, sub_polys)
+            if len(bv) >= 3:
+                pts = sub_v[sorted(bv)]
+                c = pts.mean(axis=0)
+                w, v = np.linalg.eigh(np.cov((pts - c).T))
+                n = v[:, 0]
+                if float((sub_v.mean(axis=0) - c).dot(n)) < 0.0:
+                    n = -n
+                vol["plane_n"] = n
+                vol["plane_c"] = c
+        vols.append(vol)
+    return comps, comp_of, vols
+
+
+def kept_penetration_mesh(verts, polys, edges, min_verts=50):
+    """Drop tiny disconnected decoration pieces (laces, eyelets, pull tabs, 5-21 verts each).
+
+    They are part of the rendered object but not part of the surface that is supposed to cover the
+    limb, and a 19-vertex strap near the boot top would otherwise define a 'cover volume' around the
+    bare calf.  The main shells of every shoe/glove in this set are 200-500 verts.
+    """
+    comps = connected_components(len(verts), edges)
+    big = [ci for ci, comp in enumerate(comps) if len(comp) >= min_verts]
+    if not big:
+        big = list(range(len(comps)))
+    vset = set()
+    for ci in big:
+        vset.update(int(v) for v in comps[ci])
+    faces = [p for p in polys if all(int(v) in vset for v in p)]
+    if not faces:
+        return verts, list(polys), [tuple(e) for e in edges]
+    used = sorted(vset)
+    remap = {g: i for i, g in enumerate(used)}
+    fv = verts[used]
+    fp = [tuple(remap[int(v)] for v in p) for p in faces]
+    fe = set()
+    for p in fp:
+        for k in range(len(p)):
+            a, b = int(p[k]), int(p[(k + 1) % len(p)])
+            fe.add((a, b) if a < b else (b, a))
+    return fv, fp, sorted(fe)
+
+
+def body_penetration(garment_verts, garment_polys, garment_edges, body_verts, body_normals,
+                     boundary_margin=0.005, min_component_verts=50):
+    """Real skin-through: body vertices inside the garment's cover volume and outside its cloth.
+
+    Cover volume = the convex hull of each connected garment shell (decoration pieces under 50 verts,
+    which are not a covering surface, are dropped first).  The hull is the swept shape around the
+    foot / hand; it ends at the cuff / collar, so skin beyond an opening is outside it, and faces in
+    one ring of the opening are ignored too.  A body vertex inside the volume is THROUGH only when
+    its nearest cloth face is an OUTER wall (its normal agrees with the outward body normal) and the
+    skin lies in front of that face (`(skin - cloth) . n_outer > 1 mm`).  Inner-wall and lateral
+    faces mean the skin is still inside the garment; that is what makes a double-walled shoe and a
+    padded glove read as covered.  Depth is the signed distance in front of that outer face, i.e.
+    how far the skin protrudes beyond the garment.
+
+    `dots` are (world position, outward normal) for every through vertex - the renderer draws them.
+    """
+    gverts, gpolys, gedges = kept_penetration_mesh(garment_verts, garment_polys, garment_edges,
+                                                   min_component_verts)
+    gbvh = bvh_of(gverts, gpolys)
+    comps, comp_of, vols = component_volumes(gverts, gpolys, gedges)
+    rim = rim_faces(gedges, gpolys)
+    bverts = boundary_verts(gedges, gpolys)
+    bpts = gverts[sorted(bverts)] if bverts else np.zeros((0, 3), dtype=np.float64)
+    face_comp = np.array([comp_of[int(p[0])] if len(p) else -1 for p in gpolys],
+                         dtype=np.int64)
+    covered = 0
+    depths = []
+    dots = []
+    for i, p in enumerate(body_verts):
+        pv = Vector(p)
+        n = Vector(body_normals[i])
+        loc, nor, idx, d = gbvh.find_nearest(pv, 0.15)
+        if loc is None or nor is None or d > 0.12 or idx in rim:
+            continue                          # at / beyond the open boundary ring
+        if len(bpts) and float(np.linalg.norm(bpts - p, axis=1).min()) < boundary_margin:
+            continue                          # right on the cuff / collar lip
+        ci = int(face_comp[idx]) if 0 <= idx < len(face_comp) else -1
+        if ci < 0 or ci >= len(vols):
+            continue
+        vol = vols[ci]
+        if vol["hull"] is None:
+            continue
+        hl = vol["hull"].find_nearest(pv, 2.0)
+        if hl[0] is None or hl[1] is None:
+            continue
+        if float((pv - hl[0]).dot(hl[1])) >= -0.0005:
+            continue                          # outside this piece's convex hull
+        covered += 1
+        # THROUGH only when the nearest surface is an OUTER wall (normal agrees with the body
+        # normal) and the skin sits in front of it.  An inner wall (normal toward the body) or a
+        # lateral face means the skin is still inside the garment; this is what makes a
+        # double-walled shoe and a padded glove read as covered.
+        dn = float(nor.dot(n))
+        if dn <= 0.05:
+            continue
+        s = float((pv - loc).dot(nor))
+        if s <= 0.001:
+            continue
+        depths.append(s)
+        dots.append([float(p[0]), float(p[1]), float(p[2]),
+                     float(n[0]), float(n[1]), float(n[2])])
+    return {
+        "covered": covered,
+        "through": len(depths),
+        "through_pct": 100.0 * len(depths) / max(1, covered),
+        "depth_p95_mm": 1000.0 * (pct(depths, 0.95) or 0.0),
+        "depth_max_mm": 1000.0 * (max(depths) if depths else 0.0),
+        "boundary_margin_mm": 1000.0 * boundary_margin,
+        "min_component_verts": min_component_verts,
+        "dots": dots,
+    }
+
+
+# ------------------------------------------------------------------------------------------------
+# tear: fit vs pre-fit source, per edge / face / spike vertex
+# ------------------------------------------------------------------------------------------------
+def adjacency(n, edges):
+    adj = [[] for _ in range(n)]
+    for e in edges:
+        i, j = int(e[0]), int(e[1])
+        if i == j or i >= n or j >= n:
+            continue
+        adj[i].append(j)
+        adj[j].append(i)
+    return adj
+
+
+def spike_ratios(verts, adj):
+    """|v - neighbour centroid| / mean adjacent edge length, per vertex (scale-free)."""
+    out = np.full(len(verts), np.nan, dtype=np.float64)
+    for i, nb in enumerate(adj):
+        if not nb:
+            continue
+        mean = verts[nb].mean(axis=0)
+        edges = np.linalg.norm(verts[nb] - verts[i], axis=1)
+        denom = float(edges.mean())
+        if denom < 1e-12:
+            continue
+        out[i] = float(np.linalg.norm(verts[i] - mean) / denom)
+    return out
+
+
+def poly_area(pts):
+    if len(pts) < 3:
+        return 0.0
+    total = 0.0
+    p0 = pts[0]
+    for k in range(1, len(pts) - 1):
+        total += 0.5 * float(np.linalg.norm(np.cross(pts[k] - p0, pts[k + 1] - p0)))
+    return total
+
+
+def tear_metrics(fit_v, fit_edges, fit_polys, pre_v, pre_edges, pre_aligned, pre_polys, vmap):
+    """Tearing against the pre-fit source: edge stretch, face growth, spike vertices.
+
+    `vmap[i]` is the source vertex for fit vertex i (identity for the exact garments, nearest
+    vertex for the other five).  Source lengths / areas are measured on the aligned source, so a
+    garment that was uniformly scaled to the body is not called torn.  Source edges shorter than
+    0.5 mm are excluded (they make the ratio explode); source faces under 0.01 mm^2 likewise.
+    """
+    fit_adj = adjacency(len(fit_v), fit_edges)
+    pre_adj = adjacency(len(pre_v), pre_edges)
+    fit_spike = spike_ratios(fit_v, fit_adj)
+    pre_spike = spike_ratios(pre_v, pre_adj)
+    ratios, degenerate = [], 0
+    over = 0
+    for e in fit_edges:
+        i, j = int(e[0]), int(e[1])
+        a, b = int(vmap[i]), int(vmap[j])
+        if a == b:
+            degenerate += 1
+            continue
+        ls = float(np.linalg.norm(pre_aligned[a] - pre_aligned[b]))
+        if ls < 0.0005:
+            degenerate += 1
+            continue
+        r = float(np.linalg.norm(fit_v[i] - fit_v[j])) / ls
+        ratios.append(r)
+        over += int(r > 2.5)
+    area_ratios, area_degenerate, area_over = [], 0, 0
+    for p in fit_polys:
+        q = [int(i) for i in p]
+        src = [int(vmap[i]) for i in q]
+        if len(set(src)) < 3:
+            area_degenerate += 1
+            continue
+        asrc = poly_area(pre_aligned[src])
+        if asrc < 1e-8:
+            area_degenerate += 1
+            continue
+        r = poly_area(fit_v[q]) / asrc
+        area_ratios.append(r)
+        area_over += int(r > 4.0)
+    spikes = [i for i in range(len(fit_v))
+              if np.isfinite(fit_spike[i]) and fit_spike[i] > 2.5
+              and np.isfinite(pre_spike[int(vmap[i])]) and pre_spike[int(vmap[i])] < 1.0]
+    spike_vals = [float(fit_spike[i]) for i in spikes]
+    fit_finite = [float(x) for x in fit_spike if np.isfinite(x)]
+    return {
+        "edge_n": len(ratios), "edge_degenerate": degenerate,
+        "edge_p99": pct(ratios, 0.99), "edge_max": max(ratios) if ratios else None,
+        "edge_over_2_5": over,
+        "edge_over_2_5_pct": 100.0 * over / max(1, len(ratios)),
+        "face_n": len(area_ratios), "face_degenerate": area_degenerate,
+        "face_p99": pct(area_ratios, 0.99), "face_max": max(area_ratios) if area_ratios else None,
+        "face_over_4": area_over,
+        "face_over_4_pct": 100.0 * area_over / max(1, len(area_ratios)),
+        "spike_n": len(spikes), "spike_max": max(spike_vals) if spike_vals else None,
+        "spike_pct": 100.0 * len(spikes) / max(1, len(fit_v)),
+        "spike_fit_max": max(fit_finite) if fit_finite else None,
+        "spike_fit_over": int(sum(1 for x in fit_finite if x > 2.5)),
+    }
+
+
+def weight_stats(ob):
+    sums = []
+    for v in ob.data.vertices:
+        sums.append(sum(g.weight for g in v.groups))
+    if not sums:
+        return {"min": None, "max": None, "below": 0, "verts": 0}
+    return {"min": float(min(sums)), "max": float(max(sums)),
+            "below": int(sum(1 for s in sums if s < 0.999)), "verts": len(sums)}
+
+
+def pct(values, q):
+    if not values:
+        return None
+    a = sorted(values)
+    return float(a[max(0, min(len(a) - 1, int(q * (len(a) - 1))))])
+
+
+def roughness(verts, edges):
+    n = len(verts)
+    adj = [[] for _ in range(n)]
+    for e in edges:
+        i, j = int(e[0]), int(e[1])
+        if i >= n or j >= n:
+            continue
+        adj[i].append(j)
+        adj[j].append(i)
+    vals = []
+    for i in range(n):
+        nb = adj[i]
+        if not nb:
+            continue
+        mean = verts[nb].mean(axis=0)
+        elen = [float(np.linalg.norm(verts[i] - verts[j])) for j in nb]
+        denom = float(np.mean(elen))
+        if denom < 1e-12:
+            continue
+        vals.append(float(np.linalg.norm(verts[i] - mean) / denom))
+    return vals
+
+
+def self_intersections(verts, polys):
+    bvh = bvh_of(verts, polys)
+    hits = 0
+    for a, b in bvh.overlap(bvh):
+        if a >= b:
+            continue
+        if set(polys[a]) & set(polys[b]):
+            continue
+        hits += 1
+    return hits
+
+
+def face_set(polys):
+    return {tuple(sorted(int(i) for i in p)) for p in polys}
+
+
+# ------------------------------------------------------------------------------------------------
+# pre-fit correspondence (copied from artifacts/crumple/tools/measure.py)
+# ------------------------------------------------------------------------------------------------
+def kabsch(P, Q, allow_scale=True):
+    pc, qc = P.mean(axis=0), Q.mean(axis=0)
+    P0, Q0 = P - pc, Q - qc
+    H = P0.T @ Q0
+    U, S, Vt = np.linalg.svd(H)
+    R = Vt.T @ U.T
+    if np.linalg.det(R) < 0:
+        Vt[-1, :] *= -1.0
+        R = Vt.T @ U.T
+    var = float((P0 * P0).sum())
+    scale = float(S.sum() / var) if allow_scale and var > 1e-15 else 1.0
+    align = lambda A: ((A - pc) @ R.T) * scale + qc
+    rms = float(np.sqrt(np.mean(np.sum((align(P) - Q) ** 2, axis=1))))
+    return align, rms, scale, float(np.linalg.det(R))
+
+
+def pca_initial(P, Q):
+    pc, qc = P.mean(0), Q.mean(0)
+    P0, Q0 = P - pc, Q - qc
+    wp, vp = np.linalg.eigh(P0.T @ P0)
+    wq, vq = np.linalg.eigh(Q0.T @ Q0)
+    vp = vp[:, np.argsort(wp)[::-1]]
+    vq = vq[:, np.argsort(wq)[::-1]]
+    if np.linalg.det(vp) < 0:
+        vp[:, 2] *= -1
+    if np.linalg.det(vq) < 0:
+        vq[:, 2] *= -1
+    scale = math.sqrt(max(1e-12, float(np.sum(wq) / max(1e-30, np.sum(wp)))))
+    best = None
+    for sx in (1, -1):
+        for sy in (1, -1):
+            for sz in (1, -1):
+                R = vq @ np.diag([sx, sy, sz]) @ vp.T
+                if np.linalg.det(R) < 0:
+                    continue
+                T = (P - pc) @ R.T * scale + qc
+                kd = KDTree(len(Q))
+                for i, q in enumerate(Q):
+                    kd.insert(q, i)
+                kd.balance()
+                rms = float(np.sqrt(np.mean([kd.find(p)[2] ** 2 for p in T])))
+                if best is None or rms < best[0]:
+                    best = (rms, R, scale, T)
+    return best
+
+
+def nearest_map(P, Q, exact=False):
+    if exact:
+        align, _rms, _scale, _det = kabsch(P, Q)
+        return np.arange(len(P), dtype=np.int64), 0.0, 0.0, 0.0, align(P)
+    init = pca_initial(P, Q)
+    if init is None:
+        raise RuntimeError("PCA alignment failed")
+    _, _R, _scale, T = init
+    for _ in range(12):
+        kd = KDTree(len(Q))
+        for i, q in enumerate(Q):
+            kd.insert(q, i)
+        kd.balance()
+        idx = np.array([kd.find(p)[1] for p in T], dtype=np.int64)
+        align2, _rms2, _s2, _ = kabsch(P, Q[idx], allow_scale=True)
+        T = align2(P)
+        new_idx = np.array([kd.find(p)[1] for p in T], dtype=np.int64)
+        if np.array_equal(new_idx, idx):
+            break
+    kd = KDTree(len(T))
+    for i, p in enumerate(T):
+        kd.insert(p, i)
+    kd.balance()
+    fit_idx = np.empty(len(Q), dtype=np.int64)
+    dist = np.empty(len(Q), dtype=np.float64)
+    for i, q in enumerate(Q):
+        _co, j, d = kd.find(q)
+        fit_idx[i] = j
+        dist[i] = d
+    return fit_idx, float(np.median(dist)), float(pct(dist.tolist(), 0.95)), float(dist.max()), T
+
+
+def connected_components(n, edges):
+    adj = [[] for _ in range(n)]
+    for e in edges:
+        i, j = int(e[0]), int(e[1])
+        if i >= n or j >= n:
+            continue
+        adj[i].append(j)
+        adj[j].append(i)
+    seen = np.zeros(n, dtype=bool)
+    comps = []
+    for root in range(n):
+        if seen[root]:
+            continue
+        stack = [root]
+        seen[root] = True
+        comp = []
+        while stack:
+            i = stack.pop()
+            comp.append(i)
+            for j in adj[i]:
+                if not seen[j]:
+                    seen[j] = True
+                    stack.append(j)
+        comps.append(comp)
+    return comps
+
+
+def align_components(pre_v, pre_edges, fit_v, global_aligned, exact):
+    if not exact:
+        return global_aligned
+    out = global_aligned.copy()
+    for comp in connected_components(len(pre_v), pre_edges):
+        if len(comp) < 3:
+            continue
+        try:
+            align, _rms, _s, _det = kabsch(pre_v[comp], fit_v[comp])
+            out[comp] = align(pre_v[comp])
+        except Exception:
+            pass
+    return out
+
+
+def triangle_strain(fit_v, fit_polys, pre_v, pre_polys, vmap):
+    a_log, aniso, area = [], [], []
+    heat = np.zeros(len(fit_v), dtype=np.float64)
+    skipped = 0
+    for p in fit_polys:
+        q = [int(i) for i in p]
+        for k in range(1, len(q) - 1):
+            tri = (q[0], q[k], q[k + 1])
+            rest = [int(vmap[i]) for i in tri]
+            if len(set(rest)) < 3:
+                skipped += 1
+                continue
+            p0, p1, p2 = pre_v[rest[0]], pre_v[rest[1]], pre_v[rest[2]]
+            q0, q1, q2 = fit_v[tri[0]], fit_v[tri[1]], fit_v[tri[2]]
+            Er = np.column_stack((p1 - p0, p2 - p0))
+            Ed = np.column_stack((q1 - q0, q2 - q0))
+            Gr, Gd = Er.T @ Er, Ed.T @ Ed
+            dr, dd = float(np.linalg.det(Gr)), float(np.linalg.det(Gd))
+            if dr < 1e-18 or dd < 1e-18:
+                skipped += 1
+                continue
+            try:
+                ev = np.sort(np.real(np.linalg.eigvals(np.linalg.solve(Gr, Gd))))[::-1]
+            except np.linalg.LinAlgError:
+                skipped += 1
+                continue
+            if ev[0] <= 0 or ev[1] <= 0:
+                skipped += 1
+                continue
+            s1, s2 = math.sqrt(float(ev[0])), math.sqrt(float(ev[1]))
+            ar = math.sqrt(dd / dr)
+            lg = abs(math.log(max(ar, 1e-12)))
+            a_log.append(lg)
+            aniso.append(s1 / max(s2, 1e-12))
+            area.append(ar)
+            for i in tri:
+                heat[i] = max(heat[i], lg)
+    return {
+        "triangles": len(a_log), "skipped": skipped,
+        "abs_log_area_median": pct(a_log, 0.5), "abs_log_area_p95": pct(a_log, 0.95),
+        "anisotropy_median": pct(aniso, 0.5), "anisotropy_p95": pct(aniso, 0.95),
+        "pct_area_below_0_7": 100.0 * sum(1 for x in area if x < COMPRESS) / max(1, len(area)),
+    }, heat
+
+
+def edge_faces(edges, polys):
+    mapping = {}
+    for fi, p in enumerate(polys):
+        k = len(p)
+        for a in range(k):
+            i, j = int(p[a]), int(p[(a + 1) % k])
+            key = (i, j) if i < j else (j, i)
+            mapping.setdefault(key, []).append(fi)
+    return mapping
+
+
+def crease_angles(verts, edges, polys, efaces):
+    normals, _c = face_frames(verts, polys)
+    out = {}
+    for e in edges:
+        faces = efaces.get(tuple(sorted((int(e[0]), int(e[1])))), ())
+        if len(faces) != 2:
+            continue
+        a, b = normals[faces[0]], normals[faces[1]]
+        if a is None or b is None:
+            continue
+        c = max(-1.0, min(1.0, float(np.dot(a, b))))
+        out[tuple(sorted((int(e[0]), int(e[1]))))] = math.degrees(math.acos(c))
+    return out
+
+
+# ------------------------------------------------------------------------------------------------
+# body landmarks / shape metrics
+# ------------------------------------------------------------------------------------------------
+def dist_to_seg(p, a, b):
+    ab = b - a
+    t = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.length_squared, 1e-12)))
+    return (p - (a + ab * t)).length, t
+
+
+def rig_of():
+    for ob in bpy.data.objects:
+        if ob.type == "ARMATURE":
+            return ob
+    return None
+
+
+def bone_w(rig, name):
+    b = rig.data.bones.get(name) if rig else None
+    return rig.matrix_world @ b.head_local if b else None
+
+
+def landmarks(rig):
+    S = {k: bone_w(rig, n) for k, n in (("L", "LeftArm"), ("R", "RightArm"))}
+    W = {k: bone_w(rig, n) for k, n in (("L", "LeftHand"), ("R", "RightHand"))}
+    A = {k: bone_w(rig, n) for k, n in (("L", "LeftFoot"), ("R", "RightFoot"))}
+    return {"S": S, "W": W, "ankle": A,
+            "waist": bone_w(rig, "Spine") or bone_w(rig, "Hips")}
+
+
+def arm_metrics(verts, lm, radius=0.12):
+    """Sleeve length (metres along shoulder->wrist), worst cuff-to-wrist, station coverage %."""
+    out = {}
+    for k in ("L", "R"):
+        S, W = lm["S"][k], lm["W"][k]
+        if S is None or W is None:
+            out[k] = None
+            continue
+        arm = (W - S).length
+        near = []
+        for p in verts:
+            d, t = dist_to_seg(Vector(p), S, W)
+            if d <= radius:
+                near.append(t)
+        tmax = max(near) if near else 0.0
+        stations = [0.10 + 0.05 * i for i in range(19)]
+        covered = [any(abs(t - s) <= 0.05 for t in near) for s in stations]
+        out[k] = {"sleeve_m": tmax * arm, "cuff_to_wrist_m": max(0.0, (1.0 - tmax)) * arm,
+                  "coverage_pct": 100.0 * sum(covered) / len(stations),
+                  "arm_m": arm}
+    return out
+
+
+def hem_level(verts, cx, half):
+    band = [p for p in verts if abs(p[0] - cx) <= half]
+    return min((p[2] for p in band), default=None)
+
+
+def shoulder_coverage(verts, polys, body_pts, cx, shoulder_top_z, outer_half):
+    gbvh = bvh_of(verts, polys)
+    shoulders = [p for p in body_pts
+                 if shoulder_top_z - 0.10 <= p[2] <= shoulder_top_z + 0.005
+                 and 0.10 <= abs(p[0] - cx) <= outer_half + 0.01]
+    cov = 0
+    cov30 = 0
+    for p in shoulders:
+        hit = gbvh.ray_cast(Vector((p[0], p[1], p[2] + 0.002)), Vector((0.0, 0.0, 1.0)), 0.40)
+        if hit[0] is not None:
+            dz = hit[0].z - p[2]
+            cov += int(0.0 <= dz <= 0.015)
+            cov30 += int(0.0 <= dz <= 0.030)
+    return {"n": len(shoulders), "pct_above_15mm": 100.0 * cov / max(1, len(shoulders)),
+            "pct_above_30mm": 100.0 * cov30 / max(1, len(shoulders))}
+
+
+def leg_hem(verts, lm, side, radius=0.13):
+    W = lm["ankle"][side]
+    if W is None:
+        return None
+    sel = [p for p in verts
+           if math.hypot(p[0] - W.x, p[1] - W.y) <= radius]
+    return min((p[2] for p in sel), default=None)
+
+
+def limb_coverage(body_v, body_polys, garment_v, garment_polys, cls, lm):
+    """Share of the foot / hand covered by a shoe or glove."""
+    gbvh = bvh_of(garment_v, garment_polys)
+    if cls == "shoes":
+        ankle = min(lm["ankle"]["L"].z, lm["ankle"]["R"].z)
+        lo = float(body_v[:, 2].min())
+        sel = [p for p in body_v if p[2] <= ankle + 0.04]
+    else:
+        sel = [p for p in body_v if any(lm["W"][k] is not None
+                                        and (Vector(p) - lm["W"][k]).length <= 0.16
+                                        for k in ("L", "R"))]
+    if not sel:
+        return {"n": 0, "covered_pct": None}
+    cov = 0
+    for p in sel:
+        loc, nor, idx, d = gbvh.find_nearest(Vector(p), 0.10)
+        if loc is None or nor is None:
+            continue
+        s = float((Vector(p) - loc).dot(nor))
+        if d <= 0.012 or s < 0.0:
+            cov += 1
+    return {"n": len(sel), "covered_pct": 100.0 * cov / len(sel)}
+
+
+# ------------------------------------------------------------------------------------------------
+# pre-fit source catalog
+# ------------------------------------------------------------------------------------------------
+def _norm(p):
+    return os.path.normcase(os.path.abspath(p))
+
+
+def load_catalog():
+    cat = {}
+    for tag in ("a", "b", "c"):
+        json_path = os.path.join(TOOLS, "prefits_%s.json" % tag)
+        npz_path = os.path.join(TOOLS, "prefits_%s.npz" % tag)
+        if not (os.path.exists(json_path) and os.path.exists(npz_path)):
+            continue
+        arrays = np.load(npz_path)
+        for m in json.load(open(json_path, encoding="utf-8")):
+            key = m["key"]
+            if "v_" + key not in arrays:
+                continue
+            flat, lens = arrays["p_" + key], arrays["pl_" + key]
+            polys, at = [], 0
+            for ln in lens:
+                polys.append(tuple(int(x) for x in flat[at:at + int(ln)]))
+                at += int(ln)
+            edges = [tuple(int(x) for x in e) for e in arrays["e_" + key]]
+            mw = np.array(m["matrix_world"], dtype=np.float64).reshape(4, 4)
+            local = arrays["v_" + key].astype(np.float64)
+            world = local @ mw[:3, :3].T + mw[:3, 3]
+            row = {"name": m["name"], "file": m["file"], "verts": world,
+                   "polys": polys, "edges": edges}
+            cat.setdefault((_norm(m["file"]), m["name"].lower()), []).append(row)
+            cat.setdefault(("item", _norm(m["file"]), m["name"].lower()), row)
+    return cat
+
+
+def pick_catalog(cat, path, name):
+    key = (_norm(path), name.lower())
+    if key in cat:
+        return cat[key][0]
+    return None
+
+
+def find_item_source(cat, item):
+    """Fallback: any catalog entry for this item, preferring an assembled step then the base."""
+    best = None
+    for k, row in cat.items():
+        if not (isinstance(k, tuple) and len(k) == 3 and k[0] == "item"):
+            continue
+        if k[2] != item.lower() and k[2] != (item + "_source").lower():
+            continue
+        f = row["file"].lower()
+        rank = 0 if "03-assemble" in f else (1 if "04-fit" in f else (2 if "clothes-base" in f else 3))
+        cand = (rank, -len(row["verts"]))
+        if best is None or cand < best[0]:
+            best = (cand, row)
+    return best[1] if best else None
+
+
+def read_run_notes_input(build):
+    path = os.path.join(ROOT, "clothes-fit", "build%d" % build, "run-notes.txt")
+    if not os.path.exists(path):
+        return None
+    import re
+    for line in open(path, encoding="utf-8", errors="replace"):
+        for marker in ("CLOTH_DRAPE|", "POSED_FIT|"):
+            if marker in line:
+                m = re.search(r'--background\s+"([^"]+)"', line)
+                if m:
+                    return m.group(1)
+    return None
+
+
+def extract_from_blend(path, item):
+    """Open a build blend read-only and return the source object (world verts/polys/edges)."""
+    if not os.path.exists(path):
+        return None
+    bpy.ops.wm.open_mainfile(filepath=path, load_ui=False)
+    rest_pose()
+    force_visible()
+    best = None
+    for ob in bpy.data.objects:
+        if ob.type != "MESH":
+            continue
+        base = ob.name
+        for suffix in ("_retopo", "_source", "_M", "_F"):
+            if base.endswith(suffix):
+                base = base[: -len(suffix)]
+        if base.lower() != item.lower() and ob.name.lower() != item.lower():
+            continue
+        v, p, e = evaluated_mesh(ob)
+        rank = 0 if ob.name.lower() == item.lower() else 1
+        if best is None or rank < best[0]:
+            best = (rank, {"name": ob.name, "file": path, "verts": v, "polys": p, "edges": e})
+    return best[1] if best else None
+
+
+def build_sources(manifest_rows, raw_rows, cache_npz, cache_json):
+    """Resolve one pre-fit mesh per (item, tag); cache to our own npz so later runs are standalone."""
+    if os.path.exists(cache_npz) and os.path.exists(cache_json):
+        z = np.load(cache_npz)
+        meta = json.load(open(cache_json, encoding="utf-8"))
+        out = {}
+        for k, m in meta.items():
+            flat, lens = z["p_" + k], z["pl_" + k]
+            polys, at = [], 0
+            for ln in lens:
+                polys.append(tuple(int(x) for x in flat[at:at + int(ln)]))
+                at += int(ln)
+            out[k] = {"verts": z["v_" + k].astype(np.float64), "polys": polys,
+                      "edges": [tuple(int(x) for x in e) for e in z["e_" + k]],
+                      "name": m["name"], "file": m["file"], "approx": m["approx"],
+                      "stage_source": m.get("stage_source", "")}
+        return out
+    cat = load_catalog()
+    raw = {(r["item"], r["tag"]): r for r in raw_rows}
+    out, meta, arrays = {}, {}, {}
+    extracted = {}
+    for row in manifest_rows:
+        item, tag = row["item"], row["tag"]
+        key = "%s|%s" % (item, tag)
+        r = raw.get((item, tag))
+        src = None
+        approx = False
+        stage_source = ""
+        if r and r.get("prefit_file"):
+            src = pick_catalog(cat, r["prefit_file"], r.get("prefit_object") or item)
+        # adopted-since cells have a different vertex count from the crumple fit; use the build input
+        if r and row.get("verts") != r.get("fit_verts"):
+            build = row.get("source_build")
+            path = read_run_notes_input(build) if build else None
+            stage_source = path or ""
+            if path:
+                got = extracted.get(_norm(path))
+                if got is None:
+                    got = extract_from_blend(path, item)
+                    extracted[_norm(path)] = got
+                if got:
+                    src = got
+                    approx = False
+        if src is None:
+            src = find_item_source(cat, item)
+            approx = True
+        if src is None:
+            print("SOURCE_MISSING %s" % key, flush=True)
+            continue
+        out[key] = {"verts": np.asarray(src["verts"], dtype=np.float64), "polys": src["polys"],
+                    "edges": src["edges"], "name": src["name"], "file": src["file"],
+                    "approx": approx, "stage_source": stage_source}
+        meta[key] = {"name": src["name"], "file": src["file"], "approx": approx,
+                     "stage_source": stage_source}
+        arrays["v_" + key] = np.asarray(src["verts"], dtype=np.float32)
+        flat, lens = [], []
+        for p in src["polys"]:
+            flat.extend(int(i) for i in p)
+            lens.append(len(p))
+        arrays["p_" + key] = np.asarray(flat, dtype=np.int32)
+        arrays["pl_" + key] = np.asarray(lens, dtype=np.int32)
+        arrays["e_" + key] = np.asarray(src["edges"], dtype=np.int32)
+        print("SOURCE %-28s %s %s approx=%s" % (key, src["name"], src["file"], approx), flush=True)
+    if meta:
+        np.savez_compressed(cache_npz, **arrays)
+        json.dump(meta, open(cache_json, "w", encoding="utf-8"), indent=1)
+    return out
+
+
+# ------------------------------------------------------------------------------------------------
+# per-cell measurement
+# ------------------------------------------------------------------------------------------------
+def measure_cell(ob, tag, item, source, body, body_bvh, rig, lm, records, cls):
+    fit_v, fit_polys, fit_edges = evaluated_mesh(ob)
+    body_v, body_polys, _be = evaluated_mesh(body)
+    body_pts = [tuple(p) for p in body_v]
+    rec = records.get(item, {})
+    checks = (rec.get("checks") or {}).get("Male" if tag == "M" else "Female") or {}
+    row = {
+        "object": ob.name, "item": item, "tag": tag,
+        "verts": int(len(fit_v)), "polys": int(len(fit_polys)),
+        "weights": weight_stats(ob),
+        "verify": {"passed": checks.get("passed"), "total": checks.get("expected"),
+                   "failing": list(checks.get("failing") or [])},
+    }
+    ff = face_against_body(fit_v, fit_polys, body_bvh)
+    row.update({"orientation": {"mean_dot": ff["mean_dot"], "inward_pct": ff["inward_pct"]},
+                "clearance": {"inside_pct": ff["inside_pct"], "max_depth_mm": ff["max_depth_mm"],
+                              "depth_p95_mm": ff["depth_p95_mm"],
+                              "standoff_p95_mm": ff["standoff_p95_mm"],
+                              "faces": ff["faces"]}})
+    if cls in ("shoes", "gloves"):
+        bt = body_penetration(fit_v, fit_polys, fit_edges, body_v,
+                              body_vertex_normals(body_v, body_polys))
+    else:
+        bt = {"applicable": False, "covered": None, "through": None, "through_pct": None,
+              "depth_p95_mm": None, "depth_max_mm": None, "dots": []}
+    row["body_through"] = bt
+
+    # ---- tear vs the pre-fit source
+    row["tear"] = None
+
+    # ---- source-relative shape / crumple
+    heat = np.zeros(len(fit_v), dtype=np.float64)
+    depth = np.zeros(len(fit_v), dtype=np.float64)
+    inward = np.zeros(len(fit_v), dtype=np.float64)
+    normals, centres = face_frames(fit_v, fit_polys)
+    for i, c in enumerate(centres):
+        if c is None:
+            continue
+        hit = body_bvh.find_nearest(Vector(c), 1.0)
+        if hit[0] is None or hit[1] is None:
+            continue
+        s = float((c - np.array(hit[0])).dot(np.array(hit[1])))
+        if s < 0:
+            for vi in fit_polys[i]:
+                depth[vi] = max(depth[vi], -s * 1000.0)
+                if (normals[i] is not None and float(normals[i].dot(hit[1])) < 0):
+                    inward[vi] = 1.0
+    row["crumple"] = {"score": None, "parts": {}}
+    row["shape"] = {}
+    if source is not None and len(source["verts"]) >= 3:
+        pre_v = np.asarray(source["verts"], dtype=np.float64)
+        pre_polys, pre_edges = source["polys"], source["edges"]
+        same_count = len(pre_v) == len(fit_v)
+        topo = len(face_set(fit_polys) & face_set(pre_polys)) / max(1, len(fit_polys))
+        exact = same_count and topo >= 0.995
+        try:
+            idx, med, p95, mx, pre_aligned = nearest_map(pre_v, fit_v, exact=exact)
+            pre_aligned = align_components(pre_v, pre_edges, fit_v, pre_aligned, exact)
+            if exact:
+                vmap = np.arange(len(fit_v), dtype=np.int64)
+            else:
+                kd_src = KDTree(len(pre_aligned))
+                for si, sp in enumerate(pre_aligned):
+                    kd_src.insert(sp, si)
+                kd_src.balance()
+                vmap = np.array([kd_src.find(Vector(p))[1] for p in fit_v], dtype=np.int64)
+            row["tear"] = tear_metrics(fit_v, fit_edges, fit_polys, pre_v, pre_edges,
+                                       pre_aligned, pre_polys, vmap)
+            row["tear"]["correspondence"] = "index" if exact else "nearest_vertex"
+            strain, heat = triangle_strain(fit_v, fit_polys, pre_aligned, pre_polys, idx)
+            fit_ef = edge_faces(fit_edges, fit_polys)
+            fit_ang = crease_angles(fit_v, fit_edges, fit_polys, fit_ef)
+            pre_ef = edge_faces(pre_edges, pre_polys)
+            pre_ang = crease_angles(pre_aligned, pre_edges, pre_polys, pre_ef)
+            new_n = old_n = 0
+            for e, fa in fit_ang.items():
+                if not (e[0] < len(idx) and e[1] < len(idx)):
+                    continue
+                a, b = int(idx[e[0]]), int(idx[e[1]])
+                if a == b:
+                    continue
+                pa = pre_ang.get((a, b) if a < b else (b, a))
+                if pa is None:
+                    continue
+                old_n += 1
+                if fa > CREASE_NEW and pa < CREASE_OLD:
+                    new_n += 1
+            rfit = roughness(fit_v, fit_edges)
+            rpre = roughness(pre_v, pre_edges)
+            si_fit = self_intersections(fit_v, fit_polys)
+            si_pre = self_intersections(pre_v, pre_polys)
+            rfit_med, rpre_med = pct(rfit, 0.5), pct(rpre, 0.5)
+            row["crumple"] = {"parts": {
+                "inside": ff["inward_pct"],
+                "strain_med": None if not exact else strain["abs_log_area_median"],
+                "compressed": None if not exact else strain["pct_area_below_0_7"],
+                "crease": None if not exact else 100.0 * new_n / max(1, old_n),
+                "rough": (rfit_med / rpre_med) if rpre_med else None,
+                "selfint": math.log1p(max(0, si_fit - si_pre)),
+                "aniso_med": None if not exact else strain["anisotropy_median"],
+                "_exact": exact, "_selfint_fit": si_fit, "_selfint_pre": si_pre,
+                "_corr": "index" if exact else "nearest_vertex"},
+                "score": None}
+            # ---- shape vs the source, aligned by the same similarity
+            align, _rms, s_scale, _det = kabsch(pre_v, fit_v if exact else pre_v)
+            if not exact:
+                # nearest-vertex alignment: fit pre to the fit's own frame via the ICP transform
+                align = None
+            if align is not None:
+                src_aligned = align(pre_v)
+            else:
+                try:
+                    _idx, _m, _p, _x, T = nearest_map(pre_v, fit_v, exact=False)
+                    src_aligned = T
+                except Exception:
+                    src_aligned = None
+            if src_aligned is not None:
+                arm_fit = arm_metrics(fit_v, lm)
+                arm_src = arm_metrics(src_aligned, lm)
+                shape = {"source": source.get("name"), "source_file": source.get("file"),
+                         "source_approx": bool(source.get("approx")),
+                         "topology_match": round(float(topo), 4),
+                         "correspondence": "index" if exact else "nearest_vertex"}
+                for k in ("L", "R"):
+                    if arm_fit.get(k) and arm_src.get(k) and arm_src[k]["sleeve_m"] > 0.15:
+                        shape["sleeve_%s_m" % k] = arm_fit[k]["sleeve_m"]
+                        shape["sleeve_%s_src_m" % k] = arm_src[k]["sleeve_m"]
+                        shape["sleeve_%s_ratio" % k] = (arm_fit[k]["sleeve_m"]
+                                                        / max(arm_src[k]["sleeve_m"], 1e-9))
+                        shape["cuff_%s_m" % k] = arm_fit[k]["cuff_to_wrist_m"]
+                        shape["armcov_%s_pct" % k] = arm_fit[k]["coverage_pct"]
+                if "sleeve_L_ratio" in shape or "sleeve_R_ratio" in shape:
+                    ratios = [shape["sleeve_%s_ratio" % k] for k in ("L", "R")
+                              if "sleeve_%s_ratio" % k in shape]
+                    shape["sleeve_ratio_min"] = min(ratios)
+                    shape["sleeve_ratio_max"] = max(ratios)
+                    cuff = [shape["cuff_%s_m" % k] for k in ("L", "R") if "cuff_%s_m" % k in shape]
+                    cov = [shape["armcov_%s_pct" % k] for k in ("L", "R")
+                           if "armcov_%s_pct" % k in shape]
+                    shape["cuff_to_wrist_worst_m"] = max(cuff) if cuff else None
+                    shape["arm_coverage_pct"] = min(cov) if cov else None
+                    long_sleeve = max(shape["sleeve_%s_src_m" % k] for k in ("L", "R")
+                                      if "sleeve_%s_src_m" % k in shape)
+                    arm_len = arm_fit["L"]["arm_m"] if arm_fit.get("L") else None
+                    # a short-sleeve garment is not asked to cover the forearm
+                    if arm_len and long_sleeve < 0.55 * arm_len:
+                        shape["arm_coverage_pct"] = None
+                        shape["sleeve_short"] = True
+                blo = [min(p[i] for p in fit_v) for i in range(3)]
+                bhi = [max(p[i] for p in fit_v) for i in range(3)]
+                cx = (blo[0] + bhi[0]) / 2.0
+                shoulder_half = 0.5 * (bhi[0] - blo[0])
+                half = max(0.05, min(0.35, 0.6 * shoulder_half))
+                hem_fit = hem_level(fit_v, cx, half)
+                hem_src = hem_level(src_aligned, cx, half)
+                if hem_fit is not None and hem_src is not None:
+                    shape["hem_z_m"] = hem_fit
+                    shape["hem_src_z_m"] = hem_src
+                    shape["hem_delta_mm"] = 1000.0 * (hem_fit - hem_src)
+                top_z = float(bhi[2])
+                shape["waist_z_m"] = top_z
+                src_top = float(max(p[2] for p in src_aligned))
+                shape["waist_z_delta_mm"] = 1000.0 * (top_z - src_top)
+                if lm["waist"] is not None:
+                    shape["waist_above_spine_mm"] = 1000.0 * (top_z - lm["waist"].z)
+                if lm["ankle"]["L"] is not None:
+                    ankle_z = min(lm["ankle"]["L"].z, lm["ankle"]["R"].z)
+                    if hem_fit is not None:
+                        shape["hem_to_ankle_mm"] = 1000.0 * (ankle_z - hem_fit)
+                    if hem_src is not None:
+                        shape["hem_to_ankle_src_mm"] = 1000.0 * (ankle_z - hem_src)
+                    if hem_fit is not None and hem_src is not None:
+                        shape["hem_to_ankle_delta_mm"] = 1000.0 * (hem_src - hem_fit)
+                leg_fit = {k: leg_hem(fit_v, lm, k) for k in ("L", "R")}
+                leg_src = {k: leg_hem(src_aligned, lm, k) for k in ("L", "R")}
+                if all(leg_fit[k] is not None and leg_src[k] is not None for k in ("L", "R")):
+                    shape["leg_hem_mm"] = min(leg_fit.values())
+                    shape["leg_hem_src_mm"] = min(leg_src.values())
+                    shape["leg_hem_delta_mm"] = 1000.0 * (min(leg_fit.values())
+                                                         - min(leg_src.values()))
+                if cls in ("shoes", "gloves"):
+                    lc = limb_coverage(body_v, body_polys, fit_v, fit_polys, cls, lm)
+                    shape["limb_coverage_pct"] = lc["covered_pct"]
+                    shape["limb_verts"] = lc["n"]
+                body_cx = (min(p[0] for p in body_pts) + max(p[0] for p in body_pts)) / 2.0
+                shoulder_z = (lm["S"]["L"].z + 0.035) if lm["S"]["L"] is not None else max(
+                    p[2] for p in body_pts) - 0.35
+                outer = 0.5 * (max([abs(p[0] - body_cx) for p in body_pts
+                                    if abs(p[2] - shoulder_z) < 0.05] or [0.25]))
+                sc = shoulder_coverage(fit_v, fit_polys, body_pts, body_cx, shoulder_z, outer)
+                shape["shoulder_cov_pct"] = sc["pct_above_30mm"]
+                shape["shoulder_cov_15_pct"] = sc["pct_above_15mm"]
+                shape["shoulder_n"] = sc["n"]
+                row["shape"] = shape
+        except Exception as exc:
+            import traceback
+            print("SHAPE_FAIL %s %s: %s" % (item, tag, exc), flush=True)
+            traceback.print_exc()
+    row["_heat"] = np.round(heat, 5).tolist()
+    row["_depth"] = np.round(depth, 3).tolist()
+    row["_inward"] = np.round(inward, 3).tolist()
+    return row
+
+
+def run_measure(out_dir, items_filter=None, limit=None):
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    sys_path = os.path.join(ROOT, "scripts", "complete-asset")
+    import sys
+    if sys_path not in sys.path:
+        sys.path.insert(0, sys_path)
+    import scorecard as SC
+
+    blend_dir = os.path.dirname(bpy.data.filepath)
+    manifest_path = os.path.join(blend_dir, "manifest.json")
+    manifest = json.load(open(manifest_path, encoding="utf-8")) if os.path.exists(manifest_path) else {}
+    rows = manifest.get("objects_manifest") or []
+    if not rows:
+        rows = []
+        for ob in bpy.data.objects:
+            if ob.type != "MESH" or ob.name.startswith("UMA_Human"):
+                continue
+            item, tag = ob.name, ("M" if ob.name.endswith("_M") else "F")
+            rows.append({"object": ob.name, "item": SC.strip_tag(ob.name), "tag": tag,
+                         "verts": len(ob.data.vertices), "source_build": None})
+    if items_filter:
+        want = {s.strip().lower() for s in items_filter}
+        rows = [r for r in rows if r["item"].lower() in want]
+    rows = sorted(rows, key=lambda r: (r["item"], r["tag"]))
+    if limit:
+        rows = rows[:int(limit)]
+
+    os.makedirs(out_dir, exist_ok=True)
+    records = {}
+    if os.path.exists(RECORDS):
+        for rec in json.load(open(RECORDS, encoding="utf-8")).get("items", []):
+            records[rec["item"]] = rec
+    raw_rows = []
+    if os.path.exists(os.path.join(TOOLS, "raw_metrics.json")):
+        raw_rows = json.load(open(os.path.join(TOOLS, "raw_metrics.json"), encoding="utf-8"))
+    viewer = bpy.data.filepath
+    sources = build_sources(rows, raw_rows, os.path.join(out_dir, "sources.npz"),
+                            os.path.join(out_dir, "sources.json"))
+    if bpy.data.filepath != viewer:
+        bpy.ops.wm.open_mainfile(filepath=viewer, load_ui=False)
+
+    rest_pose()
+    force_visible()
+    bodies = {}
+    for tag, name in (("M", "UMA_Human_Male"), ("F", "UMA_Human_Female")):
+        ob = bpy.data.objects.get(name)
+        if ob is None:
+            raise RuntimeError("body missing: %s" % name)
+        v, p, e = evaluated_mesh(ob)
+        bodies[tag] = (ob, v, p, bvh_of(v, p))
+    rigs = {"M": bpy.data.objects.get("Hips"),
+            "F": bpy.data.objects.get("Hips_Female")}
+    for tag in "MF":
+        if rigs[tag] is None:
+            rigs[tag] = rig_of()
+    lms = {tag: landmarks(rigs[tag]) for tag in "MF"}
+
+    results = []
+    for i, r in enumerate(rows, 1):
+        item, tag = r["item"], r["tag"]
+        ob = bpy.data.objects.get(r["object"])
+        if ob is None:
+            print("CELL_MISSING %s" % r["object"], flush=True)
+            continue
+        src = sources.get("%s|%s" % (item, tag))
+        try:
+            cls = SC.classify_item(item)
+            row = measure_cell(ob, tag, item, src, bodies[tag][0], bodies[tag][3],
+                               rigs[tag], lms[tag], records, cls)
+            row["class"] = cls
+            row["source_build"] = r.get("source_build")
+            row["source_used"] = src.get("file") if src else None
+            row["source_approx"] = bool(src.get("approx")) if src else None
+            results.append(row)
+            print("CELL %2d/%2d %-24s %s io=%5.1f dot=%6.3f clear=%4.0f%%/%5.1fmm "
+                  "pen=%s/%5.1fmm cov=%s tear=%s/%s"
+                  % (i, len(rows), item, tag, row["orientation"]["inward_pct"],
+                     row["orientation"]["mean_dot"] or 0.0,
+                     row["clearance"]["inside_pct"], row["clearance"]["max_depth_mm"],
+                     row["body_through"]["through"], row["body_through"]["depth_max_mm"] or 0.0,
+                     row["shape"].get("arm_coverage_pct", "n/a"),
+                     row["tear"].get("edge_over_2_5") if row.get("tear") else "n/a",
+                     row["tear"].get("spike_n") if row.get("tear") else "n/a"), flush=True)
+        except Exception as exc:
+            import traceback
+            print("CELL_FAIL %s %s: %s" % (item, tag, exc), flush=True)
+            traceback.print_exc()
+            results.append({"object": r["object"], "item": item, "tag": tag, "error": str(exc)})
+
+    SC.write_outputs(results, out_dir)
+    print("MEASURE_DONE rows=%d -> %s" % (len(results), out_dir), flush=True)
+
+
+# ------------------------------------------------------------------------------------------------
+# render: tiles for the contact sheet + BAD/CLOSE close-ups
+# ------------------------------------------------------------------------------------------------
+def ensure_lighting():
+    scene = bpy.context.scene
+    try:
+        scene.render.engine = "BLENDER_EEVEE_NEXT"
+    except Exception:
+        try:
+            scene.render.engine = "BLENDER_EEVEE"
+        except Exception:
+            pass
+    scene.render.film_transparent = False
+    world = bpy.data.worlds.get("ScorecardWorld") or bpy.data.worlds.new("ScorecardWorld")
+    scene.world = world
+    world.use_nodes = True
+    bg = world.node_tree.nodes.get("Background")
+    if bg:
+        bg.inputs[0].default_value = (0.05, 0.05, 0.06, 1.0)
+        bg.inputs[1].default_value = 1.0
+    if not bpy.data.objects.get("SC_Lights"):
+        root = bpy.data.objects.new("SC_Lights", None)
+        bpy.context.scene.collection.objects.link(root)
+        for name, loc, energy, size in (("key", (2.5, -3.0, 3.0), 900, 3.0),
+                                        ("fill", (-3.0, -1.5, 2.0), 450, 3.0),
+                                        ("rim", (0.0, 3.5, 2.8), 700, 3.0)):
+            ld = bpy.data.lights.new(name, "AREA")
+            ld.energy = energy
+            ld.size = size
+            lo = bpy.data.objects.new("SC_" + name, ld)
+            lo.location = loc
+            root.users_collection[0].objects.link(lo)
+            d = Vector((0, 0, 1.0)) - Vector(loc)
+            lo.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+
+
+def make_camera():
+    cam = bpy.data.objects.get("SC_Cam")
+    if cam is None:
+        cd = bpy.data.cameras.new("SC_Cam")
+        cam = bpy.data.objects.new("SC_Cam", cd)
+        bpy.context.scene.collection.objects.link(cam)
+    bpy.context.scene.camera = cam
+    cam.data.type = "ORTHO"
+    return cam
+
+
+def body_front_sign(body_ob):
+    """+1 if the body faces +Y, -1 if -Y, from the toes (lowest 8% of the body)."""
+    v, _p, _e = evaluated_mesh(body_ob)
+    zlo, zhi = v[:, 2].min(), v[:, 2].max()
+    foot = v[v[:, 2] <= zlo + 0.08 * (zhi - zlo)]
+    if len(foot) < 10:
+        return 1.0
+    return 1.0 if abs(foot[:, 1].max()) >= abs(foot[:, 1].min()) else -1.0
+
+
+def frame_body(cam, body_ob, front, ortho=2.15):
+    v, _p, _e = evaluated_mesh(body_ob)
+    c = (v.min(0) + v.max(0)) / 2.0
+    cam.data.ortho_scale = ortho
+    cam.data.clip_start = 0.05
+    cam.data.clip_end = 40.0
+    return Vector((c[0], c[1], c[2]))
+
+
+def aim(cam, centre, direction, dist=6.0):
+    cam.location = centre + Vector(direction).normalized() * dist
+    d = centre - cam.location
+    cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+
+
+def textured_setup():
+    """Make sure every material renders with its image textures (not a flat fallback)."""
+    for mat in bpy.data.materials:
+        try:
+            mat.use_nodes = True
+        except Exception:
+            pass
+
+
+def garment_bounds(ob):
+    v, _p, _e = evaluated_mesh(ob)
+    return v.min(axis=0), v.max(axis=0)
+
+
+def frame_box(cam, lo, hi, view, margin=1.25):
+    """Frame a bbox + `margin` (1.25 = 25 % of the largest projected extent)."""
+    c = (np.asarray(lo) + np.asarray(hi)) / 2.0
+    ext = np.asarray(hi) - np.asarray(lo)
+    if view in ("front", "back"):
+        span = max(float(ext[0]), float(ext[2]))
+    elif view in ("side", "left", "right"):
+        span = max(float(ext[1]), float(ext[2]))
+    elif view == "bottom":
+        span = max(float(ext[0]), float(ext[1]))
+    else:
+        span = float(max(ext))
+    cam.data.ortho_scale = max(span * margin, 0.02)
+    cam.data.clip_start = 0.01
+    cam.data.clip_end = 40.0
+    return Vector((float(c[0]), float(c[1]), float(c[2])))
+
+
+def dot_material():
+    mat = bpy.data.materials.get("SC_Dot")
+    if mat is None:
+        mat = bpy.data.materials.new("SC_Dot")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    em = nt.nodes.new("ShaderNodeEmission")
+    em.inputs["Color"].default_value = (1.0, 0.02, 0.02, 1.0)
+    em.inputs["Strength"].default_value = 3.0
+    nt.links.new(em.outputs["Emission"], out.inputs["Surface"])
+    return mat
+
+
+def add_dots(dots, radius):
+    """One red emissive sphere per through body vertex, nudged out along its normal."""
+    objs = []
+    mat = dot_material()
+    for d in dots:
+        loc = (d[0] + d[3] * 0.003, d[1] + d[4] * 0.003, d[2] + d[5] * 0.003)
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=radius, location=loc)
+        ob = bpy.context.active_object
+        ob.data.materials.append(mat)
+        objs.append(ob)
+    if objs:
+        bpy.context.view_layer.update()
+    return objs
+
+
+def remove_dots(objs):
+    for ob in objs:
+        bpy.data.objects.remove(ob, do_unlink=True)
+    bpy.context.view_layer.update()
+
+
+def render_view(cam, centre, view, path, res, facing=1.0):
+    scene = bpy.context.scene
+    scene.render.resolution_x = res
+    scene.render.resolution_y = res
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.filepath = path
+    direction = {"front": (0, facing, 0), "back": (0, -facing, 0),
+                 "side": (facing, 0, 0), "left": (1, 0, 0), "right": (-1, 0, 0),
+                 "bottom": (0.0, -0.001, -1.0)}[view]
+    aim(cam, centre, direction)
+    bpy.ops.render.render(write_still=True)
+
+
+def heatmap_setup(ob, row, which):
+    """Vertex colours from the deciding metric, with an emission material, on a COPY of the object."""
+    import bmesh
+    me = ob.data.copy()
+    copy = ob.copy()
+    copy.data = me
+    bpy.context.scene.collection.objects.link(copy)
+    for m in list(copy.modifiers):
+        copy.modifiers.remove(m)
+    vals = None
+    if which == "clearance" and row.get("_depth"):
+        vals = row["_depth"]
+    elif which in ("orientation", "inside_out") and row.get("_inward"):
+        vals = [1.0 if x > 0.5 else 0.0 for x in row["_inward"]]
+    else:
+        vals = row.get("_heat") or [0.0] * len(me.vertices)
+    top = max(vals) if vals else 1.0
+    attr = me.color_attributes.new(name="score_heat", type="FLOAT_COLOR", domain="POINT")
+    for i, val in enumerate(vals[:len(me.vertices)]):
+        t = 0.0 if not top else max(0.0, min(1.0, float(val) / max(top, 1e-6)))
+        if which == "orientation":
+            t = float(val)
+        attr.data[i].color = (min(1.0, 1.5 * t), max(0.0, 1.0 - 1.6 * t), 0.12, 1.0)
+    me.update()
+    mat = bpy.data.materials.get("SC_Heat") or bpy.data.materials.new("SC_Heat")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    attr = nt.nodes.new("ShaderNodeAttribute")
+    attr.attribute_name = "score_heat"
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    nt.links.new(attr.outputs["Color"], bsdf.inputs["Base Color"])
+    for name in ("Emission Color", "Emission"):
+        if name in bsdf.inputs:
+            nt.links.new(attr.outputs["Color"], bsdf.inputs[name])
+            break
+    if "Roughness" in bsdf.inputs:
+        bsdf.inputs["Roughness"].default_value = 0.9
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    copy.data.materials.clear()
+    copy.data.materials.append(mat)
+    return copy
+
+
+def run_render(out_dir):
+    import sys
+    out_dir = os.path.abspath(out_dir)
+    sys.path.insert(0, os.path.join(ROOT, "scripts", "complete-asset"))
+    import scorecard as SC
+    data = json.load(open(os.path.join(out_dir, "scorecard.json"), encoding="utf-8"))
+    rows = [r for r in data["rows"] if not r.get("error")]
+    forced = os.environ.get("SC_FORCE_RENDER")
+    force = {s.strip() for s in forced.split(",")} if forced else set()
+    rest_pose()
+    force_visible()
+    textured_setup()
+    ensure_lighting()
+    cam = make_camera()
+    tile_dir = os.path.join(out_dir, "tiles")
+    close_dir = os.path.join(out_dir, "closeups")
+    os.makedirs(tile_dir, exist_ok=True)
+    os.makedirs(close_dir, exist_ok=True)
+    body = {"M": bpy.data.objects.get("UMA_Human_Male"),
+            "F": bpy.data.objects.get("UMA_Human_Female")}
+    # UMA slot bodies face -Y (verified in a render; the toe-extent heuristic is wrong because the
+    # heel is longer than the toe box).
+    front_sign = {"M": -1.0, "F": -1.0}
+    garments = [o for o in bpy.data.objects
+                if o.type == "MESH" and not o.name.startswith("UMA_Human")]
+
+    for o in garments:
+        o.hide_render = True
+    for tag in "MF":
+        body[tag].hide_render = False
+        tag_rows = [r for r in rows if r.get("tag") == tag]
+        # ---- tiles: framed on the garment bbox + 25 % margin
+        for r in tag_rows:
+            if force and ("%s|%s" % (r["item"], r["tag"])) not in force:
+                continue
+            ob = bpy.data.objects.get(r["object"])
+            if ob is None:
+                continue
+            for other in "MF":
+                body[other].hide_render = (other != tag)
+            ob.hide_render = False
+            lo, hi = garment_bounds(ob)
+            for view in ("front", "back"):
+                look = frame_box(cam, lo, hi, view, 1.25)
+                path = os.path.join(tile_dir, "%s_%s_%s.png" % (r["item"], r["tag"], view))
+                render_view(cam, look, view, path, 320, front_sign[tag])
+            ob.hide_render = True
+        # ---- BAD/CLOSE close-ups: framed on the garment, same rig
+        for r in tag_rows:
+            if r["verdict"] == "GOOD":
+                continue
+            if force and ("%s|%s" % (r["item"], r["tag"])) not in force:
+                continue
+            ob = bpy.data.objects.get(r["object"])
+            if ob is None:
+                continue
+            for other in "MF":
+                body[other].hide_render = (other != tag)
+            ob.hide_render = False
+            lo, hi = garment_bounds(ob)
+            for view in ("front", "side", "back"):
+                look = frame_box(cam, lo, hi, view, 1.25)
+                path = os.path.join(close_dir, "%s_%s_%s.png" % (r["item"], r["tag"], view))
+                render_view(cam, look, view, path, 800, front_sign[tag])
+            which = r.get("deciding_metric") or "crumple"
+            copy = heatmap_setup(ob, r, which)
+            ob.hide_render = True
+            look = frame_box(cam, lo, hi, "front", 1.25)
+            render_view(cam, look, "front", os.path.join(
+                close_dir, "%s_%s_heat.png" % (r["item"], r["tag"])), 800, front_sign[tag])
+            bpy.data.objects.remove(copy, do_unlink=True)
+            ob.hide_render = True
+        # ---- shoes / gloves: one side (left foot / left hand), 3 angles, penetration dots
+        for r in tag_rows:
+            if r.get("class") not in ("shoes", "gloves"):
+                continue
+            if force and ("%s|%s" % (r["item"], r["tag"])) not in force:
+                continue
+            ob = bpy.data.objects.get(r["object"])
+            if ob is None:
+                continue
+            for other in "MF":
+                body[other].hide_render = (other != tag)
+            ob.hide_render = False
+            v, _p, _e = evaluated_mesh(ob)
+            lo, hi = v.min(axis=0), v.max(axis=0)
+            if float(hi[0] - lo[0]) > 0.15:      # a pair: keep the +X (character left) half
+                sel = v[:, 0] > (lo[0] + hi[0]) / 2.0
+                lv = v[sel] if int(sel.sum()) >= 3 else v
+            else:
+                lv = v
+            llo, lhi = lv.min(axis=0), lv.max(axis=0)
+            bt = r.get("body_through") or {}
+            dots = bt.get("dots") or []
+            radius = 0.006 if r.get("class") == "shoes" else 0.004
+            dot_objs = add_dots(dots, radius)
+            views = (("front", "left", "bottom") if r.get("class") == "shoes"
+                     else ("front", "left", "back"))
+            for view in views:
+                look = frame_box(cam, llo, lhi, view, 1.25)
+                path = os.path.join(close_dir, "%s_%s_left_%s_dots.png"
+                                    % (r["item"], r["tag"], view))
+                render_view(cam, look, view, path, 800, front_sign[tag])
+            remove_dots(dot_objs)
+            ob.hide_render = True
+    print("RENDER_DONE tiles=%s closeups=%s" % (tile_dir, close_dir), flush=True)
+
+
+
+
+
+
+
+
+
+
