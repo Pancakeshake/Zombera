@@ -72,6 +72,9 @@ PINS = {
     # THE SHIPPED JACKET / SHIRT FITS, pinned because "best check count" is not the same question as
     # "which build shipped". Every one of these rows ran the White_Shirt best flag set (see FIT_FLAG_BUILDS).
     "Brown_Leather_Gloves": (260, "fused-pair fix, commit 9a6b6c943"),
+    # build 299 (artifacts/pair-rows) tightened the shaft and passed stand-off, but body-through went from
+    # 10 to 90 of 520 faces on the male (deepest 29.8 -> 54.7 mm): measured worse, so 242 stays.
+    "Brown_Cowboy_Boots": (242, "299 refit clips the calf 9x more; reverted to 242 (artifacts/pair-rows)"),
     "High_Collared_Jacket": (250, "adopted after sheet review"),
     "Plaid_Jacket": (250, "adopted after sheet review"),
     "Fur_Rimmed_Jacket": (250, "adopted after sheet review"),

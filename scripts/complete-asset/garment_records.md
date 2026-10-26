@@ -12,46 +12,46 @@ GOOD build for pruning:
 3. **pinned** - a hand decision; a pin that disagrees with a SHA1 match is flagged.
 4. **review** - no qualifying build; the measured reason is in the row and repeated below.
 
-Status counts: **derived**=9, **pinned**=8, **review**=10, **shipped**=13
+Status counts: **derived**=18, **pinned**=9, **shipped**=13
 `keep_builds` (top level) is the union of every row's good/pinned/best-candidate `build<N>`, the
-folder its approved `_retopo` came from, and any legacy retopo folder: **25 folders, 18.8 GiB** on disk.
+folder its approved `_retopo` came from, and any legacy retopo folder: **26 folders, 19.0 GiB** on disk.
 
 | item | slot | good build | status | checks M | checks F | failing | reason |
 |---|---|---|---|---|---|---|---|
-| Police_Shirt | Chest | 218 | shipped | 9/10 | 9/10 | Female Police_Shirt_F: no body through the cloth; Male Police_Shirt_M: no body through the cloth | SHA1 matches clothes-base (fd3af77c75f8ceb5f21ad64595dabd138af0fc73 / cf234f2383fdb53874db72f5f93b9cc22c23e758); oldest of 20 male and 20 female match(es) - both bodies match |
-| Police_Pants | Legs | 218 | shipped | 8/10 | 8/10 | Female Police_Pants_F: no body through the cloth; Female Police_Pants_F: stand-off as designed; Male Police_Pants_M: no body through the cloth; Male Police_P... | SHA1 matches clothes-base (f58d5f4e552ecd3d55334ee9255efc95b49287fa / 15541b47508e7852df1ddec5da51eab0254140d8); oldest of 20 male and 20 female match(es) - both bodies match |
-| Police_Hat | Helmet | 218 | shipped | 8/10 | 8/10 | Female Police_Hat_F: no body through the cloth; Female Police_Hat_F: stand-off as designed; Male Police_Hat_M: no body through the cloth; Male Police_Hat_M: ... | SHA1 matches clothes-base (500722a3bbc85fc8ef1dff979db17981a121b93b / 46b4b58b282da805677da8cdac8aa9d59ab5f0a9); oldest of 20 male and 20 female match(es) - both bodies match |
+| Police_Shirt | Chest | 218 | shipped | 9/10 | 9/10 | Female Police_Shirt_F: no body through the cloth; Male Police_Shirt_M: no body through the cloth | SHA1 matches clothes-base (fd3af77c75f8ceb5f21ad64595dabd138af0fc73 / cf234f2383fdb53874db72f5f93b9cc22c23e758); oldest of 22 male and 22 female match(es) - both bodies match |
+| Police_Pants | Legs | 218 | shipped | 8/10 | 8/10 | Female Police_Pants_F: no body through the cloth; Female Police_Pants_F: stand-off as designed; Male Police_Pants_M: no body through the cloth; Male Police_P... | SHA1 matches clothes-base (f58d5f4e552ecd3d55334ee9255efc95b49287fa / 15541b47508e7852df1ddec5da51eab0254140d8); oldest of 22 male and 22 female match(es) - both bodies match |
+| Police_Hat | Helmet | 218 | shipped | 8/10 | 8/10 | Female Police_Hat_F: no body through the cloth; Female Police_Hat_F: stand-off as designed; Male Police_Hat_M: no body through the cloth; Male Police_Hat_M: ... | SHA1 matches clothes-base (500722a3bbc85fc8ef1dff979db17981a121b93b / 46b4b58b282da805677da8cdac8aa9d59ab5f0a9); oldest of 22 male and 22 female match(es) - both bodies match |
 | Fire_Man_Helmet | Helmet | 219 | derived | 9/10 | 9/10 | Male Fire_Man_Helmet: no body through the cloth; Female Fire_Man_Helmet: no body through the cloth | fewest failing checks (2) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
 | Police_Helmet | Helmet | 219 | derived | 8/10 | 8/10 | Male Police_Helmet: stand-off as designed; Male Police_Helmet: no body through the cloth; Female Police_Helmet: stand-off as designed; Female Police_Helmet: ... | fewest failing checks (4) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
-| White_Shirt | Chest | 27 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (4db4ee0f94cb6a7f1f9f5ac23fe521821b8b2f11 / 7214a14523364ee49f8cb8bcc315e33b1dda579b); oldest of 184 male and 184 female match(es) - both bodies match; this build's report records no checks f... |
-| Camo_Pants | Legs | 27 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (ed49d9adc26c74e1490f06aa22ca05080f26f899 / 4559ed50839d5809813c5581cb8ecb93febd2308); oldest of 188 male and 188 female match(es) - both bodies match; this build's report records no checks f... |
-| Camo_Hat | Helmet | 27 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (6b2e5f500231da380d1c247e6bb3f3a942e6b187 / 7b494f405fc14a05653d4149b8fab716536c6008); oldest of 191 male and 191 female match(es) - both bodies match; this build's report records no checks f... |
-| Camo_boots | Feet | 27 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (edace861448cd4ea0c27e0697cf823ce8bd9e246 / 603eee5838037a870766c024529b5f53ad54d864); oldest of 187 male and 187 female match(es) - both bodies match; this build's report records no checks f... |
-| Backpack | Cape | 27 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (1dd6da2b07634612c396a40577819ab7cb42902f / 626d77086eec03e6089dd9de103e0d51b8966518); oldest of 191 male and 191 female match(es) - both bodies match; this build's report records no checks f... |
-| Swat Armour | Chest | 218 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (b023c16ed3c11d8d0515d97f06b33d5afe0fe48e / 25921ce4236c3f7c18ba22208ee3265e4ad8386a); oldest of 20 male and 20 female match(es) - both bodies match; this build's report records no checks for... |
-| Swat Pants | Legs | 217 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (97c56d0c9feca1698c3e2e0b1931ae6a8b60558a / 4483fe6c61bbe39fdf3144e21f338363fbf0b9d4); oldest of 21 male and 21 female match(es) - both bodies match; this build's report records no checks for... |
-| Swat Boots | Feet | 181 | shipped | 9/10 | 9/10 | Male Swat Boots: follows its rig; Female Swat Boots: follows its rig | SHA1 matches clothes-base (1644a21a835bd28d84f418a9050b55d72e82df12 / 9f6215ed2e844acb56790b7d89580feacac92216); oldest of 51 male and 54 female match(es) - both bodies match |
-| Swat Helmet | Helmet | 217 | shipped | 8/10 | 9/10 | Male Swat Helmet: no body through the cloth; Male Swat Helmet: follows its rig; Female Swat Helmet: follows its rig | SHA1 matches clothes-base (8fa8563d79810a92116a768a9a39f740ce038125 / f52a87d92c9531c7e5d043e5c905e94dbb01b6d9); oldest of 21 male and 79 female match(es) - both bodies match |
-| Swat_Gloves | Hands | 218 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (b75fc4e4166994b7fa1ed298a29ac8079479f786 / bd1ad410a8d0560b958b15550be20a6c172ee017); oldest of 21 male and 20 female match(es) - both bodies match; this build's report records no checks for... |
-| Fire_Mans_Gloves | Hands | - | review | 10/10 | - | - | no build recorded the full current 11 checks/body (10 per body + pair) with the row's fit_args; female never fitted (only male checks were recorded); builds that fitted it: 116, 139-140, 143-147, 152-156, 158-159 (bes... |
-| Button_Up_Shirt | Chest | 233 | derived | 9/10 | 10/10 | Male Button_Up_Shirt: stand-off as designed | fewest failing checks (1) among 3 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
+| White_Shirt | Chest | 27 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (4db4ee0f94cb6a7f1f9f5ac23fe521821b8b2f11 / 7214a14523364ee49f8cb8bcc315e33b1dda579b); oldest of 32 male and 32 female match(es) - both bodies match; this build's report records no checks for... |
+| Camo_Pants | Legs | 27 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (ed49d9adc26c74e1490f06aa22ca05080f26f899 / 4559ed50839d5809813c5581cb8ecb93febd2308); oldest of 35 male and 35 female match(es) - both bodies match; this build's report records no checks for... |
+| Camo_Hat | Helmet | 27 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (6b2e5f500231da380d1c247e6bb3f3a942e6b187 / 7b494f405fc14a05653d4149b8fab716536c6008); oldest of 38 male and 38 female match(es) - both bodies match; this build's report records no checks for... |
+| Camo_boots | Feet | 27 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (edace861448cd4ea0c27e0697cf823ce8bd9e246 / 603eee5838037a870766c024529b5f53ad54d864); oldest of 34 male and 34 female match(es) - both bodies match; this build's report records no checks for... |
+| Backpack | Cape | 27 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (1dd6da2b07634612c396a40577819ab7cb42902f / 626d77086eec03e6089dd9de103e0d51b8966518); oldest of 38 male and 38 female match(es) - both bodies match; this build's report records no checks for... |
+| Swat Armour | Chest | 218 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (b023c16ed3c11d8d0515d97f06b33d5afe0fe48e / 25921ce4236c3f7c18ba22208ee3265e4ad8386a); oldest of 22 male and 22 female match(es) - both bodies match; this build's report records no checks for... |
+| Swat Pants | Legs | 217 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (97c56d0c9feca1698c3e2e0b1931ae6a8b60558a / 4483fe6c61bbe39fdf3144e21f338363fbf0b9d4); oldest of 23 male and 23 female match(es) - both bodies match; this build's report records no checks for... |
+| Swat Boots | Feet | 181 | shipped | 9/10 | 9/10 | Male Swat Boots: follows its rig; Female Swat Boots: follows its rig | SHA1 matches clothes-base (1644a21a835bd28d84f418a9050b55d72e82df12 / 9f6215ed2e844acb56790b7d89580feacac92216); oldest of 24 male and 24 female match(es) - both bodies match |
+| Swat Helmet | Helmet | 217 | shipped | 8/10 | 9/10 | Male Swat Helmet: no body through the cloth; Male Swat Helmet: follows its rig; Female Swat Helmet: follows its rig | SHA1 matches clothes-base (8fa8563d79810a92116a768a9a39f740ce038125 / f52a87d92c9531c7e5d043e5c905e94dbb01b6d9); oldest of 23 male and 24 female match(es) - both bodies match |
+| Swat_Gloves | Hands | 218 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (b75fc4e4166994b7fa1ed298a29ac8079479f786 / bd1ad410a8d0560b958b15550be20a6c172ee017); oldest of 23 male and 22 female match(es) - both bodies match; this build's report records no checks for... |
+| Fire_Mans_Gloves | Hands | 297 | derived | 11/11 | 11/11 | - | fewest failing checks (0) among 4 build(s) that recorded the full current 11 checks/body and ran the row's fit_args; newest on a tie |
+| Button_Up_Shirt | Chest | 233 | derived | 9/10 | 10/10 | Male Button_Up_Shirt: stand-off as designed | fewest failing checks (1) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
 | Long_shirt | Chest | 240 | pinned | 10/11 | 10/11 | Male Long_shirt: no body through the cloth; Female Long_shirt: stand-off as designed | shipped long-sleeve fit: artifacts/long-sleeves final run (build 240) with the White_Shirt best flags; build 233 is the earlier all-six run |
-| Singlet_Shirt | Chest | 233 | derived | 10/10 | 10/10 | - | fewest failing checks (0) among 3 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
-| Denim_Shorts | Legs | 233 | derived | 10/10 | 10/10 | - | fewest failing checks (0) among 3 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
-| Gym_Shorts | Legs | 233 | derived | 10/10 | 10/10 | - | fewest failing checks (0) among 3 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
-| Leather_Pants | Legs | 233 | derived | 10/10 | 10/10 | - | fewest failing checks (0) among 3 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
-| Black_Tactical_Gloves | Hands | - | review | 10/10 | 10/10 | - | no build recorded the full current 11 checks/body (10 per body + pair) with the row's fit_args; builds that fitted it: 241-242 (best recorded 10 checks/body) |
+| Singlet_Shirt | Chest | 233 | derived | 10/10 | 10/10 | - | fewest failing checks (0) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
+| Denim_Shorts | Legs | 233 | derived | 10/10 | 10/10 | - | fewest failing checks (0) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
+| Gym_Shorts | Legs | 233 | derived | 10/10 | 10/10 | - | fewest failing checks (0) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
+| Leather_Pants | Legs | 233 | derived | 10/10 | 10/10 | - | fewest failing checks (0) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
+| Black_Tactical_Gloves | Hands | 299 | derived | 11/11 | 11/11 | - | fewest failing checks (0) among 1 build(s) that recorded the full current 11 checks/body and ran the row's fit_args; newest on a tie |
 | Brown_Leather_Gloves | Hands | 260 | pinned | 11/11 | 11/11 | - | fused-pair fix, commit 9a6b6c943 |
-| Boxing_Gloves | Hands | - | review | 9/10 | 9/10 | Male Boxing_Gloves: stand-off as designed; Female Boxing_Gloves: stand-off as designed | no build recorded the full current 11 checks/body (10 per body + pair) with the row's fit_args; builds that fitted it: 241-242 (best recorded 10 checks/body); best build 242 has 2 failing: Male Boxing_Gloves: stand-of... |
-| Rubber_Gloves | Hands | - | review | 10/10 | 10/10 | - | no build recorded the full current 11 checks/body (10 per body + pair) with the row's fit_args; builds that fitted it: 241-242 (best recorded 10 checks/body) |
-| Surgical_Gloves | Hands | - | review | 10/10 | 10/10 | - | no build recorded the full current 11 checks/body (10 per body + pair) with the row's fit_args; builds that fitted it: 241-242, 244-246 (best recorded 10 checks/body) |
-| Black_Canvas_Shoes | Feet | - | review | 9/10 | 9/10 | Male Black_Canvas_Shoes: no body through the cloth; Female Black_Canvas_Shoes: no body through the cloth | no build recorded the full current 11 checks/body (10 per body + pair) with the row's fit_args; builds that fitted it: 241-242 (best recorded 10 checks/body); best build 242 has 2 failing: Male Black_Canvas_Shoes: no ... |
-| Black_Dress_Shoes | Feet | - | review | 9/10 | 9/10 | Male Black_Dress_Shoes: no body through the cloth; Female Black_Dress_Shoes: no body through the cloth | no build recorded the full current 11 checks/body (10 per body + pair) with the row's fit_args; builds that fitted it: 241-242 (best recorded 10 checks/body); best build 242 has 2 failing: Male Black_Dress_Shoes: no b... |
-| Black_Thongs | Feet | - | review | 10/10 | 10/10 | - | no build recorded the full current 11 checks/body (10 per body + pair) with the row's fit_args; builds that fitted it: 241-242 (best recorded 10 checks/body) |
-| Red_Joggers | Feet | - | review | 9/10 | 9/10 | Male Red_Joggers: no body through the cloth; Female Red_Joggers: no body through the cloth | no build recorded the full current 11 checks/body (10 per body + pair) with the row's fit_args; builds that fitted it: 241-242 (best recorded 10 checks/body); best build 242 has 2 failing: Male Red_Joggers: no body th... |
-| Brown_Cowboy_Boots | Feet | - | review | 8/10 | 8/10 | Male Brown_Cowboy_Boots: stand-off as designed; Male Brown_Cowboy_Boots: no body through the cloth; Female Brown_Cowboy_Boots: stand-off as designed; Female ... | no build recorded the full current 11 checks/body (10 per body + pair) with the row's fit_args; builds that fitted it: 241-242 (best recorded 10 checks/body); best build 242 has 4 failing: Male Brown_Cowboy_Boots: sta... |
-| Hi_Vis_Pants | Legs | 242 | derived | 10/10 | 10/10 | - | fewest failing checks (0) among 2 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
-| Suit_Pants | Legs | 242 | derived | 10/10 | 10/10 | - | fewest failing checks (0) among 2 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
+| Boxing_Gloves | Hands | 299 | derived | 10/11 | 10/11 | Male Boxing_Gloves: stand-off as designed; Female Boxing_Gloves: stand-off as designed | fewest failing checks (2) among 1 build(s) that recorded the full current 11 checks/body and ran the row's fit_args; newest on a tie |
+| Rubber_Gloves | Hands | 299 | derived | 11/11 | 11/11 | - | fewest failing checks (0) among 1 build(s) that recorded the full current 11 checks/body and ran the row's fit_args; newest on a tie |
+| Surgical_Gloves | Hands | 299 | derived | 11/11 | 11/11 | - | fewest failing checks (0) among 1 build(s) that recorded the full current 11 checks/body and ran the row's fit_args; newest on a tie |
+| Black_Canvas_Shoes | Feet | 299 | derived | 10/11 | 10/11 | Male Black_Canvas_Shoes: no body through the cloth; Female Black_Canvas_Shoes: no body through the cloth | fewest failing checks (2) among 1 build(s) that recorded the full current 11 checks/body and ran the row's fit_args; newest on a tie |
+| Black_Dress_Shoes | Feet | 301 | derived | 10/11 | 10/11 | Male Black_Dress_Shoes: no body through the cloth; Female Black_Dress_Shoes: no body through the cloth | fewest failing checks (2) among 1 build(s) that recorded the full current 11 checks/body and ran the row's fit_args; newest on a tie |
+| Black_Thongs | Feet | 299 | derived | 11/11 | 11/11 | - | fewest failing checks (0) among 1 build(s) that recorded the full current 11 checks/body and ran the row's fit_args; newest on a tie |
+| Red_Joggers | Feet | 299 | derived | 10/11 | 10/11 | Male Red_Joggers: no body through the cloth; Female Red_Joggers: no body through the cloth | fewest failing checks (2) among 1 build(s) that recorded the full current 11 checks/body and ran the row's fit_args; newest on a tie |
+| Brown_Cowboy_Boots | Feet | 242 | pinned | 8/10 | 8/10 | Male Brown_Cowboy_Boots: stand-off as designed; Male Brown_Cowboy_Boots: no body through the cloth; Female Brown_Cowboy_Boots: stand-off as designed; Female ... | 299 refit clips the calf 9x more; reverted to 242 (artifacts/pair-rows) |
+| Hi_Vis_Pants | Legs | 242 | derived | 10/10 | 10/10 | - | fewest failing checks (0) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
+| Suit_Pants | Legs | 242 | derived | 10/10 | 10/10 | - | fewest failing checks (0) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
 | Brown_Leather_Jacket | Chest | 253 | pinned | 10/11 | 10/11 | Male Brown_Leather_Jacket: stand-off as designed; Female Brown_Leather_Jacket: stand-off as designed | shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run |
 | Denim_Jacket | Chest | 253 | pinned | 10/11 | 10/11 | Male Denim_Jacket: stand-off as designed; Female Denim_Jacket: stand-off as designed | shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run |
 | Fur_Rimmed_Jacket | Chest | 250 | pinned | 9/11 | 10/11 | Male Fur_Rimmed_Jacket: stand-off as designed; Male Fur_Rimmed_Jacket: no body through the cloth; Female Fur_Rimmed_Jacket: stand-off as designed | adopted after sheet review |
@@ -66,117 +66,40 @@ SHA1 contract: `sha1(for v in vertices: "%.9f %.9f %.9f\n" % local co)`.
 
 | item | object | SHA1 | oldest build | other matching builds |
 |---|---|---|---|---|
-| Police_Shirt | Police_Shirt_M | `fd3af77c75f8ceb5f21ad64595dabd138af0fc73` | 218 | 219, 230, 244, 245, 246, 255, 260, 261, 262, 263, 264, 271 ... |
-| Police_Shirt | Police_Shirt_F | `cf234f2383fdb53874db72f5f93b9cc22c23e758` | 218 | 219, 230, 244, 245, 246, 255, 260, 261, 262, 263, 264, 271 ... |
-| Police_Pants | Police_Pants_M | `f58d5f4e552ecd3d55334ee9255efc95b49287fa` | 218 | 219, 230, 244, 245, 246, 255, 260, 261, 262, 263, 264, 271 ... |
-| Police_Pants | Police_Pants_F | `15541b47508e7852df1ddec5da51eab0254140d8` | 218 | 219, 230, 244, 245, 246, 255, 260, 261, 262, 263, 264, 271 ... |
-| Police_Hat | Police_Hat_M | `500722a3bbc85fc8ef1dff979db17981a121b93b` | 218 | 219, 230, 244, 245, 246, 255, 260, 261, 262, 263, 264, 271 ... |
-| Police_Hat | Police_Hat_F | `46b4b58b282da805677da8cdac8aa9d59ab5f0a9` | 218 | 219, 230, 244, 245, 246, 255, 260, 261, 262, 263, 264, 271 ... |
-| White_Shirt | White_Shirt_M | `4db4ee0f94cb6a7f1f9f5ac23fe521821b8b2f11` | 27 | 28, 30, 31, 32, 33, 40, 41, 42, 43, 44, 45, 46 ... |
-| White_Shirt | White_Shirt_F | `7214a14523364ee49f8cb8bcc315e33b1dda579b` | 27 | 28, 30, 31, 32, 33, 40, 41, 42, 43, 44, 45, 46 ... |
-| Camo_Pants | Camo_Pants_M | `ed49d9adc26c74e1490f06aa22ca05080f26f899` | 27 | 28, 30, 31, 32, 33, 40, 41, 42, 43, 44, 45, 46 ... |
-| Camo_Pants | Camo_Pants_F | `4559ed50839d5809813c5581cb8ecb93febd2308` | 27 | 28, 30, 31, 32, 33, 40, 41, 42, 43, 44, 45, 46 ... |
-| Camo_Hat | Camo_Hat_M | `6b2e5f500231da380d1c247e6bb3f3a942e6b187` | 27 | 28, 30, 31, 32, 33, 40, 41, 42, 43, 44, 45, 46 ... |
-| Camo_Hat | Camo_Hat_F | `7b494f405fc14a05653d4149b8fab716536c6008` | 27 | 28, 30, 31, 32, 33, 40, 41, 42, 43, 44, 45, 46 ... |
-| Camo_boots | Camo_boots_M | `edace861448cd4ea0c27e0697cf823ce8bd9e246` | 27 | 28, 30, 31, 32, 33, 40, 41, 42, 43, 44, 45, 46 ... |
-| Camo_boots | Camo_boots_F | `603eee5838037a870766c024529b5f53ad54d864` | 27 | 28, 30, 31, 32, 33, 40, 41, 42, 43, 44, 45, 46 ... |
-| Backpack | Backpack_M | `1dd6da2b07634612c396a40577819ab7cb42902f` | 27 | 28, 30, 31, 32, 33, 40, 41, 42, 43, 44, 45, 46 ... |
-| Backpack | Backpack_F | `626d77086eec03e6089dd9de103e0d51b8966518` | 27 | 28, 30, 31, 32, 33, 40, 41, 42, 43, 44, 45, 46 ... |
-| Swat Armour | Swat Armour_M | `b023c16ed3c11d8d0515d97f06b33d5afe0fe48e` | 218 | 219, 230, 244, 245, 246, 255, 260, 261, 262, 263, 264, 271 ... |
-| Swat Armour | Swat Armour_F | `25921ce4236c3f7c18ba22208ee3265e4ad8386a` | 218 | 219, 230, 244, 245, 246, 255, 260, 261, 262, 263, 264, 271 ... |
-| Swat Pants | Swat Pants_M | `97c56d0c9feca1698c3e2e0b1931ae6a8b60558a` | 217 | 218, 219, 230, 244, 245, 246, 255, 260, 261, 262, 263, 264 ... |
-| Swat Pants | Swat Pants_F | `4483fe6c61bbe39fdf3144e21f338363fbf0b9d4` | 217 | 218, 219, 230, 244, 245, 246, 255, 260, 261, 262, 263, 264 ... |
-| Swat Boots | Swat Boots_M | `1644a21a835bd28d84f418a9050b55d72e82df12` | 181 | 170, 183, 187, 188, 189, 190, 191, 192, 193, 194, 196, 197 ... |
-| Swat Boots | Swat Boots_F | `9f6215ed2e844acb56790b7d89580feacac92216` | 181 | 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193 ... |
-| Swat Helmet | Swat Helmet_M | `8fa8563d79810a92116a768a9a39f740ce038125` | 217 | 218, 219, 230, 244, 245, 246, 255, 260, 261, 262, 263, 264 ... |
-| Swat Helmet | Swat Helmet_F | `f52a87d92c9531c7e5d043e5c905e94dbb01b6d9` | 217 | 73, 74, 75, 76, 90, 92, 93, 94, 95, 161, 163, 164 ... |
-| Swat_Gloves | Swat_Gloves_M | `b75fc4e4166994b7fa1ed298a29ac8079479f786` | 218 | 217, 219, 230, 244, 245, 246, 255, 260, 261, 262, 263, 264 ... |
-| Swat_Gloves | Swat_Gloves_F | `bd1ad410a8d0560b958b15550be20a6c172ee017` | 218 | 219, 230, 244, 245, 246, 255, 260, 261, 262, 263, 264, 271 ... |
+| Police_Shirt | Police_Shirt_M | `fd3af77c75f8ceb5f21ad64595dabd138af0fc73` | 218 | 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276, 277 ... |
+| Police_Shirt | Police_Shirt_F | `cf234f2383fdb53874db72f5f93b9cc22c23e758` | 218 | 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276, 277 ... |
+| Police_Pants | Police_Pants_M | `f58d5f4e552ecd3d55334ee9255efc95b49287fa` | 218 | 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276, 277 ... |
+| Police_Pants | Police_Pants_F | `15541b47508e7852df1ddec5da51eab0254140d8` | 218 | 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276, 277 ... |
+| Police_Hat | Police_Hat_M | `500722a3bbc85fc8ef1dff979db17981a121b93b` | 218 | 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276, 277 ... |
+| Police_Hat | Police_Hat_F | `46b4b58b282da805677da8cdac8aa9d59ab5f0a9` | 218 | 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276, 277 ... |
+| White_Shirt | White_Shirt_M | `4db4ee0f94cb6a7f1f9f5ac23fe521821b8b2f11` | 27 | 156, 181, 217, 218, 219, 233, 240, 242, 246, 250, 253, 260 ... |
+| White_Shirt | White_Shirt_F | `7214a14523364ee49f8cb8bcc315e33b1dda579b` | 27 | 156, 181, 217, 218, 219, 233, 240, 242, 246, 250, 253, 260 ... |
+| Camo_Pants | Camo_Pants_M | `ed49d9adc26c74e1490f06aa22ca05080f26f899` | 27 | 156, 181, 217, 218, 219, 233, 240, 242, 246, 250, 253, 260 ... |
+| Camo_Pants | Camo_Pants_F | `4559ed50839d5809813c5581cb8ecb93febd2308` | 27 | 156, 181, 217, 218, 219, 233, 240, 242, 246, 250, 253, 260 ... |
+| Camo_Hat | Camo_Hat_M | `6b2e5f500231da380d1c247e6bb3f3a942e6b187` | 27 | 156, 181, 217, 218, 219, 233, 240, 242, 246, 250, 253, 260 ... |
+| Camo_Hat | Camo_Hat_F | `7b494f405fc14a05653d4149b8fab716536c6008` | 27 | 156, 181, 217, 218, 219, 233, 240, 242, 246, 250, 253, 260 ... |
+| Camo_boots | Camo_boots_M | `edace861448cd4ea0c27e0697cf823ce8bd9e246` | 27 | 156, 181, 217, 218, 219, 233, 240, 242, 246, 250, 253, 260 ... |
+| Camo_boots | Camo_boots_F | `603eee5838037a870766c024529b5f53ad54d864` | 27 | 156, 181, 217, 218, 219, 233, 240, 242, 246, 250, 253, 260 ... |
+| Backpack | Backpack_M | `1dd6da2b07634612c396a40577819ab7cb42902f` | 27 | 156, 181, 217, 218, 219, 233, 240, 242, 246, 250, 253, 260 ... |
+| Backpack | Backpack_F | `626d77086eec03e6089dd9de103e0d51b8966518` | 27 | 156, 181, 217, 218, 219, 233, 240, 242, 246, 250, 253, 260 ... |
+| Swat Armour | Swat Armour_M | `b023c16ed3c11d8d0515d97f06b33d5afe0fe48e` | 218 | 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276, 277 ... |
+| Swat Armour | Swat Armour_F | `25921ce4236c3f7c18ba22208ee3265e4ad8386a` | 218 | 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276, 277 ... |
+| Swat Pants | Swat Pants_M | `97c56d0c9feca1698c3e2e0b1931ae6a8b60558a` | 217 | 218, 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276 ... |
+| Swat Pants | Swat Pants_F | `4483fe6c61bbe39fdf3144e21f338363fbf0b9d4` | 217 | 218, 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276 ... |
+| Swat Boots | Swat Boots_M | `1644a21a835bd28d84f418a9050b55d72e82df12` | 181 | 217, 218, 219, 246, 260, 261, 262, 263, 264, 271, 274, 275 ... |
+| Swat Boots | Swat Boots_F | `9f6215ed2e844acb56790b7d89580feacac92216` | 181 | 217, 218, 219, 246, 260, 261, 262, 263, 264, 271, 274, 275 ... |
+| Swat Helmet | Swat Helmet_M | `8fa8563d79810a92116a768a9a39f740ce038125` | 217 | 218, 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276 ... |
+| Swat Helmet | Swat Helmet_F | `f52a87d92c9531c7e5d043e5c905e94dbb01b6d9` | 217 | 181, 218, 219, 246, 260, 261, 262, 263, 264, 271, 274, 275 ... |
+| Swat_Gloves | Swat_Gloves_M | `b75fc4e4166994b7fa1ed298a29ac8079479f786` | 218 | 217, 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276 ... |
+| Swat_Gloves | Swat_Gloves_F | `bd1ad410a8d0560b958b15550be20a6c172ee017` | 218 | 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276, 277 ... |
 
 ## Review rows
 
-### Fire_Mans_Gloves
-
-- good build: none (best candidate: 156)
-- expected: 11 checks per body (10 per body + pair)
-- no build recorded the full current 11 checks/body (10 per body + pair) with the row's fit_args; female never fitted (only male checks were recorded); builds that fitted it: 116, 139-140, 143-147, 152-156, 158-159 (best recorded 10 checks/body)
-- kept: build156, retopo-build140
-
-### Black_Tactical_Gloves
-
-- good build: none (best candidate: 242)
-- expected: 11 checks per body (10 per body + pair)
-- no build recorded the full current 11 checks/body (10 per body + pair) with the row's fit_args; builds that fitted it: 241-242 (best recorded 10 checks/body)
-- kept: build242, retopo-build234
-
-### Boxing_Gloves
-
-- good build: none (best candidate: 242)
-- expected: 11 checks per body (10 per body + pair)
-- no build recorded the full current 11 checks/body (10 per body + pair) with the row's fit_args; builds that fitted it: 241-242 (best recorded 10 checks/body); best build 242 has 2 failing: Male Boxing_Gloves: stand-off as designed; Female Boxing_Gloves: stand-off as designed
-- Male failing: stand-off as designed
-- Female failing: stand-off as designed
-- kept: build242, retopo-build234
-
-### Rubber_Gloves
-
-- good build: none (best candidate: 242)
-- expected: 11 checks per body (10 per body + pair)
-- no build recorded the full current 11 checks/body (10 per body + pair) with the row's fit_args; builds that fitted it: 241-242 (best recorded 10 checks/body)
-- kept: build242, retopo-build234
-
-### Surgical_Gloves
-
-- good build: none (best candidate: 246)
-- expected: 11 checks per body (10 per body + pair)
-- no build recorded the full current 11 checks/body (10 per body + pair) with the row's fit_args; builds that fitted it: 241-242, 244-246 (best recorded 10 checks/body)
-- kept: build246, retopo-build243
-
-### Black_Canvas_Shoes
-
-- good build: none (best candidate: 242)
-- expected: 11 checks per body (10 per body + pair)
-- no build recorded the full current 11 checks/body (10 per body + pair) with the row's fit_args; builds that fitted it: 241-242 (best recorded 10 checks/body); best build 242 has 2 failing: Male Black_Canvas_Shoes: no body through the cloth; Female Black_Canvas_Shoes: no body through the cloth
-- Male failing: no body through the cloth
-- Female failing: no body through the cloth
-- kept: build242, retopo-build235
-
-### Black_Dress_Shoes
-
-- good build: none (best candidate: 242)
-- expected: 11 checks per body (10 per body + pair)
-- no build recorded the full current 11 checks/body (10 per body + pair) with the row's fit_args; builds that fitted it: 241-242 (best recorded 10 checks/body); best build 242 has 2 failing: Male Black_Dress_Shoes: no body through the cloth; Female Black_Dress_Shoes: no body through the cloth
-- Male failing: no body through the cloth
-- Female failing: no body through the cloth
-- kept: build242, retopo-build235
-
-### Black_Thongs
-
-- good build: none (best candidate: 242)
-- expected: 11 checks per body (10 per body + pair)
-- no build recorded the full current 11 checks/body (10 per body + pair) with the row's fit_args; builds that fitted it: 241-242 (best recorded 10 checks/body)
-- kept: build242, retopo-build235
-
-### Red_Joggers
-
-- good build: none (best candidate: 242)
-- expected: 11 checks per body (10 per body + pair)
-- no build recorded the full current 11 checks/body (10 per body + pair) with the row's fit_args; builds that fitted it: 241-242 (best recorded 10 checks/body); best build 242 has 2 failing: Male Red_Joggers: no body through the cloth; Female Red_Joggers: no body through the cloth
-- Male failing: no body through the cloth
-- Female failing: no body through the cloth
-- kept: build242, retopo-build238
-
-### Brown_Cowboy_Boots
-
-- good build: none (best candidate: 242)
-- expected: 11 checks per body (10 per body + pair)
-- no build recorded the full current 11 checks/body (10 per body + pair) with the row's fit_args; builds that fitted it: 241-242 (best recorded 10 checks/body); best build 242 has 4 failing: Male Brown_Cowboy_Boots: stand-off as designed; Male Brown_Cowboy_Boots: no body through the cloth; Female Brown_Cowboy_Boots: stand-off as designed; Female Brown_Cowboy_Boots: no body through the cloth
-- Male failing: stand-off as designed, no body through the cloth
-- Female failing: stand-off as designed, no body through the cloth
-- kept: build242, retopo-build235
+_None._
 
 ## Pins
 
+- `Brown_Cowboy_Boots` -> build 242 - 299 refit clips the calf 9x more; reverted to 242 (artifacts/pair-rows)
 - `Brown_Leather_Gloves` -> build 260 - fused-pair fix, commit 9a6b6c943
 - `Brown_Leather_Jacket` -> build 253 - shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run
 - `Denim_Jacket` -> build 253 - shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run
@@ -189,24 +112,25 @@ SHA1 contract: `sha1(for v in vertices: "%.9f %.9f %.9f\n" % local co)`.
 ## keep_builds
 
 Union over all 40 rows of the good/pinned/best-candidate fit build + the retopo folder.
-**25 folders, 18.8 GiB**. Size is everything the folder owns: `<folder>/` recursively
+**26 folders, 19.0 GiB**. Size is everything the folder owns: `<folder>/` recursively
 plus `<folder>.blend` when it exists.
 
 | folder | size | kept for |
 |---|---:|---|
 | build27 | 2.5 GiB | White_Shirt, Camo_Pants, Camo_Hat, Camo_boots, Backpack |
-| build156 | 694.4 MiB | Fire_Mans_Gloves |
 | build181 | 302.6 MiB | Swat Boots |
 | build217 | 625.5 MiB | Swat Pants, Swat Helmet |
 | build218 | 1.3 GiB | Police_Shirt, Police_Pants, Police_Hat, Swat Armour, Swat_Gloves |
 | build219 | 765.5 MiB | Fire_Man_Helmet, Police_Helmet |
 | build233 | 392.4 MiB | Button_Up_Shirt, Singlet_Shirt, Denim_Shorts, Gym_Shorts, Leather_Pants |
 | build240 | 455.1 MiB | Long_shirt |
-| build242 | 433.5 MiB | Black_Tactical_Gloves, Boxing_Gloves, Rubber_Gloves, Black_Canvas_Shoes, Black_Dress_Shoes, Black_Thongs, Red_Joggers... |
-| build246 | 1.2 GiB | Surgical_Gloves |
+| build242 | 433.5 MiB | Brown_Cowboy_Boots, Hi_Vis_Pants, Suit_Pants |
 | build250 | 455.0 MiB | Fur_Rimmed_Jacket, High_Collared_Jacket, Plaid_Jacket |
 | build253 | 455.0 MiB | Brown_Leather_Jacket, Denim_Jacket, Hi_Vis_Jacket |
 | build260 | 1.2 GiB | Brown_Leather_Gloves |
+| build297 | 651.8 MiB | Fire_Mans_Gloves |
+| build299 | 767.5 MiB | Black_Tactical_Gloves, Boxing_Gloves, Rubber_Gloves, Surgical_Gloves, Black_Canvas_Shoes, Black_Thongs, Red_Joggers |
+| build301 | 607.9 MiB | Black_Dress_Shoes |
 | retopo-build140 | 77.0 MiB | Fire_Mans_Gloves |
 | retopo-build177 | 94.0 MiB | Swat_Gloves |
 | retopo-build218 | 311.6 MiB | Police_Shirt, Police_Pants, Police_Hat |
