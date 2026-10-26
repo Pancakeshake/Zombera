@@ -29,9 +29,11 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import sys
 
 import bpy
+from mathutils import Matrix
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RIG = {"M": "Hips", "F": "Hips_Female"}
@@ -61,7 +63,7 @@ def cell_args():
         if len(parts) != 4:
             raise SystemExit("--cell must be name|tag|method|source, got %r" % text)
         name, tag, method, source = parts
-        if tag not in RIG or method not in ("drape", "posed"):
+        if tag not in RIG or method not in ("drape", "posed", "keep"):
             raise SystemExit("bad --cell %r" % text)
         opts.cells.append({"name": name, "tag": tag, "method": method, "source": source})
     if not opts.cells:
@@ -108,6 +110,9 @@ def read_source(cell, helpers):
         "groups_before": [vg.name for vg in src.vertex_groups],
         "custom_normals": ([tuple(nv.vector) for nv in mesh.corner_normals] if has_custom else None),
         "has_custom_normals": has_custom,
+        "matrix_basis": [[float(x) for x in row] for row in src.matrix_basis],
+        "matrix_parent_inverse": [[float(x) for x in row] for row in src.matrix_parent_inverse],
+        "parent": src.parent.name if src.parent else None,
     }
     rig = bpy.data.objects.get(RIG[cell["tag"]])
     if rig is None or rig.type != "ARMATURE":
@@ -164,21 +169,40 @@ def apply_cell(cell, data):
         "modifiers": [(m.name, m.type, getattr(m, "object", None).name if getattr(m, "object", None) else None)
                       for m in target.modifiers],
     }
+    if cell["method"] == "keep":
+        # A COMMITTED LEGACY OBJECT KEEPS ITS OWN PLACEMENT, not the template's. The template's
+        # Camo_boots_M sits 0.98 m from build27's shipped object even though the mesh is the same,
+        # because the equip code moved the local transform. Copy the source's basis and parent
+        # inverse; the parent is the same rig, so the world position is the shipped one.
+        if data["parent"] != layout["parent"]:
+            raise SystemExit("keep %r: source parent %r != template parent %r"
+                             % (cell["name"], data["parent"], layout["parent"]))
+        layout["matrix_basis"] = data["matrix_basis"]
+        layout["matrix_parent_inverse"] = data["matrix_parent_inverse"]
     materials = list(old_mesh.materials)
     names = [m.name if m else None for m in materials]
     if sorted(names) != sorted(data["materials"]):
-        raise SystemExit("material slots differ for %r: template %s vs source %s"
-                         % (cell["name"], names, data["materials"]))
+        base = lambda name: re.sub(r"\.\d+$", "", name or "")
+        same_slots = (cell["method"] == "keep" and len(names) == len(data["materials"])
+                      and sorted(base(n) for n in names) == sorted(base(n) for n in data["materials"]))
+        if not same_slots:
+            raise SystemExit("material slots differ for %r: template %s vs source %s"
+                             % (cell["name"], names, data["materials"]))
     template_uv = [uv.name for uv in old_mesh.uv_layers]
     source_uv = [u[0] for u in data["uv_layers"]]
     missing_uv = [name for name in template_uv if name not in source_uv]
-    if missing_uv:
+    if missing_uv and cell["method"] != "keep":
         raise SystemExit("UV layers missing from %r: template %s vs source %s"
                          % (cell["name"], template_uv, source_uv))
     # Extra layers the source carries (e.g. the tiling `UVTile`) are NOT part of the shipped object:
     # the template's layers are the object's UV layout, and the adopted builds carry exactly those.
     data["uv_dropped"] = [name for name in source_uv if name not in template_uv]
-    data["uv_layers"] = [u for u in data["uv_layers"] if u[0] in template_uv]
+    if cell["method"] == "keep":
+        # A committed legacy object predates the template's tiling UV set. Its shipped atlas is the
+        # one to keep; dropping the template-only layer is the whole point of a verbatim stage.
+        data["uv_dropped"] += [name for name in template_uv if name not in source_uv]
+    else:
+        data["uv_layers"] = [u for u in data["uv_layers"] if u[0] in template_uv]
 
     mesh = bpy.data.meshes.new(old_mesh.name)
     mesh.from_pydata([tuple(c) for c in data["coords"]], [], [list(p) for p in data["polys"]])
@@ -216,6 +240,10 @@ def apply_cell(cell, data):
         bpy.data.meshes.remove(old_mesh)
     mesh.name = data_name
     target.name = cell["name"]
+    if cell["method"] == "keep":
+        target.matrix_basis = Matrix(layout["matrix_basis"])
+        target.matrix_parent_inverse = Matrix(layout["matrix_parent_inverse"])
+        bpy.context.view_layer.update()
 
     target.vertex_groups.clear()
     for name in data["kept_names"]:
@@ -233,13 +261,14 @@ def apply_cell(cell, data):
                 target.modifiers.remove(mod)
     bpy.context.view_layer.update()
 
+    tol = 1e-6 if cell["method"] == "keep" else 0.0
     assert (target.parent.name if target.parent else None) == layout["parent"]
     assert max(abs(target.matrix_basis[r][c] - layout["matrix_basis"][r][c])
-               for r in range(4) for c in range(4)) == 0.0
+               for r in range(4) for c in range(4)) <= tol
     assert max(abs(target.matrix_parent_inverse[r][c] - layout["matrix_parent_inverse"][r][c])
-               for r in range(4) for c in range(4)) == 0.0
+               for r in range(4) for c in range(4)) <= tol
     assert sorted(c.name for c in target.users_collection) == layout["collections"]
-    if cell["method"] == "posed":
+    if cell["method"] in ("posed", "keep"):
         assert [(m.name, m.type, getattr(m, "object", None).name if getattr(m, "object", None) else None)
                 for m in target.modifiers] == layout["modifiers"]
 

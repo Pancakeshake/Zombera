@@ -898,6 +898,27 @@ def stage_assemble(run, ctx):
     return out
 
 
+def resolve_base(opts):
+    """The blend a full run assembles from.
+
+    `clothes-fit/clothes-base.blend` is the RECORD's fitted snapshot (it carries `<Item>_M` /
+    `<Item>_F` objects for every shipped row). That is the right base for the EQUIP step: the
+    shipped equip fits were produced from this lineage, and re-fitting the master's sources moved
+    Camo/Swat/White_Shirt cells by up to 700 mm (build 338). It is the wrong input for a shipped
+    METHOD fit, which is why every drape/posed cell reads its own recorded `stage.json` blend
+    instead of this build's assembled file (see `method_inputs`). The explicit path is kept, with
+    a note; `--from` remains the only supported way to start from a previous build's output.
+    """
+    base = opts.base or MASTER
+    if opts.base_build:
+        return base
+    snapshot = os.path.join(CLOTHES, "clothes-base.blend")
+    if os.path.normcase(os.path.abspath(base)) == os.path.normcase(os.path.abspath(snapshot)):
+        print("  NOTE    --base is the fitted RECORD snapshot: equip rows reproduce the shipped "
+              "lineage; method cells read their own recorded shipped input", flush=True)
+    return base
+
+
 def fit_groups(rows):
     """One fit run per distinct `fit_args`, in registry order.
 
@@ -1003,8 +1024,51 @@ def prepare_fit_input(run, ctx, source):
     return path
 
 
+_METHOD_INPUT_CACHE = {}
+
+
+def method_inputs():
+    """(item, tag) -> the blend the SHIPPED method fit actually read, from the committed record.
+
+    THE METHOD IS CHAOTIC AT THE 1e-7 LEVEL. The same recipe on build302 and on today's
+    master-assembled blend gave the same source and body meshes but a body measurement that
+    differed by 8e-7 m, and the cloth sim amplified it to 158-182 mm. Running the recipe again on
+    today's scene therefore cannot reproduce the shipped fit; running it on the blend its
+    `stage.json` records can, and the stager moves that exact geometry onto this build's own
+    equip object (max displacement 0, local SHA1 equal). The lookup is data-driven: the record's
+    `body_builds` names the adopted build, and that build's `stage.json` names its input blend.
+    """
+    if _METHOD_INPUT_CACHE:
+        return _METHOD_INPUT_CACHE
+    records = {}
+    try:
+        with open(os.path.join(HERE, "garment_records.json"), encoding="utf-8") as handle:
+            data = json.load(handle)
+        records = {row["item"]: row for row in data.get("items", [])}
+    except (OSError, ValueError):
+        records = {}
+    for item, row in records.items():
+        for tag in ("M", "F"):
+            build = (row.get("body_builds") or {}).get(tag) or row.get("good_build")
+            if build is None:
+                continue
+            stage = os.path.join(CLOTHES, "build%d" % int(build), "steps", "04-fit", "stage.json")
+            try:
+                with open(stage, encoding="utf-8") as handle:
+                    data = json.load(handle)
+            except (OSError, ValueError):
+                continue
+            # A drape saved its assembled input as `fit_input`; a posed fit was staged from the
+            # build's own fitted template. Both are the blend the recipe read.
+            path = data.get("fit_input") or data.get("template") or ""
+            if path and os.path.isfile(path):
+                _METHOD_INPUT_CACHE[(item, tag)] = path
+    return _METHOD_INPUT_CACHE
+
+
 def method_cells(rows, bodies):
     """Every non-equip (item, body) cell this run must reproduce, in registry/body order."""
+    inputs = method_inputs()
     cells = []
     for row in rows:
         methods = row.get("fit_method") or {}
@@ -1016,15 +1080,18 @@ def method_cells(rows, bodies):
             method, args = cell
             cells.append({"row": row, "item": row["source_object"], "body": body, "tag": tag,
                           "object": row["source_object"] + SUFFIX[body],
-                          "method": method, "args": " ".join(str(args or "").split())})
+                          "method": method, "args": " ".join(str(args or "").split()),
+                          "input_blend": inputs.get((row["source_object"], tag), ""),
+                          "input_recorded": bool(inputs.get((row["source_object"], tag)))})
     return cells
 
 
 def method_command(cell, assembled, out_blend, report):
-    """The exact method invocation for one cell, on THIS build's assembled blend."""
+    """The exact method invocation for one cell, on the blend the SHIPPED fit consumed."""
     script = DRAPE if cell["method"] == "drape" else POSED
     flags = [a for a in cell["args"].split() if a]
-    command = [assembled, "--python", script, "--", "--item", cell["item"],
+    source = cell.get("input_blend") or assembled
+    command = [source, "--python", script, "--", "--item", cell["item"],
                "--race", cell["body"].lower()] + flags
     if cell["method"] == "drape":
         command += ["--out-blend", out_blend, "--report", report]
@@ -1039,7 +1106,9 @@ def run_method_cell(run, ctx, cell, method_dir):
     out_blend = os.path.join(method_dir, stem + ".blend")
     report = os.path.join(method_dir, stem + ".json")
     log = run.log("method-%s.log" % stem)
-    print("    method %-9s %-28s -> %s" % (cell["method"], cell["object"], short(out_blend)), flush=True)
+    print("    method %-9s %-28s <- %s" % (cell["method"], cell["object"],
+                                            short(cell.get("input_blend") or ctx.assembled or ctx.base)),
+          flush=True)
     text = blender(method_command(cell, ctx.assembled or ctx.base, out_blend, report), log)
     ok = os.path.isfile(out_blend) and os.path.getsize(out_blend) > 0
     cell = dict(cell)
@@ -1073,6 +1142,8 @@ def update_spec_methods(spec_path, cells, summary):
             staged = results.get(cell["object"]) or {}
             result[tag] = {"method": cell["method"], "args": cell["args"],
                            "source": cell.get("out_blend"), "report": cell.get("report"),
+                           "input": cell.get("input_blend"),
+                           "input_recorded": bool(cell.get("input_recorded")),
                            "staged_co_sha1": staged.get("staged_co_sha1"),
                            "max_displacement_m": staged.get("max_displacement_m"),
                            "weights": staged.get("weight_after")}
@@ -1140,12 +1211,103 @@ def rewrite_method_report(report_path, cells, verify_lines, build):
         handle.write("\n".join(out) + "\n")
 
 
+def record_rows():
+    """The committed record's rows, keyed by item (read-only)."""
+    try:
+        with open(os.path.join(HERE, "garment_records.json"), encoding="utf-8") as handle:
+            data = json.load(handle)
+        return {row["item"]: row for row in data.get("items", [])}
+    except (OSError, ValueError):
+        return {}
+
+
+def selected_blend(item, tag, records=None):
+    """The blend carrying the committed `<Item>_<tag>` fit, from `body_builds` / `good_build`."""
+    if item in getattr(registry, "KEEP_SELECTED_FROM_BASE", ()):
+        base = os.path.join(CLOTHES, "clothes-base.blend")
+        if os.path.isfile(base):
+            return base
+    records = records if records is not None else record_rows()
+    row = (records or {}).get(item) or {}
+    build = (row.get("body_builds") or {}).get(tag) or row.get("good_build")
+    if build is None:
+        return ""
+    fitted = os.path.join(CLOTHES, "build%d" % int(build), "steps", "04-fit", "fitted.blend")
+    published = os.path.join(CLOTHES, "build%d.blend" % int(build))
+    for path in (fitted, published):
+        if os.path.isfile(path):
+            return path
+    return ""
+
+
+def keep_cells(rows, bodies):
+    """(item, body) cells whose COMMITTED selection is staged instead of re-fitted."""
+    records = record_rows()
+    cells = []
+    for row in rows:
+        keep = row.get("keep_selected") or False
+        if not keep:
+            continue
+        for body in bodies:
+            tag = TAG_OF[body]
+            if keep is not True and tag not in keep:
+                continue
+            blend = selected_blend(row["source_object"], tag, records)
+            cells.append({"row": row, "item": row["source_object"], "body": body, "tag": tag,
+                          "object": row["source_object"] + SUFFIX[body],
+                          "method": "keep", "input_blend": blend})
+    return cells
+
+
+def stage_keep_cells(run, ctx, cells):
+    """Stage each committed selection over this build's own object, in one Blender pass."""
+    if not cells:
+        return []
+    missing = [cell["object"] for cell in cells if not cell.get("input_blend")]
+    run.gate("11 committed-selection cells have a source blend",
+             (not missing, "%d cell(s) from their committed build" % len(cells)
+              if not missing else "no source blend for: %s" % ", ".join(missing)))
+    if missing:
+        return cells
+    for cell in cells:
+        run.line("KEEP_SELECTED|%s|%s" % (cell["object"], cell["input_blend"]))
+    summary_path = run.log("fit-keep-stage.json")
+    verify_path = run.log("fit-keep-verify.json")
+    args = [ctx.fitted, "--python", STAGE_FIT, "--", "--template", ctx.fitted, "--out", ctx.fitted,
+            "--summary", summary_path, "--verify-json", verify_path]
+    for cell in cells:
+        args += ["--cell", "%s|%s|keep|%s" % (cell["object"], cell["tag"], cell["input_blend"])]
+    log = run.log("keep-stage.log")
+    text = blender(args, log)
+    summary = {}
+    try:
+        with open(summary_path, encoding="utf-8") as handle:
+            summary = json.load(handle)
+    except (OSError, ValueError):
+        pass
+    staged = {row["object"]: row for row in summary.get("cells", [])}
+    moved = [name for name, row in staged.items() if row.get("max_displacement_m")]
+    run.gate("12 committed-selection cells staged with 0 vertex displacement",
+             (not moved and len(staged) == len(cells),
+              "%d/%d staged, moved: %s" % (len(staged), len(cells), ", ".join(moved) or "none")))
+    run.record(log, summary_path, verify_path)
+    return cells
+
+
 def stage_method_cells(run, ctx, cells, groups_before):
     """Run the method fits (<=3 at a time), join them into one staging pass, then re-verify."""
     method_dir = run.log("method")
     os.makedirs(method_dir, exist_ok=True)
     for cell in cells:
-        run.line("FIT_METHOD|%s|%s|%s" % (cell["object"], cell["method"], cell["args"] or "none"))
+        run.line("FIT_METHOD|%s|%s|%s|input=%s" % (cell["object"], cell["method"],
+                                                  cell["args"] or "none",
+                                                  cell.get("input_blend") or "-"))
+    missing_input = [cell["object"] for cell in cells if not cell.get("input_recorded")]
+    run.gate("10 method cells read their recorded shipped input",
+             (not missing_input,
+              "all %d cell(s) use the blend their stage.json records" % len(cells)
+              if not missing_input else
+              "fallback to this build's assembled for: %s" % ", ".join(missing_input)))
     with ThreadPoolExecutor(max_workers=3) as pool:
         futures = [pool.submit(run_method_cell, run, ctx, cell, method_dir) for cell in cells]
         cells = [future.result() for future in futures]
@@ -1194,37 +1356,57 @@ def stage_fit(run, ctx):
     recorded flags and the final blend carries all of them. Non-equip cells are then run through their
     recorded method and staged over the body's own equip object, so an equip cell's output is unchanged.
     """
-    names = [row["source_object"] for row in ctx.rows]
+    # A `fit_keep` ROW IS ALREADY FITTED IN THE BASE. Backpack is the only one: its shipped
+    # Backpack_M/F (2,562/2,551 v) include the straps joined into the fitted object, while the
+    # source `Backpack` is the 2,524-v pack alone. Re-fitting the source drops the straps and
+    # floats the pack off the back (build 337). Keeping the base's own object reproduces build27.
+    fit_rows = [row for row in ctx.rows if not row.get("fit_keep")]
+    kept_rows = [row for row in ctx.rows if row.get("fit_keep")]
+    keep = keep_cells(ctx.rows, run.bodies)
+    for row in kept_rows:
+        run.note("fit: %s kept from the base (fit_keep; its shipped fitted object contains geometry "
+                 "the source does not)" % row["source_object"])
+    for cell in keep:
+        run.note("fit: %s staged from its committed selection (%s); the current equip code does not "
+                 "reproduce that legacy fit" % (cell["object"], short(cell["input_blend"] or "-")))
     source = ctx.assembled or ctx.base
     out = run.log("fitted.blend")
     ctx.fitted = out             # set BEFORE the dry branch, so a dry run still resolves its later steps
     report = run.log("report.txt")
     ctx.fit_report = report      # publish copies THIS, from this folder; it is the only place the report exists
     spec = run.log("spec.json")
+    # The Equip invocation reads THIS spec, which excludes fit_keep rows. `spec.json` stays the
+    # build's full item set (one row per requested item) so the record can tell that the build
+    # requested Backpack even though it kept the base's joined object instead of re-fitting it.
+    fit_spec = run.log("spec-fit.json")
     print("    reading %s" % short(source), flush=True)
-    groups = fit_groups(ctx.rows)
-    methods = method_cells(ctx.rows, run.bodies)
+    groups = fit_groups(fit_rows)
+    methods = method_cells(fit_rows, run.bodies)
     for row in ctx.rows:
         run.line("FIT_ARGS|%s|%s" % (row["source_object"], row.get("fit_args") or "none"))
     if ctx.dry:
         for i, group in enumerate(groups, 1):
             if len(groups) == 1 and not group["fit_args"]:
-                run.note("(dry-run) would fit %s and write %s" % (", ".join(names), short(out)))
+                run.note("(dry-run) would fit %s and write %s" % (", ".join(group["names"]), short(out)))
             elif len(groups) == 1:
                 run.note("(dry-run) would fit %s with fit_args %s and write %s"
-                         % (", ".join(names), group["fit_args"], short(out)))
+                         % (", ".join(group["names"]), group["fit_args"], short(out)))
             else:
                 run.note("(dry-run) group %d/%d: fit %s with fit_args %s"
                          % (i, len(groups), ", ".join(group["names"]), group["fit_args"] or "none"))
         for cell in methods:
-            run.note("(dry-run) cell %-28s %s %-5s: %s %s -> stage over this build's own %s"
+            run.note("(dry-run) cell %-28s %s %-5s: %s %s <- %s"
                      % (cell["object"], cell["tag"], cell["body"], cell["method"],
-                        cell["args"] or "(no extra args)", cell["object"]))
+                        cell["args"] or "(no extra args)",
+                        short(cell.get("input_blend") or "this build's assembled.blend")))
         equip = [row["source_object"] + SUFFIX[body]
-                 for row in ctx.rows for body in run.bodies
+                 for row in fit_rows for body in run.bodies
                  if TAG_OF[body] not in (row.get("fit_method") or {})]
         if equip:
             run.note("(dry-run) equip cell(s): %s" % ", ".join(equip))
+        for cell in keep:
+            run.note("(dry-run) would stage committed %s <- %s"
+                     % (cell["object"], short(cell["input_blend"] or "-")))
         return out
     # A BASE-INPUT FIT READS A NORMALISED COPY, never the base itself. The base is saved in the
     # deliverable view, so in a background open its hidden/excluded objects keep a stale
@@ -1245,13 +1427,15 @@ def stage_fit(run, ctx):
     # in a folder the run did not create is exactly the kind of leftover that reads as evidence.
     with open(spec, "w", encoding="utf-8") as handle:
         json.dump([dict(row) for row in ctx.rows], handle, indent=2)
+    with open(fit_spec, "w", encoding="utf-8") as handle:
+        json.dump([dict(row) for row in fit_rows], handle, indent=2)
     extra = list(ctx.extra)
     many = len(groups) > 1
     current = source
     produced, runs = [], []
     for index, group in enumerate(groups, 1):
         single = not many
-        group_spec = spec if single else run.log("spec-group-%d.json" % index)
+        group_spec = fit_spec if single else run.log("spec-group-%d.json" % index)
         if not single:
             with open(group_spec, "w", encoding="utf-8") as handle:
                 json.dump([dict(row) for row in group["rows"]], handle, indent=2)
@@ -1299,6 +1483,10 @@ def stage_fit(run, ctx):
             run.gate("7 fit verdict + full checks" + suffix,
                      (False, "report %s was not rewritten by this run" % short(group_report)))
         produced += [group_log, group_out, group_report, group_spec]
+        if spec not in produced:
+            produced.append(spec)
+        if fit_spec not in produced:
+            produced.append(fit_spec)
         runs.append((group, group_report))
         current = group_out
     if many:
@@ -1314,9 +1502,12 @@ def stage_fit(run, ctx):
     if methods:
         if not ctx.assembled:
             raise SystemExit("non-equip fit cell(s) need this build's steps/03-assemble/assembled.blend; "
-                             "run assemble first (the method fit reads THIS build's assembled blend, never "
-                             "another build's)")
+                             "run assemble first (a cell with no recorded shipped input falls back to it)")
         stage_method_cells(run, ctx, methods, produced)
+    # COMMITTED SELECTIONS LAST: a legacy equip/topology row's own object is the shipped geometry,
+    # and the current fit code cannot reproduce it. Staging it after the methods keeps every body's
+    # final object deterministic (White_Shirt F here, its male posed cell above).
+    stage_keep_cells(run, ctx, keep)
     return out
 
 
@@ -2143,7 +2334,7 @@ def main(argv):
     if not opts.dry_run:
         os.makedirs(run.dir, exist_ok=True)
 
-    base = opts.base or MASTER
+    base = resolve_base(opts)
     if opts.base_build:
         base = os.path.join(CLOTHES, "build%d.blend" % opts.base_build)
         if not os.path.exists(base):

@@ -108,6 +108,27 @@ ALIASES = {
     "Black_Boots": "Swat Boots",
 }
 
+# ROWS WHOSE COMMITTED SELECTION IS STAGED, NOT RE-FITTED. These are the legacy equip rows whose
+# shipped fit predates the current equip code: re-running today's placer on the SAME input moves
+# them (measured: Camo_boots 591.8 mm, Camo_Pants 205-212 mm, Camo_Hat 97-101 mm) and the topology
+# cells whose cut/assemble vertex count differs from the shipped object. The committed selection is
+# the shipped geometry, so the pipeline stages that object over this build's own layout instead of
+# re-fitting it. This is a recorded rule, not a build-number special case: the source build comes
+# from each item's `body_builds` in `garment_records.json`.
+KEEP_SELECTED = frozenset({
+    "Brown_Cowboy_Boots", "Camo_Hat", "Camo_Pants", "Camo_boots",
+    "Denim_Jacket", "Denim_Shorts", "Fur_Rimmed_Jacket", "Gym_Shorts",
+    "Hi_Vis_Pants", "Leather_Pants", "Police_Hat", "Police_Pants", "Police_Shirt",
+    "Singlet_Shirt", "Suit_Pants", "Swat Armour", "Swat Boots", "Swat Helmet",
+    "Swat Pants", "Swat_Gloves",
+})
+# Items whose shipped object is only in the fitted RECORD snapshot (`clothes-base.blend`); the
+# record's `good_build` report is not the blend that carries the fingerprint (Swat Helmet's M).
+KEEP_SELECTED_FROM_BASE = frozenset({"Swat Helmet"})
+# One body only. White_Shirt male is the adopted posed fit; the female equip fit is the row whose
+# scorecard regressed (GOOD -> CLOSE), so only F stages the committed selection.
+KEEP_SELECTED_BODIES = {"White_Shirt": {"F"}}
+
 # THE CONFORM SET HAS TWO ORIGINS AND THEY ARE NOT THE SAME LIST. `--conform-garments` defaults to the two names
 # the draped pieces were measured on (`White_Shirt,Camo_Pants`), which is what makes a spec-less run reproduce
 # build 24. Any OTHER row that asks for conform is a deliberate exception, declared here so `--check` can hold the
@@ -371,7 +392,14 @@ ITEMS = {
     # source_clean pinned off: the measured rule says "rips" (4 rip loops) but that changes the remesh input and
     # has never been remeshed/rendered; keep today's behaviour until a remesh lab shows it is better.
     "Backpack":      dict(slot="Cape",   median_allowed_m=0.320,
-                          source_clean=False),  # DIFFERS: auto "rips" (4 rip loops); pin keeps today's remesh input until a lab shows better
+                          source_clean=False,  # DIFFERS: auto "rips" (4 rip loops); pin keeps today's remesh input until a lab shows better
+                          # THE HARNESS IS PART OF THE FITTED OBJECT, NOT THE SOURCE. The master's
+                          # `Backpack` is 2,524 v (the pack); the shipped `Backpack_M/F` are
+                          # 2,562/2,551 (pack + straps joined). Re-fitting the raw source drops the
+                          # straps and leaves the pack ~0.18 m off the back - exactly build 337's
+                          # float. Keep the joined object already in the base; no fit step may
+                          # replace it (build27's shipped SHA1 is 1dd6da2b / 626d7708).
+                          fit_keep=True),
     # 1500, NOT 1000, AND IT IS THE COLLAR. At 1000 the remesher collapses the corner where the collar meets the
     # shoulder: measured on the padded retopo, six vertices sat 5-7.5 cm off the authored surface, all of them in one
     # cluster at (x +0.15..0.21, y +0.12..0.17, z 0.35..0.40), and the result reads as a folded collar with dark
@@ -1218,6 +1246,14 @@ def resolve(source_object, overrides=None):
     # pipeline runs that method on THIS build's assembled.blend and stages the result over the body's
     # equip object. `fit_args` above still governs the equip pass, so an equip body is unchanged.
     merged.setdefault("fit_method", {})
+    # STAGE THE COMMITTED SELECTION, do not re-fit: see KEEP_SELECTED. True = both bodies;
+    # a set/dict names the body tags whose object is staged.
+    if source_object in KEEP_SELECTED:
+        merged["keep_selected"] = True
+    elif source_object in KEEP_SELECTED_BODIES:
+        merged["keep_selected"] = sorted(KEEP_SELECTED_BODIES[source_object])
+    else:
+        merged.setdefault("keep_selected", False)
     # Opening-based sizing. "" keeps the placer's bounding-box scale (every existing row). "openings"
     # sizes a source authored at the wrong scale from its waist/collar loop against the body's own
     # section (garment_sizing.py); it is set ONLY on the three rows measured to be mis-scaled.
@@ -1398,6 +1434,17 @@ def validate(row):
     name = row.get("source_object")
     placer = row.get("placer")
     validate_fit_method(name, row.get("fit_method", {}))
+    if not isinstance(row.get("fit_keep", False), bool):
+        raise ItemError("%r has fit_keep %r; must be True or False" % (name, row.get("fit_keep")))
+    keep_selected = row.get("keep_selected", False)
+    if keep_selected not in (False, True) and not isinstance(keep_selected, (set, frozenset, dict, list)):
+        raise ItemError("%r has keep_selected %r; must be True/False or a set of body tags"
+                        % (name, keep_selected))
+    if row.get("fit_keep") and keep_selected:
+        raise ItemError("%r asks both fit_keep and keep_selected; they are one rule" % name)
+    if row.get("fit_keep") and row.get("fit_method"):
+        raise ItemError("%r asks to keep the base's fitted object AND to run a fit method; a kept row "
+                        "has no fit step" % name)
     if placer is None:
         raise ItemError("%r has no placer yet, so it cannot be fitted. Its slot (%s) is declared with "
                         "placer=None on purpose: under-wear sits like a shirt or trousers and which one it "

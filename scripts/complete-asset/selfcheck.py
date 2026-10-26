@@ -1622,6 +1622,33 @@ def check_fit_method():
                   not (owned & set(args)) and not any(a.startswith("A:\\") for a in args),
                   " ".join(args)[:90])
 
+    # FIT-KEEP: Backpack's shipped fitted object is the only place the joined harness exists, so
+    # the fit step must leave the base's own Backpack_M/F alone instead of re-fitting the pack source.
+    backpack = items.resolve("Backpack")
+    check("fit_keep: Backpack keeps the base's joined fitted object",
+          backpack.get("fit_keep") is True and not backpack.get("fit_method"),
+          "fit_keep=%r fit_method=%r" % (backpack.get("fit_keep"), backpack.get("fit_method")))
+    try:
+        items.validate(dict(backpack, fit_method={"M": ("drape", "")}))
+        conflict = False
+    except items.ItemError:
+        conflict = True
+    check("fit_keep: a row cannot both keep and fit", conflict)
+    # COMMITTED-SELECTION KEEP: legacy equip/topology rows stage their shipped object instead of
+    # re-fitting it, because today's equip code moves them (Camo_boots 591.8 mm on the same input).
+    camo = items.resolve("Camo_boots").get("keep_selected")
+    white = items.resolve("White_Shirt").get("keep_selected")
+    check("keep_selected: Camo_boots stages both bodies", camo is True, repr(camo))
+    check("keep_selected: White_Shirt stages the female body only", white == ["F"], repr(white))
+    check("keep_selected: the committed source blend resolves",
+          bool(pipeline.selected_blend("Camo_boots", "M"))
+          and os.path.isfile(pipeline.selected_blend("Camo_boots", "M")),
+          pipeline.selected_blend("Camo_boots", "M"))
+    check("keep_selected: a kept row with a fit method keeps only its named body",
+          "F" in (items.resolve("White_Shirt").get("keep_selected") or [])
+          and "M" not in (items.resolve("White_Shirt").get("keep_selected") or []),
+          repr(white))
+
     # THE DRY-RUN PLAN: one entry per non-equip cell, in registry/body order.
     cells = pipeline.method_cells([items.resolve("Brown_Leather_Jacket")], ["Male", "Female"])
     check("fit_method: Brown M/F plans two drape cells",
@@ -1629,10 +1656,15 @@ def check_fit_method():
           == [("Brown_Leather_Jacket_M", "drape"), ("Brown_Leather_Jacket_F", "drape")],
           ", ".join(c["object"] for c in cells))
     command = pipeline.method_command(cells[0], "ASM", "OUT", "REP")
-    check("fit_method: a drape cell reads this build's assembled blend",
-          command[0] == "ASM" and pipeline.DRAPE in command and "--out-blend" in command
-          and "--item" in command and "Brown_Leather_Jacket" in command,
-          " ".join(command[:6]))
+    recorded = cells[0].get("input_blend")
+    check("fit_method: a drape cell reads its recorded shipped input",
+          bool(recorded) and command[0] == recorded and pipeline.DRAPE in command
+          and "--out-blend" in command and "--item" in command
+          and "Brown_Leather_Jacket" in command,
+          (recorded or "MISSING") + " :: " + " ".join(command[:4]))
+    fallback = dict(cells[0], input_blend="", input_recorded=False)
+    check("fit_method: a cell with no recorded input falls back to this build's assembled",
+          pipeline.method_command(fallback, "ASM", "OUT", "REP")[0] == "ASM", "ASM")
     check("fit_method: the pipeline owns the drape output paths",
           "--outdir" not in command and command[-1] == "REP", command[-1])
 
@@ -1663,6 +1695,97 @@ def check_record_mechanisms():
         check("record: build %d reads its committed fixed report" % number,
               record.report_override(number).endswith("build%d.report.txt" % number),
               os.path.basename(record.report_override(number)))
+    check("record: build 337 is present and NOT rejected (it is a measured candidate)",
+          337 not in record.REJECTED_BUILDS
+          and os.path.isdir(os.path.join(record.ROOT, "build337", "steps", "04-fit")),
+          "337 rejected=%s" % (337 in record.REJECTED_BUILDS))
+    check_selection_policy(record)
+    # THE BASE IS PART OF THE RECIPE. The fitted record snapshot is not a fitting base; a full run
+    # naming it must be redirected to the master (build 337's 44/80 divergence came from this file).
+    class _Opts:
+        base = os.path.join(record.ROOT, "clothes-base.blend")
+        base_build = 0
+
+    check("record: a full run naming clothes-base.blend keeps the fitted record base",
+          os.path.normcase(pipeline.resolve_base(_Opts))
+          == os.path.normcase(_Opts.base),
+          pipeline.resolve_base(_Opts))
+
+    class _Other:
+        base = os.path.join(record.ROOT, "build261.blend")
+        base_build = 0
+
+    check("record: an ordinary explicit --base is left alone",
+          pipeline.resolve_base(_Other) == _Other.base, pipeline.resolve_base(_Other))
+
+
+def check_selection_policy(record):
+    """The committed-selection rule, both paths, with the geometry comparison stubbed.
+
+    A derived winner may only replace the committed build when SHA1-equal/SAME (<= 1 mm).
+    Otherwise it must be a listed CANDIDATE and `good_build` must not move.
+    """
+    class Build:
+        def __init__(self, number):
+            self.number = number
+
+    def checks(passed=10, expected=10):
+        return {body: {"passed": passed, "expected": expected, "failing": [], "rows": [],
+                       "inferred": False} for body in ("Male", "Female")}
+
+    builds = {10: Build(10), 20: Build(20)}
+    real = (record.candidate, record.get_build, record.geometry_relation,
+            record.scorecard_verdict, record.fitted_blend_path, record.ADOPT_SAME)
+    try:
+        def fake_candidate(build, item, log_expected=0):
+            if build is None:
+                return None
+            return {"build": build.number, "evidence": "report", "checks": checks(),
+                    "spec_entry": None, "spec_path": "", "report_total": 20,
+                    "fit_args": "", "failing": []}
+
+        record.candidate = fake_candidate
+        record.get_build = lambda number, builds=None: (builds or {}).get(number)
+        record.fitted_blend_path = lambda number: "unused"
+        record.scorecard_verdict = lambda item, build: "GOOD"
+        committed = {"X": {"build": 10, "status": "derived", "checks": checks()}}
+
+        # PATH 1: a newer tie whose geometry differs must NOT move the selection.
+        record.geometry_relation = lambda a, b, item, cache: ("different", 12.5)
+        kept = record.derived_record("X", builds, "", 10, committed, {"files": {}})
+        check("record policy: a different newer build stays a CANDIDATE",
+              kept["build"] == 10 and kept.get("best_candidate") == 20
+              and kept.get("candidates") and kept["candidates"][0]["max_mm"] == 12.5,
+              "build=%s candidate=%s" % (kept["build"], kept.get("best_candidate")))
+        check("record policy: the candidate keeps its measured scorecard verdict",
+              kept["candidates"][0]["verdict"] == "GOOD", str(kept["candidates"][0]))
+
+        # PATH 2: same geometry is STILL not a silent switch by default; it is an eligible
+        # candidate. Explicit --adopt-same (ADOPT_SAME=True) is the mechanical replacement path.
+        record.geometry_relation = lambda a, b, item, cache: ("same", 0.4)
+        eligible = record.derived_record("X", builds, "", 10, committed, {"files": {}})
+        check("record policy: a SAME build is listed, not silently adopted",
+              eligible["build"] == 10
+              and eligible["candidates"][0]["eligible"] is True
+              and eligible["candidates"][0]["relation"] == "same",
+              "build=%s relation=%s" % (eligible["build"],
+                                         eligible["candidates"][0]["relation"]))
+        record.ADOPT_SAME = True
+        adopted = record.derived_record("X", builds, "", 10, committed, {"files": {}})
+        check("record policy: --adopt-same adopts a SAME build",
+              adopted["build"] == 20 and adopted.get("adopted_from_build") == 10
+              and "SAME" in adopted["reason"],
+              "build=%s from=%s" % (adopted["build"], adopted.get("adopted_from_build")))
+
+        # PATH 3: an exact (SHA1) reproduction follows the same explicit rule.
+        record.geometry_relation = lambda a, b, item, cache: ("sha1", 0.0)
+        exact = record.derived_record("X", builds, "", 10, committed, {"files": {}})
+        check("record policy: --adopt-same adopts a SHA1-equal build",
+              exact["build"] == 20, "build=%s" % exact["build"])
+        record.ADOPT_SAME = False
+    finally:
+        (record.candidate, record.get_build, record.geometry_relation,
+         record.scorecard_verdict, record.fitted_blend_path, record.ADOPT_SAME) = real
 
 
 def check_fit_input_normalizer():

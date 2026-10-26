@@ -13,8 +13,12 @@ rules, in order:
 2. OTHERWISE, FULL-CHECK BUILDS ONLY.  A build qualifies only when it fitted the item with
    the row's current `fit_args` AND recorded the item's FULL current expected check set
    (10 per body, plus the landmark-sleeve check where the row has one, plus the pair check
-   for a Hands/Feet row).  The winner has the fewest failing checks, newest on a tie
-   (`status="derived"`).  A build that recorded fewer checks than expected never qualifies.
+   for a Hands/Feet row).  The winner is ranked by fewest failing checks (`status="derived"`),
+   BUT a derived build may only REPLACE the committed selection when its fitted objects are
+   SHA1-equal or SAME (max vertex displacement <= 1 mm) to the committed build.  A newer
+   build with different geometry is listed as a CANDIDATE (build, checks, scorecard verdict,
+   max displacement); it never silently moves `good_build`.  Adoption stays explicit through
+   PINS / BODY_PINS.  A build that recorded fewer checks than expected never qualifies.
 3. PINS are hand decisions and win; a pin that disagrees with rule 1 is reported in the row,
    never silently overridden.  BODY_PINS pins ONE body of one item - the other body keeps the
    selection it would otherwise get - so a posed refit adopted for the male cannot move the
@@ -91,9 +95,16 @@ REJECTED_BUILDS = {
     332: "Swat Armour orientation-fix trial, 22/22 but not selected (artifacts/footwind §4)",
     333: "Denim_Shorts refit tied 233 at 20/20 but not adopted (artifacts/footwind2 §5-6)",
     336: "Black_Dress_Shoes boot variant (c), not adopted (artifacts/footwind2 §5-6)",
-    337: "fitrecipe full rebuild, NOT reviewed: 44/80 cells differ from shipped, Backpack floats off the "
-         "body, Gym_Shorts/Police_Shirt M/Denim M worse (artifacts/fitrecipe REPORT)",
 }
+# THE SAME GEOMETRY BUDGET. A derived build may replace the committed selection only when the
+# fitted objects are SHA1-identical or every vertex is within this many millimetres. Anything
+# larger is a different fit and must be adopted explicitly (PINS / BODY_PINS), never by tie-break.
+SAME_MM = 1.0
+# ADOPTION IS EXPLICIT. By default the committed selection is never moved by a derived build,
+# even one that is SHA1-equal/SAME: it is listed as an eligible candidate. `--adopt-same` is the
+# explicit opt-in for a mechanical reproduction (same geometry), and PINS/BODY_PINS remain the
+# only way to adopt a DIFFERENT fit.
+ADOPT_SAME = False
 # THE MATCH-LIST WATERMARK. The committed record's historical match lists are kept as evidence for
 # builds at or before this number. A NEW build only joins a shipped match list when its own items
 # include that row: an ordinary `--until fit` run re-saves every base object into its fitted.blend,
@@ -831,7 +842,227 @@ def shipped_record(item, builds, shipped, expected):
             "fingerprints": {tag: shipped["base"].get(tag) for tag in ("M", "F")}}
 
 
-def derived_record(item, builds, row_fit_args, expected):
+def committed_selection():
+    """item -> the build the COMMITTED record currently selects, or {} when there is no record.
+
+    Read before this run overwrites `garment_records.json`. The committed value is the only
+    thing a derived candidate is allowed to replace, and only when the geometry is the same.
+    """
+    try:
+        with open(OUT_JSON, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return {}
+    if isinstance(data, dict) and isinstance(data.get("items"), list):
+        data = data["items"]
+    if not isinstance(data, list):
+        return {}
+    out = {}
+    for rec in data:
+        if not isinstance(rec, dict) or not rec.get("item"):
+            continue
+        out[rec["item"]] = {"build": rec.get("good_build"),
+                            "status": rec.get("status"),
+                            "checks": rec.get("checks")}
+    return out
+
+
+def scorecard_verdict(item, build):
+    """The scorecard verdict recorded for `item` on `build`, when one has been written.
+
+    `artifacts/fitconverge/scorecard-<build>.json` is this task's file; a few older paths are
+    also accepted so the record can show a verdict without depending on one exact producer.
+    Missing evidence is an empty string, never an invented verdict.
+    """
+    candidates = [
+        os.path.join(REPO, "artifacts", "fitconverge", "scorecard-%d.json" % build),
+        os.path.join(ROOT, "build%d" % build, "scorecard.json"),
+    ]
+    for path in candidates:
+        try:
+            with open(path, encoding="utf-8") as handle:
+                data = json.load(handle)
+        except (OSError, ValueError):
+            continue
+        cells = data.get("cells") if isinstance(data, dict) else data
+        if isinstance(cells, list):
+            for cell in cells:
+                if not isinstance(cell, dict) or cell.get("item") != item:
+                    continue
+                tag = cell.get("tag") or ""
+                if tag in ("M", "F"):
+                    return str(cell.get("verdict") or "")
+                return str(cell.get("verdict") or cell.get("scorecard") or "")
+        elif isinstance(cells, dict):
+            value = cells.get(item)
+            if isinstance(value, dict):
+                return str(value.get("verdict") or value.get("scorecard") or "")
+            if value:
+                return str(value)
+    return ""
+
+
+def max_displacement_mm(blend_a, blend_b, object_name):
+    """Largest index-wise local-vertex displacement between two fitted objects, in millimetres.
+
+    Runs one headless Blender with an inline script, because no existing helper reports a
+    distance and the record must be pure Python. Returns None when the objects cannot be
+    compared (missing, or different vertex counts) - never a made-up number.
+    """
+    if not blend_a or not blend_b or not os.path.isfile(blend_a) or not os.path.isfile(blend_b):
+        return None
+    code = r"""
+import bpy
+
+def load(path, name):
+    before = {id(o) for o in bpy.data.objects}
+    try:
+        with bpy.data.libraries.load(path, link=False) as (src, dst):
+            if name not in src.objects:
+                return None
+            dst.objects = [name]
+    except Exception:
+        return None
+    for o in bpy.data.objects:
+        if id(o) not in before and o.type == 'MESH':
+            return o
+    return None
+
+a = load(%r, %r)
+b = load(%r, %r)
+if a is None or b is None or len(a.data.vertices) != len(b.data.vertices):
+    print('SAME_MM=-1')
+else:
+    worst = 0.0
+    for va, vb in zip(a.data.vertices, b.data.vertices):
+        d = (va.co - vb.co).length
+        if d > worst:
+            worst = d
+    print('SAME_MM=%%.6f' %% (worst * 1000.0))
+""" % (os.path.abspath(blend_a), object_name, os.path.abspath(blend_b), object_name)
+    try:
+        proc = subprocess.run([BLENDER, "--background", "--factory-startup", "--python-expr", code],
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    text = proc.stdout.decode("utf-8", errors="replace")
+    for line in reversed(text.splitlines()):
+        if line.startswith("SAME_MM="):
+            try:
+                value = float(line.split("=", 1)[1])
+            except ValueError:
+                return None
+            return None if value < 0 else value
+    return None
+
+
+def geometry_relation(candidate_build, current_build, item, cache):
+    """('sha1'|'same'|'different', max_mm) between two builds' fitted objects.
+
+    SHA1 equality is the record's own contract, so it is checked first. When the SHA differs,
+    a same-count vertex comparison decides SAME at `SAME_MM`; different counts are DIFFERENT
+    without a misleading distance.
+    """
+    labels = ["%s_%s" % (item, tag) for tag in ("M", "F")]
+    a_blend = fitted_blend_path(candidate_build)
+    b_blend = fitted_blend_path(current_build)
+    if not a_blend or not b_blend:
+        return "different", None
+    a = fingerprint_objects(a_blend, labels, cache)
+    b = fingerprint_objects(b_blend, labels, cache)
+    shared = [name for name in labels if (a.get(name) or {}).get("sha1") and (b.get(name) or {}).get("sha1")]
+    if shared and all((a.get(name) or {}).get("sha1") == (b.get(name) or {}).get("sha1")
+                      for name in shared) and len(shared) == len(labels):
+        return "sha1", 0.0
+    worst = None
+    for name in labels:
+        if not (a.get(name) or {}).get("verts") or not (b.get(name) or {}).get("verts"):
+            return "different", None
+        if a[name]["verts"] != b[name]["verts"]:
+            return "different", None
+        value = max_displacement_mm(a_blend, b_blend, name)
+        if value is None:
+            return "different", None
+        worst = value if worst is None else max(worst, value)
+    if worst is not None and worst <= SAME_MM:
+        return "same", worst
+    return "different", worst
+
+
+def _derived_result(item, builds, best, reason, committed, geo_cache, adopt_same=None):
+    """Apply the commit rule to a derived winner, then shape the record.
+
+    The committed selection is authoritative. A derived winner is listed as a CANDIDATE; the
+    only automatic replacement is an explicit `--adopt-same` run whose geometry is SHA1-equal or
+    SAME (<= SAME_MM). A different fit can only be adopted through PINS/BODY_PINS.
+    """
+    adopt_same = ADOPT_SAME if adopt_same is None else adopt_same
+    committed = committed or {}
+    current = committed.get(item) or {}
+    current_build = current.get("build")
+    base = {"build": best["build"], "status": "derived", "checks": best["checks"],
+            "reason": reason, "spec": spec_for(best, item), "evidence": best["evidence"],
+            "failing": best["failing"], "report_total": best["report_total"],
+            "fit_args": best["fit_args"], "candidate": best,
+            "checks_source": best["evidence"]}
+    if current_build is None or current_build == best["build"]:
+        return base
+    current_build = int(current_build)
+    current_cand = candidate(get_build(current_build, builds), item)
+    relation, max_mm = geometry_relation(best["build"], current_build, item,
+                                         geo_cache if geo_cache is not None else {"files": {}})
+    if max_mm is not None and max_mm > 1000.0:
+        max_mm = None   # index order changed; not a displacement
+    eligible = relation in ("sha1", "same")
+    if adopt_same and eligible:
+        base["reason"] = ("%s; build %d ADOPTED because its fitted objects are %s to the "
+                          "committed build %d (max %s mm)"
+                          % (reason, best["build"],
+                             "SHA1-equal" if relation == "sha1" else "SAME",
+                             current_build, "0" if max_mm is None else "%.4f" % max_mm))
+        base["adopted_from_build"] = current_build
+        base["candidates"] = [_candidate_row(best, max_mm, item, relation, eligible=True)]
+        return base
+    keep = current_cand or {"checks": current.get("checks") or empty_checks(),
+                            "spec_entry": None, "spec_path": "", "fit_args": "",
+                            "evidence": "committed record", "report_total": None,
+                            "failing": []}
+    kept = {"build": current_build, "status": "derived", "checks": keep["checks"],
+            "reason": ("committed build %d KEPT; build %d is a CANDIDATE (%s%s); adopt it only "
+                       "through PINS/BODY_PINS or an explicit --adopt-same"
+                       % (current_build, best["build"],
+                          ("SHA1-equal" if relation == "sha1" else
+                           "SAME" if relation == "same" else "DIFFERENT"),
+                          "" if max_mm is None else ", max %.4f mm" % max_mm)),
+            "spec": spec_for(keep, item), "evidence": keep.get("evidence", "committed record"),
+            "failing": keep.get("failing", []), "report_total": keep.get("report_total"),
+            "fit_args": keep.get("fit_args", ""), "candidate": keep,
+            "checks_source": keep.get("evidence", "committed record"),
+            "best_candidate": best["build"],
+            "candidates": [_candidate_row(best, max_mm, item, relation, eligible)]}
+    if current.get("status") == "review":
+        kept["status"] = "review"
+    return kept
+
+
+def _candidate_row(best, max_mm, item, relation="different", eligible=False):
+    """One md/json entry for a derived build that is NOT adopted."""
+    m = best["checks"].get("Male", {})
+    f = best["checks"].get("Female", {})
+    # An index-wise max above 1 m is not a displacement - it means the vertex order changed
+    # (topology/ordering), so report it as n/a rather than a misleading number.
+    if max_mm is not None and max_mm > 1000.0:
+        max_mm = None
+    return {"build": best["build"], "max_mm": None if max_mm is None else round(max_mm, 4),
+            "verdict": scorecard_verdict(item, best["build"]),
+            "relation": relation, "eligible": bool(eligible),
+            "checks": {"Male": [m.get("passed", 0), m.get("expected", 0)],
+                       "Female": [f.get("passed", 0), f.get("expected", 0)]},
+            "fit_args": best["fit_args"]}
+
+
+def derived_record(item, builds, row_fit_args, expected, committed=None, geo_cache=None,
+                   adopt_same=None):
     cands = [c for c in (candidate(b, item) for b in builds.values()) if c]
     if not cands:
         return {"build": None, "status": "review", "checks": empty_checks(),
@@ -852,13 +1083,10 @@ def derived_record(item, builds, row_fit_args, expected):
     if qualified:
         best = min(qualified, key=lambda c: (checks_failing(c), -c["build"]))
         reason = ("fewest failing checks (%d) among %d build(s) that recorded the full current %d "
-                  "checks/body and ran the row's fit_args; newest on a tie"
+                  "checks/body and ran the row's fit_args"
                   % (checks_failing(best), len(qualified), expected))
-        return {"build": best["build"], "status": "derived", "checks": best["checks"],
-                "reason": reason, "spec": spec_for(best, item), "evidence": best["evidence"],
-                "failing": best["failing"], "report_total": best["report_total"],
-                "fit_args": best["fit_args"], "candidate": best,
-                "checks_source": best["evidence"]}
+        return _derived_result(item, builds, best, reason, committed, geo_cache,
+                               adopt_same=adopt_same)
 
     ranked = sorted(flagged, key=lambda c: (score(c), c["build"]), reverse=True)
     best = ranked[0]
@@ -904,12 +1132,12 @@ def _ranges(numbers):
     return ", ".join(spans)
 
 
-def pick(item, builds, row_fit_args, shipped, expected):
+def pick(item, builds, row_fit_args, shipped, expected, committed=None, geo_cache=None):
     if item in PINS:
         return pin_record(item, builds, row_fit_args, shipped)
     if shipped and shipped.get("build") is not None:
         return shipped_record(item, builds, shipped, expected)
-    result = derived_record(item, builds, row_fit_args, expected)
+    result = derived_record(item, builds, row_fit_args, expected, committed, geo_cache)
     if shipped:
         result["reason"] = ("clothes-base holds fitted objects for this item but no scanned blend "
                             "carries their SHA1. " + result["reason"])
@@ -1053,13 +1281,14 @@ def body_pin_candidate(item, tag, builds):
             "candidate": cand}
 
 
-def build_records(builds, retopo, shipped):
+def build_records(builds, retopo, shipped, committed=None):
     items = rm.load_items()
     records = []
+    geo_cache = {"files": {}}
     for item, row in items.ITEMS.items():
         row_args = " ".join(str(items.resolve(item).get("fit_args") or "").split())
         expected = expected_per_body(item)
-        picked = pick(item, builds, row_args, shipped.get(item), expected)
+        picked = pick(item, builds, row_args, shipped.get(item), expected, committed, geo_cache)
         number = picked["build"]
         blend = ""
         blend_source = ""
@@ -1102,6 +1331,7 @@ def build_records(builds, retopo, shipped):
         keep = set()
         keep_numbers = [number, PINS.get(item, (None,))[0], picked.get("best_candidate")]
         keep_numbers += [pin["build"] for pin in body_pins.values()]
+        keep_numbers += [c["build"] for c in (picked.get("candidates") or [])]
         for fit_build in keep_numbers:
             if fit_build is not None:
                 keep.add("build%d" % fit_build)
@@ -1145,6 +1375,8 @@ def build_records(builds, retopo, shipped):
         }
         if picked.get("best_candidate") is not None:
             record["best_candidate"] = picked["best_candidate"]
+        if picked.get("candidates"):
+            record["candidates"] = picked["candidates"]
         if body_pins:
             record["body_pins"] = body_pins
             record["body_builds"] = body_builds
@@ -1215,7 +1447,11 @@ def write_json(records, keep, keep_bytes, keep_detail, shipped):
         "blender": BLENDER,
         "fingerprint_contract": "sha1(for v in vertices: '%.9f %.9f %.9f\\n' % local co)",
         "rule": "shipped by SHA1 against clothes-base first; otherwise builds recording the full current "
-                "check set, fewest failing, newest on a tie; pins win",
+                "check set, fewest failing; a derived winner may replace the committed selection only when "
+                "SHA1-equal or SAME (max <= %g mm), else it is a listed candidate; pins win" % SAME_MM,
+        "candidate_rule": "a derived build is adopted only when its fitted objects are SHA1-equal or SAME "
+                          "(max vertex displacement <= %g mm) to the committed selection; otherwise it is "
+                          "listed in `candidates` and never changes `good_build`" % SAME_MM,
         "pins": {k: {"build": v[0], "reason": v[1]} for k, v in PINS.items()},
         "body_pins": {"%s|%s" % k: {"build": v[0], "reason": v[1]}
                       for k, v in sorted(BODY_PINS.items())},
@@ -1254,7 +1490,9 @@ def write_md(records, keep, keep_bytes, keep_detail):
              "   Its check count is whatever that build recorded.",
              "2. **derived** - otherwise, the build with the fewest failing checks among those that",
              "   recorded the item's FULL current expected check set (`10 per body + sleeve + pair`)",
-             "   with the row's `fit_args`; newest on a tie.",
+             "   with the row's `fit_args`. A winner may replace a committed build only when its fitted",
+             "   objects are SHA1-equal or SAME (max vertex displacement <= %g mm); otherwise it is" % SAME_MM,
+             "   listed under **Candidates** and `good_build` stays put. Adoption is explicit via PINS.",
              "3. **pinned** - a hand decision; a pin that disagrees with a SHA1 match is flagged.",
              "   A **body pin** moves one body only; the other keeps its normal selection.",
              "4. **review** - no qualifying build; the measured reason is in the row and repeated below.",
@@ -1278,6 +1516,23 @@ def write_md(records, keep, keep_bytes, keep_detail):
             rec["item"], rec["slot"],
             rec["good_build"] if rec["good_build"] is not None else "-",
             rec["status"], m_text, f_text, _md_cell(fail_text, 160), _md_cell(rec["reason"], 220)))
+    lines += ["", "## Candidates (measured, NOT adopted)", "",
+              "A derived build whose fitted objects are neither SHA1-equal nor SAME (max <= %g mm)" % SAME_MM,
+              "to the committed selection is listed here. `good_build` is unchanged; adopting one is an",
+              "explicit PINS / BODY_PINS decision by the architect.", "",
+              "| item | candidate build | relation | max vs committed | scorecard | checks M | checks F |",
+              "|---|---:|---|---:|---|---|---|"]
+    any_candidate = False
+    for rec in records:
+        for cand in rec.get("candidates") or []:
+            any_candidate = True
+            m, f = cand["checks"]["Male"], cand["checks"]["Female"]
+            lines.append("| %s | %d | %s | %s | %s | %d/%d | %d/%d |" % (
+                rec["item"], cand["build"], cand.get("relation") or "different",
+                "n/a" if cand.get("max_mm") is None else "%.4f mm" % cand["max_mm"],
+                cand.get("verdict") or "-", m[0], m[1], f[0], f[1]))
+    if not any_candidate:
+        lines.append("| - | - | - | - | - | - | - |")
     lines += ["", "## Shipped by fingerprint (SHA1 matches)", "",
               "SHA1 contract: `sha1(for v in vertices: \"%.9f %.9f %.9f\\n\" % local co)`.",
               "`matches` is every build carrying the same SHA1; the good build is the oldest.",
@@ -1363,8 +1618,14 @@ def main():
     ap.add_argument("--no-fingerprint", action="store_true")
     ap.add_argument("--rescan-shipped", action="store_true",
                     help="ignore the shipped_scan cache and re-hash every fitted/published blend")
+    ap.add_argument("--adopt-same", action="store_true",
+                    help="allow a derived build that is SHA1-equal/SAME (<= %g mm) to the committed "
+                         "selection to replace it; never applies to a different fit (PINS/BODY_PINS "
+                         "are the only route for that)" % SAME_MM)
     ap.add_argument("--verbose", action="store_true")
     opts = ap.parse_args()
+    global ADOPT_SAME
+    ADOPT_SAME = bool(opts.adopt_same)
 
     builds = scan_builds()
     print("scanned %d builds (%s)" % (len(builds), ", ".join(map(str, sorted(builds)[-8:]))))
@@ -1374,7 +1635,11 @@ def main():
         cache = {"files": {}}
     print("shipped: hashing clothes-base and %d build blend(s)..." % len(shipped_files()), flush=True)
     shipped, base_by_item = scan_shipped(items, cache, builds)
-    records = build_records(builds, load_retopo(), shipped)
+    # READ THE COMMITTED SELECTION BEFORE OVERWRITING IT. A derived candidate may only replace
+    # an item's committed build when the fitted objects are SHA1-equal/SAME (<= SAME_MM); the
+    # rest are listed as candidates. Adoption is explicit through PINS/BODY_PINS.
+    committed = committed_selection()
+    records = build_records(builds, load_retopo(), shipped, committed=committed)
     if not opts.no_fingerprint:
         fingerprint_all(records)
         apply_body_fingerprints(records)
