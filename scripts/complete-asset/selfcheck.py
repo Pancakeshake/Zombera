@@ -440,6 +440,28 @@ def check_gates():
           gates.fit_expected_checks(["a", "b"], ["M"], ["a", "z"]) == 21,
           "declaring z landmark does not raise the count when z is not being fitted")
 
+    # THE PAIR CHECK. Synthetic islands only: `pair_island_verdict` is pure, and these four cases are the
+    # ones that matter - a split pair passes, a fused pair fails, two pieces on one side fail, and a
+    # non-pair item is not counted at all.
+
+    def _quad(ax, ay, az):
+        return [(ax, ay, az), (ax + 0.02, ay, az), (ax, ay + 0.02, az), (ax, ay, az + 0.02)]
+    _hands = {"LeftHand": (0.0, 0.0, 0.0), "RightHand": (1.0, 0.0, 0.0)}
+    _paired_pts = _quad(0.0, 0.0, 0.0) + _quad(1.0, 0.0, 0.0)
+    _paired_tris = [(0, 1, 2), (0, 2, 3), (4, 5, 6), (4, 6, 7)]
+    _ok, _why, _rows = gates.pair_island_verdict(_paired_pts, _paired_tris, _hands, "Hands")
+    check("pair check passes two islands, one on each hand", _ok, _why)
+    _ok, _why, _rows = gates.pair_island_verdict(_paired_pts[:4], _paired_tris[:2], _hands, "Hands")
+    check("pair check fails one fused island", not _ok and "FUSED" in _why, _why)
+    _same_pts = _quad(0.0, 0.0, 0.0) + _quad(0.02, 0.0, 0.0)
+    _ok, _why, _rows = gates.pair_island_verdict(_same_pts, _paired_tris, _hands, "Hands", tolerance_m=1.0)
+    check("pair check fails two islands both on one hand", not _ok and "BOTH pieces" in _why, _why)
+    check("a non-pair item gets no new check",
+          gates.pair_slot("White_Shirt") is None
+          and gates.fit_expected_checks(["White_Shirt"], ["M"]) == gates.PER_GARMENT
+          and gates.fit_expected_checks(["Rubber_Gloves"], ["M"]) == gates.PER_GARMENT + 1,
+          "White_Shirt stays at %d; Rubber_Gloves adds one pair check" % gates.PER_GARMENT)
+
     before = gates.parse_hash_lines("HASH A_M verts=v1 mats=m1 images=i1\n")
     moved = gates.parse_hash_lines("HASH A_M verts=v2 mats=m1 images=i1\n")
     check("gate untouched catches a moved neighbour", not gates.gate_untouched(before, moved, ["A_M"])[0],

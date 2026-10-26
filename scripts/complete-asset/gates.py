@@ -16,6 +16,132 @@ Each returns `(ok, detail)`. `detail` is what a human needs when it fails, and i
 import json
 import re
 
+# A PAIRED GARMENT PUTS ONE PIECE ON EACH SIDE. The wardrobe slot names the sides; the fitted
+# object's two largest islands must each sit nearest a DIFFERENT one of them, within
+# `PAIR_MAX_M`. This is the check the fit report never had: clothes-fit/build242 fitted a
+# Brown_Leather_Gloves whose remesh had fused the pair into one island and both gloves sat on the
+# LEFT hand (centroid 85 mm from `LeftHand`, 1.30 m from `RightHand`) while every existing fit
+# number passed it - a pair worn on one hand intersects nothing.
+PAIR_SLOTS = {"Hands": ("LeftHand", "RightHand"), "Feet": ("LeftFoot", "RightFoot")}
+# Islands under 2% of the vertices are ignored: the rule is about the pieces that carry the pair,
+# not about the many near-degenerate shells a remesh leaves behind.
+PAIR_SMALL_ISLAND_SHARE = 0.02
+# Measured on the passing controls, not guessed (the sweep in `artifacts/pair-check/REPORT.md` lists every
+# island's distance): the worst passing glove island is 0.148 m from its hand and the worst passing boot
+# island 0.141 m from its foot, while a wrong-side HAND island is ~1.2 m away. Hands 0.160 m leaves 8% headroom
+# over the glove control; Feet 0.200 m leaves 42% over the boot control. The tolerance is not what separates
+# a fused pair - a fused centroid sits 0.085 m from one hand - the island COUNT does; this only rejects an
+# island that is nearest one side while floating nowhere near it.
+PAIR_MAX_M = {"Hands": 0.160, "Feet": 0.200}
+
+
+def pair_slot(item):
+    """The wardrobe slot when `item` is a paired Hands/Feet registry row, else None.
+
+    Read from `items.py`, never from a name list: the registry is the one place a slot lives, and
+    a row that moves out of Hands/Feet must lose the check without anyone editing this module.
+    """
+    try:
+        import items as registry
+        slot = registry.resolve(str(item))["slot"]
+    except Exception:
+        return None
+    return slot if slot in PAIR_SLOTS else None
+
+
+def pair_items(items):
+    """{item: slot} for the paired garments in `items`; order follows the input."""
+    found = {}
+    for item in items or ():
+        name = str(item).strip()
+        slot = pair_slot(name) if name else None
+        if slot:
+            found[name] = slot
+    return found
+
+
+def pair_island_verdict(points, tris, bones, slot, tolerance_m=None):
+    """One island on each side, or a reason it is not a pair.
+
+    `points` are evaluated world-space vertex coordinates (any 3-item sequence), `tris` its polygons
+    (vertex-index sequences), and `bones` a {bone-name: coordinate} map for the body's own rig - the
+    fit passes `rig.matrix_world @ bone.head_local`, the same rest-bone position `measure_body` uses.
+    Pure Python so the self-check can drive synthetic islands through it with no Blender.
+
+    Returns `(ok, detail, rows)`. `rows` carries the measurement for the report/sweep table: one
+    entry per counted island with its vertex count, centroid and distance to BOTH side bones.
+    """
+    left_name, right_name = PAIR_SLOTS[slot]
+    tol = PAIR_MAX_M[slot] if tolerance_m is None else float(tolerance_m)
+    missing = [n for n in (left_name, right_name) if n not in bones]
+    if missing:
+        return False, "bone(s) missing on this rig: %s" % ", ".join(missing), []
+    if not points or not tris:
+        return False, "empty mesh: no islands to measure", []
+
+    parent = list(range(len(points)))
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    for tri in tris:
+        root = find(tri[0])
+        for j in tri[1:]:
+            rj = find(j)
+            if rj != root:
+                parent[rj] = root
+
+    groups = {}
+    for tri in tris:
+        root = find(tri[0])
+        group = groups.get(root)
+        if group is None:
+            group = set()
+            groups[root] = group
+        group.update(tri)
+    limit = PAIR_SMALL_ISLAND_SHARE * len(points)
+    counted = sorted((sorted(v) for v in groups.values() if len(v) >= limit), key=len, reverse=True)
+
+    def centroid(indices):
+        n = float(len(indices))
+        return tuple(sum(points[i][k] for i in indices) / n for k in range(3))
+
+    def distance(a, b):
+        return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2) ** 0.5
+
+    rows = []
+    for indices in counted[:2]:
+        c = centroid(indices)
+        dist = {left_name: distance(c, bones[left_name]), right_name: distance(c, bones[right_name])}
+        nearest = min(dist, key=dist.get)
+        rows.append({"verts": len(indices), "centroid": c, "nearest": nearest,
+                     "distance": dist[nearest], "distances": dist})
+
+    if len(counted) < 2:
+        row = rows[0] if rows else None
+        if row is None:
+            return False, "no island holds 2%% of the vertices", []
+        return False, ("FUSED PAIR: one island (%d verts, %s %.3f m / %s %.3f m) - a pair split into "
+                       "one piece per side is required, not one piece" %
+                       (row["verts"], left_name, row["distances"][left_name],
+                        right_name, row["distances"][right_name])), rows
+
+    a, b = rows
+    extra = (" (+%d smaller island(s) over 2%%)" % (len(counted) - 2)) if len(counted) > 2 else ""
+    detail = ("islands %d/%d verts%s: island 1 nearest %s %.3f m, island 2 nearest %s %.3f m "
+              "(tolerance %.3f m)" % (a["verts"], b["verts"], extra, a["nearest"], a["distance"],
+                                      b["nearest"], b["distance"], tol))
+    if a["nearest"] == b["nearest"]:
+        side = "hand" if slot == "Hands" else "foot"
+        return False, detail + " - BOTH pieces on the same %s" % side, rows
+    for row in rows:
+        if row["distance"] > tol:
+            return False, detail + " - %.3f m exceeds the %.3f m tolerance" % (row["distance"], tol), rows
+    return True, detail, rows
+
 # The four channels a garment must ship. `emission` is deliberately NOT required: a cloth garment has no
 # emission, and `qr_bake_textures.py:204` lists five CHANNELS where the fifth is optional - it prints
 # `SKIP emission: ... is neither linked nor non-zero` and carries on.
@@ -245,13 +371,17 @@ def fit_expected_checks(items, bodies, sleeve_items=()):
     skipped), which is what keeps this arithmetic exact: the fit's own `expected` counts a refused side, so a
     refusal fails the verdict instead of quietly shrinking the check set.
 
+    PLUS one pair check per Hands/Feet garment, per body. The slot comes from `items.py`; the fit records that
+    check for the same rows, so a pair check that never ran makes this count fail rather than pass.
+
     `PER_GARMENT` is duplicated in EquipClothesOnUmaBody as `CHECKS_PER_GARMENT` and the selfcheck pins the
     two together; the fit cannot import this module, so the pair is checked rather than shared.
     """
     garments = [i for i in items if str(i).strip()]
     counts = [b for b in bodies if str(b).strip()]
     landmark = [i for i in garments if i in set(sleeve_items or ())]
-    return (PER_GARMENT * len(garments) + len(landmark)) * len(counts)
+    paired = pair_items(garments)
+    return (PER_GARMENT * len(garments) + len(landmark) + len(paired)) * len(counts)
 
 
 def gate_fit(report, items, bodies, sleeve_items=()):
@@ -264,6 +394,9 @@ def gate_fit(report, items, bodies, sleeve_items=()):
     * and the count itself is not enough either, because `checks` is a dict keyed by label. A colliding label
       REPLACES its twin, so 72 checks can read 72/72 while 8 never ran. Hence the report prints
       "N checks expected (i garments x b bodies x 8), M recorded: OK" and refuses to save on a mismatch.
+
+    Hands/Feet rows add the pair check, so the expected count moves with the registry slot rather than a
+    hand-maintained list.
     """
     report = report or ""
     verdict = re.search(r"DONE_EQUIP\s+verdict=(\w+)", report)
@@ -281,10 +414,13 @@ def gate_fit(report, items, bodies, sleeve_items=()):
     if passed != total:
         return _fail("%d of %d checks failed" % (total - passed, total))
     if total != expected:
-        return _fail("%d checks recorded, %d expected for %d item(s) x %d body(ies) x %d (+%d landmark sleeve)"
+        return _fail("%d checks recorded, %d expected for %d item(s) x %d body(ies) x %d (+%d landmark sleeve, "
+                     "+%d pair)"
                      % (total, expected, len([i for i in items if str(i).strip()]),
                         len([b for b in bodies if str(b).strip()]), PER_GARMENT,
                         len([i for i in items if i in set(sleeve_items or ())])
+                        * len([b for b in bodies if str(b).strip()]),
+                        len(pair_items([i for i in items if str(i).strip()]))
                         * len([b for b in bodies if str(b).strip()])))
     if "MISMATCH" in report:
         return _fail("report contains a check-count MISMATCH")

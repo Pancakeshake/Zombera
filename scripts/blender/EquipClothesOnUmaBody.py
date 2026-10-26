@@ -1213,6 +1213,20 @@ try:
 except ImportError as exc:                       # pragma: no cover - keeps the old path working
     garment_clearance = None
 
+# THE PAIR CHECK'S TWO SOURCES OF TRUTH, both outside this file: the registry says which items are
+# paired (and on which bodies' bones), and `gates.pair_island_verdict` is the pure measurement the
+# self-check drives synthetically. Imported here rather than duplicated so the fit and the gate cannot
+# disagree about a Hands/Feet row.
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                                "..", "complete-asset")))
+try:
+    import gates as complete_gates
+    import items as item_registry
+except ImportError as exc:                       # pragma: no cover - a bare checkout still fits
+    complete_gates = None
+    item_registry = None
+    print("pair check unavailable: %s" % exc)
+
 # -----------------------------------------------------------------------------------------------------------
 # Per-item values for the options the passes read off `opts`.
 #
@@ -5288,7 +5302,8 @@ ON_BODY_NEAREST = 0.045
 # How many checks `verify()` records per garment per body. Kept as one named number because the count is the
 # gate: `gates.fit_expected_checks` re-derives it, and a colliding label silently replaces its twin, so a
 # mismatch here is the only thing that catches a check that never ran. 8 -> 10 when orientation and
-# face-level coverage were added.
+# face-level coverage were added. A Hands/Feet row also records ONE pair check per body, counted separately
+# in `main` because it is per-slot rather than per-garment.
 CHECKS_PER_GARMENT = 10
 
 # THE TAIL, not the middle. The median stand-off is the one statistic that cannot see a rigid box: a jacket
@@ -10851,6 +10866,33 @@ def build_garment(src, name, L, rig, body, bvh_data, collection, max_influences)
 # ----------------------------------------------------------------------------- verification
 
 
+def pair_slot_of(source_name):
+    """`Hands` / `Feet` when the registry row says this item is a paired garment, else None.
+
+    The registry is read rather than a name list: `items.resolve` is the same row the spec was built from,
+    so a row moving out of Hands/Feet drops the check and a new pair row gains it without an edit here.
+    """
+    if complete_gates is None or item_registry is None:
+        return None
+    try:
+        slot = item_registry.resolve(source_name)["slot"]
+    except Exception:
+        return None
+    return slot if slot in complete_gates.PAIR_SLOTS else None
+
+
+def pair_bone_points(rig, slot):
+    """The two side bones on THIS body's rig, at the rest position the fit places against."""
+    points = {}
+    mw = rig.matrix_world
+    for bone_name in complete_gates.PAIR_SLOTS[slot]:
+        bone = rig.data.bones.get(bone_name)
+        if bone is None:
+            return None
+        points[bone_name] = mw @ bone.head_local
+    return points
+
+
 def verify(groups, bvh_cache):
     log()
     log("=" * 96)
@@ -10979,6 +11021,25 @@ def verify(groups, bvh_cache):
                     _ok = False
                     _detail += " (ANALYSE mode: geometry untouched)"
                 check("%s: sleeves on the arms by landmarks" % label, _ok, _detail)
+            # THE PAIR CHECK. A glove or boot is a PAIR: the two largest islands must sit on opposite
+            # sides of the body, each near its own side's bone. Nothing above can see this - a fused pair
+            # worn entirely on one hand sits clear of the body and passes every distance, and the build
+            # that motivated this (build242 Brown_Leather_Gloves) had both gloves 85 mm from LeftHand and
+            # 1.30 m from RightHand while the report said PASS. Measurement only: nothing here moves a
+            # vertex, and the islands are read from the same evaluated mesh every other check reads.
+            _pair_slot = pair_slot_of(stats["source"])
+            if _pair_slot is not None:
+                _side = "hands" if _pair_slot == "Hands" else "feet"
+                _bones = pair_bone_points(rig, _pair_slot)
+                if _bones is None:
+                    check("%s: pair on both %s" % (label, _side), False,
+                          "one of %s is missing on rig %s" % (", ".join(complete_gates.PAIR_SLOTS[_pair_slot]),
+                                                              rig.name))
+                else:
+                    _pair_ok, _pair_detail, _pair_rows = complete_gates.pair_island_verdict(
+                        pts, gtris, _bones, _pair_slot)
+                    check("%s: pair on both %s" % (label, _side), _pair_ok, _pair_detail)
+                    stats["pair"] = {"slot": _pair_slot, "ok": _pair_ok, "rows": _pair_rows}
             stats.update({"median": med, "p95": p95, "nearest": dists[0], "inside": inside})
 
     # pose test: every garment must follow its OWN rig. No single bone drives all five, so each garment
@@ -11277,13 +11338,18 @@ def main():
                        or g in SLEEVE_JACKET_GARMENTS]
     # 10, not 8: `surface faces outward` and `no body through the cloth` were added because the eight that
     # were here are all satisfied by a garment that renders with the body showing through it. The multiplier
-    # lives here and in `gates.fit_expected_checks` and nowhere else.
+    # lives here and in `gates.fit_expected_checks` and nowhere else. A Hands/Feet row adds one PAIR check per
+    # body (`pair on both hands` / `pair on both feet`), counted separately below so a check that never ran
+    # makes this arithmetic fail instead of passing.
+    pair_garments = [g for g in garment_names if pair_slot_of(g) is not None]
     expected = CHECKS_PER_GARMENT * len(garment_names) * len(measured) \
-        + len(sleeve_garments) * len(measured)
+        + len(sleeve_garments) * len(measured) \
+        + len(pair_garments) * len(measured)
     count_ok = True if _no_verify else len(checks) == expected
-    log("  %d checks expected (%d garments x %d bodies x %d, plus %d sleeve check(s)), %d recorded: %s"
+    log("  %d checks expected (%d garments x %d bodies x %d, plus %d sleeve check(s), plus %d pair check(s)), "
+        "%d recorded: %s"
         % (expected, len(garment_names), len(measured), CHECKS_PER_GARMENT,
-           len(sleeve_garments) * len(measured), len(checks),
+           len(sleeve_garments) * len(measured), len(pair_garments) * len(measured), len(checks),
            "NOT RUN (--no-verify)" if _no_verify
            else ("OK" if count_ok else "MISMATCH - %d missing or collided" % abs(expected - len(checks)))))
     if not count_ok:
