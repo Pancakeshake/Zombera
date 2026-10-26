@@ -141,8 +141,8 @@ KEEP_SELECTED_BODIES = dict([
     # Swat Armour F re-frozen by the architect: the from-source fit shows skin through the back of
     # the shoulders in a same-lighting render; M is the same as shipped and stays derived.
     ("Swat Armour", {"F"}),
-    ("Denim_Jacket", {"M"}),
-    ("Fur_Rimmed_Jacket", {"M"}),
+    # Denim_Jacket M and Fur_Rimmed_Jacket M LEFT this table when their seeded drape was adopted:
+    # their fit_method below reproduces the adopted geometry SHA1-exactly (artifacts/seedadopt/).
     ("Hi_Vis_Pants", {"F"}),
     ("Leather_Pants", {"F"}),
     ("Police_Pants", {"M"}),
@@ -150,6 +150,20 @@ KEEP_SELECTED_BODIES = dict([
     ("Swat Helmet", {"F"}),
     ("Swat_Gloves", {"M"}),
 ])
+
+# RECORDED INPUT BLEND for a method cell whose adopted build has no `steps/04-fit/stage.json`.
+#
+# A drape is deterministic but CHAOTIC in its input, so WHICH blend the recipe read is part of the
+# recipe, not something a later run may re-derive from the master. Most adopted method builds record
+# it in their own stage.json (`fit_input`); the two seeded drape cells were rebuilt inside a normal
+# pipeline build, which writes no stage.json, so the blend each recipe read is recorded here. It is
+# keyed by (source object, body tag) - never by a build number - and `pipeline.method_inputs()`
+# resolves it after trying the adopted build's own stage.json. `pipeline.py --check` refuses an entry
+# whose blend no longer exists.
+FIT_METHOD_INPUTS = {
+    ("Denim_Jacket", "M"): r"A:\Zombera\clothes-fit\build271\steps\03-assemble\assembled.blend",
+    ("Fur_Rimmed_Jacket", "M"): r"A:\Zombera\clothes-fit\build317\steps\03-assemble\assembled.blend",
+}
 
 # THE CONFORM SET HAS TWO ORIGINS AND THEY ARE NOT THE SAME LIST. `--conform-garments` defaults to the two names
 # the draped pieces were measured on (`White_Shirt,Camo_Pants`), which is what makes a spec-less run reproduce
@@ -1111,10 +1125,12 @@ ITEMS = {
                                  sleeve_fit="jacket", jacket_point_clear="normal"),  # 0 loops: closed
     "Denim_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
                          source_clean="rips", openings="jacket",  # DIFFERS: auto's stage value is "rips" (2 rip loops), but the registry default would become False and make retopo reuse STALE
-                         # fit_method: only the female body is adopted from cloth-drape v4b - build328,
-                         # artifacts/jacketdrape4 (M keeps the equip fit, build253). Stage: deform-only
-                         # groups, drop PIN, flood-fill zero sums + normalise, copy shading.
-                         fit_method={"F": ("drape", "--variant v4b --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last")},
+                         # fit_method: both bodies are cloth-drape v4b. F is build328 (artifacts/jacketdrape4);
+                         # M is the adopted drape seed 06 (artifacts/drapeseed, artifacts/seedadopt): the v4
+                         # recipe on build271's assembled blend after a +0.010 deg rotation about world x.
+                         # The input is chaotic, so the pivot is the recorded one, not a re-derived value.
+                         fit_method={"F": ("drape", "--variant v4b --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last"),
+                                     "M": ("drape", "--variant v4b --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last --pre-clear 0 --input-xform=rot_x_deg=0.01;pivot=-0.016425728797912598,-0.043813787400722504,1.073248028755188")},
                          # lab jacket-adopt: committed path 18/22, inside 12/2 > 0+5 on M; the targeted point
                          # clearance makes it 20/22, inside 2/0, visible 76.2/70.0 % (authored ring map:
                          # 19/22, inside 11/2, visible 67.5/61.2 - rejected, worse on both gates).
@@ -1125,10 +1141,12 @@ ITEMS = {
                          sleeve_fit="jacket", jacket_point_clear="normal"),  # front loop only, no cuffs
     "Fur_Rimmed_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
                               source_clean="rips", openings="jacket",  # DIFFERS: auto's stage value is "rips" (2 rip loops), but the registry default would become False and make retopo reuse STALE
-                              # fit_method: only the female body is adopted from cloth-drape v4b - build329,
-                              # artifacts/jacketdrape4 (M keeps the equip fit, build250). Stage: deform-only
-                              # groups, drop PIN, flood-fill zero sums + normalise, copy shading.
-                              fit_method={"F": ("drape", "--variant v4b --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last --post-sim-hem")},
+                              # fit_method: both bodies are cloth-drape v4b. F is build329 (artifacts/jacketdrape4);
+                              # M is the adopted drape seed 07 (artifacts/drapeseed, artifacts/seedadopt): the v4
+                              # recipe on build317's assembled blend after a -0.010 deg rotation about world x.
+                              # The input is chaotic, so the pivot is the recorded one, not a re-derived value.
+                              fit_method={"F": ("drape", "--variant v4b --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last --post-sim-hem"),
+                                           "M": ("drape", "--variant v4b --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last --post-sim-hem --no-cuff-shorten --input-xform=rot_x_deg=-0.01;pivot=-0.01614469289779663,-0.04380779713392258,1.073248028755188")},
                               # lab jacket-sleeve-2: 19/22, inside 5/6 <= 3/1+5, visible 75.0/73.8 %.
                               # fit_args: build 250 shipped with the White_Shirt best set -
                               # artifacts/jacket-sleeve-2/diag.ps1 $flags, build250 report signature.

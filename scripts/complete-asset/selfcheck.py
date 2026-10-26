@@ -1607,12 +1607,53 @@ def check_fit_method():
         ("Long_shirt", "M"): ("drape", 314), ("Long_shirt", "F"): ("drape", 315),
         ("Singlet_Shirt", "M"): ("drape", 316), ("Singlet_Shirt", "F"): ("posed", 311),
         ("White_Shirt", "M"): ("posed", 312),
+        # The two seeded drape cells adopted from `artifacts/drapeseed` in `artifacts/seedadopt`; the
+        # build number is this pipeline's own reproduction build, not the drape's recorded input blend.
+        ("Denim_Jacket", "M"): ("drape", 348), ("Fur_Rimmed_Jacket", "M"): ("drape", 348),
     }
     for (name, tag), (method, build) in sorted(pinned.items()):
         cell = (items.resolve(name).get("fit_method") or {}).get(tag)
         check("fit_method: %s %s is %s (build %d)" % (name, tag, method, build),
               bool(cell) and cell[0] == method and isinstance(cell[1], str),
               repr(cell)[:90] if cell else "MISSING")
+    # THE OPT-IN INPUT PERTURBATION (`--input-xform`). A drape is chaotic in its input, so the seed is
+    # part of the recipe: its parser must accept the recorded seed specs, and an ABSENT value must
+    # return None before any vertex is touched (the previous behaviour, byte-identical).
+    drape_src = os.path.abspath(os.path.join(HERE, "..", "blender", "fit_cloth_drape.py"))
+    with open(drape_src, encoding="utf-8") as handle:
+        drape_tree = ast.parse(handle.read())
+    wanted = {"parse_input_xform", "apply_input_xform"}
+    funcs = [node for node in drape_tree.body
+             if isinstance(node, ast.FunctionDef) and node.name in wanted]
+    ns = {}
+    exec(compile(ast.Module(body=funcs, type_ignores=[]), drape_src, "exec"), ns)
+    parse_xform, apply_xform = ns["parse_input_xform"], ns["apply_input_xform"]
+    fur = parse_xform("rot_x_deg=-0.01;pivot=-0.01614469289779663,-0.04380779713392258,"
+                      "1.073248028755188")
+    check("input-xform: a recorded seed spec parses",
+          fur == {"region": "all", "rotation": [("x", -0.01)], "delta": None,
+                  "pivot": [-0.01614469289779663, -0.04380779713392258, 1.073248028755188]},
+          repr(fur)[:100])
+    moved = parse_xform("translate=0,0,-0.0001;region=sleeve_L")
+    check("input-xform: a region translation parses",
+          moved == {"region": "sleeve_L", "rotation": [], "delta": [0.0, 0.0, -0.0001]},
+          repr(moved))
+    check("input-xform: absent is a no-op",
+          parse_xform(None) is None and parse_xform("") is None
+          and parse_xform("   ") is None and apply_xform(object(), None)["applied"] is False)
+    try:
+        parse_xform("rot_x_deg=0.01")
+        refused = False
+    except SystemExit:
+        refused = True
+    check("input-xform: a rotation without a pivot is refused", refused)
+    recorded_inputs = getattr(items, "FIT_METHOD_INPUTS", {}) or {}
+    for (name, tag), path in sorted(recorded_inputs.items()):
+        check("fit_method: %s %s recorded input blend exists" % (name, tag),
+              os.path.isfile(path), path)
+        cell = (items.resolve(name).get("fit_method") or {}).get(tag)
+        check("fit_method: %s %s has the cell its recorded input belongs to" % (name, tag),
+              bool(cell) and cell[0] == "drape", repr(cell)[:80])
     # ACCEPTED BODY-SHELL RECIPE: five glove rows, both bodies. It is a registered method, not an
     # arbitrary script name, and the pipeline drives it last on its own fitted authored glove.
     check("fit_method: bodyshell is a registered recipe", "bodyshell" in items.FIT_METHODS,

@@ -1038,6 +1038,9 @@ def method_inputs():
     `stage.json` records can, and the stager moves that exact geometry onto this build's own
     equip object (max displacement 0, local SHA1 equal). The lookup is data-driven: the record's
     `body_builds` names the adopted build, and that build's `stage.json` names its input blend.
+    A build that ran method cells as an ordinary pipeline run (no hand-staged `stage.json`) records
+    the same input in `items.FIT_METHOD_INPUTS`; that registry entry is read second, by item/body,
+    never by a build number. The lookup is data-driven either way.
     """
     if _METHOD_INPUT_CACHE:
         return _METHOD_INPUT_CACHE
@@ -1051,17 +1054,24 @@ def method_inputs():
     for item, row in records.items():
         for tag in ("M", "F"):
             build = (row.get("body_builds") or {}).get(tag) or row.get("good_build")
-            if build is None:
-                continue
-            stage = os.path.join(CLOTHES, "build%d" % int(build), "steps", "04-fit", "stage.json")
-            try:
-                with open(stage, encoding="utf-8") as handle:
-                    data = json.load(handle)
-            except (OSError, ValueError):
-                continue
-            # A drape saved its assembled input as `fit_input`; a posed fit was staged from the
-            # build's own fitted template. Both are the blend the recipe read.
-            path = data.get("fit_input") or data.get("template") or ""
+            path = ""
+            if build is not None:
+                stage = os.path.join(CLOTHES, "build%d" % int(build), "steps", "04-fit", "stage.json")
+                try:
+                    with open(stage, encoding="utf-8") as handle:
+                        data = json.load(handle)
+                except (OSError, ValueError):
+                    data = {}
+                # A drape saved its assembled input as `fit_input`; a posed fit was staged from the
+                # build's own fitted template. Both are the blend the recipe read.
+                path = data.get("fit_input") or data.get("template") or ""
+            if not (path and os.path.isfile(path)):
+                # A METHOD CELL REBUILT IN A NORMAL PIPELINE BUILD HAS NO stage.json. Such a build is
+                # not a hand-staged adoption, so the blend its recipe read is recorded in the registry
+                # (`items.FIT_METHOD_INPUTS`), keyed by item/body - never by a build number. A drape is
+                # chaotic in its input, so falling back to today's assembled blend would silently
+                # produce a different fit.
+                path = (getattr(registry, "FIT_METHOD_INPUTS", {}) or {}).get((item, tag), "")
             if path and os.path.isfile(path):
                 _METHOD_INPUT_CACHE[(item, tag)] = path
     return _METHOD_INPUT_CACHE
@@ -1395,7 +1405,7 @@ def stage_method_cells(run, ctx, cells, groups_before):
     missing_input = [cell["object"] for cell in cells if not cell.get("input_recorded")]
     run.gate("10 method cells read their recorded shipped input",
              (not missing_input,
-              "all %d cell(s) use the blend their stage.json records" % len(cells)
+              "all %d cell(s) use the blend their record names" % len(cells)
               if not missing_input else
               "fallback to this build's assembled for: %s" % ", ".join(missing_input)))
     # ONE METHOD BLENDER AT A TIME in this session. The accepted method fits are independent, but the

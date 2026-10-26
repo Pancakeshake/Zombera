@@ -22,9 +22,17 @@
       "build": 328,
       "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 328, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
     },
+    "Denim_Jacket|M": {
+      "build": 348,
+      "reason": "drapeseed seed06 (rotate whole garment x +0.010 deg about the recorded pivot; tear 6.69%) reproduced SHA1-exactly by build 348 (staged: 0 vertex displacement); commit 900c837 + seedadopt working tree; artifacts/drapeseed/Denim_Jacket/seed06, artifacts/seedadopt/"
+    },
     "Fur_Rimmed_Jacket|F": {
       "build": 329,
       "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 329, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
+    },
+    "Fur_Rimmed_Jacket|M": {
+      "build": 348,
+      "reason": "drapeseed seed07 (rotate whole garment x -0.010 deg about the recorded pivot; tear 5.42%) reproduced SHA1-exactly by build 348 (staged: 0 vertex displacement); commit 900c837 + seedadopt working tree; artifacts/drapeseed/Fur_Rimmed_Jacket/seed07, artifacts/seedadopt/"
     },
     "Hi_Vis_Jacket|F": {
       "build": 325,
@@ -7718,10 +7726,11 @@
     {
       "body_builds": {
         "F": 328,
-        "M": 347
+        "M": 348
       },
       "body_fitted_blend": {
-        "F": "A:\\Zombera\\clothes-fit\\build328\\steps\\04-fit\\fitted.blend"
+        "F": "A:\\Zombera\\clothes-fit\\build328\\steps\\04-fit\\fitted.blend",
+        "M": "A:\\Zombera\\clothes-fit\\build348\\steps\\04-fit\\fitted.blend"
       },
       "body_pins": {
         "F": {
@@ -7733,6 +7742,16 @@
           "evidence": "report",
           "fit_args": "--item Denim_Jacket --race female --variant v4b --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last",
           "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 328, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
+        },
+        "M": {
+          "build": 348,
+          "checks": {
+            "expected": 10,
+            "passed": 9
+          },
+          "evidence": "report",
+          "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
+          "reason": "drapeseed seed06 (rotate whole garment x +0.010 deg about the recorded pivot; tear 6.69%) reproduced SHA1-exactly by build 348 (staged: 0 vertex displacement); commit 900c837 + seedadopt working tree; artifacts/drapeseed/Denim_Jacket/seed06, artifacts/seedadopt/"
         }
       },
       "checks": {
@@ -7743,12 +7762,12 @@
           "passed": 10
         },
         "Male": {
-          "expected": 11,
+          "expected": 10,
           "failing": [
             "stand-off as designed"
           ],
           "inferred": false,
-          "passed": 10
+          "passed": 9
         }
       },
       "checks_source": "report",
@@ -7780,20 +7799,21 @@
         "M": {
           "bounds": {
             "max": [
-              73.330696,
-              68.539467,
-              17.378567
+              84.074852,
+              47.151131,
+              17.665613
             ],
             "min": [
-              0.271344,
-              -68.349594,
-              -41.497837
+              3.576079,
+              -47.924629,
+              -27.635529
             ]
           },
+          "build": 348,
           "object": "Denim_Jacket_M",
-          "polys": 862,
-          "sha1": "72a8fd08f3bc823e2150da9e5431ab68a8bf2075",
-          "verts": 905
+          "polys": 858,
+          "sha1": "7cbb577d0d8b35f1aca5e092fa6527ffbc38c264",
+          "verts": 903
         }
       },
       "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
@@ -7806,9 +7826,10 @@
       "keep_builds": [
         "build328",
         "build347",
+        "build348",
         "retopo-build236"
       ],
-      "reason": "build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN F -> build 328 (build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 328, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/): 10/10 checks",
+      "reason": "build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN M -> build 348 (drapeseed seed06 (rotate whole garment x +0.010 deg about the recorded pivot; tear 6.69%) reproduced SHA1-exactly by build 348 (staged: 0 vertex displacement); commit 900c837 + seedadopt working tree; artifacts/drapeseed/Denim_Jacket/seed06, artifacts/seedadopt/): 9/10 checks; BODY PIN F -> build 328 (build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 328, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/): 10/10 checks",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Denim_Jacket\" --race both --until fit --build 347",
       "slot": "Chest",
       "source": {
@@ -7956,10 +7977,11 @@
     {
       "body_builds": {
         "F": 329,
-        "M": 347
+        "M": 348
       },
       "body_fitted_blend": {
-        "F": "A:\\Zombera\\clothes-fit\\build329\\steps\\04-fit\\fitted.blend"
+        "F": "A:\\Zombera\\clothes-fit\\build329\\steps\\04-fit\\fitted.blend",
+        "M": "A:\\Zombera\\clothes-fit\\build348\\steps\\04-fit\\fitted.blend"
       },
       "body_pins": {
         "F": {
@@ -7971,6 +7993,16 @@
           "evidence": "report",
           "fit_args": "--item Fur_Rimmed_Jacket --race female --variant v4b --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last --post-sim-hem",
           "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 329, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
+        },
+        "M": {
+          "build": 348,
+          "checks": {
+            "expected": 10,
+            "passed": 8
+          },
+          "evidence": "report",
+          "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
+          "reason": "drapeseed seed07 (rotate whole garment x -0.010 deg about the recorded pivot; tear 5.42%) reproduced SHA1-exactly by build 348 (staged: 0 vertex displacement); commit 900c837 + seedadopt working tree; artifacts/drapeseed/Fur_Rimmed_Jacket/seed07, artifacts/seedadopt/"
         }
       },
       "checks": {
@@ -7983,13 +8015,13 @@
           "passed": 9
         },
         "Male": {
-          "expected": 11,
+          "expected": 10,
           "failing": [
             "stand-off as designed",
             "no body through the cloth"
           ],
           "inferred": false,
-          "passed": 9
+          "passed": 8
         }
       },
       "checks_source": "report",
@@ -8023,19 +8055,20 @@
         "M": {
           "bounds": {
             "max": [
-              80.580948,
-              66.566597,
-              22.179485
+              72.802345,
+              47.777416,
+              16.323364
             ],
             "min": [
-              -4.196563,
-              -66.603355,
-              -37.65593
+              -8.180163,
+              -59.876362,
+              -32.636284
             ]
           },
+          "build": 348,
           "object": "Fur_Rimmed_Jacket_M",
           "polys": 948,
-          "sha1": "010d78afa792f9c5774da4aba9e57b03fb9e8a4e",
+          "sha1": "a98389dca8e01cdfbdee904d754c5d8f4812f9eb",
           "verts": 999
         }
       },
@@ -8049,9 +8082,10 @@
       "keep_builds": [
         "build329",
         "build347",
+        "build348",
         "retopo-build238"
       ],
-      "reason": "build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN F -> build 329 (build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 329, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/): 9/10 checks",
+      "reason": "build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN M -> build 348 (drapeseed seed07 (rotate whole garment x -0.010 deg about the recorded pivot; tear 5.42%) reproduced SHA1-exactly by build 348 (staged: 0 vertex displacement); commit 900c837 + seedadopt working tree; artifacts/drapeseed/Fur_Rimmed_Jacket/seed07, artifacts/seedadopt/): 8/10 checks; BODY PIN F -> build 329 (build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 329, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/): 9/10 checks",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Fur_Rimmed_Jacket\" --race both --until fit --build 347",
       "slot": "Chest",
       "source": {
@@ -8965,6 +8999,7 @@
     "build328",
     "build329",
     "build347",
+    "build348",
     "retopo-build140",
     "retopo-build177",
     "retopo-build218",
@@ -9234,6 +9269,19 @@
         }
       ]
     },
+    "build348": {
+      "bytes": 2649315876,
+      "items": [
+        "Denim_Jacket",
+        "Fur_Rimmed_Jacket"
+      ],
+      "paths": [
+        {
+          "bytes": 2649315876,
+          "path": "build348/"
+        }
+      ]
+    },
     "retopo-build140": {
       "bytes": 80769233,
       "items": [
@@ -9402,8 +9450,8 @@
       ]
     }
   },
-  "keep_builds_size": "24.3 GiB",
-  "keep_builds_size_bytes": 26077839682,
+  "keep_builds_size": "26.8 GiB",
+  "keep_builds_size_bytes": 28727155558,
   "pins": {
     "Backpack": {
       "build": 347,

@@ -219,12 +219,155 @@ def args():
                    help="sleeve-opening detection: jacket = the 20-vertex ring rule (previous "
                         "default); geometric = any 8+-vertex loop with a 1.5-20 cm radius outboard "
                         "of the torso (shirt rule); auto = ring first, then geometric")
+    # OPT-IN, pre-sim perturbation of the INPUT garment (the drape-seed mechanism). It exists because
+    # the drape is deterministic but CHAOTIC in its input: a 0.0003 m rigid nudge moves the finished
+    # cloth by 0.15-0.45 m. Absent (the default) means the recipe is byte-identical to before.
+    p.add_argument("--input-xform", default="",
+                   help="one semicolon-separated rigid motion of the loaded source garment, applied in "
+                        "world space BEFORE placement: 'rot_x_deg=0.01;pivot=x,y,z[;region=...]' or "
+                        "'translate=dx,dy,dz[;region=...]'. Region: all (default), sleeve_L, sleeve_R, "
+                        "hem, yoke, front. Metres / degrees. Absent = no change")
     a = p.parse_args(argv[sep + 1:])
     preset = PRESETS[a.preset]
     for key, value in preset.items():
         if getattr(a, key) is None:
             setattr(a, key, value)
     return a
+
+
+INPUT_XFORM_REGIONS = ("all", "sleeve_L", "sleeve_R", "hem", "yoke", "front")
+INPUT_XFORM_AXES = ("x", "y", "z")
+
+
+def parse_input_xform(text):
+    """`--input-xform` -> None (absent) or a rigid-motion spec.
+
+    Pure Python (no bpy / mathutils), so `pipeline.py --check` can execute this function alone
+    against the same source text the Blender run parses. Format, one motion per spec:
+
+        rot_x_deg=0.01;pivot=x,y,z[;region=...]
+        rot_y_deg=-0.01;pivot=x,y,z
+        rot_z_deg=0.02;pivot=x,y,z
+        translate=dx,dy,dz[;region=...]
+
+    `region` defaults to `all` and names the same regions the drape-seed search used
+    (`sleeve_L`/`sleeve_R` are the vertices within 0.30 m geodesic of that side's own cuff loop).
+    Metres and degrees, world space. An absent value returns None: no vertex is touched.
+    """
+    if not text or not str(text).strip():
+        return None
+    spec = {"region": "all", "rotation": [], "delta": None}
+    for part in str(text).split(";"):
+        part = part.strip()
+        if not part:
+            continue
+        if "=" not in part:
+            raise SystemExit("--input-xform: %r is not key=value" % part)
+        key, value = [x.strip() for x in part.split("=", 1)]
+        try:
+            if key == "pivot":
+                vals = [float(x) for x in value.split(",")]
+                if len(vals) != 3:
+                    raise SystemExit("--input-xform: pivot needs x,y,z")
+                spec["pivot"] = vals
+            elif key in ("rot_x_deg", "rot_y_deg", "rot_z_deg"):
+                spec["rotation"].append((key[4], float(value)))
+            elif key == "translate":
+                vals = [float(x) for x in value.split(",")]
+                if len(vals) != 3:
+                    raise SystemExit("--input-xform: translate needs dx,dy,dz")
+                spec["delta"] = vals
+            elif key == "region":
+                known = ("all", "sleeve_L", "sleeve_R", "hem", "yoke", "front")
+                if value not in known:
+                    raise SystemExit("--input-xform: unknown region %r (known: %s)"
+                                     % (value, ", ".join(known)))
+                spec["region"] = value
+            else:
+                raise SystemExit("--input-xform: unknown key %r" % key)
+        except ValueError:
+            raise SystemExit("--input-xform: %r is not a number" % value)
+    if spec["rotation"] and spec["delta"] is not None:
+        raise SystemExit("--input-xform: one motion per spec (rotation or translate)")
+    if not spec["rotation"] and spec["delta"] is None:
+        raise SystemExit("--input-xform: no motion (rot_*_deg= or translate=)")
+    if spec["rotation"] and "pivot" not in spec:
+        raise SystemExit("--input-xform: a rotation needs pivot=x,y,z")
+    return spec
+
+
+def input_xform_region(src, region, preset):
+    """Vertex ids a seed moves. Mirrors `artifacts/drapeseed/code/seedlib.build_regions` exactly."""
+    count = len(src.data.vertices)
+    if region == "all":
+        return list(range(count))
+    pts = [src.matrix_world @ v.co for v in src.data.vertices]
+    tris = [tuple(poly.vertices) for poly in src.data.polygons]
+    xs = [p.x for p in pts]
+    ys = [p.y for p in pts]
+    zs = [p.z for p in pts]
+    e0 = (min(xs), max(xs), min(ys), max(ys), min(zs), max(zs))
+    cx0 = 0.5 * (e0[0] + e0[1])
+    if region in ("sleeve_L", "sleeve_R"):
+        torso_half = 0.5 * fp.torso_width(pts, cx0)[0]
+        cuffs = cuff_loops(pts, tris, e0, cx0, preset, torso_half, CUFF_RULE)
+        if len(cuffs) != 2:
+            raise SystemExit("--input-xform: region %r needs both cuff loops" % region)
+        side = region[-1]
+        other = "R" if side == "L" else "L"
+        dist = {k: dijkstra(pts, tris, cuffs[k]) for k in ("L", "R")}
+        return [i for i in range(count)
+                if dist[side][i] <= 0.30 and dist[side][i] < dist[other][i]]
+    if region == "hem":
+        return [i for i, p in enumerate(pts) if p.z <= e0[4] + 0.10 * (e0[5] - e0[4])]
+    if region == "yoke":
+        return [i for i, p in enumerate(pts) if p.z >= e0[5] - 0.12 * (e0[5] - e0[4])]
+    if region == "front":
+        ymid = 0.5 * (e0[2] + e0[3])
+        xmid = 0.5 * (e0[0] + e0[1])
+        half = 0.5 * (e0[1] - e0[0])
+        return [i for i, p in enumerate(pts)
+                if p.y < ymid and abs(p.x - xmid) <= 0.55 * half]
+    raise SystemExit("--input-xform: unknown region %r" % region)
+
+
+def apply_input_xform(src, spec, preset="jacket"):
+    """Move the loaded source garment's vertices in place, exactly as the recorded seed did.
+
+    Same arithmetic as `artifacts/drapeseed/code/seedlib.apply_seed`: p is the WORLD point, the
+    motion is applied in world space, and the result is written back through the object's inverse
+    matrix, so the mesh data ends up where that seed's run put it.
+    """
+    if not spec:
+        return {"applied": False, "moved_vertices": 0, "max_vertex_move_m": 0.0}
+    pts = [src.matrix_world @ v.co for v in src.data.vertices]
+    ids = input_xform_region(src, spec["region"], preset)
+    if not ids:
+        raise SystemExit("--input-xform: region %r has no vertices" % spec["region"])
+    matrix = None
+    pivot = None
+    delta = None
+    if spec["rotation"]:
+        matrix = Matrix.Identity(4)
+        for axis, degrees in spec["rotation"]:
+            matrix = Matrix.Rotation(math.radians(degrees), 4,
+                                     {"x": Vector((1, 0, 0)), "y": Vector((0, 1, 0)),
+                                      "z": Vector((0, 0, 1))}[axis]) @ matrix
+        pivot = Vector(spec["pivot"])
+    else:
+        delta = Vector(spec["delta"])
+    inv = src.matrix_world.inverted()
+    for i in ids:
+        p = src.matrix_world @ src.data.vertices[i].co
+        q = pivot + matrix @ (p - pivot) if matrix is not None else p + delta
+        src.data.vertices[i].co = inv @ q
+    src.data.update()
+    after = [src.matrix_world @ v.co for v in src.data.vertices]
+    moves = [(after[i] - pts[i]).length for i in ids]
+    return {"applied": True, "region": spec["region"], "region_vertices": len(ids),
+            "rotation": spec["rotation"], "delta": spec["delta"], "pivot": spec["pivot"],
+            "moved_vertices": sum(1 for m in moves if m > 0.0),
+            "max_vertex_move_m": max(moves or [0.0])}
 
 
 def sleeveless_loops(pts0, tris, cx0, torso_half):
@@ -1292,6 +1435,12 @@ def main():
     if body is None or rig is None or src is None:
         raise SystemExit("missing body/rig/source: %r / %r / %r"
                          % (race["body"], race["rig"], item))
+    xform = parse_input_xform(a.input_xform)
+    if xform:
+        applied = apply_input_xform(src, xform, a.preset)
+        log("input-xform: %s -> region %s, moved %d/%d vertices, max move %.9f m"
+            % (a.input_xform, applied["region"], applied["moved_vertices"],
+               applied["region_vertices"], applied["max_vertex_move_m"]))
     L = fit.measure_body(body, rig)
     body_bvh_rest = fit.body_bvh(body)
     body_pts_rest = body_bvh_rest["verts"]

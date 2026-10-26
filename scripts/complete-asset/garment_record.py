@@ -234,8 +234,12 @@ BODY_PINS = {
         308, "build 347 reproduces the posed fit SHA1-exactly; this body pin stays on build 308, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
     ('Denim_Jacket', 'F'): (
         328, "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 328, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
+    ('Denim_Jacket', 'M'): (
+        348, "drapeseed seed06 (rotate whole garment x +0.010 deg about the recorded pivot; tear 6.69%) reproduced SHA1-exactly by build 348 (staged: 0 vertex displacement); commit 900c837 + seedadopt working tree; artifacts/drapeseed/Denim_Jacket/seed06, artifacts/seedadopt/"),
     ('Fur_Rimmed_Jacket', 'F'): (
         329, "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 329, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
+    ('Fur_Rimmed_Jacket', 'M'): (
+        348, "drapeseed seed07 (rotate whole garment x -0.010 deg about the recorded pivot; tear 5.42%) reproduced SHA1-exactly by build 348 (staged: 0 vertex displacement); commit 900c837 + seedadopt working tree; artifacts/drapeseed/Fur_Rimmed_Jacket/seed07, artifacts/seedadopt/"),
     ('Hi_Vis_Jacket', 'F'): (
         325, "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 325, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
     ('Hi_Vis_Jacket', 'M'): (
