@@ -701,6 +701,7 @@ def save_output():
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
     if out_ext == ".blend":
+        bpy.context.preferences.filepaths.save_version = 0
         bpy.ops.wm.save_as_mainfile(filepath=opts.output)
     elif out_ext == ".fbx":
         select_only(target)

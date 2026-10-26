@@ -59,5 +59,6 @@ for name in [n.strip() for n in opts.body.split(",") if n.strip()]:
         slot.material = mat
     print("SKIN %s: %d slot(s) -> %r, kept %s" % (name, len(changed), mat.name, skipped or "none"))
 
+bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=opts.out)
 print("SKIN saved %s" % opts.out)

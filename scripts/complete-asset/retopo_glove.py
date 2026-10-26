@@ -441,6 +441,7 @@ except ReferenceError:
     pass
 
 os.makedirs(os.path.dirname(bpy.path.abspath(OUT)) or ".", exist_ok=True)
+bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=bpy.path.abspath(OUT))
 say(f"GLOVE_RETOPO|{OBJECT}|result|verts={int(v2)} faces={int(f2)} quads={int(q2)} tris={int(t2)} "
     f"ngons={int(n2)} quad_pct={float(quad_pct):.1f}|islands={int(islands)}|coverage={float(covered) * 100.0:.1f}"

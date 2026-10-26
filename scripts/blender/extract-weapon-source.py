@@ -116,6 +116,7 @@ print("EXTRACT selectable=%s selected=%d"
       % (target.select_get(), len([o for o in bpy.context.selected_objects if o is not None])))
 
 os.makedirs(os.path.dirname(os.path.abspath(opts.output)), exist_ok=True)
+bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=opts.output)
 print("EXTRACT SAVED %s (%.1f MB)" % (opts.output, os.path.getsize(opts.output) / 1024 / 1024))
 print("DONE_EXTRACT")

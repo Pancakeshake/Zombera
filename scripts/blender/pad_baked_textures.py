@@ -573,6 +573,7 @@ def run(opts):
 
     if os.path.dirname(opts.output):
         os.makedirs(os.path.dirname(os.path.abspath(opts.output)), exist_ok=True)
+    bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=opts.output)
     log("SAVED %s" % opts.output)
     rep["ok"] = True

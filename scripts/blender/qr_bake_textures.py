@@ -639,6 +639,7 @@ def main():
     source.hide_render = True
 
     OUT_BLEND = os.path.join(OUT_DIR, "%s_baked.blend" % TARGET_NAME)
+    bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
     print("SAVED %s" % OUT_BLEND)
     print("VIEW IT WITH: blender \"%s\"" % OUT_BLEND)

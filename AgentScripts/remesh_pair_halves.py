@@ -135,6 +135,7 @@ def do_split(opts):
             if other is not obj:
                 bpy.data.objects.remove(other, do_unlink=True)
         path = os.path.join(opts.temp, "%s_%s.blend" % (opts.object, tag))
+        bpy.context.preferences.filepaths.save_version = 0
         bpy.ops.wm.save_as_mainfile(filepath=path)
         log("SPLIT|half=%s|path=%s|verts=%d|faces=%d"
             % (tag, path, len(obj.data.vertices), len(obj.data.polygons)))
@@ -175,6 +176,7 @@ def do_join(opts):
         if other not in (target, source):
             bpy.data.objects.remove(other, do_unlink=True)
     source.hide_render = True
+    bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=opts.output)
     log("JOIN|%s|verts=%d|faces=%d|source=%s|out=%s"
         % (opts.object, len(target.data.vertices), len(target.data.polygons), source.name, opts.output))

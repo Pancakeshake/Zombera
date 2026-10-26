@@ -281,8 +281,10 @@ def main():
         bm.free()
         print("OPEN_MISSING_DELETED|%s|%d" % (obj.name, len(doomed)))
         if opt.out:
+            bpy.context.preferences.filepaths.save_version = 0
             bpy.ops.wm.save_as_mainfile(filepath=opt.out)
         else:
+            bpy.context.preferences.filepaths.save_version = 0
             bpy.ops.wm.save_mainfile()
         print("SAVED %s" % (opt.out or bpy.data.filepath))
     elif not doomed:

@@ -147,9 +147,11 @@ if opt.write:
     # `assemble` appended the closed mesh, and the placer kept seating on a knuckle. Measured on build 123.
     bm.to_mesh(obj.data)
     if opt.out:
+        bpy.context.preferences.filepaths.save_version = 0
         bpy.ops.wm.save_as_mainfile(filepath=opt.out)
         print("SAVED %s" % opt.out)
     else:
+        bpy.context.preferences.filepaths.save_version = 0
         bpy.ops.wm.save_mainfile()
         print("SAVED %s" % bpy.data.filepath)
 bm.free()

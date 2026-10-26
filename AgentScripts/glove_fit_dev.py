@@ -1519,6 +1519,7 @@ def main(argv):
 
     if box["out"]:
         os.makedirs(os.path.dirname(os.path.abspath(box["out"])), exist_ok=True)
+        bpy.context.preferences.filepaths.save_version = 0
         bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(box["out"]))
         say("SAVED %s" % box["out"])
     say("GLOVE_DEV_DONE")

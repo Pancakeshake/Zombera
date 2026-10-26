@@ -880,6 +880,7 @@ if out_png:
 
 if out_blend:
     os.makedirs(os.path.dirname(os.path.abspath(out_blend)) or ".", exist_ok=True)
+    bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(out_blend))
     say("TRANSFER_BLEND %s" % os.path.abspath(out_blend))
 

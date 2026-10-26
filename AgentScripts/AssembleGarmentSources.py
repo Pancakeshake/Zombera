@@ -170,5 +170,6 @@ print("ASSEMBLE final: %s"
       % ", ".join("%s(%df)" % (o.name, len(o.data.polygons))
                   for o in sorted(bpy.data.objects, key=lambda x: x.name)
                   if o.type == "MESH" and o.name.startswith("Swat ")))
+bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=opts.out)
 print("ASSEMBLE saved %s" % opts.out)

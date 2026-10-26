@@ -36,6 +36,7 @@ import garment_jacket_clear   # noqa: E402  (pure: the sleeve-only push-out, nea
 import garment_sleeve_ring    # noqa: E402  (pure: the data-driven per-ring rebuild rule)
 import switch_auto            # noqa: E402  (pure: the per-row switch rules, phase 1)
 import switch_rules_extra     # noqa: E402  (pure rules + lazy-bpy measurement helpers)
+import retopo_reuse           # noqa: E402  (pure: the retopo-reuse decision)
 
 _results = []
 
@@ -1226,6 +1227,66 @@ def check_switch_auto():
           % len(items.ITEMS), not problems, "; ".join(problems[:4]) or "no problems")
 
 
+def check_retopo_reuse():
+    """The reuse decision is pure, so its four refusals can be proved without opening a blend."""
+    import json
+    row = items.resolve("Rubber_Gloves")
+    raw = retopo_reuse.raw_row(row["source_object"])
+    settings = retopo_reuse.row_settings(row, raw)
+
+    def record(**over):
+        props = {"source_hash": "a" * 40, "budget": int(row["poly_budget"]),
+                 "settings": json.dumps(settings), "retopo_kind": "raw", "from_build": 234}
+        props.update(over.pop("props", {}))
+        rec = {"item": row["source_object"], "retopo": row["source_object"] + "_retopo",
+               "props": props, "live_hash": "a" * 40, "fitted_present": False}
+        rec.update(over)
+        return rec
+
+    match = retopo_reuse.decide(record(), row, raw)
+    check("reuse: matching hash/budget/settings -> REUSE", match["action"] == "REUSE"
+          and match["kind"] == "raw", "%s %s" % (match["action"], match.get("kind")))
+    check("reuse: log line names the kind and source build",
+          retopo_reuse.decision_lines(match) == ["RETOPO_REUSE|Rubber_Gloves|raw|from_build=234"],
+          ", ".join(retopo_reuse.decision_lines(match)))
+
+    hash_bad = retopo_reuse.decide(record(live_hash="b" * 40), row, raw)
+    check("reuse: source_hash difference -> STALE source_hash",
+          hash_bad["action"] == "STALE" and hash_bad["field"] == "source_hash",
+          "%s %s" % (hash_bad["action"], hash_bad["field"]))
+    budget_bad = retopo_reuse.decide(record(props={"budget": int(row["poly_budget"]) + 1}), row, raw)
+    check("reuse: different budget -> STALE budget",
+          budget_bad["action"] == "STALE" and budget_bad["field"] == "budget",
+          "%s %s" % (budget_bad["action"], budget_bad["field"]))
+    changed = dict(settings)
+    changed["source_clean"] = "none"
+    settings_bad = retopo_reuse.decide(record(props={"settings": json.dumps(changed)}), row, raw)
+    check("reuse: different settings -> STALE settings.source_clean",
+          settings_bad["action"] == "STALE" and settings_bad["field"] == "settings.source_clean",
+          "%s %s" % (settings_bad["action"], settings_bad["field"]))
+    forced = retopo_reuse.decide(record(), row, raw, force=True)
+    check("reuse: --remesh forces a remesh over a match", forced["action"] == "REMESH",
+          forced["reason"])
+    none = retopo_reuse.decide(None, row, raw)
+    check("reuse: no library entry -> NONE", none["action"] == "NONE", none["reason"])
+    check("reuse: bool source_clean normalises True -> rips",
+          retopo_reuse.norm_source_clean(True) == "rips"
+          and retopo_reuse.norm_source_clean(False) == "none"
+          and retopo_reuse.norm_source_clean("all") == "all", "rips / none / all")
+
+    ok255, why255 = retopo_reuse.build_is_quad(255)
+    ok259, _ = retopo_reuse.build_is_quad(259)
+    ok260, why260 = retopo_reuse.build_is_quad(260)
+    check("reuse: experiment builds 255-259 are refused as sources",
+          (not ok255) and (not ok259) and ok260, "%s / %s" % (why255, why260))
+    fake = {"items": [{"item": "Fake", "retopo_build": 255,
+                       "padded_path": r"A:\Zombera\clothes-fit\retopo-build255\work\Fake_1000_padded.blend"}]}
+    path, reason = retopo_reuse.manifest_padded("Fake", fake)
+    check("reuse: --skip-retopo refuses an experiment padded_path", path is None and "255" in reason,
+          reason)
+
+
+
 def main():
     print("=" * 96)
     print("COMPLETE ASSET PIPELINE - self-checks")
@@ -1255,6 +1316,8 @@ def main():
     check_sleeve_ring()
     print("\n-- the per-row switch rules")
     check_switch_auto()
+    print("\n-- the retopo-reuse decision")
+    check_retopo_reuse()
 
     failed = [name for name, ok, _ in _results if not ok]
     print("\n  %d / %d checks passed" % (len(_results) - len(failed), len(_results)))

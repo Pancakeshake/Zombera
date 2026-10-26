@@ -209,6 +209,7 @@ print("CLEAN|%s|after|verts=%d|faces=%d|boundary_edges=%d|nonmanifold_edges=%d|w
 for other in list(bpy.data.objects):
     if other is not ob:
         bpy.data.objects.remove(other, do_unlink=True)
+bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=OUT)
 print("CLEAN|saved=%s" % OUT)
 print("CLEAN_END")

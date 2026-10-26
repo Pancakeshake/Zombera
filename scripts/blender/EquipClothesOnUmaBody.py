@@ -11308,6 +11308,7 @@ def main():
             out = os.path.abspath(opts.output)
             os.makedirs(os.path.dirname(out), exist_ok=True)
             prepare_deliverable_view(measured)
+            bpy.context.preferences.filepaths.save_version = 0
             bpy.ops.wm.save_as_mainfile(filepath=out)
             log("SAVED %s (%.1f MB)" % (out, os.path.getsize(out) / 1024 / 1024))
         if opts.render:
@@ -11371,6 +11372,7 @@ def main():
         # incremental build inherits it.
         prepare_deliverable_view(measured)
 
+        bpy.context.preferences.filepaths.save_version = 0
         bpy.ops.wm.save_as_mainfile(filepath=out)
         log()
         log("SAVED %s (%.1f MB)" % (out, os.path.getsize(out) / 1024 / 1024))

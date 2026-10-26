@@ -50,6 +50,12 @@ SHEET = os.path.join(REPO, "AgentScripts", "render_object_sheet.py")
 # into one labelled 2x2. Both are needed - the renderer writes passes, and only the compositor can draw text.
 DIAG_RENDER = os.path.join(REPO, "scripts", "blender", "RenderDiagnosticSheet.py")
 SOURCE_REMESH = os.path.join(REPO, "AgentScripts", "run_clothes_source_remesh.ps1")
+# Pulls ONE object out of the base into a small working file. Used by the reuse path to stage the
+# approved `<Item>_retopo` (and the authored source it bakes from) without running stage 1.
+EXTRACT = os.path.join(REPO, "scripts", "blender", "extract-weapon-source.py")
+RETOPO_PROBE = os.path.join(REPO, "scripts", "blender", "retopo_probe.py")
+PROMOTE_RETOPO = os.path.join(REPO, "scripts", "blender", "promote_retopo.py")
+RETOPO_ARTIFACTS = os.path.join(REPO, "artifacts", "retopo-reuse")
 HASH = os.path.join(HERE, "hash_fit.py")
 CUT = os.path.join(HERE, "cut_report.py")
 # The hand-rebuild route for `stage_source`: retopo + re-UV one rebuilt glove into the padded-source contract.
@@ -87,6 +93,7 @@ sys.path.insert(0, HERE)
 import diag_sheet  # noqa: E402
 import gates  # noqa: E402
 import items as registry  # noqa: E402
+import retopo_reuse  # noqa: E402  (the pure reuse decision: hash / budget / settings)
 import steps as steplib  # noqa: E402
 import switch_auto  # noqa: E402  (the measured per-row switch defaults, phase 2b)
 
@@ -221,6 +228,181 @@ def next_build_number():
     return best + 1
 
 
+def next_absent_build():
+    """The first `build<N>.blend` with no file behind it, never overwriting an existing base."""
+    number = next_build_number()
+    while os.path.exists(os.path.join(CLOTHES, "build%d.blend" % number)):
+        number += 1
+    return number
+
+
+def base_source_name(item):
+    """The `Clothes Source` object name in the base, which is not always the item name.
+
+    The SWAT boots/gloves are fitted as `Swat Boots` / `Swat_Gloves` but the authored meshes in
+    build218 are `Black_Boots` / `Black_Armoured_Gloves`; the retopo library records the mapping.
+    """
+    record = retopo_reuse.manifest_record(item) or {}
+    return record.get("source_object") or item
+
+
+def probe_retopo(run, ctx, rows):
+    """One headless Blender pass: every `<Item>_retopo`'s props + the live source hash from the base.
+
+    A DRY RUN STILL PROBES, because "would this reuse?" cannot be answered from folder names -
+    `source_hash` is a fact about the base's live geometry. The probe writes no blend; for a dry
+    run its log goes under `artifacts/retopo-reuse/` so the build folder stays untouched.
+    """
+    if not rows:
+        return {}
+    os.makedirs(RETOPO_ARTIFACTS, exist_ok=True)
+    log_path = (os.path.join(RETOPO_ARTIFACTS, "probe-dryrun.log") if ctx.dry
+                else run.log("retopo-probe.log"))
+    pairs = ",".join("%s=%s" % (row["source_object"], base_source_name(row["source_object"]))
+                     for row in rows)
+    text = blender(["--factory-startup", "--python", RETOPO_PROBE, "--",
+                    "--base", ctx.base, "--pairs", pairs], log_path)
+    for line in reversed(text.splitlines()):
+        if line.startswith("RETOPO_PROBE|"):
+            try:
+                return json.loads(line.split("|", 1)[1]).get("items", {})
+            except ValueError:
+                break
+    print("    WARNING: retopo probe printed no RETOPO_PROBE line (%s)" % short(log_path), flush=True)
+    return {}
+
+
+def decide_retopo(ctx):
+    """One decision per row, from the probe + the row's resolved settings (`--remesh` forces)."""
+    forced = {name.strip() for name in (ctx.opts.remesh or "").split(",") if name.strip()}
+    decisions = {}
+    for row in ctx.rows:
+        item = row["source_object"]
+        decisions[item] = retopo_reuse.decide(
+            ctx.retopo.get(item), row, retopo_reuse.raw_row(item), force=item in forced)
+    ctx.retopo_decisions = decisions
+    return decisions
+
+
+def print_retopo_table(rows, decisions, base):
+    """The `--dry-run` reuse table: action, kind, and the one reason that decided it."""
+    print("\n--- retopo reuse (dry-run; probe of %s)" % short(base))
+    print("  %-24s %-7s %-7s %s" % ("item", "action", "kind", "reason"))
+    counts = {"REUSE": 0, "STALE": 0, "NONE": 0}
+    for row in rows:
+        decision = decisions[row["source_object"]]
+        counts[decision["action"]] = counts.get(decision["action"], 0) + 1
+        print("  %-24s %-7s %-7s %s" % (row["source_object"], decision["action"],
+                                         decision.get("kind") or "-", decision["reason"]))
+        for line in retopo_reuse.decision_lines(decision):
+            print("      %s" % line)
+    print("  REUSE=%d STALE=%d NONE=%d" % (counts["REUSE"], counts["STALE"], counts["NONE"]))
+
+
+
+# ---------------------------------------------------------------------------------------- reuse
+def stage_reuse_blend(run, ctx, item, retopo_object, source_object, out, tag):
+    """Write a small working blend holding the approved retopo and (for a raw entry) its source.
+
+    THE BAKE NEEDS BOTH OBJECTS IN ONE FILE. `qr_bake_textures.py` opens the retopo blend and
+    refuses with `need both '<Item>' and '<Item>_source'` unless the authored mesh is beside it -
+    that is how Quad Remesher's `--keep-source` writes a fresh stage-1 output. So both are appended
+    from the base in ONE Blender launch (a second extraction per item would read the 580 MB base
+    again for nothing), the retopo renamed `<Item>` and the source `<Item>_source`.
+    """
+    names = [retopo_object] + ([source_object] if source_object else [])
+    lines = ["import bpy", "bpy.ops.wm.read_factory_settings(use_empty=True)"]
+    for name in names:
+        lines.append("bpy.ops.wm.append(directory=%r, filename=%r)"
+                     % (os.path.join(ctx.base, "Object"), name))
+    # RENAME THE SOURCE FIRST, from its own reference. Renaming the retopo to `<Item>` while the
+    # appended source still carries that name makes Blender move the SOURCE to `<Item>.001`, and a
+    # second lookup by name would then rename the retopo twice - the bake would see no source.
+    lines.append("o=bpy.data.objects[%r]" % retopo_object)
+    if source_object:
+        lines.append("s=bpy.data.objects[%r]" % source_object)
+        lines.append("s.name=%r; s.data.name=%r" % (item + "_source", item + "_source"))
+    lines.append("o.name=%r; o.data.name=%r" % (item, item))
+    lines.append("bpy.context.preferences.filepaths.save_version=0")
+    lines.append("bpy.ops.wm.save_as_mainfile(filepath=%r)" % out)
+    # A FRESH BUILD HAS NO `work/` YET (the ps1 makes it later), and Blender exits 0 even when the
+    # expression raises, so create the folder first and judge by the file, never by the exit code.
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    log_path = run.log("extract-%s.log" % tag)
+    text = blender(["--factory-startup", "--python-expr", "\n".join(lines)], log_path)
+    if not ctx.dry and not os.path.exists(out):
+        raise SystemExit("reuse: %s was not written - see %s" % (short(out), short(log_path)))
+    return text
+
+
+def log_decision(run, decision):
+    for line in retopo_reuse.decision_lines(decision):
+        run.note(line)
+
+
+def gate_reuse(run, decision):
+    """Gate 2's equivalent for a reused retopo: the library entry WAS the stage-1 proof."""
+    run.gate("2 retopo reused: %s" % decision["item"],
+             (True, "RETOPO_REUSE %s from_build=%s" % (decision.get("kind"),
+                                                       decision.get("from_build"))))
+
+
+def reuse_raw_group(run, ctx, root, rows, quads, padded):
+    """Stages 2, 2b, verify on the base's approved raw retopo: no stage 1, no Quad Remesher.
+
+    The retopo is extracted under the SAME stem a fresh remesh writes
+    (`work/<Item>_<quads>.blend`), so `run_clothes_source_remesh.ps1 -Stages 2,2b,verify` and every
+    downstream gate see exactly the layout they already read. The authored source is extracted as
+    `<Item>_source.blend`, which is what the bake samples colour from.
+    """
+    work = os.path.join(root, "work")
+    names = [row["source_object"] for row in rows]
+    for row in rows:
+        name = row["source_object"]
+        tag = registry.slug(name)
+        log_decision(run, ctx.retopo_decisions[name])
+        stage_reuse_blend(run, ctx, name, name + "_retopo", base_source_name(name),
+                          os.path.join(work, "%s_%d.blend" % (name, quads)), "retopo-" + tag)
+        gate_reuse(run, ctx.retopo_decisions[name])
+    log = run.log("source-reuse-q%d.log" % quads)
+    run.note("source: %s at %d quads REUSED from the base -> %s" % (", ".join(names), quads, short(root)))
+    powershell([SOURCE_REMESH, "-Garments", ",".join(names), "-Quads", str(quads), "-Root", root,
+                "-Source", ctx.base, "-Stages", "2,2b,verify"], log)
+    text = read(log)
+    for name in names:
+        for line in first_existing(work, ["2-bake-%s.log" % name]).splitlines():
+            line = line.strip()
+            if line.startswith(("SWITCH_AUTO|", "SWITCH_HAND|")) and line not in run.switch_lines:
+                run.switch(line)
+        path = os.path.join(work, "%s_%d_padded.blend" % (name, quads))
+        if os.path.exists(path):
+            padded[name] = path
+        run.gate("3 baked channels: %s" % name, gates.gate_channels(first_existing(
+            work, ["2-%s.log" % name, "2-bake-%s.log" % name, "bake-%s.log" % name])))
+        run.gate("4 gain measured: %s" % name,
+                 gates.gate_gain(gates.parse_gain_json(read(os.path.join(work, "%s_albedo_gain.json" % name))),
+                                 text))
+        run.gate("5 padding complete: %s" % name,
+                 gates.gate_padding(read(os.path.join(work, "2b-pad-%s.log" % name))))
+    run.record(log, root)
+
+
+def reuse_padded_group(run, ctx, root, rows, quads, padded):
+    """A `padded` library entry is already the bake's output: stage it and use it directly, no bake."""
+    work = os.path.join(root, "work")
+    for row in rows:
+        name = row["source_object"]
+        out = os.path.join(work, "%s_%d_padded.blend" % (name, quads))
+        log_decision(run, ctx.retopo_decisions[name])
+        stage_reuse_blend(run, ctx, name, name + "_retopo", None, out,
+                          "padded-" + registry.slug(name))
+        gate_reuse(run, ctx.retopo_decisions[name])
+        if os.path.exists(out):
+            padded[name] = out
+        else:
+            run.gate("2 retopo reused: %s" % name, (False, "no padded blend at %s" % short(out)))
+
+
 # ---------------------------------------------------------------------------------------- stages
 def stage_source(run, ctx):
     """NEW items only: retopo + bake + pad each source object, and return {name: padded blend}.
@@ -263,18 +445,40 @@ def stage_source(run, ctx):
         run.note("remesh engine: %s (headless Blender quadriflow_remesh_cli.py)" % ctx.opts.remesh_engine)
     groups = {}
     hand = []
+    reuse_raw = []
+    reuse_padded = []
+    kept = []
     for row in ctx.rows:
         if row.get("source_method") == "hand-rebuild":
             hand.append(row)
             continue
-        groups.setdefault(int(row["poly_budget"]), []).append(row["source_object"])
+        item = row["source_object"]
+        decision = ctx.retopo_decisions.get(item)
+        if decision is None:
+            decision = retopo_reuse.decide(ctx.retopo.get(item), row, retopo_reuse.raw_row(item))
+        if decision["action"] == "REUSE":
+            (reuse_raw if decision["kind"] == "raw" else reuse_padded).append(row)
+        elif decision["action"] == "NONE" and decision.get("fitted_present"):
+            # THE FIVE MISSING ROWS. They have no approved retopo and their shipped fits used the
+            # authored source directly, so the only behaviour that does not invent a mesh is to leave
+            # the base's existing object alone and let the fit re-fit it. A genuinely new item has no
+            # fitted object in the base and therefore still takes the remesh path.
+            kept.append((row, decision))
+        else:
+            groups.setdefault(int(row["poly_budget"]), []).append(item)
     padded = {}
     if hand:
         padded.update(stage_source_hand(run, ctx, root, hand))
+    for row, decision in kept:
+        log_decision(run, decision)
+        run.note("%s: keeps its shipped authored source (no approved _retopo; already fitted in the base)"
+                 % row["source_object"])
     for quads, names in sorted(groups.items()):
         work = os.path.join(root, "work")
         log = run.log("source-q%d.log" % quads)
         run.note("source: %s at %d quads -> %s" % (", ".join(names), quads, short(root)))
+        for name in names:
+            log_decision(run, ctx.retopo_decisions[name])
         if ctx.dry:
             continue
         # A ROW CAN ASK FOR ITS SOURCE TO BE CLOSED FIRST. A ripped import (the police shirt measured 209 open
@@ -353,18 +557,114 @@ def stage_source(run, ctx):
     # no such log, and `run.record(log, ...)` raised UnboundLocalError before this guard.
     if groups and not ctx.dry:
         run.record(log, root)
+
+    # THE REUSE GROUPS. A raw entry runs stages 2/2b/verify from the APPROVED mesh (stage 1 is skipped
+    # entirely); a padded entry is already the bake's output and is staged as the padded blend.
+    for quads, rows_in_group in sorted(_by_budget(reuse_raw).items()):
+        for row in rows_in_group:
+            log_decision(run, ctx.retopo_decisions[row["source_object"]])
+        if ctx.dry:
+            continue
+        reuse_raw_group(run, ctx, root, rows_in_group, quads, padded)
+    for quads, rows_in_group in sorted(_by_budget(reuse_padded).items()):
+        for row in rows_in_group:
+            log_decision(run, ctx.retopo_decisions[row["source_object"]])
+        if ctx.dry:
+            continue
+        reuse_padded_group(run, ctx, root, rows_in_group, quads, padded)
+
+    kept_names = {row["source_object"] for row, _ in kept}
     if ctx.dry:
         # A DRY RUN WRITES NOTHING, so the blends `cut` will read cannot exist yet - but the PLAN still has to
         # resolve, or `--dry-run` refuses the very command it exists to describe ("step 'cut' needs padded
         # sources"). Record where each padded blend is going to land so the later steps can be planned.
         for row in ctx.rows:
             name = row["source_object"]
+            if name in kept_names:
+                continue
             padded[name] = os.path.join(root, "work", "%s_%d_padded.blend" % (name, int(row["poly_budget"])))
-    missing = [r["source_object"] for r in ctx.rows if r["source_object"] not in padded]
+    missing = [r["source_object"] for r in ctx.rows
+               if r["source_object"] not in padded and r["source_object"] not in kept_names]
     if missing and not ctx.dry:
         raise SystemExit("source produced no padded blend for: %s - see %s"
                          % (", ".join(missing), short(run.step_dir)))
     ctx.padded = padded
+    return padded
+
+
+def _by_budget(rows):
+    """Group rows by resolved poly budget, the unit `run_clothes_source_remesh.ps1` works in."""
+    grouped = {}
+    for row in rows:
+        grouped.setdefault(int(row["poly_budget"]), []).append(row)
+    return grouped
+
+
+def stage_source_skip_retopo(run, ctx):
+    """`--skip-retopo`: the approved source, never "the newest retopo-build folder".
+
+    Two approved places, in this order:
+      1. the base's `<Item>_retopo` (raw -> stages 2/2b on it; padded -> use it as the padded blend),
+      2. the manifest's `padded_path`, after proving its build is not a QuadriFlow/QuadWild experiment.
+
+    A `NONE` item that already has a shipped fit in the base is left alone; that is the only way the
+    five MISSING rows can take part without inventing a remesh.
+    """
+    root = os.path.join(CLOTHES, "retopo-build%d" % run.number)
+    run.note("--skip-retopo: base _retopo first, manifest padded_path next; no newest-folder search")
+    manifest = retopo_reuse.load_manifest()
+    raw_rows, padded_rows = [], []
+    for row in ctx.rows:
+        item = row["source_object"]
+        decision = ctx.retopo_decisions.get(item)
+        if decision is None:
+            continue
+        if decision["action"] == "REUSE" and decision["kind"] == "raw":
+            raw_rows.append(row)
+        elif decision["action"] == "REUSE" and decision["kind"] == "padded":
+            padded_rows.append(row)
+    padded = {}
+    for quads, rows_in_group in sorted(_by_budget(raw_rows).items()):
+        for row in rows_in_group:
+            log_decision(run, ctx.retopo_decisions[row["source_object"]])
+        if not ctx.dry:
+            reuse_raw_group(run, ctx, root, rows_in_group, quads, padded)
+    for quads, rows_in_group in sorted(_by_budget(padded_rows).items()):
+        for row in rows_in_group:
+            log_decision(run, ctx.retopo_decisions[row["source_object"]])
+        if not ctx.dry:
+            reuse_padded_group(run, ctx, root, rows_in_group, quads, padded)
+    if ctx.dry:
+        # A dry run writes no blend, but it must not then fall through to the manifest for an item the
+        # base's own library would have supplied. Record the planned path so the two sources stay distinct.
+        for row in raw_rows + padded_rows:
+            padded.setdefault(row["source_object"],
+                              os.path.join(root, "work", "%s_%d_padded.blend"
+                                           % (row["source_object"], int(row["poly_budget"]))))
+    for row in ctx.rows:
+        item = row["source_object"]
+        if item in padded:
+            continue
+        path, why = retopo_reuse.manifest_padded(item, manifest)
+        if path:
+            padded[item] = path
+            run.note("RETOPO_MANIFEST|%s|%s" % (item, path))
+            run.note("--skip-retopo: %s from %s (%s)" % (item, short(path), why))
+            continue
+        decision = ctx.retopo_decisions.get(item) or {}
+        if decision.get("fitted_present"):
+            log_decision(run, decision)
+            run.note("--skip-retopo: %s has no _retopo or padded_path; keeps its shipped source" % item)
+            continue
+        if ctx.dry:
+            padded[item] = os.path.join(root, "work", "%s_%d_padded.blend" % (item, int(row["poly_budget"])))
+            continue
+        raise SystemExit("--skip-retopo found no approved padded blend for: %s (%s). It looked at the "
+                         "base's _retopo library and the manifest's padded_path; it will not pick a "
+                         "retopo-build folder by age." % (item, why))
+    ctx.padded = padded
+    if not ctx.dry:
+        run.record(root)
     return padded
 
 
@@ -829,7 +1129,12 @@ def stage_cut(run, ctx):
     combined = "\n".join(reports)
     run.gate("cut decided and applied for every item",
              gates.gate_transfer(combined, [registry.slug(name) for name in analysed]))
-    opening_items = [row["source_object"] for row in ctx.rows if row.get("openings", "none") != "none"]
+    # ONLY THE ITEMS THAT WERE CUT. `--from-fbx` may name an item whose approved source is the base's
+    # existing object (RETOPO_NONE, the five missing rows): it has no cut blend and must not make this
+    # gate expect a CUT_OPENINGS line that nothing was ever asked to produce.
+    opening_items = [row["source_object"] for row in ctx.rows
+                     if row["source_object"] in set(analysed)
+                     and row.get("openings", "none") != "none"]
     if opening_items:
         run.gate("cut kept the openings", gates.gate_openings(combined, opening_items))
     run.record(*logs, *[path for path in cut.values()])
@@ -1126,6 +1431,12 @@ def parse_args(argv):
                         "iteration loop: its log and images land in build<N>/steps/NN-<step>/")
     p.add_argument("--list-steps", action="store_true", help="print the step catalogue and exit")
     p.add_argument("--skip-retopo", action="store_true", help="the padded source already exists")
+    p.add_argument("--remesh", default="", metavar="ITEMS",
+                   help="comma list of items to FORCE a fresh Quad Remesher stage 1 even when their "
+                        "_retopo matches (the library entry is never replaced without --promote-retopo)")
+    p.add_argument("--promote-retopo", default="", metavar="ITEM",
+                   help="write the NEXT absent build<N>.blend with ITEM's _retopo replaced by build --build's "
+                        "raw remesh. Refuses unless that build's fit gate passed for the item")
     p.add_argument("--remesh-engine", default="qr", choices=["qr", "quadriflow"],
                    help="stage-1 remesh engine: 'qr' (default, unchanged) or Blender's headless QuadriFlow")
     p.add_argument("--no-render", dest="render", action="store_false")
@@ -1164,6 +1475,105 @@ def cmd_check():
     return selfcheck.main()
 
 
+def fit_passed(build_number, item):
+    """Did build N's fit gate pass FOR THIS ITEM?
+
+    The build may have fitted a dozen garments; the promote refusal is about the one whose retopo is
+    being adopted. So the check is: the fit's own verdict PASS, the item appears in its verification
+    lines, none of those lines say FAIL, and the `N / N checks passed` count agrees. Using the full
+    `gates.gate_fit` here would refuse a passing multi-item build because its check count is not the
+    one-item expectation.
+    """
+    report = os.path.join(CLOTHES, "build%d" % build_number, "steps", "04-fit", "report.txt")
+    if not os.path.exists(report):
+        return False, "build %d has no fit report (%s)" % (build_number, short(report))
+    text = read(report)
+    verdict = re.search(r"DONE_EQUIP\s+verdict=(\w+)", text)
+    if not verdict:
+        return False, "build %d's fit never finished (no DONE_EQUIP verdict)" % build_number
+    if verdict.group(1) != "PASS":
+        failed = re.search(r"FAILED:\s*(.+)", text)
+        return False, "build %d fit verdict=%s%s" % (
+            build_number, verdict.group(1), (" - " + failed.group(1).strip()[:160]) if failed else "")
+    pattern = re.compile(r"\b%s_[MF]\b" % re.escape(item))
+    lines = [line.strip() for line in text.splitlines() if pattern.search(line)]
+    if not lines:
+        return False, "build %d never fitted %s" % (build_number, item)
+    failed = [line for line in lines if re.search(r"\bFAIL\b", line)]
+    if failed:
+        return False, "%d failed fit check(s), first: %s" % (len(failed), failed[0][:180])
+    counts = re.findall(r"(\d+)\s*/\s*(\d+)\s+checks passed", text)
+    if not counts or counts[-1][0] != counts[-1][1]:
+        return False, "build %d fit gate did not pass its check count" % build_number
+    return True, "%d %s check(s), fit %s/%s" % (len(lines), item, counts[-1][0], counts[-1][1])
+
+
+def promote_settings(build_number, item, row):
+    """The settings to stamp: the build's own source_clean decision, else the row's resolved value."""
+    settings = retopo_reuse.row_settings(row, retopo_reuse.raw_row(item))
+    notes = os.path.join(CLOTHES, "build%d" % build_number, "run-notes.txt")
+    if os.path.exists(notes):
+        for line in read(notes).splitlines():
+            parts = line.strip().split("|")
+            if (len(parts) >= 4 and parts[0] in ("SWITCH_HAND", "SWITCH_AUTO")
+                    and parts[1] == item and parts[2] == "source_clean"):
+                settings["source_clean"] = retopo_reuse.norm_source_clean(parts[3])
+    return settings
+
+
+def cmd_promote(opts):
+    """`--promote-retopo <item> --build <n>`: the explicit, separate way a remesh enters the library."""
+    item = opts.promote_retopo
+    if str(opts.build) == "next":
+        raise SystemExit("--promote-retopo needs --build <n>: the build whose fit gate passed and whose "
+                         "stage-1 raw remesh should be adopted")
+    try:
+        number = int(opts.build)
+    except ValueError:
+        raise SystemExit("--build must be a number for --promote-retopo, got %r" % opts.build)
+    row = registry.resolve(item)
+    base = opts.base or MASTER
+    if not os.path.exists(base):
+        raise SystemExit("base blend not found: %s" % base)
+    budget = int(row["poly_budget"])
+    root = os.path.join(CLOTHES, "retopo-build%d" % number)
+    raw = os.path.join(root, "work", "%s_%d.blend" % (item, budget))
+    # THE FIT GATE IS CHECKED FIRST: "build 242 has no raw remesh" would hide the real reason a
+    # failed build must be refused, and the raw file may well exist from an earlier attempt.
+    passed, detail = fit_passed(number, item)
+    if not passed:
+        raise SystemExit("REFUSED: %s" % detail)
+    if not os.path.exists(raw):
+        raise SystemExit("build %d has no stage-1 raw remesh for %s at %s" % (number, item, short(raw)))
+    target = next_absent_build()
+    out = os.path.join(CLOTHES, "build%d.blend" % target)
+    if os.path.exists(out):
+        raise SystemExit("REFUSED: %s already exists" % out)
+    padded = os.path.join(root, "work", "%s_%d_padded.blend" % (item, budget))
+    settings = promote_settings(number, item, row)
+    print("PROMOTE_PLAN|%s|from_build=%d|out=%s|raw=%s|fit=%s"
+          % (item, number, out, raw, detail), flush=True)
+    if opts.dry_run:
+        print("DRY RUN - would write %s" % out, flush=True)
+        return 0
+    os.makedirs(RETOPO_ARTIFACTS, exist_ok=True)
+    log = os.path.join(RETOPO_ARTIFACTS, "promote-%s-build%d.log" % (registry.slug(item), number))
+    text = blender(["--factory-startup", "--python", PROMOTE_RETOPO, "--",
+                    "--base", base, "--item", item, "--retopo", raw, "--out", out,
+                    "--source-object", base_source_name(item), "--budget", str(budget),
+                    "--settings", json.dumps(settings, sort_keys=True),
+                    "--from-build", str(number), "--from-path", raw,
+                    "--padded-path", padded if os.path.exists(padded) else "",
+                    "--shipped-fit-build", str(number)], log)
+    for line in text.splitlines():
+        if line.startswith("PROMOTE|"):
+            print(line, flush=True)
+            return 0
+    print("PROMOTE FAILED - see %s" % short(log), flush=True)
+    return 1
+
+
+
 class Ctx:
     """What the steps share. Artifacts live here, so a step can hand its output to the next one without the
     driver threading a dozen locals through every signature."""
@@ -1179,6 +1589,8 @@ class Ctx:
         self.assembled = None
         self.fitted = None
         self.fit_report = None
+        self.retopo = {}             # item -> probe record (retopo props + live source hash)
+        self.retopo_decisions = {}   # item -> retopo_reuse.decide()
 
 
 def main(argv):
@@ -1191,6 +1603,8 @@ def main(argv):
         return 0
     if opts.check:
         return cmd_check()
+    if opts.promote_retopo:
+        return cmd_promote(opts)
 
     names = [n.strip() for n in opts.items.split(",") if n.strip()]
     if not names:
@@ -1248,6 +1662,13 @@ def main(argv):
     extra = [a for a in opts.extra_args.split() if a]
     ctx = Ctx(opts, rows, bodies, base, extra)
 
+    # ---- THE RETOPO PROBE. One headless read of the base, before any stage: it answers
+    # "reuse / stale / none" for every row from the library's own props and the LIVE source hash, so
+    # `--dry-run` prints the same table the real run will act on. `--skip-retopo` needs it too.
+    if opts.dry_run or opts.skip_retopo or "source" in plan_ids:
+        ctx.retopo = probe_retopo(run, ctx, rows)
+        decide_retopo(ctx)
+
     print("=" * 96, flush=True)
     print("COMPLETE ASSET PIPELINE  build %d   %s   %s   %s"
           % (number, opts.race, mode if mode == "all" else "%s %s" % (mode, plan_ids[-1]),
@@ -1261,6 +1682,7 @@ def main(argv):
     print("  steps   : %s" % " -> ".join(plan_ids), flush=True)
     print("  workdir : %s" % short(run.dir), flush=True)
     if opts.dry_run:
+        print_retopo_table(rows, ctx.retopo_decisions, base)
         print_switch_table(rows)
 
     # ---- the loop. A step whose precondition does not apply is SKIPPED AND SAID SO, never silently turned into
@@ -1305,53 +1727,11 @@ def main(argv):
 
         run.enter(step)
         if step.id == "source" and opts.skip_retopo:
-            # `--skip-retopo` MEANS "THE PADDED SOURCE IS ALREADY ON DISK", and two layouts hold one: the Quad
-            # Remesher route writes `<root>/work/<Name>_<quads>_padded.blend`, the SWAT retopo writes
-            # `swat-retopo/padded-<slug>/<Name>_padded.blend`. Reading only the first refuses every hand-rebuilt
-            # item (`Swat Gloves`) for a NEW build number, whose retopo folder cannot exist yet - and a both-race
-            # run cannot re-source a hand-rebuild item at all, because it is generated from ONE body's own hand.
-            # So that refusal had no exit at all and a full outfit could never be built in one pass.
-            root = os.path.join(CLOTHES, "retopo-build%d" % run.number)
-            run.note("--skip-retopo: taking the padded blends already on disk under %s"
-                     % short(root))
-            found = {}
-            for r in ctx.rows:
-                path = os.path.join(root, "work", "%s_%d_padded.blend"
-                                    % (r["source_object"], r["poly_budget"]))
-                if os.path.exists(path):
-                    found[r["source_object"]] = path
-            rest = [r for r in ctx.rows if r["source_object"] not in found]
-            # A RETOPO OUTPUT DOES NOT DEPEND ON THE BUILD NUMBER - only on the source object and the poly
-            # budget - so any new build may reuse the newest folder that already holds it. Without this, every
-            # build after the one that did the retopo has to re-source, and a hand-rebuild item cannot be
-            # re-sourced at all; that is what refused build 125 for a padded blend sitting under build 124.
-            if rest:
-                older = []
-                for entry in os.listdir(CLOTHES):
-                    tail = entry[len("retopo-build"):] if entry.startswith("retopo-build") else ""
-                    if tail.isdigit() and os.path.isdir(os.path.join(CLOTHES, entry)):
-                        older.append((int(tail), entry))
-                for r in list(rest):
-                    for _number, entry in sorted(older, reverse=True):
-                        path = os.path.join(CLOTHES, entry, "work", "%s_%d_padded.blend"
-                                            % (r["source_object"], r["poly_budget"]))
-                        if os.path.exists(path):
-                            found[r["source_object"]] = path
-                            run.note("--skip-retopo: %s reused from %s"
-                                     % (r["source_object"], short(path)))
-                            rest.remove(r)
-                            break
-            for name, path in discover_padded(rest).items():
-                found[name] = path
-                run.note("--skip-retopo: %s taken from the SWAT retopo layout (%s)" % (name, short(path)))
-            missing = [r["source_object"] for r in ctx.rows if r["source_object"] not in found]
-            if missing and not ctx.dry:
-                raise SystemExit("--skip-retopo found no padded blend for: %s. Looked under %s and the SWAT "
-                                 "retopo layout; run the source step for these instead."
-                                 % (", ".join(missing), short(root)))
-            ctx.padded = found
-            if not ctx.dry:                  # a dry run creates no step folder, so there is nowhere to record into
-                run.record(root)
+            # `--skip-retopo` IS NO LONGER "NEWEST retopo-build FOLDER WINS". After the QuadriFlow
+            # (255) and QuadWild (259) bake-offs that picked a rejected experiment mesh. It now
+            # reuses the base's approved `_retopo`, or the manifest's `padded_path` after proving
+            # the build is not an experiment - see `stage_source_skip_retopo`.
+            stage_source_skip_retopo(run, ctx)
         else:
             # Resolve the input FIRST. A step that starts part-way through has to find its predecessor's
             # artifact on disk, and refusing here is cheaper than discovering it inside Blender.
