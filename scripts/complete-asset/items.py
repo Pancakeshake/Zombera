@@ -108,26 +108,48 @@ ALIASES = {
     "Black_Boots": "Swat Boots",
 }
 
-# ROWS WHOSE COMMITTED SELECTION IS STAGED, NOT RE-FITTED. These are the legacy equip rows whose
-# shipped fit predates the current equip code: re-running today's placer on the SAME input moves
-# them (measured: Camo_boots 591.8 mm, Camo_Pants 205-212 mm, Camo_Hat 97-101 mm) and the topology
-# cells whose cut/assemble vertex count differs from the shipped object. The committed selection is
-# the shipped geometry, so the pipeline stages that object over this build's own layout instead of
+# ROWS WHOSE COMMITTED SELECTION IS STAGED, NOT RE-FITTED. These are the rows whose from-source
+# fit did not pass the build-337 judgement (`artifacts/unfreeze/REPORT.md`): a worse scorecard
+# verdict, a detached-garment reading, or a visibly worse render. The committed selection is the
+# shipped geometry, so the pipeline stages that object over this build's own layout instead of
 # re-fitting it. This is a recorded rule, not a build-number special case: the source build comes
 # from each item's `body_builds` in `garment_records.json`.
+#
+# REMOVED AFTER THE BUILD-337 JUDGEMENT (now derived, not staged -- evidence in
+# `artifacts/unfreeze/REPORT.md`, "ADOPT-SOURCE" table):
+#   Brown_Cowboy_Boots, Camo_Pants, Denim_Shorts, Swat Armour, Swat Boots, Swat Pants  (both bodies)
+# and the F body of Denim_Jacket / Fur_Rimmed_Jacket (their recorded drape recipe is SHA1-exact) /
+# Hi_Vis_Pants / Leather_Pants / Suit_Pants and the M body of Police_Pants / Swat_Gloves / Swat
+# Helmet (those live in KEEP_SELECTED_BODIES below).
 KEEP_SELECTED = frozenset({
-    "Brown_Cowboy_Boots", "Camo_Hat", "Camo_Pants", "Camo_boots",
-    "Denim_Jacket", "Denim_Shorts", "Fur_Rimmed_Jacket", "Gym_Shorts",
-    "Hi_Vis_Pants", "Leather_Pants", "Police_Hat", "Police_Pants", "Police_Shirt",
-    "Singlet_Shirt", "Suit_Pants", "Swat Armour", "Swat Boots", "Swat Helmet",
-    "Swat Pants", "Swat_Gloves",
+    "Camo_Hat", "Camo_boots",
+    # Camo_Pants re-frozen by the architect: the build-346 from-source fit is baggy with a sagging
+    # crotch in a same-lighting render against shipped (scorecard GOOD both ways; the eye decides).
+    "Camo_Pants",
+    "Gym_Shorts",
+    "Police_Hat", "Police_Shirt",
+    "Singlet_Shirt",
 })
 # Items whose shipped object is only in the fitted RECORD snapshot (`clothes-base.blend`); the
 # record's `good_build` report is not the blend that carries the fingerprint (Swat Helmet's M).
 KEEP_SELECTED_FROM_BASE = frozenset({"Swat Helmet"})
-# One body only. White_Shirt male is the adopted posed fit; the female equip fit is the row whose
-# scorecard regressed (GOOD -> CLOSE), so only F stages the committed selection.
-KEEP_SELECTED_BODIES = {"White_Shirt": {"F"}}
+# One body only. `White_Shirt` F is the equip fit that regressed; `Hi_Vis_Pants`, `Leather_Pants`,
+# `Police_Pants`, `Suit_Pants`, `Swat Helmet`, `Swat Pants` and `Swat_Gloves` keep the body whose
+# from-source fit did not pass the render/verdict/detach judgement in artifacts/unfreeze/REPORT.md.
+KEEP_SELECTED_BODIES = dict([
+    ("White_Shirt", {"F"}),
+    # Swat Armour F re-frozen by the architect: the from-source fit shows skin through the back of
+    # the shoulders in a same-lighting render; M is the same as shipped and stays derived.
+    ("Swat Armour", {"F"}),
+    ("Denim_Jacket", {"M"}),
+    ("Fur_Rimmed_Jacket", {"M"}),
+    ("Hi_Vis_Pants", {"F"}),
+    ("Leather_Pants", {"F"}),
+    ("Police_Pants", {"M"}),
+    ("Suit_Pants", {"F"}),
+    ("Swat Helmet", {"F"}),
+    ("Swat_Gloves", {"M"}),
+])
 
 # THE CONFORM SET HAS TWO ORIGINS AND THEY ARE NOT THE SAME LIST. `--conform-garments` defaults to the two names
 # the draped pieces were measured on (`White_Shirt,Camo_Pants`), which is what makes a spec-less run reproduce
@@ -842,6 +864,7 @@ ITEMS = {
     # the palm, cuff and back of the hand do not move. It is a property of the SOURCE, not tuning of the result.
     "Fire_Mans_Gloves": dict(slot="Hands", openings="none",  # pinned, not measured under the 2026-10-25 rule
                              median_allowed_m=0.060, shell_clear=False, poly_budget=1000,
+                             fit_method={"M": ("bodyshell", ""), "F": ("bodyshell", "")},
                              glove_conform=True, source_method=False, glove_fingers=False, glove_slide=True,
                              # ONE INITIAL PLACEMENT, THEN EYES. `glove_placer="frames"` places each shell by
                              # matching an orthonormal frame built the same way on the glove and on the hand's
@@ -979,10 +1002,15 @@ ITEMS = {
     # shells, so the classifier rejects them as wrists.
     "Black_Tactical_Gloves": dict(slot="Hands", poly_budget=1000, source_method=False,  # copied from Swat_Gloves, untested
                                   source_clean="rips", openings="gloves",  # DIFFERS: auto False (0 loops); pin keeps the rips clean explicit
-                                  shell_clear=False, glove_conform=True),  # 0 loops: closed shell
+                                  shell_clear=False, glove_conform=True,  # 0 loops: closed shell
+                                  # ACCEPTED BODY-SHELL METHOD (artifacts/gloveshell2/REPORT.md):
+                                  # the shape comes from the body's own hand, the look from this
+                                  # build's own fitted authored glove.  The pipeline runs it last.
+                                  fit_method={"M": ("bodyshell", ""), "F": ("bodyshell", "")}),
     "Brown_Leather_Gloves": dict(slot="Hands", poly_budget=1000, source_method=False,  # copied from Swat_Gloves, untested
                                  source_clean="rips", openings="gloves",  # DIFFERS: auto False (0 loops); pin keeps the rips clean explicit
                                  shell_clear=False, glove_conform=True,
+                                 fit_method={"M": ("bodyshell", ""), "F": ("bodyshell", "")},
                                  # lab fit-new12: frames 19/20 vs legacy 18/20 (the only failure left is the
                                  # Female p95 0.0605 against 0.060); the frame match also halves the score.
                                  glove_placer="frames", glove_register=True,  # 0 loops: closed shell
@@ -995,12 +1023,14 @@ ITEMS = {
     "Rubber_Gloves": dict(slot="Hands", poly_budget=1000, source_method=False,  # copied from Swat_Gloves, untested
                           source_clean="rips", openings="gloves",  # DIFFERS: auto False (0 loops); pin keeps the rips clean explicit
                           shell_clear=False, glove_conform=True,
+                          fit_method={"M": ("bodyshell", ""), "F": ("bodyshell", "")},
                           # lab fit-new12: both 20/20, frames wins on score (118/135 vs 142/163) and folds
                           # (250/243 vs 295/270).
                           glove_placer="frames", glove_register=True),  # 0 loops: closed shell
     "Surgical_Gloves": dict(slot="Hands", poly_budget=1000, source_method=False,  # copied from Swat_Gloves, untested
                             source_clean="rips", openings="gloves",  # DIFFERS: auto False (0 loops); pin keeps the rips clean explicit
                             shell_clear=False, glove_conform=True,
+                            fit_method={"M": ("bodyshell", ""), "F": ("bodyshell", "")},
                             # MEASURED 2026-10-26: the source's two hand islands (388 v / 387 v) are only
                             # 2.49 mm apart at centre X, and at 1000 quads with `--symmetry X` Quad Remesher
                             # bridged them into ONE 751-vert island spanning -0.4754..0.4754 plus a 17-vert
@@ -1409,7 +1439,7 @@ def validate_cap_front(name, placer, front):
         raise ItemError("%r has front_axis %r; must be one of %s" % (name, front, ", ".join(CAP_FRONT_AXES)))
 
 
-FIT_METHODS = ("drape", "posed")
+FIT_METHODS = ("drape", "posed", "bodyshell")
 
 
 def validate_fit_method(name, value):

@@ -1613,6 +1613,41 @@ def check_fit_method():
         check("fit_method: %s %s is %s (build %d)" % (name, tag, method, build),
               bool(cell) and cell[0] == method and isinstance(cell[1], str),
               repr(cell)[:90] if cell else "MISSING")
+    # ACCEPTED BODY-SHELL RECIPE: five glove rows, both bodies. It is a registered method, not an
+    # arbitrary script name, and the pipeline drives it last on its own fitted authored glove.
+    check("fit_method: bodyshell is a registered recipe", "bodyshell" in items.FIT_METHODS,
+          repr(items.FIT_METHODS))
+    try:
+        items.validate_fit_method("Synthetic_Glove", {"M": ("bodyshell", ""),
+                                                      "F": ("bodyshell", "")})
+        parsed = True
+    except items.ItemError:
+        parsed = False
+    check("fit_method: bodyshell parses as a recipe", parsed)
+    for name in ("Black_Tactical_Gloves", "Brown_Leather_Gloves", "Fire_Mans_Gloves",
+                 "Rubber_Gloves", "Surgical_Gloves"):
+        method = items.resolve(name).get("fit_method") or {}
+        check("fit_method: %s runs bodyshell on both bodies" % name,
+              method.get("M", (None,))[0] == "bodyshell"
+              and method.get("F", (None,))[0] == "bodyshell", repr(method))
+    check("dry-run: KEEP_SELECTED count is printed",
+          "keep_count_line(ctx.rows" in inspect.getsource(pipeline.stage_fit),
+          pipeline.keep_count_line([items.resolve("Camo_boots")], ["Male", "Female"]))
+    # The body-shell pass calls the same spec updater after the drape/posed pass has already written
+    # the dict form. Reading that form must not crash the run.
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        spec_path = os.path.join(tmp, "spec.json")
+        json.dump([{"source_object": "Rubber_Gloves",
+                    "fit_method": {"M": {"method": "bodyshell", "args": ""},
+                                   "F": {"method": "bodyshell", "args": ""}}}],
+                  open(spec_path, "w", encoding="utf-8"))
+        try:
+            pipeline.update_spec_methods(spec_path, [], {"cells": []})
+            spec_ok = True
+        except (KeyError, TypeError, ValueError):
+            spec_ok = False
+        check("body-shell: spec updater accepts its own dict form", spec_ok)
     for name in sorted(items.ITEMS):
         method = items.resolve(name).get("fit_method") or {}
         for tag, cell in method.items():

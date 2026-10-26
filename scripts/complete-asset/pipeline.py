@@ -49,6 +49,7 @@ FIT = os.path.join(REPO, "scripts", "blender", "EquipClothesOnUmaBody.py")
 # the layout template, so no other build's `fitted.blend` is ever read.
 DRAPE = os.path.join(REPO, "scripts", "blender", "fit_cloth_drape.py")
 POSED = os.path.join(REPO, "scripts", "blender", "fit_posed_garment.py")
+BODY_SHELL = os.path.join(REPO, "scripts", "blender", "fit_glove_bodyshell.py")
 STAGE_FIT = os.path.join(REPO, "scripts", "blender", "stage_fit.py")
 TAG_OF = {"Male": "M", "Female": "F"}
 BODY_OF_TAG = {"M": "Male", "F": "Female"}
@@ -1135,7 +1136,13 @@ def update_spec_methods(spec_path, cells, summary):
             continue
         item_methods = {}
         for tag, cell in methods.items():
-            item_methods[tag] = {"method": cell[0], "args": cell[1]}
+            # `spec.json` is written twice in one run: the first pass stores the registry's tuple
+            # form, and a later pass (body-shell, after the method rows) reads the already-rewritten
+            # dict form. Accept both rather than making the second pass depend on write order.
+            if isinstance(cell, dict):
+                item_methods[tag] = {"method": cell.get("method"), "args": cell.get("args")}
+            else:
+                item_methods[tag] = {"method": cell[0], "args": cell[1]}
         row["fit_method"] = item_methods
         result = {}
         for tag, cell in by_item.get(row.get("source_object"), {}).items():
@@ -1259,6 +1266,11 @@ def keep_cells(rows, bodies):
     return cells
 
 
+def keep_count_line(rows, bodies):
+    """The one line `--dry-run` prints so the frozen set cannot change unnoticed."""
+    return "KEEP_SELECTED cells=%d" % len(keep_cells(rows, bodies))
+
+
 def stage_keep_cells(run, ctx, cells):
     """Stage each committed selection over this build's own object, in one Blender pass."""
     if not cells:
@@ -1294,6 +1306,84 @@ def stage_keep_cells(run, ctx, cells):
     return cells
 
 
+def png_size(path):
+    """(width, height) from the PNG IHDR, with no image library needed."""
+    import struct
+    try:
+        with open(path, "rb") as handle:
+            head = handle.read(24)
+        if head[:8] != b"\x89PNG\r\n\x1a\n":
+            return None
+        return tuple(struct.unpack(">II", head[16:24]))
+    except OSError:
+        return None
+
+
+def stage_bodyshell_cells(run, ctx, cells):
+    """The accepted body-shell recipe, on THIS build's own fitted authored gloves.
+
+    One Blender session builds every requested glove from the body's own hand, writes the 1024 maps
+    into the fit step's `textures/` folder (the same place a build's maps live) and saves a full copy
+    of the fitted blend with `<Item>_<tag>` replaced. Nothing from another build is read.
+    """
+    if not cells:
+        return []
+    if not ctx.fitted:
+        raise SystemExit("body-shell cells need the fit step's own fitted.blend")
+    items = sorted({cell["item"] for cell in cells})
+    races = []
+    for cell in cells:
+        if cell["tag"] not in races:
+            races.append(cell["tag"])
+    out_dir = run.log("body-shell")
+    tex_dir = run.log("textures")
+    out_blend = run.log("fitted-bodyshell.blend")
+    report_json = os.path.join(out_dir, "build_report.json")
+    log = run.log("body-shell.log")
+    for cell in cells:
+        run.line("FIT_METHOD|%s|bodyshell|-|input=this build's fitted authored glove" % cell["object"])
+    args = [ctx.fitted, "--python", BODY_SHELL, "--", "--blend", ctx.fitted,
+            "--out", out_dir, "--tex-dir", tex_dir, "--items", ",".join(items),
+            "--races", ",".join(races), "--replace", "--blend-out", out_blend]
+    text = blender(args, log)
+    saved = "BODYSHELL_SAVED|" in text and os.path.isfile(out_blend)
+    run.gate("13 body-shell fit saved every glove",
+             (saved, "%d cell(s), %s" % (len(cells), short(out_blend)) if saved else
+              "no BODYSHELL_SAVED marker or no output blend"))
+    if not saved:
+        return cells
+    missing, wrong = [], []
+    for cell in cells:
+        for kind in ("basecolor", "normal", "roughness"):
+            path = os.path.join(tex_dir, "%s_%s_%s.png" % (cell["item"], cell["tag"], kind))
+            if not os.path.isfile(path):
+                missing.append(os.path.basename(path))
+                continue
+            if png_size(path) != (1024, 1024):
+                wrong.append("%s=%s" % (os.path.basename(path), png_size(path)))
+    run.gate("14 body-shell 1024 maps exist for every cell",
+             (not missing and not wrong,
+              "%d x 1024² maps in %s" % (len(cells) * 3, short(tex_dir))
+              if not missing and not wrong else
+              "missing: %s; wrong size: %s" % (", ".join(missing[:4]), ", ".join(wrong[:4]))))
+    # The build's fitted blend becomes the body-shell copy; every other object is untouched by the
+    # script's save path (it copies the full scene, not the method's 2-body score scene).
+    ctx.fitted = out_blend
+    try:
+        with open(ctx.fit_report, "a", encoding="utf-8") as handle:
+            handle.write("\n  --- body-shell recipe (build's own fitted authored gloves) ---\n")
+            for cell in cells:
+                handle.write("  BODY_SHELL|%s|fit_glove_bodyshell.py|input=this build\n"
+                             % cell["object"])
+    except OSError:
+        pass
+    update_spec_methods(run.log("spec.json"), cells, {"cells": []})
+    run.note("body-shell: %d glove cell(s) rebuilt from the body's own hand with 1024 maps in %s"
+             % (len(cells), short(tex_dir)))
+    run.record(log, out_blend, report_json, tex_dir)
+    return cells
+
+
 def stage_method_cells(run, ctx, cells, groups_before):
     """Run the method fits (<=3 at a time), join them into one staging pass, then re-verify."""
     method_dir = run.log("method")
@@ -1308,7 +1398,9 @@ def stage_method_cells(run, ctx, cells, groups_before):
               "all %d cell(s) use the blend their stage.json records" % len(cells)
               if not missing_input else
               "fallback to this build's assembled for: %s" % ", ".join(missing_input)))
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    # ONE METHOD BLENDER AT A TIME in this session. The accepted method fits are independent, but the
+    # box also carries other Blender work; serialising here keeps this pipeline's own concurrency at 1.
+    with ThreadPoolExecutor(max_workers=1) as pool:
         futures = [pool.submit(run_method_cell, run, ctx, cell, method_dir) for cell in cells]
         cells = [future.result() for future in futures]
     bad = [cell["object"] for cell in cells if not cell["ok"]]
@@ -1381,7 +1473,11 @@ def stage_fit(run, ctx):
     fit_spec = run.log("spec-fit.json")
     print("    reading %s" % short(source), flush=True)
     groups = fit_groups(fit_rows)
-    methods = method_cells(fit_rows, run.bodies)
+    all_methods = method_cells(fit_rows, run.bodies)
+    # A body-shell cell is not a drape/posed method: it runs LAST, on this build's own fitted glove,
+    # and replaces the object in the blend rather than staging a single object over an equip template.
+    shells = [cell for cell in all_methods if cell["method"] == "bodyshell"]
+    methods = [cell for cell in all_methods if cell["method"] != "bodyshell"]
     for row in ctx.rows:
         run.line("FIT_ARGS|%s|%s" % (row["source_object"], row.get("fit_args") or "none"))
     if ctx.dry:
@@ -1394,11 +1490,12 @@ def stage_fit(run, ctx):
             else:
                 run.note("(dry-run) group %d/%d: fit %s with fit_args %s"
                          % (i, len(groups), ", ".join(group["names"]), group["fit_args"] or "none"))
-        for cell in methods:
+        for cell in all_methods:
+            where = ("this build's fitted authored glove" if cell["method"] == "bodyshell"
+                     else short(cell.get("input_blend") or "this build's assembled.blend"))
             run.note("(dry-run) cell %-28s %s %-5s: %s %s <- %s"
                      % (cell["object"], cell["tag"], cell["body"], cell["method"],
-                        cell["args"] or "(no extra args)",
-                        short(cell.get("input_blend") or "this build's assembled.blend")))
+                        cell["args"] or "(no extra args)", where))
         equip = [row["source_object"] + SUFFIX[body]
                  for row in fit_rows for body in run.bodies
                  if TAG_OF[body] not in (row.get("fit_method") or {})]
@@ -1407,6 +1504,7 @@ def stage_fit(run, ctx):
         for cell in keep:
             run.note("(dry-run) would stage committed %s <- %s"
                      % (cell["object"], short(cell["input_blend"] or "-")))
+        print("  " + keep_count_line(ctx.rows, run.bodies), flush=True)
         return out
     # A BASE-INPUT FIT READS A NORMALISED COPY, never the base itself. The base is saved in the
     # deliverable view, so in a background open its hidden/excluded objects keep a stale
@@ -1508,6 +1606,10 @@ def stage_fit(run, ctx):
     # and the current fit code cannot reproduce it. Staging it after the methods keeps every body's
     # final object deterministic (White_Shirt F here, its male posed cell above).
     stage_keep_cells(run, ctx, keep)
+    # BODY-SHELL GLOVES LAST: they consume THIS build's own fitted authored glove (its cuff ring and
+    # its texture source), not a recorded input from another build, and they replace the object in a
+    # full copy of the fitted scene. See fit_glove_bodyshell.py for the accepted method.
+    stage_bodyshell_cells(run, ctx, shells)
     return out
 
 

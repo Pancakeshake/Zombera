@@ -1580,13 +1580,20 @@ def main():
     ap.add_argument("--no-bake", action="store_true")
     ap.add_argument("--no-param", action="store_true")
     ap.add_argument("--no-clearance", action="store_true")
+    # PIPELINE DRIVING ONLY.  The defaults above are the accepted method and are unchanged.  A build
+    # can ask for the 1024 maps in its own folder and for the shells to replace the authored gloves in
+    # a full copy of its fitted blend; neither flag changes a shell vertex or a texel.
+    ap.add_argument("--tex-dir", default="", help="map directory (default: <out>/textures)")
+    ap.add_argument("--blend-out", default="", help="save the full input scene, gloves replaced, here")
+    ap.add_argument("--replace", action="store_true",
+                    help="with --blend-out: replace <Item>_<tag> with the shell and save the full scene")
     args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     items = [s.strip() for s in args.items.split(",") if s.strip()]
     races = [s.strip() for s in args.races.split(",") if s.strip()]
     args.out = os.path.abspath(args.out)
     args.blend = os.path.abspath(args.blend)
     os.makedirs(args.out, exist_ok=True)
-    tex_dir = os.path.join(args.out, "textures")
+    tex_dir = os.path.abspath(args.tex_dir) if args.tex_dir else os.path.join(args.out, "textures")
     os.makedirs(tex_dir, exist_ok=True)
     score_dir = os.path.join(args.out, "score")
     os.makedirs(score_dir, exist_ok=True)
@@ -1662,6 +1669,37 @@ def main():
                              "normal": "flat (0.5, 0.5, 1) on the digit band"},
                    "shells": shell_info, "param_cells": param_info,
                    "bake": bake_stats}, fh, indent=1)
+
+    # ---- pipeline mode: put the shells into the build's OWN fitted blend.  This is the same `made`
+    # geometry and the same maps as the accepted artifact; only the save target differs.
+    if args.replace:
+        if not args.blend_out:
+            raise SystemExit("--replace needs --blend-out")
+        args.blend_out = os.path.abspath(args.blend_out)
+        replaced = []
+        for (item, tag), ob in made.items():
+            name = "%s_%s" % (item, tag)
+            old = bpy.data.objects.get(name)
+            collections = list(old.users_collection) if old is not None else []
+            if old is not None:
+                bpy.data.objects.remove(old, do_unlink=True)
+            for collection in list(ob.users_collection):
+                collection.objects.unlink(ob)
+            for collection in collections or [bpy.context.scene.collection]:
+                collection.objects.link(ob)
+            ob.name = name
+            ob.data.name = name
+            ob.hide_render = False
+            ob.hide_viewport = False
+            ob.hide_set(False)
+            replaced.append(name)
+        bpy.context.preferences.filepaths.save_version = 0
+        bpy.ops.wm.save_as_mainfile(filepath=args.blend_out, copy=True)
+        log("SAVED %s" % args.blend_out)
+        log("BODYSHELL_SAVED|%s|cells=%d|maps=%d" %
+            (args.blend_out, len(replaced), len([n for n in os.listdir(tex_dir) if n.endswith(".png")])))
+        log("DONE")
+        return
 
     # ---- sheets blend: bodies + the shipped pair + the shell pair (shells renamed *_shell)
     for (item, tag), ob in made.items():
