@@ -18,13 +18,29 @@
       "build": 308,
       "reason": "posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shirt_M, fit verify 9/10)"
     },
+    "Denim_Jacket|F": {
+      "build": 328,
+      "reason": "cloth-drape v4 adopted from artifacts/jacketdrape4 (Denim_Jacket_drape_F_v4: auto basis resolved acromion 0.7303, top seat; fit verify 10/10; drape input build271)"
+    },
+    "Fur_Rimmed_Jacket|F": {
+      "build": 329,
+      "reason": "cloth-drape v4 adopted from artifacts/jacketdrape4 (Fur_Rimmed_Jacket_drape_F_v4: auto basis resolved acromion 0.7550, top seat; fit verify 9/10, only stand-off p95 58.4 mm; drape input build317)"
+    },
     "Hi_Vis_Jacket|F": {
       "build": 325,
       "reason": "cloth-drape v3 adopted from artifacts/jacketdrape3 (Hi_Vis_Jacket_drape_F_v3: auto basis resolved back 0.8283, yoke seat; fit verify 10/10; drape input build271)"
     },
+    "Hi_Vis_Jacket|M": {
+      "build": 326,
+      "reason": "cloth-drape v4 adopted from artifacts/jacketdrape4 (Hi_Vis_Jacket_drape_M_v4: auto basis resolved median 0.8421, yoke seat; fit verify 10/10; drape input build271)"
+    },
     "High_Collared_Jacket|F": {
       "build": 324,
       "reason": "cloth-drape v3 adopted from artifacts/jacketdrape3 (High_Collared_Jacket_drape_F_v3: auto basis resolved acromion 0.8833, yoke seat; fit verify 10/10; drape input build318)"
+    },
+    "High_Collared_Jacket|M": {
+      "build": 327,
+      "reason": "cloth-drape v4 adopted from artifacts/jacketdrape4 (High_Collared_Jacket_drape_M_v4: auto basis resolved back 0.9740, yoke seat; fit verify 10/10; drape input build318)"
     },
     "Long_shirt|F": {
       "build": 315,
@@ -10765,12 +10781,29 @@
       "status": "pinned"
     },
     {
+      "body_builds": {
+        "F": 328,
+        "M": 253
+      },
+      "body_fitted_blend": {
+        "F": "A:\\Zombera\\clothes-fit\\build328\\steps\\04-fit\\fitted.blend"
+      },
+      "body_pins": {
+        "F": {
+          "build": 328,
+          "checks": {
+            "expected": 10,
+            "passed": 10
+          },
+          "evidence": "report",
+          "fit_args": "--item Denim_Jacket --race female --variant v4b --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last",
+          "reason": "cloth-drape v4 adopted from artifacts/jacketdrape4 (Denim_Jacket_drape_F_v4: auto basis resolved acromion 0.7303, top seat; fit verify 10/10; drape input build271)"
+        }
+      },
       "checks": {
         "Female": {
-          "expected": 11,
-          "failing": [
-            "stand-off as designed"
-          ],
+          "expected": 10,
+          "failing": [],
           "inferred": false,
           "passed": 10
         },
@@ -10794,20 +10827,21 @@
         "F": {
           "bounds": {
             "max": [
-              65.907761,
-              62.69278,
-              18.328751
+              66.402519,
+              52.981903,
+              13.984818
             ],
             "min": [
-              0.98828,
-              -65.849823,
-              -27.061625
+              0.719743,
+              -56.447895,
+              -29.25182
             ]
           },
+          "build": 328,
           "object": "Denim_Jacket_F",
-          "polys": 862,
-          "sha1": "d1f9764eb4110ba77509fba0d095f048c0036f91",
-          "verts": 905
+          "polys": 858,
+          "sha1": "7748403c4ccb3c7aec4f8188c0340d3ed2a44f74",
+          "verts": 903
         },
         "M": {
           "bounds": {
@@ -10837,9 +10871,10 @@
       "item": "Denim_Jacket",
       "keep_builds": [
         "build253",
+        "build328",
         "retopo-build236"
       ],
-      "reason": "shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run",
+      "reason": "shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run; BODY PIN F -> build 328 (cloth-drape v4 adopted from artifacts/jacketdrape4 (Denim_Jacket_drape_F_v4: auto basis resolved acromion 0.7303, top seat; fit verify 10/10; drape input build271)): 10/10 checks",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Denim_Jacket\" --race both --until fit --build 253",
       "slot": "Chest",
       "source": {
@@ -10953,14 +10988,33 @@
       "status": "pinned"
     },
     {
+      "body_builds": {
+        "F": 329,
+        "M": 250
+      },
+      "body_fitted_blend": {
+        "F": "A:\\Zombera\\clothes-fit\\build329\\steps\\04-fit\\fitted.blend"
+      },
+      "body_pins": {
+        "F": {
+          "build": 329,
+          "checks": {
+            "expected": 10,
+            "passed": 9
+          },
+          "evidence": "report",
+          "fit_args": "--item Fur_Rimmed_Jacket --race female --variant v4b --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last --post-sim-hem",
+          "reason": "cloth-drape v4 adopted from artifacts/jacketdrape4 (Fur_Rimmed_Jacket_drape_F_v4: auto basis resolved acromion 0.7550, top seat; fit verify 9/10, only stand-off p95 58.4 mm; drape input build317)"
+        }
+      },
       "checks": {
         "Female": {
-          "expected": 11,
+          "expected": 10,
           "failing": [
             "stand-off as designed"
           ],
           "inferred": false,
-          "passed": 10
+          "passed": 9
         },
         "Male": {
           "expected": 11,
@@ -10984,19 +11038,20 @@
         "F": {
           "bounds": {
             "max": [
-              67.279182,
-              63.786602,
-              22.857777
+              66.696999,
+              53.242191,
+              13.170062
             ],
             "min": [
-              -2.022748,
-              -62.623173,
-              -31.489494
+              -0.31065,
+              -57.223747,
+              -28.891031
             ]
           },
+          "build": 329,
           "object": "Fur_Rimmed_Jacket_F",
           "polys": 948,
-          "sha1": "77fc6c1ed1695e4a2f46735573b6a311c70fac68",
+          "sha1": "cf23069b7b77654f5486f1f2414e3f9647d9fe21",
           "verts": 999
         },
         "M": {
@@ -11027,9 +11082,10 @@
       "item": "Fur_Rimmed_Jacket",
       "keep_builds": [
         "build250",
+        "build329",
         "retopo-build238"
       ],
-      "reason": "adopted after sheet review",
+      "reason": "adopted after sheet review; BODY PIN F -> build 329 (cloth-drape v4 adopted from artifacts/jacketdrape4 (Fur_Rimmed_Jacket_drape_F_v4: auto basis resolved acromion 0.7550, top seat; fit verify 9/10, only stand-off p95 58.4 mm; drape input build317)): 9/10 checks",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Fur_Rimmed_Jacket\" --race both --until fit --build 250",
       "slot": "Chest",
       "source": {
@@ -11137,10 +11193,11 @@
     {
       "body_builds": {
         "F": 325,
-        "M": 253
+        "M": 326
       },
       "body_fitted_blend": {
-        "F": "A:\\Zombera\\clothes-fit\\build325\\steps\\04-fit\\fitted.blend"
+        "F": "A:\\Zombera\\clothes-fit\\build325\\steps\\04-fit\\fitted.blend",
+        "M": "A:\\Zombera\\clothes-fit\\build326\\steps\\04-fit\\fitted.blend"
       },
       "body_pins": {
         "F": {
@@ -11152,6 +11209,16 @@
           "evidence": "report",
           "fit_args": "--item Hi_Vis_Jacket --race female --variant v3 --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --outdir A:\\Zombera\\artifacts\\jacketdrape3\\out",
           "reason": "cloth-drape v3 adopted from artifacts/jacketdrape3 (Hi_Vis_Jacket_drape_F_v3: auto basis resolved back 0.8283, yoke seat; fit verify 10/10; drape input build271)"
+        },
+        "M": {
+          "build": 326,
+          "checks": {
+            "expected": 10,
+            "passed": 10
+          },
+          "evidence": "report",
+          "fit_args": "--item Hi_Vis_Jacket --race male --variant v4c1 --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last --post-sim-hem --cuff-reach 0",
+          "reason": "cloth-drape v4 adopted from artifacts/jacketdrape4 (Hi_Vis_Jacket_drape_M_v4: auto basis resolved median 0.8421, yoke seat; fit verify 10/10; drape input build271)"
         }
       },
       "checks": {
@@ -11162,10 +11229,8 @@
           "passed": 10
         },
         "Male": {
-          "expected": 11,
-          "failing": [
-            "stand-off as designed"
-          ],
+          "expected": 10,
+          "failing": [],
           "inferred": false,
           "passed": 10
         }
@@ -11200,19 +11265,20 @@
         "M": {
           "bounds": {
             "max": [
-              73.316589,
-              68.256386,
-              19.517969
+              81.230652,
+              44.109947,
+              17.604929
             ],
             "min": [
-              -0.303863,
-              -66.952568,
-              -32.468323
+              2.310171,
+              -42.111877,
+              -26.034567
             ]
           },
+          "build": 326,
           "object": "Hi_Vis_Jacket_M",
           "polys": 992,
-          "sha1": "936df1cbf6fdf309e354dfafedcdfe6bcabf85e2",
+          "sha1": "c58ddeec33f2b22488bd234a84873f28fc226941",
           "verts": 1023
         }
       },
@@ -11226,9 +11292,10 @@
       "keep_builds": [
         "build253",
         "build325",
+        "build326",
         "retopo-build236"
       ],
-      "reason": "shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run; BODY PIN F -> build 325 (cloth-drape v3 adopted from artifacts/jacketdrape3 (Hi_Vis_Jacket_drape_F_v3: auto basis resolved back 0.8283, yoke seat; fit verify 10/10; drape input build271)): 10/10 checks",
+      "reason": "shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run; BODY PIN M -> build 326 (cloth-drape v4 adopted from artifacts/jacketdrape4 (Hi_Vis_Jacket_drape_M_v4: auto basis resolved median 0.8421, yoke seat; fit verify 10/10; drape input build271)): 10/10 checks; BODY PIN F -> build 325 (cloth-drape v3 adopted from artifacts/jacketdrape3 (Hi_Vis_Jacket_drape_F_v3: auto basis resolved back 0.8283, yoke seat; fit verify 10/10; drape input build271)): 10/10 checks",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Hi_Vis_Jacket\" --race both --until fit --build 253",
       "slot": "Chest",
       "source": {
@@ -11344,10 +11411,11 @@
     {
       "body_builds": {
         "F": 324,
-        "M": 250
+        "M": 327
       },
       "body_fitted_blend": {
-        "F": "A:\\Zombera\\clothes-fit\\build324\\steps\\04-fit\\fitted.blend"
+        "F": "A:\\Zombera\\clothes-fit\\build324\\steps\\04-fit\\fitted.blend",
+        "M": "A:\\Zombera\\clothes-fit\\build327\\steps\\04-fit\\fitted.blend"
       },
       "body_pins": {
         "F": {
@@ -11359,6 +11427,16 @@
           "evidence": "report",
           "fit_args": "--item High_Collared_Jacket --race female --variant v3 --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --outdir A:\\Zombera\\artifacts\\jacketdrape3\\out",
           "reason": "cloth-drape v3 adopted from artifacts/jacketdrape3 (High_Collared_Jacket_drape_F_v3: auto basis resolved acromion 0.8833, yoke seat; fit verify 10/10; drape input build318)"
+        },
+        "M": {
+          "build": 327,
+          "checks": {
+            "expected": 10,
+            "passed": 10
+          },
+          "evidence": "report",
+          "fit_args": "--item High_Collared_Jacket --race male --variant v4c2 --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last --cuff-target 1.02 --no-cuff-shorten",
+          "reason": "cloth-drape v4 adopted from artifacts/jacketdrape4 (High_Collared_Jacket_drape_M_v4: auto basis resolved back 0.9740, yoke seat; fit verify 10/10; drape input build318)"
         }
       },
       "checks": {
@@ -11369,10 +11447,8 @@
           "passed": 10
         },
         "Male": {
-          "expected": 11,
-          "failing": [
-            "stand-off as designed"
-          ],
+          "expected": 10,
+          "failing": [],
           "inferred": false,
           "passed": 10
         }
@@ -11407,19 +11483,20 @@
         "M": {
           "bounds": {
             "max": [
-              73.576729,
-              66.747574,
-              18.224588
+              81.254326,
+              49.00922,
+              17.402267
             ],
             "min": [
-              -0.632547,
-              -67.514946,
-              -37.137943
+              -0.480232,
+              -53.303185,
+              -25.93932
             ]
           },
+          "build": 327,
           "object": "High_Collared_Jacket_M",
           "polys": 900,
-          "sha1": "cc48d67b98c2ec1f031173b0ec2cba3d6a4b537d",
+          "sha1": "65f80828f22e83444a4cd5aeb2bbe2bdd7bf527c",
           "verts": 960
         }
       },
@@ -11433,9 +11510,10 @@
       "keep_builds": [
         "build250",
         "build324",
+        "build327",
         "retopo-build236"
       ],
-      "reason": "adopted after sheet review; BODY PIN F -> build 324 (cloth-drape v3 adopted from artifacts/jacketdrape3 (High_Collared_Jacket_drape_F_v3: auto basis resolved acromion 0.8833, yoke seat; fit verify 10/10; drape input build318)): 10/10 checks",
+      "reason": "adopted after sheet review; BODY PIN M -> build 327 (cloth-drape v4 adopted from artifacts/jacketdrape4 (High_Collared_Jacket_drape_M_v4: auto basis resolved back 0.9740, yoke seat; fit verify 10/10; drape input build318)): 10/10 checks; BODY PIN F -> build 324 (cloth-drape v3 adopted from artifacts/jacketdrape3 (High_Collared_Jacket_drape_F_v3: auto basis resolved acromion 0.8833, yoke seat; fit verify 10/10; drape input build318)): 10/10 checks",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"High_Collared_Jacket\" --race both --until fit --build 250",
       "slot": "Chest",
       "source": {
@@ -11782,6 +11860,10 @@
     "build323",
     "build324",
     "build325",
+    "build326",
+    "build327",
+    "build328",
+    "build329",
     "retopo-build140",
     "retopo-build177",
     "retopo-build218",
@@ -12158,6 +12240,54 @@
         }
       ]
     },
+    "build326": {
+      "bytes": 447135673,
+      "items": [
+        "Hi_Vis_Jacket"
+      ],
+      "paths": [
+        {
+          "bytes": 447135673,
+          "path": "build326/"
+        }
+      ]
+    },
+    "build327": {
+      "bytes": 447137431,
+      "items": [
+        "High_Collared_Jacket"
+      ],
+      "paths": [
+        {
+          "bytes": 447137431,
+          "path": "build327/"
+        }
+      ]
+    },
+    "build328": {
+      "bytes": 447127459,
+      "items": [
+        "Denim_Jacket"
+      ],
+      "paths": [
+        {
+          "bytes": 447127459,
+          "path": "build328/"
+        }
+      ]
+    },
+    "build329": {
+      "bytes": 447137984,
+      "items": [
+        "Fur_Rimmed_Jacket"
+      ],
+      "paths": [
+        {
+          "bytes": 447137984,
+          "path": "build329/"
+        }
+      ]
+    },
     "retopo-build140": {
       "bytes": 80769233,
       "items": [
@@ -12326,8 +12456,8 @@
       ]
     }
   },
-  "keep_builds_size": "24.0 GiB",
-  "keep_builds_size_bytes": 25765144129,
+  "keep_builds_size": "25.7 GiB",
+  "keep_builds_size_bytes": 27553682676,
   "pins": {
     "Brown_Cowboy_Boots": {
       "build": 242,

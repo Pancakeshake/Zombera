@@ -141,6 +141,19 @@ BODY_PINS = {
     ("Hi_Vis_Jacket", "F"): (
         325, "cloth-drape v3 adopted from artifacts/jacketdrape3 (Hi_Vis_Jacket_drape_F_v3: auto basis "
              "resolved back 0.8283, yoke seat; fit verify 10/10; drape input build271)"),
+    ("Hi_Vis_Jacket", "M"): (
+        326, "cloth-drape v4 adopted from artifacts/jacketdrape4 (Hi_Vis_Jacket_drape_M_v4: auto basis "
+             "resolved median 0.8421, yoke seat; fit verify 10/10; drape input build271)"),
+    ("High_Collared_Jacket", "M"): (
+        327, "cloth-drape v4 adopted from artifacts/jacketdrape4 (High_Collared_Jacket_drape_M_v4: auto "
+             "basis resolved back 0.9740, yoke seat; fit verify 10/10; drape input build318)"),
+    ("Denim_Jacket", "F"): (
+        328, "cloth-drape v4 adopted from artifacts/jacketdrape4 (Denim_Jacket_drape_F_v4: auto basis "
+             "resolved acromion 0.7303, top seat; fit verify 10/10; drape input build271)"),
+    ("Fur_Rimmed_Jacket", "F"): (
+        329, "cloth-drape v4 adopted from artifacts/jacketdrape4 (Fur_Rimmed_Jacket_drape_F_v4: auto "
+             "basis resolved acromion 0.7550, top seat; fit verify 9/10, only stand-off p95 58.4 mm; "
+             "drape input build317)"),
     ("Long_shirt", "M"): (
         314, "cloth-drape v2 adopted from artifacts/shirtdrape3 (Long_shirt_drape_M_A: placement v3, "
              "collar scale 1.1208, seat top; fit verify 9/10, only stand-off p95 73.8 mm)"),
