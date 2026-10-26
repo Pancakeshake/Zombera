@@ -47,6 +47,8 @@ ITEM = "Brown_Leather_Jacket"
 BODY = "UMA_Human_Male"
 RIG = "Hips"
 ARM_GROUPS = None
+# Sleeve-opening detection rule; `--cuff-rule` sets it in main. `jacket` keeps the 20-vertex ring rule.
+CUFF_RULE = "jacket"
 
 RACES = {
     "male": {"body": "UMA_Human_Male", "rig": "Hips", "tag": "Male", "suffix": "_M",
@@ -126,13 +128,21 @@ def args():
                    help="v2 scales by the body's back width + ease and seats the yoke on the shoulder "
                         "surface at +5 mm; v3 scales from a SLEEVE-FREE basis (--scale-basis) and then "
                         "uses the same shoulder-surface seat; v1 is the previous joint-width scale")
-    p.add_argument("--scale-basis", default="collar", choices=("collar", "shoulder", "median"),
+    p.add_argument("--scale-basis", default="collar",
+                   choices=("collar", "shoulder", "median", "back", "acromion", "auto"),
                    help="v3: garment width basis. collar = garment neck opening vs the body's collar "
                         "section (the shipped fit's rule); shoulder = top (sleeve-free) height band vs "
-                        "the body's shoulder-joint width; median = the previous buggy 10-band median")
-    p.add_argument("--v3-seat", default="yoke", choices=("yoke", "top"),
+                        "the body's shoulder-joint width; median = the previous buggy 10-band median; "
+                        "back = the jacketdrape2 rule (body back width + 2*ease over the same band); "
+                        "acromion = the garment's widest sub-max band (the acromion/sleeve-cap band) "
+                        "vs the body's OUTER shoulder width - the shoulder-band basis that is not "
+                        "contaminated by a tall collar in the top 10%; auto = measure every candidate "
+                        "and pick the one whose SEATED hem is closest to the hip goal, preferring the "
+                        "widest yoke")
+    p.add_argument("--v3-seat", default="yoke", choices=("yoke", "top", "auto"),
                    help="v3: yoke = drop until upward-facing yoke vertices rest +5 mm above the body "
-                        "(jacketdrape2 rule); top = seat the bbox top on the body shoulder line (v1 seat)")
+                        "(jacketdrape2 rule); top = seat the bbox top on the body shoulder line (v1 seat); "
+                        "auto = pick the seat whose seated hem is closest to the hip goal")
     p.add_argument("--v3-y-scale-override", type=float, default=0.0,
                    help="v3: override the Y depth-fit scale (0 solves it, 1 disables the depth fit)")
     p.add_argument("--back-ease", type=float, default=0.025,
@@ -147,6 +157,26 @@ def args():
                    help="v2: softly pin the front-edge vertices at chest height (keep) or leave them free")
     p.add_argument("--front-pin-stiffness", type=float, default=0.20,
                    help="v2: PIN weight for the soft front-edge pins")
+    p.add_argument("--front-pin-lower", type=float, default=0.0,
+                   help="v2: extend the soft front-edge pin zone this far BELOW the armpit (m). The "
+                        "default 0 keeps the previous armpit +/-10 cm zone")
+    p.add_argument("--front-pin-width", type=float, default=0.0,
+                   help="v2: also pin front-facing vertices within this distance (m) of the innermost "
+                        "one per z bin, giving the pin a strip to hold instead of one column (0 = off)")
+    p.add_argument("--conform", action="store_true",
+                   help="bounded post-sim conform toward a target stand-off shell (the adopted posed "
+                        "fit's own conform_toward_body); off keeps every previous number")
+    p.add_argument("--conform-limit", type=float, default=0.050,
+                   help="conform: only vertices standing off more than this move (m)")
+    p.add_argument("--conform-target", type=float, default=0.032,
+                   help="conform: the shell they move toward (m)")
+    p.add_argument("--conform-step", type=float, default=0.012,
+                   help="conform: per-round displacement cap (m)")
+    p.add_argument("--conform-max", type=float, default=0.040,
+                   help="conform: per-vertex total displacement cap (m)")
+    p.add_argument("--conform-boundary-max", type=float, default=0.010,
+                   help="conform: total cap for the authored hem/neck/cuff boundaries (m)")
+    p.add_argument("--conform-rounds", type=int, default=3)
     p.add_argument("--pre-settle", type=int, default=0,
                    help="hold the start pose this many frames before animating to the A-pose")
     p.add_argument("--cuff-reach", type=float, default=0.0,
@@ -154,6 +184,16 @@ def args():
                         "wrist (blend distance in m; 0 = off)")
     p.add_argument("--forearm-target", type=float, default=80.0,
                    help="re-seat the sleeve until this %% of elbow->wrist arm vertices are enclosed")
+    p.add_argument("--start-blend", type=float, default=0.0,
+                   help="start the arms this far (0..1) from the jacket's own sleeve axis toward the "
+                        "body's A-pose axis. 0 is the previous start pose; a half-way start halves the "
+                        "arm rotation the cloth has to survive, which is what keeps the cuff at the wrist")
+    p.add_argument("--cuff-target", type=float, default=0.98,
+                   help="cuff centre target as a fraction of shoulder->hand (1.0 = the wrist)")
+    p.add_argument("--cuff-rule", default="jacket", choices=("jacket", "auto", "geometric"),
+                   help="sleeve-opening detection: jacket = the 20-vertex ring rule (previous "
+                        "default); geometric = any 8+-vertex loop with a 1.5-20 cm radius outboard "
+                        "of the torso (shirt rule); auto = ring first, then geometric")
     a = p.parse_args(argv[sep + 1:])
     preset = PRESETS[a.preset]
     for key, value in preset.items():
@@ -272,23 +312,24 @@ def mesh_components(tris, count):
     return comps
 
 
-def cuff_loops(pts0, tris, e0, cx0, preset, torso_half):
+def cuff_loops(pts0, tris, e0, cx0, preset, torso_half, rule="jacket"):
     """Boundary loops that are the two cuff openings, per side.
 
-    The jacket's cuffs are exactly 20-vertex rings just above the hem band - the previous behaviour is kept
-    verbatim for that preset. A shirt's cuff can be 12/21 vertices with a 2-20 cm radius and can sit AT the
-    hem (a long-sleeve source authored with arms down), so the shirt rule is geometric: a simple boundary
-    loop of >=8 vertices, mean radius 0.015-0.20 m, outboard of the torso end, and the most lateral loop on
-    each side. The hem (~0.35-0.46 m radius) and neck (~0.16-0.55 m) are excluded by the radius band; a
-    16-vertex fold loop further inboard loses to the cuff on |x|.
+    The jacket's own cuffs are 20-vertex rings just above the hem band and the previous behaviour is
+    kept verbatim for that preset (`rule=jacket`). A jacket source whose cuff is a different ring (or
+    which has a front/collar loop instead) is found by the geometric shirt rule: a boundary loop of
+    >=8 vertices, mean radius 0.015-0.20 m, outboard of the torso end, most lateral per side.
+    `rule=auto` tries the jacket ring first and falls back to the geometric one.
     """
     out = {}
-    if preset == "jacket":
+    if preset == "jacket" and rule in ("jacket", "auto"):
         for c in boundary_loops(tris):
             ctr = sum((pts0[i] for i in c), Vector()) / len(c)
             if len(c) == 20 and ctr.z < e0[4] + 0.20 * (e0[5] - e0[4]):
                 out["L" if ctr.x > cx0 else "R"] = c
-        return out
+        if len(out) == 2 or rule == "jacket":
+            return out
+        out = {}
     picked = {}
     for c in boundary_loops(tris):
         if len(c) < 8:
@@ -358,7 +399,7 @@ def place(src, body, L, preset, hem_target, depth_fit=False):
     dz = (hem_target - hem_seated) if hem_target > 0.0 else 0.0
     pts = [p + Vector((0.0, 0.0, dz)) for p in pts]
     hem = fit.hem_level(pts, L["centre_x"], 0.6 * L["shoulder_half_width"])
-    cuffs = cuff_loops(pts0, tris, e0, cx0, preset, 0.5 * swidth)
+    cuffs = cuff_loops(pts0, tris, e0, cx0, preset, 0.5 * swidth, CUFF_RULE)
     if len(cuffs) != 2:
         raise SystemExit("could not identify both cuff loops")
     dists = {k: dijkstra(pts, tris, c) for k, c in cuffs.items()}
@@ -640,7 +681,7 @@ def placed_back_width(pts, body_bvh, refs):
     return max(out) - min(out)
 
 
-def scale_bases(src, body, L):
+def scale_bases(src, body, L, ease=0.025):
     """Every placement-scale basis, measured on the source and the body.
 
     The previous rule used `fp.torso_width()`, the MEDIAN of 10 height bands. On a source whose
@@ -651,6 +692,8 @@ def scale_bases(src, body, L):
         shoulder band and cannot reach the cuffs;
       * collar   - the garment's classified neck opening against the body's collar section, which is
         the basis the shipped Long_shirt fit actually used (0.5090 / 0.5705 = 1.1208).
+    `back` is the jacketdrape2 rule: body back width + 2*ease over the SAME band the median rule uses
+    (which on a jacket includes the sleeve caps), so it is reported with that caveat.
     """
     pts0 = [src.matrix_world @ v.co for v in src.data.vertices]
     tris = [tuple(p.vertices) for p in src.data.polygons]
@@ -668,15 +711,22 @@ def scale_bases(src, body, L):
             gc = loops[label]
             break
     bwidth = 2.0 * L["shoulder_half_width"]
+    refs = surface_refs(body, L)
+    back_target = (refs["back_width"] + 2.0 * ease) if refs["back_width"] else None
     out = {"median": (bwidth / sw) if sw else None,
            "shoulder": (bwidth / top["w"]) if top and top["w"] else None,
            "collar": (girths.get("collar") / gc) if gc and girths.get("collar") else None,
+           "back": (back_target / sw) if back_target and sw else None,
            "median_width_m": sw,
            "shoulder_width_m": top["w"] if top else None,
            "shoulder_band_z": top["z"] if top else None,
            "garment_collar_perimeter_m": gc,
            "body_collar_perimeter_m": girths.get("collar"),
            "body_shoulder_joint_width_m": bwidth,
+           "body_back_width_m": refs["back_width"], "back_target_m": back_target,
+           "body_outer_shoulder_width_m": 2.0 * refs["outer_half"],
+           "outer_shoulder_scale": ((2.0 * refs["outer_half"]) / sw) if sw else None,
+           "acromion": ((2.0 * refs["outer_half"]) / sw) if sw else None,
            "openings_m": loops}
     return out, pts0, tris, e0, cx0
 
@@ -763,7 +813,7 @@ def place_v3(src, body, L, preset, refs, scale, depth_fit, body_bvh, yoke_cleara
     if sleeveless:
         cuffs = sleeveless_loops(pts0, tris, cx0, 0.5 * sw0)
     else:
-        cuffs = cuff_loops(pts0, tris, e0, cx0, preset, 0.5 * sw0)
+        cuffs = cuff_loops(pts0, tris, e0, cx0, preset, 0.5 * sw0, CUFF_RULE)
     if len(cuffs) != 2:
         raise SystemExit("could not identify both %s loops" % ("armhole" if sleeveless else "cuff"))
     dists = {k: dijkstra(pts, tris, c) for k, c in cuffs.items()}
@@ -834,7 +884,7 @@ def place_v2(src, body, L, preset, refs, ease, yoke_clearance, scale_override, b
            "-" if not ys else "%.4f" % ys[len(ys) // 2]))
     e = fit.extents(pts)
     hem = fit.hem_level(pts, refs["centre_x"], 0.6 * L["shoulder_half_width"])
-    cuffs = cuff_loops(pts0, tris, e0, cx0, preset, 0.5 * sw)
+    cuffs = cuff_loops(pts0, tris, e0, cx0, preset, 0.5 * sw, CUFF_RULE)
     if len(cuffs) != 2:
         raise SystemExit("could not identify both cuff loops")
     dists = {k: dijkstra(pts, tris, c) for k, c in cuffs.items()}
@@ -892,9 +942,10 @@ def cuff_reach_seat(pts, cuffs, dists, L, dirs, arm_len, target_t=0.98, blend=0.
     """Translate the distal sleeve along its own arm axis until the cuff reaches the wrist.
 
     A translation-only re-seat (as in v1): the near-cuff vertices get the full shift, fading to zero
-    `blend` metres up the sleeve, so the tube is lengthened smoothly and the cross-sections are not
-    scaled. The authored sleeve is ~8 cm short of the wrist on this source; without this the forearm
-    can never be enclosed even though the sleeve is centred on the arm.
+    `blend` metres up the sleeve, so the tube is lengthened/shortened smoothly and the cross-sections
+    are not scaled. A short authored sleeve (the jacket's is ~8 cm short at v2's scale) is extended; a
+    long one (the same jacket at a larger placement scale) is pulled back, which is the same fix with
+    the opposite sign and keeps the cuff at the wrist instead of dangling past the hand.
     """
     out = list(pts)
     for side, key in (("Left", "L"), ("Right", "R")):
@@ -903,7 +954,7 @@ def cuff_reach_seat(pts, cuffs, dists, L, dirs, arm_len, target_t=0.98, blend=0.
         ids = list(cuffs[key])
         ctr = sum((out[i] for i in ids), Vector()) / max(1, len(ids))
         t = (ctr - sh).dot(u) / max(arm_len[key], 1e-9)
-        if t >= target_t:
+        if abs(t - target_t) < 0.004:
             continue
         delta = u * ((target_t - t) * arm_len[key])
         for i, d in enumerate(dists[key]):
@@ -911,8 +962,8 @@ def cuff_reach_seat(pts, cuffs, dists, L, dirs, arm_len, target_t=0.98, blend=0.
                 continue
             w = 1.0 - smoothstep(0.0, blend, d)
             out[i] = out[i] + delta * w
-        log("  cuff reach %s: t %.3f -> %.3f, translated %.4f m along the arm axis (blend %.2f)"
-            % (side, t, target_t, delta.length, blend))
+        log("  cuff reach %s: t %.3f -> %.3f, translated %+.4f m along the arm axis (blend %.2f)"
+            % (side, t, target_t, delta.length * (1.0 if target_t > t else -1.0), blend))
     return out
 
 
@@ -1006,6 +1057,26 @@ def body_through(body_pts, body_polys, gverts, gpolys, reach=0.06):
     return 100.0 * through / max(1, near), through, near
 
 
+def front_gap(pts, refs, L):
+    """Front opening at chest height: innermost front-facing vertex per panel (m). Same rule as
+    `measure().front_gap_chest`, available before the deliverable exists so the sim and the
+    post-processing can be told apart."""
+    if not refs:
+        return None
+    cx, cy = refs["centre_x"], refs["centre_y"]
+    zc = refs["armpit_z"]
+    front = [p for p in pts if p.y < cy - 0.05 and abs(p.z - zc) <= 0.04
+             and abs(p.x - cx) <= refs["torso_half"] + 0.04]
+    lf = [p for p in front if p.x > cx]
+    rf = [p for p in front if p.x < cx]
+    if not lf or not rf:
+        return {"gap_x_m": None, "n_front": len(front)}
+    pl = min(lf, key=lambda q: q.x - cx)
+    pr = max(rf, key=lambda q: q.x - cx)
+    return {"gap_x_m": (pl.x - cx) - (pr.x - cx), "nearest_3d_m": (pl - pr).length,
+            "edge_x": (pr.x - cx, pl.x - cx), "n_front": len(front)}
+
+
 def measure(sim_rig, orig_body, obj, body_bvh, L, arm_sets, arm_len, cuffs, refs=None, t_elbow=0.5,
             sleeveless=False):
     pts, tris = fit.evaluated_world_mesh(obj)
@@ -1094,20 +1165,7 @@ def measure(sim_rig, orig_body, obj, body_bvh, L, arm_sets, arm_len, cuffs, refs
              "n_above_15mm": cov15})
         # Front opening at chest height: the innermost front-facing vertex on each panel. This source has
         # no boundary at the front opening (the panels are one surface), so a boundary test reads nothing.
-        zc = refs["armpit_z"]
-        front = [p for p in pts if p.y < cy - 0.05 and abs(p.z - zc) <= 0.04
-                 and abs(p.x - cx) <= refs["torso_half"] + 0.04]
-        lf = [p for p in front if p.x > cx]
-        rf = [p for p in front if p.x < cx]
-        gap = nearest = edge = None
-        if lf and rf:
-            pl = min(lf, key=lambda q: q.x - cx)
-            pr = max(rf, key=lambda q: q.x - cx)
-            gap = (pl.x - cx) - (pr.x - cx)
-            nearest = (pl - pr).length
-            edge = (pr.x - cx, pl.x - cx)
-        out["front_gap_chest"] = {"gap_x_m": gap, "nearest_3d_m": nearest, "edge_x": edge,
-                                  "z": zc, "n_front": len(front)}
+        out["front_gap_chest"] = dict(front_gap(pts, refs, L) or {}, z=refs["armpit_z"])
         # Back panel width at shoulder-blade height: torso-region vertices only (sleeves are outboard).
         z0, z1 = refs["back_band"]
         torso = [p for p in pts if z0 <= p.z <= z1 and abs(p.x - cx) <= refs["torso_half"] + 0.02]
@@ -1134,6 +1192,8 @@ def measure(sim_rig, orig_body, obj, body_bvh, L, arm_sets, arm_len, cuffs, refs
 
 def main():
     a = args()
+    global CUFF_RULE
+    CUFF_RULE = a.cuff_rule
     item = a.item
     race = RACES[a.race]
     outdir = os.path.abspath(a.outdir)
@@ -1176,17 +1236,61 @@ def main():
     bases = None
     basis_chosen = None
     if a.placement == "v3":
-        bases, p0, t3, e3, cx3 = scale_bases(src, body, L)
+        bases, p0, t3, e3, cx3 = scale_bases(src, body, L, a.back_ease)
         log("scale bases: median %.4f (10-band width %.4f), shoulder %.4f (top band %.4f at z %.3f), "
-            "collar %.4f (garment %.4f / body %.4f)"
+            "collar %.4f (garment %.4f / body %.4f), back %.4f (body back %.4f + 2*%.3f), "
+            "acromion %.4f (body outer shoulder %.4f)"
             % (bases["median"] or -1, bases["median_width_m"] or -1,
                bases["shoulder"] or -1, bases["shoulder_width_m"] or -1,
                bases["shoulder_band_z"] or -1,
                bases["collar"] or -1, bases["garment_collar_perimeter_m"] or -1,
-               bases["body_collar_perimeter_m"] or -1))
+               bases["body_collar_perimeter_m"] or -1,
+               bases["back"] or -1, bases["body_back_width_m"] or -1, a.back_ease,
+               bases["acromion"] or -1, bases["body_outer_shoulder_width_m"] or -1))
+        log("  body outer shoulder %.4f m -> outer-shoulder scale %.4f (reported, not a basis)"
+            % (bases["body_outer_shoulder_width_m"] or -1, bases["outer_shoulder_scale"] or -1))
         if a.scale > 0:
             chosen = a.scale
             basis_chosen = "override"
+        elif a.scale_basis == "auto":
+            # THE SELECTION RULE, measured instead of guessed: build the placed garment for every
+            # candidate basis (and both seats when --v3-seat auto) and pick the one whose SEATED hem
+            # is closest to the hip goal (waist_target - 0.045); among candidates within 20 mm of that
+            # goal prefer the widest placed yoke (shoulder coverage). No simulation is run here.
+            goal = (L["lower_back"].z - 0.03) - 0.045
+            seats = ("yoke", "top") if a.v3_seat == "auto" else (a.v3_seat,)
+            rows = []
+            for bname in ("acromion", "shoulder", "back", "median", "collar"):
+                s = bases.get(bname)
+                if not s or not (0.55 <= s <= 1.55):
+                    continue
+                for seat_k in seats:
+                    try:
+                        pl, _cl = place_v3(src, body, L, a.preset, refs, s, a.depth_fit,
+                                           body_bvh_rest["bvh"], a.yoke_clearance, seat_k,
+                                           a.v3_y_scale_override, p0, t3, e3, cx3, a.sleeveless)
+                    except SystemExit:
+                        continue
+                    h = pl[6]   # tuple index 6 is the seated hem
+                    band = [p for p in pl[0] if p.z >= refs["armpit_z"]]
+                    yoke_half_x = (max(abs(p.x - refs["centre_x"]) for p in band)
+                                   if band else 0.0)
+                    rows.append({"basis": bname, "scale": s, "seat": seat_k, "hem": h,
+                                 "yoke_half": yoke_half_x})
+                    log("  auto candidate: %-8s scale %.4f seat %-4s seated hem %.4f "
+                        "(goal %.4f, delta %+.4f), placed yoke half %.4f"
+                        % (bname, s, seat_k, h, goal, h - goal, yoke_half_x))
+            if not rows:
+                raise SystemExit("auto scale basis found no usable candidate")
+            near = [r for r in rows if abs(r["hem"] - goal) <= 0.020]
+            pool = near or rows
+            best = max(pool, key=lambda r: (r["yoke_half"], -abs(r["hem"] - goal)))
+            chosen = best["scale"]
+            basis_chosen = best["basis"]
+            if a.v3_seat == "auto":
+                a.v3_seat = best["seat"]
+            log("scale chosen: %.4f (basis %s, seat %s, auto from %d candidate(s))"
+                % (chosen, basis_chosen, a.v3_seat, len(rows)))
         else:
             chosen = bases.get(a.scale_basis) or bases.get("collar") or bases.get("shoulder")
             basis_chosen = a.scale_basis
@@ -1211,6 +1315,10 @@ def main():
            off.x, off.y, off.z, hem_seated, dz, hem))
     log("body: shoulder width %.4f m, arm angle %.2f deg, arm length %.4f m"
         % (2 * L["shoulder_half_width"], L["arm_angle_deg"], (L["left_hand"] - L["left_arm"]).length))
+    fg_place = front_gap(pts, refs, L) if refs else None
+    if fg_place:
+        log("  front opening at placement (chest z %.3f): %s m"
+            % (refs["armpit_z"], "-" if fg_place["gap_x_m"] is None else "%.4f" % fg_place["gap_x_m"]))
 
     # 2. sim copy of body/rig, seat the sleeve centreline, pose arms down it ------------------------
     sim_rig = rig.copy()
@@ -1242,6 +1350,13 @@ def main():
         else:
             ctr = sum((pts[i] for i in cuffs[key]), Vector()) / len(cuffs[key])
             dirs[key] = (ctr - sh).normalized()
+            if a.start_blend > 0.0:
+                # A start pose half-way between the authored sleeve axis and the body's own A-pose
+                # axis. The radial seat puts the sleeve on that axis, so the arm still starts inside
+                # it, but the animation to the A-pose is smaller and the cloth keeps its cuff.
+                a_pose = (hand - sh).normalized()
+                b = max(0.0, min(1.0, a.start_blend))
+                dirs[key] = (dirs[key] * (1.0 - b) + a_pose * b).normalized()
         start_cuff[key] = ctr.copy()
     seat = list(pts)
     arm_r = 0.5 * (fit.measure_arm_radius(body_pts_rest, L["left_arm"], L["left_hand"], 0.14) +
@@ -1286,7 +1401,7 @@ def main():
                                    a.seat_cut, a.seat_blend)
             if a.cuff_reach > 0.0:
                 seat = cuff_reach_seat(seat, cuffs, dists, L, dirs, arm_len,
-                                       target_t=0.98, blend=a.cuff_reach)
+                                       target_t=a.cuff_target, blend=a.cuff_reach)
             bpy.context.view_layer.update()
             pbvh2, start_body, _ = collision_bvh(sim_body)
             fore_start = {}
@@ -1333,6 +1448,9 @@ def main():
                 "%.2f-%.2f %d/%d" % (row["t0"], row["t1"], row["en"], row["n"])
                 for row in enc[side]["t_bins"] if row["n"])))
     if a.seat_only:
+        _comps = mesh_components(tris, len(seat))
+        log("source islands: %d (largest %s)"
+            % (len(_comps), sorted((len(c) for c in _comps), reverse=True)[:8]))
         log("DONE_SEAT_ONLY preset=%s race=%s" % (a.preset, a.race))
         return
     start_hands = {s: pose_axis(sim_rig, s)[1] for s in ("Left", "Right")}
@@ -1364,8 +1482,10 @@ def main():
             # The front opening is not a mesh boundary on this source (the panels are one surface), so
             # the edge is the innermost front-facing vertex per 2 cm z bin on each side.
             best = {}
+            z_lo = refs["armpit_z"] - max(0.0, a.front_pin_lower)
+            z_hi = refs["armpit_z"] + 0.10
             for i, p in enumerate(seat):
-                if p.y > cy - 0.05 or abs(p.z - refs["armpit_z"]) > 0.10:
+                if p.y > cy - 0.05 or not (z_lo <= p.z <= z_hi):
                     continue
                 if abs(p.x - cx) > refs["torso_half"] + 0.03:
                     continue
@@ -1375,6 +1495,18 @@ def main():
                 if key not in best or d < best[key][0]:
                     best[key] = (d, i)
             soft_front = {v[1] for v in best.values()}
+            # An optional strip behind the innermost column gives the pin fabric to hold instead of a
+            # single vertex column, which is what lets the panel keep hanging on the chest.
+            if a.front_pin_width > 0.0 and soft_front:
+                for i, p in enumerate(seat):
+                    if i in soft_front or p.y > cy - 0.05 or not (z_lo <= p.z <= z_hi):
+                        continue
+                    if abs(p.x - cx) > refs["torso_half"] + 0.03:
+                        continue
+                    if any(abs(p.z - seat[j].z) <= 0.011 and 0.0 < abs(p.x - cx) - abs(seat[j].x - cx)
+                           <= a.front_pin_width for j in soft_front
+                           if (seat[j].x > cx) == (p.x > cx)):
+                        soft_front.add(i)
             if a.front_pin == "keep":
                 for i in soft_front:
                     pin_weights.setdefault(i, a.front_pin_stiffness)
@@ -1511,6 +1643,17 @@ def main():
     log("sim time %.1f s" % elapsed)
     bpy.context.scene.frame_set(end)
     bpy.context.view_layer.update()
+    fg_sim = None
+    if refs:
+        _dg = bpy.context.evaluated_depsgraph_get()
+        _ev = cloth.evaluated_get(_dg)
+        _me = _ev.to_mesh()
+        _cp = [_ev.matrix_world @ v.co for v in _me.vertices]
+        _ev.to_mesh_clear()
+        fg_sim = front_gap(_cp, refs, L)
+        if fg_sim:
+            log("  front opening after the sim (chest z %.3f): %s m"
+                % (refs["armpit_z"], "-" if fg_sim["gap_x_m"] is None else "%.4f" % fg_sim["gap_x_m"]))
 
     # 5. snapshot the evaluated cloth with new_from_object (UV / material / smooth survive) --------
     dg = bpy.context.evaluated_depsgraph_get()
@@ -1561,12 +1704,45 @@ def main():
     pts = [final.matrix_world @ v.co for v in baked.vertices]
     tris2 = [tuple(p.vertices) for p in baked.polygons]
     pts, nan_snapshot = finite_cleanup(pts, tris2, "evaluated snapshot")
+    conform_stats = None
     pts, c1 = fit.clear_penetration(pts, body_bvh_rest["bvh"], 0.008)
     pts, c2 = fp.chord_clear(pts, tris2, body_bvh_rest["bvh"], 0.008, rounds=3)
     moved = [i for i, (p0, p1) in enumerate(zip([final.matrix_world @ v.co for v in baked.vertices], pts))
              if (p0 - p1).length > 1e-6]
     pts = fp.moved_smooth(pts, tris2, moved, 2, 0.20)
     pts, c3 = fit.clear_penetration(pts, body_bvh_rest["bvh"], 0.008)
+    c4 = {"moved": 0, "worst": 0.0}
+    if a.conform:
+        # THE ARCHITECT'S STAND-OFF DEFECT. The sim leaves loose panels and long sleeve fabric standing
+        # off; the adopted posed fit's own bounded conform pulls only vertices beyond `limit` toward
+        # `target`, capped per vertex, with the authored hem/neck/cuff boundaries held to 10 mm.
+        # It runs AFTER the clearance/smoothing so the number it prints is the number the gate sees.
+        caps, cap_kinds = fp.boundary_caps(pts, tris2, L, a.conform_boundary_max,
+                                          a.conform_max)
+        protected = {i for i, c in caps.items() if c <= a.conform_boundary_max + 1e-9}
+        before = list(pts)
+        gap_before = fp.gap_percentiles(pts, body_bvh_rest["bvh"])
+        hem_before = fit.hem_level(pts, L["centre_x"], 0.6 * L["shoulder_half_width"])
+        pts, conform_stats = fp.conform_toward_body(
+            pts, tris2, body_bvh_rest["bvh"], a.conform_limit, a.conform_target,
+            a.conform_step, a.conform_max, caps, protected, a.conform_rounds)
+        conform_stats["boundary_kinds"] = cap_kinds
+        moved_c = [i for i, (p0, p1) in enumerate(zip(before, pts)) if (p0 - p1).length > 1e-6]
+        pts = fp.moved_smooth(pts, tris2, moved_c, 1, 0.20)
+        pts, c4 = fit.clear_penetration(pts, body_bvh_rest["bvh"], 0.008)
+        gap_after = fp.gap_percentiles(pts, body_bvh_rest["bvh"])
+        hem_after = fit.hem_level(pts, L["centre_x"], 0.6 * L["shoulder_half_width"])
+        conform_stats.update({"gap_before": gap_before, "gap_after": gap_after,
+                              "hem_before": hem_before, "hem_after": hem_after,
+                              "smoothed": len(moved_c), "final_clear": c4})
+        log("conform: %d vertices moved beyond %.0f mm toward %.0f mm (worst %.4f m), %d boundary "
+            "vertices (max %.4f); gap p50/p95 %.1f/%.1f -> %.1f/%.1f mm; hem %.4f -> %.4f; "
+            "final clear %d"
+            % (conform_stats["moved"], a.conform_limit * 1000, a.conform_target * 1000,
+               conform_stats["worst"], conform_stats["boundary_moved"],
+               conform_stats["boundary_max"], (gap_before["p50"] or 0) * 1000,
+               (gap_before["p95"] or 0) * 1000, (gap_after["p50"] or 0) * 1000,
+               (gap_after["p95"] or 0) * 1000, hem_before, hem_after, c4["moved"]))
     pts, nan_clearance = finite_cleanup(pts, tris2, "clearance")
     for i, v in enumerate(baked.vertices):
         v.co = final.matrix_world.inverted() @ pts[i]
@@ -1576,6 +1752,11 @@ def main():
 
     per_vertex, unmatched = fit.transfer_weights(pts, body_bvh_rest, 4)
     per_vertex = fit.smooth_weights_spatial(per_vertex, pts, 2, 4, radius=0.02)
+    # A zero-weight vertex collapses toward UMA's root (the feet) in Unity; fill any from its nearest
+    # weighted edge neighbours exactly as the adopted posed fit does, then report the sum range.
+    per_vertex, fill_stats = fp.flood_fill_weights(pts, tris2, per_vertex,
+                                                   floor=fp.WEIGHT_EPS, max_influences=4)
+    wsums = sorted(sum(b.values()) for b in per_vertex)
     bnames = {vg.index: vg.name for vg in body.vertex_groups}
     created = {}
     for i, blend in enumerate(per_vertex):
@@ -1591,9 +1772,14 @@ def main():
     unweighted = sum(1 for b in per_vertex if not b)
     stats = {"source": src.name, "vertices": len(baked.vertices), "unweighted": unweighted,
              "groups": len(created), "unresolved": len(unresolved), "rig": rig.name,
-             "max_influences": 4}
-    log("weights: %d unmatched, %d unweighted, %d groups, %d unresolved"
-        % (unmatched, unweighted, len(created), len(unresolved)))
+             "max_influences": 4,
+             "weight_sum_min": wsums[0] if wsums else None,
+             "weight_sum_max": wsums[-1] if wsums else None,
+             "flood_filled": fill_stats["filled"], "flood_unreachable": fill_stats["unreachable"]}
+    log("weights: %d unmatched, %d unweighted, %d groups, %d unresolved; flood-filled %d (floor %.0e), "
+        "sum min %.6f max %.6f"
+        % (unmatched, unweighted, len(created), len(unresolved), fill_stats["filled"], fp.WEIGHT_EPS,
+           wsums[0] if wsums else -1, wsums[-1] if wsums else -1))
     flipped, nfaces = fit.fix_winding(final)
     centroid = sum(body_pts_rest, Vector()) / max(1, len(body_pts_rest))
     facing = fit.orient_islands_outward(final, centroid, log)
@@ -1612,6 +1798,11 @@ def main():
     log("hem vs waistband: final %s, waist target %.4f, %s"
         % ("%.4f" % hem_final if hem_final is not None else "-", waist_target,
            "n/a" if hem_above is None else "%+.4f m" % hem_above))
+    fg_final = measures.get("front_gap_chest") or {}
+    log("front opening at chest height: placement %s -> sim %s -> final %s m"
+        % ("-" if not fg_place or fg_place.get("gap_x_m") is None else "%.4f" % fg_place["gap_x_m"],
+           "-" if not fg_sim or fg_sim.get("gap_x_m") is None else "%.4f" % fg_sim["gap_x_m"],
+           "-" if fg_final.get("gap_x_m") is None else "%.4f" % fg_final["gap_x_m"]))
     if hem_above is not None and hem_above > 0.03:
         log("  WARNING: correctly scaled shirt is %.1f cm above the waistband - reported, not stretched"
             % (100.0 * hem_above))
@@ -1649,7 +1840,11 @@ def main():
                      "placement": a.placement, "back_ease_m": a.back_ease,
                      "yoke_clearance_m": a.yoke_clearance, "pin_distance_m": a.pin_distance,
                      "front_pin": a.front_pin, "front_pin_stiffness": a.front_pin_stiffness,
-                     "soft_front_vertices": len(soft_front), "pre_settle": a.pre_settle},
+                     "front_pin_lower_m": a.front_pin_lower, "front_pin_width_m": a.front_pin_width,
+                     "soft_front_vertices": len(soft_front), "pre_settle": a.pre_settle,
+                     "start_blend": a.start_blend, "cuff_target": a.cuff_target,
+                     "conform": bool(a.conform), "conform_limit_m": a.conform_limit,
+                     "conform_target_m": a.conform_target, "conform_max_m": a.conform_max},
         "placement": {"scale": scale, "offset": list(off), "hem_seated_m": hem_seated, "dz": dz,
                       "hem_m": hem, "seat_gain": a.seat_gain, "depth_fit": bool(a.depth_fit),
                       "yscale": depth["yscale"], "body_depth_m": depth["body_depth_m"],
@@ -1665,10 +1860,17 @@ def main():
         "hem_vs_waist": {"final_m": hem_final, "waist_target_m": waist_target,
                          "above_m": hem_above,
                          "within_3cm_above": (hem_above is not None and hem_above <= 0.03)},
+        "front_opening": {"placement_m": (fg_place or {}).get("gap_x_m"),
+                          "after_sim_m": (fg_sim or {}).get("gap_x_m"),
+                          "final_m": fg_final.get("gap_x_m"), "z_m": refs["armpit_z"] if refs else None},
         "start_arm_in_sleeve": enc, "measures": measures,
         "clearance": {"vertex": c1, "face": c2, "final": c3, "smoothed": len(moved),
                       "non_finite_snapshot": nan_snapshot, "non_finite_clearance": nan_clearance,
-                      "unmatched_weights": unmatched, "unweighted": unweighted},
+                      "unmatched_weights": unmatched, "unweighted": unweighted,
+                      "flood_filled": fill_stats["filled"],
+                      "weight_sum_min": wsums[0] if wsums else None,
+                      "weight_sum_max": wsums[-1] if wsums else None,
+                      "conform": conform_stats},
         "winding": {"faces_flipped": flipped, "faces": nfaces, "islands": facing},
         "checks": {k: bool(v) for k, v in checks.items()}, "checks_passed": passed,
         "checks_total": len(checks), "checks_failed": failed,
