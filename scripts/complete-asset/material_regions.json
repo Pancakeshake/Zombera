@@ -1,0 +1,1356 @@
+{
+  "generated_from": "scripts/complete-asset/garment_records.json + clothes-fit/material-ids/*/*_matid.json",
+  "classification_note": "Every fabric class is a GUESS from the item name. review=true on every row; confidence is how unmistakable the name is, not evidence from the texture.",
+  "counts": {
+    "garments": 40,
+    "regions": 40,
+    "single_material_sources": 40,
+    "multi_material_sources": 0,
+    "review_true": 40,
+    "class_counts": {
+      "camo": 3,
+      "cotton": 12,
+      "denim": 2,
+      "fur": 1,
+      "hi_vis": 2,
+      "leather": 10,
+      "plastic": 4,
+      "rubber": 3,
+      "wool": 3
+    },
+    "uv0_layout_counts": {
+      "MISMATCH": 4,
+      "partial layout": 14,
+      "same layout": 22
+    }
+  },
+  "single_material_garments": [
+    "Backpack",
+    "Black_Canvas_Shoes",
+    "Black_Dress_Shoes",
+    "Black_Tactical_Gloves",
+    "Black_Thongs",
+    "Boxing_Gloves",
+    "Brown_Cowboy_Boots",
+    "Brown_Leather_Gloves",
+    "Brown_Leather_Jacket",
+    "Button_Up_Shirt",
+    "Camo_Hat",
+    "Camo_Pants",
+    "Camo_boots",
+    "Denim_Jacket",
+    "Denim_Shorts",
+    "Fire_Man_Helmet",
+    "Fire_Mans_Gloves",
+    "Fur_Rimmed_Jacket",
+    "Gym_Shorts",
+    "Hi_Vis_Jacket",
+    "Hi_Vis_Pants",
+    "High_Collared_Jacket",
+    "Leather_Pants",
+    "Long_shirt",
+    "Plaid_Jacket",
+    "Police_Hat",
+    "Police_Helmet",
+    "Police_Pants",
+    "Police_Shirt",
+    "Red_Joggers",
+    "Rubber_Gloves",
+    "Singlet_Shirt",
+    "Suit_Pants",
+    "Surgical_Gloves",
+    "Swat Armour",
+    "Swat Boots",
+    "Swat Helmet",
+    "Swat Pants",
+    "Swat_Gloves",
+    "White_Shirt"
+  ],
+  "items": {
+    "Police_Shirt": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.007",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.007",
+            "Image_1.007",
+            "Image_2.008"
+          ]
+        }
+      ],
+      "fabric_class": "cotton",
+      "confidence": 0.65,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Police_Shirt/Police_Shirt_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Police_Shirt/Police_Shirt_matid.json",
+      "uv0_layout": {
+        "verdict": "MISMATCH",
+        "target_vs_fit": 0.41033,
+        "mask_vs_target": 0.5739,
+        "female_male_same": true
+      }
+    },
+    "Police_Pants": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.002",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.002",
+            "Image_1.002",
+            "Image_2.003"
+          ]
+        }
+      ],
+      "fabric_class": "cotton",
+      "confidence": 0.65,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Police_Pants/Police_Pants_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Police_Pants/Police_Pants_matid.json",
+      "uv0_layout": {
+        "verdict": "partial layout",
+        "target_vs_fit": 0.9656,
+        "mask_vs_target": 0.6631,
+        "female_male_same": true
+      }
+    },
+    "Police_Hat": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.003",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.006",
+            "Image_1.006",
+            "Image_2.006"
+          ]
+        }
+      ],
+      "fabric_class": "cotton",
+      "confidence": 0.5,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Police_Hat/Police_Hat_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Police_Hat/Police_Hat_matid.json",
+      "uv0_layout": {
+        "verdict": "MISMATCH",
+        "target_vs_fit": 0.36318,
+        "mask_vs_target": 0.67269,
+        "female_male_same": true
+      }
+    },
+    "Fire_Man_Helmet": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.008",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.008",
+            "Image_1.008",
+            "Image_2.009"
+          ]
+        }
+      ],
+      "fabric_class": "plastic",
+      "confidence": 0.6,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Fire_Man_Helmet/Fire_Man_Helmet_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Fire_Man_Helmet/Fire_Man_Helmet_matid.json",
+      "uv0_layout": {
+        "verdict": "same layout",
+        "target_vs_fit": 0.99476,
+        "mask_vs_target": 0.65208,
+        "female_male_same": true
+      }
+    },
+    "Police_Helmet": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.002",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.002",
+            "Image_1.002",
+            "Image_2.003"
+          ]
+        }
+      ],
+      "fabric_class": "plastic",
+      "confidence": 0.6,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Police_Helmet/Police_Helmet_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Police_Helmet/Police_Helmet_matid.json",
+      "uv0_layout": {
+        "verdict": "same layout",
+        "target_vs_fit": 1.0,
+        "mask_vs_target": 0.68814,
+        "female_male_same": true
+      }
+    },
+    "White_Shirt": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "White_Shirt_baked",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "White_Shirt_basecolor_2048.png",
+            "White_Shirt_metallic_2048.png",
+            "White_Shirt_normal_2048.png",
+            "White_Shirt_roughness_2048.png"
+          ]
+        }
+      ],
+      "fabric_class": "cotton",
+      "confidence": 0.65,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/White_Shirt/White_Shirt_matid_2048.png",
+      "legend": "clothes-fit/material-ids/White_Shirt/White_Shirt_matid.json",
+      "uv0_layout": {
+        "verdict": "same layout",
+        "target_vs_fit": 1.0,
+        "mask_vs_target": 0.79185,
+        "female_male_same": true
+      }
+    },
+    "Camo_Pants": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Camo_Pants_baked",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Camo_Pants_basecolor_2048.png",
+            "Camo_Pants_metallic_2048.png",
+            "Camo_Pants_normal_2048.png",
+            "Camo_Pants_roughness_2048.png"
+          ]
+        }
+      ],
+      "fabric_class": "camo",
+      "confidence": 0.9,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Camo_Pants/Camo_Pants_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Camo_Pants/Camo_Pants_matid.json",
+      "uv0_layout": {
+        "verdict": "same layout",
+        "target_vs_fit": 1.0,
+        "mask_vs_target": 0.72348,
+        "female_male_same": true
+      }
+    },
+    "Camo_Hat": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Camo_Hat_baked",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Camo_Hat_basecolor_2048.png.001",
+            "Camo_Hat_metallic_2048.png.001",
+            "Camo_Hat_normal_2048.png.001",
+            "Camo_Hat_roughness_2048.png.001"
+          ]
+        }
+      ],
+      "fabric_class": "camo",
+      "confidence": 0.9,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Camo_Hat/Camo_Hat_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Camo_Hat/Camo_Hat_matid.json",
+      "uv0_layout": {
+        "verdict": "same layout",
+        "target_vs_fit": 1.0,
+        "mask_vs_target": 0.7524,
+        "female_male_same": true
+      }
+    },
+    "Camo_boots": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Camo_boots_baked",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Camo_boots_basecolor_2048.png",
+            "Camo_boots_metallic_2048.png",
+            "Camo_boots_normal_2048.png",
+            "Camo_boots_roughness_2048.png"
+          ]
+        }
+      ],
+      "fabric_class": "camo",
+      "confidence": 0.9,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Camo_boots/Camo_boots_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Camo_boots/Camo_boots_matid.json",
+      "uv0_layout": {
+        "verdict": "same layout",
+        "target_vs_fit": 1.0,
+        "mask_vs_target": 0.72365,
+        "female_male_same": true
+      }
+    },
+    "Backpack": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Backpack_baked",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Backpack_basecolor_2048.png",
+            "Backpack_metallic_2048.png",
+            "Backpack_normal_2048.png",
+            "Backpack_roughness_2048.png"
+          ]
+        }
+      ],
+      "fabric_class": "cotton",
+      "confidence": 0.5,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Backpack/Backpack_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Backpack/Backpack_matid.json",
+      "uv0_layout": {
+        "verdict": "same layout",
+        "target_vs_fit": 1.0,
+        "mask_vs_target": 0.68665,
+        "female_male_same": true
+      }
+    },
+    "Swat Armour": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.014",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.014",
+            "Image_1.014",
+            "Image_2.014"
+          ]
+        }
+      ],
+      "fabric_class": "plastic",
+      "confidence": 0.45,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Swat Armour/Swat Armour_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Swat Armour/Swat Armour_matid.json",
+      "uv0_layout": {
+        "verdict": "MISMATCH",
+        "target_vs_fit": 0.54856,
+        "mask_vs_target": 0.72151,
+        "female_male_same": true
+      }
+    },
+    "Swat Pants": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.003",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.006",
+            "Image_1.006",
+            "Image_2.006"
+          ]
+        }
+      ],
+      "fabric_class": "cotton",
+      "confidence": 0.65,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Swat Pants/Swat Pants_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Swat Pants/Swat Pants_matid.json",
+      "uv0_layout": {
+        "verdict": "partial layout",
+        "target_vs_fit": 0.92968,
+        "mask_vs_target": 0.69564,
+        "female_male_same": true
+      }
+    },
+    "Swat Boots": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.013",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.007",
+            "Image_1.007",
+            "Image_2.013"
+          ]
+        }
+      ],
+      "fabric_class": "leather",
+      "confidence": 0.6,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Swat Boots/Swat Boots_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Swat Boots/Swat Boots_matid.json",
+      "uv0_layout": {
+        "verdict": "partial layout",
+        "target_vs_fit": 0.97028,
+        "mask_vs_target": 0.7451,
+        "female_male_same": true
+      }
+    },
+    "Swat Helmet": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.002",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.002",
+            "Image_1.002",
+            "Image_2.003"
+          ]
+        }
+      ],
+      "fabric_class": "plastic",
+      "confidence": 0.6,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Swat Helmet/Swat Helmet_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Swat Helmet/Swat Helmet_matid.json",
+      "uv0_layout": {
+        "verdict": "partial layout",
+        "target_vs_fit": 0.96757,
+        "mask_vs_target": 0.68802,
+        "female_male_same": true
+      }
+    },
+    "Swat_Gloves": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.018",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.018",
+            "Image_1.018",
+            "Image_2.017"
+          ]
+        }
+      ],
+      "fabric_class": "leather",
+      "confidence": 0.7,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Swat_Gloves/Swat_Gloves_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Swat_Gloves/Swat_Gloves_matid.json",
+      "uv0_layout": {
+        "verdict": "partial layout",
+        "target_vs_fit": 0.95225,
+        "mask_vs_target": 0.67269,
+        "female_male_same": true
+      }
+    },
+    "Fire_Mans_Gloves": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.016",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.015",
+            "Image_1.015",
+            "Image_2.015"
+          ]
+        }
+      ],
+      "fabric_class": "leather",
+      "confidence": 0.7,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Fire_Mans_Gloves/Fire_Mans_Gloves_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Fire_Mans_Gloves/Fire_Mans_Gloves_matid.json",
+      "uv0_layout": {
+        "verdict": "partial layout",
+        "target_vs_fit": 0.95018,
+        "mask_vs_target": 0.67269,
+        "female_male_same": true
+      }
+    },
+    "Button_Up_Shirt": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.011",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.011",
+            "Image_1.011",
+            "Image_2.011"
+          ]
+        }
+      ],
+      "fabric_class": "cotton",
+      "confidence": 0.65,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Button_Up_Shirt/Button_Up_Shirt_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Button_Up_Shirt/Button_Up_Shirt_matid.json",
+      "uv0_layout": {
+        "verdict": "same layout",
+        "target_vs_fit": 1.0,
+        "mask_vs_target": 0.73711,
+        "female_male_same": true
+      }
+    },
+    "Long_shirt": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.013",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.013",
+            "Image_1.013",
+            "Image_2.013"
+          ]
+        }
+      ],
+      "fabric_class": "cotton",
+      "confidence": 0.65,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Long_shirt/Long_shirt_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Long_shirt/Long_shirt_matid.json",
+      "uv0_layout": {
+        "verdict": "same layout",
+        "target_vs_fit": 1.0,
+        "mask_vs_target": 0.70525,
+        "female_male_same": true
+      }
+    },
+    "Singlet_Shirt": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.012",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.012",
+            "Image_1.012",
+            "Image_2.012"
+          ]
+        }
+      ],
+      "fabric_class": "cotton",
+      "confidence": 0.65,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Singlet_Shirt/Singlet_Shirt_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Singlet_Shirt/Singlet_Shirt_matid.json",
+      "uv0_layout": {
+        "verdict": "same layout",
+        "target_vs_fit": 1.0,
+        "mask_vs_target": 0.83703,
+        "female_male_same": true
+      }
+    },
+    "Denim_Shorts": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.015",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.015",
+            "Image_1.015",
+            "Image_2.015"
+          ]
+        }
+      ],
+      "fabric_class": "denim",
+      "confidence": 0.95,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Denim_Shorts/Denim_Shorts_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Denim_Shorts/Denim_Shorts_matid.json",
+      "uv0_layout": {
+        "verdict": "same layout",
+        "target_vs_fit": 1.0,
+        "mask_vs_target": 0.81904,
+        "female_male_same": true
+      }
+    },
+    "Gym_Shorts": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.014",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.014",
+            "Image_1.014",
+            "Image_2.014"
+          ]
+        }
+      ],
+      "fabric_class": "cotton",
+      "confidence": 0.65,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Gym_Shorts/Gym_Shorts_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Gym_Shorts/Gym_Shorts_matid.json",
+      "uv0_layout": {
+        "verdict": "same layout",
+        "target_vs_fit": 1.0,
+        "mask_vs_target": 0.79751,
+        "female_male_same": true
+      }
+    },
+    "Leather_Pants": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.016",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.016",
+            "Image_1.016",
+            "Image_2.016"
+          ]
+        }
+      ],
+      "fabric_class": "leather",
+      "confidence": 0.9,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Leather_Pants/Leather_Pants_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Leather_Pants/Leather_Pants_matid.json",
+      "uv0_layout": {
+        "verdict": "same layout",
+        "target_vs_fit": 1.0,
+        "mask_vs_target": 0.69111,
+        "female_male_same": true
+      }
+    },
+    "Black_Tactical_Gloves": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.028",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.028",
+            "Image_1.028",
+            "Image_2.027"
+          ]
+        }
+      ],
+      "fabric_class": "leather",
+      "confidence": 0.7,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Black_Tactical_Gloves/Black_Tactical_Gloves_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Black_Tactical_Gloves/Black_Tactical_Gloves_matid.json",
+      "uv0_layout": {
+        "verdict": "partial layout",
+        "target_vs_fit": 0.95622,
+        "mask_vs_target": 0.64903,
+        "female_male_same": true
+      }
+    },
+    "Brown_Leather_Gloves": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.003",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.004",
+            "Image_1.001",
+            "Image_2.004"
+          ]
+        }
+      ],
+      "fabric_class": "leather",
+      "confidence": 0.9,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Brown_Leather_Gloves/Brown_Leather_Gloves_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Brown_Leather_Gloves/Brown_Leather_Gloves_matid.json",
+      "uv0_layout": {
+        "verdict": "partial layout",
+        "target_vs_fit": 0.9615,
+        "mask_vs_target": 0.69297,
+        "female_male_same": true
+      }
+    },
+    "Boxing_Gloves": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.029",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.029",
+            "Image_1.029",
+            "Image_2.028"
+          ]
+        }
+      ],
+      "fabric_class": "leather",
+      "confidence": 0.8,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Boxing_Gloves/Boxing_Gloves_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Boxing_Gloves/Boxing_Gloves_matid.json",
+      "uv0_layout": {
+        "verdict": "partial layout",
+        "target_vs_fit": 0.96301,
+        "mask_vs_target": 0.66029,
+        "female_male_same": true
+      }
+    },
+    "Rubber_Gloves": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.030",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.030",
+            "Image_1.030",
+            "Image_2.029"
+          ]
+        }
+      ],
+      "fabric_class": "rubber",
+      "confidence": 0.85,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Rubber_Gloves/Rubber_Gloves_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Rubber_Gloves/Rubber_Gloves_matid.json",
+      "uv0_layout": {
+        "verdict": "partial layout",
+        "target_vs_fit": 0.91751,
+        "mask_vs_target": 0.70614,
+        "female_male_same": true
+      }
+    },
+    "Surgical_Gloves": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.003",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.004",
+            "Image_1.001",
+            "Image_2.004"
+          ]
+        }
+      ],
+      "fabric_class": "rubber",
+      "confidence": 0.85,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Surgical_Gloves/Surgical_Gloves_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Surgical_Gloves/Surgical_Gloves_matid.json",
+      "uv0_layout": {
+        "verdict": "partial layout",
+        "target_vs_fit": 0.94077,
+        "mask_vs_target": 0.71923,
+        "female_male_same": true
+      }
+    },
+    "Black_Canvas_Shoes": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.023",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.023",
+            "Image_1.023",
+            "Image_2.022"
+          ]
+        }
+      ],
+      "fabric_class": "cotton",
+      "confidence": 0.7,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Black_Canvas_Shoes/Black_Canvas_Shoes_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Black_Canvas_Shoes/Black_Canvas_Shoes_matid.json",
+      "uv0_layout": {
+        "verdict": "same layout",
+        "target_vs_fit": 1.0,
+        "mask_vs_target": 0.65283,
+        "female_male_same": true
+      }
+    },
+    "Black_Dress_Shoes": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.026",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.026",
+            "Image_1.026",
+            "Image_2.025"
+          ]
+        }
+      ],
+      "fabric_class": "leather",
+      "confidence": 0.75,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Black_Dress_Shoes/Black_Dress_Shoes_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Black_Dress_Shoes/Black_Dress_Shoes_matid.json",
+      "uv0_layout": {
+        "verdict": "same layout",
+        "target_vs_fit": 1.0,
+        "mask_vs_target": 0.7499,
+        "female_male_same": true
+      }
+    },
+    "Black_Thongs": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.021",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.021",
+            "Image_1.021",
+            "Image_2.020"
+          ]
+        }
+      ],
+      "fabric_class": "rubber",
+      "confidence": 0.8,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Black_Thongs/Black_Thongs_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Black_Thongs/Black_Thongs_matid.json",
+      "uv0_layout": {
+        "verdict": "same layout",
+        "target_vs_fit": 1.0,
+        "mask_vs_target": 0.74381,
+        "female_male_same": true
+      }
+    },
+    "Red_Joggers": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.024",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.024",
+            "Image_1.024",
+            "Image_2.023"
+          ]
+        }
+      ],
+      "fabric_class": "cotton",
+      "confidence": 0.7,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Red_Joggers/Red_Joggers_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Red_Joggers/Red_Joggers_matid.json",
+      "uv0_layout": {
+        "verdict": "same layout",
+        "target_vs_fit": 1.0,
+        "mask_vs_target": 0.62594,
+        "female_male_same": true
+      }
+    },
+    "Brown_Cowboy_Boots": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.025",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.025",
+            "Image_1.025",
+            "Image_2.024"
+          ]
+        }
+      ],
+      "fabric_class": "leather",
+      "confidence": 0.9,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Brown_Cowboy_Boots/Brown_Cowboy_Boots_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Brown_Cowboy_Boots/Brown_Cowboy_Boots_matid.json",
+      "uv0_layout": {
+        "verdict": "same layout",
+        "target_vs_fit": 1.0,
+        "mask_vs_target": 0.67715,
+        "female_male_same": true
+      }
+    },
+    "Hi_Vis_Pants": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.020",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.020",
+            "Image_1.020",
+            "Image_2.019"
+          ]
+        }
+      ],
+      "fabric_class": "hi_vis",
+      "confidence": 0.95,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Hi_Vis_Pants/Hi_Vis_Pants_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Hi_Vis_Pants/Hi_Vis_Pants_matid.json",
+      "uv0_layout": {
+        "verdict": "MISMATCH",
+        "target_vs_fit": 0.8748,
+        "mask_vs_target": 0.7289,
+        "female_male_same": true
+      }
+    },
+    "Suit_Pants": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.018",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.018",
+            "Image_1.018",
+            "Image_2.017"
+          ]
+        }
+      ],
+      "fabric_class": "wool",
+      "confidence": 0.7,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Suit_Pants/Suit_Pants_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Suit_Pants/Suit_Pants_matid.json",
+      "uv0_layout": {
+        "verdict": "same layout",
+        "target_vs_fit": 1.0,
+        "mask_vs_target": 0.71595,
+        "female_male_same": true
+      }
+    },
+    "Brown_Leather_Jacket": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.039",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.039",
+            "Image_1.039",
+            "Image_2.038"
+          ]
+        }
+      ],
+      "fabric_class": "leather",
+      "confidence": 0.9,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Brown_Leather_Jacket/Brown_Leather_Jacket_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Brown_Leather_Jacket/Brown_Leather_Jacket_matid.json",
+      "uv0_layout": {
+        "verdict": "partial layout",
+        "target_vs_fit": 0.92689,
+        "mask_vs_target": 0.63189,
+        "female_male_same": true
+      }
+    },
+    "Denim_Jacket": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.043",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.043",
+            "Image_1.043",
+            "Image_2.042"
+          ]
+        }
+      ],
+      "fabric_class": "denim",
+      "confidence": 0.95,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Denim_Jacket/Denim_Jacket_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Denim_Jacket/Denim_Jacket_matid.json",
+      "uv0_layout": {
+        "verdict": "same layout",
+        "target_vs_fit": 0.98948,
+        "mask_vs_target": 0.67981,
+        "female_male_same": true
+      }
+    },
+    "Fur_Rimmed_Jacket": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.040",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.040",
+            "Image_1.040",
+            "Image_2.039"
+          ]
+        }
+      ],
+      "fabric_class": "fur",
+      "confidence": 0.9,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Fur_Rimmed_Jacket/Fur_Rimmed_Jacket_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Fur_Rimmed_Jacket/Fur_Rimmed_Jacket_matid.json",
+      "uv0_layout": {
+        "verdict": "partial layout",
+        "target_vs_fit": 0.95254,
+        "mask_vs_target": 0.64222,
+        "female_male_same": true
+      }
+    },
+    "Hi_Vis_Jacket": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.038",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.038",
+            "Image_1.038",
+            "Image_2.037"
+          ]
+        }
+      ],
+      "fabric_class": "hi_vis",
+      "confidence": 0.95,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Hi_Vis_Jacket/Hi_Vis_Jacket_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Hi_Vis_Jacket/Hi_Vis_Jacket_matid.json",
+      "uv0_layout": {
+        "verdict": "partial layout",
+        "target_vs_fit": 0.97734,
+        "mask_vs_target": 0.71281,
+        "female_male_same": true
+      }
+    },
+    "High_Collared_Jacket": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.041",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.041",
+            "Image_1.041",
+            "Image_2.040"
+          ]
+        }
+      ],
+      "fabric_class": "wool",
+      "confidence": 0.5,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/High_Collared_Jacket/High_Collared_Jacket_matid_2048.png",
+      "legend": "clothes-fit/material-ids/High_Collared_Jacket/High_Collared_Jacket_matid.json",
+      "uv0_layout": {
+        "verdict": "same layout",
+        "target_vs_fit": 1.0,
+        "mask_vs_target": 0.70302,
+        "female_male_same": true
+      }
+    },
+    "Plaid_Jacket": {
+      "single_material": true,
+      "regions": [
+        {
+          "source_material": "Material_0.042",
+          "color": "#E6194B",
+          "rgb": [
+            230,
+            25,
+            75
+          ],
+          "uv_share": 1.0,
+          "images": [
+            "Image_0.042",
+            "Image_1.042",
+            "Image_2.041"
+          ]
+        }
+      ],
+      "fabric_class": "wool",
+      "confidence": 0.6,
+      "review": true,
+      "review_reason": "fabric class guessed from the item name; the source has 1 material(s), so its regions are material slots, not texture segments",
+      "mask": "clothes-fit/material-ids/Plaid_Jacket/Plaid_Jacket_matid_2048.png",
+      "legend": "clothes-fit/material-ids/Plaid_Jacket/Plaid_Jacket_matid.json",
+      "uv0_layout": {
+        "verdict": "same layout",
+        "target_vs_fit": 1.0,
+        "mask_vs_target": 0.70299,
+        "female_male_same": true
+      }
+    }
+  }
+}

@@ -11473,6 +11473,10 @@ def main():
             out, stats = build_garment(bpy.data.objects[gname], gname + spec["suffix"], L, rig, body,
                                        bvh_cache[body.name], collection, opts.max_influences)
             objs.append((out, stats))
+        # Final additive step for the fit outputs: a second even-density tiling UV set. UV0 is untouched.
+        from tiling_uv import add_tiling_uv
+        for _out, _stats in objs:
+            add_tiling_uv(_out)
         groups.append((tag, rig, body, objs))
 
     if opts.stop_before_weights:

@@ -1286,6 +1286,12 @@ def run(opts):
     if report.get("align_body") is not None:
         log("removed the staged UMA reference bodies before export")
 
+    # A second, even-density UV set for a future tiling fabric material. Purely additive: UV0 is
+    # untouched and stays active/active_render, and nothing visible is read from UVTile.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from tiling_uv import add_tiling_uv
+    add_tiling_uv(mesh_obj)
+
     export_fbx(armature, mesh_obj, path)
     size = os.path.getsize(path)
     report["written"] = {"path": path, "bytes": size, "mb": round(size / 1024 / 1024, 2)}

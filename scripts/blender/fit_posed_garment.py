@@ -1194,6 +1194,9 @@ def main():
         with open(args.report, "w", encoding="utf-8") as fh:
             json.dump(result, fh, indent=1)
     if args.out:
+        # Final additive step: a second even-density tiling UV set; UV0 is untouched and stays active.
+        from tiling_uv import add_tiling_uv
+        add_tiling_uv(obj)
         out = os.path.abspath(args.out)
         os.makedirs(os.path.dirname(out), exist_ok=True)
         bpy.context.preferences.filepaths.save_version = 0

@@ -63,7 +63,298 @@ if "--fit-tolerance" in args:
 # produced 84 islands against the hand-marked layout's ~20.
 KEEP_UV = "--keep-uv" in args
 
+# ---- MATERIAL-ID CHANNEL (opt-in, OFF BY DEFAULT) -------------------------------------------------
+# The ordinary bake collapses every SOURCE material into one baked material, so nothing downstream can
+# tell which texels came from denim, leather, buttons or a trim. `--matid` adds a flat colour ID map in
+# the SAME UV0 space as the other channels, plus a JSON legend. It is off by default so every existing
+# invocation and every SHA proof is byte-for-byte unchanged.
+#
+# `--matid-only` bakes and writes the ID map/legend alone. It is what the 40-garment backfill uses: the
+# four beauty channels are expensive and already exist, while the ID map is a new output. It still runs
+# the same UV setup, source/target co-location checks and bake operator as the beauty channels.
+MATID = "--matid" in args
+MATID_ONLY = "--matid-only" in args
+MATID_NAME = TARGET_NAME
+if "--matid-name" in args:
+    MATID_NAME = args[args.index("--matid-name") + 1]
+
 os.makedirs(OUT_DIR, exist_ok=True)
+
+
+# A fixed, deterministic palette. Colours are far apart in sRGB so a nearest-colour pass can never
+# confuse two IDs, and none is pure black (the unpainted background) or near-white.
+MATID_PALETTE = [
+    (230, 25, 75), (60, 180, 75), (255, 225, 25), (0, 130, 200), (245, 130, 48),
+    (145, 30, 180), (70, 240, 240), (240, 50, 230), (210, 245, 60), (0, 128, 128),
+    (170, 110, 40), (128, 0, 0), (128, 128, 0), (0, 0, 128), (128, 0, 128),
+    (128, 128, 128), (255, 255, 255), (32, 32, 32), (200, 100, 160), (100, 200, 160),
+]
+
+
+def _srgb_to_linear(c):
+    c = max(0.0, min(1.0, c))
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def _linear_to_srgb(c):
+    c = max(0.0, min(1.0, c))
+    return c * 12.92 if c <= 0.0031308 else 1.055 * (c ** (1.0 / 2.4)) - 0.055
+
+
+def _matid_colors(count):
+    """Deterministic distinct sRGB colours for `count` source materials."""
+    out = []
+    golden = 0.6180339887498949
+    for i in range(max(1, count)):
+        if i < len(MATID_PALETTE):
+            out.append(MATID_PALETTE[i])
+            continue
+        # Golden-angle hue with fixed high saturation/value, quantised to bytes, avoiding duplicates.
+        import colorsys
+        h = (i * golden) % 1.0
+        r, g, b = colorsys.hsv_to_rgb(h, 0.78, 0.95)
+        trip = (int(round(r * 255)), int(round(g * 255)), int(round(b * 255)))
+        while trip in out:
+            h = (h + golden) % 1.0
+            r, g, b = colorsys.hsv_to_rgb(h, 0.78, 0.95)
+            trip = (int(round(r * 255)), int(round(g * 255)), int(round(b * 255)))
+        out.append(trip)
+    return out
+
+
+def _flat_emission_material(name, rgb):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nodes = mat.node_tree.nodes
+    nodes.clear()
+    out = nodes.new("ShaderNodeOutputMaterial")
+    emit = nodes.new("ShaderNodeEmission")
+    emit.inputs["Color"].default_value = (_srgb_to_linear(rgb[0] / 255.0),
+                                          _srgb_to_linear(rgb[1] / 255.0),
+                                          _srgb_to_linear(rgb[2] / 255.0), 1.0)
+    emit.inputs["Strength"].default_value = 1.0
+    mat.node_tree.links.new(emit.outputs["Emission"], out.inputs["Surface"])
+    return mat
+
+
+def _source_images(material):
+    if material is None or not getattr(material, "use_nodes", False):
+        return []
+    names = []
+    for node in material.node_tree.nodes:
+        if node.type == "TEX_IMAGE" and node.image is not None:
+            names.append(node.image.name)
+    return sorted(set(names))
+
+
+def _flatten_and_dilate(img, res, palette, margin):
+    """Force the baked ID image to flat palette colours and extend each region into the padding.
+
+    Cycles' EMIT bake at 1 sample writes the source material's emission colour, but the PNG is 8-bit and
+    a ray that lands on a material seam can still return a blend. Mapping every texel back to the NEAREST
+    palette colour removes that blend, so the saved map is flat by construction. Dilation is a bounded
+    multi-source flood (margin texels), which is what the other channels' bake margin does - it must not
+    fill the whole empty atlas.
+    """
+    px = list(img.pixels)
+    n = res * res
+    # An 8-bit sRGB image's `pixels` are the sRGB-encoded values; a float image stores linear. Match and
+    # write in whichever space this image actually uses.
+    pixels_are_srgb = (img.colorspace_settings.name == "sRGB" and not img.is_float)
+    palette_lin = [tuple(_srgb_to_linear(c / 255.0) for c in rgb) for rgb in palette]
+    palette_srgb = [tuple(c / 255.0 for c in rgb) for rgb in palette]
+    idx = [-1] * n
+    counts = [0] * len(palette)
+
+    for i in range(n):
+        o = i * 4
+        raw = (px[o], px[o + 1], px[o + 2])
+        if max(raw) <= 0.0005:
+            continue
+        srgb = raw if pixels_are_srgb else tuple(_linear_to_srgb(c) for c in raw)
+        best, bestd = -1, 1e9
+        for j, ref in enumerate(palette_srgb):
+            d = sum((srgb[k] - ref[k]) ** 2 for k in range(3))
+            if d < bestd:
+                best, bestd = j, d
+        # A seam blend can be far from every palette entry. Leave it unknown for dilation rather than
+        # inventing a region that does not exist.
+        if bestd <= 0.04:
+            idx[i] = best
+            counts[best] += 1
+
+    # Bounded nearest-colour dilation into the padding.
+    from collections import deque
+    dist = [0 if v >= 0 else 10 ** 9 for v in idx]
+    q = deque(i for i, v in enumerate(idx) if v >= 0)
+    while q:
+        i = q.popleft()
+        if dist[i] >= margin:
+            continue
+        x, y = i % res, i // res
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            nx, ny = x + dx, y + dy
+            if nx < 0 or ny < 0 or nx >= res or ny >= res:
+                continue
+            k = ny * res + nx
+            if idx[k] < 0:
+                idx[k] = idx[i]
+                dist[k] = dist[i] + 1
+                q.append(k)
+
+    for i in range(n):
+        o = i * 4
+        if idx[i] >= 0:
+            col = palette_srgb[idx[i]] if pixels_are_srgb else palette_lin[idx[i]]
+            px[o], px[o + 1], px[o + 2], px[o + 3] = col[0], col[1], col[2], 1.0
+        else:
+            px[o], px[o + 1], px[o + 2], px[o + 3] = 0.0, 0.0, 0.0, 1.0
+    img.pixels[:] = px
+    return counts, sum(counts)
+
+
+def bake_material_ids(target, source, res, margin, outdir, name, size_t):
+    """Bake a flat ID colour per SOURCE material into `target`'s active UV layer."""
+    import os
+
+    source_name = source.name
+    # Target and source must be different objects for a selected-to-active bake. For a garment whose
+    # source IS the target (the build-27 set), duplicate the source and bake from the copy at the same
+    # position; the geometry and material slots are identical, so the IDs are the same.
+    dup = None
+    if source is target or source.data is target.data:
+        dup = source.copy()
+        dup.data = source.data.copy()
+        bpy.context.scene.collection.objects.link(dup)
+        dup.matrix_world = source.matrix_world.copy()
+        source = dup
+
+    slots = list(source.data.materials)
+    if not slots:
+        slots = [None]
+    # Keep only materials that faces actually use, but keep the slot index so the bake's own material
+    # lookup matches the legend.
+    used = set()
+    for poly in source.data.polygons:
+        used.add(poly.material_index)
+    used_slots = [i for i in range(len(slots)) if i in used]
+    if not used_slots:
+        used_slots = [0]
+    used_slots = sorted(used_slots, key=lambda i: (slots[i].name if slots[i] else "", i))
+    colors = _matid_colors(len(used_slots))
+    palette = [colors[k] for k in range(len(used_slots))]
+    by_slot = {slot_i: k for k, slot_i in enumerate(used_slots)}
+
+    saved_slots = list(source.data.materials)
+    saved_target_mats = list(target.data.materials)
+    temp_mats = []
+    for k, slot_i in enumerate(used_slots):
+        mat = _flat_emission_material("matid_%02d_%s" % (k, name), palette[k])
+        temp_mats.append(mat)
+        # Every used slot gets an emission material. An unused slot has no faces and is never sampled.
+        source.data.materials[slot_i] = mat
+
+    img = bpy.data.images.new("bake_matid_%s" % name, width=res, height=res, alpha=False)
+    img.colorspace_settings.name = "sRGB"
+    bake_mat = bpy.data.materials.new("bake_matid_mat_%s" % name)
+    bake_mat.use_nodes = True
+    nt = bake_mat.node_tree
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = img
+    nt.nodes.active = tex
+    target.data.materials.clear()
+    target.data.materials.append(bake_mat)
+
+    scene = bpy.context.scene
+    saved_engine = scene.render.engine
+    saved_samples = scene.cycles.samples
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    # ONE SAMPLE: with more, Cycles averages across a material seam and the ID map would carry blended
+    # colours. Nearest-palette post-processing removes the residual, but 1 sample is the right default.
+    scene.cycles.samples = 1
+    scene.cycles.use_denoising = False
+    scene.render.bake.margin = margin
+    scene.render.bake.use_clear = True
+    source.hide_render = False
+    source.hide_viewport = False
+
+    bpy.ops.object.select_all(action="DESELECT")
+    target.select_set(True)
+    source.select_set(True)
+    bpy.context.view_layer.objects.active = target
+    try:
+        bpy.ops.object.bake(type="EMIT", use_selected_to_active=True,
+                            cage_extrusion=max(size_t) * 0.02, use_clear=True, margin=margin)
+        bake_error = None
+    except Exception as exc:                                   # noqa: BLE001
+        bake_error = "%s: %s" % (type(exc).__name__, exc)
+
+    # Restore the objects exactly as found.
+    source.data.materials.clear()
+    for m in saved_slots:
+        source.data.materials.append(m)
+    target.data.materials.clear()
+    for m in saved_target_mats:
+        target.data.materials.append(m)
+    scene.render.engine = saved_engine
+    scene.cycles.samples = saved_samples
+    if dup is not None:
+        data = dup.data
+        bpy.data.objects.remove(dup, do_unlink=True)
+        if data.users == 0:
+            bpy.data.meshes.remove(data)
+
+    if bake_error is not None:
+        for m in temp_mats:
+            bpy.data.materials.remove(m)
+        bpy.data.materials.remove(bake_mat)
+        bpy.data.images.remove(img)
+        raise SystemExit("MATID_BAKE_FAILED %s" % bake_error)
+
+    counts, covered = _flatten_and_dilate(img, res, palette, margin)
+
+    out_png = os.path.join(outdir, "%s_matid_%d.png" % (name, res))
+    img.filepath_raw = out_png
+    img.file_format = "PNG"
+    img.save()
+    print("BAKED matid -> %s" % out_png)
+
+    regions = []
+    for k, slot_i in enumerate(used_slots):
+        mat = saved_slots[slot_i] if slot_i < len(saved_slots) else None
+        regions.append({
+            "color": "#%02X%02X%02X" % palette[k],
+            "rgb": list(palette[k]),
+            "source_material": mat.name if mat is not None else "(unassigned)",
+            "images": _source_images(mat),
+            "uv_share": round((counts[k] / covered) if covered else 0.0, 6),
+            "texels": counts[k],
+            "slot": slot_i,
+        })
+    legend = {
+        "item": name,
+        "target": target.name,
+        "source": source_name,
+        "resolution": res,
+        "uv_layer": target.data.uv_layers.active.name if target.data.uv_layers.active else None,
+        "single_material": len(regions) == 1,
+        "regions": regions,
+        "total_covered_texels": covered,
+        "note": "flat colours, nearest assignment, %d-pixel dilation" % margin,
+    }
+    out_json = os.path.join(outdir, "%s_matid.json" % name)
+    import json
+    with open(out_json, "w", encoding="utf-8") as fh:
+        json.dump(legend, fh, indent=2)
+    print("WROTE_ID_LEGEND %s" % out_json)
+
+    for m in temp_mats:
+        if m.users == 0:
+            bpy.data.materials.remove(m)
+    if bake_mat.users == 0:
+        bpy.data.materials.remove(bake_mat)
+    return legend
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -214,6 +505,17 @@ def main():
         if med > FIT_TOLERANCE:
             raise SystemExit("surface fit median %.5f m exceeds --fit-tolerance %.5f m; they are not "
                              "the same shape" % (med, FIT_TOLERANCE))
+
+    # ---- OPT-IN MATERIAL-ID-ONLY RUN. No beauty channel, no unwrap, no blend write.
+    if MATID_ONLY:
+        uv = target.data.uv_layers.active
+        if uv is None:
+            raise SystemExit("--matid-only needs an existing active UV layer on %r" % target.name)
+        print("MATID_ONLY target=%r source=%r uv=%r loops=%d"
+              % (target.name, source.name, uv.name, len(uv.data)), flush=True)
+        bake_material_ids(target, source, RES, MARGIN, OUT_DIR, MATID_NAME, size_t)
+        print("DONE_MATID")
+        return
 
     # ---- UV-unwrap the target. The remesh has no usable layout of its own.
     scene = bpy.context.scene
@@ -585,6 +887,11 @@ def main():
         print("BAKED %s -> %s" % (label, out_path), flush=True)
 
     print("BAKED_CHANNELS %s" % list(baked.keys()))
+
+    # ---- OPT-IN MATERIAL-ID CHANNEL. Additive: it changes neither the target material nor `baked`, and
+    # the default path (flag absent) never enters this branch.
+    if MATID:
+        bake_material_ids(target, source, RES, MARGIN, OUT_DIR, MATID_NAME, size_t)
 
     # ---- Rebuild the target's material around the baked images.
     new_mat = bpy.data.materials.new("%s_baked" % TARGET_NAME)

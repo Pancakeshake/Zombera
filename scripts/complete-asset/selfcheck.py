@@ -43,6 +43,7 @@ import garment_sleeve_ring    # noqa: E402  (pure: the data-driven per-ring rebu
 import switch_auto            # noqa: E402  (pure: the per-row switch rules, phase 1)
 import switch_rules_extra     # noqa: E402  (pure rules + lazy-bpy measurement helpers)
 import retopo_reuse           # noqa: E402  (pure: the retopo-reuse decision)
+import tiling_uv              # noqa: E402  (bpy optional; compute_tiling is the pure UVTile core)
 
 _results = []
 
@@ -1691,6 +1692,117 @@ def check_build_guard():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def check_tiling_uv():
+    """UVTile: deterministic, UV0 untouched, UV0 stays active_render, and the density spread shrinks."""
+    # Two disconnected quads with deliberately different UV scales: the old atlas spread is 5x.
+    verts = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0),
+             (0, 0, 0), (0, 0, 1), (1, 0, 1), (1, 0, 0)]
+    loops = [0, 1, 2, 3, 4, 5, 6, 7]
+    polygons = [(0, 4), (4, 4)]
+    uv0 = [(0, 0), (1, 0), (1, 1), (0, 1), (0, 0), (0.2, 0), (0.2, 0.2), (0, 0.2)]
+
+    first, stats1 = tiling_uv.compute_tiling(verts, loops, polygons, uv0)
+    second, stats2 = tiling_uv.compute_tiling(verts, loops, polygons, uv0)
+    check("UVTile helper is deterministic", first == second and stats1["after"] == stats2["after"],
+          "%d loops, islands %d" % (len(first), stats1["islands"]))
+    check("UVTile density spread shrinks", stats1["before"]["p5"] > 0 and
+          stats1["before"]["p95"] / stats1["before"]["p5"] > 1.5 and
+          stats1["after"]["p95"] / max(1e-9, stats1["after"]["p5"]) < 1.01,
+          "before p5/p50/p95 %.1f/%.1f/%.1f -> after %.1f/%.1f/%.1f px/m"
+          % (stats1["before"]["p5"], stats1["before"]["p50"], stats1["before"]["p95"],
+             stats1["after"]["p5"], stats1["after"]["p50"], stats1["after"]["p95"]))
+    check("UVTile leaves 0..1 normalisation off", stats1["bounds"][2] >= 1.0 or stats1["bounds"][3] >= 1.0,
+          "tile bounds %s" % stats1["bounds"])
+
+    class _UV:
+        def __init__(self, u, v):
+            self.uv = (u, v)
+
+    class _Layer:
+        def __init__(self, name, pairs):
+            self.name = name
+            self.data = [_UV(u, v) for u, v in pairs]
+            self.active_render = False
+
+    class _Layers:
+        def __init__(self):
+            self._layers = []
+            self._active = None
+
+        @property
+        def active(self):
+            return self._active
+
+        @active.setter
+        def active(self, layer):
+            self._active = layer
+
+        def get(self, name):
+            return next((l for l in self._layers if l.name == name), None)
+
+        def new(self, name):
+            layer = _Layer(name, [(0.0, 0.0)] * len(uv0))
+            self._layers.append(layer)
+            return layer
+
+        def __iter__(self):
+            return iter(self._layers)
+
+    class _V:
+        def __init__(self, p):
+            self.co = p
+
+    class _L:
+        def __init__(self, i):
+            self.vertex_index = i
+
+    class _P:
+        def __init__(self, start, total):
+            self.loop_start, self.loop_total = start, total
+
+    class _Mesh:
+        def __init__(self):
+            self.vertices = [_V(p) for p in verts]
+            self.loops = [_L(i) for i in loops]
+            self.polygons = [_P(s, t) for s, t in polygons]
+            self.uv_layers = _Layers()
+
+    class _Obj:
+        def __init__(self):
+            self.name = "UVTileFake"
+            self.data = _Mesh()
+            self.matrix_world = [1.0, 0.0, 0.0, 0.0,
+                                 0.0, 1.0, 0.0, 0.0,
+                                 0.0, 0.0, 1.0, 0.0,
+                                 0.0, 0.0, 0.0, 1.0]
+
+    obj = _Obj()
+    uv_map = _Layer("UVMap", uv0)
+    obj.data.uv_layers._layers.append(uv_map)
+    obj.data.uv_layers.active = uv_map
+    uv_map.active_render = True
+    before = [d.uv for d in uv_map.data]
+
+    stats = tiling_uv.add_tiling_uv(obj)
+    after = [d.uv for d in uv_map.data]
+    tile = obj.data.uv_layers.get("UVTile")
+    check("UVTile does not touch UV0", before == after and stats.get("skipped") is None,
+          "UV0 %d loops unchanged" % len(before))
+    check("UVTile keeps UV0 active/active_render", obj.data.uv_layers.active is uv_map
+          and uv_map.active_render is True and tile is not None and tile.active_render is False,
+          "UV0 active=%s active_render=%s; UVTile active_render=%s"
+          % (obj.data.uv_layers.active.name, uv_map.active_render,
+             tile.active_render if tile else None))
+
+    bake_src = open(os.path.join(HERE, "..", "blender", "qr_bake_textures.py"),
+                    "r", encoding="utf-8").read()
+    check("material-ID channel is OFF by default",
+          'MATID = "--matid" in args' in bake_src and
+          'MATID_ONLY = "--matid-only" in args' in bake_src and
+          bake_src.count("bake_material_ids(") == 3,
+          "opt-in flags parsed; bake only under MATID/MATID_ONLY")
+
+
 def main():
     print("=" * 96)
     print("COMPLETE ASSET PIPELINE - self-checks")
@@ -1730,6 +1842,8 @@ def main():
     check_fit_args()
     print("\n-- base-input normalisation")
     check_fit_input_normalizer()
+    print("\n-- tiling UV set")
+    check_tiling_uv()
 
     failed = [name for name, ok, _ in _results if not ok]
     print("\n  %d / %d checks passed" % (len(_results) - len(failed), len(_results)))

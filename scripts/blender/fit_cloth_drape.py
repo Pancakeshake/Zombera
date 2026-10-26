@@ -2049,6 +2049,9 @@ def main():
                 bpy.data.meshes.remove(data)
             elif isinstance(data, bpy.types.Armature):
                 bpy.data.armatures.remove(data)
+    # Final additive step: a second even-density tiling UV set; UV0 is untouched and stays active.
+    from tiling_uv import add_tiling_uv
+    add_tiling_uv(final)
     bpy.context.view_layer.update()
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=out_blend)
