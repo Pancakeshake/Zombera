@@ -37,11 +37,11 @@
     {
       "name": "Swat Armour",
       "slug": "swat-armour",
-      "src": "A:\\Zombera\\clothes-fit\\swat-padded-src.blend",
+      "src": "A:\\Zombera\\clothes-fit\\chest-regress\\swat-armour-old-src.blend",
       "spec": "A:\\Zombera\\clothes-fit\\chest-regress\\swat-armour-spec.json",
       "flags": "",
       "expected": {
-        "checks": "16/22",
+        "checks": "14/22",
         "score_M": 110.83,
         "score_F": 125.14,
         "folds_M": 664,
@@ -50,7 +50,20 @@
         "inside_F": 25,
         "hem_z_M": 1.259,
         "hem_z_F": 1.308,
-        "note": "baseline recorded by the step-1 run on 2026-10-25. --shell-clear inside and the space-containing garment list are carried by the spec row (shell_clear: true -> apply_spec builds shell_clear_garments), not by a --shell-clear-garments token that fitlab would split on whitespace."
+        "normals_in_M": 646,
+        "normals_in_F": 762,
+        "note": "2026-10-26: the original input clothes-fit\\swat-padded-src.blend was permanently deleted by the 2026-10-26 prune; this input is rebuilt from chest-regress\\lab\\swat-armour\\base\\build.blend by AgentScripts\\rebuild_swat_old_src.py. It scores 14/22 where the lost input scored 16/22 (old numbers kept for reference in previous_expected). The row remains the old-input control. --shell-clear inside and the space-containing garment list are carried by the spec row (shell_clear: true -> apply_spec builds shell_clear_garments), not by a --shell-clear-garments token that fitlab would split on whitespace."
+      },
+      "previous_expected": {
+        "checks": "16/22",
+        "score_M": 110.83,
+        "score_F": 125.14,
+        "folds_M": 664,
+        "folds_F": 773,
+        "inside_M": 27,
+        "inside_F": 25,
+        "hem_z_M": 1.259,
+        "hem_z_F": 1.308
       }
     },
     {
