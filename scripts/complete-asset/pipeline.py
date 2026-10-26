@@ -102,6 +102,63 @@ SUFFIX = {"Male": "_M", "Female": "_F"}
 RIG_OF = {"Male": "Hips", "Female": "Hips_Female"}
 BODY_OF = {"Male": "UMA_Human_Male", "Female": "UMA_Human_Female"}
 
+# A build folder is not a scratch directory. Two parallel tasks once took 314/315/316 at the same time: one
+# staged adopted fits into steps/04-fit, the other ran `--until assemble` into the same numbers and overwrote
+# the run-notes. An explicit --build now refuses BOTH collisions before it creates anything.
+STAGED_ADOPTION = os.path.join("steps", "04-fit", "stage.json")
+ASSEMBLE_ITEMS = re.compile(r"^ASSEMBLE (?!final:|saved\b)(.+?) \d+ v ", re.M)
+
+
+def assemble_item_set(build_dir):
+    """The source-object names an existing steps/03-assemble run records, or None if it cannot be read.
+
+    Read from the assemble log's `ASSEMBLE <item> <verts> v ...` lines. The trailing `ASSEMBLE final:` line
+    is a list of every object in the blend (base garments included), so it is not the run's item set.
+    """
+    path = os.path.join(build_dir, "steps", "03-assemble", "assemble.log")
+    if not os.path.isfile(path):
+        return None
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            text = handle.read()
+    except OSError:
+        return None
+    found = sorted({match.group(1).strip() for match in ASSEMBLE_ITEMS.finditer(text)})
+    return found or None
+
+
+def build_write_guard(number, items, only_step=None, root=None):
+    """(ok, message) for an explicit `--build N` before the run creates or writes anything.
+
+    Refuses (1) a staged adoption marker - steps/04-fit/stage.json means the folder belongs to a hand-staged
+    fit and a pipeline run would overwrite its fitted.blend; and (2) steps/03-assemble holding a DIFFERENT
+    item set, which would mix two garments' evidence in one build. `--only fit` on the SAME item set is the
+    supported resume and is allowed. `only_step` is the resolved step id, not the raw flag.
+    """
+    root = root or CLOTHES
+    build_dir = os.path.join(root, "build%d" % number)
+    staged = os.path.join(build_dir, STAGED_ADOPTION)
+    if os.path.isfile(staged):
+        return False, ("build %d already holds a hand-staged adoption (%s): refusing to write into it. "
+                       "Use a new --build N (or --build next)." % (number, staged))
+    if not os.path.isdir(os.path.join(build_dir, "steps", "03-assemble")):
+        return True, ""
+    wanted = sorted({name.strip() for name in items if name.strip()})
+    existing = assemble_item_set(build_dir)
+    if existing is None:
+        return False, ("build %d already holds steps/03-assemble but its assemble.log names no item set; "
+                       "refusing to mix an unknown set with --items %s. Use a new --build N."
+                       % (number, ", ".join(wanted)))
+    if existing == wanted:
+        return True, ""
+    if only_step == "fit":
+        return False, ("build %d holds steps/03-assemble for %s, not --items %s: --only fit may resume "
+                       "only the same item set. Use a new --build N."
+                       % (number, ", ".join(existing), ", ".join(wanted)))
+    return False, ("build %d already holds steps/03-assemble for %s, but --items names %s: refusing to "
+                   "mix item sets in one build. Use a new --build N."
+                   % (number, ", ".join(existing), ", ".join(wanted)))
+
 
 # ---------------------------------------------------------------------------------------- plumbing
 class Run:
@@ -1850,6 +1907,14 @@ def main(argv):
     # beside the build it is iterating, not in a new number that would look like a new deliverable.
     if str(opts.build) != "next":
         number = int(opts.build)
+        # REFUSE BEFORE Run/makedirs: an explicit build that already holds a staged adoption or another
+        # item's assemble evidence is not a scratch folder. This is what makes the 314/315/316 collision
+        # impossible to repeat; it runs even under --dry-run so the answer is the same as the real run.
+        guard_ok, guard_why = build_write_guard(
+            number, [row["source_object"] for row in rows],
+            only_step=opts.only if mode == "only" else None)
+        if not guard_ok:
+            raise SystemExit(guard_why)
     elif mode == "only" and opts.base_build:
         number = opts.base_build
     else:

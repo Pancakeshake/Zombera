@@ -122,6 +122,25 @@ BODY_PINS = {
         308, "posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shirt_M, fit verify 9/10)"),
     ("Button_Up_Shirt", "F"): (
         309, "posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shirt_F, fit verify 10/10)"),
+    ("Brown_Leather_Jacket", "M"): (
+        320, "cloth-drape v3 adopted from artifacts/jacketdrape3 (Brown_Leather_Jacket_drape_M_v3: "
+             "shoulder basis 1.1190, yoke seat; fit verify 10/10; drape input build302)"),
+    ("Brown_Leather_Jacket", "F"): (
+        321, "cloth-drape v3 adopted from artifacts/jacketdrape3 (Brown_Leather_Jacket_drape_F_F2: "
+             "shoulder basis 0.8796, top seat; fit verify 10/10; drape input build302)"),
+    ("Plaid_Jacket", "M"): (
+        322, "cloth-drape v3 adopted from artifacts/jacketdrape3 (Plaid_Jacket_drape_M_v3: auto basis "
+             "resolved back 0.9191, yoke seat; fit verify 9/10, only no body through the cloth; "
+             "drape input build319)"),
+    ("Plaid_Jacket", "F"): (
+        323, "cloth-drape v3 adopted from artifacts/jacketdrape3 (Plaid_Jacket_drape_F_v3: auto basis "
+             "resolved acromion 0.8335, yoke seat; fit verify 10/10; drape input build319)"),
+    ("High_Collared_Jacket", "F"): (
+        324, "cloth-drape v3 adopted from artifacts/jacketdrape3 (High_Collared_Jacket_drape_F_v3: auto "
+             "basis resolved acromion 0.8833, yoke seat; fit verify 10/10; drape input build318)"),
+    ("Hi_Vis_Jacket", "F"): (
+        325, "cloth-drape v3 adopted from artifacts/jacketdrape3 (Hi_Vis_Jacket_drape_F_v3: auto basis "
+             "resolved back 0.8283, yoke seat; fit verify 10/10; drape input build271)"),
     ("Long_shirt", "M"): (
         314, "cloth-drape v2 adopted from artifacts/shirtdrape3 (Long_shirt_drape_M_A: placement v3, "
              "collar scale 1.1208, seat top; fit verify 9/10, only stand-off p95 73.8 mm)"),

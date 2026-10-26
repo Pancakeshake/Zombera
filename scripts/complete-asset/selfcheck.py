@@ -1538,6 +1538,34 @@ def check_fit_input_normalizer():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def check_build_guard():
+    """The explicit --build guard: two refusals, and the same-item-set resume it must not break."""
+    tmp = tempfile.mkdtemp(prefix="ca-build-guard-")
+    try:
+        staged = os.path.join(tmp, "build400", "steps", "04-fit")
+        os.makedirs(staged)
+        with open(os.path.join(staged, "stage.json"), "w", encoding="utf-8") as fh:
+            fh.write("{}\n")
+        ok, why = pipeline.build_write_guard(400, ["Fur_Rimmed_Jacket"], root=tmp)
+        check("guard refuses an explicit build with a staged adoption",
+              not ok and "hand-staged adoption" in why, why)
+
+        assembled = os.path.join(tmp, "build401", "steps", "03-assemble")
+        os.makedirs(assembled)
+        with open(os.path.join(assembled, "assemble.log"), "w", encoding="utf-8") as fh:
+            fh.write("ASSEMBLE Fur_Rimmed_Jacket 999 v 948 f (938 quads) uv 1 mats []\n")
+            fh.write("ASSEMBLE final: Swat Armour_F(1519f), Swat Armour_M(1519f)\n")
+        ok, why = pipeline.build_write_guard(401, ["Plaid_Jacket"], root=tmp)
+        check("guard refuses a different item set in an assembled build",
+              not ok and "mix item sets" in why, why)
+
+        ok, why = pipeline.build_write_guard(401, ["Fur_Rimmed_Jacket"], only_step="fit", root=tmp)
+        check("guard allows --only fit to resume the same item set",
+              ok and not why, why or "same set")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main():
     print("=" * 96)
     print("COMPLETE ASSET PIPELINE - self-checks")
@@ -1551,6 +1579,7 @@ def main():
     check_boot_fit()
     check_slugs()
     check_proposal()
+    check_build_guard()
     print("\n-- gates, against real log fragments")
     check_gates()
     print("\n-- opening-based sizing")

@@ -15,7 +15,7 @@ GOOD build for pruning:
 
 Status counts: **derived**=18, **pinned**=9, **shipped**=13
 `keep_builds` (top level) is the union of every row's good/pinned/best-candidate `build<N>`, the
-folder its approved `_retopo` came from, and any legacy retopo folder: **33 folders, 21.5 GiB** on disk.
+folder its approved `_retopo` came from, and any legacy retopo folder: **39 folders, 24.0 GiB** on disk.
 
 | item | slot | good build | status | checks M | checks F | failing | reason |
 |---|---|---|---|---|---|---|---|
@@ -53,12 +53,12 @@ folder its approved `_retopo` came from, and any legacy retopo folder: **33 fold
 | Brown_Cowboy_Boots | Feet | 242 | pinned | 8/10 | 8/10 | Male Brown_Cowboy_Boots: stand-off as designed; Male Brown_Cowboy_Boots: no body through the cloth; Female Brown_Cowboy_Boots: stand-off as designed; Female ... | 299 refit clips the calf 9x more; reverted to 242 (artifacts/pair-rows) |
 | Hi_Vis_Pants | Legs | 242 | derived | 10/10 | 10/10 | - | fewest failing checks (0) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
 | Suit_Pants | Legs | 242 | derived | 10/10 | 10/10 | - | fewest failing checks (0) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
-| Brown_Leather_Jacket | Chest | 253 | pinned | 10/11 | 10/11 | Male Brown_Leather_Jacket: stand-off as designed; Female Brown_Leather_Jacket: stand-off as designed | shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run |
+| Brown_Leather_Jacket | Chest | 253 | pinned | 10/10 | 10/10 | Male Brown_Leather_Jacket: stand-off as designed; Female Brown_Leather_Jacket: stand-off as designed | shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run; BODY PIN M -> build 320 (cloth-drape v3 adopted from artifacts/jacketdrape3 (Brown_Leather_Jacket_drape_M_v3: shoulder basis 1.1190, yok... |
 | Denim_Jacket | Chest | 253 | pinned | 10/11 | 10/11 | Male Denim_Jacket: stand-off as designed; Female Denim_Jacket: stand-off as designed | shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run |
 | Fur_Rimmed_Jacket | Chest | 250 | pinned | 9/11 | 10/11 | Male Fur_Rimmed_Jacket: stand-off as designed; Male Fur_Rimmed_Jacket: no body through the cloth; Female Fur_Rimmed_Jacket: stand-off as designed | adopted after sheet review |
-| Hi_Vis_Jacket | Chest | 253 | pinned | 10/11 | 10/11 | Male Hi_Vis_Jacket: stand-off as designed; Female Hi_Vis_Jacket: stand-off as designed | shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run |
-| High_Collared_Jacket | Chest | 250 | pinned | 10/11 | 10/11 | Male High_Collared_Jacket: stand-off as designed; Female High_Collared_Jacket: stand-off as designed | adopted after sheet review |
-| Plaid_Jacket | Chest | 250 | pinned | 10/11 | 10/11 | Male Plaid_Jacket: stand-off as designed; Female Plaid_Jacket: stand-off as designed | adopted after sheet review |
+| Hi_Vis_Jacket | Chest | 253 | pinned | 10/11 | 10/10 | Male Hi_Vis_Jacket: stand-off as designed; Female Hi_Vis_Jacket: stand-off as designed | shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run; BODY PIN F -> build 325 (cloth-drape v3 adopted from artifacts/jacketdrape3 (Hi_Vis_Jacket_drape_F_v3: auto basis resolved back 0.8283, ... |
+| High_Collared_Jacket | Chest | 250 | pinned | 10/11 | 10/10 | Male High_Collared_Jacket: stand-off as designed; Female High_Collared_Jacket: stand-off as designed | adopted after sheet review; BODY PIN F -> build 324 (cloth-drape v3 adopted from artifacts/jacketdrape3 (High_Collared_Jacket_drape_F_v3: auto basis resolved acromion 0.8833, yoke seat; fit verify 10/10; drape input b... |
+| Plaid_Jacket | Chest | 250 | pinned | 9/10 | 10/10 | Male Plaid_Jacket: stand-off as designed; Female Plaid_Jacket: stand-off as designed; Male Plaid_Jacket: no body through the cloth | adopted after sheet review; BODY PIN M -> build 322 (cloth-drape v3 adopted from artifacts/jacketdrape3 (Plaid_Jacket_drape_M_v3: auto basis resolved back 0.9191, yoke seat; fit verify 9/10, only no body through the c... |
 
 ## Shipped by fingerprint (SHA1 matches)
 
@@ -115,10 +115,16 @@ _None._
 One body of one item, pointed at its own build. The other body keeps the row's normal
 selection, so only these rows can differ body by body.
 
+- `Brown_Leather_Jacket` F -> build 321 - cloth-drape v3 adopted from artifacts/jacketdrape3 (Brown_Leather_Jacket_drape_F_F2: shoulder basis 0.8796, top seat; fit verify 10/10; drape input build302)
+- `Brown_Leather_Jacket` M -> build 320 - cloth-drape v3 adopted from artifacts/jacketdrape3 (Brown_Leather_Jacket_drape_M_v3: shoulder basis 1.1190, yoke seat; fit verify 10/10; drape input build302)
 - `Button_Up_Shirt` F -> build 309 - posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shirt_F, fit verify 10/10)
 - `Button_Up_Shirt` M -> build 308 - posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shirt_M, fit verify 9/10)
+- `Hi_Vis_Jacket` F -> build 325 - cloth-drape v3 adopted from artifacts/jacketdrape3 (Hi_Vis_Jacket_drape_F_v3: auto basis resolved back 0.8283, yoke seat; fit verify 10/10; drape input build271)
+- `High_Collared_Jacket` F -> build 324 - cloth-drape v3 adopted from artifacts/jacketdrape3 (High_Collared_Jacket_drape_F_v3: auto basis resolved acromion 0.8833, yoke seat; fit verify 10/10; drape input build318)
 - `Long_shirt` F -> build 315 - cloth-drape v2 adopted from artifacts/shirtdrape3 (Long_shirt_drape_F_A: placement v3, shared authored scale 1.1208, seat top; fit verify 9/10, only stand-off p95 76.1 mm)
 - `Long_shirt` M -> build 314 - cloth-drape v2 adopted from artifacts/shirtdrape3 (Long_shirt_drape_M_A: placement v3, collar scale 1.1208, seat top; fit verify 9/10, only stand-off p95 73.8 mm)
+- `Plaid_Jacket` F -> build 323 - cloth-drape v3 adopted from artifacts/jacketdrape3 (Plaid_Jacket_drape_F_v3: auto basis resolved acromion 0.8335, yoke seat; fit verify 10/10; drape input build319)
+- `Plaid_Jacket` M -> build 322 - cloth-drape v3 adopted from artifacts/jacketdrape3 (Plaid_Jacket_drape_M_v3: auto basis resolved back 0.9191, yoke seat; fit verify 9/10, only no body through the cloth; drape input build319)
 - `Singlet_Shirt` F -> build 311 - posed fit adopted from artifacts/posedshirts/v2 (Singlet_Shirt_F, fit verify 10/10)
 - `Singlet_Shirt` M -> build 316 - cloth-drape adopted from artifacts/shirtdrape3 (Singlet_Shirt_drape_M_A: placement v3, median scale 0.84564, seat top; fit verify 9/10, only stand-off p95 76.7 mm). Replaces the posed build 313 for this body; geometry/weights cleaned before staging (max displacement vs the drape output 0, weight sums 0.999999959-1.000000041)
 - `White_Shirt` M -> build 312 - posed fit adopted from artifacts/posedshirts/v2 (White_Shirt_M, fit verify 9/10)
@@ -126,7 +132,7 @@ selection, so only these rows can differ body by body.
 ## keep_builds
 
 Union over all 40 rows of the good/pinned/best-candidate fit build + the retopo folder.
-**33 folders, 21.5 GiB**. Size is everything the folder owns: `<folder>/` recursively
+**39 folders, 24.0 GiB**. Size is everything the folder owns: `<folder>/` recursively
 plus `<folder>.blend` when it exists.
 
 | folder | size | kept for |
@@ -152,6 +158,12 @@ plus `<folder>.blend` when it exists.
 | build314 | 562.3 MiB | Long_shirt |
 | build315 | 562.3 MiB | Long_shirt |
 | build316 | 294.5 MiB | Singlet_Shirt |
+| build320 | 426.4 MiB | Brown_Leather_Jacket |
+| build321 | 426.4 MiB | Brown_Leather_Jacket |
+| build322 | 426.4 MiB | Plaid_Jacket |
+| build323 | 426.4 MiB | Plaid_Jacket |
+| build324 | 426.4 MiB | High_Collared_Jacket |
+| build325 | 426.4 MiB | Hi_Vis_Jacket |
 | retopo-build140 | 77.0 MiB | Fire_Mans_Gloves |
 | retopo-build177 | 94.0 MiB | Swat_Gloves |
 | retopo-build218 | 311.6 MiB | Police_Shirt, Police_Pants, Police_Hat |
