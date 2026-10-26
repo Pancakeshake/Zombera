@@ -145,21 +145,44 @@ def check_boot_fit():
           "sole aspect 2.18 against a 2.13 foot - the defaults were measured on it")
 
 
-def fit_island_reference(path):
-    """Compile ONLY the fit's pure `island_reference` function, so the test runs its real source.
+def fit_pure_function(path, name):
+    """Compile ONE pure function out of the fit source, so a test runs its real code.
 
-    `EquipClothesOnUmaBody.py` imports bpy at module level, but this one function is pure geometry on
-    sequences - extracting its AST and exec'ing it keeps the check honest without a Blender launch.
+    `EquipClothesOnUmaBody.py` imports bpy at module level, but the functions named here are pure
+    geometry on sequences - extracting their AST and exec'ing it keeps the check honest without a
+    Blender launch.
     """
     with open(path, "r", encoding="utf-8") as handle:
         tree = ast.parse(handle.read())
-    for node in tree.body:
-        if isinstance(node, ast.FunctionDef) and node.name == "island_reference":
-            module = ast.Module(body=[node], type_ignores=[])
-            namespace = {}
-            exec(compile(module, path, "exec"), namespace)   # noqa: S102 - our own source, no input
-            return namespace["island_reference"]
-    return None
+    defs = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
+    # The requested function plus every top-level function it names, so a rule built on a helper still
+    # runs the helper's real source (`facing_volume_mode` -> `island_reference`).
+    wanted, stack = [], [name]
+    while stack:
+        current = stack.pop()
+        if current in defs and current not in wanted:
+            wanted.append(current)
+            for node in ast.walk(defs[current]):
+                if isinstance(node, ast.Name) and node.id in defs:
+                    stack.append(node.id)
+    if name not in wanted:
+        return None
+    module = ast.Module(body=[defs[n] for n in wanted], type_ignores=[])
+    namespace = {}
+    exec(compile(module, path, "exec"), namespace)   # noqa: S102 - our own source, no input
+    return namespace[name]
+
+
+def fit_island_reference(path):
+    """The fit's pure `island_reference` function (kept for the existing orientation checks)."""
+    return fit_pure_function(path, "island_reference")
+
+
+def _box_points(lo, hi):
+    x0, y0, z0 = lo
+    x1, y1, z1 = hi
+    return [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
+            (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]
 
 
 def _box_volume(lo, hi, ref, inward=False):
@@ -219,6 +242,32 @@ def check_island_orientation():
     bad = _box_volume(shoe_lo, shoe_hi, own, inward=True)
     check("island reference: the same box still flips when actually inverted",
           bad < 0.0, "inverted own-centroid volume %+.4f m3 -> flip" % bad)
+
+    # THE VERIFY CHECK ITSELF (`surface faces outward`). It now calls `facing_volume_mode`, which applies
+    # the SAME garment-level rule, so these are the outcomes `verify()` stores: an outward wound shoe
+    # passes, the same shoe inverted fails, and a torso shell keeps the body reference and its result.
+    facing = fit_pure_function(FIT, "facing_volume_mode")
+    check("facing check: the fit exposes the garment-level rule", facing is not None,
+          "facing_volume_mode() parsed from EquipClothesOnUmaBody.py" if facing else "function not found")
+    if facing is not None:
+        tol = 1e-4     # == FACING_VOLUME_TOL in the fit
+        shoe_pts = _box_points(shoe_lo, shoe_hi)
+        shell_pts = _box_points(shell_lo, shell_hi)
+        shell_bad = _box_volume(shell_lo, shell_hi, ref, inward=True)
+        check("facing check: the shoe uses its own centroid",
+              facing(shoe_pts, ref) == "own", "garment bbox does not contain the body reference")
+        check("facing check: an outward shoe passes",
+              facing(shoe_pts, ref) == "own" and good > -tol,
+              "own-centroid volume %+.4f m3 > -%.4f -> PASS" % (good, tol))
+        check("facing check: the same shoe inverted fails",
+              facing(shoe_pts, ref) == "own" and bad < -tol,
+              "own-centroid volume %+.4f m3 < -%.4f -> FAIL" % (bad, tol))
+        check("facing check: a torso shell is unchanged",
+              facing(shell_pts, ref) == "body" and shell_vol > -tol,
+              "body-ref volume %+.4f m3 > -%.4f -> PASS, same reference as before" % (shell_vol, tol))
+        check("facing check: an inverted torso shell still fails",
+              facing(shell_pts, ref) == "body" and shell_bad < -tol,
+              "body-ref volume %+.4f m3 < -%.4f -> FAIL" % (shell_bad, tol))
 
 
 def check_reproduction():

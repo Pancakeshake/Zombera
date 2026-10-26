@@ -659,6 +659,12 @@ _p.add_argument("--boot-keep-authored", action="store_true",
                     "instead of sunk 12 mm. Measured on Black_Dress_Shoes: the default rail costs 14.7 mm of "
                     "height and 4.4 mm of sole, seating the upper under the instep. Default off: every existing "
                     "row keeps today's behaviour byte-for-byte")
+_p.add_argument("--boot-outer-sole", action="store_true",
+               help="OPT-IN (implies --boot-keep-authored): keep the authored height and sole thickness and "
+                    "put the OUTER sole bottom at body_sole_z - authored_sole_thickness + 1 mm, so the foot's "
+                    "sole rests on the shoe's INSOLE instead of the shoe sole sitting inside the foot. The "
+                    "authored thickness is measured with the same 1st->2nd upward ray as measure_fits.py. "
+                    "Default off: no existing row changes")
 _p.add_argument("--boot-enclose", action="store_true", default=True,
                help="after everything else, push the boot out wherever a vertex of the body's foot is still "
                     "outside it. Measured: 2 and 7 of 190 foot vertices were outside an otherwise good fit, and "
@@ -1512,7 +1518,7 @@ def evaluated_world_mesh(obj):
     return verts, tris
 
 
-def mesh_island_volumes(verts, tris, reference, min_faces=8):
+def mesh_island_volumes(verts, tris, reference, min_faces=8, own_reference=False):
     """Signed volume of every connected surface island, about a point INSIDE the body.
 
     Positive means the island wraps `reference` with its front faces outward; negative means it is inside-out.
@@ -1526,6 +1532,11 @@ def mesh_island_volumes(verts, tris, reference, min_faces=8):
     has to be inside the body: the body's own vertex centroid, which the caller supplies.
 
     Islands under `min_faces` are skipped - their sign is numerical noise, not a claim about winding.
+
+    `own_reference` applies the SAME garment-level decision `orient_islands_outward` makes: when the
+    garment does not enclose `reference` (a shoe, glove or hat), each island is measured about its own
+    vertex centroid. This is what the `surface faces outward` check needs - a correctly wound shoe has a
+    negative volume about a point above it, so the body reference failed every good shoe.
     """
     parent = list(range(len(verts)))
 
@@ -1542,17 +1553,32 @@ def mesh_island_volumes(verts, tris, reference, min_faces=8):
             if rj != root:
                 parent[rj] = root
 
+    # The own-centroid reference is the unweighted mean of the island's VERTICES (not its face corners),
+    # matching `measure_fits`' audit criterion. Collected only when the caller asked for it, so the
+    # enclosing-garment path runs exactly the arithmetic it always did.
+    centres = {}
+    if own_reference:
+        members = {}
+        for tri in tris:
+            members.setdefault(find(tri[0]), set()).update(tri)
+        for root, ids in members.items():
+            acc = Vector((0.0, 0.0, 0.0))
+            for i in ids:
+                acc += verts[i]
+            centres[root] = acc / len(ids)
+
     totals = {}
     for tri in tris:
         root = find(tri[0])
+        ref = centres[root] if own_reference else reference
         acc = totals.get(root)
         if acc is None:
             acc = [0.0, 0]
             totals[root] = acc
-        a = verts[tri[0]] - reference
+        a = verts[tri[0]] - ref
         for k in range(1, len(tri) - 1):
-            b = verts[tri[k]] - reference
-            c = verts[tri[k + 1]] - reference
+            b = verts[tri[k]] - ref
+            c = verts[tri[k + 1]] - ref
             acc[0] += a.dot(b.cross(c)) / 6.0
         acc[1] += 1
     return [(v, n) for v, n in totals.values() if n >= min_faces]
@@ -1570,6 +1596,18 @@ def island_reference(lo, hi, reference, eps=1e-6):
     if all(lo[j] - eps <= reference[j] <= hi[j] + eps for j in range(3)):
         return "body"
     return "own"
+
+
+def facing_volume_mode(verts, reference, eps=1e-6):
+    """PURE: which reference `surface faces outward` measures a whole garment about.
+
+    The same garment-level bbox rule `orient_islands_outward` uses, applied to world points, so the check
+    and the fix cannot disagree: an enclosing garment keeps the body reference (identical results), a shoe
+    or hat uses each island's own centroid.
+    """
+    lo = [min(p[j] for p in verts) for j in range(3)]
+    hi = [max(p[j] for p in verts) for j in range(3)]
+    return island_reference(lo, hi, reference, eps)
 
 
 def orient_islands_outward(obj, reference_world, say=None):
@@ -3798,6 +3836,47 @@ def settle_boot_sole(points, adj, foot_pts, clear=0.004, reach=0.050, passes=4):
     return out, {"moved": moved, "worst": max(drops)}
 
 
+def boot_sole_thickness(points, tris, sole_ids, grid=(9, 17)):
+    """Median 1st->2nd upward hit over the sole footprint: the AUTHORED sole thickness.
+
+    The "bottom 14% of the height" band used to seat the boot is a placement proxy, not a sole: on the
+    dress shoe it spans 19 mm while the measured sole is 12.8 mm. A physical placement needs the real
+    number, so this is the same measurement `measure_fits.py` reports as `sole`: cast up from below the
+    footprint, take the first surface (outer sole) and the next one above it (insole), and use the median.
+    """
+    if not points or not tris or not sole_ids:
+        return None
+    try:
+        bvh = BVHTree.FromPolygons([tuple(p) for p in points], [list(t) for t in tris],
+                                   all_triangles=False)
+    except (ValueError, RuntimeError):
+        return None
+    footprint = [points[i] for i in sole_ids]
+    x0, x1 = min(p.x for p in footprint), max(p.x for p in footprint)
+    y0, y1 = min(p.y for p in footprint), max(p.y for p in footprint)
+    z0 = min(p.z for p in footprint)
+    height = max(p.z for p in footprint) - z0
+    if x1 - x0 <= 1e-6 or y1 - y0 <= 1e-6 or height <= 1e-6:
+        return None
+    up = Vector((0.0, 0.0, 1.0))
+    values = []
+    for ix in range(grid[0]):
+        for iy in range(grid[1]):
+            x = x0 + (x1 - x0) * (ix + 0.5) / grid[0]
+            y = y0 + (y1 - y0) * (iy + 0.5) / grid[1]
+            first = bvh.ray_cast(Vector((x, y, z0 - 0.02)), up, height + 0.10)
+            if first[0] is None or (first[0].z - z0) > 0.30 * height:
+                continue
+            second = bvh.ray_cast(first[0] + up * 1e-5, up, height + 0.10)
+            if second[0] is None:
+                continue
+            values.append(second[0].z - first[0].z)
+    if not values:
+        return None
+    values.sort()
+    return values[len(values) // 2]
+
+
 def enclose_foot(points, adj, tris, foot_pts, clear=0.003, reach=0.055, rounds=4):
     """Push the boot out until no vertex of the body's foot is left outside it.
 
@@ -4077,7 +4156,30 @@ def place_boots(points, L, obj):
         # 3. put the scaled sole on the footprint and on the floor
         along = [(pts[k] - ankle).dot(fwd) for k in sole_ids]
         wide = [(pts[k] - ankle).dot(acr) for k in sole_ids]
-        if opts.boot_keep_authored:
+        keep_authored = opts.boot_keep_authored or opts.boot_outer_sole
+        if opts.boot_outer_sole:
+            # (c) A PHYSICAL SHOE. The outer sole goes UNDER the body's sole by the authored sole thickness,
+            # +1 mm, so the shoe's INSOLE sits 1 mm above the foot's own sole plane: the foot rests ON the
+            # shoe instead of the shoe sole sitting inside the foot. The +2 mm keep-authored rail above is a
+            # different placement and is left byte-for-byte alone.
+            remap0 = {g: k for k, g in enumerate(members)}
+            boot_tris = []
+            for ply in obj.data.polygons:
+                tri = [remap0[k] for k in ply.vertices if k in remap0]
+                if len(tri) == len(ply.vertices):
+                    boot_tris.append(tuple(tri))
+            thickness = boot_sole_thickness(pts, boot_tris, sole_ids)
+            if thickness is None:
+                raise SystemExit("boot%d: --boot-outer-sole could not measure the authored sole thickness "
+                                 "(no 1st->2nd upward ray over the footprint)" % bi)
+            sole_lift = (foot["sole_z_min"] - thickness + 0.001
+                         - min(pts[k].z for k in sole_ids))
+            log("      boot%d: OUTER sole at body_sole_z - authored sole %.4f m + 0.001 -> sole bottom %+.4f "
+                "m vs the foot plane, insole +0.0010 m above it, sole z %.4f..%.4f"
+                % (bi, thickness, -thickness + 0.001,
+                   min(pts[k].z for k in sole_ids) + sole_lift,
+                   max(pts[k].z for k in sole_ids) + sole_lift))
+        elif opts.boot_keep_authored:
             # SEAT THE AUTHORED SOLE ON THE FOOT PLANE, +2 mm. The default rail lowers the whole boot by
             # `--boot-sink` (12 mm) so the sprung sole cannot show bare skin under it; on a dress shoe that
             # puts the upper below the instep and the foot pokes through. Opt-in keeps the authored sole.
@@ -4126,7 +4228,7 @@ def place_boots(points, L, obj):
             z_hi_now = max(p.z for p in pts)
             # KEEP-AUTHORED LIMITS THE BAND TO THE TOP 2 mm. The default 55 mm band is what pulled the dress
             # shoe's ankle rim down and cost most of its 14.7 mm of height.
-            rim_band = 0.002 if opts.boot_keep_authored else 0.055
+            rim_band = 0.002 if keep_authored else 0.055
             pts = smooth_boot_rim(pts, adj, z_hi_now - rim_band,
                                   passes=opts.boot_rim_smooth, strength=0.5)
             # THE BAND IS `z_from`..THE TOP: clamp its bottom to the boot's own lowest point with `max`, so a
@@ -4168,14 +4270,15 @@ def place_boots(points, L, obj):
             log("      boot%d: no fitted trousers in the collection - shaft left at its authored width" % bi)
 
         # 7. settle the sole onto the foot, so no bare skin shows under the sprung toe
-        if opts.boot_sole_follow and not opts.boot_keep_authored:
+        if opts.boot_sole_follow and not keep_authored:
             pts, sstats = settle_boot_sole(pts, adj, foot.get("points") or [],
                                            clear=opts.boot_sole_clear)
             log("      boot%d: sole settled onto the foot, %d vertices down, worst %+.4f m"
                 % (bi, sstats["moved"], sstats["worst"]))
             _trace.append(("sole", self_hits(pts, _sub) if _sub else -1))
-        elif opts.boot_keep_authored:
-            log("      boot%d: sole kept AUTHORED (no squash), height and thickness preserved" % bi)
+        elif keep_authored:
+            log("      boot%d: sole kept AUTHORED (no squash), height and thickness preserved%s"
+                % (bi, ", OUTER sole placed under the foot" if opts.boot_outer_sole else ""))
 
         # 8. last, push the boot out wherever a vertex of the body's foot is still outside it
         if opts.boot_enclose:
@@ -11031,14 +11134,22 @@ def verify(groups, bvh_cache):
             #    no per-vertex distance carries.
             bverts = bvh_cache[body.name]["verts"]
             centroid = sum(bverts, Vector()) / max(1, len(bverts))
-            vols = mesh_island_volumes(pts, gtris, centroid)
+            # THE SAME GARMENT-LEVEL RULE AS `orient_islands_outward`. If this garment's own bbox contains
+            # the body reference it encloses the torso, so every island is judged about the body exactly as
+            # before (the 29 shipped enclosing objects keep their results byte-for-byte). Otherwise - a shoe,
+            # glove or hat - each island is judged about its own centroid, because a correctly wound shoe is
+            # SUPPOSED to read negative about a point above it. The unconditional body reference is why
+            # builds 330/331/334/335 failed this one check after the winding itself was fixed.
+            ref_mode = facing_volume_mode(pts, centroid)
+            vols = mesh_island_volumes(pts, gtris, centroid, own_reference=(ref_mode == "own"))
             worst = min((v for v, _n in vols), default=0.0)
             largest = max((abs(v) for v, _n in vols), default=0.0)
             # Tolerance, because a near-degenerate island's sign is numerical noise rather than a claim about
             # winding; the island that matters is the one carrying the garment, and that one is ~0.09 m3.
             check("%s: surface faces outward" % label, worst > -FACING_VOLUME_TOL,
                   "%d island(s) over 8 faces, most negative signed volume %+.4f m3 (tolerance -%.4f), "
-                  "largest island %+.4f m3" % (len(vols), worst, FACING_VOLUME_TOL, largest))
+                  "largest island %+.4f m3 (ref=%s)"
+                  % (len(vols), worst, FACING_VOLUME_TOL, largest, ref_mode))
             # 2. COVERAGE AT FACE RESOLUTION. Every other check here samples vertices, and a garment face on
             #    this set spans 5-19 cm, so the body can be outside the cloth in the middle of a face whose
             #    three corners are all verifiably outside. The face centre is what the camera sees.
