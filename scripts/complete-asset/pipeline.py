@@ -39,10 +39,19 @@ import shutil
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 FIT = os.path.join(REPO, "scripts", "blender", "EquipClothesOnUmaBody.py")
+# The two hand-run fitters the record selects for a non-equip cell, and the committed stager that
+# replaces the hand stagers under `artifacts/`. `stage_fit.py` takes the build's OWN equip object as
+# the layout template, so no other build's `fitted.blend` is ever read.
+DRAPE = os.path.join(REPO, "scripts", "blender", "fit_cloth_drape.py")
+POSED = os.path.join(REPO, "scripts", "blender", "fit_posed_garment.py")
+STAGE_FIT = os.path.join(REPO, "scripts", "blender", "stage_fit.py")
+TAG_OF = {"Male": "M", "Female": "F"}
+BODY_OF_TAG = {"M": "Male", "F": "Female"}
 ASSEMBLE = os.path.join(REPO, "AgentScripts", "AssembleGarmentSources.py")
 SKIN = os.path.join(REPO, "AgentScripts", "SetBodySkinMaterial.py")
 SHEET = os.path.join(REPO, "AgentScripts", "render_object_sheet.py")
@@ -150,6 +159,12 @@ def build_write_guard(number, items, only_step=None, root=None):
                        "refusing to mix an unknown set with --items %s. Use a new --build N."
                        % (number, ", ".join(wanted)))
     if existing == wanted:
+        return True, ""
+    # A FIT MAY ADD THE UNCUT ROWS. `assemble` only records the items it cut; rows whose retopo
+    # decision is NONE keep their shipped authored source and never enter the assemble log, so a
+    # `--only fit` resume of the full registry is a SUPERSET of that log. Every assembled item must
+    # still be present - only the extra kept-source rows are allowed.
+    if only_step == "fit" and set(existing) <= set(wanted):
         return True, ""
     if only_step == "fit":
         return False, ("build %d holds steps/03-assemble for %s, not --items %s: --only fit may resume "
@@ -988,12 +1003,196 @@ def prepare_fit_input(run, ctx, source):
     return path
 
 
+def method_cells(rows, bodies):
+    """Every non-equip (item, body) cell this run must reproduce, in registry/body order."""
+    cells = []
+    for row in rows:
+        methods = row.get("fit_method") or {}
+        for body in bodies:
+            tag = TAG_OF[body]
+            cell = methods.get(tag)
+            if not cell:
+                continue
+            method, args = cell
+            cells.append({"row": row, "item": row["source_object"], "body": body, "tag": tag,
+                          "object": row["source_object"] + SUFFIX[body],
+                          "method": method, "args": " ".join(str(args or "").split())})
+    return cells
+
+
+def method_command(cell, assembled, out_blend, report):
+    """The exact method invocation for one cell, on THIS build's assembled blend."""
+    script = DRAPE if cell["method"] == "drape" else POSED
+    flags = [a for a in cell["args"].split() if a]
+    command = [assembled, "--python", script, "--", "--item", cell["item"],
+               "--race", cell["body"].lower()] + flags
+    if cell["method"] == "drape":
+        command += ["--out-blend", out_blend, "--report", report]
+    else:
+        command += ["--out", out_blend, "--report", report]
+    return command
+
+
+def run_method_cell(run, ctx, cell, method_dir):
+    """One fit_cloth_drape / fit_posed_garment process. Separate temp dir, own log."""
+    stem = cell["object"]
+    out_blend = os.path.join(method_dir, stem + ".blend")
+    report = os.path.join(method_dir, stem + ".json")
+    log = run.log("method-%s.log" % stem)
+    print("    method %-9s %-28s -> %s" % (cell["method"], cell["object"], short(out_blend)), flush=True)
+    text = blender(method_command(cell, ctx.assembled or ctx.base, out_blend, report), log)
+    ok = os.path.isfile(out_blend) and os.path.getsize(out_blend) > 0
+    cell = dict(cell)
+    cell.update({"out_blend": out_blend, "report": report, "log": log, "ok": ok,
+                 "saved": ("SAVED" in text), "command": method_command(
+                     cell, ctx.assembled or ctx.base, out_blend, report)})
+    return cell
+
+
+def update_spec_methods(spec_path, cells, summary):
+    """Record the method, args and staged result per object in the fit spec."""
+    try:
+        with open(spec_path, encoding="utf-8") as handle:
+            rows = json.load(handle)
+    except (OSError, ValueError):
+        return
+    results = {row["object"]: row for row in (summary or {}).get("cells", [])}
+    by_item = {}
+    for cell in cells:
+        by_item.setdefault(cell["item"], {})[cell["tag"]] = cell
+    for row in rows:
+        methods = row.get("fit_method") or {}
+        if not methods:
+            continue
+        item_methods = {}
+        for tag, cell in methods.items():
+            item_methods[tag] = {"method": cell[0], "args": cell[1]}
+        row["fit_method"] = item_methods
+        result = {}
+        for tag, cell in by_item.get(row.get("source_object"), {}).items():
+            staged = results.get(cell["object"]) or {}
+            result[tag] = {"method": cell["method"], "args": cell["args"],
+                           "source": cell.get("out_blend"), "report": cell.get("report"),
+                           "staged_co_sha1": staged.get("staged_co_sha1"),
+                           "max_displacement_m": staged.get("max_displacement_m"),
+                           "weights": staged.get("weight_after")}
+        row["fit_method_result"] = result
+    with open(spec_path, "w", encoding="utf-8") as handle:
+        json.dump(rows, handle, indent=2)
+
+
+CHECK_LINE = re.compile(r"^\s+(Male|Female)\s+(.+?):\s+(.+?)\s+(OK|FAIL)\b")
+
+
+def rewrite_method_report(report_path, cells, verify_lines, build):
+    """Splice the re-verified method checks into report.txt and recompute its totals honestly.
+
+    The equip report is kept for every body the method did NOT replace. A replaced body's old lines are
+    removed (they describe the equip object, not the shipped one) and the fit's own verify() output for the
+    staged object is appended. Totals and the verdict are recomputed from what is actually in the file.
+    """
+    try:
+        text = read(report_path)
+    except OSError:
+        return
+    names = {cell["object"] for cell in cells}
+    kept = []
+    for line in text.splitlines():
+        if any(" %s: " % name in line for name in names):
+            continue
+        if re.match(r"^\s+\d+\s*/\s*\d+\s+checks passed", line):
+            continue
+        if re.match(r"^\s+\d+ checks expected", line):
+            continue
+        if line.strip().startswith(("FAILED:", "DONE_EQUIP")):
+            continue
+        kept.append(line)
+    checks = [line for line in kept if CHECK_LINE.match(line)]
+    inserted = False
+    out = []
+    for line in kept:
+        out.append(line)
+        if not inserted and re.match(r"^\s+--- pose test", line):
+            out.append("")
+            out.append("  --- method-fit re-verification: verify() on the staged object ---")
+            out.extend(verify_lines)
+            inserted = True
+    if not inserted:
+        out += ["", "  --- method-fit re-verification: verify() on the staged object ---"]
+        out.extend(verify_lines)
+    checks = [line for line in out if CHECK_LINE.match(line)]
+    passed = sum(1 for line in checks if CHECK_LINE.match(line).group(4) == "OK")
+    total = len(checks)
+    failed = ["%s %s: %s" % (m.group(1), m.group(2), m.group(3))
+              for m in (CHECK_LINE.match(line) for line in checks)
+              if m and m.group(4) == "FAIL"]
+    out += ["", "  --- method-fit recipe (staged over this build's own equip object) ---"]
+    for cell in cells:
+        out.append("  FIT_METHOD|%s|%s|%s|build%s" % (
+            cell["object"], cell["method"], cell["args"] or "none", build))
+    out += ["", "  %d / %d checks passed" % (passed, total),
+            "  %d checks expected (%d method-fit cell(s) re-verified), %d recorded: OK"
+            % (total, len(cells), total),
+            "  DONE_EQUIP verdict=%s" % ("PASS" if passed == total else "FAIL")]
+    if failed:
+        out.append("  FAILED: %s" % ", ".join(failed))
+    with open(report_path, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(out) + "\n")
+
+
+def stage_method_cells(run, ctx, cells, groups_before):
+    """Run the method fits (<=3 at a time), join them into one staging pass, then re-verify."""
+    method_dir = run.log("method")
+    os.makedirs(method_dir, exist_ok=True)
+    for cell in cells:
+        run.line("FIT_METHOD|%s|%s|%s" % (cell["object"], cell["method"], cell["args"] or "none"))
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        futures = [pool.submit(run_method_cell, run, ctx, cell, method_dir) for cell in cells]
+        cells = [future.result() for future in futures]
+    bad = [cell["object"] for cell in cells if not cell["ok"]]
+    run.gate("8 method fit saved every object", (not bad, "missing: %s" % ", ".join(bad) if bad else
+                                                  "%d object(s) from their own method run" % len(cells)))
+    if bad:
+        return cells
+    summary_path = run.log("fit-method-stage.json")
+    verify_path = run.log("fit-method-verify.json")
+    args = [ctx.fitted, "--python", STAGE_FIT, "--", "--template", ctx.fitted, "--out", ctx.fitted,
+            "--summary", summary_path, "--verify-json", verify_path]
+    for cell in cells:
+        args += ["--cell", "%s|%s|%s|%s" % (cell["object"], cell["tag"], cell["method"], cell["out_blend"])]
+    log = run.log("stage.log")
+    text = blender(args, log)
+    summary = {}
+    try:
+        with open(summary_path, encoding="utf-8") as handle:
+            summary = json.load(handle)
+    except (OSError, ValueError):
+        pass
+    staged = {row["object"]: row for row in summary.get("cells", [])}
+    moved = [name for name, row in staged.items() if row.get("max_displacement_m")]
+    run.gate("9 method fit staged with 0 vertex displacement",
+             (not moved and len(staged) == len(cells),
+              "%d/%d staged, moved: %s" % (len(staged), len(cells), ", ".join(moved) or "none")))
+    verify_lines = []
+    for line in text.splitlines():
+        if CHECK_LINE.match(line):
+            verify_lines.append(line.rstrip())
+    if verify_lines:
+        rewrite_method_report(ctx.fit_report, cells, verify_lines, run.number)
+        update_spec_methods(run.log("spec.json"), cells, summary)
+    run.note("method fit: %d cell(s) staged over this build's own equip object; report re-verified"
+             % len(cells))
+    run.record(log, summary_path, verify_path, ctx.fit_report, run.log("spec.json"))
+    return cells
+
+
 def stage_fit(run, ctx):
     """The fit, gated by 1 and 7. Writes `fitted.blend` and its report INTO the step folder.
 
     Rows are grouped by `fit_args` (`fit_groups`). ONE group is exactly the historical command plus that
     group's flags; several groups are one Equip run each, chained, so every item is fitted with its own
-    recorded flags and the final blend carries all of them.
+    recorded flags and the final blend carries all of them. Non-equip cells are then run through their
+    recorded method and staged over the body's own equip object, so an equip cell's output is unchanged.
     """
     names = [row["source_object"] for row in ctx.rows]
     source = ctx.assembled or ctx.base
@@ -1004,6 +1203,7 @@ def stage_fit(run, ctx):
     spec = run.log("spec.json")
     print("    reading %s" % short(source), flush=True)
     groups = fit_groups(ctx.rows)
+    methods = method_cells(ctx.rows, run.bodies)
     for row in ctx.rows:
         run.line("FIT_ARGS|%s|%s" % (row["source_object"], row.get("fit_args") or "none"))
     if ctx.dry:
@@ -1016,6 +1216,15 @@ def stage_fit(run, ctx):
             else:
                 run.note("(dry-run) group %d/%d: fit %s with fit_args %s"
                          % (i, len(groups), ", ".join(group["names"]), group["fit_args"] or "none"))
+        for cell in methods:
+            run.note("(dry-run) cell %-28s %s %-5s: %s %s -> stage over this build's own %s"
+                     % (cell["object"], cell["tag"], cell["body"], cell["method"],
+                        cell["args"] or "(no extra args)", cell["object"]))
+        equip = [row["source_object"] + SUFFIX[body]
+                 for row in ctx.rows for body in run.bodies
+                 if TAG_OF[body] not in (row.get("fit_method") or {})]
+        if equip:
+            run.note("(dry-run) equip cell(s): %s" % ", ".join(equip))
         return out
     # A BASE-INPUT FIT READS A NORMALISED COPY, never the base itself. The base is saved in the
     # deliverable view, so in a background open its hidden/excluded objects keep a stale
@@ -1102,6 +1311,12 @@ def stage_fit(run, ctx):
                 handle.write(read(path))
                 handle.write("\n\n")
     run.record(*produced)
+    if methods:
+        if not ctx.assembled:
+            raise SystemExit("non-equip fit cell(s) need this build's steps/03-assemble/assembled.blend; "
+                             "run assemble first (the method fit reads THIS build's assembled blend, never "
+                             "another build's)")
+        stage_method_cells(run, ctx, methods, produced)
     return out
 
 
@@ -1736,7 +1951,12 @@ def cmd_list():
 def cmd_check():
     sys.path.insert(0, HERE)
     import selfcheck
-    return selfcheck.main()
+    import scorecard
+    code = selfcheck.main()
+    print("\n-- scorecard selftest")
+    passed, failed = scorecard.selftest()
+    print("  scorecard: %d passed, %d failed" % (passed, failed))
+    return 1 if (code or failed) else 0
 
 
 def fit_passed(build_number, item):

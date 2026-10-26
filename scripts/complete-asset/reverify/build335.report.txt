@@ -1,0 +1,125 @@
+================================================================================================
+EQUIP CLOTHES ON UMA BODIES
+================================================================================================
+file    : A:\Zombera\clothes-fit\build335\steps\03-assemble\assembled.blend
+dry-run : False
+
+spec    : A:\Zombera\clothes-fit\build335\steps\04-fit\spec.json  (1 item)
+  Fire_Man_Helmet Helmet    placer=headwear_helmet shell stand-off 0.060 m  -
+sources : Fire_Man_Helmet
+      arm stations: elbow 0.2780 m, wrist 0.5542 m from the shoulder joint
+
+--- Male: UMA_Human_Male on rig Hips (object scale 0.0100)
+    height 1.9913 | shoulder_top 1.6825 | lower_back 1.0732 | head_top 1.9913
+    skull 0.2192 x 0.2446 | foot length 0.3249 | arm angle 41.63 deg
+      arm stations: elbow 0.2641 m, wrist 0.5608 m from the shoulder joint
+
+--- Female: UMA_Human_Female on rig Hips_Female (object scale 0.0100)
+    height 1.9928 | shoulder_top 1.6894 | lower_back 1.1168 | head_top 1.9865
+    skull 0.1984 x 0.2500 | foot length 0.3100 | arm angle 41.10 deg
+--- building into 'Weighted_Optimised_Clothes_Male'
+      DEBUG glove_points='' glove_conform=False
+      collection: Weighted_Optimised_Clothes_Male/Fireman_M
+    Fire_Man_Helmet -> Fire_Man_Helmet_M  (1199 verts, 1242 polys)
+      baked object transform, loc was (0.4306, 0.0, 0.0)
+      neck radius 0.1335 m measured from 46 body points
+      cap: authored front -Y, body forward (+0.000, -1.000) from the eyes (118.0 mm ahead of the Head bone), turned +0.0 deg
+      scale 0.3372 = max(depth 0.3372 from skull 0.2446 + brim, width 0.2696 to cover 0.2192 skull)
+      brim probe: -Y end height 0.1999, +Y end height 0.1953
+      crown centroid (+0.4304, -0.0030) vs head (-0.0161, -0.0612)
+      helmet: inside top 5.2% of the helmet's height under the dome's outer surface (2 dome hit(s) on the centre line)
+      helmet: scale x1.00 lift 0.016 covers the skull completely (1242 tris)
+      helmet: front's lowest point -35.2 mm against the eye line (reported, not gated)
+      shell: left as placed (its inside is meant to be inside the body)
+      self-intersections / sharp edges by stage: placed=self403/sharp303  shell=self403/sharp303
+      winding: 142 of 1242 faces flipped to consistent orientation
+        island  1: 520 faces, ref=own, volume +0.001675 m3
+        island  2: 124 faces, ref=own, volume +0.000054 m3
+        island  3:  54 faces, ref=own, volume +0.000163 m3
+        island  4:  72 faces, ref=own, volume -0.000003 m3 -> reversed
+        island  5:   8 faces, ref=own, volume +0.000000 m3
+        island  6: 136 faces, ref=own, volume +0.000162 m3
+        island  7:  26 faces, ref=own, volume +0.000003 m3
+        island  8:   9 faces, ref=own, volume +0.000000 m3
+        island  9:  28 faces, ref=own, volume +0.000000 m3
+        island 10:   8 faces, ref=own, volume -0.000000 m3 -> reversed
+        island 11:  26 faces, ref=own, volume +0.000003 m3
+        island 12:   9 faces, ref=own, volume +0.000000 m3
+        island 13:  28 faces, ref=own, volume +0.000000 m3
+        island 14:  58 faces, ref=own, volume +0.000021 m3
+        island 15:  40 faces, ref=own, volume +0.000015 m3
+        island 16:  58 faces, ref=own, volume +0.000020 m3
+        island 17:  38 faces, ref=own, volume +0.000016 m3
+      facing: 17 island(s) measured, 17 about own centroid / 0 about body, 2 inside-out and reversed, most negative -0.0000 m3 (before the flip; largest island +0.0017 m3)
+      weights: 1199/1199 vertices from 22 groups, 0 unresolved
+--- building into 'Weighted_Optimised_Clothes_Female'
+      DEBUG glove_points='' glove_conform=False
+      collection: Weighted_Optimised_Clothes_Female/Fireman_F
+    Fire_Man_Helmet -> Fire_Man_Helmet_F  (1199 verts, 1242 polys)
+      baked object transform, loc was (0.4306, 0.0, 0.0)
+      neck radius 0.1308 m measured from 62 body points
+      cap: authored front -Y, body forward (+0.000, -1.000) from the eyes (114.5 mm ahead of the Head bone), turned +0.0 deg
+      scale 0.3430 = max(depth 0.3430 from skull 0.2500 + brim, width 0.2440 to cover 0.1984 skull)
+      brim probe: -Y end height 0.2034, +Y end height 0.1987
+      crown centroid (+0.4304, -0.0029) vs head (+1.7839, -0.0565)
+      helmet: inside top 5.2% of the helmet's height under the dome's outer surface (2 dome hit(s) on the centre line)
+      helmet: scale x1.00 lift 0.016 covers the skull completely (1242 tris)
+      helmet: front's lowest point -32.0 mm against the eye line (reported, not gated)
+      shell: left as placed (its inside is meant to be inside the body)
+      self-intersections / sharp edges by stage: placed=self406/sharp303  shell=self406/sharp303
+      winding: 142 of 1242 faces flipped to consistent orientation
+        island  1: 520 faces, ref=own, volume +0.001764 m3
+        island  2: 124 faces, ref=own, volume +0.000057 m3
+        island  3:  54 faces, ref=own, volume +0.000171 m3
+        island  4:  72 faces, ref=own, volume -0.000003 m3 -> reversed
+        island  5:   8 faces, ref=own, volume +0.000000 m3
+        island  6: 136 faces, ref=own, volume +0.000171 m3
+        island  7:  26 faces, ref=own, volume +0.000003 m3
+        island  8:   9 faces, ref=own, volume +0.000000 m3
+        island  9:  28 faces, ref=own, volume +0.000000 m3
+        island 10:   8 faces, ref=own, volume -0.000000 m3 -> reversed
+        island 11:  26 faces, ref=own, volume +0.000003 m3
+        island 12:   9 faces, ref=own, volume +0.000000 m3
+        island 13:  28 faces, ref=own, volume +0.000000 m3
+        island 14:  58 faces, ref=own, volume +0.000022 m3
+        island 15:  40 faces, ref=own, volume +0.000016 m3
+        island 16:  58 faces, ref=own, volume +0.000021 m3
+        island 17:  38 faces, ref=own, volume +0.000017 m3
+      facing: 17 island(s) measured, 17 about own centroid / 0 about body, 2 inside-out and reversed, most negative -0.0000 m3 (before the flip; largest island +0.0018 m3)
+      weights: 1199/1199 vertices from 24 groups, 0 unresolved
+
+================================================================================================
+VERIFICATION
+================================================================================================
+  Male Fire_Man_Helmet_M: modifier -> Hips     OK    ['Hips']
+  Male Fire_Man_Helmet_M: parent is the rig    OK    Hips
+  Male Fire_Man_Helmet_M: groups resolve       OK    22 of 22 groups name a real bone
+  Male Fire_Man_Helmet_M: fully weighted       OK    0 unweighted
+  Male Fire_Man_Helmet_M: stand-off as designed OK    median 0.0159, p95 0.0449 (<= 0.060 for a Fire_Man_Helmet), max 0.0655 (<= 0.120) m - whole mesh
+  Male Fire_Man_Helmet_M: something touches the body OK    nearest 0.0000 m
+  Male Fire_Man_Helmet_M: shell outer surface outside the body OK    1048 of 1199 vertices outside by more than 2 mm (a shell's inner wall is meant to be inside)
+  Male Fire_Man_Helmet_M: surface faces outward OK    17 island(s) over 8 faces, most negative signed volume +0.0000 m3 (tolerance -0.0001), largest island +0.0017 m3 (ref=own)
+  Male Fire_Man_Helmet_M: no body through the cloth FAIL  139 of 1242 face centres inside the body (11.19%, limit 1.0%), deepest 0.0527 m (limit 0.020)
+  Female Fire_Man_Helmet_F: modifier -> Hips_Female OK    ['Hips_Female']
+  Female Fire_Man_Helmet_F: parent is the rig  OK    Hips_Female
+  Female Fire_Man_Helmet_F: groups resolve     OK    24 of 24 groups name a real bone
+  Female Fire_Man_Helmet_F: fully weighted     OK    0 unweighted
+  Female Fire_Man_Helmet_F: stand-off as designed OK    median 0.0189, p95 0.0485 (<= 0.060 for a Fire_Man_Helmet), max 0.0678 (<= 0.120) m - whole mesh
+  Female Fire_Man_Helmet_F: something touches the body OK    nearest 0.0000 m
+  Female Fire_Man_Helmet_F: shell outer surface outside the body OK    1089 of 1199 vertices outside by more than 2 mm (a shell's inner wall is meant to be inside)
+  Female Fire_Man_Helmet_F: surface faces outward OK    17 island(s) over 8 faces, most negative signed volume -0.0000 m3 (tolerance -0.0001), largest island +0.0018 m3 (ref=own)
+  Female Fire_Man_Helmet_F: no body through the cloth FAIL  117 of 1242 face centres inside the body (9.42%, limit 1.0%), deepest 0.0536 m (limit 0.020)
+
+  --- pose test: rotate LeftArm, LeftUpLeg, LowerBack, Head 30 deg each, one at a time ---
+  Male Fire_Man_Helmet_M: follows its rig      OK    moves 0.4979 m when LowerBack turns 30 deg (body itself moved up to 0.5362 m)
+  Female Fire_Man_Helmet_F: follows its rig    OK    moves 0.4731 m when LowerBack turns 30 deg (body itself moved up to 0.5579 m)
+
+
+  18 / 20 checks passed
+  FAILED: Male Fire_Man_Helmet_M: no body through the cloth, Female Fire_Man_Helmet_F: no body through the cloth
+  20 checks expected (1 garments x 2 bodies x 10, plus 0 sleeve check(s), plus 0 pair check(s)), 20 recorded: OK
+  deliverable view: kept 35 object(s) in Camo_F, Camo_M, Fireman_F, Fireman_M, General_F, General_M, Police_F, Police_M, Swat_F, Swat_M, UMA, Weighted_Optimised_Clothes_Female, Weighted_Optimised_Clothes_Male | hidden 71 object(s) and 12 collection(s): Armour Retopo, Backpacks Retopo, Boots Retopo, Clothes Retopo, Clothes Source, Gloves Retopo
+
+SAVED A:\Zombera\clothes-fit\build335\steps\04-fit\fitted.blend (296.1 MB)
+
+DONE_EQUIP verdict=FAIL

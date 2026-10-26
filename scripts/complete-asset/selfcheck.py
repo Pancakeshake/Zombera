@@ -1594,6 +1594,77 @@ def check_fit_args():
               "%d = %d" % (per_group, whole))
 
 
+def check_fit_method():
+    """The per-row `fit_method` recipe: every adopted cell has one, args are method-owned, and an
+    equip-only row still produces exactly today's command line."""
+    pinned = {
+        ("Button_Up_Shirt", "M"): ("posed", 308), ("Button_Up_Shirt", "F"): ("posed", 309),
+        ("Brown_Leather_Jacket", "M"): ("drape", 320), ("Brown_Leather_Jacket", "F"): ("drape", 321),
+        ("Plaid_Jacket", "M"): ("drape", 322), ("Plaid_Jacket", "F"): ("drape", 323),
+        ("High_Collared_Jacket", "F"): ("drape", 324), ("Hi_Vis_Jacket", "F"): ("drape", 325),
+        ("Hi_Vis_Jacket", "M"): ("drape", 326), ("High_Collared_Jacket", "M"): ("drape", 327),
+        ("Denim_Jacket", "F"): ("drape", 328), ("Fur_Rimmed_Jacket", "F"): ("drape", 329),
+        ("Long_shirt", "M"): ("drape", 314), ("Long_shirt", "F"): ("drape", 315),
+        ("Singlet_Shirt", "M"): ("drape", 316), ("Singlet_Shirt", "F"): ("posed", 311),
+        ("White_Shirt", "M"): ("posed", 312),
+    }
+    for (name, tag), (method, build) in sorted(pinned.items()):
+        cell = (items.resolve(name).get("fit_method") or {}).get(tag)
+        check("fit_method: %s %s is %s (build %d)" % (name, tag, method, build),
+              bool(cell) and cell[0] == method and isinstance(cell[1], str),
+              repr(cell)[:90] if cell else "MISSING")
+    for name in sorted(items.ITEMS):
+        method = items.resolve(name).get("fit_method") or {}
+        for tag, cell in method.items():
+            args = cell[1].split()
+            owned = {"--item", "--race", "--out", "--out-blend", "--outdir", "--report"}
+            check("fit_method: %s %s args leave I/O to the pipeline" % (name, tag),
+                  not (owned & set(args)) and not any(a.startswith("A:\\") for a in args),
+                  " ".join(args)[:90])
+
+    # THE DRY-RUN PLAN: one entry per non-equip cell, in registry/body order.
+    cells = pipeline.method_cells([items.resolve("Brown_Leather_Jacket")], ["Male", "Female"])
+    check("fit_method: Brown M/F plans two drape cells",
+          [(c["object"], c["method"]) for c in cells]
+          == [("Brown_Leather_Jacket_M", "drape"), ("Brown_Leather_Jacket_F", "drape")],
+          ", ".join(c["object"] for c in cells))
+    command = pipeline.method_command(cells[0], "ASM", "OUT", "REP")
+    check("fit_method: a drape cell reads this build's assembled blend",
+          command[0] == "ASM" and pipeline.DRAPE in command and "--out-blend" in command
+          and "--item" in command and "Brown_Leather_Jacket" in command,
+          " ".join(command[:6]))
+    check("fit_method: the pipeline owns the drape output paths",
+          "--outdir" not in command and command[-1] == "REP", command[-1])
+
+    # EQUIP-ONLY ROW: no cell, and the historical command line is byte-identical.
+    plain = [items.resolve("Camo_Pants")]
+    check("fit_method: an equip-only row plans no method cell",
+          pipeline.method_cells(plain, ["Male", "Female"]) == [], "0 cells")
+    heads = ["SRC", "--python", pipeline.FIT, "--", "--spec", "SPEC", "--output", "OUT",
+             "--report", "REP", "--bodies", "Male,Female"]
+    check("fit_method: an equip-only row's command line is unchanged",
+          pipeline.fit_command("SRC", "SPEC", "OUT", "REP", ["Male", "Female"], []) == heads,
+          " ".join(heads))
+
+
+def check_record_mechanisms():
+    """Step-0 mechanisms: rejected trials, the match watermark and the read-only report overrides."""
+    import garment_record as record
+    for number in (331, 333, 336):
+        check("record: rejected build %d is excluded" % number, number in record.REJECTED_BUILDS,
+              record.REJECTED_BUILDS.get(number, "")[:80])
+    check("record: every rejected build carries a reason",
+          all(isinstance(reason, str) and reason.strip()
+              for reason in record.REJECTED_BUILDS.values()),
+          "%d rejected build(s)" % len(record.REJECTED_BUILDS))
+    check("record: the shipped-match watermark is the committed baseline",
+          record.RECORD_WATERMARK == 329, str(record.RECORD_WATERMARK))
+    for number in (330, 334, 335):
+        check("record: build %d reads its committed fixed report" % number,
+              record.report_override(number).endswith("build%d.report.txt" % number),
+              os.path.basename(record.report_override(number)))
+
+
 def check_fit_input_normalizer():
     """A BASE-input fit must be normalised on a copy; an assembled-input fit must be left entirely alone.
 
@@ -1840,6 +1911,10 @@ def main():
     check_retopo_reuse()
     print("\n-- per-row fit flags")
     check_fit_args()
+    print("\n-- per-row fit methods")
+    check_fit_method()
+    print("\n-- record mechanisms")
+    check_record_mechanisms()
     print("\n-- base-input normalisation")
     check_fit_input_normalizer()
     print("\n-- tiling UV set")

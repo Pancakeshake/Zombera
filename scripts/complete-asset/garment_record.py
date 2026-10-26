@@ -57,6 +57,15 @@ OUT_MD = os.path.join(HERE, "garment_records.md")
 CACHE_JSON = os.path.join(REPO, "artifacts", "garment-record", "fingerprints.json")
 SHIPPED_CACHE = os.path.join(REPO, "artifacts", "garment-record", "shipped_scan.json")
 STAGED_MARKER = "stage.json"   # steps/04-fit marker of a hand-staged posed-fit build
+# A READ-ONLY build's report can predate a fix to verify() itself (the foot builds predate the
+# `surface faces outward` fix). A committed override is read IN PLACE of that build's report.txt;
+# the build folder is never written. The file names its build, so the substitution is explicit.
+REVERIFY_DIR = os.path.join(HERE, "reverify")
+
+
+def report_override(number):
+    path = os.path.join(REVERIFY_DIR, "build%d.report.txt" % number)
+    return path if os.path.isfile(path) else ""
 REFIT = ("python scripts\\complete-asset\\pipeline.py --base "
          "A:\\Zombera\\clothes-fit\\build261.blend --items \"%s\" --race both "
          "--until fit --build %s")
@@ -67,6 +76,31 @@ REFIT = ("python scripts\\complete-asset\\pipeline.py --base "
 # reproduction can never displace the build that produced the object.
 IN_FLIGHT = frozenset(range(262, 280))
 EXPERIMENT = frozenset(range(255, 260))
+# TRIAL BUILDS MEASURED AND NOT ADOPTED. A build here is never a record candidate by either rule
+# (derived selection or the shipped-by-SHA1 scan), so a rejected experiment cannot win on "newest on a
+# tie" and cannot append itself to another row's shipped match list. Each entry is evidence-backed:
+# 247/248 are the arm-path/sleeve candidates the reports call NOT ADOPTED; 252's boots folder is the
+# rejected basecolor-guard experiment; 331/336 are the boot variants (b)/(c) and 333 is the Denim_Shorts
+# refit that ties the kept 233 at 20/20 but is newer (artifacts/footwind2 §5-6); 332 is the Swat Armour
+# orientation-fix trial that passed 22/22 but was not selected (the shipped build 218 stays).
+REJECTED_BUILDS = {
+    247: "arm-path candidate, NOT ADOPTED (artifacts/sleeves-2 §5-6; artifacts/jackets §6)",
+    248: "sleeve candidate, NOT ADOPTED (artifacts/jackets §6 'build 248 (candidate, NOT adopted)')",
+    252: "boots basecolor-guard experiment rejected, build235 maps retained (artifacts/fins-basecolor §9)",
+    331: "Black_Dress_Shoes boot variant (b), not adopted (artifacts/footwind2 §5-6)",
+    332: "Swat Armour orientation-fix trial, 22/22 but not selected (artifacts/footwind §4)",
+    333: "Denim_Shorts refit tied 233 at 20/20 but not adopted (artifacts/footwind2 §5-6)",
+    336: "Black_Dress_Shoes boot variant (c), not adopted (artifacts/footwind2 §5-6)",
+    337: "fitrecipe full rebuild, NOT reviewed: 44/80 cells differ from shipped, Backpack floats off the "
+         "body, Gym_Shorts/Police_Shirt M/Denim M worse (artifacts/fitrecipe REPORT)",
+}
+# THE MATCH-LIST WATERMARK. The committed record's historical match lists are kept as evidence for
+# builds at or before this number. A NEW build only joins a shipped match list when its own items
+# include that row: an ordinary `--until fit` run re-saves every base object into its fitted.blend,
+# so without this a one-item fit would append itself to all 40 rows. This is why the stock generator
+# added builds 330-336 to Backpack/Camo_*/Police_*/Swat_*/White_Shirt and the committed record does
+# not. Builds above the watermark that DO fit the row are still listed (a refit is real evidence).
+RECORD_WATERMARK = 329
 SLEEVE_METHODS = ("landmarks", "rigid", "arm", "jacket")
 BODIES = ("Male", "Female")
 TAGS = {"Male": "M", "Female": "F"}
@@ -309,7 +343,10 @@ class BuildInfo(object):
         fit_dir = os.path.join(build_dir, "steps", "04-fit")
         self.fitted_blend = os.path.join(fit_dir, "fitted.blend")
         report = os.path.join(fit_dir, "report.txt")
-        self.report_text = rm.read_text(report) if os.path.isfile(report) else ""
+        override = report_override(number)
+        self.report_source = override or report
+        self.report_text = (rm.read_text(self.report_source)
+                            if os.path.isfile(self.report_source) else "")
         self.report_items = set()
         self.items = set()
         self.checks = {}          # (body, item) -> [(check, status, detail)]
@@ -359,6 +396,12 @@ class BuildInfo(object):
         if not self.spec_path and self.spec:
             self.spec_path = spec_json
         self.spec_by_item = spec_index(self.spec)
+        # THE BUILD'S OWN ITEM SET. A spec entry is the build saying it fitted this row, which is
+        # what distinguishes a producer from a build that merely re-saved the base object.
+        for entry in self.spec:
+            name = entry.get("source_object") or strip_suffix(entry.get("item_name") or "")
+            if name:
+                self.items.add(canon(name))
 
     def _parse_logs(self, build_dir):
         for path in natural_logs(build_dir):
@@ -399,7 +442,7 @@ def all_build_dirs():
 def scan_builds():
     builds = {}
     for number, build_dir in all_build_dirs().items():
-        if number in EXPERIMENT or number in IN_FLIGHT:
+        if number in EXPERIMENT or number in IN_FLIGHT or number in REJECTED_BUILDS:
             continue
         if not rm.build_is_quad_remesher(build_dir):
             continue
@@ -619,10 +662,13 @@ def shipped_files():
     for name in sorted(os.listdir(ROOT)):
         match = _BUILD.match(name)
         if match:
+            number = int(match.group(1))
+            if number in REJECTED_BUILDS:
+                continue
             fit_dir = os.path.join(ROOT, name, "steps", "04-fit")
             path = os.path.join(fit_dir, "fitted.blend")
             if os.path.isfile(path) and not os.path.isfile(os.path.join(fit_dir, STAGED_MARKER)):
-                add(int(match.group(1)), "fitted", path)
+                add(number, "fitted", path)
             continue
         match = _PUBLISHED.match(name)
         if match:
@@ -632,8 +678,17 @@ def shipped_files():
     return files
 
 
-def scan_shipped(items, cache):
-    """Base-object SHA1s and the builds whose fitted/published blend carries each one."""
+def scan_shipped(items, cache, builds=None):
+    """Base-object SHA1s and the builds whose fitted/published blend carries each one.
+
+    A match above RECORD_WATERMARK is listed only when the build's OWN ITEMS include the row. An
+    ordinary `--until fit` run re-saves every base object into its `fitted.blend`, so a one-item
+    fit would otherwise append itself to every shipped row's match list without ever producing
+    those objects (builds 330-336 did exactly that). Historical matches at or below the watermark
+    are the committed record's evidence and are kept. A `published build<N>.blend` is the
+    deliverable for the whole registry, so it is always a source.
+    """
+    builds = builds or {}
     labels = []
     for item in items:
         for tag in ("M", "F"):
@@ -665,9 +720,16 @@ def scan_shipped(items, cache):
             if not want:
                 continue
             for number, per_source in sorted(build_fps.items()):
+                owner = builds.get(number)
+                owned = owner.items if owner is not None else set()
                 for source in ("fitted", "published"):
                     value = (per_source.get(source) or {}).get("%s_%s" % (item, tag)) or {}
                     if value.get("sha1") == want:
+                        # A NEW build that re-saved this base object did not produce it: only a build
+                        # whose own items include the row joins the list above the watermark.
+                        if (source == "fitted" and number > RECORD_WATERMARK
+                                and canon(item) not in owned):
+                            continue
                         matches[tag].append({
                             "build": number, "source": source,
                             "object": value.get("object"), "verts": value.get("verts"),
@@ -1311,7 +1373,7 @@ def main():
     if opts.rescan_shipped:
         cache = {"files": {}}
     print("shipped: hashing clothes-base and %d build blend(s)..." % len(shipped_files()), flush=True)
-    shipped, base_by_item = scan_shipped(items, cache)
+    shipped, base_by_item = scan_shipped(items, cache, builds)
     records = build_records(builds, load_retopo(), shipped)
     if not opts.no_fingerprint:
         fingerprint_all(records)

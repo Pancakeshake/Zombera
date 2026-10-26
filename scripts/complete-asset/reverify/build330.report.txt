@@ -1,0 +1,138 @@
+================================================================================================
+EQUIP CLOTHES ON UMA BODIES
+================================================================================================
+file    : A:\Zombera\clothes-fit\build330\steps\03-assemble\assembled.blend
+dry-run : False
+
+spec    : A:\Zombera\clothes-fit\build330\steps\04-fit\spec.json  (1 item)
+  Black_Dress_Shoes Feet      placer=boots    shell stand-off 0.075 m  -
+      boot-fit Black_Dress_Shoes: cover_faces=True, height_follow=length, plan_separate=True, shaft_gain=0.0
+sources : Black_Dress_Shoes
+      arm stations: elbow 0.2780 m, wrist 0.5542 m from the shoulder joint
+
+--- Male: UMA_Human_Male on rig Hips (object scale 0.0100)
+    height 1.9913 | shoulder_top 1.6825 | lower_back 1.0732 | head_top 1.9913
+    skull 0.2192 x 0.2446 | foot length 0.3249 | arm angle 41.63 deg
+      arm stations: elbow 0.2641 m, wrist 0.5608 m from the shoulder joint
+
+--- Female: UMA_Human_Female on rig Hips_Female (object scale 0.0100)
+    height 1.9928 | shoulder_top 1.6894 | lower_back 1.1168 | head_top 1.9865
+    skull 0.1984 x 0.2500 | foot length 0.3100 | arm angle 41.10 deg
+--- building into 'Weighted_Optimised_Clothes_Male'
+      DEBUG glove_points='' glove_conform=False
+      collection: Weighted_Optimised_Clothes_Male/General_M
+    Black_Dress_Shoes -> Black_Dress_Shoes_M  (853 verts, 833 polys)
+      baked object transform, loc was (0.3379, 0.0, 0.0)
+      trousers for the shaft: Camo_Pants_M
+      neck radius 0.1335 m measured from 46 body points
+      boot0: toe +25.71 deg to follow the L foot (toe-out 25.71 deg, boot turned +38.86)
+      boot0: plan scale along 0.3822 across 0.4974 height 0.3822 (length) -> sole 0.3575 x 0.1855 m on a 0.3192 x 0.1496 footprint (+12% len, +24% wid)
+      boot0: sole spans -0.0969..0.2606 along the foot, which spans -0.0778..0.2414 (0.0192 m past the toe, 0.0192 m past the heel)
+      boot0: rim rounded over its top 0.055 m, 6 passes
+      boot0: sole settled onto the foot, 39 vertices down, worst +0.0224 m
+      boot0: foot enclosed - 1283 vertex pushes over 4 round(s)
+      boot0: foot faces covered - 1380 pushes over 3 round(s), worst +0.0140 m, 1536 sample(s)
+      boot0: self-intersections by pass: placed=61  rim=40  sole=73  foot=173  faces=224
+      boot1: toe -25.71 deg to follow the R foot (toe-out 25.71 deg, boot turned -28.71)
+      boot1: plan scale along 0.3758 across 0.5686 height 0.3758 (length) -> sole 0.3575 x 0.1855 m on a 0.3192 x 0.1496 footprint (+12% len, +24% wid)
+      boot1: sole spans -0.0969..0.2606 along the foot, which spans -0.0778..0.2414 (0.0192 m past the toe, 0.0192 m past the heel)
+      boot1: rim rounded over its top 0.055 m, 6 passes
+      boot1: sole settled onto the foot, 47 vertices down, worst +0.0229 m
+      boot1: foot enclosed - 1211 vertex pushes over 4 round(s)
+      boot1: foot faces covered - 1156 pushes over 3 round(s), worst +0.0140 m, 1536 sample(s)
+      boot1: self-intersections by pass: placed=116  rim=44  sole=80  foot=130  faces=168
+      shell: left as placed (its inside is meant to be inside the body)
+      self-intersections / sharp edges by stage: placed=self392/sharp322  shell=self392/sharp322
+      winding: 307 of 833 faces flipped to consistent orientation
+        island  1: 249 faces, ref=own, volume +0.004729 m3
+        island  2:  96 faces, ref=own, volume -0.000000 m3 -> reversed
+        island  3: 249 faces, ref=own, volume +0.004051 m3
+        island  4:  28 faces, ref=own, volume -0.000002 m3 -> reversed
+        island  5:  28 faces, ref=own, volume +0.000001 m3
+        island  6:  26 faces, ref=own, volume -0.000000 m3 -> reversed
+        island  7:  13 faces, ref=own, volume -0.000016 m3 -> reversed
+        island  8:  28 faces, ref=own, volume -0.000001 m3 -> reversed
+        island  9:  28 faces, ref=own, volume -0.000000 m3 -> reversed
+        island 10:  30 faces, ref=own, volume -0.000000 m3 -> reversed
+        island 11:  26 faces, ref=own, volume -0.000001 m3 -> reversed
+        island 12:  32 faces, ref=own, volume +0.000002 m3
+      facing: 12 island(s) measured, 12 about own centroid / 0 about body, 8 inside-out and reversed, most negative -0.0000 m3 (before the flip; largest island +0.0047 m3)
+      weights: 853/853 vertices from 6 groups, 0 unresolved
+--- building into 'Weighted_Optimised_Clothes_Female'
+      DEBUG glove_points='' glove_conform=False
+      collection: Weighted_Optimised_Clothes_Female/General_F
+    Black_Dress_Shoes -> Black_Dress_Shoes_F  (853 verts, 833 polys)
+      baked object transform, loc was (0.3379, 0.0, 0.0)
+      trousers for the shaft: Camo_Pants_F
+      neck radius 0.1308 m measured from 62 body points
+      boot0: toe +25.77 deg to follow the L foot (toe-out 25.77 deg, boot turned +38.92)
+      boot0: plan scale along 0.3677 across 0.4509 height 0.3677 (length) -> sole 0.3440 x 0.1682 m on a 0.3071 x 0.1356 footprint (+12% len, +24% wid)
+      boot0: sole spans -0.0858..0.2581 along the foot, which spans -0.0674..0.2397 (0.0184 m past the toe, 0.0184 m past the heel)
+      boot0: rim rounded over its top 0.055 m, 6 passes
+      boot0: sole settled onto the foot, 39 vertices down, worst +0.0239 m
+      boot0: foot enclosed - 1292 vertex pushes over 4 round(s)
+      boot0: foot faces covered - 1379 pushes over 3 round(s), worst +0.0140 m, 1536 sample(s)
+      boot0: self-intersections by pass: placed=61  rim=40  sole=66  foot=154  faces=211
+      boot1: toe -25.77 deg to follow the R foot (toe-out 25.77 deg, boot turned -28.77)
+      boot1: plan scale along 0.3615 across 0.5155 height 0.3615 (length) -> sole 0.3440 x 0.1682 m on a 0.3071 x 0.1356 footprint (+12% len, +24% wid)
+      boot1: sole spans -0.0858..0.2581 along the foot, which spans -0.0674..0.2397 (0.0184 m past the toe, 0.0184 m past the heel)
+      boot1: rim rounded over its top 0.055 m, 6 passes
+      boot1: sole settled onto the foot, 50 vertices down, worst +0.0237 m
+      boot1: foot enclosed - 1233 vertex pushes over 4 round(s)
+      boot1: foot faces covered - 1166 pushes over 3 round(s), worst +0.0140 m, 1536 sample(s)
+      boot1: self-intersections by pass: placed=116  rim=44  sole=100  foot=143  faces=211
+      shell: left as placed (its inside is meant to be inside the body)
+      self-intersections / sharp edges by stage: placed=self422/sharp328  shell=self422/sharp328
+      winding: 165 of 833 faces flipped to consistent orientation
+        island  1: 249 faces, ref=own, volume +0.004252 m3
+        island  2:  96 faces, ref=own, volume +0.000000 m3
+        island  3: 249 faces, ref=own, volume +0.004033 m3
+        island  4:  28 faces, ref=own, volume +0.000001 m3
+        island  5:  28 faces, ref=own, volume +0.000000 m3
+        island  6:  26 faces, ref=own, volume -0.000000 m3 -> reversed
+        island  7:  13 faces, ref=own, volume -0.000011 m3 -> reversed
+        island  8:  28 faces, ref=own, volume -0.000000 m3 -> reversed
+        island  9:  28 faces, ref=own, volume -0.000001 m3 -> reversed
+        island 10:  30 faces, ref=own, volume -0.000001 m3 -> reversed
+        island 11:  26 faces, ref=own, volume -0.000000 m3 -> reversed
+        island 12:  32 faces, ref=own, volume -0.000001 m3 -> reversed
+      facing: 12 island(s) measured, 12 about own centroid / 0 about body, 7 inside-out and reversed, most negative -0.0000 m3 (before the flip; largest island +0.0043 m3)
+      weights: 853/853 vertices from 6 groups, 0 unresolved
+
+================================================================================================
+VERIFICATION
+================================================================================================
+  Male Black_Dress_Shoes_M: modifier -> Hips   OK    ['Hips']
+  Male Black_Dress_Shoes_M: parent is the rig  OK    Hips
+  Male Black_Dress_Shoes_M: groups resolve     OK    6 of 6 groups name a real bone
+  Male Black_Dress_Shoes_M: fully weighted     OK    0 unweighted
+  Male Black_Dress_Shoes_M: stand-off as designed OK    median 0.0404, p95 0.0627 (<= 0.075 for a Black_Dress_Shoes), max 0.0800 (<= 0.150) m - whole mesh
+  Male Black_Dress_Shoes_M: something touches the body OK    nearest 0.0002 m
+  Male Black_Dress_Shoes_M: shell outer surface outside the body OK    837 of 853 vertices outside by more than 2 mm (a shell's inner wall is meant to be inside)
+  Male Black_Dress_Shoes_M: surface faces outward OK    12 island(s) over 8 faces, most negative signed volume +0.0000 m3 (tolerance -0.0001), largest island +0.0047 m3 (ref=own)
+  Male Black_Dress_Shoes_M: no body through the cloth FAIL  17 of 833 face centres inside the body (2.04%, limit 1.0%), deepest 0.0285 m (limit 0.020)
+  Male Black_Dress_Shoes_M: pair on both feet  OK    islands 272/272 verts (+9 smaller island(s) over 2%): island 1 nearest LeftFoot 0.102 m, island 2 nearest RightFoot 0.104 m (tolerance 0.200 m)
+  Female Black_Dress_Shoes_F: modifier -> Hips_Female OK    ['Hips_Female']
+  Female Black_Dress_Shoes_F: parent is the rig OK    Hips_Female
+  Female Black_Dress_Shoes_F: groups resolve   OK    6 of 6 groups name a real bone
+  Female Black_Dress_Shoes_F: fully weighted   OK    0 unweighted
+  Female Black_Dress_Shoes_F: stand-off as designed OK    median 0.0403, p95 0.0612 (<= 0.075 for a Black_Dress_Shoes), max 0.0753 (<= 0.150) m - whole mesh
+  Female Black_Dress_Shoes_F: something touches the body OK    nearest 0.0002 m
+  Female Black_Dress_Shoes_F: shell outer surface outside the body OK    840 of 853 vertices outside by more than 2 mm (a shell's inner wall is meant to be inside)
+  Female Black_Dress_Shoes_F: surface faces outward OK    12 island(s) over 8 faces, most negative signed volume +0.0000 m3 (tolerance -0.0001), largest island +0.0043 m3 (ref=own)
+  Female Black_Dress_Shoes_F: no body through the cloth FAIL  12 of 833 face centres inside the body (1.44%, limit 1.0%), deepest 0.0331 m (limit 0.020)
+  Female Black_Dress_Shoes_F: pair on both feet OK    islands 272/272 verts (+9 smaller island(s) over 2%): island 1 nearest LeftFoot 0.103 m, island 2 nearest RightFoot 0.105 m (tolerance 0.200 m)
+
+  --- pose test: rotate LeftArm, LeftUpLeg, LowerBack, Head 30 deg each, one at a time ---
+  Male Black_Dress_Shoes_M: follows its rig    OK    moves 0.5474 m when LeftUpLeg turns 30 deg (body itself moved up to 0.5362 m)
+  Female Black_Dress_Shoes_F: follows its rig  OK    moves 0.5681 m when LeftUpLeg turns 30 deg (body itself moved up to 0.5579 m)
+
+
+  20 / 22 checks passed
+  FAILED: Male Black_Dress_Shoes_M: no body through the cloth, Female Black_Dress_Shoes_F: no body through the cloth
+  22 checks expected (1 garments x 2 bodies x 10, plus 0 sleeve check(s), plus 2 pair check(s)), 22 recorded: OK
+  deliverable view: kept 35 object(s) in Camo_F, Camo_M, General_F, General_M, Police_F, Police_M, Swat_F, Swat_M, UMA, Weighted_Optimised_Clothes_Female, Weighted_Optimised_Clothes_Male | hidden 71 object(s) and 12 collection(s): Armour Retopo, Backpacks Retopo, Boots Retopo, Clothes Retopo, Clothes Source, Gloves Retopo
+
+SAVED A:\Zombera\clothes-fit\build330\steps\04-fit\fitted.blend (295.1 MB)
+
+DONE_EQUIP verdict=FAIL

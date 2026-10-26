@@ -351,7 +351,11 @@ ITEMS = {
     # body's A-pose arm axis, past the fade, so the graded drop has ZERO weight exactly where the sleeve is.
     # The A/B therefore runs the existing `--sleeve-weights x` (|x| from the centre, which a T-posed sleeve
     # reaches at full gain) through --extra-args; make it a row key only if the render wins.
-    "White_Shirt":   dict(slot="Chest",  conform=True, shaped=True),
+    "White_Shirt":   dict(slot="Chest",  conform=True, shaped=True,
+                          # fit_method: only the male body is adopted from the posed fit - build312,
+                          # artifacts/posedshirts/v2 (F keeps the equip fit). The posed fitter normalises
+                          # its own weights, so staging copies them verbatim.
+                          fit_method={"M": ("posed", "")}),
     "Camo_Pants":    dict(slot="Legs",   conform=True, pants=True),
     # A BRIMMED CAP, so `headwear_cap` - moved from the helmet placer 2026-10-24 as one of the four headwear test shapes.
     # The bill is at -Y in the source (side projection, `AgentScripts/dump_object_verts.py`). It is a CLOSED shell with
@@ -850,6 +854,10 @@ ITEMS = {
     # `pants=True` + `place_lift_m=0.03` (the Police_Pants rise), which scored best of its four configs.
     "Button_Up_Shirt": dict(slot="Chest", poly_budget=1000,
                             conform=True, shaped=True,
+                            # fit_method: both bodies are the posed fit adopted in BODY_PINS.
+                            # build308 (M) / build309 (F), artifacts/posedshirts/v2; the posed fitter
+                            # itself normalises weights, so staging copies them verbatim.
+                            fit_method={"M": ("posed", ""), "F": ("posed", "")},
                             # strip_fins auto True: 4 remesh fins, 2 collapsible, none changes an opening loop (nearest rim 9.61 mm)
                             # fit_args: build 233 (its derived good build) ran the White_Shirt best set -
                             # artifacts/sleeve-waist/REPORT §3 passes the same flags to the all-six fit.
@@ -859,6 +867,12 @@ ITEMS = {
                             conform=True, shaped=True,
                             size_from="openings",  # DIFFERS: auto "" (male collar x1.162 within 0.30 of bbox x1.457); pin keeps openings sizing
                             sleeve_drop_measured="centre",
+                            # fit_method: cloth-drape v2 adopted in BODY_PINS. build314 (M) / build315 (F),
+                            # artifacts/shirtdrape3; args are each stage.json fit_command minus the
+                            # blend/outdir/item/race/output paths. Staging cleans deform-only groups,
+                            # drops PIN, flood-fills zero sums + normalises, copies shading.
+                            fit_method={"M": ("drape", "--preset shirt --variant A --placement v3 --v3-seat top --scale-basis collar"),
+                                        "F": ("drape", "--preset shirt --variant A --placement v3 --v3-seat top --scale 1.1208")},
                             # LONG SLEEVES, MEASURED (artifacts/long-sleeves/lab/LAB.csv). The rigid path
                             # cannot fit this source: it runs after the conform has flattened the thin
                             # sleeve (cuff r 0.0346 -> 0.0103 m) and keeps only 2 bands (42.7 deg kink).
@@ -875,6 +889,13 @@ ITEMS = {
     "Singlet_Shirt":   dict(slot="Chest", poly_budget=1000,
                             openings="singlet",  # a tank top's armholes are not a shirt's cuffs
                             conform=True, shaped=False,
+                            # fit_method: build316 (M) is the cloth-drape adopted in BODY_PINS
+                            # (artifacts/shirtdrape3); build311 (F) is the posed fit
+                            # (artifacts/posedshirts/v2). The drape stage cleans deform-only groups,
+                            # drops PIN, flood-fills zero sums + normalises, copies shading; the posed
+                            # fit already normalises its own weights, so staging copies them verbatim.
+                            fit_method={"M": ("drape", "--preset shirt --variant A --placement v3 --v3-seat top --scale-basis median"),
+                                        "F": ("posed", "")},
                             # fit_args: build 233 (its derived good build) ran the White_Shirt best set -
                             # artifacts/sleeve-waist/REPORT §3.
                             fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
@@ -1018,6 +1039,12 @@ ITEMS = {
     # is the only thing that distinguishes it from a shirt. Budget 1000 (Chest default).
     "Brown_Leather_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
                                  source_clean="rips", openings="jacket",  # DIFFERS: auto False (0 loops); pin keeps the rips clean explicit
+                                 # fit_method: cloth-drape v3 adopted in BODY_PINS - build320 (M,
+                                 # v3/shoulder/yoke) and build321 (F, v3/shoulder/top) from
+                                 # artifacts/jacketdrape3. Stage: deform-only groups, drop PIN,
+                                 # flood-fill zero sums + normalise, copy shading/custom normals.
+                                 fit_method={"M": ("drape", "--variant v3 --placement v3 --scale-basis shoulder --v3-seat yoke --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5"),
+                                             "F": ("drape", "--variant v3 --placement v3 --scale-basis shoulder --v3-seat top --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5")},
                                  # lab jacket-adopt: committed path 19/22, inside 3/6 > 0+5 on F; the targeted
                                  # point clearance makes it 20/22, inside 0/0, visible 71.2/65.0 %.
                                  # fit_args: build 253 shipped with the White_Shirt best set -
@@ -1026,6 +1053,10 @@ ITEMS = {
                                  sleeve_fit="jacket", jacket_point_clear="normal"),  # 0 loops: closed
     "Denim_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
                          source_clean="rips", openings="jacket",  # DIFFERS: auto's stage value is "rips" (2 rip loops), but the registry default would become False and make retopo reuse STALE
+                         # fit_method: only the female body is adopted from cloth-drape v4b - build328,
+                         # artifacts/jacketdrape4 (M keeps the equip fit, build253). Stage: deform-only
+                         # groups, drop PIN, flood-fill zero sums + normalise, copy shading.
+                         fit_method={"F": ("drape", "--variant v4b --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last")},
                          # lab jacket-adopt: committed path 18/22, inside 12/2 > 0+5 on M; the targeted point
                          # clearance makes it 20/22, inside 2/0, visible 76.2/70.0 % (authored ring map:
                          # 19/22, inside 11/2, visible 67.5/61.2 - rejected, worse on both gates).
@@ -1036,6 +1067,10 @@ ITEMS = {
                          sleeve_fit="jacket", jacket_point_clear="normal"),  # front loop only, no cuffs
     "Fur_Rimmed_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
                               source_clean="rips", openings="jacket",  # DIFFERS: auto's stage value is "rips" (2 rip loops), but the registry default would become False and make retopo reuse STALE
+                              # fit_method: only the female body is adopted from cloth-drape v4b - build329,
+                              # artifacts/jacketdrape4 (M keeps the equip fit, build250). Stage: deform-only
+                              # groups, drop PIN, flood-fill zero sums + normalise, copy shading.
+                              fit_method={"F": ("drape", "--variant v4b --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last --post-sim-hem")},
                               # lab jacket-sleeve-2: 19/22, inside 5/6 <= 3/1+5, visible 75.0/73.8 %.
                               # fit_args: build 250 shipped with the White_Shirt best set -
                               # artifacts/jacket-sleeve-2/diag.ps1 $flags, build250 report signature.
@@ -1043,6 +1078,11 @@ ITEMS = {
                               sleeve_fit="jacket"),  # collar only
     "Hi_Vis_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
                           source_clean="rips", openings="jacket",  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
+                          # fit_method: cloth-drape adopted in BODY_PINS - build326 (M, v4c1) and
+                          # build325 (F, v3) from artifacts/jacketdrape3/4. Stage: deform-only groups,
+                          # drop PIN, flood-fill zero sums + normalise, copy shading/custom normals.
+                          fit_method={"M": ("drape", "--variant v4c1 --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last --post-sim-hem --cuff-reach 0"),
+                                      "F": ("drape", "--variant v3 --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5")},
                           # lab jacket-adopt: committed path 20/22, inside 6/2 > 0+5 on M; the targeted point
                           # clearance makes it 20/22, inside 0/0, visible 63.8/62.5 %.
                           # fit_args: build 253 shipped with the White_Shirt best set -
@@ -1051,6 +1091,11 @@ ITEMS = {
                           sleeve_fit="jacket", jacket_point_clear="normal"),  # hem+collar+2 cuffs
     "High_Collared_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
                                   source_clean="rips", openings="jacket",  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
+                                  # fit_method: cloth-drape adopted in BODY_PINS - build324 (F, v3) and
+                                  # build327 (M, v4c2) from artifacts/jacketdrape3/4. Stage: deform-only
+                                  # groups, drop PIN, flood-fill zero sums + normalise, copy shading.
+                                  fit_method={"F": ("drape", "--variant v3 --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5"),
+                                              "M": ("drape", "--variant v4c2 --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last --cuff-target 1.02 --no-cuff-shorten")},
                                   # lab jacket-sleeve-2: 20/22, inside 7/0 <= 2/0+5, visible 71.2/68.8 %.
                                   # fit_args: build 250 shipped with the White_Shirt best set -
                                   # artifacts/jacket-sleeve-2/diag.ps1 $flags, build250 report signature.
@@ -1058,6 +1103,11 @@ ITEMS = {
                                   sleeve_fit="jacket"),  # hem+collar+2 cuffs
     "Plaid_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
                          source_clean="rips", openings="jacket",  # DIFFERS: auto's stage value is "rips" (1 rip loop), but the registry default would become False and make retopo reuse STALE
+                         # fit_method: cloth-drape v3 adopted in BODY_PINS - build322 (M) / build323 (F),
+                         # artifacts/jacketdrape3. Stage: deform-only groups, drop PIN, flood-fill zero
+                         # sums + normalise, copy shading/custom normals.
+                         fit_method={"M": ("drape", "--variant v3 --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5"),
+                                     "F": ("drape", "--variant v3 --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5")},
                          # lab jacket-sleeve-2: 20/22, inside 5/7 <= 0/2+5, visible 68.8/76.2 %.
                          # fit_args: build 250 shipped with the White_Shirt best set -
                          # artifacts/jacket-sleeve-2/diag.ps1 $flags, build250 report signature.
@@ -1163,6 +1213,11 @@ def resolve(source_object, overrides=None):
     # this string and runs one Equip invocation per distinct value. "" is the historical command, unchanged.
     # Recorded only where the build's own lab/log shows the flags, never inferred from a tag name.
     merged.setdefault("fit_args", "")
+    # PER-BODY FIT METHOD. {} means EquipClothesOnUmaBody.py for both bodies (today's behaviour). A tag
+    # maps to ("drape", "<fit_cloth_drape.py args>") or ("posed", "<fit_posed_garment.py args>"); the
+    # pipeline runs that method on THIS build's assembled.blend and stages the result over the body's
+    # equip object. `fit_args` above still governs the equip pass, so an equip body is unchanged.
+    merged.setdefault("fit_method", {})
     # Opening-based sizing. "" keeps the placer's bounding-box scale (every existing row). "openings"
     # sizes a source authored at the wrong scale from its waist/collar loop against the body's own
     # section (garment_sizing.py); it is set ONLY on the three rows measured to be mis-scaled.
@@ -1318,10 +1373,31 @@ def validate_cap_front(name, placer, front):
         raise ItemError("%r has front_axis %r; must be one of %s" % (name, front, ", ".join(CAP_FRONT_AXES)))
 
 
+FIT_METHODS = ("drape", "posed")
+
+
+def validate_fit_method(name, value):
+    """`fit_method` is `{}` or `{"M"|"F": (method, args_string)}`; refuse anything the pipeline cannot run."""
+    if not isinstance(value, dict):
+        raise ItemError("%r has fit_method %r; must be a dict keyed M/F" % (name, value))
+    for tag, cell in value.items():
+        if tag not in ("M", "F"):
+            raise ItemError("%r has fit_method key %r; known tags are M, F" % (name, tag))
+        if not isinstance(cell, (list, tuple)) or len(cell) != 2:
+            raise ItemError("%r fit_method[%r] is %r; must be a (method, args) pair" % (name, tag, cell))
+        method, args = cell
+        if method not in FIT_METHODS:
+            raise ItemError("%r fit_method[%r] names method %r; known are %s"
+                            % (name, tag, method, ", ".join(FIT_METHODS)))
+        if not isinstance(args, str) or "\n" in args or "\r" in args:
+            raise ItemError("%r fit_method[%r] args must be a single-line string" % (name, tag))
+
+
 def validate(row):
     """Structural checks only. The wardrobe-slot vocabulary belongs to Unity and is deliberately not copied."""
     name = row.get("source_object")
     placer = row.get("placer")
+    validate_fit_method(name, row.get("fit_method", {}))
     if placer is None:
         raise ItemError("%r has no placer yet, so it cannot be fitted. Its slot (%s) is declared with "
                         "placer=None on purpose: under-wear sits like a shirt or trousers and which one it "
