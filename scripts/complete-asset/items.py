@@ -123,6 +123,18 @@ CONFORM_EXTRAS = {"Police_Shirt", "Police_Pants",
                   "Hi_Vis_Pants", "Suit_Pants"}
 
 
+# THE WHITE_SHIRT BEST FLAG SET, as one string because it is ONE decision measured once and then used by
+# every shipped shirt/jacket fit. Origin: `artifacts/shirt-fit-iter/iter14b` (q0 is the exact string). It was
+# passed by hand as the pipeline's single `--extra-args` through builds 231-253; `fit_args` now records it on
+# the rows whose shipped/good fit actually ran with it, so a refit reproduces the shipped result instead of
+# silently dropping the flags (build 265 vs 266 measured exactly that on Denim: body-through 13.34% -> 0.23%).
+# These are GLOBAL `EquipClothesOnUmaBody.py` options; several act only on `SHAPED_GARMENTS` rows.
+WHITE_SHIRT_BEST_FIT_ARGS = (
+    "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 "
+    "--collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 "
+    "--sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14")
+
+
 def set_name(source_object):
     """The SET a source object belongs in, unless its row declares one."""
     parts = [t for t in source_object.replace("_", " ").split() if t]
@@ -839,6 +851,9 @@ ITEMS = {
     "Button_Up_Shirt": dict(slot="Chest", poly_budget=1000, drop_invented=True,
                             conform=True, shaped=True,
                             strip_fins=True,  # 4 remesh fins shaded as chest/collar shards (fins-basecolor)
+                            # fit_args: build 233 (its derived good build) ran the White_Shirt best set -
+                            # artifacts/sleeve-waist/REPORT §3 passes the same flags to the all-six fit.
+                            fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
                             source_clean="rips"),  # source's openings are authored
     "Long_shirt":      dict(slot="Chest", poly_budget=1000, drop_invented=True,
                             conform=True, shaped=True,
@@ -852,22 +867,37 @@ ITEMS = {
                             # carried outside the arm by this path; the F stand-off is the baseline's own
                             # failure. Reported as USABLE WITH ISSUES in the long-sleeves report.
                             sleeve_fit="arm",
+                            # fit_args: build 240 shipped with the best set - artifacts/long-sleeves/make_lab.py
+                            # BEST, and jacket-sleeve-2 §8 re-ran the build-240 spec with those flags.
+                            fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
                             source_clean="rips"),  # source's openings are authored
     "Singlet_Shirt":   dict(slot="Chest", poly_budget=1000, drop_invented=True,
                             openings="singlet",  # a tank top's armholes are not a shirt's cuffs
                             conform=True, shaped=False,
+                            # fit_args: build 233 (its derived good build) ran the White_Shirt best set -
+                            # artifacts/sleeve-waist/REPORT §3.
+                            fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
                             source_clean="rips"),  # source's openings are authored
     "Denim_Shorts":    dict(slot="Legs", poly_budget=1000, drop_invented=True,
                             conform=True, pants=False, size_from="openings",
                             strip_fins=True,  # inner-knee fins (fins-basecolor); the thigh scuff is authored
+                            # fit_args: build 233 (its derived good build) ran the White_Shirt best set -
+                            # artifacts/sleeve-waist/REPORT §3.
+                            fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
                             source_clean="rips"),  # source's openings are authored
     "Gym_Shorts":      dict(slot="Legs", poly_budget=1000, drop_invented=True,
                             conform=True, pants=False, size_from="openings",
                             place_lift_m=0.10,  # waistband top to the waist (lab: -9.8/-8.1 cm -> within 3 cm, 20/20)
                             strip_fins=True,  # the black crotch fin (fins-basecolor)
+                            # fit_args: build 233 (its derived good build) ran the White_Shirt best set -
+                            # artifacts/sleeve-waist/REPORT §3.
+                            fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
                             source_clean="rips"),  # source's openings are authored
     "Leather_Pants":   dict(slot="Legs", poly_budget=1000, drop_invented=True,
                             conform=True, pants=True, place_lift_m=0.03,
+                            # fit_args: build 233 (its derived good build) ran the White_Shirt best set -
+                            # artifacts/sleeve-waist/REPORT §3.
+                            fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
                             source_clean="rips"),  # source's openings are authored
     # -----------------------------------------------------------------------------------------------------------
     # NEW SOURCES 18, 2026-10-25, added by hand to `Clothes Source` in build218.blend: five glove pairs, five
@@ -982,35 +1012,56 @@ ITEMS = {
                                  drop_invented=True, source_clean="rips", openings="jacket",
                                  # lab jacket-adopt: committed path 19/22, inside 3/6 > 0+5 on F; the targeted
                                  # point clearance makes it 20/22, inside 0/0, visible 71.2/65.0 %.
+                                 # fit_args: build 253 shipped with the White_Shirt best set -
+                                 # artifacts/jacket-adopt/lab/configs.json flags=BEST.
+                                 fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
                                  sleeve_fit="jacket", jacket_point_clear="normal"),  # 0 loops: closed
     "Denim_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
                          drop_invented=True, source_clean="rips", openings="jacket",
                          # lab jacket-adopt: committed path 18/22, inside 12/2 > 0+5 on M; the targeted point
                          # clearance makes it 20/22, inside 2/0, visible 76.2/70.0 % (authored ring map:
                          # 19/22, inside 11/2, visible 67.5/61.2 - rejected, worse on both gates).
+                         # fit_args: build 253 shipped with the White_Shirt best set -
+                         # artifacts/jacket-adopt/lab/configs.json flags=BEST.
+                         fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
+                         # strip_fins pinned False: build 266's refit spec recorded the explicit value, and
+                         # this item's shipped fit never stripped them (the thigh scuff is authored).
+                         strip_fins=False,
                          sleeve_fit="jacket", jacket_point_clear="normal"),  # front loop only, no cuffs
     "Fur_Rimmed_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
                               drop_invented=True, source_clean="rips", openings="jacket",
                               # lab jacket-sleeve-2: 19/22, inside 5/6 <= 3/1+5, visible 75.0/73.8 %.
+                              # fit_args: build 250 shipped with the White_Shirt best set -
+                              # artifacts/jacket-sleeve-2/diag.ps1 $flags, build250 report signature.
+                              fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
                               sleeve_fit="jacket"),  # collar only
     "Hi_Vis_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
                           drop_invented=True, source_clean="rips", openings="jacket",
                           # lab jacket-adopt: committed path 20/22, inside 6/2 > 0+5 on M; the targeted point
                           # clearance makes it 20/22, inside 0/0, visible 63.8/62.5 %.
+                          # fit_args: build 253 shipped with the White_Shirt best set -
+                          # artifacts/jacket-adopt/lab/configs.json flags=BEST.
+                          fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
                           sleeve_fit="jacket", jacket_point_clear="normal"),  # hem+collar+2 cuffs
     "High_Collared_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
-                                 drop_invented=True, source_clean="rips", openings="jacket",
-                                 # lab jacket-sleeve-2: 20/22, inside 7/0 <= 2/0+5, visible 71.2/68.8 %.
-                                 sleeve_fit="jacket"),  # hem+collar+2 cuffs
+                                  drop_invented=True, source_clean="rips", openings="jacket",
+                                  # lab jacket-sleeve-2: 20/22, inside 7/0 <= 2/0+5, visible 71.2/68.8 %.
+                                  # fit_args: build 250 shipped with the White_Shirt best set -
+                                  # artifacts/jacket-sleeve-2/diag.ps1 $flags, build250 report signature.
+                                  fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
+                                  sleeve_fit="jacket"),  # hem+collar+2 cuffs
     "Plaid_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
                          drop_invented=True, source_clean="rips", openings="jacket",
                          # lab jacket-sleeve-2: 20/22, inside 5/7 <= 0/2+5, visible 68.8/76.2 %.
+                         # fit_args: build 250 shipped with the White_Shirt best set -
+                         # artifacts/jacket-sleeve-2/diag.ps1 $flags, build250 report signature.
+                         fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
                          sleeve_fit="jacket"),  # front loop + 2 cuffs
 }
 
 # Fields a caller may override per run without editing this file.
 OVERRIDABLE = ("median_allowed_m", "poly_budget", "skip_retopo", "requires_aperture",
-               "jacket_ring_map", "jacket_point_clear")
+               "jacket_ring_map", "jacket_point_clear", "fit_args")
 
 # THE SWITCHES THAT NOW HAVE A MEASURED AUTO DEFAULT (phase 2b). A row that DECLARES one keeps it -
 # `resolve()` records which keys the row itself wrote in `explicit_switches`, so the pipeline can print
@@ -1101,6 +1152,11 @@ def resolve(source_object, overrides=None):
     # OPT-IN jacket knobs (see JACKET_RING_MAPS / JACKET_POINT_CLEARS). Absent means the committed pass.
     merged.setdefault("jacket_ring_map", None)
     merged.setdefault("jacket_point_clear", None)
+    # EXTRA COMMAND-LINE FLAGS THIS ITEM'S SHIPPED FIT RAN WITH. These are GLOBAL options of
+    # `EquipClothesOnUmaBody.py`, so they cannot be expressed as a per-item key; the pipeline groups rows by
+    # this string and runs one Equip invocation per distinct value. "" is the historical command, unchanged.
+    # Recorded only where the build's own lab/log shows the flags, never inferred from a tag name.
+    merged.setdefault("fit_args", "")
     # Opening-based sizing. "" keeps the placer's bounding-box scale (every existing row). "openings"
     # sizes a source authored at the wrong scale from its waist/collar loop against the body's own
     # section (garment_sizing.py); it is set ONLY on the three rows measured to be mis-scaled.
@@ -1288,6 +1344,12 @@ def validate(row):
     if row.get("remesh_split", False) not in (False, "x"):
         raise ItemError("%r has remesh_split %r; the only split rule is 'x' (or False for the ordinary remesh)"
                         % (name, row.get("remesh_split")))
+    # A row's `fit_args` is a COMMAND LINE, not a label: it is split on whitespace and appended to the Equip
+    # invocation, so a newline or a non-string would change or corrupt the command instead of the fit.
+    fit_args = row.get("fit_args", "")
+    if not isinstance(fit_args, str) or "\n" in fit_args or "\r" in fit_args:
+        raise ItemError("%r has fit_args %r; must be a single-line string of EquipClothesOnUmaBody.py flags"
+                        % (name, row.get("fit_args")))
     standoff = row.get("median_allowed_m")
     if not isinstance(standoff, (int, float)) or standoff <= 0.0:
         raise ItemError("%r has median_allowed_m %r; must be a positive number of metres"

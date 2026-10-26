@@ -174,6 +174,11 @@ class Run:
         self.switch_lines.append(line)
         print(line, flush=True)
 
+    def line(self, text):
+        """A machine-readable run line (`FIT_ARGS|...`), printed unindented like `switch`."""
+        self.notes.append(text)
+        print(text, flush=True)
+
     @property
     def ok(self):
         return bool(self.gates) and all(ok for _, ok, _ in self.gates)
@@ -780,8 +785,75 @@ def stage_assemble(run, ctx):
     return out
 
 
+def fit_groups(rows):
+    """One fit run per distinct `fit_args`, in registry order.
+
+    THE FLAGS ARE GLOBAL. `EquipClothesOnUmaBody.py` reads one set of `--conform-iterations`, `--hem-restore`,
+    `--face-clearance`, ... per process, so two rows with different sets cannot share one invocation: the
+    second set would replace the first for the whole blend. Rows are grouped by the exact string and the
+    groups are CHAINED - run 2 opens run 1's output. Chaining keeps the earlier garments because the fit
+    clears only the names it is asked to fit (`clear_generated(only=...)`); a previous attempt lost them
+    only because every chained run re-opened the same assembled source.
+    """
+    order, members = [], {}
+    for row in rows:
+        key = " ".join(str(row.get("fit_args") or "").split())
+        if key not in members:
+            members[key] = []
+            order.append(key)
+        members[key].append(row)
+    groups = []
+    for key in order:
+        group_rows = members[key]
+        groups.append({
+            "fit_args": key,
+            "rows": group_rows,
+            "names": [row["source_object"] for row in group_rows],
+            "sleeve_items": [row["source_object"] for row in group_rows
+                             if row.get("sleeve_fit") in ("landmarks", "rigid", "arm", "jacket")],
+        })
+    return groups
+
+
+def fit_command(source, spec, out, report, bodies, extra):
+    """The exact Equip invocation for one group. `extra` is the run's `--extra-args` plus the row's flags."""
+    return ([source, "--python", FIT, "--", "--spec", spec, "--output", out, "--report", report,
+             "--bodies", ",".join(bodies)] + [a for a in extra if a])
+
+
+def normalize_chained_input(path, log_path):
+    """Un-hide the deliverable view and refresh transforms before a chained fit reads the file.
+
+    MEASURED (build 268). A saved fit hides `Clothes Source`, and Blender leaves the hidden sources'
+    `matrix_world` STALE at identity while `location` still holds the authored offset - verified on the
+    saved build: `loc (0.4668,0,0) / mw (0,0,0)`, and after un-hiding + `view_layer.update()` `mw` becomes
+    `(0.4668,0,0)`. The next chained run's `bake_object_transform` therefore baked nothing, and Denim's
+    refit differed from running it alone (SHA 94ea84a7... vs d1f9764e...). The same hidden state made the
+    pose check read 0.0000 m on an otherwise correctly weighted jacket. This step restores the state the
+    assembled source had, without touching a single vertex.
+    """
+    expr = ("import bpy\n"
+            "for c in bpy.data.collections:\n"
+            "    c.hide_viewport = False\n"
+            "for o in bpy.data.objects:\n"
+            "    o.hide_viewport = False\n"
+            "    try:\n"
+            "        o.hide_set(False)\n"
+            "    except Exception:\n"
+            "        pass\n"
+            "bpy.context.view_layer.update()\n"
+            "bpy.context.preferences.filepaths.save_version = 0\n"
+            "bpy.ops.wm.save_as_mainfile(filepath=%r)\n" % path)
+    return blender(["--background", path, "--python-expr", expr], log_path)
+
+
 def stage_fit(run, ctx):
-    """The fit, gated by 1 and 7. Writes `fitted.blend` and its report INTO the step folder."""
+    """The fit, gated by 1 and 7. Writes `fitted.blend` and its report INTO the step folder.
+
+    Rows are grouped by `fit_args` (`fit_groups`). ONE group is exactly the historical command plus that
+    group's flags; several groups are one Equip run each, chained, so every item is fitted with its own
+    recorded flags and the final blend carries all of them.
+    """
     names = [row["source_object"] for row in ctx.rows]
     source = ctx.assembled or ctx.base
     out = run.log("fitted.blend")
@@ -790,8 +862,19 @@ def stage_fit(run, ctx):
     ctx.fit_report = report      # publish copies THIS, from this folder; it is the only place the report exists
     spec = run.log("spec.json")
     print("    reading %s" % short(source), flush=True)
+    groups = fit_groups(ctx.rows)
+    for row in ctx.rows:
+        run.line("FIT_ARGS|%s|%s" % (row["source_object"], row.get("fit_args") or "none"))
     if ctx.dry:
-        run.note("(dry-run) would fit %s and write %s" % (", ".join(names), short(out)))
+        for i, group in enumerate(groups, 1):
+            if len(groups) == 1 and not group["fit_args"]:
+                run.note("(dry-run) would fit %s and write %s" % (", ".join(names), short(out)))
+            elif len(groups) == 1:
+                run.note("(dry-run) would fit %s with fit_args %s and write %s"
+                         % (", ".join(names), group["fit_args"], short(out)))
+            else:
+                run.note("(dry-run) group %d/%d: fit %s with fit_args %s"
+                         % (i, len(groups), ", ".join(group["names"]), group["fit_args"] or "none"))
         return out
     # `size_from` IS DECIDED AT FIT TIME, from the source's own collar/waist loop against each body's
     # measured section. Both bodies must agree and a legwear row may never be inflated (both inside
@@ -807,39 +890,74 @@ def stage_fit(run, ctx):
     # in a folder the run did not create is exactly the kind of leftover that reads as evidence.
     with open(spec, "w", encoding="utf-8") as handle:
         json.dump([dict(row) for row in ctx.rows], handle, indent=2)
-    log = run.log("blender.log")
     extra = list(ctx.extra)
-    # A hand-rebuilt source is ALREADY ON THE HAND, so `place_gloves` must not run: it re-sizes and re-aims from
-    # the source geometry and would pull the rebuilt glove back off. `--glove-prefitted` is also what skips the
-    # `--shell-clear inside` pass that measured 15 mm on the male and 286 mm on the female.
-    # Derived from the registry row, not passed by hand, so an invocation cannot forget it.
-    if any(row.get("source_method") == "hand-rebuild" for row in ctx.rows) and "--glove-prefitted" not in extra:
-        extra.append("--glove-prefitted")
-        run.note("fit: hand-rebuild source -> --glove-prefitted (placement is skipped)")
-    args = [source, "--python", FIT, "--", "--spec", spec, "--output", out, "--report", report,
-            "--bodies", ",".join(run.bodies)] + extra
-    text = blender(args, log)
-    # Gate 1 on the fit's own resolution line, which lists what it actually found.
-    resolved = []
-    for line in text.splitlines():
-        if line.startswith("sources :"):
-            resolved = [n.strip() for n in line.split(":", 1)[1].split(",") if n.strip()]
-    run.gate("1 requested == resolved", gates.gate_requested_resolved(names, resolved))
-    # Gate 7 is the fit's verdict AND its count; freshness matters because the report is the only evidence.
-    # `sleeve_items` moves the expected count: every garment the fit RUNS a sleeve pass on records one extra check
-    # per body ("landmarks", "rigid", "arm" and "jacket" all do), including when a side is refused - a refusal
-    # records FAILED rather than shrinking the set, so the gate and the fit agree without a special case. A
-    # `keep` row records no such check, which is why it is not counted here.
-    sleeve_items = [row["source_object"] for row in ctx.rows
-                    if row.get("sleeve_fit") in ("landmarks", "rigid", "arm", "jacket")]
-    if os.path.exists(report) and os.path.getmtime(report) >= run.started:
-        run.gate("7 fit verdict + full checks",
-                 gates.gate_fit(read(report), names, run.bodies, sleeve_items))
-    else:
-        run.gate("7 fit verdict + full checks", (False, "report %s was not rewritten by this run"
-                                                 % short(report)))
-    run.record(log, out, report, spec)
+    many = len(groups) > 1
+    current = source
+    produced, runs = [], []
+    for index, group in enumerate(groups, 1):
+        single = not many
+        group_spec = spec if single else run.log("spec-group-%d.json" % index)
+        if not single:
+            with open(group_spec, "w", encoding="utf-8") as handle:
+                json.dump([dict(row) for row in group["rows"]], handle, indent=2)
+        group_out = out if index == len(groups) else run.log("fitted-group-%d.blend" % index)
+        group_report = report if single else run.log("report-group-%d.txt" % index)
+        group_log = run.log("blender.log" if single else "blender-group-%d.log" % index)
+        group_extra = extra + [a for a in group["fit_args"].split() if a]
+        # A hand-rebuilt source is ALREADY ON THE HAND, so `place_gloves` must not run: it re-sizes and
+        # re-aims from the source geometry and would pull the rebuilt glove back off. `--glove-prefitted`
+        # is also what skips the `--shell-clear inside` pass that measured 15 mm on the male and 286 mm
+        # on the female. Derived from the registry row, not passed by hand, so an invocation cannot forget
+        # it; appended to the group that actually holds such a row, not to every group.
+        if (any(row.get("source_method") == "hand-rebuild" for row in group["rows"])
+                and "--glove-prefitted" not in group_extra):
+            group_extra.append("--glove-prefitted")
+            run.note("fit: hand-rebuild source -> --glove-prefitted (placement is skipped)")
+        if index > 1:
+            # The previous group's output was saved in the DELIVERABLE view, which hides `Clothes Source`
+            # and leaves its objects' matrix_world stale (see normalize_chained_input). Restore it first,
+            # or this run fits against an unbaked transform and diverges from the item's own fit.
+            normalize_chained_input(current, run.log("chained-input-%d.log" % index))
+            run.note("fit: group %d/%d reads %s after un-hiding the deliverable view"
+                     % (index, len(groups), short(current)))
+        text = blender(fit_command(current, group_spec, group_out, group_report, run.bodies,
+                                   group_extra), group_log)
+        # Gate 1 on this group's own resolution line, which lists what it actually found.
+        resolved = []
+        for line in text.splitlines():
+            if line.startswith("sources :"):
+                resolved = [n.strip() for n in line.split(":", 1)[1].split(",") if n.strip()]
+        suffix = "" if single else " (group %d/%d)" % (index, len(groups))
+        run.gate("1 requested == resolved" + suffix,
+                 gates.gate_requested_resolved(group["names"], resolved))
+        # Gate 7 is the group's own verdict AND count; each group is gated against ITS items, so a chained
+        # run never hides a garment behind one report-wide total. `sleeve_items` moves the expected count:
+        # every garment the fit RUNS a sleeve pass on records one extra check per body ("landmarks",
+        # "rigid", "arm" and "jacket" all do), including when a side is refused - a refusal records FAILED
+        # rather than shrinking the set, so the gate and the fit agree without a special case. A `keep` row
+        # records no such check, which is why it is not counted here.
+        if os.path.exists(group_report) and os.path.getmtime(group_report) >= run.started:
+            run.gate("7 fit verdict + full checks" + suffix,
+                     gates.gate_fit(read(group_report), group["names"], run.bodies,
+                                    group["sleeve_items"]))
+        else:
+            run.gate("7 fit verdict + full checks" + suffix,
+                     (False, "report %s was not rewritten by this run" % short(group_report)))
+        produced += [group_log, group_out, group_report, group_spec]
+        runs.append((group, group_report))
+        current = group_out
+    if many:
+        # The single `report.txt` is the concatenation of the group reports, so every item's checks survive
+        # in one place. The gates read the PER-GROUP files, so no total is compared against another group's.
+        with open(report, "w", encoding="utf-8") as handle:
+            for index, (group, path) in enumerate(runs, 1):
+                handle.write("# FIT GROUP %d/%d  fit_args: %s\n\n"
+                             % (index, len(runs), group["fit_args"] or "none"))
+                handle.write(read(path))
+                handle.write("\n\n")
+    run.record(*produced)
     return out
+
 
 
 def stage_skin(run, ctx):

@@ -23,6 +23,7 @@ sys.path.insert(0, HERE)
 
 import gates      # noqa: E402
 import items      # noqa: E402
+import pipeline   # noqa: E402  (pure helpers: fit_groups / fit_command; no Blender at import)
 
 FIT = os.path.abspath(os.path.join(HERE, "..", "blender", "EquipClothesOnUmaBody.py"))
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "blender")))
@@ -1287,6 +1288,92 @@ def check_retopo_reuse():
 
 
 
+def _row_block(source, name):
+    """The source lines of one `"Name": dict(...)` registry row (comments included)."""
+    lines = source.splitlines()
+    start = None
+    for i, line in enumerate(lines):
+        if re.match(r'\s{4}"%s"\s*:' % re.escape(name), line):
+            start = i
+            break
+    if start is None:
+        return []
+    block, depth = [], 0
+    for line in lines[start:]:
+        block.append(line)
+        depth += line.count("(") - line.count(")")
+        if depth <= 0 and line.rstrip().endswith("),"):
+            break
+        if depth <= 0 and line.rstrip().endswith(")"):
+            break
+    return block
+
+
+def check_fit_args():
+    """The per-row `fit_args` contract: evidence comment, grouping, and the unchanged no-flag command."""
+    source = open(os.path.join(HERE, "items.py"), encoding="utf-8").read()
+    flagged = []
+    for name in sorted(items.ITEMS):
+        row = items.resolve(name)
+        value = row.get("fit_args")
+        check("fit_args: %s is a single-line string" % name,
+              isinstance(value, str) and "\n" not in value and "\r" not in value,
+              "none" if not value else "%d chars" % len(value))
+        if value:
+            flagged.append(name)
+    check("fit_args: some rows record the shipped flags", bool(flagged), ", ".join(flagged))
+    for name in flagged:
+        block = _row_block(source, name)
+        comments = [line.strip() for line in block if line.strip().startswith("#")]
+        joined = " ".join(comments).lower()
+        ok = ("fit_args" in joined and "build" in joined
+              and ("artifacts/" in joined or "clothes-fit" in joined))
+        check("fit_args: %s has a build + artifact evidence comment" % name, ok,
+              comments[-1][:90] if comments else "NO comments in the row block")
+
+    # ONE group = exactly today's command. The literal is HEAD's expression, before this change.
+    bodies = ["Male", "Female"]
+    head = ["SRC", "--python", pipeline.FIT, "--", "--spec", "SPEC", "--output", "OUT",
+            "--report", "REP", "--bodies", "Male,Female"]
+    check("fit_args: one empty group is the unchanged command",
+          pipeline.fit_command("SRC", "SPEC", "OUT", "REP", bodies, []) == head,
+          " ".join(pipeline.fit_command("SRC", "SPEC", "OUT", "REP", bodies, [])))
+    plain = [items.resolve("White_Shirt"), items.resolve("Camo_Pants")]
+    plain_groups = pipeline.fit_groups(plain)
+    check("fit_args: two no-flag rows make ONE run",
+          len(plain_groups) == 1 and plain_groups[0]["fit_args"] == ""
+          and pipeline.fit_command("SRC", "SPEC", "OUT", "REP", bodies, []) == head,
+          "%d group(s)" % len(plain_groups))
+
+    # TWO groups = two runs; each carries only its own flags, and every item is checked once.
+    mixed = [items.resolve("White_Shirt"), items.resolve("Denim_Jacket")]
+    groups = pipeline.fit_groups(mixed)
+    check("fit_args: two different values make TWO runs", len(groups) == 2,
+          " | ".join("%s=%r" % (",".join(g["names"]), g["fit_args"][:20]) for g in groups))
+    if len(groups) == 2:
+        first = pipeline.fit_command("SRC", "SPEC1", "OUT1", "REP1", bodies,
+                                     groups[0]["fit_args"].split())
+        second = pipeline.fit_command("OUT1", "SPEC2", "OUT2", "REP2", bodies,
+                                      groups[1]["fit_args"].split())
+        best = items.WHITE_SHIRT_BEST_FIT_ARGS.split()
+        check("fit_args: group 1 runs without the best set",
+              not set(best) <= set(first), "first run flags: none")
+        check("fit_args: group 2 runs with the best set",
+              second[-len(best):] == best, "second run flags: best set")
+        check("fit_args: the second run reads the first run's output", second[0] == "OUT1", second[0])
+        names = [n for g in groups for n in g["names"]]
+        check("fit_args: every item appears in exactly one group",
+              sorted(names) == sorted(r["source_object"] for r in mixed),
+              ", ".join(names))
+        per_group = sum(gates.fit_expected_checks(g["names"], bodies, g["sleeve_items"])
+                        for g in groups)
+        whole = gates.fit_expected_checks([r["source_object"] for r in mixed], bodies,
+                                          [r["source_object"] for r in mixed
+                                           if r.get("sleeve_fit") in ("landmarks", "rigid", "arm", "jacket")])
+        check("fit_args: per-group expected checks cover every item", per_group == whole,
+              "%d = %d" % (per_group, whole))
+
+
 def main():
     print("=" * 96)
     print("COMPLETE ASSET PIPELINE - self-checks")
@@ -1318,6 +1405,8 @@ def main():
     check_switch_auto()
     print("\n-- the retopo-reuse decision")
     check_retopo_reuse()
+    print("\n-- per-row fit flags")
+    check_fit_args()
 
     failed = [name for name, ok, _ in _results if not ok]
     print("\n  %d / %d checks passed" % (len(_results) - len(failed), len(_results)))
