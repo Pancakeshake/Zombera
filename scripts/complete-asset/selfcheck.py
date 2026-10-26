@@ -17,7 +17,9 @@ import json
 import math
 import os
 import re
+import shutil
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -1436,6 +1438,76 @@ def check_fit_args():
               "%d = %d" % (per_group, whole))
 
 
+def check_fit_input_normalizer():
+    """A BASE-input fit must be normalised on a copy; an assembled-input fit must be left entirely alone.
+
+    This is the measured base bug: `clothes-base.blend` is saved in the deliverable view, so a background
+    open keeps hidden/excluded objects at a stale identity `matrix_world` and a straight-from-base fit reads
+    them in the wrong place (boots at 44.182 m / 4.839 m from the foot instead of 0.054 / 0.041 m). The fix
+    must never be applied to this run's `assembled.blend`, whose command and output are already correct.
+    """
+    tmp = tempfile.mkdtemp(prefix="fit-input-check-")
+    base = os.path.join(tmp, "clothes-base.blend")
+    assembled = os.path.join(tmp, "steps", "03-assemble", "assembled.blend")
+    os.makedirs(os.path.dirname(assembled))
+    with open(base, "wb") as handle:
+        handle.write(b"BASE-BLEND")
+    with open(assembled, "wb") as handle:
+        handle.write(b"ASSEMBLED-BLEND")
+
+    calls = []
+    original = pipeline.normalize_chained_input
+    pipeline.normalize_chained_input = lambda path, log_path: calls.append((path, log_path))
+    try:
+        check("fit input: the base itself is recognised as the base",
+              pipeline.fit_input_is_base(base, base), os.path.basename(base))
+        check("fit input: an assembled blend is NOT the base",
+              not pipeline.fit_input_is_base(assembled, base),
+              os.path.relpath(assembled, tmp))
+
+        class _Run(object):
+            def __init__(self):
+                self.notes = []
+
+            def log(self, name):
+                return os.path.join(tmp, "04-fit", name)
+
+            def note(self, text):
+                self.notes.append(text)
+
+        os.makedirs(os.path.join(tmp, "04-fit"))
+        run = _Run()
+        ctx = type("Ctx", (), {"base": base})()
+        plain = pipeline.prepare_fit_input(run, ctx, assembled)
+        check("fit input: assembled passes through with no copy and no normaliser",
+              plain == assembled and calls == []
+              and not os.path.exists(run.log("fit-input.blend")),
+              "%d normaliser call(s)" % len(calls))
+        copied = pipeline.prepare_fit_input(run, ctx, base)
+        with open(copied, "rb") as handle:
+            copy_is_base = handle.read() == b"BASE-BLEND"
+        check("fit input: the base is copied to fit-input.blend",
+              copied == run.log("fit-input.blend") and copy_is_base, os.path.basename(copied))
+        check("fit input: the normaliser runs on the COPY, not the base",
+              len(calls) == 1 and calls[0][0] == copied
+              and os.path.normcase(calls[0][0]) != os.path.normcase(base),
+              calls[0][0] if calls else "not called")
+        with open(base, "rb") as handle:
+            untouched = handle.read() == b"BASE-BLEND"
+        check("fit input: the base file is never written", untouched,
+              "%d bytes" % os.path.getsize(base))
+        check("fit input: exactly one note line is logged", len(run.notes) == 1,
+              run.notes[0] if run.notes else "no note")
+        source = open(os.path.join(HERE, "pipeline.py"), encoding="utf-8").read()
+        check("fit input: the normaliser clears view-layer exclude too",
+              "layer.exclude = False" in source
+              and "clear_exclude(bpy.context.view_layer.layer_collection)" in source,
+              "layer_collection.exclude cleared recursively")
+    finally:
+        pipeline.normalize_chained_input = original
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main():
     print("=" * 96)
     print("COMPLETE ASSET PIPELINE - self-checks")
@@ -1470,6 +1542,8 @@ def main():
     check_retopo_reuse()
     print("\n-- per-row fit flags")
     check_fit_args()
+    print("\n-- base-input normalisation")
+    check_fit_input_normalizer()
 
     failed = [name for name, ok, _ in _results if not ok]
     print("\n  %d / %d checks passed" % (len(_results) - len(failed), len(_results)))

@@ -831,8 +831,22 @@ def normalize_chained_input(path, log_path):
     refit differed from running it alone (SHA 94ea84a7... vs d1f9764e...). The same hidden state made the
     pose check read 0.0000 m on an otherwise correctly weighted jacket. This step restores the state the
     assembled source had, without touching a single vertex.
+
+    THE VIEW-LAYER `exclude` FLAG IS PART OF THAT STATE, and un-hiding the datablocks is not enough. A
+    collection excluded on the view layer is not in the depsgraph at all, so its objects keep the stale
+    identity `matrix_world` even after `hide_viewport`/`hide_set(False)`; `layer_collection.exclude` has
+    to be cleared too. MEASURED on `clothes-base.blend`: `Camo_Pants_M/F` world extents were x -95.0..
+    +7.9 m / -99.0..+6.8 m as saved, while `Camo_boots_M/F` sat at 44.182 m / 4.839 m from the nearest
+    foot; after un-excluding and updating, the boots measure 0.054 / 0.041 m (male) and 0.044 / 0.076 m
+    (female) from `LeftFoot`/`RightFoot`. Boots fitted straight from that base got zero trouser points in
+    `widen_boot_shaft` ("shaft widened on 0 of 274 vertices") and every `follows its rig` read 0.0000 m.
     """
     expr = ("import bpy\n"
+            "def clear_exclude(layer):\n"
+            "    layer.exclude = False\n"
+            "    for child in layer.children:\n"
+            "        clear_exclude(child)\n"
+            "clear_exclude(bpy.context.view_layer.layer_collection)\n"
             "for c in bpy.data.collections:\n"
             "    c.hide_viewport = False\n"
             "for o in bpy.data.objects:\n"
@@ -845,6 +859,35 @@ def normalize_chained_input(path, log_path):
             "bpy.context.preferences.filepaths.save_version = 0\n"
             "bpy.ops.wm.save_as_mainfile(filepath=%r)\n" % path)
     return blender(["--background", path, "--python-expr", expr], log_path)
+
+
+def fit_input_is_base(source, base):
+    """Is the fit's input the BASE blend itself, rather than an assembled/cut file from this run?
+
+    A fit started from the base (`--only fit` with no assembled blend) inherits the deliverable view's
+    stale transforms, so it must be normalised. A fit from this run's `assembled.blend` must not be
+    touched: that path already works and its command has to stay byte-for-byte identical.
+    """
+    if not source or not base:
+        return False
+    return (os.path.normcase(os.path.abspath(source))
+            == os.path.normcase(os.path.abspath(base)))
+
+
+def prepare_fit_input(run, ctx, source):
+    """Copy a base-input fit's blend and normalise THE COPY, so the base is never saved.
+
+    The copy lands in the fit step as `fit-input.blend`; the returned path is what the fit and the
+    `size_from` probe read. An assembled input is returned unchanged and no file is written.
+    """
+    if not fit_input_is_base(source, ctx.base):
+        return source
+    path = run.log("fit-input.blend")
+    shutil.copyfile(ctx.base, path)
+    normalize_chained_input(path, run.log("fit-input.log"))
+    run.note("fit: input is the base -> normalised copy %s (un-hidden, un-excluded, transforms refreshed)"
+             % short(path))
+    return path
 
 
 def stage_fit(run, ctx):
@@ -876,6 +919,11 @@ def stage_fit(run, ctx):
                 run.note("(dry-run) group %d/%d: fit %s with fit_args %s"
                          % (i, len(groups), ", ".join(group["names"]), group["fit_args"] or "none"))
         return out
+    # A BASE-INPUT FIT READS A NORMALISED COPY, never the base itself. The base is saved in the
+    # deliverable view, so in a background open its hidden/excluded objects keep a stale
+    # `matrix_world`; the copy is un-hidden and un-excluded and its transforms refreshed before the
+    # `size_from` probe or the fit reads it. An assembled input is passed through untouched.
+    source = prepare_fit_input(run, ctx, source)
     # `size_from` IS DECIDED AT FIT TIME, from the source's own collar/waist loop against each body's
     # measured section. Both bodies must agree and a legwear row may never be inflated (both inside
     # `switch_rules_extra.size_verdict`). The probe reads the blend this fit is about to consume.
