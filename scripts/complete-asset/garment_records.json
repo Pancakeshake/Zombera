@@ -1400,7 +1400,7 @@
           },
           "object": "Fire_Man_Helmet_F",
           "polys": 1242,
-          "sha1": "7136b9ab6485d6ab392a6b28f29cf4c73bbe2036",
+          "sha1": "6d57cd3dd7aa04ae8be6ce9fbb803e5fcdbe0422",
           "verts": 1199
         },
         "M": {
@@ -1412,29 +1412,29 @@
             ],
             "min": [
               74.034256,
-              -14.56111,
+              -14.561111,
               -22.072678
             ]
           },
           "object": "Fire_Man_Helmet_M",
           "polys": 1242,
-          "sha1": "8c9745de3da4a4743d03948175e54238990fbe77",
+          "sha1": "f29dd999b10949998b42b53182ec18f7278675b7",
           "verts": 1199
         }
       },
       "fit_args": "",
-      "fit_args_source": "no best-flag signature in this build's report",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build219\\steps\\04-fit\\fitted.blend",
+      "fit_args_source": "spec.json",
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build335\\steps\\04-fit\\fitted.blend",
       "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 219,
+      "good_build": 335,
       "good_build_fit_args": "",
       "item": "Fire_Man_Helmet",
       "keep_builds": [
-        "build219",
+        "build335",
         "retopo-build219"
       ],
-      "reason": "fewest failing checks (2) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Fire_Man_Helmet\" --race both --until fit --build 219",
+      "reason": "shipped: orientation fix only - same vertices as shipped, now wound outward (crumple -0.341/-0.308 -> -0.336/-0.292); fixed verify 18/20, only body-through FAIL per body; artifacts/footwind2 REPORT \u00a74-6, fitted with e5f42216f/157b593b3",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Fire_Man_Helmet\" --race both --until fit --build 335",
       "slot": "Helmet",
       "source": {
         "clothes_source_object": "Fire_Man_Helmet",
@@ -1446,19 +1446,27 @@
         "F": {
           "acceptance": "shell",
           "apertures": null,
+          "basecolor_guard": false,
           "body_built": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
           "drop_invented": true,
+          "explicit_switches": {
+            "source_clean": "all"
+          },
+          "fit_args": "",
           "front_axis": "-Y",
           "headwear_seat": {},
           "hem_lift_m": 0.0,
           "islands_expected": null,
           "item_name": "Fire_Man_Helmet_F",
+          "jacket_point_clear": null,
+          "jacket_ring_map": null,
           "keep_closed": true,
           "median_allowed_m": 0.06,
+          "openings": "none",
           "pants": false,
           "placer": "headwear_helmet",
           "poly_budget": 1000,
@@ -1466,6 +1474,7 @@
           "regions": [
             "cap"
           ],
+          "remesh_split": false,
           "requires_aperture": false,
           "rotate_z": false,
           "route_sleeves": false,
@@ -1473,6 +1482,7 @@
           "shaped": false,
           "shell_clear": false,
           "shoulder_pad": false,
+          "size_from": "",
           "skip_retopo": false,
           "sleeve_anchor": "",
           "sleeve_fit": false,
@@ -1480,27 +1490,36 @@
           "sleeve_wrap": null,
           "slot": "Helmet",
           "slug": "fire-man-helmet",
-          "source_clean": true,
+          "source_clean": "all",
           "source_method": false,
           "source_object": "Fire_Man_Helmet",
+          "strip_fins": false,
           "torso_hem_bone": ""
         },
         "M": {
           "acceptance": "shell",
           "apertures": null,
+          "basecolor_guard": false,
           "body_built": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
           "drop_invented": true,
+          "explicit_switches": {
+            "source_clean": "all"
+          },
+          "fit_args": "",
           "front_axis": "-Y",
           "headwear_seat": {},
           "hem_lift_m": 0.0,
           "islands_expected": null,
           "item_name": "Fire_Man_Helmet_M",
+          "jacket_point_clear": null,
+          "jacket_ring_map": null,
           "keep_closed": true,
           "median_allowed_m": 0.06,
+          "openings": "none",
           "pants": false,
           "placer": "headwear_helmet",
           "poly_budget": 1000,
@@ -1508,6 +1527,7 @@
           "regions": [
             "cap"
           ],
+          "remesh_split": false,
           "requires_aperture": false,
           "rotate_z": false,
           "route_sleeves": false,
@@ -1515,6 +1535,7 @@
           "shaped": false,
           "shell_clear": false,
           "shoulder_pad": false,
+          "size_from": "",
           "skip_retopo": false,
           "sleeve_anchor": "",
           "sleeve_fit": false,
@@ -1522,15 +1543,16 @@
           "sleeve_wrap": null,
           "slot": "Helmet",
           "slug": "fire-man-helmet",
-          "source_clean": true,
+          "source_clean": "all",
           "source_method": false,
           "source_object": "Fire_Man_Helmet",
+          "strip_fins": false,
           "torso_hem_bone": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build219\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build335\\steps\\04-fit\\spec.json"
       },
-      "status": "derived"
+      "status": "pinned"
     },
     {
       "checks": {
@@ -9295,17 +9317,17 @@
       },
       "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build299\\steps\\04-fit\\fitted.blend",
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build334\\steps\\04-fit\\fitted.blend",
       "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 299,
+      "good_build": 334,
       "good_build_fit_args": "",
       "item": "Black_Canvas_Shoes",
       "keep_builds": [
-        "build299",
+        "build334",
         "retopo-build235"
       ],
-      "reason": "fewest failing checks (2) among 1 build(s) that recorded the full current 11 checks/body and ran the row's fit_args; newest on a tie",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Black_Canvas_Shoes\" --race both --until fit --build 299",
+      "reason": "shipped: orientation fix only - same vertices as shipped, now wound outward (crumple 0.345/0.384 -> 0.135/0.171); fixed verify 20/22, only body-through FAIL per body; artifacts/footwind2 REPORT \u00a74-6, fitted with e5f42216f/157b593b3",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Black_Canvas_Shoes\" --race both --until fit --build 334",
       "slot": "Feet",
       "source": {
         "clothes_source_object": "Black_Canvas_Shoes",
@@ -9328,7 +9350,7 @@
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
-          "drop_invented": false,
+          "drop_invented": true,
           "explicit_switches": {
             "source_clean": "rips"
           },
@@ -9384,7 +9406,7 @@
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
-          "drop_invented": false,
+          "drop_invented": true,
           "explicit_switches": {
             "source_clean": "rips"
           },
@@ -9427,9 +9449,9 @@
           "torso_hem_bone": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build299\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build334\\steps\\04-fit\\spec.json"
       },
-      "status": "derived"
+      "status": "pinned"
     },
     {
       "checks": {
@@ -9497,17 +9519,17 @@
       },
       "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build301\\steps\\04-fit\\fitted.blend",
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build330\\steps\\04-fit\\fitted.blend",
       "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 301,
+      "good_build": 330,
       "good_build_fit_args": "",
       "item": "Black_Dress_Shoes",
       "keep_builds": [
-        "build301",
+        "build330",
         "retopo-build235"
       ],
-      "reason": "fewest failing checks (2) among 1 build(s) that recorded the full current 11 checks/body and ran the row's fit_args; newest on a tie",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Black_Dress_Shoes\" --race both --until fit --build 301",
+      "reason": "shipped: orientation fix only - same vertices as shipped, now wound outward (crumple 1.43 -> 0.60/0.72); fixed verify 20/22, only body-through FAIL per body; artifacts/footwind2 REPORT \u00a74-6, fitted with e5f42216f/157b593b3",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Black_Dress_Shoes\" --race both --until fit --build 330",
       "slot": "Feet",
       "source": {
         "clothes_source_object": "Black_Dress_Shoes",
@@ -9560,7 +9582,7 @@
           "shell_clear": false,
           "shoulder_pad": false,
           "size_from": "",
-          "skip_retopo": true,
+          "skip_retopo": false,
           "sleeve_anchor": "",
           "sleeve_fit": false,
           "sleeve_ramp_m": null,
@@ -9617,7 +9639,7 @@
           "shell_clear": false,
           "shoulder_pad": false,
           "size_from": "",
-          "skip_retopo": true,
+          "skip_retopo": false,
           "sleeve_anchor": "",
           "sleeve_fit": false,
           "sleeve_ramp_m": null,
@@ -9631,9 +9653,9 @@
           "torso_hem_bone": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build301\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build330\\steps\\04-fit\\spec.json"
       },
-      "status": "derived"
+      "status": "pinned"
     },
     {
       "checks": {
@@ -11846,7 +11868,6 @@
     "build260",
     "build297",
     "build299",
-    "build301",
     "build308",
     "build309",
     "build311",
@@ -11864,6 +11885,9 @@
     "build327",
     "build328",
     "build329",
+    "build330",
+    "build334",
+    "build335",
     "retopo-build140",
     "retopo-build177",
     "retopo-build218",
@@ -11930,7 +11954,6 @@
     "build219": {
       "bytes": 802693219,
       "items": [
-        "Fire_Man_Helmet",
         "Police_Helmet"
       ],
       "paths": [
@@ -12061,7 +12084,6 @@
         "Boxing_Gloves",
         "Rubber_Gloves",
         "Surgical_Gloves",
-        "Black_Canvas_Shoes",
         "Black_Thongs",
         "Red_Joggers"
       ],
@@ -12069,18 +12091,6 @@
         {
           "bytes": 804786104,
           "path": "build299/"
-        }
-      ]
-    },
-    "build301": {
-      "bytes": 637458886,
-      "items": [
-        "Black_Dress_Shoes"
-      ],
-      "paths": [
-        {
-          "bytes": 637458886,
-          "path": "build301/"
         }
       ]
     },
@@ -12288,6 +12298,42 @@
         }
       ]
     },
+    "build330": {
+      "bytes": 637374192,
+      "items": [
+        "Black_Dress_Shoes"
+      ],
+      "paths": [
+        {
+          "bytes": 637374192,
+          "path": "build330/"
+        }
+      ]
+    },
+    "build334": {
+      "bytes": 640921680,
+      "items": [
+        "Black_Canvas_Shoes"
+      ],
+      "paths": [
+        {
+          "bytes": 640921680,
+          "path": "build334/"
+        }
+      ]
+    },
+    "build335": {
+      "bytes": 643911087,
+      "items": [
+        "Fire_Man_Helmet"
+      ],
+      "paths": [
+        {
+          "bytes": 643911087,
+          "path": "build335/"
+        }
+      ]
+    },
     "retopo-build140": {
       "bytes": 80769233,
       "items": [
@@ -12456,9 +12502,17 @@
       ]
     }
   },
-  "keep_builds_size": "25.7 GiB",
-  "keep_builds_size_bytes": 27553682676,
+  "keep_builds_size": "26.9 GiB",
+  "keep_builds_size_bytes": 28838430749,
   "pins": {
+    "Black_Canvas_Shoes": {
+      "build": 334,
+      "reason": "shipped: orientation fix only - same vertices as shipped, now wound outward (crumple 0.345/0.384 -> 0.135/0.171); fixed verify 20/22, only body-through FAIL per body; artifacts/footwind2 REPORT \u00a74-6, fitted with e5f42216f/157b593b3"
+    },
+    "Black_Dress_Shoes": {
+      "build": 330,
+      "reason": "shipped: orientation fix only - same vertices as shipped, now wound outward (crumple 1.43 -> 0.60/0.72); fixed verify 20/22, only body-through FAIL per body; artifacts/footwind2 REPORT \u00a74-6, fitted with e5f42216f/157b593b3"
+    },
     "Brown_Cowboy_Boots": {
       "build": 242,
       "reason": "299 refit clips the calf 9x more; reverted to 242 (artifacts/pair-rows)"
@@ -12474,6 +12528,10 @@
     "Denim_Jacket": {
       "build": 253,
       "reason": "shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run"
+    },
+    "Fire_Man_Helmet": {
+      "build": 335,
+      "reason": "shipped: orientation fix only - same vertices as shipped, now wound outward (crumple -0.341/-0.308 -> -0.336/-0.292); fixed verify 18/20, only body-through FAIL per body; artifacts/footwind2 REPORT \u00a74-6, fitted with e5f42216f/157b593b3"
     },
     "Fur_Rimmed_Jacket": {
       "build": 250,

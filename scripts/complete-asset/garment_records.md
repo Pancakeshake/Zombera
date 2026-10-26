@@ -13,16 +13,16 @@ GOOD build for pruning:
    A **body pin** moves one body only; the other keeps its normal selection.
 4. **review** - no qualifying build; the measured reason is in the row and repeated below.
 
-Status counts: **derived**=18, **pinned**=9, **shipped**=13
+Status counts: **derived**=15, **pinned**=12, **shipped**=13
 `keep_builds` (top level) is the union of every row's good/pinned/best-candidate `build<N>`, the
-folder its approved `_retopo` came from, and any legacy retopo folder: **43 folders, 25.7 GiB** on disk.
+folder its approved `_retopo` came from, and any legacy retopo folder: **45 folders, 26.9 GiB** on disk.
 
 | item | slot | good build | status | checks M | checks F | failing | reason |
 |---|---|---|---|---|---|---|---|
 | Police_Shirt | Chest | 218 | shipped | 9/10 | 9/10 | Female Police_Shirt_F: no body through the cloth; Male Police_Shirt_M: no body through the cloth | SHA1 matches clothes-base (fd3af77c75f8ceb5f21ad64595dabd138af0fc73 / cf234f2383fdb53874db72f5f93b9cc22c23e758); oldest of 26 male and 26 female match(es) - both bodies match |
 | Police_Pants | Legs | 218 | shipped | 8/10 | 8/10 | Female Police_Pants_F: no body through the cloth; Female Police_Pants_F: stand-off as designed; Male Police_Pants_M: no body through the cloth; Male Police_P... | SHA1 matches clothes-base (f58d5f4e552ecd3d55334ee9255efc95b49287fa / 15541b47508e7852df1ddec5da51eab0254140d8); oldest of 26 male and 26 female match(es) - both bodies match |
 | Police_Hat | Helmet | 218 | shipped | 8/10 | 8/10 | Female Police_Hat_F: no body through the cloth; Female Police_Hat_F: stand-off as designed; Male Police_Hat_M: no body through the cloth; Male Police_Hat_M: ... | SHA1 matches clothes-base (500722a3bbc85fc8ef1dff979db17981a121b93b / 46b4b58b282da805677da8cdac8aa9d59ab5f0a9); oldest of 26 male and 26 female match(es) - both bodies match |
-| Fire_Man_Helmet | Helmet | 219 | derived | 9/10 | 9/10 | Male Fire_Man_Helmet: no body through the cloth; Female Fire_Man_Helmet: no body through the cloth | fewest failing checks (2) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
+| Fire_Man_Helmet | Helmet | 335 | pinned | 9/10 | 9/10 | Male Fire_Man_Helmet: no body through the cloth; Female Fire_Man_Helmet: no body through the cloth | shipped: orientation fix only - same vertices as shipped, now wound outward (crumple -0.341/-0.308 -> -0.336/-0.292); fixed verify 18/20, only body-through FAIL per body; artifacts/footwind2 REPORT §4-6, fitted with e... |
 | Police_Helmet | Helmet | 219 | derived | 8/10 | 8/10 | Male Police_Helmet: stand-off as designed; Male Police_Helmet: no body through the cloth; Female Police_Helmet: stand-off as designed; Female Police_Helmet: ... | fewest failing checks (4) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie |
 | White_Shirt | Chest | 27 | shipped | 9/10 | 0/0 | Male White_Shirt: no body through the cloth | SHA1 matches clothes-base (4db4ee0f94cb6a7f1f9f5ac23fe521821b8b2f11 / 7214a14523364ee49f8cb8bcc315e33b1dda579b); oldest of 35 male and 36 female match(es) - both bodies match; this build's report records no checks for... |
 | Camo_Pants | Legs | 27 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (ed49d9adc26c74e1490f06aa22ca05080f26f899 / 4559ed50839d5809813c5581cb8ecb93febd2308); oldest of 39 male and 39 female match(es) - both bodies match; this build's report records no checks for... |
@@ -46,8 +46,8 @@ folder its approved `_retopo` came from, and any legacy retopo folder: **43 fold
 | Boxing_Gloves | Hands | 299 | derived | 10/11 | 10/11 | Male Boxing_Gloves: stand-off as designed; Female Boxing_Gloves: stand-off as designed | fewest failing checks (2) among 1 build(s) that recorded the full current 11 checks/body and ran the row's fit_args; newest on a tie |
 | Rubber_Gloves | Hands | 299 | derived | 11/11 | 11/11 | - | fewest failing checks (0) among 1 build(s) that recorded the full current 11 checks/body and ran the row's fit_args; newest on a tie |
 | Surgical_Gloves | Hands | 299 | derived | 11/11 | 11/11 | - | fewest failing checks (0) among 1 build(s) that recorded the full current 11 checks/body and ran the row's fit_args; newest on a tie |
-| Black_Canvas_Shoes | Feet | 299 | derived | 10/11 | 10/11 | Male Black_Canvas_Shoes: no body through the cloth; Female Black_Canvas_Shoes: no body through the cloth | fewest failing checks (2) among 1 build(s) that recorded the full current 11 checks/body and ran the row's fit_args; newest on a tie |
-| Black_Dress_Shoes | Feet | 301 | derived | 10/11 | 10/11 | Male Black_Dress_Shoes: no body through the cloth; Female Black_Dress_Shoes: no body through the cloth | fewest failing checks (2) among 1 build(s) that recorded the full current 11 checks/body and ran the row's fit_args; newest on a tie |
+| Black_Canvas_Shoes | Feet | 334 | pinned | 10/11 | 10/11 | Male Black_Canvas_Shoes: no body through the cloth; Female Black_Canvas_Shoes: no body through the cloth | shipped: orientation fix only - same vertices as shipped, now wound outward (crumple 0.345/0.384 -> 0.135/0.171); fixed verify 20/22, only body-through FAIL per body; artifacts/footwind2 REPORT §4-6, fitted with e5f42... |
+| Black_Dress_Shoes | Feet | 330 | pinned | 10/11 | 10/11 | Male Black_Dress_Shoes: no body through the cloth; Female Black_Dress_Shoes: no body through the cloth | shipped: orientation fix only - same vertices as shipped, now wound outward (crumple 1.43 -> 0.60/0.72); fixed verify 20/22, only body-through FAIL per body; artifacts/footwind2 REPORT §4-6, fitted with e5f42216f/157b... |
 | Black_Thongs | Feet | 299 | derived | 11/11 | 11/11 | - | fewest failing checks (0) among 1 build(s) that recorded the full current 11 checks/body and ran the row's fit_args; newest on a tie |
 | Red_Joggers | Feet | 299 | derived | 10/11 | 10/11 | Male Red_Joggers: no body through the cloth; Female Red_Joggers: no body through the cloth | fewest failing checks (2) among 1 build(s) that recorded the full current 11 checks/body and ran the row's fit_args; newest on a tie |
 | Brown_Cowboy_Boots | Feet | 242 | pinned | 8/10 | 8/10 | Male Brown_Cowboy_Boots: stand-off as designed; Male Brown_Cowboy_Boots: no body through the cloth; Female Brown_Cowboy_Boots: stand-off as designed; Female ... | 299 refit clips the calf 9x more; reverted to 242 (artifacts/pair-rows) |
@@ -100,10 +100,13 @@ _None._
 
 ## Pins
 
+- `Black_Canvas_Shoes` -> build 334 - shipped: orientation fix only - same vertices as shipped, now wound outward (crumple 0.345/0.384 -> 0.135/0.171); fixed verify 20/22, only body-through FAIL per body; artifacts/footwind2 REPORT §4-6, fitted with e5f42216f/157b593b3
+- `Black_Dress_Shoes` -> build 330 - shipped: orientation fix only - same vertices as shipped, now wound outward (crumple 1.43 -> 0.60/0.72); fixed verify 20/22, only body-through FAIL per body; artifacts/footwind2 REPORT §4-6, fitted with e5f42216f/157b593b3
 - `Brown_Cowboy_Boots` -> build 242 - 299 refit clips the calf 9x more; reverted to 242 (artifacts/pair-rows)
 - `Brown_Leather_Gloves` -> build 260 - fused-pair fix, commit 9a6b6c943
 - `Brown_Leather_Jacket` -> build 253 - shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run
 - `Denim_Jacket` -> build 253 - shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run
+- `Fire_Man_Helmet` -> build 335 - shipped: orientation fix only - same vertices as shipped, now wound outward (crumple -0.341/-0.308 -> -0.336/-0.292); fixed verify 18/20, only body-through FAIL per body; artifacts/footwind2 REPORT §4-6, fitted with e5f42216f/157b593b3
 - `Fur_Rimmed_Jacket` -> build 250 - adopted after sheet review
 - `Hi_Vis_Jacket` -> build 253 - shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run
 - `High_Collared_Jacket` -> build 250 - adopted after sheet review
@@ -136,7 +139,7 @@ selection, so only these rows can differ body by body.
 ## keep_builds
 
 Union over all 40 rows of the good/pinned/best-candidate fit build + the retopo folder.
-**43 folders, 25.7 GiB**. Size is everything the folder owns: `<folder>/` recursively
+**45 folders, 26.9 GiB**. Size is everything the folder owns: `<folder>/` recursively
 plus `<folder>.blend` when it exists.
 
 | folder | size | kept for |
@@ -145,7 +148,7 @@ plus `<folder>.blend` when it exists.
 | build181 | 302.6 MiB | Swat Boots |
 | build217 | 625.5 MiB | Swat Pants, Swat Helmet |
 | build218 | 1.3 GiB | Police_Shirt, Police_Pants, Police_Hat, Swat Armour, Swat_Gloves |
-| build219 | 765.5 MiB | Fire_Man_Helmet, Police_Helmet |
+| build219 | 765.5 MiB | Police_Helmet |
 | build233 | 392.4 MiB | Button_Up_Shirt, Singlet_Shirt, Denim_Shorts, Gym_Shorts, Leather_Pants |
 | build240 | 455.1 MiB | Long_shirt |
 | build242 | 433.5 MiB | Brown_Cowboy_Boots, Hi_Vis_Pants, Suit_Pants |
@@ -153,8 +156,7 @@ plus `<folder>.blend` when it exists.
 | build253 | 455.0 MiB | Brown_Leather_Jacket, Denim_Jacket, Hi_Vis_Jacket |
 | build260 | 1.2 GiB | Brown_Leather_Gloves |
 | build297 | 651.8 MiB | Fire_Mans_Gloves |
-| build299 | 767.5 MiB | Black_Tactical_Gloves, Boxing_Gloves, Rubber_Gloves, Surgical_Gloves, Black_Canvas_Shoes, Black_Thongs, Red_Joggers |
-| build301 | 607.9 MiB | Black_Dress_Shoes |
+| build299 | 767.5 MiB | Black_Tactical_Gloves, Boxing_Gloves, Rubber_Gloves, Surgical_Gloves, Black_Thongs, Red_Joggers |
 | build308 | 294.6 MiB | Button_Up_Shirt |
 | build309 | 300.4 MiB | Button_Up_Shirt |
 | build311 | 299.8 MiB | Singlet_Shirt |
@@ -172,6 +174,9 @@ plus `<folder>.blend` when it exists.
 | build327 | 426.4 MiB | High_Collared_Jacket |
 | build328 | 426.4 MiB | Denim_Jacket |
 | build329 | 426.4 MiB | Fur_Rimmed_Jacket |
+| build330 | 607.8 MiB | Black_Dress_Shoes |
+| build334 | 611.2 MiB | Black_Canvas_Shoes |
+| build335 | 614.1 MiB | Fire_Man_Helmet |
 | retopo-build140 | 77.0 MiB | Fire_Mans_Gloves |
 | retopo-build177 | 94.0 MiB | Swat_Gloves |
 | retopo-build218 | 311.6 MiB | Police_Shirt, Police_Pants, Police_Hat |

@@ -92,6 +92,23 @@ PINS = {
     "Hi_Vis_Jacket": (253, "shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run"),
     "Brown_Leather_Jacket": (253, "shipped: artifacts/jacket-adopt build 253, point-clear row in the "
                                    "one-blend run"),
+    # artifacts/footwind2: the three ordinary `--until fit` adoptions. Each is the SAME geometry the item
+    # already shipped with, now wound outward (max vertex displacement vs shipped 0 / 0 on both bodies);
+    # the fixed verify reads 20/22, 20/22 and 18/20 with only `no body through the cloth` failing. The
+    # item-wide pin is the authoritative mechanism for a normal pipeline build (BODY_PINS is for a
+    # hand-staged posed fit); builds 331/336 are boot variants b/c and are NOT adopted.
+    "Black_Dress_Shoes": (330, "shipped: orientation fix only - same vertices as shipped, now wound "
+                              "outward (crumple 1.43 -> 0.60/0.72); fixed verify 20/22, only body-through "
+                              "FAIL per body; artifacts/footwind2 REPORT §4-6, fitted with e5f42216f/"
+                              "157b593b3"),
+    "Black_Canvas_Shoes": (334, "shipped: orientation fix only - same vertices as shipped, now wound "
+                                "outward (crumple 0.345/0.384 -> 0.135/0.171); fixed verify 20/22, only "
+                                "body-through FAIL per body; artifacts/footwind2 REPORT §4-6, fitted with "
+                                "e5f42216f/157b593b3"),
+    "Fire_Man_Helmet": (335, "shipped: orientation fix only - same vertices as shipped, now wound outward "
+                             "(crumple -0.341/-0.308 -> -0.336/-0.292); fixed verify 18/20, only "
+                             "body-through FAIL per body; artifacts/footwind2 REPORT §4-6, fitted with "
+                             "e5f42216f/157b593b3"),
 }
 
 # WHICH BUILDS ACTUALLY RAN THE WHITE_SHIRT BEST FLAG SET. Kept as an explicit map because these builds'
