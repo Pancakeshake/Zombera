@@ -897,7 +897,10 @@ ITEMS = {
                                  shell_clear=False, glove_conform=True,
                                  # lab fit-new12: frames 19/20 vs legacy 18/20 (the only failure left is the
                                  # Female p95 0.0605 against 0.060); the frame match also halves the score.
-                                 glove_placer="frames", glove_register=True),  # 0 loops: closed shell
+                                 glove_placer="frames", glove_register=True,  # 0 loops: closed shell
+                                 # build 242's remesh fused the pair into ONE island, both gloves on the left
+                                 # hand; split per half -> build 260 22/22, pair on both hands M+F.
+                                 remesh_split="x"),
     "Boxing_Gloves": dict(slot="Hands", poly_budget=1000, source_method=False,  # copied from Swat_Gloves, untested
                           drop_invented=True, source_clean="rips", openings="gloves",
                           shell_clear=False, glove_conform=True),  # 4 loops, all thumb tubes

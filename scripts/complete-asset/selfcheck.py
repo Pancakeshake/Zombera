@@ -820,11 +820,12 @@ def check_pair_split():
           pair.split_decision(1, [1], 0.0, [0.0]) is None, "the 751-vert Surgical remesh")
     check("pair split: an island straddling centre is refused",
           pair.split_decision(2, [-1, 1], 0.40, [0.52, 0.52]) is None, "40% of the pair width")
-    check("pair split: only the measured row opts in",
-          items.resolve("Surgical_Gloves").get("remesh_split") == "x"
+    fused = {"Surgical_Gloves", "Brown_Leather_Gloves"}   # both measured as one fused remesh island
+    check("pair split: only the measured rows opt in",
+          all(items.resolve(name).get("remesh_split") == "x" for name in fused)
           and not any((items.ITEMS[name] or {}).get("remesh_split")
-                      for name in items.ITEMS if name != "Surgical_Gloves"),
-          "Surgical_Gloves = x; every other row False")
+                      for name in items.ITEMS if name not in fused),
+          "Surgical_Gloves, Brown_Leather_Gloves = x; every other row False")
 
 
 def check_jacket_sleeve():
