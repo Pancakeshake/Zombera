@@ -13,6 +13,7 @@ SOMEONE ELSE EDITS THE PIPELINE, which is exactly when a stale registry starts s
 """
 
 import ast
+import inspect
 import json
 import math
 import os
@@ -1349,6 +1350,35 @@ def check_retopo_reuse():
     path, reason = retopo_reuse.manifest_padded("Fake", fake)
     check("reuse: --skip-retopo refuses an experiment padded_path", path is None and "255" in reason,
           reason)
+
+    # THE ORIGIN RULE. The base stores 7 of 34 raw sources with an authored X offset while every
+    # `_retopo` sits in the frame the bake sampled, so the appended SOURCE adopts the retopo matrix.
+    # The lines are the exact expressions stage_reuse_blend runs, not a copy of them.
+    raw_lines = pipeline.reuse_extract_lines(r"A:\base.blend", "Fire_Mans_Gloves",
+                                             "Fire_Mans_Gloves_retopo", "Black_Armoured_Gloves")
+    no_source_lines = pipeline.reuse_extract_lines(r"A:\base.blend", "Police_Hat",
+                                                   "Police_Hat_retopo", None)
+    check("reuse: origin rule re-seats the appended source on the retopo frame",
+          pipeline.REUSE_SOURCE_FRAME_LINE in raw_lines
+          and raw_lines.index("s.parent=None") < raw_lines.index(pipeline.REUSE_SOURCE_FRAME_LINE),
+          pipeline.REUSE_SOURCE_FRAME_LINE)
+    check("reuse: an entry with no source appends none and has no frame to re-seat",
+          not any(line.startswith("s.") for line in no_source_lines)
+          and pipeline.REUSE_SOURCE_FRAME_LINE not in no_source_lines, "no s.* lines")
+    padded_src = inspect.getsource(pipeline.reuse_padded_group)
+    check("reuse: padded staging includes the source `cut_transfer.py` decides on",
+          "base_source_name(name)" in padded_src and "stage_reuse_blend" in padded_src,
+          "source staged alongside the padded retopo")
+    at_origin = pipeline.reuse_frame_delta((0.0, 0.0, 0.0), (0.474143, 0.0, 0.0))
+    already = pipeline.reuse_frame_delta((0.478656, 0.0, 0.0), (0.478656, 0.0, 0.0))
+    retopo_offset = pipeline.reuse_frame_delta((0.478656, 0.0, 0.0), (0.0, 0.0, 0.0))
+    check("reuse: origin rule moves a 0.474143 source to the retopo frame",
+          abs(at_origin[0] + 0.474143) < 1e-9 and abs(at_origin[1]) < 1e-12,
+          "delta x=%.6f" % at_origin[0])
+    check("reuse: co-located source is untouched; a non-zero retopo frame is kept",
+          all(abs(v) < 1e-12 for v in already) and abs(retopo_offset[0] - 0.478656) < 1e-9,
+          "0 / %.6f" % retopo_offset[0])
+
 
 
 

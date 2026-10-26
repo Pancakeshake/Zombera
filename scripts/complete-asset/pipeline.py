@@ -306,6 +306,50 @@ def print_retopo_table(rows, decisions, base):
 
 
 # ---------------------------------------------------------------------------------------- reuse
+# THE FRAME RULE. `build_retopo_base.py` stamped each `_retopo` with the source's `matrix_world` at
+# the moment the appended mesh was at identity. The `Clothes Source` collection is EXCLUDED from the
+# view layer, so that `matrix_world` is a stale identity while the authored seat lives only in
+# loc/rot/scale: 7 of the base's 34 raw sources carry an X offset (0.2599 Police_Pants, 0.2771 Swat
+# Pants, 0.3866 Swat Helmet, 0.3949 Swat Boots, 0.4741 both gloves, 0.4798 Swat Armour), and every
+# `_retopo` sits at the frame the approved bake sampled (identity, or Police_Shirt's 0.478656 where
+# source and retopo agree). So the appended SOURCE adopts the RETOPO's frame. Doing it the other
+# way would move the approved seat downstream and change every fit; leaving both as appended is what
+# `qr_bake_textures.py` refuses with "meshes are not co-located (delta 0.4741)".
+REUSE_SOURCE_FRAME_LINE = "s.matrix_world=o.matrix_world.copy()"
+
+
+def reuse_frame_delta(retopo_loc, source_loc):
+    """The XYZ the source must move by: retopo frame minus source frame (pure, for `--check`)."""
+    return tuple(float(r) - float(s) for r, s in zip(retopo_loc, source_loc))
+
+
+def reuse_extract_lines(base, item, retopo_object, source_object):
+    """The exact Blender expressions `stage_reuse_blend` runs (pure, so `--check` can read them)."""
+    names = [retopo_object] + ([source_object] if source_object else [])
+    lines = ["import bpy", "bpy.ops.wm.read_factory_settings(use_empty=True)"]
+    for name in names:
+        lines.append("bpy.ops.wm.append(directory=%r, filename=%r)"
+                     % (os.path.join(base, "Object"), name))
+    # RENAME THE SOURCE FIRST, from its own reference. Renaming the retopo to `<Item>` while the
+    # appended source still carries that name makes Blender move the SOURCE to `<Item>.001`, and a
+    # second lookup by name would then rename the retopo twice - the bake would see no source.
+    lines.append("o=bpy.data.objects[%r]" % retopo_object)
+    if source_object:
+        lines.append("s=bpy.data.objects[%r]" % source_object)
+        lines.append("s.name=%r; s.data.name=%r" % (item + "_source", item + "_source"))
+    lines.append("o.name=%r; o.data.name=%r" % (item, item))
+    if source_object:
+        # THE ORIGIN FIX. Appending brings each object's stored loc/rot/scale; the source's authored
+        # X offset is not the frame the retopo (and therefore the bake) was made in. Re-seat it on
+        # the retopo's matrix, clearing any parent first so the assignment is exact. The mesh data is
+        # untouched, so `source_hash` stays valid.
+        lines.append("bpy.context.view_layer.update()")
+        lines.append("s.parent=None")
+        lines.append(REUSE_SOURCE_FRAME_LINE)
+    lines.append("bpy.context.preferences.filepaths.save_version=0")
+    return lines
+
+
 def stage_reuse_blend(run, ctx, item, retopo_object, source_object, out, tag):
     """Write a small working blend holding the approved retopo and (for a raw entry) its source.
 
@@ -315,20 +359,8 @@ def stage_reuse_blend(run, ctx, item, retopo_object, source_object, out, tag):
     from the base in ONE Blender launch (a second extraction per item would read the 580 MB base
     again for nothing), the retopo renamed `<Item>` and the source `<Item>_source`.
     """
-    names = [retopo_object] + ([source_object] if source_object else [])
-    lines = ["import bpy", "bpy.ops.wm.read_factory_settings(use_empty=True)"]
-    for name in names:
-        lines.append("bpy.ops.wm.append(directory=%r, filename=%r)"
-                     % (os.path.join(ctx.base, "Object"), name))
-    # RENAME THE SOURCE FIRST, from its own reference. Renaming the retopo to `<Item>` while the
-    # appended source still carries that name makes Blender move the SOURCE to `<Item>.001`, and a
-    # second lookup by name would then rename the retopo twice - the bake would see no source.
-    lines.append("o=bpy.data.objects[%r]" % retopo_object)
-    if source_object:
-        lines.append("s=bpy.data.objects[%r]" % source_object)
-        lines.append("s.name=%r; s.data.name=%r" % (item + "_source", item + "_source"))
-    lines.append("o.name=%r; o.data.name=%r" % (item, item))
-    lines.append("bpy.context.preferences.filepaths.save_version=0")
+    lines = reuse_extract_lines(ctx.base, item, retopo_object, source_object)
+
     lines.append("bpy.ops.wm.save_as_mainfile(filepath=%r)" % out)
     # A FRESH BUILD HAS NO `work/` YET (the ps1 makes it later), and Blender exits 0 even when the
     # expression raises, so create the folder first and judge by the file, never by the exit code.
@@ -393,19 +425,28 @@ def reuse_raw_group(run, ctx, root, rows, quads, padded):
 
 
 def reuse_padded_group(run, ctx, root, rows, quads, padded):
-    """A `padded` library entry is already the bake's output: stage it and use it directly, no bake."""
+    """A `padded` library entry is already the bake's output: stage it and use it directly, no bake.
+
+    THE SOURCE IS STAGED TOO, not just the retopo. `cut_transfer.py` decides openings on
+    `<Item>_source` and applies them to `<Item>`; a padded blend that held only `<Item>` made the
+    cut report `TRANSFER_SKIP ... no padded blend` and wrote nothing (measured on the build-296
+    scratch fit). The bake's own padded blend always has both objects, so staging both preserves
+    exactly the inputs the approved bake sampled - and the origin rule above re-seats the source on
+    the retopo's frame, which is what lets a padded entry whose source has an authored offset work.
+    """
     work = os.path.join(root, "work")
     for row in rows:
         name = row["source_object"]
         out = os.path.join(work, "%s_%d_padded.blend" % (name, quads))
         log_decision(run, ctx.retopo_decisions[name])
-        stage_reuse_blend(run, ctx, name, name + "_retopo", None, out,
+        stage_reuse_blend(run, ctx, name, name + "_retopo", base_source_name(name), out,
                           "padded-" + registry.slug(name))
         gate_reuse(run, ctx.retopo_decisions[name])
         if os.path.exists(out):
             padded[name] = out
         else:
             run.gate("2 retopo reused: %s" % name, (False, "no padded blend at %s" % short(out)))
+
 
 
 # ---------------------------------------------------------------------------------------- stages
