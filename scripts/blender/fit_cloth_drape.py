@@ -177,11 +177,36 @@ def args():
     p.add_argument("--conform-boundary-max", type=float, default=0.010,
                    help="conform: total cap for the authored hem/neck/cuff boundaries (m)")
     p.add_argument("--conform-rounds", type=int, default=3)
+    p.add_argument("--clearance-last", action="store_true",
+                   help="run the face-centre chord clearance AFTER the conform as well (the report's "
+                        "ordering fix: the conform can re-introduce chords the earlier pass removed). "
+                        "Off keeps every previous number")
+    p.add_argument("--post-sim-hem", action="store_true",
+                   help="decide the seat from the POST-sim hem: the first sim is the probe, and if the "
+                        "cloth rose more than --post-sim-hem-tol above the seated hem the lower garment "
+                        "is lowered by the measured rise once (ramped out at the armpit). Off keeps "
+                        "every previous number")
+    p.add_argument("--post-sim-hem-tol", type=float, default=0.020,
+                   help="post-sim hem correction: only a rise above this triggers the one correction (m)")
+    p.add_argument("--post-sim-hem-fade", type=float, default=0.10,
+                   help="post-sim hem correction: the correction fades to zero this far above the "
+                        "armpit (m)")
+    p.add_argument("--pre-clear-smooth", type=int, default=0,
+                   help="smooth the pre-clear displacement over this many iterations before the sim "
+                        "(0 = the previous single push), so a deep pre-clear cannot leave folded facets")
     p.add_argument("--pre-settle", type=int, default=0,
                    help="hold the start pose this many frames before animating to the A-pose")
     p.add_argument("--cuff-reach", type=float, default=0.0,
                    help="v2: translate the distal sleeve along the arm axis until the cuff reaches the "
                         "wrist (blend distance in m; 0 = off)")
+    p.add_argument("--no-cuff-shorten", action="store_true",
+                   help="never pull an already-long sleeve BACK to --cuff-target: the shear folds the "
+                        "distal tube and the sim slides it up the arm. A short sleeve is still extended")
+    p.add_argument("--sleeve-stretch", type=float, default=1.0,
+                   help="stretch each sleeve ALONG its own axis by this factor (1 = off) before the "
+                        "sim, fading to zero at the shoulder. Use when the torso basis that puts the hem "
+                        "on the hip is smaller than the acromion basis, which shortens the authored "
+                        "sleeves below the arm (Hi_Vis M: basis 0.842 vs acromion 1.157)")
     p.add_argument("--forearm-target", type=float, default=80.0,
                    help="re-seat the sleeve until this %% of elbow->wrist arm vertices are enclosed")
     p.add_argument("--start-blend", type=float, default=0.0,
@@ -938,7 +963,7 @@ def forearm_enclosure(body_pts, arm_ids, g_pts, g_tris, sh, hand, t_elbow):
     return res
 
 
-def cuff_reach_seat(pts, cuffs, dists, L, dirs, arm_len, target_t=0.98, blend=0.20):
+def cuff_reach_seat(pts, cuffs, dists, L, dirs, arm_len, target_t=0.98, blend=0.20, shorten=True):
     """Translate the distal sleeve along its own arm axis until the cuff reaches the wrist.
 
     A translation-only re-seat (as in v1): the near-cuff vertices get the full shift, fading to zero
@@ -955,6 +980,13 @@ def cuff_reach_seat(pts, cuffs, dists, L, dirs, arm_len, target_t=0.98, blend=0.
         ctr = sum((out[i] for i in ids), Vector()) / max(1, len(ids))
         t = (ctr - sh).dot(u) / max(arm_len[key], 1e-9)
         if abs(t - target_t) < 0.004:
+            continue
+        if t > target_t and not shorten:
+            # A shear pull-back of a sleeve that is already long folds the distal tube; the sim then
+            # slides the loose fabric up the forearm (measured: Fur M right 0.351 m, High_Collared M
+            # 0.224-0.268 m). Leave a long sleeve long instead of compressing it.
+            log("  cuff reach %s: t %.3f already past %.3f, left long (no compression)"
+                % (side, t, target_t))
             continue
         delta = u * ((target_t - t) * arm_len[key])
         for i, d in enumerate(dists[key]):
@@ -1042,6 +1074,49 @@ def finite_cleanup(points, tris, label=""):
         out[i] = found if found is not None else fallback
     log("  NON-FINITE cloth vertices repaired: %d (%s)" % (len(bad), label or "post-sim"))
     return out, len(bad)
+
+
+def chord_clear_last(points, tris, bvh, standoff=0.008, rounds=4, gain=0.65, step_cap=0.030):
+    """Face-centre clearance for the LAST pass, tolerant of a deep chord.
+
+    `fp.chord_clear` SKIPS any face whose required push exceeds 30 mm (its per-round safety clamp).
+    That is exactly the face the `no body through the cloth` gate fails on: measured on Fur M/F the
+    deepest chord was 49-80 mm, so the pass reported "moved" while leaving it untouched. Here the
+    oversized push is applied AT the cap instead of being dropped, and the summed per-vertex push is
+    capped too, so a deep chord closes over a few rounds without launching the mesh.
+    """
+    moved = set()
+    worst = 0.0
+    faces = 0
+    for _ in range(max(1, rounds)):
+        push = [Vector((0.0, 0.0, 0.0)) for _ in points]
+        count = 0
+        for tri in tris:
+            c = sum((points[i] for i in tri), Vector()) / len(tri)
+            loc, nor, idx, dist = bvh.find_nearest(c, 0.60)
+            if loc is None or nor is None:
+                continue
+            signed = (c - loc).dot(nor)
+            if signed >= standoff:
+                continue
+            delta = nor * ((standoff - signed) * gain)
+            if delta.length > step_cap:
+                delta = delta * (step_cap / delta.length)
+            count += 1
+            for i in tri:
+                push[i] += delta
+        if not count:
+            break
+        faces = count
+        for i, d in enumerate(push):
+            if d.length <= 1e-9:
+                continue
+            if d.length > step_cap:
+                d = d * (step_cap / d.length)
+            points[i] = points[i] + d
+            moved.add(i)
+            worst = max(worst, d.length)
+    return points, {"faces_moved": faces, "vertices_moved": len(moved), "worst": worst}
 
 
 def body_through(body_pts, body_polys, gverts, gpolys, reach=0.06):
@@ -1283,14 +1358,22 @@ def main():
             if not rows:
                 raise SystemExit("auto scale basis found no usable candidate")
             near = [r for r in rows if abs(r["hem"] - goal) <= 0.020]
-            pool = near or rows
-            best = max(pool, key=lambda r: (r["yoke_half"], -abs(r["hem"] - goal)))
+            if near:
+                # Only when a candidate is actually near the hip goal does shoulder coverage break the tie.
+                best = max(near, key=lambda r: (r["yoke_half"], -abs(r["hem"] - goal)))
+                rule = "widest yoke among the %d candidate(s) within 20 mm" % len(near)
+            else:
+                # THE FALLBACK FIX. No candidate is near the goal, so take the CLOSEST seated hem, not the
+                # widest yoke: the widest yoke is what put Hi_Vis M's hem at 0.7575 against a 0.9982 goal
+                # (a long coat), while the closest candidate sat 5.4 cm above the goal (a hip hem).
+                best = min(rows, key=lambda r: (abs(r["hem"] - goal), -r["yoke_half"]))
+                rule = "closest seated hem (no candidate within 20 mm)"
             chosen = best["scale"]
             basis_chosen = best["basis"]
             if a.v3_seat == "auto":
                 a.v3_seat = best["seat"]
-            log("scale chosen: %.4f (basis %s, seat %s, auto from %d candidate(s))"
-                % (chosen, basis_chosen, a.v3_seat, len(rows)))
+            log("scale chosen: %.4f (basis %s, seat %s, %s, auto from %d candidate(s))"
+                % (chosen, basis_chosen, a.v3_seat, rule, len(rows)))
         else:
             chosen = bases.get(a.scale_basis) or bases.get("collar") or bases.get("shoulder")
             basis_chosen = a.scale_basis
@@ -1315,6 +1398,29 @@ def main():
            off.x, off.y, off.z, hem_seated, dz, hem))
     log("body: shoulder width %.4f m, arm angle %.2f deg, arm length %.4f m"
         % (2 * L["shoulder_half_width"], L["arm_angle_deg"], (L["left_hand"] - L["left_arm"]).length))
+    if a.sleeve_stretch != 1.0 and not a.sleeveless:
+        # The torso basis that lands the hem on the hip can be smaller than the sleeve-cap basis, which
+        # shortens the sleeves below the arm (Hi_Vis M: median 0.842 vs acromion 1.157). Stretching the
+        # sleeve axially, faded to zero at the shoulder, lengthens it without touching the torso or the
+        # cuff ring's vertex ids. The start axis then follows the stretched cuff.
+        for key in ("L", "R"):
+            sh = L["left_arm"] if key == "L" else L["right_arm"]
+            ctr = sum((pts[i] for i in cuffs[key]), Vector()) / max(1, len(cuffs[key]))
+            u = (ctr - sh).normalized()
+            moved = 0
+            for i, d in enumerate(dists[key]):
+                if d > 0.60:
+                    continue
+                w = 1.0 - smoothstep(0.20, 0.55, d)
+                if w <= 0.0:
+                    continue
+                axial = (pts[i] - sh).dot(u)
+                pts[i] = pts[i] + u * (axial * (a.sleeve_stretch - 1.0) * w)
+                moved += 1
+            log("  sleeve %s axial stretch %.3f: %d vertices, start cuff at t %.3f of the arm"
+                % (key, a.sleeve_stretch, moved,
+                   (sum((pts[i] for i in cuffs[key]), Vector()) / max(1, len(cuffs[key])) - sh).dot(u)
+                   / max((L["left_hand"] - L["left_arm"]).length, 1e-9)))
     fg_place = front_gap(pts, refs, L) if refs else None
     if fg_place:
         log("  front opening at placement (chest z %.3f): %s m"
@@ -1388,7 +1494,19 @@ def main():
         inside = sum(1 for s in signed if s < -0.002)
         log("pre-sim body check: %d/%d cloth vertices inside the posed body (>2 mm), worst %.4f m"
             % (inside, len(seat), -min(signed) if signed else 0.0))
+        before_pre = list(seat)
         seat, pre = fit.clear_penetration(seat, pbvh, a.pre_clear)
+        if a.pre_clear_smooth > 0:
+            # A single push can move one vertex 8 cm while its neighbour stays, folding a 10-19 cm facet
+            # before the solver ever sees it (Denim M: 202 moved, worst 82.7 mm, then a 0.9 m blow-up in
+            # the first 10 held frames). Smoothing the displacement and re-clearing removes that fold
+            # without changing where the cloth starts relative to the body.
+            moved_pre = [i for i, (p0, p1) in enumerate(zip(before_pre, seat))
+                         if (p0 - p1).length > 1e-6]
+            seat = fp.moved_smooth(seat, tris, moved_pre, a.pre_clear_smooth, 0.20)
+            seat, pre = fit.clear_penetration(seat, pbvh, a.pre_clear)
+            log("pre-sim clearance smoothed (%d iterations, %d vertices displaced), then re-cleared"
+                % (a.pre_clear_smooth, len(moved_pre)))
         log("pre-sim clearance to %.4f m: moved %d (worst %.4f), skipped %d"
             % (a.pre_clear, pre["moved"], pre["worst"], pre.get("skipped", 0)))
     # Placement v2: translate-only re-seat of each sleeve cross-section until the forearm is enclosed.
@@ -1401,7 +1519,8 @@ def main():
                                    a.seat_cut, a.seat_blend)
             if a.cuff_reach > 0.0:
                 seat = cuff_reach_seat(seat, cuffs, dists, L, dirs, arm_len,
-                                       target_t=a.cuff_target, blend=a.cuff_reach)
+                                       target_t=a.cuff_target, blend=a.cuff_reach,
+                                       shorten=not a.no_cuff_shorten)
             bpy.context.view_layer.update()
             pbvh2, start_body, _ = collision_bvh(sim_body)
             fore_start = {}
@@ -1704,7 +1823,32 @@ def main():
     pts = [final.matrix_world @ v.co for v in baked.vertices]
     tris2 = [tuple(p.vertices) for p in baked.polygons]
     pts, nan_snapshot = finite_cleanup(pts, tris2, "evaluated snapshot")
-    conform_stats = None
+    # POST-SIM HEM (opt-in). The first sim IS the probe: the seat is accepted or rejected by where the cloth
+    # actually ends up, not only by the seated hem. If the cloth rose more than the tolerance, lower the
+    # garment below the armpit by the measured rise once (ramped to zero at the armpit so the shoulder
+    # seat and the pins are untouched). At most one correction; nothing iterates.
+    post_sim_hem = None
+    if a.post_sim_hem:
+        hem_now = fit.hem_level(pts, L["centre_x"], 0.6 * L["shoulder_half_width"])
+        rise = None if hem_now is None else (hem_now - hem_seated)
+        post_sim_hem = {"seated_m": hem_seated, "probe_m": hem_now, "rise_m": rise,
+                        "tolerance_m": a.post_sim_hem_tol, "correction_m": 0.0}
+        if rise is not None and rise > a.post_sim_hem_tol:
+            z0 = (refs["armpit_z"] if refs else L["left_arm"].z)
+            fade = max(1e-3, a.post_sim_hem_fade)
+            for i, p in enumerate(pts):
+                w = 1.0 - smoothstep(z0 - fade, z0 + fade, p.z)
+                if w > 0.0:
+                    pts[i] = p + Vector((0.0, 0.0, -rise * w))
+            corrected = fit.hem_level(pts, L["centre_x"], 0.6 * L["shoulder_half_width"])
+            post_sim_hem.update({"correction_m": rise, "hem_after_m": corrected})
+            log("post-sim hem probe: seated %.4f, probe %.4f, rose %+.4f m (> %.4f) -> lowered the "
+                "lower garment once by %.4f (hem now %.4f, fade %.2f m at the armpit)"
+                % (hem_seated, hem_now, rise, a.post_sim_hem_tol, rise, corrected, fade))
+        else:
+            log("post-sim hem probe: seated %.4f, probe %s, rise %s (<= %.4f) -> no correction"
+                % (hem_seated, "-" if hem_now is None else "%.4f" % hem_now,
+                   "-" if rise is None else "%+.4f" % rise, a.post_sim_hem_tol))
     pts, c1 = fit.clear_penetration(pts, body_bvh_rest["bvh"], 0.008)
     pts, c2 = fp.chord_clear(pts, tris2, body_bvh_rest["bvh"], 0.008, rounds=3)
     moved = [i for i, (p0, p1) in enumerate(zip([final.matrix_world @ v.co for v in baked.vertices], pts))
@@ -1712,6 +1856,8 @@ def main():
     pts = fp.moved_smooth(pts, tris2, moved, 2, 0.20)
     pts, c3 = fit.clear_penetration(pts, body_bvh_rest["bvh"], 0.008)
     c4 = {"moved": 0, "worst": 0.0}
+    c5 = None
+    conform_stats = None
     if a.conform:
         # THE ARCHITECT'S STAND-OFF DEFECT. The sim leaves loose panels and long sleeve fabric standing
         # off; the adopted posed fit's own bounded conform pulls only vertices beyond `limit` toward
@@ -1730,6 +1876,15 @@ def main():
         moved_c = [i for i, (p0, p1) in enumerate(zip(before, pts)) if (p0 - p1).length > 1e-6]
         pts = fp.moved_smooth(pts, tris2, moved_c, 1, 0.20)
         pts, c4 = fit.clear_penetration(pts, body_bvh_rest["bvh"], 0.008)
+        # THE CLEARANCE ORDERING FIX. The conform is a displacement toward the body and can pull a face
+        # centre back inside a facade whose three corners are still outside (the report's finding). The
+        # face-centre pass therefore runs LAST, after the conform and its smoothing, so the chords the
+        # gate measures are the chords the deliverable carries. Vertex clearance alone cannot see them.
+        if a.clearance_last:
+            pts, c5 = chord_clear_last(pts, tris2, body_bvh_rest["bvh"], 0.008, rounds=4)
+            conform_stats["chord_after_conform"] = c5
+            log("clearance last: face-centre pass after the conform moved %d face centres / %d vertices "
+                "(worst %.4f m)" % (c5["faces_moved"], c5["vertices_moved"], c5["worst"]))
         gap_after = fp.gap_percentiles(pts, body_bvh_rest["bvh"])
         hem_after = fit.hem_level(pts, L["centre_x"], 0.6 * L["shoulder_half_width"])
         conform_stats.update({"gap_before": gap_before, "gap_after": gap_after,
@@ -1843,8 +1998,13 @@ def main():
                      "front_pin_lower_m": a.front_pin_lower, "front_pin_width_m": a.front_pin_width,
                      "soft_front_vertices": len(soft_front), "pre_settle": a.pre_settle,
                      "start_blend": a.start_blend, "cuff_target": a.cuff_target,
+                     "no_cuff_shorten": bool(a.no_cuff_shorten),
+                     "sleeve_stretch": a.sleeve_stretch,
                      "conform": bool(a.conform), "conform_limit_m": a.conform_limit,
-                     "conform_target_m": a.conform_target, "conform_max_m": a.conform_max},
+                     "conform_target_m": a.conform_target, "conform_max_m": a.conform_max,
+                     "clearance_last": bool(a.clearance_last), "post_sim_hem": bool(a.post_sim_hem),
+                     "post_sim_hem_tol_m": a.post_sim_hem_tol,
+                     "pre_clear_smooth": a.pre_clear_smooth},
         "placement": {"scale": scale, "offset": list(off), "hem_seated_m": hem_seated, "dz": dz,
                       "hem_m": hem, "seat_gain": a.seat_gain, "depth_fit": bool(a.depth_fit),
                       "yscale": depth["yscale"], "body_depth_m": depth["body_depth_m"],
@@ -1870,7 +2030,8 @@ def main():
                       "flood_filled": fill_stats["filled"],
                       "weight_sum_min": wsums[0] if wsums else None,
                       "weight_sum_max": wsums[-1] if wsums else None,
-                      "conform": conform_stats},
+                      "conform": conform_stats, "post_sim_hem": post_sim_hem,
+                      "chord_after_conform": c5},
         "winding": {"faces_flipped": flipped, "faces": nfaces, "islands": facing},
         "checks": {k: bool(v) for k, v in checks.items()}, "checks_passed": passed,
         "checks_total": len(checks), "checks_failed": failed,
