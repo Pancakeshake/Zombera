@@ -15,52 +15,52 @@ GOOD build for pruning:
    A **body pin** moves one body only; the other keeps its normal selection.
 4. **review** - no qualifying build; the measured reason is in the row and repeated below.
 
-Status counts: **derived**=15, **pinned**=12, **shipped**=13
+Status counts: **pinned**=40
 `keep_builds` (top level) is the union of every row's good/pinned/best-candidate `build<N>`, the
-folder its approved `_retopo` came from, and any legacy retopo folder: **46 folders, 35.8 GiB** on disk.
+folder its approved `_retopo` came from, and any legacy retopo folder: **30 folders, 24.3 GiB** on disk.
 
 | item | slot | good build | status | checks M | checks F | failing | reason |
 |---|---|---|---|---|---|---|---|
-| Police_Shirt | Chest | 218 | shipped | 9/10 | 9/10 | Female Police_Shirt_F: no body through the cloth; Male Police_Shirt_M: no body through the cloth | SHA1 matches clothes-base (fd3af77c75f8ceb5f21ad64595dabd138af0fc73 / cf234f2383fdb53874db72f5f93b9cc22c23e758); oldest of 29 male and 29 female match(es) - both bodies match |
-| Police_Pants | Legs | 218 | shipped | 8/10 | 8/10 | Female Police_Pants_F: no body through the cloth; Female Police_Pants_F: stand-off as designed; Male Police_Pants_M: no body through the cloth; Male Police_P... | SHA1 matches clothes-base (f58d5f4e552ecd3d55334ee9255efc95b49287fa / 15541b47508e7852df1ddec5da51eab0254140d8); oldest of 29 male and 29 female match(es) - both bodies match |
-| Police_Hat | Helmet | 218 | shipped | 8/10 | 8/10 | Female Police_Hat_F: no body through the cloth; Female Police_Hat_F: stand-off as designed; Male Police_Hat_M: no body through the cloth; Male Police_Hat_M: ... | SHA1 matches clothes-base (500722a3bbc85fc8ef1dff979db17981a121b93b / 46b4b58b282da805677da8cdac8aa9d59ab5f0a9); oldest of 29 male and 29 female match(es) - both bodies match |
-| Fire_Man_Helmet | Helmet | 335 | pinned | 9/10 | 9/10 | Male Fire_Man_Helmet: no body through the cloth; Female Fire_Man_Helmet: no body through the cloth | shipped: orientation fix only - same vertices as shipped, now wound outward (crumple -0.341/-0.308 -> -0.336/-0.292); fixed verify 18/20, only body-through FAIL per body; artifacts/footwind2 REPORT §4-6, fitted with e... |
-| Police_Helmet | Helmet | 219 | derived | 8/10 | 8/10 | Male Police_Helmet: stand-off as designed; Male Police_Helmet: no body through the cloth; Female Police_Helmet: stand-off as designed; Female Police_Helmet: ... | committed build 219 KEPT; build 342 is a CANDIDATE (SAME, max 0.0350 mm); adopt it only through PINS/BODY_PINS or an explicit --adopt-same |
-| White_Shirt | Chest | 27 | shipped | 9/10 | 0/0 | Male White_Shirt: no body through the cloth | SHA1 matches clothes-base (4db4ee0f94cb6a7f1f9f5ac23fe521821b8b2f11 / 7214a14523364ee49f8cb8bcc315e33b1dda579b); oldest of 35 male and 38 female match(es) - both bodies match; this build's report records no checks for... |
-| Camo_Pants | Legs | 27 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (ed49d9adc26c74e1490f06aa22ca05080f26f899 / 4559ed50839d5809813c5581cb8ecb93febd2308); oldest of 42 male and 42 female match(es) - both bodies match; this build's report records no checks for... |
-| Camo_Hat | Helmet | 27 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (6b2e5f500231da380d1c247e6bb3f3a942e6b187 / 7b494f405fc14a05653d4149b8fab716536c6008); oldest of 45 male and 45 female match(es) - both bodies match; this build's report records no checks for... |
-| Camo_boots | Feet | 27 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (edace861448cd4ea0c27e0697cf823ce8bd9e246 / 603eee5838037a870766c024529b5f53ad54d864); oldest of 41 male and 41 female match(es) - both bodies match; this build's report records no checks for... |
-| Backpack | Cape | 27 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (1dd6da2b07634612c396a40577819ab7cb42902f / 626d77086eec03e6089dd9de103e0d51b8966518); oldest of 46 male and 46 female match(es) - both bodies match; this build's report records no checks for... |
-| Swat Armour | Chest | 218 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (b023c16ed3c11d8d0515d97f06b33d5afe0fe48e / 25921ce4236c3f7c18ba22208ee3265e4ad8386a); oldest of 29 male and 29 female match(es) - both bodies match; this build's report records no checks for... |
-| Swat Pants | Legs | 217 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (97c56d0c9feca1698c3e2e0b1931ae6a8b60558a / 4483fe6c61bbe39fdf3144e21f338363fbf0b9d4); oldest of 30 male and 30 female match(es) - both bodies match; this build's report records no checks for... |
-| Swat Boots | Feet | 181 | shipped | 9/10 | 9/10 | Male Swat Boots: follows its rig; Female Swat Boots: follows its rig | SHA1 matches clothes-base (1644a21a835bd28d84f418a9050b55d72e82df12 / 9f6215ed2e844acb56790b7d89580feacac92216); oldest of 31 male and 31 female match(es) - both bodies match |
-| Swat Helmet | Helmet | 217 | shipped | 8/10 | 9/10 | Male Swat Helmet: no body through the cloth; Male Swat Helmet: follows its rig; Female Swat Helmet: follows its rig | SHA1 matches clothes-base (8fa8563d79810a92116a768a9a39f740ce038125 / f52a87d92c9531c7e5d043e5c905e94dbb01b6d9); oldest of 30 male and 31 female match(es) - both bodies match |
-| Swat_Gloves | Hands | 218 | shipped | 0/0 | 0/0 | - | SHA1 matches clothes-base (b75fc4e4166994b7fa1ed298a29ac8079479f786 / bd1ad410a8d0560b958b15550be20a6c172ee017); oldest of 30 male and 29 female match(es) - both bodies match; this build's report records no checks for... |
-| Fire_Mans_Gloves | Hands | 297 | derived | 11/11 | 11/11 | - | committed build 297 KEPT; build 342 is a CANDIDATE (SHA1-equal, max 0.0000 mm); adopt it only through PINS/BODY_PINS or an explicit --adopt-same |
-| Button_Up_Shirt | Chest | 233 | derived | 9/10 | 10/10 | Male Button_Up_Shirt: stand-off as designed | committed build 233 KEPT; build 342 is a CANDIDATE (DIFFERENT); adopt it only through PINS/BODY_PINS or an explicit --adopt-same; BODY PIN M -> build 308 (posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shi... |
-| Long_shirt | Chest | 240 | pinned | 9/10 | 9/10 | Male Long_shirt: no body through the cloth; Female Long_shirt: stand-off as designed; Male Long_shirt: stand-off as designed | shipped long-sleeve fit: artifacts/long-sleeves final run (build 240) with the White_Shirt best flags; build 233 is the earlier all-six run; BODY PIN M -> build 314 (cloth-drape v2 adopted from artifacts/shirtdrape3 (... |
-| Singlet_Shirt | Chest | 233 | derived | 9/10 | 10/10 | Male Singlet_Shirt: stand-off as designed | fewest failing checks (0) among 7 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; BODY PIN M -> build 316 (cloth-drape adopted from artifacts/shirtdrape3 (Singlet_Shirt_drape_M_A: pl... |
-| Denim_Shorts | Legs | 233 | derived | 10/10 | 10/10 | - | committed build 233 KEPT; build 342 is a CANDIDATE (SHA1-equal, max 0.0000 mm); adopt it only through PINS/BODY_PINS or an explicit --adopt-same |
-| Gym_Shorts | Legs | 233 | derived | 10/10 | 10/10 | - | committed build 233 KEPT; build 342 is a CANDIDATE (SHA1-equal, max 0.0000 mm); adopt it only through PINS/BODY_PINS or an explicit --adopt-same |
-| Leather_Pants | Legs | 233 | derived | 10/10 | 10/10 | - | committed build 233 KEPT; build 342 is a CANDIDATE (SHA1-equal, max 0.0000 mm); adopt it only through PINS/BODY_PINS or an explicit --adopt-same |
-| Black_Tactical_Gloves | Hands | 299 | derived | 11/11 | 11/11 | - | committed build 299 KEPT; build 342 is a CANDIDATE (SHA1-equal, max 0.0000 mm); adopt it only through PINS/BODY_PINS or an explicit --adopt-same |
-| Brown_Leather_Gloves | Hands | 260 | pinned | 11/11 | 11/11 | - | fused-pair fix, commit 9a6b6c943 |
-| Boxing_Gloves | Hands | 299 | derived | 10/11 | 10/11 | Male Boxing_Gloves: stand-off as designed; Female Boxing_Gloves: stand-off as designed | committed build 299 KEPT; build 342 is a CANDIDATE (SHA1-equal, max 0.0000 mm); adopt it only through PINS/BODY_PINS or an explicit --adopt-same |
-| Rubber_Gloves | Hands | 299 | derived | 11/11 | 11/11 | - | committed build 299 KEPT; build 342 is a CANDIDATE (SHA1-equal, max 0.0000 mm); adopt it only through PINS/BODY_PINS or an explicit --adopt-same |
-| Surgical_Gloves | Hands | 299 | derived | 11/11 | 11/11 | - | committed build 299 KEPT; build 342 is a CANDIDATE (SHA1-equal, max 0.0000 mm); adopt it only through PINS/BODY_PINS or an explicit --adopt-same |
-| Black_Canvas_Shoes | Feet | 334 | pinned | 10/11 | 10/11 | Male Black_Canvas_Shoes: no body through the cloth; Female Black_Canvas_Shoes: no body through the cloth | shipped: orientation fix only - same vertices as shipped, now wound outward (crumple 0.345/0.384 -> 0.135/0.171); fixed verify 20/22, only body-through FAIL per body; artifacts/footwind2 REPORT §4-6, fitted with e5f42... |
-| Black_Dress_Shoes | Feet | 330 | pinned | 10/11 | 10/11 | Male Black_Dress_Shoes: no body through the cloth; Female Black_Dress_Shoes: no body through the cloth | shipped: orientation fix only - same vertices as shipped, now wound outward (crumple 1.43 -> 0.60/0.72); fixed verify 20/22, only body-through FAIL per body; artifacts/footwind2 REPORT §4-6, fitted with e5f42216f/157b... |
-| Black_Thongs | Feet | 299 | derived | 11/11 | 11/11 | - | committed build 299 KEPT; build 342 is a CANDIDATE (SHA1-equal, max 0.0000 mm); adopt it only through PINS/BODY_PINS or an explicit --adopt-same |
-| Red_Joggers | Feet | 299 | derived | 10/11 | 10/11 | Male Red_Joggers: no body through the cloth; Female Red_Joggers: no body through the cloth | committed build 299 KEPT; build 342 is a CANDIDATE (SHA1-equal, max 0.0000 mm); adopt it only through PINS/BODY_PINS or an explicit --adopt-same |
-| Brown_Cowboy_Boots | Feet | 242 | pinned | 8/10 | 8/10 | Male Brown_Cowboy_Boots: stand-off as designed; Male Brown_Cowboy_Boots: no body through the cloth; Female Brown_Cowboy_Boots: stand-off as designed; Female ... | 299 refit clips the calf 9x more; reverted to 242 (artifacts/pair-rows) |
-| Hi_Vis_Pants | Legs | 242 | derived | 10/10 | 10/10 | - | committed build 242 KEPT; build 342 is a CANDIDATE (SHA1-equal, max 0.0000 mm); adopt it only through PINS/BODY_PINS or an explicit --adopt-same |
-| Suit_Pants | Legs | 242 | derived | 10/10 | 10/10 | - | committed build 242 KEPT; build 342 is a CANDIDATE (SHA1-equal, max 0.0000 mm); adopt it only through PINS/BODY_PINS or an explicit --adopt-same |
-| Brown_Leather_Jacket | Chest | 253 | pinned | 10/10 | 10/10 | Male Brown_Leather_Jacket: stand-off as designed; Female Brown_Leather_Jacket: stand-off as designed | shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run; BODY PIN M -> build 320 (cloth-drape v3 adopted from artifacts/jacketdrape3 (Brown_Leather_Jacket_drape_M_v3: shoulder basis 1.1190, yok... |
-| Denim_Jacket | Chest | 253 | pinned | 10/11 | 10/10 | Male Denim_Jacket: stand-off as designed; Female Denim_Jacket: stand-off as designed | shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run; BODY PIN F -> build 328 (cloth-drape v4 adopted from artifacts/jacketdrape4 (Denim_Jacket_drape_F_v4: auto basis resolved acromion 0.730... |
-| Fur_Rimmed_Jacket | Chest | 250 | pinned | 9/11 | 9/10 | Male Fur_Rimmed_Jacket: stand-off as designed; Male Fur_Rimmed_Jacket: no body through the cloth; Female Fur_Rimmed_Jacket: stand-off as designed | adopted after sheet review; BODY PIN F -> build 329 (cloth-drape v4 adopted from artifacts/jacketdrape4 (Fur_Rimmed_Jacket_drape_F_v4: auto basis resolved acromion 0.7550, top seat; fit verify 9/10, only stand-off p95... |
-| Hi_Vis_Jacket | Chest | 253 | pinned | 10/10 | 10/10 | Male Hi_Vis_Jacket: stand-off as designed; Female Hi_Vis_Jacket: stand-off as designed | shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run; BODY PIN M -> build 326 (cloth-drape v4 adopted from artifacts/jacketdrape4 (Hi_Vis_Jacket_drape_M_v4: auto basis resolved median 0.8421... |
-| High_Collared_Jacket | Chest | 250 | pinned | 10/10 | 10/10 | Male High_Collared_Jacket: stand-off as designed; Female High_Collared_Jacket: stand-off as designed | adopted after sheet review; BODY PIN M -> build 327 (cloth-drape v4 adopted from artifacts/jacketdrape4 (High_Collared_Jacket_drape_M_v4: auto basis resolved back 0.9740, yoke seat; fit verify 10/10; drape input build... |
-| Plaid_Jacket | Chest | 250 | pinned | 9/10 | 10/10 | Male Plaid_Jacket: stand-off as designed; Female Plaid_Jacket: stand-off as designed; Male Plaid_Jacket: no body through the cloth | adopted after sheet review; BODY PIN M -> build 322 (cloth-drape v3 adopted from artifacts/jacketdrape3 (Plaid_Jacket_drape_M_v3: auto basis resolved back 0.9191, yoke seat; fit verify 9/10, only no body through the c... |
+| Police_Shirt | Chest | 347 | pinned | 9/10 | 9/10 | Male Police_Shirt: no body through the cloth; Female Police_Shirt: no body through the cloth | build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WITH FINGERPRINT: the base ob... |
+| Police_Pants | Legs | 347 | pinned | 10/10 | 10/10 | - | build 347: M staged shipped (EXACT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WITH FINGERPRINT: the base o... |
+| Police_Hat | Helmet | 347 | pinned | 9/10 | 9/10 | Male Police_Hat: stand-off as designed; Female Police_Hat: stand-off as designed | build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WITH FINGERPRINT: the base ob... |
+| Fire_Man_Helmet | Helmet | 347 | pinned | 9/10 | 9/10 | Male Fire_Man_Helmet: no body through the cloth; Female Fire_Man_Helmet: no body through the cloth | build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ |
+| Police_Helmet | Helmet | 347 | pinned | 8/10 | 8/10 | Male Police_Helmet: stand-off as designed; Male Police_Helmet: no body through the cloth; Female Police_Helmet: stand-off as designed; Female Police_Helmet: ... | build 347: M reproduced (SAME vs shipped); F reproduced (SAME vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ |
+| White_Shirt | Chest | 347 | pinned | 9/10 | 9/10 | Male White_Shirt: no body through the cloth; Female White_Shirt: no body through the cloth | build 347: M reproduced (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WITH FINGERPRINT: the base object... |
+| Camo_Pants | Legs | 347 | pinned | 8/10 | 9/10 | Male Camo_Pants: no body through the cloth; Male Camo_Pants: follows its rig; Female Camo_Pants: follows its rig | build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); re-frozen cell(s) M+F: EXACT vs shipped, DIFFERENT vs build 346 by design; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WI... |
+| Camo_Hat | Helmet | 347 | pinned | 7/10 | 7/10 | Male Camo_Hat: stand-off as designed; Male Camo_Hat: no body through the cloth; Male Camo_Hat: follows its rig; Female Camo_Hat: stand-off as designed; Femal... | build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WITH FINGERPRINT: the base ob... |
+| Camo_boots | Feet | 347 | pinned | 8/11 | 8/11 | Male Camo_boots: stand-off as designed; Male Camo_boots: no body through the cloth; Male Camo_boots: follows its rig; Female Camo_boots: stand-off as designe... | build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WITH FINGERPRINT: the base ob... |
+| Backpack | Cape | 347 | pinned | - | - | - | build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WITH FINGERPRINT: the base object's S... |
+| Swat Armour | Chest | 347 | pinned | 11/11 | 11/11 | - | build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); re-frozen cell(s) F: EXACT vs shipped, DIFFERENT vs build 346 by design; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WIT... |
+| Swat Pants | Legs | 347 | pinned | 10/10 | 9/10 | Female Swat Pants: stand-off as designed | build 347: M from-source (DIFFERENT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WITH FINGERPRINT: the base ... |
+| Swat Boots | Feet | 347 | pinned | 11/11 | 11/11 | - | build 347: M from-source (DIFFERENT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WITH FINGERPRINT: the base ... |
+| Swat Helmet | Helmet | 347 | pinned | 9/10 | 10/10 | Male Swat Helmet: no body through the cloth | build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WITH FINGERPRINT: the base o... |
+| Swat_Gloves | Hands | 347 | pinned | 11/11 | 11/11 | - | build 347: M staged shipped (EXACT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WITH FINGERPRINT: the base o... |
+| Fire_Mans_Gloves | Hands | 347 | pinned | 11/11 | 11/11 | - | build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ |
+| Button_Up_Shirt | Chest | 347 | pinned | 9/10 | 10/10 | Male Button_Up_Shirt: stand-off as designed | build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN M -> build 308 (build 347 reproduces the p... |
+| Long_shirt | Chest | 347 | pinned | 9/10 | 9/10 | Male Long_shirt: stand-off as designed; Female Long_shirt: stand-off as designed | build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN M -> build 314 (build 347 reproduces the d... |
+| Singlet_Shirt | Chest | 347 | pinned | 9/10 | 10/10 | Male Singlet_Shirt: stand-off as designed | build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN M -> build 316 (build 347 reproduc... |
+| Denim_Shorts | Legs | 347 | pinned | 10/10 | 10/10 | - | build 347: M from-source (DIFFERENT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ |
+| Gym_Shorts | Legs | 347 | pinned | 10/10 | 10/10 | - | build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ |
+| Leather_Pants | Legs | 347 | pinned | 10/10 | 10/10 | - | build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ |
+| Black_Tactical_Gloves | Hands | 347 | pinned | 11/11 | 11/11 | - | build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ |
+| Brown_Leather_Gloves | Hands | 347 | pinned | 11/11 | 11/11 | - | build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ |
+| Boxing_Gloves | Hands | 347 | pinned | 10/11 | 10/11 | Male Boxing_Gloves: stand-off as designed; Female Boxing_Gloves: stand-off as designed | build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ |
+| Rubber_Gloves | Hands | 347 | pinned | 11/11 | 11/11 | - | build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ |
+| Surgical_Gloves | Hands | 347 | pinned | 11/11 | 11/11 | - | build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ |
+| Black_Canvas_Shoes | Feet | 347 | pinned | 10/11 | 10/11 | Male Black_Canvas_Shoes: no body through the cloth; Female Black_Canvas_Shoes: no body through the cloth | build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ |
+| Black_Dress_Shoes | Feet | 347 | pinned | 10/11 | 10/11 | Male Black_Dress_Shoes: no body through the cloth; Female Black_Dress_Shoes: no body through the cloth | build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ |
+| Black_Thongs | Feet | 347 | pinned | 11/11 | 11/11 | - | build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ |
+| Red_Joggers | Feet | 347 | pinned | 10/11 | 10/11 | Male Red_Joggers: no body through the cloth; Female Red_Joggers: no body through the cloth | build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ |
+| Brown_Cowboy_Boots | Feet | 347 | pinned | 10/11 | 10/11 | Male Brown_Cowboy_Boots: no body through the cloth; Female Brown_Cowboy_Boots: no body through the cloth | build 347: M from-source (DIFFERENT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ |
+| Hi_Vis_Pants | Legs | 347 | pinned | 10/10 | 10/10 | - | build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ |
+| Suit_Pants | Legs | 347 | pinned | 10/10 | 10/10 | - | build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ |
+| Brown_Leather_Jacket | Chest | 347 | pinned | 10/10 | 10/10 | - | build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN M -> build 320 (build 347 reproduces the d... |
+| Denim_Jacket | Chest | 347 | pinned | 10/11 | 10/10 | Male Denim_Jacket: stand-off as designed | build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN F -> build 328 (build 347 reproduces t... |
+| Fur_Rimmed_Jacket | Chest | 347 | pinned | 9/11 | 9/10 | Male Fur_Rimmed_Jacket: stand-off as designed; Male Fur_Rimmed_Jacket: no body through the cloth; Female Fur_Rimmed_Jacket: stand-off as designed | build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN F -> build 329 (build 347 reproduces t... |
+| Hi_Vis_Jacket | Chest | 347 | pinned | 10/10 | 10/10 | - | build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN M -> build 326 (build 347 reproduces the d... |
+| High_Collared_Jacket | Chest | 347 | pinned | 10/10 | 10/10 | - | build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN M -> build 327 (build 347 reproduces the d... |
+| Plaid_Jacket | Chest | 347 | pinned | 9/10 | 10/10 | Male Plaid_Jacket: no body through the cloth | build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN M -> build 322 (build 347 reproduces the d... |
 
 ## Candidates (measured, NOT adopted)
 
@@ -70,20 +70,7 @@ explicit PINS / BODY_PINS decision by the architect.
 
 | item | candidate build | relation | max vs committed | scorecard | checks M | checks F |
 |---|---:|---|---:|---|---|---|
-| Police_Helmet | 342 | same | 0.0350 mm | GOOD | 8/10 | 8/10 |
-| Fire_Mans_Gloves | 342 | sha1 | 0.0000 mm | BAD | 11/11 | 11/11 |
-| Button_Up_Shirt | 342 | different | n/a | GOOD | 9/10 | 10/10 |
-| Denim_Shorts | 342 | sha1 | 0.0000 mm | GOOD | 10/10 | 10/10 |
-| Gym_Shorts | 342 | sha1 | 0.0000 mm | CLOSE | 10/10 | 10/10 |
-| Leather_Pants | 342 | sha1 | 0.0000 mm | GOOD | 10/10 | 10/10 |
-| Black_Tactical_Gloves | 342 | sha1 | 0.0000 mm | BAD | 11/11 | 11/11 |
-| Boxing_Gloves | 342 | sha1 | 0.0000 mm | BAD | 10/11 | 10/11 |
-| Rubber_Gloves | 342 | sha1 | 0.0000 mm | CLOSE | 11/11 | 11/11 |
-| Surgical_Gloves | 342 | sha1 | 0.0000 mm | BAD | 11/11 | 11/11 |
-| Black_Thongs | 342 | sha1 | 0.0000 mm | BAD | 11/11 | 11/11 |
-| Red_Joggers | 342 | sha1 | 0.0000 mm | BAD | 10/11 | 10/11 |
-| Hi_Vis_Pants | 342 | sha1 | 0.0000 mm | GOOD | 10/10 | 10/10 |
-| Suit_Pants | 342 | sha1 | 0.0000 mm | GOOD | 10/10 | 10/10 |
+| - | - | - | - | - | - | - |
 
 ## Shipped by fingerprint (SHA1 matches)
 
@@ -92,32 +79,6 @@ SHA1 contract: `sha1(for v in vertices: "%.9f %.9f %.9f\n" % local co)`.
 
 | item | object | SHA1 | oldest build | other matching builds |
 |---|---|---|---|---|
-| Police_Shirt | Police_Shirt_M | `fd3af77c75f8ceb5f21ad64595dabd138af0fc73` | 218 | 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276, 277 ... |
-| Police_Shirt | Police_Shirt_F | `cf234f2383fdb53874db72f5f93b9cc22c23e758` | 218 | 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276, 277 ... |
-| Police_Pants | Police_Pants_M | `f58d5f4e552ecd3d55334ee9255efc95b49287fa` | 218 | 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276, 277 ... |
-| Police_Pants | Police_Pants_F | `15541b47508e7852df1ddec5da51eab0254140d8` | 218 | 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276, 277 ... |
-| Police_Hat | Police_Hat_M | `500722a3bbc85fc8ef1dff979db17981a121b93b` | 218 | 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276, 277 ... |
-| Police_Hat | Police_Hat_F | `46b4b58b282da805677da8cdac8aa9d59ab5f0a9` | 218 | 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276, 277 ... |
-| White_Shirt | White_Shirt_M | `4db4ee0f94cb6a7f1f9f5ac23fe521821b8b2f11` | 27 | 156, 181, 217, 218, 219, 233, 240, 242, 246, 250, 253, 260 ... |
-| White_Shirt | White_Shirt_F | `7214a14523364ee49f8cb8bcc315e33b1dda579b` | 27 | 156, 181, 217, 218, 219, 233, 240, 242, 246, 250, 253, 260 ... |
-| Camo_Pants | Camo_Pants_M | `ed49d9adc26c74e1490f06aa22ca05080f26f899` | 27 | 156, 181, 217, 218, 219, 233, 240, 242, 246, 250, 253, 260 ... |
-| Camo_Pants | Camo_Pants_F | `4559ed50839d5809813c5581cb8ecb93febd2308` | 27 | 156, 181, 217, 218, 219, 233, 240, 242, 246, 250, 253, 260 ... |
-| Camo_Hat | Camo_Hat_M | `6b2e5f500231da380d1c247e6bb3f3a942e6b187` | 27 | 156, 181, 217, 218, 219, 233, 240, 242, 246, 250, 253, 260 ... |
-| Camo_Hat | Camo_Hat_F | `7b494f405fc14a05653d4149b8fab716536c6008` | 27 | 156, 181, 217, 218, 219, 233, 240, 242, 246, 250, 253, 260 ... |
-| Camo_boots | Camo_boots_M | `edace861448cd4ea0c27e0697cf823ce8bd9e246` | 27 | 156, 181, 217, 218, 219, 233, 240, 242, 246, 250, 253, 260 ... |
-| Camo_boots | Camo_boots_F | `603eee5838037a870766c024529b5f53ad54d864` | 27 | 156, 181, 217, 218, 219, 233, 240, 242, 246, 250, 253, 260 ... |
-| Backpack | Backpack_M | `1dd6da2b07634612c396a40577819ab7cb42902f` | 27 | 156, 181, 217, 218, 219, 233, 240, 242, 246, 250, 253, 260 ... |
-| Backpack | Backpack_F | `626d77086eec03e6089dd9de103e0d51b8966518` | 27 | 156, 181, 217, 218, 219, 233, 240, 242, 246, 250, 253, 260 ... |
-| Swat Armour | Swat Armour_M | `b023c16ed3c11d8d0515d97f06b33d5afe0fe48e` | 218 | 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276, 277 ... |
-| Swat Armour | Swat Armour_F | `25921ce4236c3f7c18ba22208ee3265e4ad8386a` | 218 | 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276, 277 ... |
-| Swat Pants | Swat Pants_M | `97c56d0c9feca1698c3e2e0b1931ae6a8b60558a` | 217 | 218, 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276 ... |
-| Swat Pants | Swat Pants_F | `4483fe6c61bbe39fdf3144e21f338363fbf0b9d4` | 217 | 218, 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276 ... |
-| Swat Boots | Swat Boots_M | `1644a21a835bd28d84f418a9050b55d72e82df12` | 181 | 217, 218, 219, 246, 260, 261, 262, 263, 264, 271, 274, 275 ... |
-| Swat Boots | Swat Boots_F | `9f6215ed2e844acb56790b7d89580feacac92216` | 181 | 217, 218, 219, 246, 260, 261, 262, 263, 264, 271, 274, 275 ... |
-| Swat Helmet | Swat Helmet_M | `8fa8563d79810a92116a768a9a39f740ce038125` | 217 | 218, 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276 ... |
-| Swat Helmet | Swat Helmet_F | `f52a87d92c9531c7e5d043e5c905e94dbb01b6d9` | 217 | 181, 218, 219, 246, 260, 261, 262, 263, 264, 271, 274, 275 ... |
-| Swat_Gloves | Swat_Gloves_M | `b75fc4e4166994b7fa1ed298a29ac8079479f786` | 218 | 217, 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276 ... |
-| Swat_Gloves | Swat_Gloves_F | `bd1ad410a8d0560b958b15550be20a6c172ee017` | 218 | 219, 246, 260, 261, 262, 263, 264, 271, 274, 275, 276, 277 ... |
 
 ## Review rows
 
@@ -125,63 +86,78 @@ _None._
 
 ## Pins
 
-- `Black_Canvas_Shoes` -> build 334 - shipped: orientation fix only - same vertices as shipped, now wound outward (crumple 0.345/0.384 -> 0.135/0.171); fixed verify 20/22, only body-through FAIL per body; artifacts/footwind2 REPORT §4-6, fitted with e5f42216f/157b593b3
-- `Black_Dress_Shoes` -> build 330 - shipped: orientation fix only - same vertices as shipped, now wound outward (crumple 1.43 -> 0.60/0.72); fixed verify 20/22, only body-through FAIL per body; artifacts/footwind2 REPORT §4-6, fitted with e5f42216f/157b593b3
-- `Brown_Cowboy_Boots` -> build 242 - 299 refit clips the calf 9x more; reverted to 242 (artifacts/pair-rows)
-- `Brown_Leather_Gloves` -> build 260 - fused-pair fix, commit 9a6b6c943
-- `Brown_Leather_Jacket` -> build 253 - shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run
-- `Denim_Jacket` -> build 253 - shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run
-- `Fire_Man_Helmet` -> build 335 - shipped: orientation fix only - same vertices as shipped, now wound outward (crumple -0.341/-0.308 -> -0.336/-0.292); fixed verify 18/20, only body-through FAIL per body; artifacts/footwind2 REPORT §4-6, fitted with e5f42216f/157b593b3
-- `Fur_Rimmed_Jacket` -> build 250 - adopted after sheet review
-- `Hi_Vis_Jacket` -> build 253 - shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run
-- `High_Collared_Jacket` -> build 250 - adopted after sheet review
-- `Long_shirt` -> build 240 - shipped long-sleeve fit: artifacts/long-sleeves final run (build 240) with the White_Shirt best flags; build 233 is the earlier all-six run
-- `Plaid_Jacket` -> build 250 - adopted after sheet review
+- `Backpack` -> build 347 - build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ - **DISAGREES with shipped build 27**
+- `Black_Canvas_Shoes` -> build 347 - build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Black_Dress_Shoes` -> build 347 - build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Black_Tactical_Gloves` -> build 347 - build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Black_Thongs` -> build 347 - build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Boxing_Gloves` -> build 347 - build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Brown_Cowboy_Boots` -> build 347 - build 347: M from-source (DIFFERENT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Brown_Leather_Gloves` -> build 347 - build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Brown_Leather_Jacket` -> build 347 - build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Button_Up_Shirt` -> build 347 - build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Camo_Hat` -> build 347 - build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ - **DISAGREES with shipped build 27**
+- `Camo_Pants` -> build 347 - build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); re-frozen cell(s) M+F: EXACT vs shipped, DIFFERENT vs build 346 by design; commit b0f920542; artifacts/adoptbuild/ - **DISAGREES with shipped build 27**
+- `Camo_boots` -> build 347 - build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ - **DISAGREES with shipped build 27**
+- `Denim_Jacket` -> build 347 - build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Denim_Shorts` -> build 347 - build 347: M from-source (DIFFERENT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Fire_Man_Helmet` -> build 347 - build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Fire_Mans_Gloves` -> build 347 - build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Fur_Rimmed_Jacket` -> build 347 - build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Gym_Shorts` -> build 347 - build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Hi_Vis_Jacket` -> build 347 - build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Hi_Vis_Pants` -> build 347 - build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `High_Collared_Jacket` -> build 347 - build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Leather_Pants` -> build 347 - build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Long_shirt` -> build 347 - build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Plaid_Jacket` -> build 347 - build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Police_Hat` -> build 347 - build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ - **DISAGREES with shipped build 218**
+- `Police_Helmet` -> build 347 - build 347: M reproduced (SAME vs shipped); F reproduced (SAME vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Police_Pants` -> build 347 - build 347: M staged shipped (EXACT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ - **DISAGREES with shipped build 218**
+- `Police_Shirt` -> build 347 - build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ - **DISAGREES with shipped build 218**
+- `Red_Joggers` -> build 347 - build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Rubber_Gloves` -> build 347 - build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Singlet_Shirt` -> build 347 - build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Suit_Pants` -> build 347 - build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Surgical_Gloves` -> build 347 - build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Swat Armour` -> build 347 - build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); re-frozen cell(s) F: EXACT vs shipped, DIFFERENT vs build 346 by design; commit b0f920542; artifacts/adoptbuild/ - **DISAGREES with shipped build 218**
+- `Swat Boots` -> build 347 - build 347: M from-source (DIFFERENT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ - **DISAGREES with shipped build 181**
+- `Swat Helmet` -> build 347 - build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ - **DISAGREES with shipped build 217**
+- `Swat Pants` -> build 347 - build 347: M from-source (DIFFERENT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ - **DISAGREES with shipped build 217**
+- `Swat_Gloves` -> build 347 - build 347: M staged shipped (EXACT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ - **DISAGREES with shipped build 218**
+- `White_Shirt` -> build 347 - build 347: M reproduced (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ - **DISAGREES with shipped build 27**
 
 ## Body pins
 
 One body of one item, pointed at its own build. The other body keeps the row's normal
 selection, so only these rows can differ body by body.
 
-- `Brown_Leather_Jacket` F -> build 321 - cloth-drape v3 adopted from artifacts/jacketdrape3 (Brown_Leather_Jacket_drape_F_F2: shoulder basis 0.8796, top seat; fit verify 10/10; drape input build302)
-- `Brown_Leather_Jacket` M -> build 320 - cloth-drape v3 adopted from artifacts/jacketdrape3 (Brown_Leather_Jacket_drape_M_v3: shoulder basis 1.1190, yoke seat; fit verify 10/10; drape input build302)
-- `Button_Up_Shirt` F -> build 309 - posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shirt_F, fit verify 10/10)
-- `Button_Up_Shirt` M -> build 308 - posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shirt_M, fit verify 9/10)
-- `Denim_Jacket` F -> build 328 - cloth-drape v4 adopted from artifacts/jacketdrape4 (Denim_Jacket_drape_F_v4: auto basis resolved acromion 0.7303, top seat; fit verify 10/10; drape input build271)
-- `Fur_Rimmed_Jacket` F -> build 329 - cloth-drape v4 adopted from artifacts/jacketdrape4 (Fur_Rimmed_Jacket_drape_F_v4: auto basis resolved acromion 0.7550, top seat; fit verify 9/10, only stand-off p95 58.4 mm; drape input build317)
-- `Hi_Vis_Jacket` F -> build 325 - cloth-drape v3 adopted from artifacts/jacketdrape3 (Hi_Vis_Jacket_drape_F_v3: auto basis resolved back 0.8283, yoke seat; fit verify 10/10; drape input build271)
-- `Hi_Vis_Jacket` M -> build 326 - cloth-drape v4 adopted from artifacts/jacketdrape4 (Hi_Vis_Jacket_drape_M_v4: auto basis resolved median 0.8421, yoke seat; fit verify 10/10; drape input build271)
-- `High_Collared_Jacket` F -> build 324 - cloth-drape v3 adopted from artifacts/jacketdrape3 (High_Collared_Jacket_drape_F_v3: auto basis resolved acromion 0.8833, yoke seat; fit verify 10/10; drape input build318)
-- `High_Collared_Jacket` M -> build 327 - cloth-drape v4 adopted from artifacts/jacketdrape4 (High_Collared_Jacket_drape_M_v4: auto basis resolved back 0.9740, yoke seat; fit verify 10/10; drape input build318)
-- `Long_shirt` F -> build 315 - cloth-drape v2 adopted from artifacts/shirtdrape3 (Long_shirt_drape_F_A: placement v3, shared authored scale 1.1208, seat top; fit verify 9/10, only stand-off p95 76.1 mm)
-- `Long_shirt` M -> build 314 - cloth-drape v2 adopted from artifacts/shirtdrape3 (Long_shirt_drape_M_A: placement v3, collar scale 1.1208, seat top; fit verify 9/10, only stand-off p95 73.8 mm)
-- `Plaid_Jacket` F -> build 323 - cloth-drape v3 adopted from artifacts/jacketdrape3 (Plaid_Jacket_drape_F_v3: auto basis resolved acromion 0.8335, yoke seat; fit verify 10/10; drape input build319)
-- `Plaid_Jacket` M -> build 322 - cloth-drape v3 adopted from artifacts/jacketdrape3 (Plaid_Jacket_drape_M_v3: auto basis resolved back 0.9191, yoke seat; fit verify 9/10, only no body through the cloth; drape input build319)
-- `Singlet_Shirt` F -> build 311 - posed fit adopted from artifacts/posedshirts/v2 (Singlet_Shirt_F, fit verify 10/10)
-- `Singlet_Shirt` M -> build 316 - cloth-drape adopted from artifacts/shirtdrape3 (Singlet_Shirt_drape_M_A: placement v3, median scale 0.84564, seat top; fit verify 9/10, only stand-off p95 76.7 mm). Replaces the posed build 313 for this body; geometry/weights cleaned before staging (max displacement vs the drape output 0, weight sums 0.999999959-1.000000041)
-- `White_Shirt` M -> build 312 - posed fit adopted from artifacts/posedshirts/v2 (White_Shirt_M, fit verify 9/10)
+- `Brown_Leather_Jacket` F -> build 321 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 321, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
+- `Brown_Leather_Jacket` M -> build 320 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 320, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
+- `Button_Up_Shirt` F -> build 309 - build 347 reproduces the posed fit SHA1-exactly; this body pin stays on build 309, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
+- `Button_Up_Shirt` M -> build 308 - build 347 reproduces the posed fit SHA1-exactly; this body pin stays on build 308, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
+- `Denim_Jacket` F -> build 328 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 328, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
+- `Fur_Rimmed_Jacket` F -> build 329 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 329, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
+- `Hi_Vis_Jacket` F -> build 325 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 325, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
+- `Hi_Vis_Jacket` M -> build 326 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 326, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
+- `High_Collared_Jacket` F -> build 324 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 324, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
+- `High_Collared_Jacket` M -> build 327 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 327, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
+- `Long_shirt` F -> build 315 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 315, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
+- `Long_shirt` M -> build 314 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 314, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
+- `Plaid_Jacket` F -> build 323 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 323, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
+- `Plaid_Jacket` M -> build 322 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 322, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
+- `Singlet_Shirt` F -> build 311 - build 347 reproduces the posed fit SHA1-exactly; this body pin stays on build 311, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
+- `Singlet_Shirt` M -> build 316 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 316, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
+- `White_Shirt` M -> build 312 - build 347 reproduces the posed fit SHA1-exactly; this body pin stays on build 312, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
 
 ## keep_builds
 
 Union over all 40 rows of the good/pinned/best-candidate fit build + the retopo folder.
-**46 folders, 35.8 GiB**. Size is everything the folder owns: `<folder>/` recursively
+**30 folders, 24.3 GiB**. Size is everything the folder owns: `<folder>/` recursively
 plus `<folder>.blend` when it exists.
 
 | folder | size | kept for |
 |---|---:|---|
-| build27 | 2.5 GiB | White_Shirt, Camo_Pants, Camo_Hat, Camo_boots, Backpack |
-| build181 | 302.6 MiB | Swat Boots |
-| build217 | 625.5 MiB | Swat Pants, Swat Helmet |
-| build218 | 1.3 GiB | Police_Shirt, Police_Pants, Police_Hat, Swat Armour, Swat_Gloves |
-| build219 | 765.5 MiB | Police_Helmet |
-| build233 | 392.4 MiB | Button_Up_Shirt, Singlet_Shirt, Denim_Shorts, Gym_Shorts, Leather_Pants |
-| build240 | 455.1 MiB | Long_shirt |
-| build242 | 433.5 MiB | Brown_Cowboy_Boots, Hi_Vis_Pants, Suit_Pants |
-| build250 | 455.0 MiB | Fur_Rimmed_Jacket, High_Collared_Jacket, Plaid_Jacket |
-| build253 | 455.0 MiB | Brown_Leather_Jacket, Denim_Jacket, Hi_Vis_Jacket |
-| build260 | 1.2 GiB | Brown_Leather_Gloves |
-| build297 | 651.8 MiB | Fire_Mans_Gloves |
-| build299 | 767.5 MiB | Black_Tactical_Gloves, Boxing_Gloves, Rubber_Gloves, Surgical_Gloves, Black_Thongs, Red_Joggers |
 | build308 | 294.6 MiB | Button_Up_Shirt |
 | build309 | 300.4 MiB | Button_Up_Shirt |
 | build311 | 299.8 MiB | Singlet_Shirt |
@@ -199,10 +175,7 @@ plus `<folder>.blend` when it exists.
 | build327 | 426.4 MiB | High_Collared_Jacket |
 | build328 | 426.4 MiB | Denim_Jacket |
 | build329 | 426.4 MiB | Fur_Rimmed_Jacket |
-| build330 | 607.8 MiB | Black_Dress_Shoes |
-| build334 | 611.2 MiB | Black_Canvas_Shoes |
-| build335 | 614.1 MiB | Fire_Man_Helmet |
-| build342 | 9.0 GiB | Police_Helmet, Fire_Mans_Gloves, Button_Up_Shirt, Denim_Shorts, Gym_Shorts, Leather_Pants, Black_Tactical_Gloves, Box... |
+| build347 | 9.4 GiB | Police_Shirt, Police_Pants, Police_Hat, Fire_Man_Helmet, Police_Helmet, White_Shirt, Camo_Pants, Camo_Hat, Camo_boots... |
 | retopo-build140 | 77.0 MiB | Fire_Mans_Gloves |
 | retopo-build177 | 94.0 MiB | Swat_Gloves |
 | retopo-build218 | 311.6 MiB | Police_Shirt, Police_Pants, Police_Hat |

@@ -118,42 +118,86 @@ TAGS = {"Male": "M", "Female": "F"}
 BODY_BY_TAG = {"M": "Male", "F": "Female"}
 
 PINS = {
-    # THE SHIPPED JACKET / SHIRT FITS, pinned because "best check count" is not the same question as
-    # "which build shipped". Every one of these rows ran the White_Shirt best flag set (see FIT_FLAG_BUILDS).
-    "Brown_Leather_Gloves": (260, "fused-pair fix, commit 9a6b6c943"),
-    # build 299 (artifacts/pair-rows) tightened the shaft and passed stand-off, but body-through went from
-    # 10 to 90 of 520 faces on the male (deepest 29.8 -> 54.7 mm): measured worse, so 242 stays.
-    "Brown_Cowboy_Boots": (242, "299 refit clips the calf 9x more; reverted to 242 (artifacts/pair-rows)"),
-    "High_Collared_Jacket": (250, "adopted after sheet review"),
-    "Plaid_Jacket": (250, "adopted after sheet review"),
-    "Fur_Rimmed_Jacket": (250, "adopted after sheet review"),
-    # build 233 and 240 are the same settings; build 240 is the SHIPPED long-sleeve fit (its Denim/Hi_Vis
-    # companions were re-run there), while 233 is the earlier all-six sizing run. Checks agree except M
-    # body-through (233 passes, 240 fails 8 faces) - the shipped blend is 240, so the record must say 240.
-    "Long_shirt": (240, "shipped long-sleeve fit: artifacts/long-sleeves final run (build 240) with the "
-                        "White_Shirt best flags; build 233 is the earlier all-six run"),
-    # artifacts/jacket-adopt: these three were adopted into build 253 (one blend, point-clear row).
-    "Denim_Jacket": (253, "shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run"),
-    "Hi_Vis_Jacket": (253, "shipped: artifacts/jacket-adopt build 253, point-clear row in the one-blend run"),
-    "Brown_Leather_Jacket": (253, "shipped: artifacts/jacket-adopt build 253, point-clear row in the "
-                                   "one-blend run"),
-    # artifacts/footwind2: the three ordinary `--until fit` adoptions. Each is the SAME geometry the item
-    # already shipped with, now wound outward (max vertex displacement vs shipped 0 / 0 on both bodies);
-    # the fixed verify reads 20/22, 20/22 and 18/20 with only `no body through the cloth` failing. The
-    # item-wide pin is the authoritative mechanism for a normal pipeline build (BODY_PINS is for a
-    # hand-staged posed fit); builds 331/336 are boot variants b/c and are NOT adopted.
-    "Black_Dress_Shoes": (330, "shipped: orientation fix only - same vertices as shipped, now wound "
-                              "outward (crumple 1.43 -> 0.60/0.72); fixed verify 20/22, only body-through "
-                              "FAIL per body; artifacts/footwind2 REPORT §4-6, fitted with e5f42216f/"
-                              "157b593b3"),
-    "Black_Canvas_Shoes": (334, "shipped: orientation fix only - same vertices as shipped, now wound "
-                                "outward (crumple 0.345/0.384 -> 0.135/0.171); fixed verify 20/22, only "
-                                "body-through FAIL per body; artifacts/footwind2 REPORT §4-6, fitted with "
-                                "e5f42216f/157b593b3"),
-    "Fire_Man_Helmet": (335, "shipped: orientation fix only - same vertices as shipped, now wound outward "
-                             "(crumple -0.341/-0.308 -> -0.336/-0.292); fixed verify 18/20, only "
-                             "body-through FAIL per body; artifacts/footwind2 REPORT §4-6, fitted with "
-                             "e5f42216f/157b593b3"),
+    'Backpack': (347,
+        'build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Black_Canvas_Shoes': (347,
+        'build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Black_Dress_Shoes': (347,
+        'build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Black_Tactical_Gloves': (347,
+        'build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Black_Thongs': (347,
+        'build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Boxing_Gloves': (347,
+        'build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Brown_Cowboy_Boots': (347,
+        'build 347: M from-source (DIFFERENT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Brown_Leather_Gloves': (347,
+        'build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Brown_Leather_Jacket': (347,
+        'build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Button_Up_Shirt': (347,
+        'build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Camo_Hat': (347,
+        'build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Camo_Pants': (347,
+        'build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); re-frozen cell(s) M+F: EXACT vs shipped, DIFFERENT vs build 346 by design; commit b0f920542; artifacts/adoptbuild/'),
+    'Camo_boots': (347,
+        'build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Denim_Jacket': (347,
+        'build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Denim_Shorts': (347,
+        'build 347: M from-source (DIFFERENT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Fire_Man_Helmet': (347,
+        'build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Fire_Mans_Gloves': (347,
+        'build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Fur_Rimmed_Jacket': (347,
+        'build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Gym_Shorts': (347,
+        'build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Hi_Vis_Jacket': (347,
+        'build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Hi_Vis_Pants': (347,
+        'build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'High_Collared_Jacket': (347,
+        'build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Leather_Pants': (347,
+        'build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Long_shirt': (347,
+        'build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Plaid_Jacket': (347,
+        'build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Police_Hat': (347,
+        'build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Police_Helmet': (347,
+        'build 347: M reproduced (SAME vs shipped); F reproduced (SAME vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Police_Pants': (347,
+        'build 347: M staged shipped (EXACT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Police_Shirt': (347,
+        'build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Red_Joggers': (347,
+        'build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Rubber_Gloves': (347,
+        'build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Singlet_Shirt': (347,
+        'build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Suit_Pants': (347,
+        'build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Surgical_Gloves': (347,
+        'build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Swat Armour': (347,
+        'build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); re-frozen cell(s) F: EXACT vs shipped, DIFFERENT vs build 346 by design; commit b0f920542; artifacts/adoptbuild/'),
+    'Swat Boots': (347,
+        'build 347: M from-source (DIFFERENT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Swat Helmet': (347,
+        'build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Swat Pants': (347,
+        'build 347: M from-source (DIFFERENT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Swat_Gloves': (347,
+        'build 347: M staged shipped (EXACT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'White_Shirt': (347,
+        'build 347: M reproduced (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
 }
 
 # WHICH BUILDS ACTUALLY RAN THE WHITE_SHIRT BEST FLAG SET. Kept as an explicit map because these builds'
@@ -180,57 +224,40 @@ FIT_FLAG_BUILDS = {
 # `spec.json`/`run-notes.txt`.  The pin is the hand decision; the checks are still the fit's own
 # `verify()` output read from the build report.
 BODY_PINS = {
-    ("Button_Up_Shirt", "M"): (
-        308, "posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shirt_M, fit verify 9/10)"),
-    ("Button_Up_Shirt", "F"): (
-        309, "posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shirt_F, fit verify 10/10)"),
-    ("Brown_Leather_Jacket", "M"): (
-        320, "cloth-drape v3 adopted from artifacts/jacketdrape3 (Brown_Leather_Jacket_drape_M_v3: "
-             "shoulder basis 1.1190, yoke seat; fit verify 10/10; drape input build302)"),
-    ("Brown_Leather_Jacket", "F"): (
-        321, "cloth-drape v3 adopted from artifacts/jacketdrape3 (Brown_Leather_Jacket_drape_F_F2: "
-             "shoulder basis 0.8796, top seat; fit verify 10/10; drape input build302)"),
-    ("Plaid_Jacket", "M"): (
-        322, "cloth-drape v3 adopted from artifacts/jacketdrape3 (Plaid_Jacket_drape_M_v3: auto basis "
-             "resolved back 0.9191, yoke seat; fit verify 9/10, only no body through the cloth; "
-             "drape input build319)"),
-    ("Plaid_Jacket", "F"): (
-        323, "cloth-drape v3 adopted from artifacts/jacketdrape3 (Plaid_Jacket_drape_F_v3: auto basis "
-             "resolved acromion 0.8335, yoke seat; fit verify 10/10; drape input build319)"),
-    ("High_Collared_Jacket", "F"): (
-        324, "cloth-drape v3 adopted from artifacts/jacketdrape3 (High_Collared_Jacket_drape_F_v3: auto "
-             "basis resolved acromion 0.8833, yoke seat; fit verify 10/10; drape input build318)"),
-    ("Hi_Vis_Jacket", "F"): (
-        325, "cloth-drape v3 adopted from artifacts/jacketdrape3 (Hi_Vis_Jacket_drape_F_v3: auto basis "
-             "resolved back 0.8283, yoke seat; fit verify 10/10; drape input build271)"),
-    ("Hi_Vis_Jacket", "M"): (
-        326, "cloth-drape v4 adopted from artifacts/jacketdrape4 (Hi_Vis_Jacket_drape_M_v4: auto basis "
-             "resolved median 0.8421, yoke seat; fit verify 10/10; drape input build271)"),
-    ("High_Collared_Jacket", "M"): (
-        327, "cloth-drape v4 adopted from artifacts/jacketdrape4 (High_Collared_Jacket_drape_M_v4: auto "
-             "basis resolved back 0.9740, yoke seat; fit verify 10/10; drape input build318)"),
-    ("Denim_Jacket", "F"): (
-        328, "cloth-drape v4 adopted from artifacts/jacketdrape4 (Denim_Jacket_drape_F_v4: auto basis "
-             "resolved acromion 0.7303, top seat; fit verify 10/10; drape input build271)"),
-    ("Fur_Rimmed_Jacket", "F"): (
-        329, "cloth-drape v4 adopted from artifacts/jacketdrape4 (Fur_Rimmed_Jacket_drape_F_v4: auto "
-             "basis resolved acromion 0.7550, top seat; fit verify 9/10, only stand-off p95 58.4 mm; "
-             "drape input build317)"),
-    ("Long_shirt", "M"): (
-        314, "cloth-drape v2 adopted from artifacts/shirtdrape3 (Long_shirt_drape_M_A: placement v3, "
-             "collar scale 1.1208, seat top; fit verify 9/10, only stand-off p95 73.8 mm)"),
-    ("Long_shirt", "F"): (
-        315, "cloth-drape v2 adopted from artifacts/shirtdrape3 (Long_shirt_drape_F_A: placement v3, "
-             "shared authored scale 1.1208, seat top; fit verify 9/10, only stand-off p95 76.1 mm)"),
-    ("Singlet_Shirt", "M"): (
-        316, "cloth-drape adopted from artifacts/shirtdrape3 (Singlet_Shirt_drape_M_A: placement v3, "
-             "median scale 0.84564, seat top; fit verify 9/10, only stand-off p95 76.7 mm). Replaces "
-             "the posed build 313 for this body; geometry/weights cleaned before staging (max "
-             "displacement vs the drape output 0, weight sums 0.999999959-1.000000041)"),
-    ("Singlet_Shirt", "F"): (
-        311, "posed fit adopted from artifacts/posedshirts/v2 (Singlet_Shirt_F, fit verify 10/10)"),
-    ("White_Shirt", "M"): (
-        312, "posed fit adopted from artifacts/posedshirts/v2 (White_Shirt_M, fit verify 9/10)"),
+    ('Brown_Leather_Jacket', 'F'): (
+        321, "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 321, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
+    ('Brown_Leather_Jacket', 'M'): (
+        320, "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 320, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
+    ('Button_Up_Shirt', 'F'): (
+        309, "build 347 reproduces the posed fit SHA1-exactly; this body pin stays on build 309, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
+    ('Button_Up_Shirt', 'M'): (
+        308, "build 347 reproduces the posed fit SHA1-exactly; this body pin stays on build 308, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
+    ('Denim_Jacket', 'F'): (
+        328, "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 328, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
+    ('Fur_Rimmed_Jacket', 'F'): (
+        329, "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 329, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
+    ('Hi_Vis_Jacket', 'F'): (
+        325, "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 325, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
+    ('Hi_Vis_Jacket', 'M'): (
+        326, "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 326, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
+    ('High_Collared_Jacket', 'F'): (
+        324, "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 324, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
+    ('High_Collared_Jacket', 'M'): (
+        327, "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 327, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
+    ('Long_shirt', 'F'): (
+        315, "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 315, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
+    ('Long_shirt', 'M'): (
+        314, "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 314, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
+    ('Plaid_Jacket', 'F'): (
+        323, "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 323, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
+    ('Plaid_Jacket', 'M'): (
+        322, "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 322, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
+    ('Singlet_Shirt', 'F'): (
+        311, "build 347 reproduces the posed fit SHA1-exactly; this body pin stays on build 311, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
+    ('Singlet_Shirt', 'M'): (
+        316, "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 316, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
+    ('White_Shirt', 'M'): (
+        312, "build 347 reproduces the posed fit SHA1-exactly; this body pin stays on build 312, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
 }
 
 
