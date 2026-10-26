@@ -112,6 +112,24 @@ THRESHOLDS = {
                                      metric="body_through.depth_max_mm",
                                      classes=("shoes", "gloves"),
                                      label="skin outside the garment surface"),
+    # --- per-triangle mask gates (only with --mask; they replace penetration / body-through) ----
+    "mask_invalid": dict(kind="hard", op=">", value=0, metric="mask.invalid",
+                         classes=None, when="mask", label="mask triangle index invalid"),
+    "mask_holes": dict(kind="hard", op=">", value=0, metric="mask.ray_holes",
+                       classes=None, when="mask",
+                       label="hidden body triangle without ray-occlusion proof"),
+    "mask_hole_pixels": dict(kind="hard", op=">", value=0, metric="mask.hole_pixels",
+                             classes=None, when="mask",
+                             label="pixel hole: removed body visible where the garment "
+                                   "does not cover"),
+    "mask_body_through_pct": dict(kind="hard", op=">", value=10.0,
+                                  metric="mask.body_through.through_pct",
+                                  classes=("shoes", "gloves"), when="mask",
+                                  label="visible skin pokes through the garment"),
+    "mask_penetration_depth_max_mm": dict(kind="hard", op=">", value=15.0,
+                                          metric="mask.body_through.depth_max_mm",
+                                          classes=("shoes", "gloves"), when="mask",
+                                          label="visible skin outside the garment surface"),
     # --- v3 hide gates (only on HIDE-OK cells; they replace penetration / body-through there) ----
     "seam_overlap_p5_mm": dict(kind="hard", op="<", value=SEAM_OVERLAP_MIN_MM,
                                metric="hide.seam.p5_mm",
@@ -313,7 +331,7 @@ def threshold_table(table=None):
     errors = []
     allowed_ops = {"<", ">", "abs>"}
     allowed_kinds = {"hard", "soft"}
-    allowed_when = {None, "hide_ok", "must_not_hide"}
+    allowed_when = {None, "hide_ok", "must_not_hide", "mask"}
     known = set(CLASS_BY_ITEM.values()) | {"other"}
     for name, gate in table.items():
         for key in ("kind", "op", "value", "metric", "classes", "label"):
@@ -350,6 +368,7 @@ def evaluate(row, table=None):
     row = dict(row)
     row["verify"] = verify_counts(row)
     decision = hide_decision(row)
+    has_mask = bool((row.get("mask") or {}).get("present"))
     for gate_name, gate in table.items():
         classes = gate.get("classes")
         if classes and cls not in classes:
@@ -359,9 +378,15 @@ def evaluate(row, table=None):
             continue
         if when == "must_not_hide" and decision != "MUST-NOT-HIDE":
             continue
+        if when == "mask" and not has_mask:
+            continue
         # The v3 hide gates REPLACE penetration / body-through on a HIDE-OK cell: the hidden body
-        # slot is not drawn, so skin beyond the cloth cannot be seen there.
-        if decision == "HIDE-OK" and gate_name in ("body_through_pct", "penetration_depth_max_mm"):
+        # slot is not drawn, so skin beyond the cloth cannot be seen there.  With --mask every
+        # cell is judged on the geometry the mask leaves visible, so the old gates step aside.
+        if has_mask and gate_name in ("body_through_pct", "penetration_depth_max_mm"):
+            continue
+        if decision == "HIDE-OK" and not has_mask \
+                and gate_name in ("body_through_pct", "penetration_depth_max_mm"):
             continue
         val = _get(row, gate["metric"])
         miss = _miss(gate["op"], val, gate["value"])
@@ -399,6 +424,8 @@ def _heat_kind(row, reasons):
     text = " ".join(reasons).lower()
     if "inside-out" in text or "normal points" in text:
         return "orientation"
+    if "hole" in text or "mask boundary" in text or "mask triangle" in text:
+        return "clearance"
     if "cloth faces inside" in text or "buried" in text or "stand-off" in text:
         return "clearance"
     if "body pokes" in text or "body through" in text:
@@ -470,6 +497,8 @@ CSV_FIELDS = [
     "hem_delta_mm", "shoulder_cov_pct", "hem_to_ankle_mm", "waist_z_delta_mm",
     "leg_hem_delta_mm",
     "limb_coverage_pct",
+    "mask_hidden", "mask_holes", "mask_invalid", "mask_hole_pixels",
+    "mask_through_pct", "mask_depth_max_mm",
     "source_used", "source_approx", "source_build",
 ]
 
@@ -487,6 +516,11 @@ def _row_flat(r):
     hs = hi.get("seam") or {}
     hd = hi.get("digits") or {}
     hf = hi.get("flex") or {}
+    ma = r.get("mask") or {}
+    mbt = ma.get("body_through") or {}
+    mask_slots = ma.get("slots") or {}
+    mask_hidden = (sum(int((v or {}).get("hidden") or 0) for v in mask_slots.values())
+                   if ma.get("present") else None)
     return {
         "object": r.get("object"), "item": r.get("item"), "tag": r.get("tag"),
         "class": r.get("class"),
@@ -543,6 +577,12 @@ def _row_flat(r):
         "waist_z_delta_mm": s.get("waist_z_delta_mm"),
         "leg_hem_delta_mm": s.get("leg_hem_delta_mm"),
         "limb_coverage_pct": s.get("limb_coverage_pct"),
+        "mask_hidden": mask_hidden,
+        "mask_holes": ma.get("ray_holes", ma.get("holes")),
+        "mask_invalid": ma.get("invalid"),
+        "mask_hole_pixels": ma.get("hole_pixels"),
+        "mask_through_pct": mbt.get("through_pct"),
+        "mask_depth_max_mm": mbt.get("depth_max_mm"),
         "source_used": r.get("source_used"), "source_approx": r.get("source_approx"),
         "source_build": r.get("source_build"),
     }
@@ -874,6 +914,53 @@ def selftest():
           "bad %s" % [k for k, v in hiding.items()
                       if live.get(k, v) not in HIDE_WARDROBE_SLOTS])
 
+    # 3b. per-triangle mask gates (v2: ray occlusion live, pixel test authoritative)
+    mask_ok = {"present": True, "ray_holes": 0, "hole_pixels": 0, "invalid": 0,
+               "body_through": {"through_pct": 4.0, "depth_max_mm": 6.0}}
+    v, h, s, _d, _r = evaluate(row(**{"class": "gloves"}, mask=mask_ok,
+                                   body_through={"through_pct": 20.0, "depth_max_mm": 25.0}))
+    check("mask_skips_old_penetration", v == "GOOD" and not h, "%s %s" % (v, h))
+    v, h, s, _d, _r = evaluate(row(**{"class": "gloves"},
+                                   mask=dict(mask_ok, ray_holes=1),
+                                   body_through={"through_pct": 20.0, "depth_max_mm": 25.0}))
+    check("mask_ray_hole_gate", v == "BAD" and any("ray-occlusion" in x for x in h),
+          "%s %s" % (v, h))
+    v, h, s, _d, _r = evaluate(row(**{"class": "gloves"},
+                                   mask=dict(mask_ok, hole_pixels=7)))
+    check("mask_pixel_hole_gate", v == "BAD" and any("pixel hole" in x for x in h),
+          "%s %s" % (v, h))
+    v, h, s, _d, _r = evaluate(row(**{"class": "gloves"},
+                                   mask=dict(mask_ok, hole_pixels=None)))
+    check("mask_pixel_gate_skips_absent", v == "GOOD" and not h, "%s %s" % (v, h))
+    v, h, s, _d, _r = evaluate(row(**{"class": "gloves"},
+                                   mask=dict(mask_ok, body_through={"through_pct": 20.0,
+                                                                    "depth_max_mm": 6.0})))
+    check("mask_through_gate", v == "BAD" and any("pokes" in x for x in h), "%s %s" % (v, h))
+    v, h, s, _d, _r = evaluate(row(**{"class": "gloves"},
+                                   mask=dict(mask_ok, body_through={"through_pct": 4.0,
+                                                                    "depth_max_mm": 20.0})))
+    check("mask_depth_gate", v == "BAD" and any("outside" in x for x in h), "%s %s" % (v, h))
+    v, h, s, _d, _r = evaluate(row(**{"class": "gloves"},
+                                   mask={"present": False},
+                                   body_through={"through_pct": 20.0, "depth_max_mm": 25.0}))
+    check("no_mask_keeps_v3_penetration", v == "BAD" and h, "%s %s" % (v, h))
+    try:
+        import os as _os
+        import sys as _sys
+        _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+        import hidemask as HM
+        ok, errs = HM.validate_cell(
+            {"slots": {"Feet": {"total": 4, "hidden": 2, "triangles": [0, 2]}}},
+            {"Feet": {"total": 4}})
+        check("mask_cell_validates", ok, "; ".join(errs))
+        hp, hf = HM.selftest()
+        passed += hp
+        failed += hf
+        if hf:
+            details.append("hidemask selftest %d failed" % hf)
+    except Exception as exc:
+        check("hidemask_import", False, str(exc))
+
     # 3. class mapping covers all 40 shipped items
     expected = set(CLASS_BY_ITEM)
     manifest = os.path.join(ROOT, "artifacts", "scorecard", "in", "manifest.json")
@@ -918,12 +1005,55 @@ def selftest():
 # -------------------------------------------------------------------------------------------------
 # CLI
 # -------------------------------------------------------------------------------------------------
+def attach_masks(rows, payload):
+    """Attach `hidemask` cells to already-measured scorecard rows (host-only re-score).
+
+    The live `--mask` path recomputes holes and visible penetration in Blender; this path uses
+    the same values as stored by hidemask, so a full 80-cell verdict re-score takes seconds.
+    """
+    by_key = {}
+    for cell in payload.get("cells") or []:
+        if cell.get("source", "shipped") == "shipped":
+            by_key[(cell.get("item"), cell.get("race"))] = cell
+    attached = 0
+    for row in rows:
+        cell = by_key.get((row.get("item"), row.get("tag")))
+        if cell is None:
+            continue
+        if cell.get("dropped_for_pixel_holes"):
+            row["mask"] = {"present": False,
+                           "reason": "pixel hole test: %s px -> mask dropped"
+                                     % cell.get("dropped_for_pixel_holes"),
+                           "hole_pixels": 0, "ray_holes": 0, "invalid": 0}
+            attached += 1
+            continue
+        slots = {}
+        ray_holes = 0
+        for slot, data in (cell.get("slots") or {}).items():
+            slots[slot] = {"hidden": data.get("hidden"),
+                           "total": data.get("total"),
+                           "holes": data.get("holes"),
+                           "invalid": 0}
+            ray_holes += int(data.get("holes") or 0)
+        pen = (cell.get("penetration") or {}).get("mask") or {}
+        row["mask"] = {"present": True, "slots": slots, "holes": ray_holes,
+                       "ray_holes": ray_holes,
+                       "rule_violations": 0,
+                       "hole_pixels": cell.get("hole_pixels"),
+                       "invalid": 0,
+                       "body_through": pen, "penetration": cell.get("penetration") or {}}
+        if cell.get("dropped_for_pixel_holes"):
+            row["mask"]["dropped_for_pixel_holes"] = cell.get("dropped_for_pixel_holes")
+        attached += 1
+    return attached
+
+
 def _args():
     argv = sys.argv
     args = argv[argv.index("--") + 1:] if "--" in argv else argv[1:]
     out = {"out": OUT_DEFAULT, "items": None, "objects": None, "limit": None,
            "mode": "measure", "render": None, "sheet": None, "sources": None,
-           "overlay": True}
+           "overlay": True, "mask": None, "write": None}
     i = 0
     while i < len(args):
         a = args[i]
@@ -938,6 +1068,15 @@ def _args():
             i += 2
         elif a == "--no-overlay":
             out["overlay"] = False
+            i += 1
+        elif a == "--mask" and i + 1 < len(args):
+            out["mask"] = args[i + 1]
+            i += 2
+        elif a == "--write" and i + 1 < len(args):
+            out["write"] = args[i + 1]
+            i += 2
+        elif a == "--mask-rescore":
+            out["mode"] = "mask_rescore"
             i += 1
         elif a == "--items" and i + 1 < len(args):
             out["items"] = [x for x in args[i + 1].split(",") if x]
@@ -977,6 +1116,16 @@ def main():
         data = json.load(open(path, encoding="utf-8"))
         write_outputs(data["rows"], args["out"])
         return
+    if args["mode"] == "mask_rescore":
+        path = os.path.join(args["out"], "scorecard.json")
+        data = json.load(open(path, encoding="utf-8"))
+        with open(args["mask"], encoding="utf-8") as fh:
+            payload = json.load(fh)
+        n = attach_masks(data["rows"], payload)
+        out = args["write"] or os.path.join(ROOT, "artifacts", "hidemask", "score")
+        print("MASK_RESCORE attached=%d of %d" % (n, len(data["rows"])), flush=True)
+        write_outputs(data["rows"], out)
+        return
     try:
         import bpy  # noqa: F401
     except ImportError:
@@ -989,7 +1138,7 @@ def main():
     else:
         SB.run_measure(args["out"], args["items"], args["limit"],
                        sources_dir=args.get("sources"), overlay=args.get("overlay", True),
-                       objects_filter=args.get("objects"))
+                       objects_filter=args.get("objects"), mask_path=args.get("mask"))
 
 
 if __name__ == "__main__":

@@ -302,8 +302,24 @@ def kept_penetration_mesh(verts, polys, edges, min_verts=50):
     return fv, fp, sorted(fe)
 
 
+def prepare_penetration(garment_verts, garment_polys, garment_edges, min_component_verts=50):
+    """The garment side of `body_penetration` (hulls, rim, boundary), reused across variants."""
+    gverts, gpolys, gedges = kept_penetration_mesh(garment_verts, garment_polys, garment_edges,
+                                                   min_component_verts)
+    gbvh = bvh_of(gverts, gpolys)
+    comps, comp_of, vols = component_volumes(gverts, gpolys, gedges)
+    rim = rim_faces(gedges, gpolys)
+    bverts = boundary_verts(gedges, gpolys)
+    bpts = gverts[sorted(bverts)] if bverts else np.zeros((0, 3), dtype=np.float64)
+    face_comp = np.array([comp_of[int(p[0])] if len(p) else -1 for p in gpolys],
+                         dtype=np.int64)
+    return {"gbvh": gbvh, "vols": vols, "rim": rim, "bpts": bpts,
+            "face_comp": face_comp, "min_component_verts": min_component_verts}
+
+
 def body_penetration(garment_verts, garment_polys, garment_edges, body_verts, body_normals,
-                     boundary_margin=0.005, min_component_verts=50):
+                     boundary_margin=0.005, min_component_verts=50, skip=None,
+                     prepared=None):
     """Real skin-through: body vertices inside the garment's cover volume and outside its cloth.
 
     Cover volume = the convex hull of each connected garment shell (decoration pieces under 50 verts,
@@ -318,19 +334,16 @@ def body_penetration(garment_verts, garment_polys, garment_edges, body_verts, bo
 
     `dots` are (world position, outward normal) for every through vertex - the renderer draws them.
     """
-    gverts, gpolys, gedges = kept_penetration_mesh(garment_verts, garment_polys, garment_edges,
-                                                   min_component_verts)
-    gbvh = bvh_of(gverts, gpolys)
-    comps, comp_of, vols = component_volumes(gverts, gpolys, gedges)
-    rim = rim_faces(gedges, gpolys)
-    bverts = boundary_verts(gedges, gpolys)
-    bpts = gverts[sorted(bverts)] if bverts else np.zeros((0, 3), dtype=np.float64)
-    face_comp = np.array([comp_of[int(p[0])] if len(p) else -1 for p in gpolys],
-                         dtype=np.int64)
+    prep = prepared or prepare_penetration(garment_verts, garment_polys, garment_edges,
+                                            min_component_verts)
+    gbvh, vols = prep["gbvh"], prep["vols"]
+    rim, bpts, face_comp = prep["rim"], prep["bpts"], prep["face_comp"]
     covered = 0
     depths = []
     dots = []
     for i, p in enumerate(body_verts):
+        if skip is not None and bool(skip[i]):
+            continue                          # removed by the triangle mask: not visible
         pv = Vector(p)
         n = Vector(body_normals[i])
         loc, nor, idx, d = gbvh.find_nearest(pv, 0.15)
@@ -1540,7 +1553,8 @@ def build_sources(manifest_rows, raw_rows, cache_npz, cache_json):
 # ------------------------------------------------------------------------------------------------
 # per-cell measurement
 # ------------------------------------------------------------------------------------------------
-def measure_cell(ob, tag, item, source, body, body_bvh, rig, lm, records, cls, slot_frame=None):
+def measure_cell(ob, tag, item, source, body, body_bvh, rig, lm, records, cls, slot_frame=None,
+                 mask_payload=None, all_slots=None, game_body=None):
     import sys
     sys.path.insert(0, os.path.join(ROOT, "scripts", "complete-asset"))
     import scorecard as SC
@@ -1584,6 +1598,26 @@ def measure_cell(ob, tag, item, source, body, body_bvh, rig, lm, records, cls, s
         hide["flex"] = flex_test(ob, rig, kind, fit_v, fit_edges)
         hide["decision"] = SC.hide_decision({"hide": hide}) if hasattr(SC, "hide_decision") else None
     row["hide"] = hide
+
+    # ---- per-triangle mask (--mask): live re-check against the garment + visible penetration
+    row["mask"] = None
+    if mask_payload is not None:
+        import hidemask as HM
+        cell = HM.mask_cell(mask_payload, item, tag)
+        if cell is None:
+            row["mask"] = {"present": False, "reason": "no mask cell"}
+        else:
+            wardrobe = SC.item_slot(item)
+            try:
+                row["mask"] = HM.evaluate_mask_cell(
+                    cell, fit_v, fit_polys, fit_edges, cls, tag, all_slots,
+                    game_body, wardrobe)
+            except Exception as exc:
+                import traceback
+                print("MASK_FAIL %s %s: %s" % (item, tag, exc), flush=True)
+                traceback.print_exc()
+                row["mask"] = {"present": True, "error": str(exc), "holes": 1,
+                               "ray_holes": 1, "hole_pixels": None, "invalid": 1}
 
     # ---- tear vs the pre-fit source
     row["tear"] = None
@@ -1763,7 +1797,7 @@ def measure_cell(ob, tag, item, source, body, body_bvh, rig, lm, records, cls, s
 
 
 def run_measure(out_dir, items_filter=None, limit=None, sources_dir=None, overlay=True,
-                objects_filter=None):
+                objects_filter=None, mask_path=None):
     script_dir = os.path.dirname(os.path.abspath(__file__))
     sys_path = os.path.join(ROOT, "scripts", "complete-asset")
     import sys
@@ -1825,6 +1859,17 @@ def run_measure(out_dir, items_filter=None, limit=None, sources_dir=None, overla
         v, p, e = evaluated_mesh(ob)
         bodies[tag] = (ob, v, p, bvh_of(v, p))
     slot_frames = build_slot_frames({tag: bodies[tag][1] for tag in "MF"})
+    mask_payload = None
+    all_slots, games = {}, {}
+    if mask_path:
+        import hidemask as HM
+        if not os.path.exists(mask_path):
+            raise RuntimeError("mask file missing: %s" % mask_path)
+        mask_payload = HM.load_masks(mask_path)
+        all_slots = {tag: HM.place_slots(tag, frames=slot_frames[tag]) for tag in "MF"}
+        games = {tag: HM.build_game_body(all_slots[tag], tag) for tag in "MF"}
+        print("MASK %s cells=%d" % (mask_path, len(mask_payload.get("cells") or [])),
+              flush=True)
     for tag in "MF":
         print("SLOT_FRAME %s residual=%.4f m slots=%s" % (
             tag, slot_frames[tag]["residual_m"],
@@ -1848,7 +1893,10 @@ def run_measure(out_dir, items_filter=None, limit=None, sources_dir=None, overla
         try:
             cls = SC.classify_item(item)
             row = measure_cell(ob, tag, item, src, bodies[tag][0], bodies[tag][3],
-                               rigs[tag], lms[tag], records, cls, slot_frames[tag])
+                               rigs[tag], lms[tag], records, cls, slot_frames[tag],
+                               mask_payload=mask_payload,
+                               all_slots=all_slots.get(tag),
+                               game_body=games.get(tag))
             row["class"] = cls
             row["source_build"] = r.get("source_build")
             row["source_used"] = src.get("file") if src else None
