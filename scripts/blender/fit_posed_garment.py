@@ -96,6 +96,10 @@ CONFORM_TARGET_M = 0.030
 CONFORM_STEP_M = 0.015
 CONFORM_TOTAL_M = 0.035
 CONFORM_BOUNDARY_M = 0.010
+# A vertex "has no weight" when its deform weights SUM to less than this. Counting weight ENTRIES is
+# wrong: a zero-valued entry is not a weight, and that is exactly how build 310 shipped 42 vertices
+# whose only weights were arm bones that `limit_arm_weights` had scaled to 0.
+WEIGHT_EPS = 1e-4
 
 
 def log(msg=""):
@@ -435,6 +439,89 @@ def limit_arm_weights(points, per_vertex, names_by_index, L, centre_x, torso_hal
             "arm_weight_after_p95": q(keep, 0.95)}
 
 
+def weight_total(blend):
+    """A vertex's deform weight SUM. A zero-valued entry is NOT a weight.
+
+    This is the distinction that hid build 310's defect: `limit_arm_weights` leaves an all-zero
+    dict, and the old `unweighted` counter counted dict entries, so 42 armhole-rim vertices whose
+    only transferred weights were arm bones read as "weighted".
+    """
+    return sum(w for w in blend.values() if w > 0.0)
+
+
+def normalise_weights(per_vertex):
+    """Scale every vertex's deform weights to sum exactly 1. Returns how many needed it."""
+    changed = 0
+    for i, blend in enumerate(per_vertex):
+        kept = {gi: w for gi, w in blend.items() if w > 0.0}
+        total = sum(kept.values())
+        if total <= 0.0:
+            per_vertex[i] = {}
+            continue
+        if abs(total - 1.0) > 1e-9:
+            changed += 1
+        per_vertex[i] = {gi: w / total for gi, w in kept.items()}
+    return changed
+
+
+def flood_fill_weights(points, tris, per_vertex, floor=WEIGHT_EPS, max_influences=4):
+    """Give every vertex whose deform weight SUM is below `floor` the weights of its nearest
+    weighted neighbours along mesh edges (multi-source BFS, nearest layer first), then normalise
+    every vertex's weights to sum to 1.
+
+    THE DEFECT THIS FIXES: `limit_arm_weights` strips ALL arm weight from a sleeveless garment. An
+    armhole-rim vertex whose only transferred weights were `*ArmAdjust` is left with nothing, and a
+    skinned vertex is `sum(w_i * bone_i)` - UMA's root sits at the feet, so a zero-weight vertex
+    collapses toward the ankles in Unity. `ProbeGarmentWeights.py` measures the sums; every shipped
+    garment measures 1.000.
+
+    Runs AFTER `limit_arm_weights` and after every other place this fit removes weight, and after
+    the sleeve pose-back, so repairing weights cannot move a vertex.
+    """
+    adjacency = [set() for _ in points]
+    for tri in tris:
+        n = len(tri)
+        for a in range(n):
+            i, j = tri[a], tri[(a + 1) % n]
+            adjacency[i].add(j)
+            adjacency[j].add(i)
+    known = [weight_total(blend) >= floor for blend in per_vertex]
+    frontier = [i for i, ok in enumerate(known) if ok]
+    filled = layers = 0
+    while frontier:
+        nxt = {}
+        for i in frontier:
+            for j in adjacency[i]:
+                if known[j] or j in nxt:
+                    continue
+                acc = {}
+                for k in adjacency[j]:
+                    if not known[k]:
+                        continue
+                    total = weight_total(per_vertex[k])
+                    if total <= 0.0:
+                        continue
+                    for gi, w in per_vertex[k].items():
+                        if w > 0.0:
+                            acc[gi] = acc.get(gi, 0.0) + w / total
+                if acc:
+                    nxt[j] = acc
+        if not nxt:
+            break
+        for j, blend in nxt.items():
+            top = sorted(blend.items(), key=lambda kv: -kv[1])[:max_influences]
+            total = sum(w for _, w in top)
+            per_vertex[j] = {gi: w / total for gi, w in top}
+            known[j] = True
+            filled += 1
+        frontier = list(nxt)
+        layers += 1
+    normalised = normalise_weights(per_vertex)
+    return per_vertex, {"filled": filled, "layers": layers,
+                        "unreachable": sum(1 for ok in known if not ok),
+                        "normalised": normalised, "floor": floor}
+
+
 def boundary_vertices(tris, count=None):
     """Vertices on an open edge (hem, neck, cuffs, front opening, armholes) - the authored boundaries."""
     edges = {}
@@ -709,12 +796,10 @@ def make_object(src, name, points, tris, rig, body, per_vertex, body_group_names
     obj.matrix_world = body.matrix_world.copy()
 
     created = {}
-    unweighted = 0
     for i, blend in enumerate(per_vertex):
-        if not blend:
-            unweighted += 1
-            continue
         for gi, w in blend.items():
+            if w <= 0.0:
+                continue
             gname = body_group_names.get(gi)
             if gname is None:
                 continue
@@ -724,6 +809,12 @@ def make_object(src, name, points, tris, rig, body, per_vertex, body_group_names
     bone_names = {b.name for b in rig.data.bones}
     unresolved = sorted(n for n in created if n not in bone_names)
 
+    # THE COUNTER DEFECT: this used to count a vertex as weighted when its `blend` dict held an
+    # entry, even a zero-valued one, so build 310 reported 0 unweighted while 42 vertices summed
+    # to 0. Count by the weight SUM that was actually written, and report the range.
+    sums = [sum(g.weight for g in v.groups) for v in mesh.vertices]
+    unweighted = sum(1 for s in sums if s < WEIGHT_EPS)
+
     obj.parent = rig
     obj.parent_type = "OBJECT"
     obj.matrix_parent_inverse = rig.matrix_world.inverted()
@@ -732,6 +823,9 @@ def make_object(src, name, points, tris, rig, body, per_vertex, body_group_names
     mod.object = rig
     mod.use_vertex_groups = True
     stats = {"source": src.name, "vertices": len(mesh.vertices), "unweighted": unweighted,
+             "weight_sum_min": min(sums) if sums else 0.0,
+             "weight_sum_max": max(sums) if sums else 0.0,
+             "weight_sum_below_eps": sum(1 for s in sums if s < WEIGHT_EPS),
              "groups": len(created), "unresolved": len(unresolved), "rig": rig.name,
              "max_influences": max_influences, "uv_layers": uv_copied, "shading": shading}
     return obj, stats
@@ -933,6 +1027,24 @@ def main():
            reach_posed["L"], reach_before["R"] * (L["right_hand"] - L["right_arm"]).length,
            reach_posed["R"] * (L["right_hand"] - L["right_arm"]).length))
 
+    # ------------------------------------------------------------------ 3b. repair zero-weight vertices
+    # Every weight-removal site has now run: `transfer_weights` can drop an unmatched vertex, and
+    # `limit_arm_weights` zeroes the arm-only ones. A zero-sum vertex is skinned to the armature
+    # origin (UMA's root is at the feet), so it collapses toward the ankles. Flood-fill those from
+    # the nearest weighted neighbours along mesh edges, then normalise everyone to sum 1. This runs
+    # AFTER the sleeve pose-back, so the repair is weights-only and the silhouette is unchanged.
+    per_vertex, fill_stats = flood_fill_weights(pts, tris, per_vertex,
+                                                max_influences=args.max_influences)
+    sums = [weight_total(blend) for blend in per_vertex]
+    fill_stats["weight_sum_min"] = min(sums) if sums else 0.0
+    fill_stats["weight_sum_max"] = max(sums) if sums else 0.0
+    fill_stats["weight_sum_below_eps"] = sum(1 for s in sums if s < WEIGHT_EPS)
+    log("  weight repair: %d vertex(es) with sum < %.0e filled from %d BFS layer(s), %d unreachable; "
+        "%d normalised; weight sums min %.6f / max %.6f, %d still below %.0e"
+        % (fill_stats["filled"], WEIGHT_EPS, fill_stats["layers"], fill_stats["unreachable"],
+           fill_stats["normalised"], fill_stats["weight_sum_min"], fill_stats["weight_sum_max"],
+           fill_stats["weight_sum_below_eps"], WEIGHT_EPS))
+
     # ------------------------------------------------------------------ 4. light clearance
     pts, cstats = fit.clear_penetration(pts, body_bvh["bvh"], args.standoff)
     log("clearance: %d moved, worst %.4f m, %d skipped (limit 0.12 m)"
@@ -1012,6 +1124,7 @@ def main():
         "placement": {"scale": scale, "offset": list(off), "hem_z_m": hem, "hem_floor_applied": hem_floor_applied},
         "skin": {"garment_angle_deg": garment_angle, "unmatched": unmatched,
                  "moved_by_pose": moved_by_pose, "arm_limit": gate_stats,
+                 "weight_fill": fill_stats,
                  "reach_before": reach_before, "reach_posed": reach_posed},
         "clearance": {"standoff_m": args.standoff, "first": cstats, "second": cstats2,
                       "face_centre": fstats, "third": cstats3,

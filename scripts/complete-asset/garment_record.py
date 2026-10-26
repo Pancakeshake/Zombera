@@ -16,7 +16,9 @@ rules, in order:
    for a Hands/Feet row).  The winner has the fewest failing checks, newest on a tie
    (`status="derived"`).  A build that recorded fewer checks than expected never qualifies.
 3. PINS are hand decisions and win; a pin that disagrees with rule 1 is reported in the row,
-   never silently overridden.
+   never silently overridden.  BODY_PINS pins ONE body of one item - the other body keeps the
+   selection it would otherwise get - so a posed refit adopted for the male cannot move the
+   female.  A body pin carries its own build, its own checks and its own fingerprint.
 4. No qualifying build -> `status="review"`, with the measured reason.
 
 Writes `garment_records.json` and `garment_records.md` beside this script.  It fingerprints
@@ -54,6 +56,7 @@ OUT_JSON = os.path.join(HERE, "garment_records.json")
 OUT_MD = os.path.join(HERE, "garment_records.md")
 CACHE_JSON = os.path.join(REPO, "artifacts", "garment-record", "fingerprints.json")
 SHIPPED_CACHE = os.path.join(REPO, "artifacts", "garment-record", "shipped_scan.json")
+STAGED_MARKER = "stage.json"   # steps/04-fit marker of a hand-staged posed-fit build
 REFIT = ("python scripts\\complete-asset\\pipeline.py --base "
          "A:\\Zombera\\clothes-fit\\build261.blend --items \"%s\" --race both "
          "--until fit --build %s")
@@ -67,6 +70,7 @@ EXPERIMENT = frozenset(range(255, 260))
 SLEEVE_METHODS = ("landmarks", "rigid", "arm", "jacket")
 BODIES = ("Male", "Female")
 TAGS = {"Male": "M", "Female": "F"}
+BODY_BY_TAG = {"M": "Male", "F": "Female"}
 
 PINS = {
     # THE SHIPPED JACKET / SHIRT FITS, pinned because "best check count" is not the same question as
@@ -103,6 +107,30 @@ FIT_FLAG_BUILDS = {
     250: "artifacts/jacket-sleeve-2/diag.ps1 $flags = BEST; report carries the flag signature",
     253: "artifacts/jacket-adopt/lab/configs.json flags=BEST; build253 report signature",
     266: "fit-args task proof: --extra-args <BEST>, report 40/44 = build 253's numbers",
+}
+
+# PER-BODY ADOPTIONS. `(item, tag) -> (build, reason)`.  A body pin overrides ONLY that body's checks,
+# fingerprint and build; the other body keeps whatever rule 1-4 chose for it.  It is deliberately
+# separate from `PINS` (which moves the whole item) because the 2026-10 posed-fit adoption shipped one
+# body of an item at a time: White_Shirt male adopts the posed fit while the female keeps clothes-base.
+# A body pin does NOT have to carry the row's `fit_args`: these builds were produced by
+# `scripts/blender/fit_posed_garment.py`, a different fitter whose flags are recorded in its own
+# `spec.json`/`run-notes.txt`.  The pin is the hand decision; the checks are still the fit's own
+# `verify()` output read from the build report.
+BODY_PINS = {
+    ("Button_Up_Shirt", "M"): (
+        308, "posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shirt_M, fit verify 9/10)"),
+    ("Button_Up_Shirt", "F"): (
+        309, "posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shirt_F, fit verify 10/10)"),
+    ("Singlet_Shirt", "M"): (
+        313, "posed fit re-run after the zero-weight fix (artifacts/posedweights): 42 armhole-rim "
+             "vertices limit_arm_weights had left at weight sum 0 are flood-filled from their nearest "
+             "weighted neighbours + normalised; geometry identical to build 310 (max displacement 0), "
+             "fit verify 9/10 (only the pre-existing stand-off p95 52.9 mm remains)"),
+    ("Singlet_Shirt", "F"): (
+        311, "posed fit adopted from artifacts/posedshirts/v2 (Singlet_Shirt_F, fit verify 10/10)"),
+    ("White_Shirt", "M"): (
+        312, "posed fit adopted from artifacts/posedshirts/v2 (White_Shirt_M, fit verify 9/10)"),
 }
 
 
@@ -519,7 +547,15 @@ def fingerprint_objects(blend, objects, cache):
 
 
 def shipped_files():
-    """build number -> [(source, path)] for fitted.blend and published build<N>.blend."""
+    """build number -> [(source, path)] for fitted.blend and published build<N>.blend.
+
+    A STAGED POSED-FIT BUILD IS NOT A RULE-1 SOURCE.  Builds 308-312 were assembled by hand from
+    a v2 posed-fit object plus a template `fitted.blend`; everything else in those files is the
+    template's own content, so a SHA1 match there does not answer the scan's question ("which
+    build PRODUCED this object").  They carry `steps/04-fit/stage.json` as the marker and are
+    skipped, which keeps every untouched row's `shipped.matches` exactly what it was.  Their
+    adopted bodies are read through BODY_PINS instead.
+    """
     files = {}
 
     def add(number, source, path):
@@ -528,8 +564,9 @@ def shipped_files():
     for name in sorted(os.listdir(ROOT)):
         match = _BUILD.match(name)
         if match:
-            path = os.path.join(ROOT, name, "steps", "04-fit", "fitted.blend")
-            if os.path.isfile(path):
+            fit_dir = os.path.join(ROOT, name, "steps", "04-fit")
+            path = os.path.join(fit_dir, "fitted.blend")
+            if os.path.isfile(path) and not os.path.isfile(os.path.join(fit_dir, STAGED_MARKER)):
                 add(int(match.group(1)), "fitted", path)
             continue
         match = _PUBLISHED.match(name)
@@ -824,6 +861,34 @@ def fingerprint_all(records, workers=3):
                                         {"M": None, "F": None})
 
 
+def apply_body_fingerprints(records):
+    """Replace a body-pinned tag's fingerprint with the one from ITS build.
+
+    `fingerprint_all` hashes one build per row, and skipped shipped rows entirely, so a row whose
+    male comes from build 312 and whose female comes from clothes-base cannot keep a single
+    source.  Each pinned body is re-hashed from its own blend, with the same contract.
+    """
+    pinned = [(rec, tag, pin) for rec in records
+              for tag, pin in (rec.get("body_pins") or {}).items()]
+    print("body pins: hashing %d body fingerprint(s)..." % len(pinned), flush=True)
+    for rec, tag, pin in pinned:
+        blend = (rec.get("body_fitted_blend") or {}).get(tag) or ""
+        if not blend:
+            print("  %-30s %s build %d has no blend on disk" % (rec["item"], tag, pin["build"]),
+                  flush=True)
+            continue
+        objs = fingerprint_one(blend, rec["item"])
+        value = objs.get(tag) or {}
+        if not value.get("sha1"):
+            print("  %-30s %s fingerprint FAILED (%s)" % (rec["item"], tag, value.get("error")),
+                  flush=True)
+            continue
+        value["build"] = pin["build"]
+        rec.setdefault("fingerprints", {})[tag] = value
+        print("  %-30s %s build %d verts=%s sha1=%s"
+              % (rec["item"], tag, pin["build"], value.get("verts"), value["sha1"][:12]), flush=True)
+
+
 # ---------------------------------------------------------------------------------------------
 # Records
 # ---------------------------------------------------------------------------------------------
@@ -835,6 +900,40 @@ def _fit_args_source_for(number, item, builds):
     if build is None:
         return "published build<N>.blend only; no steps/04-fit to read flags from"
     return build_fit_args_source(build, item)
+
+
+def fitted_blend_path(number):
+    """`steps/04-fit/fitted.blend` when it exists, else the published `build<N>.blend`."""
+    if number is None:
+        return ""
+    fitted = os.path.join(ROOT, "build%d" % number, "steps", "04-fit", "fitted.blend")
+    if os.path.isfile(fitted):
+        return fitted
+    published = os.path.join(ROOT, "build%d.blend" % number)
+    if os.path.isfile(published):
+        return published
+    return ""
+
+
+def body_pin_candidate(item, tag, builds):
+    """The checks a body pin contributes, or None when its build has no evidence for that body.
+
+    A body pin is a HAND DECISION (the architect adopted the posed fit), so it does not have to
+    run the row's `fit_args` - a posed fit is a different fitter.  It IS refused when the build
+    records no checks for the body: a pin may choose between measured fits, never invent one.
+    """
+    pin = BODY_PINS.get((item, tag))
+    if pin is None:
+        return None
+    number, reason = pin
+    build = get_build(number, builds)
+    cand = candidate(build, item) if build is not None else None
+    body = BODY_BY_TAG[tag]
+    if cand is None or cand["checks"].get(body, {}).get("expected", 0) == 0:
+        return None
+    return {"build": number, "reason": reason, "checks": cand["checks"][body],
+            "fit_args": cand["fit_args"], "evidence": cand["evidence"],
+            "candidate": cand}
 
 
 def build_records(builds, retopo, shipped):
@@ -857,11 +956,36 @@ def build_records(builds, retopo, shipped):
         source = source_for(item, (picked.get("spec") or {}).get("M"))
         r = retopo.get(item, {})
         picked_checks = picked["checks"]
+        # PER-BODY PINS: override one body's checks/build/checks source, leave the other body alone.
+        body_pins, body_builds, body_blends, body_notes = {}, {}, {}, []
+        pin_failing = []
+        for tag in ("M", "F"):
+            body_builds[tag] = number
+            pin = body_pin_candidate(item, tag, builds)
+            if pin is None:
+                if (item, tag) in BODY_PINS:
+                    body_notes.append("BODY PIN %s -> build %s has no recorded checks for %s; NOT applied"
+                                      % (tag, BODY_PINS[(item, tag)][0], BODY_BY_TAG[tag]))
+                continue
+            body = BODY_BY_TAG[tag]
+            picked_checks[body] = pin["checks"]
+            body_pins[tag] = {"build": pin["build"], "reason": pin["reason"],
+                              "checks": {"passed": pin["checks"]["passed"],
+                                         "expected": pin["checks"]["expected"]},
+                              "fit_args": pin["fit_args"], "evidence": pin["evidence"]}
+            body_builds[tag] = pin["build"]
+            body_blends[tag] = fitted_blend_path(pin["build"])
+            body_notes.append("BODY PIN %s -> build %d (%s): %d/%d checks"
+                              % (tag, pin["build"], pin["reason"], pin["checks"]["passed"],
+                                 pin["checks"]["expected"]))
+            pin_failing += ["%s %s: %s" % (body, item, c) for c in pin["checks"]["failing"]]
         # KEEP ENTRIES ARE FOLDER NAMES, not bare numbers: a fit lives in `build<N>`, an approved retopo in
         # `retopo-build<N>` (or a legacy folder such as `swat-retopo`), and the prune must not confuse them.
         # A review row keeps its best candidate too - it is the only fit that garment has.
         keep = set()
-        for fit_build in (number, PINS.get(item, (None,))[0], picked.get("best_candidate")):
+        keep_numbers = [number, PINS.get(item, (None,))[0], picked.get("best_candidate")]
+        keep_numbers += [pin["build"] for pin in body_pins.values()]
+        for fit_build in keep_numbers:
             if fit_build is not None:
                 keep.add("build%d" % fit_build)
         rb = retopo_build(r)
@@ -870,12 +994,15 @@ def build_records(builds, retopo, shipped):
         legacy = os.path.relpath(r.get("from_path") or ROOT, ROOT).split(os.sep)[0]
         if rb is None and legacy not in (".", "..") and os.path.isdir(os.path.join(ROOT, legacy)):
             keep.add(legacy)
+        reason = picked["reason"]
+        if body_notes:
+            reason += "; " + "; ".join(body_notes)
         record = {
             "item": item,
             "slot": row["slot"],
             "good_build": number,
             "status": picked["status"],
-            "reason": picked["reason"],
+            "reason": reason,
             "evidence": picked["evidence"],
             "expected_checks_per_body": expected,
             # THE ROW'S RECORDED FLAGS: the value a refit will pass. `good_build_fit_args` is what the
@@ -885,7 +1012,7 @@ def build_records(builds, retopo, shipped):
             "fit_args_source": (_fit_args_source_for(number, item, builds)),
             "checks": strip_rows(picked_checks),
             "checks_source": picked.get("checks_source", picked["evidence"]),
-            "failing": picked["failing"],
+            "failing": list(dict.fromkeys(list(picked["failing"]) + pin_failing)),
             "spec": picked["spec"],
             "fitted_blend": blend,
             "fitted_blend_source": blend_source,
@@ -901,6 +1028,10 @@ def build_records(builds, retopo, shipped):
         }
         if picked.get("best_candidate") is not None:
             record["best_candidate"] = picked["best_candidate"]
+        if body_pins:
+            record["body_pins"] = body_pins
+            record["body_builds"] = body_builds
+            record["body_fitted_blend"] = body_blends
         if picked.get("pin_disagrees_with_shipped") is not None:
             record["pin_disagrees_with_shipped"] = picked["pin_disagrees_with_shipped"]
         if "shipped" in picked:
@@ -969,6 +1100,8 @@ def write_json(records, keep, keep_bytes, keep_detail, shipped):
         "rule": "shipped by SHA1 against clothes-base first; otherwise builds recording the full current "
                 "check set, fewest failing, newest on a tie; pins win",
         "pins": {k: {"build": v[0], "reason": v[1]} for k, v in PINS.items()},
+        "body_pins": {"%s|%s" % k: {"build": v[0], "reason": v[1]}
+                      for k, v in sorted(BODY_PINS.items())},
         "fit_flag_builds": {str(k): v for k, v in FIT_FLAG_BUILDS.items()},
         "shipped": {item: {"build": row.get("build"), "basis": row.get("basis"),
                            "sha1": {tag: (row.get("base") or {}).get(tag, {}).get("sha1")
@@ -1006,6 +1139,7 @@ def write_md(records, keep, keep_bytes, keep_detail):
              "   recorded the item's FULL current expected check set (`10 per body + sleeve + pair`)",
              "   with the row's `fit_args`; newest on a tie.",
              "3. **pinned** - a hand decision; a pin that disagrees with a SHA1 match is flagged.",
+             "   A **body pin** moves one body only; the other keeps its normal selection.",
              "4. **review** - no qualifying build; the measured reason is in the row and repeated below.",
              "",
              "Status counts: " + ", ".join("**%s**=%d" % (k, counts[k]) for k in sorted(counts)) + "",
@@ -1073,6 +1207,15 @@ def write_md(records, keep, keep_bytes, keep_detail):
         if rec and rec.get("pin_disagrees_with_shipped") is not None:
             mark = " - **DISAGREES with shipped build %s**" % rec["pin_disagrees_with_shipped"]
         lines.append("- `%s` -> build %d - %s%s" % (item, number, reason, mark))
+    lines += ["", "## Body pins", "",
+              "One body of one item, pointed at its own build. The other body keeps the row's normal",
+              "selection, so only these rows can differ body by body.", ""]
+    for (item, tag) in sorted(BODY_PINS):
+        number, reason = BODY_PINS[(item, tag)]
+        rec = next((r for r in records if r["item"] == item), None)
+        got = (rec or {}).get("body_builds", {}).get(tag)
+        mark = "" if got == number else " - **NOT APPLIED (build records no checks for this body)**"
+        lines.append("- `%s` %s -> build %d - %s%s" % (item, tag, number, reason, mark))
     lines += ["", "## keep_builds", "",
               "Union over all 40 rows of the good/pinned/best-candidate fit build + the retopo folder.",
               "**%d folders, %s**. Size is everything the folder owns: `<folder>/` recursively"
@@ -1117,6 +1260,7 @@ def main():
     records = build_records(builds, load_retopo(), shipped)
     if not opts.no_fingerprint:
         fingerprint_all(records)
+        apply_body_fingerprints(records)
     keep, keep_bytes, keep_detail = keep_build_summary(records)
     write_json(records, keep, keep_bytes, keep_detail, shipped)
     write_md(records, keep, keep_bytes, keep_detail)

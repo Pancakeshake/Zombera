@@ -1,6 +1,28 @@
 {
   "base_blend": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
   "blender": "C:\\Program Files\\Blender Foundation\\Blender 5.1\\blender.exe",
+  "body_pins": {
+    "Button_Up_Shirt|F": {
+      "build": 309,
+      "reason": "posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shirt_F, fit verify 10/10)"
+    },
+    "Button_Up_Shirt|M": {
+      "build": 308,
+      "reason": "posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shirt_M, fit verify 9/10)"
+    },
+    "Singlet_Shirt|F": {
+      "build": 311,
+      "reason": "posed fit adopted from artifacts/posedshirts/v2 (Singlet_Shirt_F, fit verify 10/10)"
+    },
+    "Singlet_Shirt|M": {
+      "build": 313,
+      "reason": "posed fit re-run after the zero-weight fix (artifacts/posedweights): 42 armhole-rim vertices limit_arm_weights had left at weight sum 0 are flood-filled from their nearest weighted neighbours + normalised; geometry identical to build 310 (max displacement 0), fit verify 9/10 (only the pre-existing stand-off p95 52.9 mm remains)"
+    },
+    "White_Shirt|M": {
+      "build": 312,
+      "reason": "posed fit adopted from artifacts/posedshirts/v2 (White_Shirt_M, fit verify 9/10)"
+    }
+  },
   "fingerprint_contract": "sha1(for v in vertices: '%.9f %.9f %.9f\\n' % local co)",
   "fit_flag_builds": {
     "231": "fit-new6 REPORT \u00a73: all-six final run with the White_Shirt best set",
@@ -89,7 +111,7 @@
         "build218",
         "retopo-build218"
       ],
-      "reason": "SHA1 matches clothes-base (fd3af77c75f8ceb5f21ad64595dabd138af0fc73 / cf234f2383fdb53874db72f5f93b9cc22c23e758); oldest of 22 male and 22 female match(es) - both bodies match",
+      "reason": "SHA1 matches clothes-base (fd3af77c75f8ceb5f21ad64595dabd138af0fc73 / cf234f2383fdb53874db72f5f93b9cc22c23e758); oldest of 26 male and 26 female match(es) - both bodies match",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Police_Shirt\" --race both --until fit --build 218",
       "shipped": {
         "basis": "both bodies match",
@@ -227,6 +249,30 @@
               "object": "Police_Shirt_F",
               "source": "fitted",
               "verts": 1504
+            },
+            {
+              "build": 302,
+              "object": "Police_Shirt_F",
+              "source": "fitted",
+              "verts": 1504
+            },
+            {
+              "build": 303,
+              "object": "Police_Shirt_F",
+              "source": "fitted",
+              "verts": 1504
+            },
+            {
+              "build": 304,
+              "object": "Police_Shirt_F",
+              "source": "fitted",
+              "verts": 1504
+            },
+            {
+              "build": 305,
+              "object": "Police_Shirt_F",
+              "source": "fitted",
+              "verts": 1504
             }
           ],
           "M": [
@@ -361,6 +407,30 @@
               "object": "Police_Shirt_M",
               "source": "fitted",
               "verts": 1504
+            },
+            {
+              "build": 302,
+              "object": "Police_Shirt_M",
+              "source": "fitted",
+              "verts": 1504
+            },
+            {
+              "build": 303,
+              "object": "Police_Shirt_M",
+              "source": "fitted",
+              "verts": 1504
+            },
+            {
+              "build": 304,
+              "object": "Police_Shirt_M",
+              "source": "fitted",
+              "verts": 1504
+            },
+            {
+              "build": 305,
+              "object": "Police_Shirt_M",
+              "source": "fitted",
+              "verts": 1504
             }
           ]
         },
@@ -467,7 +537,7 @@
         "build218",
         "retopo-build218"
       ],
-      "reason": "SHA1 matches clothes-base (f58d5f4e552ecd3d55334ee9255efc95b49287fa / 15541b47508e7852df1ddec5da51eab0254140d8); oldest of 22 male and 22 female match(es) - both bodies match",
+      "reason": "SHA1 matches clothes-base (f58d5f4e552ecd3d55334ee9255efc95b49287fa / 15541b47508e7852df1ddec5da51eab0254140d8); oldest of 26 male and 26 female match(es) - both bodies match",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Police_Pants\" --race both --until fit --build 218",
       "shipped": {
         "basis": "both bodies match",
@@ -605,6 +675,30 @@
               "object": "Police_Pants_F",
               "source": "fitted",
               "verts": 1147
+            },
+            {
+              "build": 302,
+              "object": "Police_Pants_F",
+              "source": "fitted",
+              "verts": 1147
+            },
+            {
+              "build": 303,
+              "object": "Police_Pants_F",
+              "source": "fitted",
+              "verts": 1147
+            },
+            {
+              "build": 304,
+              "object": "Police_Pants_F",
+              "source": "fitted",
+              "verts": 1147
+            },
+            {
+              "build": 305,
+              "object": "Police_Pants_F",
+              "source": "fitted",
+              "verts": 1147
             }
           ],
           "M": [
@@ -739,6 +833,30 @@
               "object": "Police_Pants_M",
               "source": "fitted",
               "verts": 1147
+            },
+            {
+              "build": 302,
+              "object": "Police_Pants_M",
+              "source": "fitted",
+              "verts": 1147
+            },
+            {
+              "build": 303,
+              "object": "Police_Pants_M",
+              "source": "fitted",
+              "verts": 1147
+            },
+            {
+              "build": 304,
+              "object": "Police_Pants_M",
+              "source": "fitted",
+              "verts": 1147
+            },
+            {
+              "build": 305,
+              "object": "Police_Pants_M",
+              "source": "fitted",
+              "verts": 1147
             }
           ]
         },
@@ -845,7 +963,7 @@
         "build218",
         "retopo-build218"
       ],
-      "reason": "SHA1 matches clothes-base (500722a3bbc85fc8ef1dff979db17981a121b93b / 46b4b58b282da805677da8cdac8aa9d59ab5f0a9); oldest of 22 male and 22 female match(es) - both bodies match",
+      "reason": "SHA1 matches clothes-base (500722a3bbc85fc8ef1dff979db17981a121b93b / 46b4b58b282da805677da8cdac8aa9d59ab5f0a9); oldest of 26 male and 26 female match(es) - both bodies match",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Police_Hat\" --race both --until fit --build 218",
       "shipped": {
         "basis": "both bodies match",
@@ -983,6 +1101,30 @@
               "object": "Police_Hat_F",
               "source": "fitted",
               "verts": 538
+            },
+            {
+              "build": 302,
+              "object": "Police_Hat_F",
+              "source": "fitted",
+              "verts": 538
+            },
+            {
+              "build": 303,
+              "object": "Police_Hat_F",
+              "source": "fitted",
+              "verts": 538
+            },
+            {
+              "build": 304,
+              "object": "Police_Hat_F",
+              "source": "fitted",
+              "verts": 538
+            },
+            {
+              "build": 305,
+              "object": "Police_Hat_F",
+              "source": "fitted",
+              "verts": 538
             }
           ],
           "M": [
@@ -1114,6 +1256,30 @@
             },
             {
               "build": 301,
+              "object": "Police_Hat_M",
+              "source": "fitted",
+              "verts": 538
+            },
+            {
+              "build": 302,
+              "object": "Police_Hat_M",
+              "source": "fitted",
+              "verts": 538
+            },
+            {
+              "build": 303,
+              "object": "Police_Hat_M",
+              "source": "fitted",
+              "verts": 538
+            },
+            {
+              "build": 304,
+              "object": "Police_Hat_M",
+              "source": "fitted",
+              "verts": 538
+            },
+            {
+              "build": 305,
               "object": "Police_Hat_M",
               "source": "fitted",
               "verts": 538
@@ -1505,6 +1671,25 @@
       "status": "derived"
     },
     {
+      "body_builds": {
+        "F": 27,
+        "M": 312
+      },
+      "body_fitted_blend": {
+        "M": "A:\\Zombera\\clothes-fit\\build312\\steps\\04-fit\\fitted.blend"
+      },
+      "body_pins": {
+        "M": {
+          "build": 312,
+          "checks": {
+            "expected": 10,
+            "passed": 9
+          },
+          "evidence": "report",
+          "fit_args": "--race male",
+          "reason": "posed fit adopted from artifacts/posedshirts/v2 (White_Shirt_M, fit verify 9/10)"
+        }
+      },
       "checks": {
         "Female": {
           "expected": 0,
@@ -1513,16 +1698,20 @@
           "passed": 0
         },
         "Male": {
-          "expected": 0,
-          "failing": [],
+          "expected": 10,
+          "failing": [
+            "no body through the cloth"
+          ],
           "inferred": false,
-          "passed": 0
+          "passed": 9
         }
       },
       "checks_source": "no checks recorded in this build (report overwritten or item not checked)",
       "evidence": "fingerprint",
       "expected_checks_per_body": 10,
-      "failing": [],
+      "failing": [
+        "Male White_Shirt: no body through the cloth"
+      ],
       "fingerprints": {
         "F": {
           "bounds": {
@@ -1545,19 +1734,20 @@
         "M": {
           "bounds": {
             "max": [
-              71.718109,
-              33.705433,
-              17.809269
+              70.421906,
+              43.257763,
+              17.788042
             ],
             "min": [
-              -0.285659,
-              -37.373219,
-              -26.712616
+              -10.041421,
+              -43.214573,
+              -26.92749
             ]
           },
+          "build": 312,
           "object": "White_Shirt_M",
           "polys": 438,
-          "sha1": "4db4ee0f94cb6a7f1f9f5ac23fe521821b8b2f11",
+          "sha1": "7a6c94f12cc091d09a4900656ba790ea812d50f0",
           "verts": 481
         }
       },
@@ -1569,9 +1759,10 @@
       "good_build_fit_args": "",
       "item": "White_Shirt",
       "keep_builds": [
-        "build27"
+        "build27",
+        "build312"
       ],
-      "reason": "SHA1 matches clothes-base (4db4ee0f94cb6a7f1f9f5ac23fe521821b8b2f11 / 7214a14523364ee49f8cb8bcc315e33b1dda579b); oldest of 32 male and 32 female match(es) - both bodies match; this build's report records no checks for the item, so none can be shown",
+      "reason": "SHA1 matches clothes-base (4db4ee0f94cb6a7f1f9f5ac23fe521821b8b2f11 / 7214a14523364ee49f8cb8bcc315e33b1dda579b); oldest of 35 male and 36 female match(es) - both bodies match; this build's report records no checks for the item, so none can be shown; BODY PIN M -> build 312 (posed fit adopted from artifacts/posedshirts/v2 (White_Shirt_M, fit verify 9/10)): 9/10 checks",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"White_Shirt\" --race both --until fit --build 27",
       "shipped": {
         "basis": "both bodies match",
@@ -1769,6 +1960,30 @@
               "object": "White_Shirt_F",
               "source": "fitted",
               "verts": 481
+            },
+            {
+              "build": 302,
+              "object": "White_Shirt_F",
+              "source": "fitted",
+              "verts": 481
+            },
+            {
+              "build": 303,
+              "object": "White_Shirt_F",
+              "source": "fitted",
+              "verts": 481
+            },
+            {
+              "build": 304,
+              "object": "White_Shirt_F",
+              "source": "fitted",
+              "verts": 481
+            },
+            {
+              "build": 305,
+              "object": "White_Shirt_F",
+              "source": "fitted",
+              "verts": 481
             }
           ],
           "M": [
@@ -1963,6 +2178,24 @@
               "object": "White_Shirt_M",
               "source": "fitted",
               "verts": 481
+            },
+            {
+              "build": 302,
+              "object": "White_Shirt_M",
+              "source": "fitted",
+              "verts": 481
+            },
+            {
+              "build": 304,
+              "object": "White_Shirt_M",
+              "source": "fitted",
+              "verts": 481
+            },
+            {
+              "build": 305,
+              "object": "White_Shirt_M",
+              "source": "fitted",
+              "verts": 481
             }
           ]
         },
@@ -2057,7 +2290,7 @@
       "keep_builds": [
         "build27"
       ],
-      "reason": "SHA1 matches clothes-base (ed49d9adc26c74e1490f06aa22ca05080f26f899 / 4559ed50839d5809813c5581cb8ecb93febd2308); oldest of 35 male and 35 female match(es) - both bodies match; this build's report records no checks for the item, so none can be shown",
+      "reason": "SHA1 matches clothes-base (ed49d9adc26c74e1490f06aa22ca05080f26f899 / 4559ed50839d5809813c5581cb8ecb93febd2308); oldest of 39 male and 39 female match(es) - both bodies match; this build's report records no checks for the item, so none can be shown",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Camo_Pants\" --race both --until fit --build 27",
       "shipped": {
         "basis": "both bodies match",
@@ -2273,6 +2506,30 @@
               "object": "Camo_Pants_F",
               "source": "fitted",
               "verts": 507
+            },
+            {
+              "build": 302,
+              "object": "Camo_Pants_F",
+              "source": "fitted",
+              "verts": 507
+            },
+            {
+              "build": 303,
+              "object": "Camo_Pants_F",
+              "source": "fitted",
+              "verts": 507
+            },
+            {
+              "build": 304,
+              "object": "Camo_Pants_F",
+              "source": "fitted",
+              "verts": 507
+            },
+            {
+              "build": 305,
+              "object": "Camo_Pants_F",
+              "source": "fitted",
+              "verts": 507
             }
           ],
           "M": [
@@ -2485,6 +2742,30 @@
               "object": "Camo_Pants_M",
               "source": "fitted",
               "verts": 507
+            },
+            {
+              "build": 302,
+              "object": "Camo_Pants_M",
+              "source": "fitted",
+              "verts": 507
+            },
+            {
+              "build": 303,
+              "object": "Camo_Pants_M",
+              "source": "fitted",
+              "verts": 507
+            },
+            {
+              "build": 304,
+              "object": "Camo_Pants_M",
+              "source": "fitted",
+              "verts": 507
+            },
+            {
+              "build": 305,
+              "object": "Camo_Pants_M",
+              "source": "fitted",
+              "verts": 507
             }
           ]
         },
@@ -2579,7 +2860,7 @@
       "keep_builds": [
         "build27"
       ],
-      "reason": "SHA1 matches clothes-base (6b2e5f500231da380d1c247e6bb3f3a942e6b187 / 7b494f405fc14a05653d4149b8fab716536c6008); oldest of 38 male and 38 female match(es) - both bodies match; this build's report records no checks for the item, so none can be shown",
+      "reason": "SHA1 matches clothes-base (6b2e5f500231da380d1c247e6bb3f3a942e6b187 / 7b494f405fc14a05653d4149b8fab716536c6008); oldest of 42 male and 42 female match(es) - both bodies match; this build's report records no checks for the item, so none can be shown",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Camo_Hat\" --race both --until fit --build 27",
       "shipped": {
         "basis": "both bodies match",
@@ -2813,6 +3094,30 @@
               "object": "Camo_Hat_F",
               "source": "fitted",
               "verts": 478
+            },
+            {
+              "build": 302,
+              "object": "Camo_Hat_F",
+              "source": "fitted",
+              "verts": 478
+            },
+            {
+              "build": 303,
+              "object": "Camo_Hat_F",
+              "source": "fitted",
+              "verts": 478
+            },
+            {
+              "build": 304,
+              "object": "Camo_Hat_F",
+              "source": "fitted",
+              "verts": 478
+            },
+            {
+              "build": 305,
+              "object": "Camo_Hat_F",
+              "source": "fitted",
+              "verts": 478
             }
           ],
           "M": [
@@ -3043,6 +3348,30 @@
               "object": "Camo_Hat_M",
               "source": "fitted",
               "verts": 478
+            },
+            {
+              "build": 302,
+              "object": "Camo_Hat_M",
+              "source": "fitted",
+              "verts": 478
+            },
+            {
+              "build": 303,
+              "object": "Camo_Hat_M",
+              "source": "fitted",
+              "verts": 478
+            },
+            {
+              "build": 304,
+              "object": "Camo_Hat_M",
+              "source": "fitted",
+              "verts": 478
+            },
+            {
+              "build": 305,
+              "object": "Camo_Hat_M",
+              "source": "fitted",
+              "verts": 478
             }
           ]
         },
@@ -3137,7 +3466,7 @@
       "keep_builds": [
         "build27"
       ],
-      "reason": "SHA1 matches clothes-base (edace861448cd4ea0c27e0697cf823ce8bd9e246 / 603eee5838037a870766c024529b5f53ad54d864); oldest of 34 male and 34 female match(es) - both bodies match; this build's report records no checks for the item, so none can be shown",
+      "reason": "SHA1 matches clothes-base (edace861448cd4ea0c27e0697cf823ce8bd9e246 / 603eee5838037a870766c024529b5f53ad54d864); oldest of 38 male and 38 female match(es) - both bodies match; this build's report records no checks for the item, so none can be shown",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Camo_boots\" --race both --until fit --build 27",
       "shipped": {
         "basis": "both bodies match",
@@ -3347,6 +3676,30 @@
               "object": "Camo_boots_F",
               "source": "fitted",
               "verts": 517
+            },
+            {
+              "build": 302,
+              "object": "Camo_boots_F",
+              "source": "fitted",
+              "verts": 517
+            },
+            {
+              "build": 303,
+              "object": "Camo_boots_F",
+              "source": "fitted",
+              "verts": 517
+            },
+            {
+              "build": 304,
+              "object": "Camo_boots_F",
+              "source": "fitted",
+              "verts": 517
+            },
+            {
+              "build": 305,
+              "object": "Camo_boots_F",
+              "source": "fitted",
+              "verts": 517
             }
           ],
           "M": [
@@ -3553,6 +3906,30 @@
               "object": "Camo_boots_M",
               "source": "fitted",
               "verts": 517
+            },
+            {
+              "build": 302,
+              "object": "Camo_boots_M",
+              "source": "fitted",
+              "verts": 517
+            },
+            {
+              "build": 303,
+              "object": "Camo_boots_M",
+              "source": "fitted",
+              "verts": 517
+            },
+            {
+              "build": 304,
+              "object": "Camo_boots_M",
+              "source": "fitted",
+              "verts": 517
+            },
+            {
+              "build": 305,
+              "object": "Camo_boots_M",
+              "source": "fitted",
+              "verts": 517
             }
           ]
         },
@@ -3647,7 +4024,7 @@
       "keep_builds": [
         "build27"
       ],
-      "reason": "SHA1 matches clothes-base (1dd6da2b07634612c396a40577819ab7cb42902f / 626d77086eec03e6089dd9de103e0d51b8966518); oldest of 38 male and 38 female match(es) - both bodies match; this build's report records no checks for the item, so none can be shown",
+      "reason": "SHA1 matches clothes-base (1dd6da2b07634612c396a40577819ab7cb42902f / 626d77086eec03e6089dd9de103e0d51b8966518); oldest of 42 male and 42 female match(es) - both bodies match; this build's report records no checks for the item, so none can be shown",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Backpack\" --race both --until fit --build 27",
       "shipped": {
         "basis": "both bodies match",
@@ -3881,6 +4258,30 @@
               "object": "Backpack_F",
               "source": "fitted",
               "verts": 2551
+            },
+            {
+              "build": 302,
+              "object": "Backpack_F",
+              "source": "fitted",
+              "verts": 2551
+            },
+            {
+              "build": 303,
+              "object": "Backpack_F",
+              "source": "fitted",
+              "verts": 2551
+            },
+            {
+              "build": 304,
+              "object": "Backpack_F",
+              "source": "fitted",
+              "verts": 2551
+            },
+            {
+              "build": 305,
+              "object": "Backpack_F",
+              "source": "fitted",
+              "verts": 2551
             }
           ],
           "M": [
@@ -4111,6 +4512,30 @@
               "object": "Backpack_M",
               "source": "fitted",
               "verts": 2562
+            },
+            {
+              "build": 302,
+              "object": "Backpack_M",
+              "source": "fitted",
+              "verts": 2562
+            },
+            {
+              "build": 303,
+              "object": "Backpack_M",
+              "source": "fitted",
+              "verts": 2562
+            },
+            {
+              "build": 304,
+              "object": "Backpack_M",
+              "source": "fitted",
+              "verts": 2562
+            },
+            {
+              "build": 305,
+              "object": "Backpack_M",
+              "source": "fitted",
+              "verts": 2562
             }
           ]
         },
@@ -4206,7 +4631,7 @@
         "build218",
         "swat-retopo"
       ],
-      "reason": "SHA1 matches clothes-base (b023c16ed3c11d8d0515d97f06b33d5afe0fe48e / 25921ce4236c3f7c18ba22208ee3265e4ad8386a); oldest of 22 male and 22 female match(es) - both bodies match; this build's report records no checks for the item, so none can be shown",
+      "reason": "SHA1 matches clothes-base (b023c16ed3c11d8d0515d97f06b33d5afe0fe48e / 25921ce4236c3f7c18ba22208ee3265e4ad8386a); oldest of 26 male and 26 female match(es) - both bodies match; this build's report records no checks for the item, so none can be shown",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Swat Armour\" --race both --until fit --build 218",
       "shipped": {
         "basis": "both bodies match",
@@ -4344,6 +4769,30 @@
               "object": "Swat Armour_F",
               "source": "fitted",
               "verts": 3949
+            },
+            {
+              "build": 302,
+              "object": "Swat Armour_F",
+              "source": "fitted",
+              "verts": 3949
+            },
+            {
+              "build": 303,
+              "object": "Swat Armour_F",
+              "source": "fitted",
+              "verts": 3949
+            },
+            {
+              "build": 304,
+              "object": "Swat Armour_F",
+              "source": "fitted",
+              "verts": 3949
+            },
+            {
+              "build": 305,
+              "object": "Swat Armour_F",
+              "source": "fitted",
+              "verts": 3949
             }
           ],
           "M": [
@@ -4478,6 +4927,30 @@
               "object": "Swat Armour_M",
               "source": "fitted",
               "verts": 4021
+            },
+            {
+              "build": 302,
+              "object": "Swat Armour_M",
+              "source": "fitted",
+              "verts": 4021
+            },
+            {
+              "build": 303,
+              "object": "Swat Armour_M",
+              "source": "fitted",
+              "verts": 4021
+            },
+            {
+              "build": 304,
+              "object": "Swat Armour_M",
+              "source": "fitted",
+              "verts": 4021
+            },
+            {
+              "build": 305,
+              "object": "Swat Armour_M",
+              "source": "fitted",
+              "verts": 4021
             }
           ]
         },
@@ -4573,7 +5046,7 @@
         "build217",
         "swat-retopo"
       ],
-      "reason": "SHA1 matches clothes-base (97c56d0c9feca1698c3e2e0b1931ae6a8b60558a / 4483fe6c61bbe39fdf3144e21f338363fbf0b9d4); oldest of 23 male and 23 female match(es) - both bodies match; this build's report records no checks for the item, so none can be shown",
+      "reason": "SHA1 matches clothes-base (97c56d0c9feca1698c3e2e0b1931ae6a8b60558a / 4483fe6c61bbe39fdf3144e21f338363fbf0b9d4); oldest of 27 male and 27 female match(es) - both bodies match; this build's report records no checks for the item, so none can be shown",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Swat Pants\" --race both --until fit --build 217",
       "shipped": {
         "basis": "both bodies match",
@@ -4717,6 +5190,30 @@
               "object": "Swat Pants_F",
               "source": "fitted",
               "verts": 1504
+            },
+            {
+              "build": 302,
+              "object": "Swat Pants_F",
+              "source": "fitted",
+              "verts": 1504
+            },
+            {
+              "build": 303,
+              "object": "Swat Pants_F",
+              "source": "fitted",
+              "verts": 1504
+            },
+            {
+              "build": 304,
+              "object": "Swat Pants_F",
+              "source": "fitted",
+              "verts": 1504
+            },
+            {
+              "build": 305,
+              "object": "Swat Pants_F",
+              "source": "fitted",
+              "verts": 1504
             }
           ],
           "M": [
@@ -4857,6 +5354,30 @@
               "object": "Swat Pants_M",
               "source": "fitted",
               "verts": 1452
+            },
+            {
+              "build": 302,
+              "object": "Swat Pants_M",
+              "source": "fitted",
+              "verts": 1452
+            },
+            {
+              "build": 303,
+              "object": "Swat Pants_M",
+              "source": "fitted",
+              "verts": 1452
+            },
+            {
+              "build": 304,
+              "object": "Swat Pants_M",
+              "source": "fitted",
+              "verts": 1452
+            },
+            {
+              "build": 305,
+              "object": "Swat Pants_M",
+              "source": "fitted",
+              "verts": 1452
             }
           ]
         },
@@ -4959,7 +5480,7 @@
         "build181",
         "swat-retopo"
       ],
-      "reason": "SHA1 matches clothes-base (1644a21a835bd28d84f418a9050b55d72e82df12 / 9f6215ed2e844acb56790b7d89580feacac92216); oldest of 24 male and 24 female match(es) - both bodies match",
+      "reason": "SHA1 matches clothes-base (1644a21a835bd28d84f418a9050b55d72e82df12 / 9f6215ed2e844acb56790b7d89580feacac92216); oldest of 28 male and 28 female match(es) - both bodies match",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Swat Boots\" --race both --until fit --build 181",
       "shipped": {
         "basis": "both bodies match",
@@ -5109,6 +5630,30 @@
               "object": "Swat Boots_F",
               "source": "fitted",
               "verts": 514
+            },
+            {
+              "build": 302,
+              "object": "Swat Boots_F",
+              "source": "fitted",
+              "verts": 514
+            },
+            {
+              "build": 303,
+              "object": "Swat Boots_F",
+              "source": "fitted",
+              "verts": 514
+            },
+            {
+              "build": 304,
+              "object": "Swat Boots_F",
+              "source": "fitted",
+              "verts": 514
+            },
+            {
+              "build": 305,
+              "object": "Swat Boots_F",
+              "source": "fitted",
+              "verts": 514
             }
           ],
           "M": [
@@ -5252,6 +5797,30 @@
             },
             {
               "build": 301,
+              "object": "Swat Boots_M",
+              "source": "fitted",
+              "verts": 514
+            },
+            {
+              "build": 302,
+              "object": "Swat Boots_M",
+              "source": "fitted",
+              "verts": 514
+            },
+            {
+              "build": 303,
+              "object": "Swat Boots_M",
+              "source": "fitted",
+              "verts": 514
+            },
+            {
+              "build": 304,
+              "object": "Swat Boots_M",
+              "source": "fitted",
+              "verts": 514
+            },
+            {
+              "build": 305,
               "object": "Swat Boots_M",
               "source": "fitted",
               "verts": 514
@@ -5449,7 +6018,7 @@
         "build217",
         "swat-retopo"
       ],
-      "reason": "SHA1 matches clothes-base (8fa8563d79810a92116a768a9a39f740ce038125 / f52a87d92c9531c7e5d043e5c905e94dbb01b6d9); oldest of 23 male and 24 female match(es) - both bodies match",
+      "reason": "SHA1 matches clothes-base (8fa8563d79810a92116a768a9a39f740ce038125 / f52a87d92c9531c7e5d043e5c905e94dbb01b6d9); oldest of 27 male and 28 female match(es) - both bodies match",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Swat Helmet\" --race both --until fit --build 217",
       "shipped": {
         "basis": "both bodies match",
@@ -5599,6 +6168,30 @@
               "object": "Swat Helmet_F",
               "source": "fitted",
               "verts": 587
+            },
+            {
+              "build": 302,
+              "object": "Swat Helmet_F",
+              "source": "fitted",
+              "verts": 587
+            },
+            {
+              "build": 303,
+              "object": "Swat Helmet_F",
+              "source": "fitted",
+              "verts": 587
+            },
+            {
+              "build": 304,
+              "object": "Swat Helmet_F",
+              "source": "fitted",
+              "verts": 587
+            },
+            {
+              "build": 305,
+              "object": "Swat Helmet_F",
+              "source": "fitted",
+              "verts": 587
             }
           ],
           "M": [
@@ -5736,6 +6329,30 @@
             },
             {
               "build": 301,
+              "object": "Swat Helmet_M",
+              "source": "fitted",
+              "verts": 587
+            },
+            {
+              "build": 302,
+              "object": "Swat Helmet_M",
+              "source": "fitted",
+              "verts": 587
+            },
+            {
+              "build": 303,
+              "object": "Swat Helmet_M",
+              "source": "fitted",
+              "verts": 587
+            },
+            {
+              "build": 304,
+              "object": "Swat Helmet_M",
+              "source": "fitted",
+              "verts": 587
+            },
+            {
+              "build": 305,
               "object": "Swat Helmet_M",
               "source": "fitted",
               "verts": 587
@@ -5918,7 +6535,7 @@
         "build218",
         "retopo-build177"
       ],
-      "reason": "SHA1 matches clothes-base (b75fc4e4166994b7fa1ed298a29ac8079479f786 / bd1ad410a8d0560b958b15550be20a6c172ee017); oldest of 23 male and 22 female match(es) - both bodies match; this build's report records no checks for the item, so none can be shown",
+      "reason": "SHA1 matches clothes-base (b75fc4e4166994b7fa1ed298a29ac8079479f786 / bd1ad410a8d0560b958b15550be20a6c172ee017); oldest of 27 male and 26 female match(es) - both bodies match; this build's report records no checks for the item, so none can be shown",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Swat_Gloves\" --race both --until fit --build 218",
       "shipped": {
         "basis": "both bodies match",
@@ -6053,6 +6670,30 @@
             },
             {
               "build": 301,
+              "object": "Swat_Gloves_F",
+              "source": "fitted",
+              "verts": 953
+            },
+            {
+              "build": 302,
+              "object": "Swat_Gloves_F",
+              "source": "fitted",
+              "verts": 953
+            },
+            {
+              "build": 303,
+              "object": "Swat_Gloves_F",
+              "source": "fitted",
+              "verts": 953
+            },
+            {
+              "build": 304,
+              "object": "Swat_Gloves_F",
+              "source": "fitted",
+              "verts": 953
+            },
+            {
+              "build": 305,
               "object": "Swat_Gloves_F",
               "source": "fitted",
               "verts": 953
@@ -6193,6 +6834,30 @@
             },
             {
               "build": 301,
+              "object": "Swat_Gloves_M",
+              "source": "fitted",
+              "verts": 953
+            },
+            {
+              "build": 302,
+              "object": "Swat_Gloves_M",
+              "source": "fitted",
+              "verts": 953
+            },
+            {
+              "build": 303,
+              "object": "Swat_Gloves_M",
+              "source": "fitted",
+              "verts": 953
+            },
+            {
+              "build": 304,
+              "object": "Swat_Gloves_M",
+              "source": "fitted",
+              "verts": 953
+            },
+            {
+              "build": 305,
               "object": "Swat_Gloves_M",
               "source": "fitted",
               "verts": 953
@@ -6425,6 +7090,36 @@
       "status": "derived"
     },
     {
+      "body_builds": {
+        "F": 309,
+        "M": 308
+      },
+      "body_fitted_blend": {
+        "F": "A:\\Zombera\\clothes-fit\\build309\\steps\\04-fit\\fitted.blend",
+        "M": "A:\\Zombera\\clothes-fit\\build308\\steps\\04-fit\\fitted.blend"
+      },
+      "body_pins": {
+        "F": {
+          "build": 309,
+          "checks": {
+            "expected": 10,
+            "passed": 10
+          },
+          "evidence": "report",
+          "fit_args": "--race female",
+          "reason": "posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shirt_F, fit verify 10/10)"
+        },
+        "M": {
+          "build": 308,
+          "checks": {
+            "expected": 10,
+            "passed": 9
+          },
+          "evidence": "report",
+          "fit_args": "--race male",
+          "reason": "posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shirt_M, fit verify 9/10)"
+        }
+      },
       "checks": {
         "Female": {
           "expected": 10,
@@ -6451,38 +7146,40 @@
         "F": {
           "bounds": {
             "max": [
-              68.613792,
-              19.500196,
-              14.051956
+              64.574486,
+              31.913115,
+              12.687523
             ],
             "min": [
-              3.571923,
-              -20.189474,
-              -25.837765
+              7.501717,
+              -31.913286,
+              -21.665033
             ]
           },
+          "build": 309,
           "object": "Button_Up_Shirt_F",
-          "polys": 858,
-          "sha1": "cde417f1ac3710b39eacabcfbf7ff67214839bdf",
-          "verts": 887
+          "polys": 856,
+          "sha1": "24ddb8516453a24dafb2552f85cec357931b1d90",
+          "verts": 886
         },
         "M": {
           "bounds": {
             "max": [
-              77.193199,
-              27.110697,
-              18.29241
+              70.318832,
+              40.625957,
+              17.766052
             ],
             "min": [
-              2.094417,
-              -28.488783,
-              -28.377039
+              -3.337958,
+              -40.57021,
+              -26.640886
             ]
           },
+          "build": 308,
           "object": "Button_Up_Shirt_M",
-          "polys": 858,
-          "sha1": "40009f46cfcbefe85368dbe555f11e9f026cbcc4",
-          "verts": 887
+          "polys": 856,
+          "sha1": "208ae154176733be423c9442d4bcdbd55996418a",
+          "verts": 886
         }
       },
       "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
@@ -6494,9 +7191,11 @@
       "item": "Button_Up_Shirt",
       "keep_builds": [
         "build233",
+        "build308",
+        "build309",
         "retopo-build228"
       ],
-      "reason": "fewest failing checks (1) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie",
+      "reason": "fewest failing checks (1) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie; BODY PIN M -> build 308 (posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shirt_M, fit verify 9/10)): 9/10 checks; BODY PIN F -> build 309 (posed fit adopted from artifacts/posedshirts/v2 (Button_Up_Shirt_F, fit verify 10/10)): 10/10 checks",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Button_Up_Shirt\" --race both --until fit --build 233",
       "slot": "Chest",
       "source": {
@@ -6784,6 +7483,36 @@
       "status": "pinned"
     },
     {
+      "body_builds": {
+        "F": 311,
+        "M": 313
+      },
+      "body_fitted_blend": {
+        "F": "A:\\Zombera\\clothes-fit\\build311\\steps\\04-fit\\fitted.blend",
+        "M": "A:\\Zombera\\clothes-fit\\build313\\steps\\04-fit\\fitted.blend"
+      },
+      "body_pins": {
+        "F": {
+          "build": 311,
+          "checks": {
+            "expected": 10,
+            "passed": 10
+          },
+          "evidence": "report",
+          "fit_args": "--race female",
+          "reason": "posed fit adopted from artifacts/posedshirts/v2 (Singlet_Shirt_F, fit verify 10/10)"
+        },
+        "M": {
+          "build": 313,
+          "checks": {
+            "expected": 10,
+            "passed": 9
+          },
+          "evidence": "report",
+          "fit_args": "--race male",
+          "reason": "posed fit re-run after the zero-weight fix (artifacts/posedweights): 42 armhole-rim vertices limit_arm_weights had left at weight sum 0 are flood-filled from their nearest weighted neighbours + normalised; geometry identical to build 310 (max displacement 0), fit verify 9/10 (only the pre-existing stand-off p95 52.9 mm remains)"
+        }
+      },
       "checks": {
         "Female": {
           "expected": 10,
@@ -6793,50 +7522,56 @@
         },
         "Male": {
           "expected": 10,
-          "failing": [],
+          "failing": [
+            "stand-off as designed"
+          ],
           "inferred": false,
-          "passed": 10
+          "passed": 9
         }
       },
       "checks_source": "report",
       "evidence": "report",
       "expected_checks_per_body": 10,
-      "failing": [],
+      "failing": [
+        "Male Singlet_Shirt: stand-off as designed"
+      ],
       "fingerprints": {
         "F": {
           "bounds": {
             "max": [
-              65.562302,
-              18.929182,
-              12.153437
+              61.959938,
+              23.227032,
+              14.568594
             ],
             "min": [
-              24.770338,
-              -18.651604,
-              -22.208807
+              -1.838021,
+              -23.19417,
+              -21.709925
             ]
           },
+          "build": 311,
           "object": "Singlet_Shirt_F",
           "polys": 1006,
-          "sha1": "addaadbf4a7e9a19dc32d502b2c0a7d2afae1a9e",
+          "sha1": "1f19b0146c73d88acac153aafc812eeb48ee77d5",
           "verts": 1072
         },
         "M": {
           "bounds": {
             "max": [
-              70.512939,
-              23.024368,
-              15.955956
+              66.010887,
+              29.768766,
+              21.105461
             ],
             "min": [
-              25.886084,
-              -22.987411,
-              -26.416498
+              -14.811857,
+              -29.715343,
+              -26.162531
             ]
           },
+          "build": 313,
           "object": "Singlet_Shirt_M",
           "polys": 1006,
-          "sha1": "39aa518896a79c697a953e0d6fa4a3e0e497e6ea",
+          "sha1": "d57939902c5fe8ae3f22b600008b7ced411f8365",
           "verts": 1072
         }
       },
@@ -6849,9 +7584,11 @@
       "item": "Singlet_Shirt",
       "keep_builds": [
         "build233",
+        "build311",
+        "build313",
         "retopo-build228"
       ],
-      "reason": "fewest failing checks (0) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie",
+      "reason": "fewest failing checks (0) among 1 build(s) that recorded the full current 10 checks/body and ran the row's fit_args; newest on a tie; BODY PIN M -> build 313 (posed fit re-run after the zero-weight fix (artifacts/posedweights): 42 armhole-rim vertices limit_arm_weights had left at weight sum 0 are flood-filled from their nearest weighted neighbours + normalised; geometry identical to build 310 (max displacement 0), fit verify 9/10 (only the pre-existing stand-off p95 52.9 mm remains)): 9/10 checks; BODY PIN F -> build 311 (posed fit adopted from artifacts/posedshirts/v2 (Singlet_Shirt_F, fit verify 10/10)): 10/10 checks",
       "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Singlet_Shirt\" --race both --until fit --build 233",
       "slot": "Chest",
       "source": {
@@ -10864,6 +11601,11 @@
     "build297",
     "build299",
     "build301",
+    "build308",
+    "build309",
+    "build311",
+    "build312",
+    "build313",
     "retopo-build140",
     "retopo-build177",
     "retopo-build218",
@@ -11084,6 +11826,66 @@
         }
       ]
     },
+    "build308": {
+      "bytes": 308947102,
+      "items": [
+        "Button_Up_Shirt"
+      ],
+      "paths": [
+        {
+          "bytes": 308947102,
+          "path": "build308/"
+        }
+      ]
+    },
+    "build309": {
+      "bytes": 315028055,
+      "items": [
+        "Button_Up_Shirt"
+      ],
+      "paths": [
+        {
+          "bytes": 315028055,
+          "path": "build309/"
+        }
+      ]
+    },
+    "build311": {
+      "bytes": 314360832,
+      "items": [
+        "Singlet_Shirt"
+      ],
+      "paths": [
+        {
+          "bytes": 314360832,
+          "path": "build311/"
+        }
+      ]
+    },
+    "build312": {
+      "bytes": 306559963,
+      "items": [
+        "White_Shirt"
+      ],
+      "paths": [
+        {
+          "bytes": 306559963,
+          "path": "build312/"
+        }
+      ]
+    },
+    "build313": {
+      "bytes": 308752583,
+      "items": [
+        "Singlet_Shirt"
+      ],
+      "paths": [
+        {
+          "bytes": 308752583,
+          "path": "build313/"
+        }
+      ]
+    },
     "retopo-build140": {
       "bytes": 80769233,
       "items": [
@@ -11252,8 +12054,8 @@
       ]
     }
   },
-  "keep_builds_size": "19.0 GiB",
-  "keep_builds_size_bytes": 20349406170,
+  "keep_builds_size": "20.4 GiB",
+  "keep_builds_size_bytes": 21903054705,
   "pins": {
     "Brown_Cowboy_Boots": {
       "build": 242,
@@ -11337,7 +12139,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ],
         "M": [
           27,
@@ -11377,7 +12183,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ]
       },
       "sha1": {
@@ -11427,7 +12237,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ],
         "M": [
           27,
@@ -11467,7 +12281,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ]
       },
       "sha1": {
@@ -11514,7 +12332,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ],
         "M": [
           27,
@@ -11551,7 +12373,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ]
       },
       "sha1": {
@@ -11597,7 +12423,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ],
         "M": [
           27,
@@ -11633,7 +12463,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ]
       },
       "sha1": {
@@ -11667,7 +12501,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ],
         "M": [
           218,
@@ -11691,7 +12529,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ]
       },
       "sha1": {
@@ -11725,7 +12567,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ],
         "M": [
           218,
@@ -11749,7 +12595,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ]
       },
       "sha1": {
@@ -11783,7 +12633,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ],
         "M": [
           218,
@@ -11807,7 +12661,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ]
       },
       "sha1": {
@@ -11841,7 +12699,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ],
         "M": [
           218,
@@ -11865,7 +12727,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ]
       },
       "sha1": {
@@ -11901,7 +12767,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ],
         "M": [
           181,
@@ -11927,7 +12797,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ]
       },
       "sha1": {
@@ -11963,7 +12837,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ],
         "M": [
           217,
@@ -11988,7 +12866,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ]
       },
       "sha1": {
@@ -12023,7 +12905,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ],
         "M": [
           217,
@@ -12048,7 +12934,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ]
       },
       "sha1": {
@@ -12082,7 +12972,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ],
         "M": [
           217,
@@ -12107,7 +13001,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ]
       },
       "sha1": {
@@ -12151,7 +13049,11 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          303,
+          304,
+          305
         ],
         "M": [
           27,
@@ -12185,7 +13087,10 @@
           294,
           297,
           299,
-          301
+          301,
+          302,
+          304,
+          305
         ]
       },
       "sha1": {
