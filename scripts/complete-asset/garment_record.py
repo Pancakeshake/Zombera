@@ -1,24 +1,33 @@
 """Per-garment RECORD of the current good fit: pure Python (no bpy).
 
-Scans `clothes-fit/build<N>/steps/04-fit` for the newest non-experiment build that
-actually FITTED each item (its report names the item, or an older run log does) and
-whose checks all pass on both bodies.  Writes `garment_records.json` and
-`garment_records.md` beside this script, and fingerprints the fitted objects by
-launching `scripts/blender/fit_fingerprint.py` headless (one launch per build+item).
+Scans `clothes-fit/build<N>/steps/04-fit` for the builds that actually FITTED each item
+(its report names the item, or an older run log does), then picks the record by these
+rules, in order:
 
-    python scripts\\complete-asset\\garment_record.py [--no-fingerprint] [--verbose]
+1. SHIPPED BY FINGERPRINT.  `clothes-fit/clothes-base.blend` (split from build261) holds
+   the fitted `<Item>_M` / `<Item>_F` objects for the garments that shipped.  For each,
+   the vertex SHA1 is compared with every build's `steps/04-fit/fitted.blend` and every
+   published `build<N>.blend`.  A matching build is the garment's SHIPPED build
+   (`status="shipped"`) whatever its check count; the oldest match is chosen (it produced
+   the object) and every other match is listed.
+2. OTHERWISE, FULL-CHECK BUILDS ONLY.  A build qualifies only when it fitted the item with
+   the row's current `fit_args` AND recorded the item's FULL current expected check set
+   (10 per body, plus the landmark-sleeve check where the row has one, plus the pair check
+   for a Hands/Feet row).  The winner has the fewest failing checks, newest on a tie
+   (`status="derived"`).  A build that recorded fewer checks than expected never qualifies.
+3. PINS are hand decisions and win; a pin that disagrees with rule 1 is reported in the row,
+   never silently overridden.
+4. No qualifying build -> `status="review"`, with the measured reason.
 
-Rules (README in artifacts/garment-record/REPORT.md has the evidence):
-  * PINS wins over everything; it records a hand decision and its one-line reason.
-  * Else the newest build with ALL the item's checks passing on both bodies -> derived.
-  * Else the best-scoring build -> review, with every failing check named.
-  * A build is evidence for an item only if it names that item in its report/spec
-    (or its run log); a fitted.blend that merely inherits the object is not.
-  * Builds 255-259 are the QuadriFlow/QuadWild bake-off, never a good build.
-  * Builds >=262 are in flight in another task; excluded until that run settles.
+Writes `garment_records.json` and `garment_records.md` beside this script.  It fingerprints
+the fitted objects by launching `scripts/blender/fit_fingerprint.py` headless; every blend
+is opened `--background` and never saved.
+
+    python scripts\\complete-asset\\garment_record.py [--no-fingerprint] [--rescan-shipped]
 
 Fingerprint contract (reused, not invented): sha1 over
-    "%.9f %.9f %.9f\\n" % local vertex co   for every vertex.
+    "%.9f %.9f %.9f\\n" % local vertex co   for every vertex
+(see `scripts/blender/fit_fingerprint.py`).
 """
 import argparse
 import json
@@ -26,6 +35,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -33,22 +43,30 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import retopo_manifest as rm  # noqa: E402  (read-only helpers: read_text, load_items, ...)
+import gates  # noqa: E402  (pure Python: expected-check arithmetic + pair slots)
 
 ROOT = rm.ROOT
 BLENDER = r"C:\Program Files\Blender Foundation\Blender 5.1\blender.exe"
 FINGERPRINT = os.path.join(REPO, "scripts", "blender", "fit_fingerprint.py")
 RETOPO_MANIFEST = os.path.join(REPO, "artifacts", "retopo-library", "manifest.json")
+BASE_BLEND = os.path.join(ROOT, "clothes-base.blend")
 OUT_JSON = os.path.join(HERE, "garment_records.json")
 OUT_MD = os.path.join(HERE, "garment_records.md")
 CACHE_JSON = os.path.join(REPO, "artifacts", "garment-record", "fingerprints.json")
+SHIPPED_CACHE = os.path.join(REPO, "artifacts", "garment-record", "shipped_scan.json")
 REFIT = ("python scripts\\complete-asset\\pipeline.py --base "
          "A:\\Zombera\\clothes-fit\\build261.blend --items \"%s\" --race both "
          "--until fit --build %s")
-# The fit-args task's own in-flight / verification builds (262-272 were used to reproduce and prove the
-# shipped fits). They are reproductions, not new deliverables, so they must not displace a record - the pins
-# name the builds that actually shipped.
+
+# The fit-args task's own in-flight / verification builds (262-272 reproduced and proved
+# shipped fits). They are reproductions, not new deliverables, so they never become a
+# DERIVED record.  Rule 1 still fingerprints them - the oldest match wins, so a later
+# reproduction can never displace the build that produced the object.
 IN_FLIGHT = frozenset(range(262, 280))
 EXPERIMENT = frozenset(range(255, 260))
+SLEEVE_METHODS = ("landmarks", "rigid", "arm", "jacket")
+BODIES = ("Male", "Female")
+TAGS = {"Male": "M", "Female": "F"}
 
 PINS = {
     # THE SHIPPED JACKET / SHIRT FITS, pinned because "best check count" is not the same question as
@@ -86,12 +104,14 @@ FIT_FLAG_BUILDS = {
 
 
 _BUILD = re.compile(r"^build(\d+)$")
+_PUBLISHED = re.compile(r"^build(\d+)\.blend$")
 _SPEC_PATH = re.compile(r"^\s*spec\s*:\s*(.+?)\s+\((\d+) items?\)", re.M)
 _CHECKS = re.compile(r"^\s+(Male|Female)\s+(.+?):\s+(.+?)\s+(OK|FAIL)\b(.*)$", re.M)
 _TOTAL = re.compile(r"^\s+(\d+) / (\d+) checks passed", re.M)
 _EXPECTED = re.compile(r"^\s+(\d+) checks expected", re.M)
 _VERDICT = re.compile(r"fit verdict \+ full checks\s+(\S+)\s+verdict=(\S+)(?:\s*-\s*(.+))?")
 _RUNLOG = re.compile(r"^run(\d*)\.log$", re.I)
+_RETOPO_BUILD = re.compile(r"retopo-build(\d+)")
 
 
 def canon(name):
@@ -103,6 +123,13 @@ def strip_suffix(name):
         if name.endswith(suffix):
             return name[:-2]
     return name
+
+
+def human_bytes(value):
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if value < 1024.0 or unit == "TiB":
+            return "%.1f %s" % (value, unit)
+        value /= 1024.0
 
 
 def natural_logs(build_dir):
@@ -162,6 +189,31 @@ def build_fit_args_source(build, item):
         return FIT_FLAG_BUILDS[build.number]
     return "no best-flag signature in this build's report"
 
+
+def expected_per_body(item, row=None):
+    """The checks the CURRENT suite expects per body: 10 + sleeve + pair.
+
+    This is the arithmetic `gates.fit_expected_checks` uses for one item over both bodies,
+    divided by two: `PER_GARMENT` (10) plus the landmark-sleeve check for a row whose
+    `sleeve_fit` runs one of the fit passes, plus the pair check for a Hands/Feet row.
+    """
+    row = row or rm.load_items().resolve(item)
+    count = gates.PER_GARMENT
+    if row.get("sleeve_fit") in SLEEVE_METHODS:
+        count += 1
+    if gates.pair_slot(item):
+        count += 1
+    return count
+
+
+def expected_suffix(item, row=None):
+    row = row or rm.load_items().resolve(item)
+    bits = ["10 per body"]
+    if row.get("sleeve_fit") in SLEEVE_METHODS:
+        bits.append("+ landmark sleeve")
+    if gates.pair_slot(item):
+        bits.append("+ pair")
+    return " ".join(bits)
 
 
 class BuildInfo(object):
@@ -245,17 +297,23 @@ class BuildInfo(object):
                 self.items.add(item)
 
 
-def scan_builds():
-    builds = {}
+def all_build_dirs():
+    """Every `build<N>` directory under clothes-fit that holds a fitted.blend, experiment included."""
+    found = {}
     for name in sorted(os.listdir(ROOT)):
         match = _BUILD.match(name)
         if not match:
             continue
-        number = int(match.group(1))
-        if number in EXPERIMENT or number in IN_FLIGHT:
-            continue
         build_dir = os.path.join(ROOT, name)
-        if not os.path.isfile(os.path.join(build_dir, "steps", "04-fit", "fitted.blend")):
+        if os.path.isfile(os.path.join(build_dir, "steps", "04-fit", "fitted.blend")):
+            found[int(match.group(1))] = build_dir
+    return found
+
+
+def scan_builds():
+    builds = {}
+    for number, build_dir in all_build_dirs().items():
+        if number in EXPERIMENT or number in IN_FLIGHT:
             continue
         if not rm.build_is_quad_remesher(build_dir):
             continue
@@ -263,21 +321,39 @@ def scan_builds():
     return builds
 
 
+def get_build(number, builds=None):
+    """BuildInfo for any numbered build, even one scan_builds deliberately skipped."""
+    builds = builds if builds is not None else {}
+    if number in builds:
+        return builds[number]
+    build_dir = os.path.join(ROOT, "build%d" % number)
+    if not os.path.isdir(os.path.join(build_dir, "steps", "04-fit")):
+        return None
+    return BuildInfo(number, build_dir)
+
+
 def body_checks(build, item):
     out = {}
-    for body in ("Male", "Female"):
+    for body in BODIES:
         rows = build.checks.get((body, item), [])
         failing = [check for check, status, _ in rows if status != "OK"]
         passed = sum(1 for _, status, _ in rows if status == "OK")
         out[body] = {"passed": passed, "expected": len(rows), "failing": failing,
-                     "rows": [{"check": c, "status": s, "value": v} for c, s, v in rows]}
+                     "rows": [{"check": c, "status": s, "value": v} for c, s, v in rows],
+                     "inferred": False}
     return out
 
 
-def log_checks(failing):
-    """Run-log verdicts name failures but not counts; keep the names per body."""
-    out = {body: {"passed": 0, "expected": 0, "failing": [], "rows": []}
-           for body in ("Male", "Female")}
+def log_checks(failing, expected=0):
+    """Run-log verdicts name failures but not counts.
+
+    For a SHIPPED row only, the counts can be inferred from the current expected set: a
+    body that recorded no failures in a full run passed every check the run expected.
+    `expected` stays 0 for the derived selection, where a lost count must never qualify as
+    a recorded full check set.
+    """
+    out = {body: {"passed": 0, "expected": 0, "failing": [], "rows": [], "inferred": False}
+           for body in BODIES}
     for line in failing:
         match = re.match(r"(Male|Female)\s+(.+?):\s+(.+)$", line)
         if not match:
@@ -285,12 +361,19 @@ def log_checks(failing):
         body, check = match.group(1), match.group(3)
         out[body]["failing"].append(check)
         out[body]["rows"].append({"check": check, "status": "FAIL",
-                                  "value": "from run.log verdict (counts lost)"})
+                                  "value": "from run.log verdict"})
+    if expected:
+        for body in BODIES:
+            out[body]["expected"] = expected
+            out[body]["passed"] = max(0, expected - len(out[body]["failing"]))
+            out[body]["inferred"] = True
     return out
 
 
-def candidate(build, item):
+def candidate(build, item, log_expected=0):
     """Evidence that THIS build fitted the item, or None."""
+    if build is None:
+        return None
     in_report = item in build.report_items
     entry = build.spec_by_item.get(item)
     flags = build_fit_args(build, item)
@@ -300,40 +383,41 @@ def candidate(build, item):
                 "spec_entry": entry, "spec_path": build.spec_path,
                 "report_total": build.report_total, "fit_args": flags,
                 "failing": ["%s %s: %s" % (b, item, c)
-                            for b in ("Male", "Female") for c in checks[b]["failing"]]}
+                            for b in BODIES for c in checks[b]["failing"]]}
     if entry is not None:
         checks = body_checks(build, item)
         return {"build": build.number, "evidence": "spec.json only", "checks": checks,
                 "spec_entry": entry, "spec_path": build.spec_path,
                 "report_total": build.report_total, "fit_args": flags,
                 "failing": ["%s %s: %s" % (b, item, c)
-                            for b in ("Male", "Female") for c in checks[b]["failing"]]}
+                            for b in BODIES for c in checks[b]["failing"]]}
     log = build.log_fits.get(item)
     if log is not None:
         failing = log["failing"]
-        checks = log_checks(failing)
+        checks = log_checks(failing, log_expected)
         return {"build": build.number, "evidence": "run.log", "checks": checks,
                 "spec_entry": None, "spec_path": "", "report_total": None, "fit_args": flags,
                 "failing": failing}
     return None
 
 
-def passes_all(cand):
-    checks = cand["checks"]
-    return all(checks.get(body, {}).get("expected", 0) > 0
-               and checks[body]["passed"] == checks[body]["expected"]
-               for body in ("Male", "Female"))
+def checks_failing(cand):
+    return sum(len(cand["checks"].get(b, {}).get("failing", [])) for b in BODIES)
+
+
+def records_full_set(cand, expected):
+    return all(cand["checks"].get(b, {}).get("expected", 0) >= expected for b in BODIES)
 
 
 def score(cand):
     checks = cand["checks"]
-    passed = sum(checks.get(b, {}).get("passed", 0) for b in ("Male", "Female"))
-    expected = sum(checks.get(b, {}).get("expected", 0) for b in ("Male", "Female"))
+    passed = sum(checks.get(b, {}).get("passed", 0) for b in BODIES)
+    expected = sum(checks.get(b, {}).get("expected", 0) for b in BODIES)
     return (passed / float(expected) if expected else -1.0, passed, expected)
 
 
 def spec_for(cand, item):
-    entry = cand.get("spec_entry")
+    entry = (cand or {}).get("spec_entry")
     if not entry:
         return {"M": None, "F": None, "path": "", "note": "no spec entry survives in this build"}
     male = json.loads(json.dumps(entry))
@@ -359,83 +443,325 @@ def load_retopo():
         return {}
 
 
-def pick(item, builds, row_fit_args=""):
-    """The record for one item, among builds that ran the ROW'S OWN recorded settings/flags.
+def retopo_build(retopo_row):
+    """The numeric retopo build the approved `_retopo` came from, or None for a legacy folder."""
+    value = (retopo_row or {}).get("retopo_build")
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip())
+    path = (retopo_row or {}).get("from_path") or ""
+    match = _RETOPO_BUILD.search(path)
+    if match:
+        return int(match.group(1))
+    return None
 
-    THE FLAGS ARE PART OF THE RESULT. A build fitted with a different `--extra-args` is a different fit even
-    when its check count is higher, so only candidates whose run flags equal the row's `fit_args` are eligible.
-    That is what keeps Long_shirt/shipped jackets off build 233/250 when they are recorded as 240/253, and it
-    is also why build 265 (no flags) cannot become a record for a flagged row.
-    """
-    pin = PINS.get(item)
-    if pin:
-        number, reason = pin
-        build = builds.get(number)
-        cand = candidate(build, item) if build else None
-        if cand is None:
-            return {"build": number, "status": "review", "checks": {},
-                    "reason": "PINNED to %s (%s) but that build holds no fit evidence for the item"
-                              % (number, reason), "spec": {"M": None, "F": None},
-                    "evidence": "missing", "fit_args": cand and cand["fit_args"] or "",
-                    "failing": []}
-        if cand["fit_args"] != row_fit_args:
-            return {"build": None, "status": "review", "checks": {},
-                    "reason": "PINNED to %s (%s) but that build ran fit_args %r while the row records %r"
-                              % (number, reason, cand["fit_args"] or "none", row_fit_args or "none"),
-                    "spec": {"M": None, "F": None}, "evidence": "wrong flags", "fit_args": cand["fit_args"],
-                    "failing": []}
-        return {"build": number, "status": "pinned", "checks": cand["checks"],
-                "reason": reason, "spec": spec_for(cand, item),
-                "evidence": cand["evidence"], "failing": cand["failing"],
-                "report_total": cand["report_total"], "fit_args": cand["fit_args"]}
 
+# ---------------------------------------------------------------------------------------------
+# Shipped-by-fingerprint scan
+# ---------------------------------------------------------------------------------------------
+
+def _file_sig(path):
+    stat = os.stat(path)
+    return {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
+
+
+def load_shipped_cache():
+    try:
+        with open(SHIPPED_CACHE, encoding="utf-8") as handle:
+            data = json.load(handle)
+        if isinstance(data, dict) and isinstance(data.get("files"), dict):
+            return data
+    except (OSError, ValueError):
+        pass
+    return {"files": {}}
+
+
+def save_shipped_cache(cache):
+    os.makedirs(os.path.dirname(SHIPPED_CACHE), exist_ok=True)
+    with open(SHIPPED_CACHE, "w", encoding="utf-8") as handle:
+        json.dump(cache, handle, indent=1, sort_keys=True)
+
+
+def fingerprint_objects(blend, objects, cache):
+    """SHA1 of `objects` in `blend`, cached by path + size + mtime."""
+    key = os.path.abspath(blend)
+    signature = _file_sig(blend)
+    entry = cache.get("files", {}).get(key)
+    objects = [name for name in objects if name]
+    if entry and entry.get("signature") == signature:
+        have = entry.get("objects") or {}
+        if all(name in have for name in objects):
+            return have
+
+    cmd = [BLENDER, "--background", blend, "--python", FINGERPRINT,
+           "--", "--objects", ",".join(objects)]
+    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=900)
+    text = proc.stdout.decode("utf-8", errors="replace")
+    found = None
+    for line in reversed(text.splitlines()):
+        if line.startswith("{") and '"objects"' in line:
+            try:
+                found = json.loads(line)["objects"]
+                break
+            except ValueError:
+                continue
+    if found is None:
+        found = {name: {"error": "no JSON from fit_fingerprint.py", "tail": text[-600:]}
+                 for name in objects}
+    cache.setdefault("files", {})[key] = {"signature": signature, "objects": found}
+    return found
+
+
+def shipped_files():
+    """build number -> [(source, path)] for fitted.blend and published build<N>.blend."""
+    files = {}
+
+    def add(number, source, path):
+        files.setdefault(number, []).append((source, path))
+
+    for name in sorted(os.listdir(ROOT)):
+        match = _BUILD.match(name)
+        if match:
+            path = os.path.join(ROOT, name, "steps", "04-fit", "fitted.blend")
+            if os.path.isfile(path):
+                add(int(match.group(1)), "fitted", path)
+            continue
+        match = _PUBLISHED.match(name)
+        if match:
+            add(int(match.group(1)), "published", os.path.join(ROOT, name))
+    for sources in files.values():
+        sources.sort(key=lambda pair: 0 if pair[0] == "fitted" else 1)
+    return files
+
+
+def scan_shipped(items, cache):
+    """Base-object SHA1s and the builds whose fitted/published blend carries each one."""
+    labels = []
+    for item in items:
+        for tag in ("M", "F"):
+            labels.append("%s_%s" % (item, tag))
+    base = fingerprint_objects(BASE_BLEND, labels, cache)
+    base_by_item = {}
+    for item in items:
+        entry = {}
+        for tag in ("M", "F"):
+            value = base.get("%s_%s" % (item, tag)) or {}
+            if value.get("sha1"):
+                entry[tag] = value
+        if entry:
+            base_by_item[item] = entry
+
+    build_fps = {}
+    for number, sources in sorted(shipped_files().items()):
+        per_source = {}
+        for source, path in sources:
+            per_source[source] = fingerprint_objects(path, labels, cache)
+        build_fps[number] = per_source
+    save_shipped_cache(cache)
+
+    shipped = {}
+    for item, base_entry in base_by_item.items():
+        matches = {"M": [], "F": []}
+        for tag in ("M", "F"):
+            want = (base_entry.get(tag) or {}).get("sha1")
+            if not want:
+                continue
+            for number, per_source in sorted(build_fps.items()):
+                for source in ("fitted", "published"):
+                    value = (per_source.get(source) or {}).get("%s_%s" % (item, tag)) or {}
+                    if value.get("sha1") == want:
+                        matches[tag].append({
+                            "build": number, "source": source,
+                            "object": value.get("object"), "verts": value.get("verts"),
+                            "sha1": want,
+                        })
+                        break
+        male = [row["build"] for row in matches["M"]]
+        female = [row["build"] for row in matches["F"]]
+        common = sorted(set(male) & set(female))
+        if common:
+            chosen, basis = common[0], "both bodies match"
+        elif male:
+            chosen, basis = male[0], "oldest male match (female has no SHA1 match)"
+        elif female:
+            chosen, basis = female[0], "oldest female match (male has no SHA1 match)"
+        else:
+            shipped[item] = {"base": base_entry, "build": None, "matches": matches,
+                             "basis": "no fitted.blend or build<N>.blend carries the SHA1"}
+            continue
+        shipped[item] = {"base": base_entry, "build": chosen, "matches": matches,
+                         "basis": basis, "common": common}
+    return shipped, base_by_item
+
+
+# ---------------------------------------------------------------------------------------------
+# Picking a record
+# ---------------------------------------------------------------------------------------------
+
+def empty_checks():
+    return {body: {"passed": 0, "expected": 0, "failing": [], "rows": [], "inferred": False}
+            for body in BODIES}
+
+
+def strip_rows(checks):
+    return {body: {"passed": checks.get(body, {}).get("passed", 0),
+                   "expected": checks.get(body, {}).get("expected", 0),
+                   "failing": list(checks.get(body, {}).get("failing", [])),
+                   "inferred": bool(checks.get(body, {}).get("inferred"))}
+            for body in BODIES}
+
+
+def pin_record(item, builds, row_fit_args, shipped):
+    number, reason = PINS[item]
+    build = get_build(number, builds)
+    cand = candidate(build, item) if build else None
+    if cand is None:
+        return {"build": number, "status": "review", "checks": empty_checks(),
+                "reason": "PINNED to %s (%s) but that build holds no fit evidence for the item"
+                          % (number, reason), "spec": {"M": None, "F": None},
+                "evidence": "missing", "fit_args": cand and cand["fit_args"] or "",
+                "failing": [], "candidate": None}
+    if cand["fit_args"] != row_fit_args:
+        return {"build": None, "status": "review", "checks": empty_checks(),
+                "reason": "PINNED to %s (%s) but that build ran fit_args %r while the row records %r"
+                          % (number, reason, cand["fit_args"] or "none", row_fit_args or "none"),
+                "spec": {"M": None, "F": None}, "evidence": "wrong flags",
+                "fit_args": cand["fit_args"], "failing": [], "candidate": cand}
+    result = {"build": number, "status": "pinned", "checks": cand["checks"],
+              "reason": reason, "spec": spec_for(cand, item),
+              "evidence": cand["evidence"], "failing": cand["failing"],
+              "report_total": cand["report_total"], "fit_args": cand["fit_args"],
+              "candidate": cand}
+    if shipped and shipped.get("build") is not None:
+        if shipped["build"] == number:
+            result["reason"] += "; agrees with the shipped-by-fingerprint build"
+        else:
+            result["pin_disagrees_with_shipped"] = shipped["build"]
+            result["reason"] += ("; PIN DISAGREES WITH FINGERPRINT: the base object's SHA1 is carried "
+                                 "by build %s (oldest match), not the pinned %s"
+                                 % (shipped["build"], number))
+    return result
+
+
+def shipped_record(item, builds, shipped, expected):
+    number = shipped["build"]
+    build = get_build(number, builds)
+    cand = candidate(build, item, expected) if build else None
+    checks = cand["checks"] if cand else empty_checks()
+    if cand is None:
+        checks_source = "no checks recorded in this build (report overwritten or item not checked)"
+    elif cand["evidence"] == "run.log":
+        checks_source = ("run.log verdict; counts inferred from the row's current %d checks/body"
+                         % expected)
+    else:
+        checks_source = cand["evidence"]
+    matches = shipped["matches"]
+    reason = ("SHA1 matches clothes-base (%s / %s); oldest of %d male and %d female match(es) - %s"
+              % ((shipped["base"].get("M") or {}).get("sha1", "-"),
+                 (shipped["base"].get("F") or {}).get("sha1", "-"),
+                 len(matches["M"]), len(matches["F"]), shipped["basis"]))
+    if cand is None:
+        reason += "; this build's report records no checks for the item, so none can be shown"
+    return {"build": number, "status": "shipped", "checks": checks, "reason": reason,
+            "spec": spec_for(cand, item), "evidence": cand["evidence"] if cand else "fingerprint",
+            "failing": cand["failing"] if cand else [],
+            "report_total": cand["report_total"] if cand else None,
+            "fit_args": cand["fit_args"] if cand else "",
+            "candidate": cand, "shipped": shipped, "checks_source": checks_source,
+            "fingerprints": {tag: shipped["base"].get(tag) for tag in ("M", "F")}}
+
+
+def derived_record(item, builds, row_fit_args, expected):
     cands = [c for c in (candidate(b, item) for b in builds.values()) if c]
     if not cands:
-        return {"build": None, "status": "review", "checks": {},
+        return {"build": None, "status": "review", "checks": empty_checks(),
                 "reason": "no scanned build fitted this item (hand-authored base object)",
                 "spec": {"M": None, "F": None}, "evidence": "none", "failing": [],
-                "fit_args": ""}
-    cands = [c for c in cands if c["fit_args"] == row_fit_args]
-    if not cands:
-        return {"build": None, "status": "review", "checks": {},
-                "reason": "no scanned build fitted this item with the row's fit_args (%r)"
-                          % (row_fit_args or "none"),
+                "fit_args": "", "candidate": None}
+    flagged = [c for c in cands if c["fit_args"] == row_fit_args]
+    if not flagged:
+        numbers = ", ".join(str(c["build"]) for c in sorted(cands, key=lambda c: c["build"]))
+        return {"build": None, "status": "review", "checks": empty_checks(),
+                "reason": "no scanned build fitted this item with the row's fit_args (%r); "
+                          "fitted in builds %s with other flags"
+                          % (row_fit_args or "none", numbers),
                 "spec": {"M": None, "F": None}, "evidence": "wrong flags", "failing": [],
-                "fit_args": ""}
+                "fit_args": "", "candidate": None}
 
-    passing = [c for c in cands if passes_all(c)]
-    if passing:
-        best = max(passing, key=lambda c: c["build"])
+    qualified = [c for c in flagged if records_full_set(c, expected)]
+    if qualified:
+        best = min(qualified, key=lambda c: (checks_failing(c), -c["build"]))
+        reason = ("fewest failing checks (%d) among %d build(s) that recorded the full current %d "
+                  "checks/body and ran the row's fit_args; newest on a tie"
+                  % (checks_failing(best), len(qualified), expected))
         return {"build": best["build"], "status": "derived", "checks": best["checks"],
-                "reason": "newest build with all item checks passing on both bodies and the row's fit_args",
-                "spec": spec_for(best, item), "evidence": best["evidence"],
-                "failing": [], "report_total": best["report_total"], "fit_args": best["fit_args"]}
+                "reason": reason, "spec": spec_for(best, item), "evidence": best["evidence"],
+                "failing": best["failing"], "report_total": best["report_total"],
+                "fit_args": best["fit_args"], "candidate": best,
+                "checks_source": best["evidence"]}
 
-    ranked = sorted(cands, key=lambda c: (score(c), c["build"]), reverse=True)
+    ranked = sorted(flagged, key=lambda c: (score(c), c["build"]), reverse=True)
     best = ranked[0]
-    top = [c for c in ranked if score(c) == score(best)]
-    tied = len({c["build"] for c in top}) > 1
-    passed, expected = score(best)[1], score(best)[2]
-    missing = [b for b in ("Male", "Female")
-               if best["checks"].get(b, {}).get("expected", 0) == 0]
-    if missing:
-        reason = ("build %d fitted the item but recorded no %s checks, so both bodies "
-                  "cannot be verified" % (best["build"], "/".join(missing)))
-    else:
-        reason = ("no build passes every check on both bodies; best is build %d at %d/%d"
-                  % (best["build"], passed, expected))
-    if expected == 0:
-        reason = ("build %d fitted the item but its checks survive only in a run.log "
-                  "(verdict recorded, counts lost)" % best["build"])
-    if tied:
-        reason += "; tie between builds %s" % ", ".join(str(c["build"]) for c in top)
+    full = [c for c in flagged if records_full_set(c, expected)]
+    recorded = max((c["checks"].get(b, {}).get("expected", 0)
+                    for c in flagged for b in BODIES), default=0)
+    male_only = all(c["checks"].get("Female", {}).get("expected", 0) == 0 for c in flagged)
+    female_only = all(c["checks"].get("Male", {}).get("expected", 0) == 0 for c in flagged)
+    numbers = sorted(c["build"] for c in flagged)
+    reason = ("no build recorded the full current %d checks/body (%s) with the row's fit_args"
+              % (expected, expected_suffix(item)))
+    if male_only and not female_only:
+        reason += "; female never fitted (only male checks were recorded)"
+    elif female_only and not male_only:
+        reason += "; male never fitted (only female checks were recorded)"
+    reason += "; builds that fitted it: %s (best recorded %d checks/body)" % (
+        _ranges(numbers), recorded)
+    if full:
+        reason += "; %d build(s) recorded the full set but none is the chosen tie" % len(full)
     if best["failing"]:
-        reason += "; failing: " + "; ".join(best["failing"])
-    return {"build": best["build"], "status": "review", "checks": best["checks"],
+        reason += "; best build %d has %d failing: %s" % (
+            best["build"], checks_failing(best), "; ".join(best["failing"]))
+    return {"build": None, "status": "review", "checks": best["checks"],
             "reason": reason, "spec": spec_for(best, item), "evidence": best["evidence"],
             "failing": best["failing"], "report_total": best["report_total"],
-            "fit_args": best["fit_args"]}
+            "fit_args": best["fit_args"], "candidate": best,
+            "best_candidate": best["build"],
+            "checks_source": best["evidence"]}
 
+
+def _ranges(numbers):
+    """'71-93, 181' from a sorted build list, for readable review reasons."""
+    if not numbers:
+        return "none"
+    spans, start, previous = [], numbers[0], numbers[0]
+    for number in numbers[1:]:
+        if number == previous + 1:
+            previous = number
+            continue
+        spans.append(str(start) if start == previous else "%d-%d" % (start, previous))
+        start = previous = number
+    spans.append(str(start) if start == previous else "%d-%d" % (start, previous))
+    return ", ".join(spans)
+
+
+def pick(item, builds, row_fit_args, shipped, expected):
+    if item in PINS:
+        return pin_record(item, builds, row_fit_args, shipped)
+    if shipped and shipped.get("build") is not None:
+        return shipped_record(item, builds, shipped, expected)
+    result = derived_record(item, builds, row_fit_args, expected)
+    if shipped:
+        result["reason"] = ("clothes-base holds fitted objects for this item but no scanned blend "
+                            "carries their SHA1. " + result["reason"])
+    return result
+
+
+# ---------------------------------------------------------------------------------------------
+# Fingerprints of the chosen build (derived / pinned rows)
+# ---------------------------------------------------------------------------------------------
 
 def fingerprint_one(blend, item):
     cmd = [BLENDER, "--background", blend, "--python", FINGERPRINT, "--", "--item", item]
@@ -451,7 +777,7 @@ def fingerprint_one(blend, item):
             "tail": text[-800:]}
 
 
-def fingerprint_all(records, workers=2):
+def fingerprint_all(records, workers=3):
     cache = {}
     if os.path.isfile(CACHE_JSON):
         try:
@@ -462,7 +788,7 @@ def fingerprint_all(records, workers=2):
     todo, seen = [], set()
     for rec in records:
         build = rec.get("good_build")
-        if build is None:
+        if build is None or rec.get("status") == "shipped":
             continue
         key = "%d|%s" % (build, rec["item"])
         if key not in cache and key not in seen:
@@ -485,6 +811,8 @@ def fingerprint_all(records, workers=2):
         with open(CACHE_JSON, "w", encoding="utf-8") as handle:
             json.dump(cache, handle, indent=1, sort_keys=True)
     for rec in records:
+        if rec.get("status") == "shipped":
+            continue
         build = rec.get("good_build")
         if build is None:
             rec["fingerprints"] = {"M": None, "F": None}
@@ -493,68 +821,162 @@ def fingerprint_all(records, workers=2):
                                         {"M": None, "F": None})
 
 
-def build_records(builds, retopo):
+# ---------------------------------------------------------------------------------------------
+# Records
+# ---------------------------------------------------------------------------------------------
+
+def _fit_args_source_for(number, item, builds):
+    if number is None:
+        return "no good build"
+    build = get_build(number, builds)
+    if build is None:
+        return "published build<N>.blend only; no steps/04-fit to read flags from"
+    return build_fit_args_source(build, item)
+
+
+def build_records(builds, retopo, shipped):
     items = rm.load_items()
     records = []
     for item, row in items.ITEMS.items():
         row_args = " ".join(str(items.resolve(item).get("fit_args") or "").split())
-        picked = pick(item, builds, row_args)
-        blend = (os.path.join(ROOT, "build%d" % picked["build"], "steps", "04-fit", "fitted.blend")
-                 if picked["build"] is not None else "")
-        source = source_for(item, picked["spec"].get("M"))
+        expected = expected_per_body(item)
+        picked = pick(item, builds, row_args, shipped.get(item), expected)
+        number = picked["build"]
+        blend = ""
+        blend_source = ""
+        if number is not None:
+            fitted = os.path.join(ROOT, "build%d" % number, "steps", "04-fit", "fitted.blend")
+            published = os.path.join(ROOT, "build%d.blend" % number)
+            if os.path.isfile(fitted):
+                blend, blend_source = fitted, "steps/04-fit/fitted.blend"
+            elif os.path.isfile(published):
+                blend, blend_source = published, "build%d.blend" % number
+        source = source_for(item, (picked.get("spec") or {}).get("M"))
         r = retopo.get(item, {})
-        checks = picked["checks"]
-        build = builds.get(picked["build"]) if picked["build"] is not None else None
-        records.append({
+        picked_checks = picked["checks"]
+        # KEEP ENTRIES ARE FOLDER NAMES, not bare numbers: a fit lives in `build<N>`, an approved retopo in
+        # `retopo-build<N>` (or a legacy folder such as `swat-retopo`), and the prune must not confuse them.
+        # A review row keeps its best candidate too - it is the only fit that garment has.
+        keep = set()
+        for fit_build in (number, PINS.get(item, (None,))[0], picked.get("best_candidate")):
+            if fit_build is not None:
+                keep.add("build%d" % fit_build)
+        rb = retopo_build(r)
+        if rb is not None:
+            keep.add("retopo-build%d" % rb)
+        legacy = os.path.relpath(r.get("from_path") or ROOT, ROOT).split(os.sep)[0]
+        if rb is None and legacy not in (".", "..") and os.path.isdir(os.path.join(ROOT, legacy)):
+            keep.add(legacy)
+        record = {
             "item": item,
             "slot": row["slot"],
-            "good_build": picked["build"],
+            "good_build": number,
             "status": picked["status"],
             "reason": picked["reason"],
             "evidence": picked["evidence"],
+            "expected_checks_per_body": expected,
             # THE ROW'S RECORDED FLAGS: the value a refit will pass. `good_build_fit_args` is what the
             # recorded build ACTUALLY ran, so a mismatch is visible instead of implied.
             "fit_args": row_args,
-            "good_build_fit_args": (build_fit_args(build, item) if build else ""),
-            "fit_args_source": (build_fit_args_source(build, item) if build else "no good build"),
-            "checks": {
-                "Male": {"passed": checks.get("Male", {}).get("passed", 0),
-                         "expected": checks.get("Male", {}).get("expected", 0),
-                         "failing": checks.get("Male", {}).get("failing", [])},
-                "Female": {"passed": checks.get("Female", {}).get("passed", 0),
-                           "expected": checks.get("Female", {}).get("expected", 0),
-                           "failing": checks.get("Female", {}).get("failing", [])},
-            },
+            "good_build_fit_args": (picked.get("fit_args") or ""),
+            "fit_args_source": (_fit_args_source_for(number, item, builds)),
+            "checks": strip_rows(picked_checks),
+            "checks_source": picked.get("checks_source", picked["evidence"]),
+            "failing": picked["failing"],
             "spec": picked["spec"],
             "fitted_blend": blend,
+            "fitted_blend_source": blend_source,
             "source": {
                 "clothes_source_object": source["object"],
                 "retopo_kind": r.get("retopo_kind", "MISSING"),
                 "retopo_path": r.get("from_path", ""),
-                "from_build": r.get("retopo_build"),
+                "from_build": rb,
             },
-            "fingerprints": {"M": None, "F": None},
-            "refit_command": REFIT % (item, picked["build"] if picked["build"] is not None else "<N>"),
-        })
+            "fingerprints": picked.get("fingerprints", {"M": None, "F": None}),
+            "refit_command": REFIT % (item, number if number is not None else "<N>"),
+            "keep_builds": sorted(keep),
+        }
+        if picked.get("best_candidate") is not None:
+            record["best_candidate"] = picked["best_candidate"]
+        if picked.get("pin_disagrees_with_shipped") is not None:
+            record["pin_disagrees_with_shipped"] = picked["pin_disagrees_with_shipped"]
+        if "shipped" in picked:
+            shipped_row = picked["shipped"]
+            record["shipped"] = {
+                "build": shipped_row.get("build"),
+                "basis": shipped_row.get("basis"),
+                "sha1": {tag: (shipped_row.get("base") or {}).get(tag, {}).get("sha1")
+                         for tag in ("M", "F")},
+                "objects": {tag: (shipped_row.get("base") or {}).get(tag, {}).get("object")
+                            for tag in ("M", "F")},
+                "matches": {
+                    tag: [{"build": m["build"], "source": m["source"],
+                           "object": m["object"], "verts": m["verts"]}
+                          for m in shipped_row["matches"][tag]]
+                    for tag in ("M", "F")
+                },
+            }
+        records.append(record)
     return records
 
 
-def fmt_checks(rec):
-    out = []
-    for tag in ("Male", "Female"):
-        c = rec["checks"][tag]
-        out.append("%d/%d" % (c["passed"], c["expected"]) if c["expected"] else "-")
-    return out
+def build_disk_bytes(folder):
+    """Everything a kept folder owns on disk: `<folder>/` (recursive) plus `<folder>.blend` if published."""
+    total = 0
+    paths = []
+    build_dir = os.path.join(ROOT, folder)
+    if os.path.isdir(build_dir):
+        dir_total = 0
+        for base, _dirs, files in os.walk(build_dir):
+            for name in files:
+                try:
+                    dir_total += os.path.getsize(os.path.join(base, name))
+                except OSError:
+                    pass
+        total += dir_total
+        paths.append({"path": folder + "/", "bytes": dir_total})
+    published = os.path.join(ROOT, folder + ".blend")
+    if os.path.isfile(published):
+        size = os.path.getsize(published)
+        total += size
+        paths.append({"path": folder + ".blend", "bytes": size})
+    return total, paths
 
 
-def write_json(records):
+def keep_build_summary(records):
+    union = sorted({folder for rec in records for folder in rec["keep_builds"]},
+                   key=lambda name: (re.sub(r"\d+", "", name), int(re.sub(r"\D", "", name) or 0)))
+    detail = {}
+    total = 0
+    for folder in union:
+        size, paths = build_disk_bytes(folder)
+        detail[folder] = {"bytes": size, "paths": paths,
+                          "items": [rec["item"] for rec in records if folder in rec["keep_builds"]]}
+        total += size
+    return union, total, detail
+
+
+def write_json(records, keep, keep_bytes, keep_detail, shipped):
     payload = {
-        "generated": "2026-10-26",
+        "generated": time.strftime("%Y-%m-%d"),
         "root": ROOT,
+        "base_blend": BASE_BLEND,
         "blender": BLENDER,
         "fingerprint_contract": "sha1(for v in vertices: '%.9f %.9f %.9f\\n' % local co)",
+        "rule": "shipped by SHA1 against clothes-base first; otherwise builds recording the full current "
+                "check set, fewest failing, newest on a tie; pins win",
         "pins": {k: {"build": v[0], "reason": v[1]} for k, v in PINS.items()},
         "fit_flag_builds": {str(k): v for k, v in FIT_FLAG_BUILDS.items()},
+        "shipped": {item: {"build": row.get("build"), "basis": row.get("basis"),
+                           "sha1": {tag: (row.get("base") or {}).get(tag, {}).get("sha1")
+                                    for tag in ("M", "F")},
+                           "matches": {tag: [m["build"] for m in row["matches"][tag]]
+                                       for tag in ("M", "F")}}
+                    for item, row in sorted(shipped.items())},
+        "keep_builds": keep,
+        "keep_builds_size_bytes": keep_bytes,
+        "keep_builds_size": human_bytes(keep_bytes),
+        "keep_builds_detail": keep_detail,
         "items": records,
     }
     with open(OUT_JSON, "w", encoding="utf-8") as handle:
@@ -562,60 +984,112 @@ def write_json(records):
         handle.write("\n")
 
 
-def write_md(records):
-    lines = ["# Garment records", "",
-             "Generated by `scripts/complete-asset/garment_record.py`. Each row is the newest",
-             "build that actually FITTED the item (report/spec/run-log evidence, not just an",
-             "inherited object) with every item check passing on both bodies, unless a PIN",
-             "records a hand decision. `review` means no such build exists or the evidence is",
-             "ambiguous - the best-scoring build is recorded and every failing check is named.", "",
-             "A build is only eligible when the flags it RAN with equal the row's recorded `fit_args`;",
-             "the two are shown side by side. `none` means the historical command, no extra flags.", "",
-             "| item | slot | good build | status | fit_args (row) | build flags (actual) | checks M | checks F | reason |",
-             "|---|---|---|---|---|---|---|---|---|"]
+def _md_cell(value, limit=200):
+    text = str(value).replace("|", "/").replace("\n", " ")
+    return text if len(text) <= limit else text[:limit - 3] + "..."
+
+
+def write_md(records, keep, keep_bytes, keep_detail):
+    counts = {}
     for rec in records:
-        m, f = fmt_checks(rec)
-        reason = rec["reason"].replace("|", "/")
-        if len(reason) > 180:
-            reason = reason[:177] + "..."
-        row_args = rec.get("fit_args") or "none"
-        build_args = rec.get("good_build_fit_args") or "none"
-        lines.append("| %s | %s | %s | %s | `%s` | `%s` | %s | %s | %s |" % (
-            rec["item"], rec["slot"], rec["good_build"] if rec["good_build"] is not None else "-",
-            rec["status"], row_args, build_args, m, f, reason))
-    lines += ["", "## Pins", ""]
-    for item, (number, reason) in sorted(PINS.items()):
-        lines.append("- `%s` -> build %d - %s" % (item, number, reason))
-    lines += ["", "## Builds that ran the White_Shirt best flag set", "",
-              "Recorded because these builds' `spec.json` predates the `fit_args` key; each entry is",
-              "the lab script / report the flag set was read from, not an inference.", ""]
-    for number in sorted(FIT_FLAG_BUILDS):
-        lines.append("- build %d - %s" % (number, FIT_FLAG_BUILDS[number]))
+        counts[rec["status"]] = counts.get(rec["status"], 0) + 1
+    lines = ["# Garment records", "",
+             "Generated by `scripts/complete-asset/garment_record.py`. Each row is this garment's one",
+             "GOOD build for pruning:", "",
+             "1. **shipped** - the oldest build whose `steps/04-fit/fitted.blend` or `build<N>.blend`",
+             "   carries the same vertex SHA1 as the fitted object in `clothes-fit/clothes-base.blend`.",
+             "   Its check count is whatever that build recorded.",
+             "2. **derived** - otherwise, the build with the fewest failing checks among those that",
+             "   recorded the item's FULL current expected check set (`10 per body + sleeve + pair`)",
+             "   with the row's `fit_args`; newest on a tie.",
+             "3. **pinned** - a hand decision; a pin that disagrees with a SHA1 match is flagged.",
+             "4. **review** - no qualifying build; the measured reason is in the row and repeated below.",
+             "",
+             "Status counts: " + ", ".join("**%s**=%d" % (k, counts[k]) for k in sorted(counts)) + "",
+             "`keep_builds` (top level) is the union of every row's good/pinned/best-candidate `build<N>`, the",
+             "folder its approved `_retopo` came from, and any legacy retopo folder: **%d folders, %s** on disk."
+             % (len(keep), human_bytes(keep_bytes)), "",
+             "| item | slot | good build | status | checks M | checks F | failing | reason |",
+             "|---|---|---|---|---|---|---|---|"]
+    for rec in records:
+        m = rec["checks"]["Male"]
+        f = rec["checks"]["Female"]
+        m_text = "%d/%d" % (m["passed"], m["expected"]) if m["expected"] else (
+            "0/0" if rec["checks_source"].startswith("no checks") else "-")
+        f_text = "%d/%d" % (f["passed"], f["expected"]) if f["expected"] else (
+            "0/0" if rec["checks_source"].startswith("no checks") else "-")
+        failing = rec["failing"] or []
+        fail_text = "; ".join(failing) if failing else "-"
+        lines.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (
+            rec["item"], rec["slot"],
+            rec["good_build"] if rec["good_build"] is not None else "-",
+            rec["status"], m_text, f_text, _md_cell(fail_text, 160), _md_cell(rec["reason"], 220)))
+    lines += ["", "## Shipped by fingerprint (SHA1 matches)", "",
+              "SHA1 contract: `sha1(for v in vertices: \"%.9f %.9f %.9f\\n\" % local co)`.",
+              "`matches` is every build carrying the same SHA1; the good build is the oldest.",
+              "",
+              "| item | object | SHA1 | oldest build | other matching builds |",
+              "|---|---|---|---|---|"]
+    shipped_rows = [rec for rec in records if rec["status"] == "shipped"]
+    for rec in shipped_rows:
+        for tag in ("M", "F"):
+            obj = rec["shipped"]["objects"].get(tag) or "-"
+            sha = rec["shipped"]["sha1"].get(tag) or "-"
+            matches = rec["shipped"]["matches"].get(tag) or []
+            others = [str(m["build"]) for m in matches if m["build"] != rec["good_build"]]
+            lines.append("| %s | %s | `%s` | %s | %s |" % (
+                rec["item"], obj, sha, rec["good_build"],
+                ", ".join(others[:12]) + (" ..." if len(others) > 12 else "") if others else "-"))
     lines += ["", "## Review rows", ""]
+    any_review = False
     for rec in records:
         if rec["status"] != "review":
             continue
+        any_review = True
         lines.append("### %s" % rec["item"])
         lines.append("")
-        lines.append("- good build: %s (%s)" % (
-            rec["good_build"] if rec["good_build"] is not None else "none", rec["evidence"]))
+        lines.append("- good build: none%s" % (
+            " (best candidate: %s)" % rec["best_candidate"] if rec.get("best_candidate") else ""))
+        lines.append("- expected: %d checks per body (%s)" % (
+            rec["expected_checks_per_body"], expected_suffix(rec["item"])))
         lines.append("- %s" % rec["reason"])
         for tag in ("Male", "Female"):
             c = rec["checks"][tag]
             if c["failing"]:
                 lines.append("- %s failing: %s" % (tag, ", ".join(c["failing"])))
-        lines.append("- refit: `%s`" % rec["refit_command"])
+        lines.append("- kept: %s" % (", ".join(rec["keep_builds"]) or "none"))
         lines.append("")
-    lines += ["## Notes", "",
-              "- Builds 255-259 (QuadriFlow/QuadWild bake-off) are never good.",
-              "- Builds 262-279 are the fit-args task's in-flight / verification runs (they reproduce a",
-              "  shipped fit rather than ship a new one); re-run this script after they settle to use them.",
-              "- `fit_args` is the row's recorded extra command line for `EquipClothesOnUmaBody.py`; the",
-              "  pipeline runs one Equip invocation per distinct value and chains them. `none` = no flags.",
-              "- `good_build_fit_args` is what the recorded build actually ran; for builds before the key",
-              "  existed it comes from the lab script / report mapped by `FIT_FLAG_BUILDS`.",
-              "- `spec.F` is the same fit spec as `spec.M` with `item_name` set to `<Item>_F`:",
-              "  `spec.json` stores one row per item and the pipeline mirrors it (SUFFIX).",
+    if not any_review:
+        lines.append("_None._")
+        lines.append("")
+    lines += ["## Pins", ""]
+    for item in sorted(PINS):
+        number, reason = PINS[item]
+        rec = next((r for r in records if r["item"] == item), None)
+        mark = ""
+        if rec and rec.get("pin_disagrees_with_shipped") is not None:
+            mark = " - **DISAGREES with shipped build %s**" % rec["pin_disagrees_with_shipped"]
+        lines.append("- `%s` -> build %d - %s%s" % (item, number, reason, mark))
+    lines += ["", "## keep_builds", "",
+              "Union over all 40 rows of the good/pinned/best-candidate fit build + the retopo folder.",
+              "**%d folders, %s**. Size is everything the folder owns: `<folder>/` recursively"
+              % (len(keep), human_bytes(keep_bytes)),
+              "plus `<folder>.blend` when it exists.", "",
+              "| folder | size | kept for |", "|---|---:|---|"]
+    for folder in keep:
+        detail = keep_detail[folder]
+        lines.append("| %s | %s | %s |" % (
+            folder, human_bytes(detail["bytes"]), _md_cell(", ".join(detail["items"]), 120)))
+    lines += ["", "## Notes", "",
+              "- Builds 255-259 (QuadriFlow/QuadWild bake-off) are never a derived record.",
+              "- Builds 262-279 are the fit-args task's verification reproductions; they are",
+              "  fingerprinted but never become a derived record (the oldest match wins for shipped).",
+              "- `shipped` scans BOTH `steps/04-fit/fitted.blend` and a published `build<N>.blend`.",
+              "- `checks_source` says where the check rows came from. A shipped build whose report was",
+              "  overwritten shows `run.log verdict` with counts inferred from the current expected set,",
+              "  or `no checks recorded` - never an invented pass.",
+              "- `fit_args` is the row's recorded extra command line; `good_build_fit_args` is what the",
+              "  recorded build actually ran.",
               ""]
     with open(OUT_MD, "w", encoding="utf-8") as handle:
         handle.write("\n".join(lines))
@@ -624,27 +1098,40 @@ def write_md(records):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-fingerprint", action="store_true")
+    ap.add_argument("--rescan-shipped", action="store_true",
+                    help="ignore the shipped_scan cache and re-hash every fitted/published blend")
     ap.add_argument("--verbose", action="store_true")
     opts = ap.parse_args()
 
     builds = scan_builds()
     print("scanned %d builds (%s)" % (len(builds), ", ".join(map(str, sorted(builds)[-8:]))))
-    records = build_records(builds, load_retopo())
+    items = list(rm.load_items().ITEMS)
+    cache = load_shipped_cache()
+    if opts.rescan_shipped:
+        cache = {"files": {}}
+    print("shipped: hashing clothes-base and %d build blend(s)..." % len(shipped_files()), flush=True)
+    shipped, base_by_item = scan_shipped(items, cache)
+    records = build_records(builds, load_retopo(), shipped)
     if not opts.no_fingerprint:
         fingerprint_all(records)
-    write_json(records)
-    write_md(records)
+    keep, keep_bytes, keep_detail = keep_build_summary(records)
+    write_json(records, keep, keep_bytes, keep_detail, shipped)
+    write_md(records, keep, keep_bytes, keep_detail)
     counts = {}
     for rec in records:
         counts[rec["status"]] = counts.get(rec["status"], 0) + 1
     print("wrote %s and %s" % (OUT_JSON, OUT_MD))
     print("status: " + ", ".join("%s=%d" % (k, counts[k]) for k in sorted(counts)))
-    print("%-26s %-6s %-8s %-7s %-7s" % ("item", "build", "status", "M", "F"))
+    print("keep_builds: %d build(s), %s" % (len(keep), human_bytes(keep_bytes)))
+    print("%-26s %-6s %-8s %-7s %-7s %s" % ("item", "build", "status", "M", "F", "failing"))
     for rec in records:
-        m, f = fmt_checks(rec)
-        print("%-26s %-6s %-8s %-7s %-7s" % (
+        m = rec["checks"]["Male"]
+        f = rec["checks"]["Female"]
+        m_text = "%d/%d" % (m["passed"], m["expected"]) if m["expected"] else "0/0"
+        f_text = "%d/%d" % (f["passed"], f["expected"]) if f["expected"] else "0/0"
+        print("%-26s %-6s %-8s %-7s %-7s %s" % (
             rec["item"], rec["good_build"] if rec["good_build"] is not None else "-",
-            rec["status"], m, f))
+            rec["status"], m_text, f_text, "; ".join(rec["failing"])[:110]))
         if opts.verbose and rec["status"] == "review":
             print("    " + rec["reason"])
 

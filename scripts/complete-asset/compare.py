@@ -72,8 +72,31 @@ def build_info(number):
     return gr.BuildInfo(number, build_dir)
 
 
-def evidence(build, item):
-    cand = gr.candidate(build, item)
+def evidence(build, item, record=None):
+    # Pass the current expected set so a shipped build whose report was overwritten can show
+    # its run.log verdict as counts (e.g. build218's Police rows) instead of a bare 0/0.
+    cand = gr.candidate(build, item, gr.expected_per_body(item))
+    shipped = bool(record and record.get("status") == "shipped"
+                   and record.get("good_build") == build.number)
+    if shipped:
+        # The record proves this build by the clothes-base SHA1, not by a report row. Say so
+        # here, or the sheet labels the shipped build "inherited" and contradicts the record.
+        checks = {}
+        for body in ("Male", "Female"):
+            stored = (record.get("checks") or {}).get(body) or {}
+            failing = list(stored.get("failing") or [])
+            checks[body] = {
+                "passed": stored.get("passed", 0),
+                "expected": stored.get("expected", 0),
+                "failing": failing,
+                "rows": [{"check": name.rsplit(": ", 1)[-1], "status": "FAIL",
+                          "value": "recorded failing check"} for name in failing],
+            }
+        label = "shipped by SHA1 match against clothes-base"
+        if cand is not None:
+            label += " (%s)" % cand["evidence"]
+        return {"fitted": True, "label": label, "checks": checks,
+                "total": build.report_total, "cand": cand}
     if cand is None:
         return {"fitted": False, "label": "inherited (not named in report/spec/run log)",
                 "checks": {}, "total": build.report_total, "cand": None}
@@ -259,8 +282,9 @@ def main():
     b_num = resolve_build(opts.build_b, item)
     a = build_info(a_num)
     b = build_info(b_num)
-    a_ev = evidence(a, item)
-    b_ev = evidence(b, item)
+    record = load_record(item)
+    a_ev = evidence(a, item, record)
+    b_ev = evidence(b, item, record)
     out_dir = opts.out or os.path.join(gr.REPO, "artifacts", "garment-record", "compare",
                                        "%s-%d-vs-%d" % (item, a_num, b_num))
     os.makedirs(out_dir, exist_ok=True)
