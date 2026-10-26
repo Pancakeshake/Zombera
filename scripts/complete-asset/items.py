@@ -296,18 +296,17 @@ ITEMS = {
     # hers +10.1 cm -> -7.0 cm. The last step was the only one that closed HER: her front panel is a separate
     # island from the shell AND its hem sits ~13 cm above the back's, so a shared delta tracked it 10 cm behind
     # through three runs (10.1 -> 7.2 -> 5.9 -> 4.5 cm) while he closed after the first.
-    # `drop_invented`: the remesher stretches a membrane across the collar (124 faces). Without it the cut leaves no
-    # collar loop and the openings gate fails (`missing=collar`, build 218 and 224); with it the cut finds hem, collar
-    # and both cuffs, and the fit improved (chest-step4: score 88.57/104.49 -> 84.41/92.53, folds 58/197 -> 42/80).
+    # `drop_invented` auto True (non-legwear, cut): the 124-face collar membrane is dropped, which found hem/collar/cuffs
+    # (build 224) and improved the fit (chest-step4 score 88.57/104.49 -> 84.41/92.53, folds 58/197 -> 42/80).
     "Police_Shirt":  dict(slot="Chest", conform=True, shaped=False, hem_to_waist=0.085, hem_blend_below=0.22, hem_island=True,
-                          drop_invented=True, source_clean="all", set_name="Police"),  # ripped import: keep build-218 clean
+                          source_clean="all", set_name="Police"),  # DIFFERS: auto "rips" (2 rip loops, missing hem/collar/cuff); pin keeps build-218 all-clean
     # ...and the trousers wear HIGHER, which is the other half of closing that gap. `place_lift_m` on a trouser is
     # the rise: it lifts the waistband seat rigidly (seat 1.0832 -> 1.1132 m on him, 1.1268 -> 1.1568 m on her),
     # so the waist comes up without stretching the legs - the knob did not exist for a trouser until now.
     # NOT `drop_invented`: tried in build 226 - its 4 membranes (61 faces) are not the leg ends. Removing them cut
     # holes in the thighs and hip (r 74-100 mm at z 0.31-0.72) while both ankle ends stayed capped.
     "Police_Pants":  dict(slot="Legs", conform=True, pants=False, place_lift_m=0.03,
-                          source_clean="all", set_name="Police"),  # ripped import: keep build-218 behaviour
+                          source_clean="all", set_name="Police"),  # DIFFERS: auto False (0 boundary loops, inert); pin keeps build-218 all-clean
     # THE CAP HAS ITS OWN PLACER (`headwear_cap`), and it replaces the hand seat that was here. `place_headwear_helmet`
     # anchors a hat's top 4 mm BELOW the skull's top, which puts the skull outside the crown by construction - measured
     # 232 of 580 face centres inside the body (40 %) and a pink disc at the crown in the render. `place_headwear_cap`
@@ -320,7 +319,7 @@ ITEMS = {
     # `Police_Hat_source` has nothing there (1 face in that volume); the retopo has 85 connected faces a median 103 mm
     # from any authored face. `drop_invented` has the cut remove them (`AgentScripts/probe_retopo_invented.py`).
     "Police_Hat":    dict(slot="Helmet", median_allowed_m=0.050, placer="headwear_cap", front_axis="-Y",
-                          drop_invented=True, source_clean="all", set_name="Police"),  # ripped import: keep build-218
+                          source_clean="all", set_name="Police"),  # DIFFERS: auto False (0 boundary loops); pin keeps build-218 all-clean
     # HEADWEAR TEST SET, added by hand 2026-10-24 to `Clothes Source` in build218.blend: two more shapes for the helmet
     # placer beside the SWAT control. Both fronts were read off side projections of the source, not guessed:
     #   Fire_Man_Helmet - dome, tall FRONT SHIELD and short peak at -Y, long tail brim at +Y, chin strap. The shield
@@ -330,8 +329,8 @@ ITEMS = {
     # Both are imports (529 v / 968 f, 534 v / 1,001 f), so they take the retopo -> bake -> pad source step.
     # 1000, NOT THE SLOT'S 500, FOR THE FIRE HELMET: at 500 quads the remesher dropped its thin tail brim and front
     # shield - retopo 0.905 m deep against the source's 0.965 m, centres 30 mm apart - and the bake refused it as
-    # misaligned (build 219). Both take `drop_invented`: the clean step capped each head opening (`capped=1`, 56 and
-    # 63 boundary edges -> 0), the same thing that made the police cap's membrane.
+    # misaligned (build 219). `drop_invented` is auto True on both (non-legwear): the clean step capped each head
+    # opening (`capped=1`, 56 and 63 boundary edges -> 0), the same thing that made the police cap's membrane.
     # `keep_closed`: a helmet opens nothing. The cut read the fire helmet's flat crown top as a seal (1 seal + 1 fill,
     # 48 quads, openings 4 -> 10) and the scalp showed through the 137 mm hole in every render
     # (`AgentScripts/render_boundary_loops.py`, police-iter/11-loops-*). The police helmet's cut removed nothing.
@@ -341,10 +340,10 @@ ITEMS = {
     # `headwear_seat` opts out (`resolve` fills the default only when the key is absent). The same run is the
     # evidence for whether the seat drives the interior headband 15-42 mm into the forehead.
     # Revert to the default if coverage, stand-off or the opaque render get worse.
-    "Fire_Man_Helmet": dict(slot="Helmet", front_axis="-Y", poly_budget=1000, drop_invented=True,
-                            keep_closed=True, source_clean="all", set_name="Fireman", headwear_seat={}),  # ripped import: build-218
-    "Police_Helmet": dict(slot="Helmet", front_axis="-Y", drop_invented=True, keep_closed=True,
-                          source_clean="all", set_name="Police"),  # ripped import: keep build-218 behaviour
+    "Fire_Man_Helmet": dict(slot="Helmet", front_axis="-Y", poly_budget=1000,
+                            keep_closed=True, source_clean="all", set_name="Fireman", headwear_seat={}),  # DIFFERS: auto False (0 rips, inert); pin keeps build-218 all-clean
+    "Police_Helmet": dict(slot="Helmet", front_axis="-Y", keep_closed=True,
+                          source_clean="all", set_name="Police"),  # DIFFERS: auto False (0 rips, inert); pin keeps build-218 all-clean
     # 2026-10-24, TWO ONE-CHANGE ATTEMPTS. The source is a T-pose T-shirt with short, wide sleeves, and the fit
     # shows no sleeve down the arm. First tried the RIGID placement the SWAT armour uses: it refused the male's
     # left sleeve (only 2 bands survived the walk) and stretched the right x6.39 to reach the wrist, so it is
@@ -367,7 +366,8 @@ ITEMS = {
     # is the project's own working manifest and it says Cape. Shoulders has no placer of its own.
     # source_clean pinned off: the measured rule says "rips" (4 rip loops) but that changes the remesh input and
     # has never been remeshed/rendered; keep today's behaviour until a remesh lab shows it is better.
-    "Backpack":      dict(slot="Cape",   median_allowed_m=0.320, source_clean=False),
+    "Backpack":      dict(slot="Cape",   median_allowed_m=0.320,
+                          source_clean=False),  # DIFFERS: auto "rips" (4 rip loops); pin keeps today's remesh input until a lab shows better
     # 1500, NOT 1000, AND IT IS THE COLLAR. At 1000 the remesher collapses the corner where the collar meets the
     # shoulder: measured on the padded retopo, six vertices sat 5-7.5 cm off the authored surface, all of them in one
     # cluster at (x +0.15..0.21, y +0.12..0.17, z 0.35..0.40), and the result reads as a folded collar with dark
@@ -487,8 +487,8 @@ ITEMS = {
                           pit_along="0.02,0.17", pit_levels=1,
                           place_shift_y_m=-0.0221, place_pitch_deg=-7.04,
                           poly_budget=1500),
-    # source_clean=False pinned for the same reason as Backpack (rule says "rips" from 1 rip loop; untested remesh).
-    "Swat Pants":    dict(slot="Legs",   median_allowed_m=0.060, shell_clear=True, pants=False, source_clean=False,
+    "Swat Pants":    dict(slot="Legs",   median_allowed_m=0.060, shell_clear=True, pants=False,
+                          source_clean=False,  # DIFFERS: auto "rips" (1 rip loop); pin keeps today's remesh input until a lab shows better
                           # THE SEAT IS THE ONE THING `shell_clear` CANNOT REACH. Measured on build 112: every
                           # one of the 1,122 trouser vertices is OUTSIDE the body, so `clear_penetration` has
                           # nothing to raise - while the glutes poke through the middle of five faces by up to
@@ -832,8 +832,8 @@ ITEMS = {
     # are in the authored GEOMETRY, not in the object transform. Do not "fix" them here.
     #
     # 1000 QUADS FOR ALL SIX: the repo's shirt target is 1000-1500 (never 500), and the Chest/Legs slot defaults
-    # are both 1000. `drop_invented=True` on all six: the remesher invents membranes across the openings (measured
-    # on Police_Shirt), and every row below must have them removed rather than reported only.
+    # are both 1000. `drop_invented` is AUTO True on all six (non-legwear): the remesher invents membranes across
+    # the openings (measured on Police_Shirt), and every row below removes them rather than reporting only.
     #
     # EVERY FITTING FIELD IS COPIED FROM THE CLOSEST EXISTING ROW AND IS UNTESTED. This run stops at `cut`; the
     # copy only records where the fit would start from. The measured per-garment knobs of the Police rows
@@ -848,16 +848,17 @@ ITEMS = {
     # take `shaped=True` because the White_Shirt best flag set (run with the final fit) is gated on it. The
     # trousers keep `pants=False` (the shape you would not measure on a 2x-scale import); Leather takes
     # `pants=True` + `place_lift_m=0.03` (the Police_Pants rise), which scored best of its four configs.
-    "Button_Up_Shirt": dict(slot="Chest", poly_budget=1000, drop_invented=True,
+    "Button_Up_Shirt": dict(slot="Chest", poly_budget=1000,
                             conform=True, shaped=True,
-                            strip_fins=True,  # 4 remesh fins shaded as chest/collar shards (fins-basecolor)
+                            # strip_fins auto True: 4 remesh fins, 2 collapsible, none changes an opening loop (nearest rim 9.61 mm)
                             # fit_args: build 233 (its derived good build) ran the White_Shirt best set -
                             # artifacts/sleeve-waist/REPORT §3 passes the same flags to the all-six fit.
                             fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
-                            source_clean="rips"),  # source's openings are authored
-    "Long_shirt":      dict(slot="Chest", poly_budget=1000, drop_invented=True,
+                            source_clean="rips"),  # DIFFERS: auto's stage value is "rips" (1 rip loop), but the registry default would become False and make retopo reuse STALE
+    "Long_shirt":      dict(slot="Chest", poly_budget=1000,
                             conform=True, shaped=True,
-                            size_from="openings", sleeve_drop_measured="centre",
+                            size_from="openings",  # DIFFERS: auto "" (male collar x1.162 within 0.30 of bbox x1.457); pin keeps openings sizing
+                            sleeve_drop_measured="centre",
                             # LONG SLEEVES, MEASURED (artifacts/long-sleeves/lab/LAB.csv). The rigid path
                             # cannot fit this source: it runs after the conform has flattened the thin
                             # sleeve (cuff r 0.0346 -> 0.0103 m) and keeps only 2 bands (42.7 deg kink).
@@ -870,35 +871,40 @@ ITEMS = {
                             # fit_args: build 240 shipped with the best set - artifacts/long-sleeves/make_lab.py
                             # BEST, and jacket-sleeve-2 §8 re-ran the build-240 spec with those flags.
                             fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
-                            source_clean="rips"),  # source's openings are authored
-    "Singlet_Shirt":   dict(slot="Chest", poly_budget=1000, drop_invented=True,
+                            source_clean="rips"),  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
+    "Singlet_Shirt":   dict(slot="Chest", poly_budget=1000,
                             openings="singlet",  # a tank top's armholes are not a shirt's cuffs
                             conform=True, shaped=False,
                             # fit_args: build 233 (its derived good build) ran the White_Shirt best set -
                             # artifacts/sleeve-waist/REPORT §3.
                             fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
-                            source_clean="rips"),  # source's openings are authored
-    "Denim_Shorts":    dict(slot="Legs", poly_budget=1000, drop_invented=True,
-                            conform=True, pants=False, size_from="openings",
-                            strip_fins=True,  # inner-knee fins (fins-basecolor); the thigh scuff is authored
+                            source_clean="rips"),  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
+    "Denim_Shorts":    dict(slot="Legs", poly_budget=1000,
+                            drop_invented=True,  # DIFFERS: auto False (legwear); pin keeps the shipped cut
+                            conform=True, pants=False,
+                            # size_from auto "openings": male x0.684 / female x0.596 vs bbox x1.120 (0.436/0.524 > 0.30)
+                            # strip_fins auto True: 2 collapsible fins, none changes an opening loop (nearest rim 29.93 mm); the thigh scuff is authored
                             # fit_args: build 233 (its derived good build) ran the White_Shirt best set -
                             # artifacts/sleeve-waist/REPORT §3.
                             fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
-                            source_clean="rips"),  # source's openings are authored
-    "Gym_Shorts":      dict(slot="Legs", poly_budget=1000, drop_invented=True,
-                            conform=True, pants=False, size_from="openings",
+                            source_clean="rips"),  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
+    "Gym_Shorts":      dict(slot="Legs", poly_budget=1000,
+                            drop_invented=True,  # DIFFERS: auto False (legwear); pin keeps the shipped cut
+                            conform=True, pants=False,
                             place_lift_m=0.10,  # waistband top to the waist (lab: -9.8/-8.1 cm -> within 3 cm, 20/20)
-                            strip_fins=True,  # the black crotch fin (fins-basecolor)
+                            # size_from auto "openings": male x0.708 / female x0.617 vs bbox x1.187 (0.479/0.570 > 0.30)
+                            # strip_fins auto True: 6 collapsible fins, none changes an opening loop (nearest rim 261.88 mm); the black crotch fin
                             # fit_args: build 233 (its derived good build) ran the White_Shirt best set -
                             # artifacts/sleeve-waist/REPORT §3.
                             fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
-                            source_clean="rips"),  # source's openings are authored
-    "Leather_Pants":   dict(slot="Legs", poly_budget=1000, drop_invented=True,
+                            source_clean="rips"),  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
+    "Leather_Pants":   dict(slot="Legs", poly_budget=1000,
+                            drop_invented=True,  # DIFFERS: auto False (legwear); pin keeps the shipped cut
                             conform=True, pants=True, place_lift_m=0.03,
                             # fit_args: build 233 (its derived good build) ran the White_Shirt best set -
                             # artifacts/sleeve-waist/REPORT §3.
                             fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
-                            source_clean="rips"),  # source's openings are authored
+                            source_clean="rips"),  # DIFFERS: auto's stage value is "rips" (2 rip loops), but the registry default would become False and make retopo reuse STALE
     # -----------------------------------------------------------------------------------------------------------
     # NEW SOURCES 18, 2026-10-25, added by hand to `Clothes Source` in build218.blend: five glove pairs, five
     # footwear pairs, two trousers, six jackets. Measured (read-only) in `artifacts/new-sources-18/REPORT.md`:
@@ -906,11 +912,11 @@ ITEMS = {
     # the bbox centre is the world origin. The normalised ~0.95 m largest side is the AUTHORED size and is left
     # alone (the fit's opening-based sizing is a later stage).
     #
-    # `source_clean="rips"` ON ALL 18: every loop measured is either an authored aperture or a decorative rim
-    # above the 10 mm rip threshold. The only loop the clean step fills is Hi_Vis_Pants' one 3.83 mm pinhole.
-    # Nothing here is a ripped import, so `"all"` is never right.
-    # `drop_invented=True` on all 18: the remesher invents membranes across apertures (measured on Police_Shirt
-    # and the six 2026-10-25 sources); the cut must remove them rather than only report them.
+    # `source_clean` IS NOW AUTO where the rule reproduces the shipped "rips": every loop measured is either an
+    # authored aperture or a decorative rim above the 10 mm rip threshold, and the rule returns "rips" only where
+    # at least one rip exists. Rows the rule resolves to False (0 rips / 0 loops, inert) still pin "rips".
+    # `drop_invented` is AUTO True on this non-legwear block: the remesher invents membranes across apertures
+    # (measured on Police_Shirt and the six 2026-10-25 sources); the cut removes them rather than only reporting.
     # `source_method=False` on the five gloves: the Hands slot otherwise defaults to a per-body hand REBUILD.
     # These are imported pairs and the brief is explicit that the source must go through the ordinary chain.
     # Every fitting field is copied from the closest existing row and is UNTESTED - this task stops at `cut`.
@@ -923,10 +929,10 @@ ITEMS = {
     # (r 143.4-144.0 mm at z_frac 0.041/0.282), all on the two 61-vert THUMB tubes, not on the 335/333-vert hand
     # shells, so the classifier rejects them as wrists.
     "Black_Tactical_Gloves": dict(slot="Hands", poly_budget=1000, source_method=False,  # copied from Swat_Gloves, untested
-                                  drop_invented=True, source_clean="rips", openings="gloves",
+                                  source_clean="rips", openings="gloves",  # DIFFERS: auto False (0 loops); pin keeps the rips clean explicit
                                   shell_clear=False, glove_conform=True),  # 0 loops: closed shell
     "Brown_Leather_Gloves": dict(slot="Hands", poly_budget=1000, source_method=False,  # copied from Swat_Gloves, untested
-                                 drop_invented=True, source_clean="rips", openings="gloves",
+                                 source_clean="rips", openings="gloves",  # DIFFERS: auto False (0 loops); pin keeps the rips clean explicit
                                  shell_clear=False, glove_conform=True,
                                  # lab fit-new12: frames 19/20 vs legacy 18/20 (the only failure left is the
                                  # Female p95 0.0605 against 0.060); the frame match also halves the score.
@@ -935,16 +941,16 @@ ITEMS = {
                                  # hand; split per half -> build 260 22/22, pair on both hands M+F.
                                  remesh_split="x"),
     "Boxing_Gloves": dict(slot="Hands", poly_budget=1000, source_method=False,  # copied from Swat_Gloves, untested
-                          drop_invented=True, source_clean="rips", openings="gloves",
+                          source_clean="rips", openings="gloves",  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
                           shell_clear=False, glove_conform=True),  # 4 loops, all thumb tubes
     "Rubber_Gloves": dict(slot="Hands", poly_budget=1000, source_method=False,  # copied from Swat_Gloves, untested
-                          drop_invented=True, source_clean="rips", openings="gloves",
+                          source_clean="rips", openings="gloves",  # DIFFERS: auto False (0 loops); pin keeps the rips clean explicit
                           shell_clear=False, glove_conform=True,
                           # lab fit-new12: both 20/20, frames wins on score (118/135 vs 142/163) and folds
                           # (250/243 vs 295/270).
                           glove_placer="frames", glove_register=True),  # 0 loops: closed shell
     "Surgical_Gloves": dict(slot="Hands", poly_budget=1000, source_method=False,  # copied from Swat_Gloves, untested
-                            drop_invented=True, source_clean="rips", openings="gloves",
+                            source_clean="rips", openings="gloves",  # DIFFERS: auto False (0 loops); pin keeps the rips clean explicit
                             shell_clear=False, glove_conform=True,
                             # MEASURED 2026-10-26: the source's two hand islands (388 v / 387 v) are only
                             # 2.49 mm apart at centre X, and at 1000 quads with `--symmetry X` Quad Remesher
@@ -956,14 +962,14 @@ ITEMS = {
     # Measured ankles: canvas 141.21/141.53 mm zhi 1.000/0.999; dress 99.80/159.30 zhi 0.999/1.000; joggers
     # 47.59/48.79 zhi 0.565/0.564; cowboy 134.22/145.65 zhi 0.984/0.989.
     "Black_Canvas_Shoes": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
-                               drop_invented=True, source_clean="rips", openings="footwear",
+                               source_clean="rips", openings="footwear",  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
                                # A pair authored long and narrow (per shoe 0.35 x 0.94 x 0.36 m) against a
                                # 0.32 x 0.15 m foot: the uniform boot scale picks the WIDTH factor (0.53)
                                # and makes the sole 0.50 m long. Plan-separate fits both axes; the height
                                # follows the LENGTH factor (0.38) or a low shoe becomes a 0.19 m boot.
                                boot_fit=dict(plan_separate=True, height_follow="length", shaft_gain=0.0)),
     "Black_Dress_Shoes": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
-                              drop_invented=True, source_clean="rips", openings="footwear",
+                              source_clean="rips", openings="footwear",  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
                               # lab fit-new12: the default boot_fit leaves 70/54 face centres inside the
                               # body (8.4%/6.5%); cover_faces takes that to 17/12 and keeps both the score
                               # and the pass count.
@@ -972,7 +978,7 @@ ITEMS = {
     # A flip-flop has no ankle aperture. Measured: one 11.75 mm loop at z_frac 0.238 (a strap/plug rim, and it
     # fails the z_hi >= 0.35 top test too). `none` means no gate, which is the correct expectation here.
     "Black_Thongs": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
-                         drop_invented=True, source_clean="rips", openings="none",
+                         source_clean="rips", openings="none",  # DIFFERS: auto False (0 loops); pin keeps the rips clean explicit
                          # No shaft and only 5 cm tall once scaled: the default 6 rim passes would smooth the
                          # WHOLE thong (the pass covers the top 55 mm), so it is off for this pair only.
                          boot_fit=dict(plan_separate=True, height_follow="length", shaft_gain=0.0,
@@ -984,24 +990,26 @@ ITEMS = {
     # (-0.2083) - the sole and toe are kept, the upright collar is flattened by the retopo. 1000 is the existing
     # gloves/pants/jacket value; the boot rows' 500 is the budget that lost it.
     "Red_Joggers": dict(slot="Feet", poly_budget=1000,
-                        drop_invented=True, source_clean="rips", openings="footwear",
+                        source_clean="rips", openings="footwear",  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
                         # lab fit-new12: cover_faces takes body-through from 63/64 face centres to 34/24
                         # at the same 18/20 check count.
                         boot_fit=dict(plan_separate=True, height_follow="length", shaft_gain=0.0,
                                       cover_faces=True)),
     "Brown_Cowboy_Boots": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
-                               drop_invented=True, source_clean="rips", openings="footwear",
+                               source_clean="rips", openings="footwear",  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
                                # The one pair with a real shaft (source 0.95 m tall). Length-follow gives a
                                # 0.43 m boot instead of a 0.56 m thigh boot, and the shaft still widens over
                                # the fitted trousers (the existing SWAT rule).
                                boot_fit=dict(plan_separate=True, height_follow="length")),
     # trousers. Budget 1000 (Legs slot default; the pants rows use 1000).
     "Hi_Vis_Pants": dict(slot="Legs", poly_budget=1000,  # copied from Leather_Pants, untested
-                         drop_invented=True, source_clean="rips", openings="legwear",
-                         basecolor_guard=True,  # 5.7% wrong-surface bake hits blotched the hi-vis (fins-basecolor)
+                         drop_invented=True,  # DIFFERS: auto False (legwear); pin keeps the shipped cut
+                         source_clean="rips", openings="legwear",  # DIFFERS: auto "all" (4 rips, missing waist/leg/leg); pin keeps the shipped rips clean
+                         # basecolor_guard auto True: 5.66% wrong-surface hits in the 5.0-6.5% band (blotched the hi-vis)
                          conform=True),  # 1 loop: a 3.83 mm rip
     "Suit_Pants": dict(slot="Legs", poly_budget=1000,  # copied from Leather_Pants, untested
-                       drop_invented=True, source_clean="rips", openings="legwear",
+                       drop_invented=True,  # DIFFERS: auto False (legwear); pin keeps the shipped cut
+                       source_clean="rips", openings="legwear",  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
                        # lab fit-new12: place_lift 0.03 is 20/20 with 0 inside; base was 19/20 (Male 5
                        # face centres through, deepest 0.0237 > 0.020).
                        conform=True, place_lift_m=0.03),  # waist + 2 legs
@@ -1009,7 +1017,7 @@ ITEMS = {
     # (Helmet/Chest/Legs/Feet/Hands/Cape/Underwear), so a jacket is a Chest item and the `jacket` openings kind
     # is the only thing that distinguishes it from a shirt. Budget 1000 (Chest default).
     "Brown_Leather_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
-                                 drop_invented=True, source_clean="rips", openings="jacket",
+                                 source_clean="rips", openings="jacket",  # DIFFERS: auto False (0 loops); pin keeps the rips clean explicit
                                  # lab jacket-adopt: committed path 19/22, inside 3/6 > 0+5 on F; the targeted
                                  # point clearance makes it 20/22, inside 0/0, visible 71.2/65.0 %.
                                  # fit_args: build 253 shipped with the White_Shirt best set -
@@ -1017,26 +1025,24 @@ ITEMS = {
                                  fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
                                  sleeve_fit="jacket", jacket_point_clear="normal"),  # 0 loops: closed
     "Denim_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
-                         drop_invented=True, source_clean="rips", openings="jacket",
+                         source_clean="rips", openings="jacket",  # DIFFERS: auto's stage value is "rips" (2 rip loops), but the registry default would become False and make retopo reuse STALE
                          # lab jacket-adopt: committed path 18/22, inside 12/2 > 0+5 on M; the targeted point
                          # clearance makes it 20/22, inside 2/0, visible 76.2/70.0 % (authored ring map:
                          # 19/22, inside 11/2, visible 67.5/61.2 - rejected, worse on both gates).
                          # fit_args: build 253 shipped with the White_Shirt best set -
                          # artifacts/jacket-adopt/lab/configs.json flags=BEST.
                          fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
-                         # strip_fins pinned False: build 266's refit spec recorded the explicit value, and
-                         # this item's shipped fit never stripped them (the thigh scuff is authored).
-                         strip_fins=False,
+                         strip_fins=False,  # DIFFERS: auto True (4 collapsible fins, nearest rim 21.55 mm); pin keeps build 266's shipped no-strip (the thigh scuff is authored)
                          sleeve_fit="jacket", jacket_point_clear="normal"),  # front loop only, no cuffs
     "Fur_Rimmed_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
-                              drop_invented=True, source_clean="rips", openings="jacket",
+                              source_clean="rips", openings="jacket",  # DIFFERS: auto's stage value is "rips" (2 rip loops), but the registry default would become False and make retopo reuse STALE
                               # lab jacket-sleeve-2: 19/22, inside 5/6 <= 3/1+5, visible 75.0/73.8 %.
                               # fit_args: build 250 shipped with the White_Shirt best set -
                               # artifacts/jacket-sleeve-2/diag.ps1 $flags, build250 report signature.
                               fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
                               sleeve_fit="jacket"),  # collar only
     "Hi_Vis_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
-                          drop_invented=True, source_clean="rips", openings="jacket",
+                          source_clean="rips", openings="jacket",  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
                           # lab jacket-adopt: committed path 20/22, inside 6/2 > 0+5 on M; the targeted point
                           # clearance makes it 20/22, inside 0/0, visible 63.8/62.5 %.
                           # fit_args: build 253 shipped with the White_Shirt best set -
@@ -1044,14 +1050,14 @@ ITEMS = {
                           fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
                           sleeve_fit="jacket", jacket_point_clear="normal"),  # hem+collar+2 cuffs
     "High_Collared_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
-                                  drop_invented=True, source_clean="rips", openings="jacket",
+                                  source_clean="rips", openings="jacket",  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
                                   # lab jacket-sleeve-2: 20/22, inside 7/0 <= 2/0+5, visible 71.2/68.8 %.
                                   # fit_args: build 250 shipped with the White_Shirt best set -
                                   # artifacts/jacket-sleeve-2/diag.ps1 $flags, build250 report signature.
                                   fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
                                   sleeve_fit="jacket"),  # hem+collar+2 cuffs
     "Plaid_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
-                         drop_invented=True, source_clean="rips", openings="jacket",
+                         source_clean="rips", openings="jacket",  # DIFFERS: auto's stage value is "rips" (1 rip loop), but the registry default would become False and make retopo reuse STALE
                          # lab jacket-sleeve-2: 20/22, inside 5/7 <= 0/2+5, visible 68.8/76.2 %.
                          # fit_args: build 250 shipped with the White_Shirt best set -
                          # artifacts/jacket-sleeve-2/diag.ps1 $flags, build250 report signature.

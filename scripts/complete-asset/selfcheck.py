@@ -13,6 +13,7 @@ SOMEONE ELSE EDITS THE PIPELINE, which is exactly when a stale registry starts s
 """
 
 import ast
+import json
 import math
 import os
 import re
@@ -20,6 +21,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+SWITCH_SNAPSHOT = os.path.join(HERE, "switch_snapshot.json")
 
 import gates      # noqa: E402
 import items      # noqa: E402
@@ -323,7 +325,7 @@ def check_refusals():
     # and an unknown mode must refuse rather than reach the clean as a value nothing reads.
     check("source_clean 'all' resolves, True becomes 'rips', junk refuses",
           items.resolve("Police_Shirt").get("source_clean") == "all"
-          and items.resolve("Button_Up_Shirt").get("source_clean") == "rips"
+          and items.resolve("Singlet_Shirt").get("source_clean") == "rips"
           and items.resolve("Police_Shirt", overrides={"source_clean": True}).get("source_clean") == "rips"
           and _raises(lambda: items.validate(dict(_helmet, source_clean="holes"))),
           "'all' -> all, True -> rips, 'holes' refused")
@@ -1228,6 +1230,66 @@ def check_switch_auto():
           % len(items.ITEMS), not problems, "; ".join(problems[:4]) or "no problems")
 
 
+def check_switch_phase3():
+    """Phase 3: only justified DIFFERS pins remain explicit, and all 40 rows resolve to the HEAD snapshot.
+
+    The snapshot carries the measurement inputs the real-data decision read, so this re-runs the same
+    `switch_auto.resolve_switch` path the stage uses - no Blender, no cached dry-run probe.
+    """
+    with open(SWITCH_SNAPSHOT, "r", encoding="utf-8") as handle:
+        snapshot = json.load(handle)
+    check("phase3 snapshot: 40 rows and the five wired switches",
+          set(snapshot.get("rows") or {}) == set(items.ITEMS)
+          and snapshot.get("switches") == list(switch_auto.WIRED),
+          "%d rows, switches %s" % (len(snapshot.get("rows") or {}), snapshot.get("switches")))
+    classes = snapshot.get("classes") or {}
+    check("phase3 snapshot: 34 reproduced / 33 differs / 0 unmeasurable",
+          classes == {"REPRODUCED": 34, "DIFFERS": 33, "UNMEASURABLE": 0}, str(classes))
+    # 1. THE REMAINING EXPLICIT VALUES ARE THE MEASURED DIFFERS PINS PLUS THE PLAN-GUARDED REPRODUCED SET.
+    declared = {(name, switch) for name in items.ITEMS for switch in items.explicit_switches(name)}
+    pins = {tuple(key.split("|", 1)) for key in (snapshot.get("pins") or {})}
+    retained = {(name, "source_clean") for name in (snapshot.get("retained_reproduced") or {})}
+    check("phase3 explicit: the %d DIFFERS pins plus the %d plan-guarded reproduced values remain"
+          % (len(pins), len(retained)),
+          declared == pins | retained,
+          "extra=%s missing=%s" % (sorted(declared - pins - retained)[:4],
+                                   sorted((pins | retained) - declared)[:4]))
+    # 2. EVERY KEPT EXPLICIT VALUE CARRIES ITS ONE-LINE COMMENT ON THE KEY'S OWN LINE.
+    with open(os.path.join(HERE, "items.py"), "r", encoding="utf-8") as handle:
+        source = handle.read()
+    lines = source.splitlines()
+    blocks = {}
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.Assign) and any(getattr(target, "id", None) == "ITEMS"
+                                                for target in node.targets):
+            for key, value in zip(node.value.keys, node.value.values):
+                blocks[key.value] = (value.lineno, value.end_lineno)
+    missing = []
+    for name, switch in sorted(pins | retained):
+        first, last = blocks[name]
+        if not any(re.search(r"\b" + re.escape(switch) + r"\s*=", lines[index])
+                   and "DIFFERS" in lines[index] for index in range(first - 1, last)):
+            missing.append("%s/%s" % (name, switch))
+    check("phase3 comments: every remaining explicit value says what auto would choose and why it stays",
+          not missing, ", ".join(missing[:4]))
+    # 3. ALL 40 ROWS RESOLVE TO THE SNAPSHOT ON THE SAME MEASURED INPUTS.
+    problems = []
+    for name in sorted(items.ITEMS):
+        row = items.resolve(name)
+        measured = (snapshot.get("measurements") or {}).get(name) or {}
+        measurement = {"slot": row.get("slot"), "source": measured.get("source") or {}}
+        for key in ("fins", "basecolor"):
+            if key in measured:
+                measurement[key] = measured[key]
+        for switch in switch_auto.WIRED:
+            want = ((snapshot.get("rows") or {}).get(name) or {}).get(switch, {}).get("value")
+            got = switch_auto.resolve_switch(switch, row, measurement)["value"]
+            if got != want:
+                problems.append("%s/%s: %r != snapshot %r" % (name, switch, got, want))
+    check("phase3 resolution: all 40 rows resolve to the HEAD snapshot (zero differences)",
+          not problems, "; ".join(problems[:4]))
+
+
 def check_retopo_reuse():
     """The reuse decision is pure, so its four refusals can be proved without opening a blend."""
     import json
@@ -1403,6 +1465,7 @@ def main():
     check_sleeve_ring()
     print("\n-- the per-row switch rules")
     check_switch_auto()
+    check_switch_phase3()
     print("\n-- the retopo-reuse decision")
     check_retopo_reuse()
     print("\n-- per-row fit flags")
