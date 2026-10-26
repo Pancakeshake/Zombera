@@ -145,6 +145,82 @@ def check_boot_fit():
           "sole aspect 2.18 against a 2.13 foot - the defaults were measured on it")
 
 
+def fit_island_reference(path):
+    """Compile ONLY the fit's pure `island_reference` function, so the test runs its real source.
+
+    `EquipClothesOnUmaBody.py` imports bpy at module level, but this one function is pure geometry on
+    sequences - extracting its AST and exec'ing it keeps the check honest without a Blender launch.
+    """
+    with open(path, "r", encoding="utf-8") as handle:
+        tree = ast.parse(handle.read())
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name == "island_reference":
+            module = ast.Module(body=[node], type_ignores=[])
+            namespace = {}
+            exec(compile(module, path, "exec"), namespace)   # noqa: S102 - our own source, no input
+            return namespace["island_reference"]
+    return None
+
+
+def _box_volume(lo, hi, ref, inward=False):
+    """Signed volume of an axis-aligned closed box about `ref`, outward or inverted winding."""
+    x0, y0, z0 = lo
+    x1, y1, z1 = hi
+    v = [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
+         (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]
+    quads = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4),
+             (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+    if inward:
+        quads = [tuple(reversed(q)) for q in quads]
+    total = 0.0
+    for f in quads:
+        a = [v[f[0]][j] - ref[j] for j in range(3)]
+        for k in range(1, len(f) - 1):
+            b = [v[f[k]][j] - ref[j] for j in range(3)]
+            c = [v[f[k + 1]][j] - ref[j] for j in range(3)]
+            total += (a[0] * (b[1] * c[2] - b[2] * c[1])
+                      + a[1] * (b[2] * c[0] - b[0] * c[2])
+                      + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6.0
+    return total
+
+
+def check_island_orientation():
+    """The two cases `orient_islands_outward` must separate (build 330).
+
+    A shell AROUND the body reference must keep using the body reference, so its existing (correct)
+    winding is untouched. A closed box AWAY from it (a shoe below the body centre) must use its OWN
+    centroid, so a correctly wound box reads positive and is NOT flipped - while the same box with
+    inverted winding still is. That is the pair of outcomes the Black_Dress_Shoes fit got wrong.
+    """
+    rule = fit_island_reference(FIT)
+    check("island reference: the fit exposes the pure rule", rule is not None,
+          "island_reference() parsed from EquipClothesOnUmaBody.py" if rule else "function not found")
+    if rule is None:
+        return
+
+    ref = (-0.016, -0.061, 1.256)
+    shell_lo, shell_hi = (-0.35, -0.25, 0.90), (0.35, 0.25, 1.75)
+    shoe_lo, shoe_hi = (0.10, -0.25, -0.01), (0.30, 0.08, 0.13)
+    check("island reference: a torso shell uses the body reference",
+          rule(shell_lo, shell_hi, ref) == "body", "bbox contains the body centroid")
+    check("island reference: a shoe below the body uses its own centroid",
+          rule(shoe_lo, shoe_hi, ref) == "own", "bbox does not contain the body centroid")
+
+    shell_vol = _box_volume(shell_lo, shell_hi, ref)
+    check("island reference: the enclosing shell is unchanged",
+          rule(shell_lo, shell_hi, ref) == "body" and shell_vol > 0.0,
+          "body-ref volume %+.4f m3 -> no flip" % shell_vol)
+
+    own = tuple((shoe_lo[j] + shoe_hi[j]) * 0.5 for j in range(3))
+    good = _box_volume(shoe_lo, shoe_hi, own)
+    check("island reference: a closed box away from the body is not flipped",
+          rule(shoe_lo, shoe_hi, ref) == "own" and good > 0.0,
+          "own-centroid volume %+.4f m3 -> no flip" % good)
+    bad = _box_volume(shoe_lo, shoe_hi, own, inward=True)
+    check("island reference: the same box still flips when actually inverted",
+          bad < 0.0, "inverted own-centroid volume %+.4f m3 -> flip" % bad)
+
+
 def check_reproduction():
     """Declaring the ten known rows must reproduce build 24's numbers exactly."""
     if not os.path.exists(FIT):
@@ -1580,6 +1656,8 @@ def main():
     check_slugs()
     check_proposal()
     check_build_guard()
+    print("\n-- island orientation reference")
+    check_island_orientation()
     print("\n-- gates, against real log fragments")
     check_gates()
     print("\n-- opening-based sizing")

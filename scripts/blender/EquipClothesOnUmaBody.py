@@ -653,6 +653,12 @@ _p.add_argument("--boot-rim-smooth", type=int, default=6,
                help="Laplacian passes over the boot's top 55 mm. The rim is a wavy open edge in the source - "
                     "invisible while a trouser leg covered it, a crown of spikes once the boot is wide enough "
                     "that the rim is the top silhouette. 0 disables")
+_p.add_argument("--boot-keep-authored", action="store_true",
+               help="OPT-IN boot fit that preserves the AUTHORED silhouette: no sole squash, rim rounding "
+                    "limited to the top 2 mm instead of 55 mm, and the sole seated on the foot plane +2 mm "
+                    "instead of sunk 12 mm. Measured on Black_Dress_Shoes: the default rail costs 14.7 mm of "
+                    "height and 4.4 mm of sole, seating the upper under the instep. Default off: every existing "
+                    "row keeps today's behaviour byte-for-byte")
 _p.add_argument("--boot-enclose", action="store_true", default=True,
                help="after everything else, push the boot out wherever a vertex of the body's foot is still "
                     "outside it. Measured: 2 and 7 of 190 foot vertices were outside an otherwise good fit, and "
@@ -1552,6 +1558,20 @@ def mesh_island_volumes(verts, tris, reference, min_faces=8):
     return [(v, n) for v, n in totals.values() if n >= min_faces]
 
 
+def island_reference(lo, hi, reference, eps=1e-6):
+    """Which sign reference a garment's winding must be measured about.
+
+    PURE, so `selfcheck.py` can exec this exact source under `--check` (no bpy). Returns "body" when the
+    bounding box (the garment's, or a test shell's) contains the body reference point - the original,
+    correct test for a garment that wraps the torso - and "own" otherwise (footwear, gloves, hats),
+    where the garment's own centroid is the only meaningful reference. `lo`/`hi`/`reference` are
+    3-sequences.
+    """
+    if all(lo[j] - eps <= reference[j] <= hi[j] + eps for j in range(3)):
+        return "body"
+    return "own"
+
+
 def orient_islands_outward(obj, reference_world, say=None):
     """Flip any island whose front faces point INTO the body, decided by signed volume per island.
 
@@ -1570,6 +1590,15 @@ def orient_islands_outward(obj, reference_world, say=None):
     `recalc_face_normals` still runs first, so faces are consistent within each island; this only corrects
     which side of that consistent surface is front. Vertex indices and order are preserved, so the skin
     weights computed afterwards are untouched.
+
+    WHICH REFERENCE EACH ISLAND USES (build 330). The body-centroid test is only meaningful for a garment
+    that ENCLOSES that centroid - a shirt, jacket or pair of trousers. A shoe hangs below it, a glove
+    away from it, and a hat above it; measured on the shipped fits, the body reference reversed 517 of
+    833 faces on Black_Dress_Shoes M (480 on F) and 135 on Black_Canvas_Shoes M, taking the dress shoe's
+    mean normal dot from +0.296 to -0.102. So when the GARMENT's own world bbox does not contain the body
+    reference, every island is measured about its OWN centroid instead; when it does (every chest
+    garment), the body reference is used for every island and the pass behaves EXACTLY as before - which
+    is what keeps the chest regression inert. The reference used is logged per island.
     """
     import bmesh
 
@@ -1585,6 +1614,14 @@ def orient_islands_outward(obj, reference_world, say=None):
     bm = bmesh.new()
     bm.from_mesh(obj.data)
     bm.faces.ensure_lookup_table()
+    world_co = [obj.matrix_world @ v.co for v in bm.verts]
+    # ONE DECISION FOR THE GARMENT, not one per island. A chest garment encloses the body reference, so
+    # every island - including a button, a strap or a padding piece - must be judged the way it always
+    # was. Switching only the non-enclosing detail islands changed the Swat Armour regress (12/22 checks,
+    # folds 646) while the main shell was untouched, which is exactly the inertness this rule must keep.
+    lo_all = [min(p[j] for p in world_co) for j in range(3)]
+    hi_all = [max(p[j] for p in world_co) for j in range(3)]
+    use_own_all = island_reference(lo_all, hi_all, reference_world) == "own"
 
     islands = []
     seen = set()
@@ -1606,16 +1643,27 @@ def orient_islands_outward(obj, reference_world, say=None):
 
     flipped = 0
     volumes = []
-    for group in islands:
+    own_ref = 0
+    for island_no, group in enumerate(islands, 1):
         if len(group) < 8:
             continue
+        members = {v for face in group for v in face.verts}
+        use_own = use_own_all
+        own = sum((v.co for v in members), Vector()) / len(members)
+        ref_i = own if use_own else ref
         vol = 0.0
         for face in group:
-            vs = [v.co - ref for v in face.verts]
+            vs = [v.co - ref_i for v in face.verts]
             a = vs[0]
             for k in range(1, len(vs) - 1):
                 vol += a.dot(vs[k].cross(vs[k + 1])) / 6.0
         volumes.append(vol)
+        if use_own:
+            own_ref += 1
+        if say is not None:
+            say("        island %2d: %3d faces, ref=%s, volume %+.6f m3%s"
+                % (island_no, len(group), "own" if use_own else "body", vol * volume_scale,
+                   " -> reversed" if vol < 0.0 else ""))
         if vol < 0.0:
             bmesh.ops.reverse_faces(bm, faces=group)
             flipped += 1
@@ -1626,10 +1674,13 @@ def orient_islands_outward(obj, reference_world, say=None):
     worst = min(volumes) if volumes else 0.0
     largest = max((abs(v) for v in volumes), default=0.0)
     if say is not None:
-        say("      facing: %d island(s) measured, %d inside-out and reversed, most negative %+.4f m3 "
+        say("      facing: %d island(s) measured, %d about own centroid / %d about body, "
+            "%d inside-out and reversed, most negative %+.4f m3 "
             "(before the flip; largest island %+.4f m3)"
-            % (len(volumes), flipped, worst * volume_scale, largest * volume_scale))
-    return {"islands": len(volumes), "flipped": flipped, "min_volume": worst * volume_scale}
+            % (len(volumes), own_ref, len(volumes) - own_ref, flipped,
+               worst * volume_scale, largest * volume_scale))
+    return {"islands": len(volumes), "flipped": flipped, "min_volume": worst * volume_scale,
+            "own_ref": own_ref}
 
 
 def reopen_view_layer():
@@ -4026,10 +4077,19 @@ def place_boots(points, L, obj):
         # 3. put the scaled sole on the footprint and on the floor
         along = [(pts[k] - ankle).dot(fwd) for k in sole_ids]
         wide = [(pts[k] - ankle).dot(acr) for k in sole_ids]
+        if opts.boot_keep_authored:
+            # SEAT THE AUTHORED SOLE ON THE FOOT PLANE, +2 mm. The default rail lowers the whole boot by
+            # `--boot-sink` (12 mm) so the sprung sole cannot show bare skin under it; on a dress shoe that
+            # puts the upper below the instep and the foot pokes through. Opt-in keeps the authored sole.
+            sole_lift = foot["sole_z_min"] + 0.002 - min(pts[k].z for k in sole_ids)
+            log("      boot%d: authored sole seated on the foot plane +0.0020 m (no --boot-sink), "
+                "sole z %.4f..%.4f" % (bi, min(pts[k].z for k in sole_ids) + sole_lift,
+                                       max(pts[k].z for k in sole_ids) + sole_lift))
+        else:
+            sole_lift = foot["sole_z_min"] - min(pts[k].z for k in sole_ids) - opts.boot_sink
         delta = (fwd * (foot["sole_along_c"] - 0.5 * (max(along) + min(along)))
                  + acr * (foot["sole_across_c"] - 0.5 * (max(wide) + min(wide)))
-                 + Vector((0.0, 0.0, foot["sole_z_min"] - min(pts[k].z for k in sole_ids)
-                           - opts.boot_sink)))
+                 + Vector((0.0, 0.0, sole_lift)))
         pts = [p + delta for p in pts]
         # How much of the boot's sole hangs past the foot at each end, measured on the SAME slab on both
         # sides. This is the number that says whether the toe cap is past the toes or behind them.
@@ -4064,12 +4124,15 @@ def place_boots(points, L, obj):
         # 5. round off the wavy top rim
         if opts.boot_rim_smooth > 0:
             z_hi_now = max(p.z for p in pts)
-            pts = smooth_boot_rim(pts, adj, z_hi_now - 0.055,
+            # KEEP-AUTHORED LIMITS THE BAND TO THE TOP 2 mm. The default 55 mm band is what pulled the dress
+            # shoe's ankle rim down and cost most of its 14.7 mm of height.
+            rim_band = 0.002 if opts.boot_keep_authored else 0.055
+            pts = smooth_boot_rim(pts, adj, z_hi_now - rim_band,
                                   passes=opts.boot_rim_smooth, strength=0.5)
             # THE BAND IS `z_from`..THE TOP: clamp its bottom to the boot's own lowest point with `max`, so a
-            # boot taller than 55 mm does not report its whole height as the band that was smoothed.
+            # boot taller than the band does not report its whole height as the band that was smoothed.
             log("      boot%d: rim rounded over its top %.3f m, %d passes"
-                % (bi, z_hi_now - max(z_hi_now - 0.055, min(p.z for p in pts)), opts.boot_rim_smooth))
+                % (bi, z_hi_now - max(z_hi_now - rim_band, min(p.z for p in pts)), opts.boot_rim_smooth))
             _trace.append(("rim", self_hits(pts, _sub) if _sub else -1))
 
         # 6. make the two fit, one way or the other. DEFAULT: widen the boot until the trousers are inside it.
@@ -4105,12 +4168,14 @@ def place_boots(points, L, obj):
             log("      boot%d: no fitted trousers in the collection - shaft left at its authored width" % bi)
 
         # 7. settle the sole onto the foot, so no bare skin shows under the sprung toe
-        if opts.boot_sole_follow:
+        if opts.boot_sole_follow and not opts.boot_keep_authored:
             pts, sstats = settle_boot_sole(pts, adj, foot.get("points") or [],
                                            clear=opts.boot_sole_clear)
             log("      boot%d: sole settled onto the foot, %d vertices down, worst %+.4f m"
                 % (bi, sstats["moved"], sstats["worst"]))
             _trace.append(("sole", self_hits(pts, _sub) if _sub else -1))
+        elif opts.boot_keep_authored:
+            log("      boot%d: sole kept AUTHORED (no squash), height and thickness preserved" % bi)
 
         # 8. last, push the boot out wherever a vertex of the body's foot is still outside it
         if opts.boot_enclose:
