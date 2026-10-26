@@ -353,7 +353,9 @@ ITEMS = {
                           median_allowed_m=0.075),
     # The backpack is authored in the Cape slot, not Shoulders - `scripts/blender/ExportOutfitSet.ps1:60,66`
     # is the project's own working manifest and it says Cape. Shoulders has no placer of its own.
-    "Backpack":      dict(slot="Cape",   median_allowed_m=0.320),
+    # source_clean pinned off: the measured rule says "rips" (4 rip loops) but that changes the remesh input and
+    # has never been remeshed/rendered; keep today's behaviour until a remesh lab shows it is better.
+    "Backpack":      dict(slot="Cape",   median_allowed_m=0.320, source_clean=False),
     # 1500, NOT 1000, AND IT IS THE COLLAR. At 1000 the remesher collapses the corner where the collar meets the
     # shoulder: measured on the padded retopo, six vertices sat 5-7.5 cm off the authored surface, all of them in one
     # cluster at (x +0.15..0.21, y +0.12..0.17, z 0.35..0.40), and the result reads as a folded collar with dark
@@ -473,7 +475,8 @@ ITEMS = {
                           pit_along="0.02,0.17", pit_levels=1,
                           place_shift_y_m=-0.0221, place_pitch_deg=-7.04,
                           poly_budget=1500),
-    "Swat Pants":    dict(slot="Legs",   median_allowed_m=0.060, shell_clear=True, pants=False,
+    # source_clean=False pinned for the same reason as Backpack (rule says "rips" from 1 rip loop; untested remesh).
+    "Swat Pants":    dict(slot="Legs",   median_allowed_m=0.060, shell_clear=True, pants=False, source_clean=False,
                           # THE SEAT IS THE ONE THING `shell_clear` CANNOT REACH. Measured on build 112: every
                           # one of the 1,122 trouser vertices is OUTSIDE the body, so `clear_penetration` has
                           # nothing to raise - while the glutes poke through the middle of five faces by up to
@@ -1009,6 +1012,16 @@ ITEMS = {
 OVERRIDABLE = ("median_allowed_m", "poly_budget", "skip_retopo", "requires_aperture",
                "jacket_ring_map", "jacket_point_clear")
 
+# THE SWITCHES THAT NOW HAVE A MEASURED AUTO DEFAULT (phase 2b). A row that DECLARES one keeps it -
+# `resolve()` records which keys the row itself wrote in `explicit_switches`, so the pipeline can print
+# SWITCH_HAND and never overwrite it. A row that does not declare one is decided at the stage that uses
+# the switch (`switch_auto.decide`), not here: `items.py` has no mesh and no bake.
+AUTO_SWITCHES = ("drop_invented", "source_clean", "size_from", "strip_fins", "basecolor_guard")
+# Today's behaviour for a row that sets nothing. The stage keeps this value when the measurement says
+# the switch would be inert (it cannot change the mesh) or when the stage has no measurement yet.
+OLD_SWITCH_DEFAULT = {"drop_invented": False, "source_clean": False, "size_from": "",
+                      "strip_fins": False, "basecolor_guard": False}
+
 
 class ItemError(Exception):
     """A row is missing, incomplete, or self-contradictory. Raised before any Blender work starts."""
@@ -1052,6 +1065,10 @@ def resolve(source_object, overrides=None):
     merged = dict(SLOT_DEFAULTS[slot])
     merged.update({k: v for k, v in row.items() if k != "slot"})
     merged["slot"] = slot
+    # WHICH OF THE AUTO-DEFAULTED SWITCHES THIS ROW DECLARED ITSELF. Captured from the RAW row, before
+    # any setdefault, because after the merge an explicit False and an absent key are identical - and
+    # only the explicit one may override the stage's measured decision. A tuple of the keys present.
+    merged["explicit_switches"] = dict((key, row[key]) for key in AUTO_SWITCHES if key in row)
     # THE APERTURES A GARMENT MUST STILL HAVE AFTER `cut`, as a KIND rather than a name. Defaulted from the
     # wardrobe slot so a new shirt or trouser row is gated without remembering the key; a tank top's armholes
     # are not a shirt's cuffs, so `Singlet_Shirt` overrides with `openings="singlet"`. `none` means no gate -
@@ -1184,6 +1201,22 @@ def resolve(source_object, overrides=None):
     merged.setdefault("basecolor_guard", False)
     validate(merged)
     return merged
+
+
+def explicit_switches(name):
+    """The auto-defaulted switches this row DECLARED, exactly as written (`{}` when it declared none).
+
+    The bake (`scripts/blender/qr_bake_textures.py`) resolves the same way: a declared value wins and is
+    logged SWITCH_HAND; an absent one is measured and logged SWITCH_AUTO. Reading the raw row rather than
+    `resolve()` matters, because `resolve()` fills every switch with today's default and a filled default
+    must never be mistaken for a decision.
+    """
+    row = ITEMS.get(name)
+    if row is None and name in ALIASES:
+        row = ITEMS.get(ALIASES[name])
+    if row is None:
+        return {}
+    return dict((key, row[key]) for key in AUTO_SWITCHES if key in row)
 
 
 def validate_headwear_seat(name, placer, row):

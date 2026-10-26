@@ -1160,6 +1160,71 @@ def check_switch_auto():
     check("switch drop_invented: legwear never drops a leg panel", low["value"] is False,
           low["reason"])
 
+    # ---------------------------------------------------------------------------------------------
+    # PHASE 2b WIRING: the measured value is the DEFAULT for a row that declares nothing; a row's
+    # own value always wins; an inert measurement keeps today's default rather than spending a change
+    # on a no-op; every decision carries a reason.
+    # ---------------------------------------------------------------------------------------------
+    measured_fins = _switch_measurement(fins={"candidates": 2, "boundary": 0, "collapsible": 2,
+                                              "fin_rim_mm": [9.61, 9.61], "fin_safe": [True, True]})
+    declared_true = {"explicit_switches": {"strip_fins": True}}
+    low = switch_auto.resolve_switch("strip_fins", declared_true, measured_fins)
+    check("wiring: an explicit strip_fins=True wins and says SWITCH_HAND",
+          low["explicit"] and low["value"] is True
+          and switch_auto.switch_line("X", low) == "SWITCH_HAND|X|strip_fins|True", low["reason"])
+    declared_false = {"explicit_switches": {"strip_fins": False}}
+    low = switch_auto.resolve_switch("strip_fins", declared_false, measured_fins)
+    check("wiring: an explicit strip_fins=False overrides a measured True",
+          low["explicit"] and low["value"] is False, low["reason"])
+    pending = {"explicit_switches": {}}
+    low = switch_auto.resolve_switch("strip_fins", pending, measured_fins)
+    check("wiring: a pending row takes the measured strip_fins=True and says SWITCH_AUTO",
+          not low["explicit"] and low["value"] is True
+          and switch_auto.switch_line("X", low).startswith("SWITCH_AUTO|X|strip_fins|True|"),
+          low["reason"])
+    low = switch_auto.resolve_switch("strip_fins", pending,
+                                     _switch_measurement(fins={"candidates": 0, "boundary": 0,
+                                                               "collapsible": 0}))
+    check("wiring: an inert fin measurement keeps today's strip_fins=False",
+          low["value"] is False and low["auto"] is False, low["reason"])
+    low = switch_auto.resolve_switch("source_clean", pending, _switch_measurement(loops=shirt, rips=0))
+    check("wiring: an inert source_clean (0 rips) keeps today's False",
+          low["value"] is False and low["auto"] == "rips", low["reason"])
+    low = switch_auto.resolve_switch("drop_invented", pending, {"slot": "Chest"})
+    check("wiring: drop_invented defaults True on a non-legwear row",
+          low["value"] is True and not low["explicit"], low["reason"])
+    low = switch_auto.resolve_switch("drop_invented", pending, {"slot": "Legs"})
+    check("wiring: drop_invented defaults False on legwear", low["value"] is False, low["reason"])
+    low = switch_auto.resolve_switch(
+        "basecolor_guard", pending, _switch_measurement(**{"basecolor": {"bad_share": 0.054}}))
+    check("wiring: basecolor_guard defaults True inside the 5.0-6.5% band",
+          low["value"] is True and not low["explicit"], low["reason"])
+    low = switch_auto.resolve_switch(
+        "basecolor_guard", pending, _switch_measurement(**{"basecolor": {"bad_share": 0.078}}))
+    check("wiring: basecolor_guard defaults False outside the band", low["value"] is False,
+          low["reason"])
+    # EVERY registry row: explicit values survive resolution, and every decided switch carries a
+    # reason. This is the 40-row contract the dry-run table prints.
+    problems = []
+    for name in sorted(items.ITEMS):
+        row = items.resolve(name)
+        declared = items.explicit_switches(name)
+        if row.get("explicit_switches") != declared:
+            problems.append("%s: explicit map %r != raw %r" % (name, row.get("explicit_switches"),
+                                                              declared))
+        for switch in switch_auto.WIRED:
+            low = switch_auto.resolve_switch(switch, row, {"slot": row.get("slot")})
+            if not low["reason"]:
+                problems.append("%s/%s: no reason" % (name, switch))
+            if low["explicit"]:
+                want = declared[switch]
+                if switch == "source_clean" and want is True:
+                    want = "rips"
+                if low["value"] != want:
+                    problems.append("%s/%s: explicit %r lost" % (name, switch, want))
+    check("wiring: all %d registry rows keep their explicit switch values and every auto has a reason"
+          % len(items.ITEMS), not problems, "; ".join(problems[:4]) or "no problems")
+
 
 def main():
     print("=" * 96)

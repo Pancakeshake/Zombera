@@ -78,6 +78,7 @@ OPEN_MISSING_KINDS = ("shirt", "singlet", "jacket", "legwear")
 # `scripts/blender/garment_openings.py`, the same classifier the clean step used, so "kept" and "present after
 # the cut" are one definition rather than two.
 OPENINGS_PROBE = os.path.join(HERE, "openings_probe.py")
+SWITCH_MEASURE = os.path.join(REPO, "scripts", "blender", "switch_measure.py")
 CLOTHES = os.path.join(REPO, "clothes-fit")
 MASTER = r"C:\Users\codyc\OneDrive\Desktop\GameDev\Blender_Game_Assets\Master\Master_with_UMA.blend"
 BLENDER = r"C:\Program Files\Blender Foundation\Blender 5.1\blender.exe"
@@ -87,6 +88,7 @@ import diag_sheet  # noqa: E402
 import gates  # noqa: E402
 import items as registry  # noqa: E402
 import steps as steplib  # noqa: E402
+import switch_auto  # noqa: E402  (the measured per-row switch defaults, phase 2b)
 
 RACE_BODIES = {"male": ["Male"], "female": ["Female"], "both": ["Male", "Female"]}
 SUFFIX = {"Male": "_M", "Female": "_F"}
@@ -111,6 +113,7 @@ class Run:
         self.dir = os.path.join(CLOTHES, "build%d" % number)
         self.gates = []          # (name, ok, detail)
         self.notes = []
+        self.switch_lines = []   # the SWITCH_AUTO / SWITCH_HAND decisions this run made
         self.started = time.time()
         self.step = None
         self.step_dir = self.dir
@@ -153,6 +156,16 @@ class Run:
     def note(self, text):
         self.notes.append(text)
         print("  %s" % text, flush=True)
+
+    def switch(self, line):
+        """One SWITCH_AUTO / SWITCH_HAND line: stage log, console, and the build's run notes.
+
+        Printed WITHOUT the note indent so the line is exactly `SWITCH_AUTO|<item>|<switch>|<value>|...`
+        or `SWITCH_HAND|<item>|<switch>|<value>`, which is what a reader greps for.
+        """
+        self.notes.append(line)
+        self.switch_lines.append(line)
+        print(line, flush=True)
 
     @property
     def ok(self):
@@ -229,6 +242,19 @@ def stage_source(run, ctx):
     gain 1.0 with a warning when the gain is unmeasurable, which ships a dark model - so gate 4 reads the JSON,
     not the log's reassurance.
     """
+    # THE SOURCE CLEAN IS DECIDED HERE, from the loops this stage's own base already has. A row that
+    # declared `source_clean` keeps it (SWITCH_HAND); every other row is measured before anything runs,
+    # so `-CleanMode` carries the measured mode rather than a default.
+    pending = [row for row in ctx.rows if "source_clean" not in (row.get("explicit_switches") or {})]
+    measured = probe_switch_loops(run, ctx, ctx.base,
+                                 [row["source_object"] for row in pending], "_source", "source")
+    decide_switch(run, ctx, "source_clean",
+                  lambda row: {"slot": row.get("slot"),
+                               "source": measured.get(row["source_object"]) or {}})
+    # The two bake-time switches are decided inside `qr_bake_textures.py`, on the unwrapped mesh. An
+    # explicit value is still logged from here; a pending row logs its SWITCH_AUTO from the bake below.
+    note_declared_switch(run, "strip_fins", ctx.rows)
+    note_declared_switch(run, "basecolor_guard", ctx.rows)
     root = os.path.join(CLOTHES, "retopo-build%d" % run.number)
     # STAGE-1 ENGINE. `qr` is the default and adds nothing to the command line, so a default run is unchanged.
     # QuadriFlow is passed through as -Engine and written into the build's run notes.
@@ -286,12 +312,26 @@ def stage_source(run, ctx):
         # artifacts/fins-basecolor: on by default, the fin collapse ate a Fur_Rimmed rim and the basecolor refill
         # smeared a pale patch on the cowboy boots. A row that does not opt in passes no flag.
         for key, flag in (("strip_fins", "-StripFins"), ("basecolor_guard", "-BasecolorGuard")):
-            chosen = [row["source_object"] for row in ctx.rows if row.get(key) and row["source_object"] in names]
+            # ONLY an explicit True is passed. A pending row must reach the bake with the flag unset so
+            # `qr_bake_textures.py` can decide it on the unwrapped mesh (strip) or on its own measured
+            # cage-hit share (guard), and log SWITCH_AUTO. Passing a resolved auto here would turn the
+            # measurement into an assertion and would also force a hypothetical explicit False on.
+            chosen = [row["source_object"] for row in ctx.rows
+                      if (row.get("explicit_switches") or {}).get(key) is True
+                      and row["source_object"] in names]
             if chosen:
                 clean += [flag, ",".join(chosen)]
         powershell([SOURCE_REMESH, "-Garments", ",".join(names), "-Quads", str(quads), "-Root", root,
                     "-Source", ctx.base, "-Stages", "extract,1,2,2b,verify"] + clean + engine, log)
         text = read(log)
+        # THE BAKE DECIDES `strip_fins` / `basecolor_guard` on the unwrapped mesh and logs one SWITCH
+        # line per row into `2-bake-<item>.log`. Lift those into this build's run notes: they are the
+        # decisions the stage actually made, not the dry-run prediction.
+        for name in names:
+            for line in first_existing(work, ["2-bake-%s.log" % name]).splitlines():
+                line = line.strip()
+                if line.startswith(("SWITCH_AUTO|", "SWITCH_HAND|")) and line not in run.switch_lines:
+                    run.switch(line)
         for name in names:
             path = os.path.join(work, "%s_%d_padded.blend" % (name, quads))
             if os.path.exists(path):
@@ -453,6 +493,16 @@ def stage_fit(run, ctx):
     if ctx.dry:
         run.note("(dry-run) would fit %s and write %s" % (", ".join(names), short(out)))
         return out
+    # `size_from` IS DECIDED AT FIT TIME, from the source's own collar/waist loop against each body's
+    # measured section. Both bodies must agree and a legwear row may never be inflated (both inside
+    # `switch_rules_extra.size_verdict`). The probe reads the blend this fit is about to consume.
+    fit_source = source
+    pending = [row for row in ctx.rows if "size_from" not in (row.get("explicit_switches") or {})]
+    measured = probe_switch_loops(run, ctx, fit_source,
+                                 [row["source_object"] for row in pending], "", "fit")
+    decide_switch(run, ctx, "size_from",
+                  lambda row: {"slot": row.get("slot"),
+                               "source": measured.get(row["source_object"]) or {}})
     # The spec is written HERE, after the dry branch: `--dry-run` promises nothing is written, and a spec file
     # in a folder the run did not create is exactly the kind of leftover that reads as evidence.
     with open(spec, "w", encoding="utf-8") as handle:
@@ -678,6 +728,10 @@ def stage_cut(run, ctx):
                          "retopo-build folder that has them")
 
     logs, analysed, reports, cut = [], [], [], {}
+    # `drop_invented` IS DECIDED AT CUT TIME. The cut knows the wardrobe slot, which is the whole rule:
+    # True unless legwear (Police_Pants' build-229 cut removed 61 invented faces and lost thigh panels).
+    # No mesh probe is needed - the cut itself measures the invented faces it finds.
+    decide_switch(run, ctx, "drop_invented", lambda row: {"slot": row.get("slot")})
     for name, blend in sorted(ctx.padded.items()):
         stem = (os.path.basename(blend).replace(".blend", "") or name).replace(" ", "_")
         log_path = run.log("cut-%s.log" % stem)
@@ -900,6 +954,84 @@ def resolve_read(step, run, ctx):
         return ctx.padded
     # "base" and anything unrecognised fall through to the base blend.
     return ctx.base
+
+
+def probe_switch_loops(run, ctx, blend, names, suffix, tag):
+    """One light Blender pass over `names`: boundary loops, rips and z span, as `switch_measure --batch`.
+
+    This is the decision input for `source_clean` (source stage) and `size_from` (fit stage). It reads a
+    blend the stage already holds - the base it is about to extract from, or the assembled blend it is
+    about to fit - and measures the SOURCE mesh's own loops. It is not a remesh and not a fit: one
+    launch, no body, no cage rays, no remesh. `suffix` names the object (`_source` for the authored
+    mesh in the base).
+    """
+    if ctx.dry or not names:
+        return {}
+    log = run.log("switch-measure-%s.log" % tag)
+    out = run.log("switch-measure-%s.json" % tag)
+    text = blender([blend, "--python", SWITCH_MEASURE, "--", "--batch",
+                    "--objects", ",".join(names), "--suffix", suffix, "--out", out], log)
+    for line in reversed(text.splitlines()):
+        if line.startswith("BATCH|"):
+            try:
+                return json.loads(line.split("|", 1)[1])
+            except ValueError:
+                break
+    return {}
+
+
+def decide_switch(run, ctx, switch, measurement_of):
+    """Resolve one wired switch for every row, write it back, and log exactly one line per row."""
+    for row in ctx.rows:
+        decision = switch_auto.apply_switch(switch, row, measurement_of(row))
+        run.switch(switch_auto.switch_line(row["source_object"], decision))
+
+
+def note_declared_switch(run, switch, rows):
+    """An explicit bake-time value still prints its SWITCH_HAND line from the pipeline side."""
+    for row in rows:
+        declared = (row.get("explicit_switches") or {})
+        if switch in declared:
+            decision = switch_auto.resolve_switch(switch, row, None)
+            run.switch(switch_auto.switch_line(row["source_object"], decision))
+
+
+def write_run_notes(run):
+    """The build's run notes: every note and every SWITCH line, in the order they were decided."""
+    if run.dry:
+        return None
+    path = os.path.join(run.dir, "run-notes.txt")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write("# build%d  %s\n" % (run.number, time.strftime("%Y-%m-%d %H:%M")))
+        for line in run.notes:
+            handle.write(line + "\n")
+    return path
+
+
+def print_switch_table(rows):
+    """The `--dry-run` resolution table: explicit, auto, effective, for every wired switch."""
+    table = switch_auto.resolution(rows, REPO)
+    print("\n--- switch resolution (dry-run; auto from the committed probes, re-decided live at the stage)")
+    print("  %-22s %-15s %-15s %-15s %-15s %-9s %s"
+          % ("item", "switch", "explicit", "auto", "effective", "stage", "changed"))
+    changed = []
+    for row in table:
+        explicit = switch_auto.fmt(row["value"]) if row["explicit"] else "-"
+        auto = "-" if row["auto"] is None else switch_auto.fmt(row["auto"])
+        effective = switch_auto.fmt(row["value"])
+        moved = (not row["explicit"]) and row["value"] != switch_auto.OLD_DEFAULT[row["switch"]]
+        if moved:
+            changed.append(row)
+        print("  %-22s %-15s %-15s %-15s %-15s %-9s %s"
+              % (row["item"], row["switch"], explicit, auto, effective, row["stage"],
+                 "CHANGED" if moved else ("hand" if row["explicit"] else "-")))
+        if moved or row["explicit"] or row["needs_run"]:
+            print("      %s" % row["reason"])
+    print("  changed rows: %d" % len(changed))
+    for row in changed:
+        print("  CHANGED %s %s -> %s  (%s)" % (row["item"], row["switch"], switch_auto.fmt(row["value"]),
+                                              row["reason"][:96]))
+    return changed
 
 
 def stage_hashes(run, blend, phase, except_items):
@@ -1128,6 +1260,8 @@ def main(argv):
                                         os.path.getsize(base) / 1048576.0), flush=True)
     print("  steps   : %s" % " -> ".join(plan_ids), flush=True)
     print("  workdir : %s" % short(run.dir), flush=True)
+    if opts.dry_run:
+        print_switch_table(rows)
 
     # ---- the loop. A step whose precondition does not apply is SKIPPED AND SAID SO, never silently turned into
     # the previous step's output - "run to render" on a run with no new sources must not re-assemble anything.
@@ -1246,6 +1380,11 @@ def main(argv):
     for name, ok, detail in run.gates:
         if not ok:
             print("  FAILED %s: %s" % (name, detail), flush=True)
+
+    # THE BUILD'S RUN NOTES, written before either exit path so a stopped run keeps its decisions.
+    notes_path = write_run_notes(run)
+    if notes_path:
+        print("  run notes: %s" % short(notes_path), flush=True)
 
     if opts.dry_run:
         print("\nDRY RUN - nothing written", flush=True)

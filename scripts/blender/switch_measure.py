@@ -58,7 +58,7 @@ def _args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     parser = argparse.ArgumentParser(description="Measure one garment for the switch table.")
     parser.add_argument("--blend", default="")
-    parser.add_argument("--object", required=True)
+    parser.add_argument("--object", default="")
     parser.add_argument("--out", default="")
     parser.add_argument("--basecolor", action="store_true")
     parser.add_argument("--waist", action="store_true",
@@ -66,7 +66,49 @@ def _args():
     parser.add_argument("--body", default="UMA_Human_Male")
     parser.add_argument("--fit", action="store_true",
                         help="measure the FITTED object(s) against the posed body instead")
+    # THE LIVE STAGE PROBE (phase 2b wiring): the source and fit stages call this ONCE over every row
+    # they are about to touch, and decide `source_clean` / `size_from` from the loops it measures on the
+    # mesh they already hold. Light on purpose - loops, rip count and z span, no fins, no bodies, no
+    # cage rays - because it is a decision input, not a lab report.
+    parser.add_argument("--batch", action="store_true",
+                        help="light loop/z-span measurement of every name in --objects, JSON to --out")
+    parser.add_argument("--objects", default="", help="comma list of object names for --batch")
+    parser.add_argument("--suffix", default="", help="append this to each --objects name")
     return parser.parse_args(argv)
+
+
+def _source_light(obj):
+    """The source-stage facts a switch needs: boundary loops (classed), rip count, z span, islands."""
+    bm = _world_bm(obj)
+    bbox = openings.bbox_of([v.co.copy() for v in bm.verts])
+    measures, loops, _loop_verts = _loop_rows(bm)
+    islands, mirror, _centres = _islands(bm)
+    data = {"object": obj.name, "verts": len(bm.verts), "faces": len(bm.faces),
+            "islands": islands, "mirror_pair_islands": mirror,
+            "z_span_m": round(bbox["height"], 4), "loops": loops, "loop_count": len(loops),
+            "rips": sum(1 for measure in measures if openings.is_rip(measure))}
+    bm.free()
+    return data
+
+
+def _batch(opts):
+    names = [name.strip() for name in opts.objects.split(",") if name.strip()]
+    out = {}
+    for name in names:
+        obj = bpy.data.objects.get(name + opts.suffix)
+        if obj is None or obj.type != "MESH":
+            out[name] = {"object": name + opts.suffix, "missing": True}
+            print("SWITCH_MEASURE_MISSING|%s" % (name + opts.suffix), flush=True)
+            continue
+        out[name] = _source_light(obj)
+        print("SWITCH_MEASURE|%s|verts=%d|loops=%d|rips=%d|z_span=%.4f"
+              % (name, out[name]["verts"], out[name]["loop_count"], out[name]["rips"],
+                 out[name]["z_span_m"]), flush=True)
+    if opts.out:
+        with open(opts.out, "w", encoding="utf-8") as handle:
+            json.dump(out, handle, indent=1)
+    print("BATCH|" + json.dumps(out, sort_keys=True), flush=True)
+    return 0
 
 
 def _fit_side(obj, side):
@@ -352,6 +394,8 @@ def main():
     opts = _args()
     if opts.blend:
         bpy.ops.wm.open_mainfile(filepath=opts.blend)
+    if opts.batch:
+        return _batch(opts)
     if opts.waist:
         _waist(opts)
         return

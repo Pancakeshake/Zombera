@@ -66,6 +66,77 @@ KEEP_UV = "--keep-uv" in args
 os.makedirs(OUT_DIR, exist_ok=True)
 
 
+# ---------------------------------------------------------------------------------------------------
+# THE PER-ROW SWITCH DEFAULTS (phase 2b). A row that DECLARES `strip_fins` / `basecolor_guard` keeps it
+# (SWITCH_HAND). A row that declares nothing is decided HERE, from what this bake already has: the
+# unwrapped target mesh for the fin collapse, and the bake's own cage-hit count for the basecolor
+# guard. The registry is read rather than the `QR_*` env vars because the env var cannot tell an
+# explicit False from "the row declared nothing" - the PS1 sets it to `off` for both.
+def _registry_paths():
+    here = os.path.dirname(os.path.abspath(__file__))
+    reg = os.path.join(os.path.dirname(here), "complete-asset")
+    for path in (here, reg):
+        if path not in sys.path:
+            sys.path.insert(0, path)
+    return reg
+
+
+_registry_paths()
+try:
+    import items as _registry_items
+    DECLARED = _registry_items.explicit_switches(TARGET_NAME)
+    REGISTRY_KNOWN = True
+except Exception as _exc:                                   # noqa: BLE001 - a hand run may have no row
+    DECLARED = {}
+    REGISTRY_KNOWN = False
+    print("SWITCH_REGISTRY_UNAVAILABLE|%s|%s: %s" % (TARGET_NAME, type(_exc).__name__, _exc), flush=True)
+try:
+    import switch_auto as _switch_auto
+except Exception:                                          # noqa: BLE001
+    _switch_auto = None
+
+
+def _env_on(name):
+    return os.environ.get(name, "off").lower() in ("on", "1", "true")
+
+
+def _switch_line(switch, value, reason):
+    """The one line the bake prints for a switch: SWITCH_HAND when declared, SWITCH_AUTO measured."""
+    if switch in DECLARED:
+        print("SWITCH_HAND|%s|%s|%s" % (TARGET_NAME, switch, _fmt(value)), flush=True)
+        return
+    print("SWITCH_AUTO|%s|%s|%s|%s" % (TARGET_NAME, switch, _fmt(value), reason), flush=True)
+
+
+def _fmt(value):
+    if value is True:
+        return "True"
+    if value is False:
+        return "False"
+    if value is None:
+        return "-"
+    return str(value)
+
+
+def _auto_strip_fins(obj):
+    """Replay strip_fins' collapse on the UNWRAPPED mesh; True only if no opening loop moves."""
+    try:
+        import bmesh
+        import switch_rules_extra as extra
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        try:
+            fins = extra.fin_gate(bm)
+        finally:
+            bm.free()
+        value, reason, needs = extra.fin_verdict(fins)
+        if needs or value is None:
+            return False, "no fin measurement on the unwrapped mesh: %s" % reason
+        return bool(value), reason
+    except Exception as exc:                               # noqa: BLE001 - fail closed, never strip
+        return False, "fin replay failed: %s: %s" % (type(exc).__name__, exc)
+
+
 def surface_fit(target, source):
     """(median, p99, max) distance in metres from every target vertex to the source surface.
 
@@ -171,7 +242,16 @@ def main():
     # Fur_Rimmed_Jacket - and on Fur_Rimmed the collapse consumed a 7-vertex 8.96 mm rim, so the openings
     # guard refused and the bake would abort. The 3/2/2 fin rows (Button/Denim/Gym) are re-baked with
     # `QR_STRIP_FINS=on`; a row not named keeps today's mesh. See scripts/blender/strip_fins.py.
-    if os.environ.get("QR_STRIP_FINS", "off").lower() not in ("off", "0", "false"):
+    if "strip_fins" in DECLARED:
+        _strip_want = bool(DECLARED["strip_fins"])
+        _switch_line("strip_fins", _strip_want, "")
+    elif not REGISTRY_KNOWN and _env_on("QR_STRIP_FINS"):
+        _strip_want = True
+        _switch_line("strip_fins", True, "no registry row; QR_STRIP_FINS requested")
+    else:
+        _strip_want, _strip_reason = _auto_strip_fins(target)
+        _switch_line("strip_fins", _strip_want, _strip_reason)
+    if _strip_want:
         # Loaded by FILE LOCATION: Blender does not put this script's directory on sys.path when the
         # script is launched by absolute path, which made a plain `import strip_fins` fail with
         # ModuleNotFoundError after the unwrap and abort the bake (measured on build252 Button).
@@ -449,19 +529,44 @@ def main():
         if metallic_restore:
             print("METALLIC restored on %d source material(s)" % len(metallic_restore), flush=True)
 
-        if label == "basecolor" and os.environ.get("QR_BASECOLOR_GUARD", "off").lower() in ("on", "1", "true"):
-            # Opt-in per row after the per-texel diagnosis (`artifacts/fins-basecolor/basecolor-*.json`):
-            # texels whose 2% cage ray misses or hits a back-facing / >3 mm source face take the colour of
-            # the surface they hit, which is what paints the boots' dark shaft and the hi-vis stripe's
-            # bleed. Refill them from the nearest GOOD baked texel; the 5% bad-share gate leaves every
-            # clean garment byte-identical. See scripts/blender/basecolor_guard.py for the measurement.
-            import importlib.util
-            _spec = importlib.util.spec_from_file_location(
+        if label == "basecolor":
+            # THE GUARD IS DECIDED FROM THE SHARE THIS BAKE MEASURES, in [5.0%, 6.5%]. Under 5% the
+            # refill has nothing worth touching; above 6.5% it smeared a pale patch on the cowboy
+            # boots. Measuring and refilling are the same pass in `basecolor_guard.guard`, so a
+            # pending row measures first with min_share above 1 (guaranteed no-op) and refills only
+            # when the share lands in the band; an explicit row takes the single old call.
+            import importlib.util as _ilu
+            _spec = _ilu.spec_from_file_location(
                 "basecolor_guard", os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                                 "basecolor_guard.py"))
-            _guard = importlib.util.module_from_spec(_spec)
+            _guard = _ilu.module_from_spec(_spec)
             _spec.loader.exec_module(_guard)
-            _guard.guard(target, source, img, log=print)
+            _lo = _switch_auto.BASECOLOR_MIN_SHARE if _switch_auto is not None else 0.05
+            _hi = _switch_auto.BASECOLOR_MAX_SHARE if _switch_auto is not None else 0.065
+            if "basecolor_guard" in DECLARED:
+                _guard_want = bool(DECLARED["basecolor_guard"])
+                _switch_line("basecolor_guard", _guard_want, "")
+                if _guard_want:
+                    _guard.guard(target, source, img, log=print)
+            elif not REGISTRY_KNOWN and _env_on("QR_BASECOLOR_GUARD"):
+                _guard_want = True
+                _switch_line("basecolor_guard", True, "no registry row; QR_BASECOLOR_GUARD requested")
+                _guard.guard(target, source, img, log=print)
+            else:
+                _measured = _guard.guard(target, source, img, min_share=1.01, log=print)
+                _share = _measured.get("bad_share")
+                if _share is not None and _lo <= _share <= _hi:
+                    _guard_want = True
+                    _reason = "wrong-surface hit share %.2f%% in the refill band [%.1f%%, %.1f%%]" % (
+                        100.0 * _share, 100.0 * _lo, 100.0 * _hi)
+                else:
+                    _guard_want = False
+                    _reason = ("wrong-surface hit share %s outside the refill band [%.1f%%, %.1f%%]"
+                               % ("-" if _share is None else "%.2f%%" % (100.0 * _share),
+                                  100.0 * _lo, 100.0 * _hi))
+                _switch_line("basecolor_guard", _guard_want, _reason)
+                if _guard_want:
+                    _guard.guard(target, source, img, min_share=_lo, log=print)
 
         if label == "normal" and os.environ.get("QR_NORMAL_DETAIL", "").lower() != "off":
             # MEASURED (chest-step6): on a double-walled source the 2% cage ray passes gaps in the

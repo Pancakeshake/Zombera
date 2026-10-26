@@ -397,3 +397,153 @@ SWITCHES = (
 def decide(m):
     """{switch: {value, reason, needs_run}} for one garment measurement."""
     return {name: rule(m) for name, rule in SWITCHES}
+
+
+# ==================================================================================================
+# WIRING (phase 2b): the measured value becomes the DEFAULT only where a row declared nothing.
+# ==================================================================================================
+# The five switches that get an auto default now, and the stage that decides each one. Decided there
+# from data the stage already has - the cut knows the slot, the source knows its own loops, the fit
+# knows the source's opening span, the bake holds the unwrapped mesh and its own cage-hit count. No
+# extra remesh and no extra fit pass.
+WIRED = ("drop_invented", "source_clean", "size_from", "strip_fins", "basecolor_guard")
+STAGE_OF = {"drop_invented": "cut", "source_clean": "source", "size_from": "fit",
+            "strip_fins": "bake", "basecolor_guard": "bake"}
+# The value every one of these rows has today when it declares nothing. Kept when the measured rule
+# would be INERT (it cannot change the mesh) - a wired default must not spend a behavioural change on
+# a measurement that says "nothing to do" - and when the stage has no measurement for the row.
+OLD_DEFAULT = {"drop_invented": False, "source_clean": False, "size_from": "",
+               "strip_fins": False, "basecolor_guard": False}
+RULE_OF = dict(SWITCHES)
+
+
+def _rule_measurement(switch, m):
+    """Run the committed rule; None when the stage has no measurement for this switch."""
+    if not m:
+        return None
+    result = RULE_OF[switch](m)
+    return result
+
+
+def resolve_switch(switch, row, measurement):
+    """Resolve ONE wired switch for one row: explicit wins, else the measured default.
+
+    Returns {switch, value, explicit, auto, reason, needs_run}. `auto` is the rule's own value even
+    when `value` keeps today's default, so the resolution table can show both and say why.
+    """
+    if switch not in WIRED:
+        raise KeyError("%r is not a wired switch; wired are %s" % (switch, ", ".join(WIRED)))
+    explicit = (row.get("explicit_switches") or {})
+    if switch in explicit:
+        value = explicit[switch]
+        if switch == "source_clean" and value is True:
+            value = "rips"                     # the pre-mode spelling means "rips"
+        return {"switch": switch, "value": value, "explicit": True, "auto": None,
+                "reason": "explicit row value", "needs_run": False}
+    result = _rule_measurement(switch, measurement)
+    if result is None or result.get("needs_run") or result.get("value") is None:
+        reason = (result or {}).get("reason") or "no measurement at %s time" % STAGE_OF[switch]
+        return {"switch": switch, "value": OLD_DEFAULT[switch], "explicit": False, "auto": None,
+                "reason": "%s -> keep today's default %r" % (reason, OLD_DEFAULT[switch]),
+                "needs_run": True}
+    auto = result["value"]
+    if result.get("inert"):
+        # The rule measures a no-op. Wire today's default so the effective value does not move.
+        return {"switch": switch, "value": OLD_DEFAULT[switch], "explicit": False, "auto": auto,
+                "reason": "%s - inert: it cannot change the mesh, so today's default %r is kept"
+                          % (result.get("reason", ""), OLD_DEFAULT[switch]),
+                "needs_run": False}
+    return {"switch": switch, "value": auto, "explicit": False, "auto": auto,
+            "reason": result.get("reason", ""), "needs_run": False}
+
+
+def fmt(value):
+    """The value as the SWITCH log spells it: True/False/'rips'/'openings'/0.03, never Python repr."""
+    if value is True:
+        return "True"
+    if value is False:
+        return "False"
+    if value is None:
+        return "-"
+    return str(value)
+
+
+def apply_switch(switch, row, measurement):
+    """Resolve and WRITE the value back onto the row (an explicit value is already there)."""
+    decision = resolve_switch(switch, row, measurement)
+    if not decision["explicit"]:
+        row[switch] = decision["value"]
+    return decision
+
+
+def switch_line(item, decision):
+    """The one log line a decision prints, to the stage log and the run notes."""
+    if decision["explicit"]:
+        return "SWITCH_HAND|%s|%s|%s" % (item, decision["switch"], fmt(decision["value"]))
+    return "SWITCH_AUTO|%s|%s|%s|%s" % (item, decision["switch"], fmt(decision["value"]),
+                                        decision["reason"])
+
+
+# --- the resolution table (`--dry-run`) -----------------------------------------------------------
+def _cache_tag(name):
+    return name.replace(" ", "_")
+
+
+def load_measurement(root, name):
+    """The committed probe for one row, or {} - the table's `auto` column before a stage runs.
+
+    `--dry-run` writes nothing and runs no Blender, so it reads the probes phase 2b already produced:
+    `artifacts/switch-auto-2/measure` (source) and `artifacts/switch-auto-3/remesh` (pre-strip remesh:
+    fins + basecolor cage-hit share). Every entry is labelled in the table as CACHED, and the stage
+    re-decides live when it runs.
+    """
+    import json
+    import os
+    tag = _cache_tag(name)
+    out = {}
+    for relative in (("artifacts", "switch-auto-2", "measure"), ("artifacts", "switch-auto-3", "measure")):
+        path = os.path.join(root, *relative, tag + ".json")
+        if os.path.exists(path):
+            try:
+                with open(path, "r", encoding="utf-8") as handle:
+                    out.update(json.load(handle))
+            except (OSError, ValueError):
+                pass
+    remesh_path = os.path.join(root, "artifacts", "switch-auto-3", "remesh", tag + ".json")
+    if os.path.exists(remesh_path):
+        try:
+            with open(remesh_path, "r", encoding="utf-8") as handle:
+                probe = json.load(handle)
+        except (OSError, ValueError):
+            probe = {}
+        if isinstance(probe, dict):
+            # The remesh probe is a full measurement-shaped dict (`source` + `remesh`), not a bare
+            # fins record: merge its two halves where the rules look for them.
+            if isinstance(probe.get("source"), dict):
+                out["source"] = probe["source"]
+            if isinstance(probe.get("remesh"), dict):
+                out["remesh"] = probe["remesh"]
+                if probe["remesh"].get("fins") is not None:
+                    out["fins"] = probe["remesh"]["fins"]
+                if probe["remesh"].get("basecolor") is not None:
+                    out["basecolor"] = probe["remesh"]["basecolor"]
+            for key, value in probe.items():
+                if key not in ("source", "remesh"):
+                    out.setdefault(key, value)
+    return out
+
+
+def resolution(rows, root):
+    """Per row and wired switch: explicit / auto / effective, for the `--dry-run` table."""
+    table = []
+    for row in rows:
+        name = row["source_object"]
+        measurement = load_measurement(root, name)
+        # A row's slot and its explicit keys always come from the registry, never from the probe.
+        measurement.setdefault("slot", row.get("slot"))
+        for switch in WIRED:
+            decision = resolve_switch(switch, row, measurement)
+            table.append(dict(decision, item=name, slot=row.get("slot"),
+                              cached=bool(measurement), stage=STAGE_OF[switch]))
+    return table
+
