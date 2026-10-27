@@ -42,6 +42,7 @@ fp = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(fp)
 fit = fp.fit
 import garment_sizing  # noqa: E402  (opening-perimeter sizing, the shipped fit's collar basis)
+import sleeve_zip  # noqa: E402  (opt-in post-pass on the FINISHED object; inert without the argv)
 
 ITEM = "Brown_Leather_Jacket"
 BODY = "UMA_Human_Male"
@@ -227,6 +228,11 @@ def args():
                         "world space BEFORE placement: 'rot_x_deg=0.01;pivot=x,y,z[;region=...]' or "
                         "'translate=dx,dy,dz[;region=...]'. Region: all (default), sleeve_L, sleeve_R, "
                         "hem, yoke, front. Metres / degrees. Absent = no change")
+    # OPT-IN post-pass on the FINISHED object. The value is the registry row's `sleeve_zip` argv,
+    # passed through verbatim by pipeline.method_command; "" (the default) is every other row and is
+    # completely inert. `sleeve_zip.parse_options` refuses unknown flags.
+    p.add_argument("--sleeve-zip-args", default="",
+                   help="registry row argv for the sleeve-zip post-pass (empty = off)")
     a = p.parse_args(argv[sep + 1:])
     preset = PRESETS[a.preset]
     for key, value in preset.items():
@@ -1435,6 +1441,11 @@ def main():
     if body is None or rig is None or src is None:
         raise SystemExit("missing body/rig/source: %r / %r / %r"
                          % (race["body"], race["rig"], item))
+    # THE RING TABLE IS READ BEFORE THE INPUT XFORM: it is a property of the SOURCE garment as the
+    # recorded assembled blend carries it, which is exactly what source_rings.py measured. The pass
+    # itself runs on the FINISHED object at the end (see the call before the save).
+    zip_opts = sleeve_zip.parse_options(a.sleeve_zip_args) if a.sleeve_zip_args else None
+    zip_rings = sleeve_zip.sleeve_zip_ring_table(src) if zip_opts else None
     xform = parse_input_xform(a.input_xform)
     if xform:
         applied = apply_input_xform(src, xform, a.preset)
@@ -2201,6 +2212,12 @@ def main():
     # Final additive step: a second even-density tiling UV set; UV0 is untouched and stays active.
     from tiling_uv import add_tiling_uv
     add_tiling_uv(final)
+    # SLEEVE ZIP, opt-in, on the FINISHED object and AFTER the fit's own measure/verify/report so the
+    # recorded fit checks stay the numbers build 399 recorded. The object it rewrites is the same
+    # object the prototype read: `final` with the drape's positions and weights, evaluated at rest.
+    if zip_opts:
+        sleeve_zip.sleeve_zip_run(final, item, race["tag"], zip_rings, scale, depth["yscale"],
+                                  zip_opts, body=body, rig=rig, log=log)
     bpy.context.view_layer.update()
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=out_blend)

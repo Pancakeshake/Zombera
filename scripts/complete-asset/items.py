@@ -350,6 +350,57 @@ def validate_boot_fit(name, placer, fit):
                             % (name, key, value, lo, hi))
 
 # -----------------------------------------------------------------------------------------------------------
+# SLEEVE-ZIP ROW VALUES. The opt-in post-pass (`scripts/blender/sleeve_zip.py`) is driven by ONE argv
+# string per body under the row key `sleeve_zip`. Absent = inert. These are the exact commands the
+# `artifacts/jacketzip2` prototype ran (REPORT.md section 8), renamed to the pipeline's prefixed flags;
+# every value not named here is the prototype's default, so the strings stay short.
+#
+#   F4  the F recipe: face push + cap-torso yoke + spike smoothing.
+#   M4  the M recipe: face push, no cap-torso/yoke top blend, peak cap 34.
+#   Denim M is the control cell and runs the v1 argv only (no new flags).
+# -----------------------------------------------------------------------------------------------------------
+SLEEVE_ZIP_F4 = (
+    "--sleeve-zip --sleeve-zip-zip-ease-mm 12 --sleeve-zip-theta-cut-deg 88 "
+    "--sleeve-zip-cap-smooth 20 --sleeve-zip-no-strip-pull "
+    "--sleeve-zip-s-top-m -0.08 --sleeve-zip-cap-torso-s 0.85 --sleeve-zip-cap-torso-ease-mm 18 "
+    "--sleeve-zip-face-clear 16 --sleeve-zip-face-clear-mm 12 "
+    "--sleeve-zip-face-clear-region-mm 170 --sleeve-zip-peak-cap-mm 42 "
+    "--sleeve-zip-spike-smooth 20 --sleeve-zip-spike-dih-deg 120 "
+    "--sleeve-zip-spike-step-mm 1.0 --sleeve-zip-spike-total-mm 8 "
+    "--sleeve-zip-short-relax-mm 1.0 --sleeve-zip-weight-smooth 6 --sleeve-zip-ring-s-cut 0.78")
+SLEEVE_ZIP_M4 = (
+    "--sleeve-zip --sleeve-zip-zip-ease-mm 12 --sleeve-zip-theta-cut-deg 88 "
+    "--sleeve-zip-cap-smooth 20 --sleeve-zip-no-strip-pull "
+    "--sleeve-zip-face-clear 16 --sleeve-zip-face-clear-mm 12 "
+    "--sleeve-zip-face-clear-region-mm 170 --sleeve-zip-peak-cap-mm 34 "
+    "--sleeve-zip-spike-smooth 20 --sleeve-zip-spike-dih-deg 120 "
+    "--sleeve-zip-spike-step-mm 1.0 --sleeve-zip-spike-total-mm 8 "
+    "--sleeve-zip-short-relax-mm 1.0 --sleeve-zip-weight-smooth 6 --sleeve-zip-ring-s-cut 0.78")
+SLEEVE_ZIP_DENIM_M = (
+    "--sleeve-zip --sleeve-zip-zip-ease-mm 12 --sleeve-zip-theta-cut-deg 88 "
+    "--sleeve-zip-cap-smooth 20 --sleeve-zip-no-strip-pull")
+
+
+def sleeve_zip_rows(f_extra="", m_extra="", ring_s_cut=None, f_gap="0.06", m_gap=None):
+    """The two per-body argv strings, built from the tested F4/M4 bases.
+
+    `ring_s_cut`/`f_gap`/`m_gap` are the only per-item overrides the prototype used (Fur's 0.55 table
+    and 0.062 M cuff gap). `f_extra`/`m_extra` append any further flags verbatim.
+    """
+    f = SLEEVE_ZIP_F4 if ring_s_cut is None else SLEEVE_ZIP_F4.replace(
+        "--sleeve-zip-ring-s-cut 0.78", "--sleeve-zip-ring-s-cut %s" % ring_s_cut)
+    m = SLEEVE_ZIP_M4 if ring_s_cut is None else SLEEVE_ZIP_M4.replace(
+        "--sleeve-zip-ring-s-cut 0.78", "--sleeve-zip-ring-s-cut %s" % ring_s_cut)
+    f = f + " --sleeve-zip-cuff-gap " + f_gap
+    m = m + (" --sleeve-zip-cuff-gap " + (m_gap or "0.09"))
+    if f_extra:
+        f += " " + f_extra
+    if m_extra:
+        m += " " + m_extra
+    return {"M": " ".join(m.split()), "F": " ".join(f.split())}
+
+
+# -----------------------------------------------------------------------------------------------------------
 # The ten known rows. THIS IS THE REPRODUCTION FIXTURE: declaring these ten must reproduce build 24's numbers
 # for every one of them. Each value is what the fit hard-codes today, so a disagreement is a bug in this file.
 #
@@ -1230,6 +1281,7 @@ ITEMS = {
                          # artifacts/jacket-adopt/lab/configs.json flags=BEST.
                          fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
                          strip_fins=False,  # DIFFERS: auto True (4 collapsible fins, nearest rim 21.55 mm); pin keeps build 266's shipped no-strip (the thigh scuff is authored)
+                         sleeve_zip={"M": SLEEVE_ZIP_DENIM_M, "F": sleeve_zip_rows()["F"]},
                          sleeve_fit="jacket", jacket_point_clear="normal"),  # front loop only, no cuffs
     "Fur_Rimmed_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
                               source_clean="rips", openings="jacket",  # DIFFERS: auto's stage value is "rips" (2 rip loops), but the registry default would become False and make retopo reuse STALE
@@ -1243,7 +1295,7 @@ ITEMS = {
                               # fit_args: build 250 shipped with the White_Shirt best set -
                               # artifacts/jacket-sleeve-2/diag.ps1 $flags, build250 report signature.
                               fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
-                              sleeve_fit="jacket"),  # collar only
+                                                             sleeve_fit="jacket"),  # collar only
     "Hi_Vis_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
                           source_clean="rips", openings="jacket",  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
                           # fit_method: cloth-drape adopted in BODY_PINS - build326 (M, v4c1) and
@@ -1256,7 +1308,8 @@ ITEMS = {
                           # fit_args: build 253 shipped with the White_Shirt best set -
                           # artifacts/jacket-adopt/lab/configs.json flags=BEST.
                           fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
-                          sleeve_fit="jacket", jacket_point_clear="normal"),  # hem+collar+2 cuffs
+                          sleeve_zip=sleeve_zip_rows(),
+                           sleeve_fit="jacket", jacket_point_clear="normal"),  # hem+collar+2 cuffs
     "High_Collared_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
                                   source_clean="rips", openings="jacket",  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
                                   # fit_method: cloth-drape adopted in BODY_PINS - build324 (F, v3) and
@@ -1268,7 +1321,8 @@ ITEMS = {
                                   # fit_args: build 250 shipped with the White_Shirt best set -
                                   # artifacts/jacket-sleeve-2/diag.ps1 $flags, build250 report signature.
                                   fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
-                                  sleeve_fit="jacket"),  # hem+collar+2 cuffs
+                                  sleeve_zip=sleeve_zip_rows(),
+                                   sleeve_fit="jacket"),  # hem+collar+2 cuffs
     "Plaid_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
                          source_clean="rips", openings="jacket",  # DIFFERS: auto's stage value is "rips" (1 rip loop), but the registry default would become False and make retopo reuse STALE
                          # fit_method: cloth-drape v3 adopted in BODY_PINS - build322 (M) / build323 (F),
@@ -1280,7 +1334,8 @@ ITEMS = {
                          # fit_args: build 250 shipped with the White_Shirt best set -
                          # artifacts/jacket-sleeve-2/diag.ps1 $flags, build250 report signature.
                          fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
-                         sleeve_fit="jacket"),  # front loop + 2 cuffs
+                         sleeve_zip=sleeve_zip_rows(),
+                          sleeve_fit="jacket"),  # front loop + 2 cuffs
 }
 
 # Fields a caller may override per run without editing this file.
@@ -1576,6 +1631,87 @@ FIT_METHODS = ("drape", "posed", "bodyshell", "shoe_rigid")
 # was draped from. A posed/bodyshell output has no such pair, so it is refused rather than guessed.
 DETAIL_BIND_METHODS = ("drape",)
 
+# SLEEVE-ZIP FLAGS. The row value is a command line, so the registry holds it to a known vocabulary:
+# a typo must fail here rather than run a pass that silently does nothing. Kept in step with
+# `scripts/blender/sleeve_zip.py`; `selfcheck.py` asserts the two sets are equal.
+SLEEVE_ZIP_FLAGS = frozenset({
+    "--sleeve-zip", "--sleeve-zip-ease-mm", "--sleeve-zip-zip-ease-mm", "--sleeve-zip-frac",
+    "--sleeve-zip-cap-s", "--sleeve-zip-cap-blend", "--sleeve-zip-theta-cut-deg",
+    "--sleeve-zip-cut-mode", "--sleeve-zip-ring-s-cut", "--sleeve-zip-ring-s-penalty",
+    "--sleeve-zip-s-cut-min", "--sleeve-zip-cuff-gap", "--sleeve-zip-s-top-m",
+    "--sleeve-zip-cap-torso-s", "--sleeve-zip-cap-torso-ease-mm", "--sleeve-zip-cap-meet-s",
+    "--sleeve-zip-cap-meet-mm", "--sleeve-zip-cap-meet-out-mm", "--sleeve-zip-cap-meet-up",
+    "--sleeve-zip-yoke-mm", "--sleeve-zip-yoke-full-mm", "--sleeve-zip-yoke-thresh-mm",
+    "--sleeve-zip-cap-smooth", "--sleeve-zip-smooth-lambda", "--sleeve-zip-smooth-step-mm",
+    "--sleeve-zip-smooth-total-mm", "--sleeve-zip-smooth-s-min", "--sleeve-zip-spike-smooth",
+    "--sleeve-zip-spike-dih-deg", "--sleeve-zip-spike-step-mm", "--sleeve-zip-spike-total-mm",
+    "--sleeve-zip-fade-rows", "--sleeve-zip-fade-scale", "--sleeve-zip-fade-reach-mm",
+    "--sleeve-zip-panel-pull-mm", "--sleeve-zip-panel-pull-full-mm", "--sleeve-zip-no-strip-pull",
+    "--sleeve-zip-strip-target", "--sleeve-zip-no-panel-pull", "--sleeve-zip-short-weld-mm",
+    "--sleeve-zip-weight-smooth", "--sleeve-zip-short-relax-mm", "--sleeve-zip-arm-s",
+    "--sleeve-zip-body-clear-mm", "--sleeve-zip-seam-clear-mm", "--sleeve-zip-face-clear",
+    "--sleeve-zip-face-clear-mm", "--sleeve-zip-face-clear-region-mm",
+    "--sleeve-zip-post-smooth", "--sleeve-zip-post-step-mm", "--sleeve-zip-post-total-mm",
+    "--sleeve-zip-post-region-mm", "--sleeve-zip-peak-cap-mm",
+    "--sleeve-zip-shoulder-conform-mm", "--sleeve-zip-shoulder-conform-full-mm",
+    "--sleeve-zip-shoulder-conform-ease-mm", "--sleeve-zip-region-smooth",
+    "--sleeve-zip-region-step-mm", "--sleeve-zip-region-total-mm", "--sleeve-zip-region-mm",
+    "--sleeve-zip-no-yoke", "--sleeve-zip-suffix",
+})
+SLEEVE_ZIP_BOOL_FLAGS = frozenset({
+    "--sleeve-zip", "--sleeve-zip-no-strip-pull", "--sleeve-zip-no-panel-pull",
+    "--sleeve-zip-cap-meet-up", "--sleeve-zip-no-yoke",
+})
+
+
+def validate_sleeve_zip(name, row):
+    """`sleeve_zip` is absent (inert) or a per-body argv on a JACKET row.
+
+    Refused: a non-dict, a non-M/F key, a multi-line/empty command, a command that does not enable the
+    pass, an unknown flag, a valued flag with no value, and the key on any row that is not a Chest
+    jacket. Every present tag must also own a `drape` cell, because the pass reads the drape output.
+    """
+    value = row.get("sleeve_zip")
+    if value is None:
+        return
+    if not isinstance(value, dict):
+        raise ItemError("%r has sleeve_zip %r; must be a dict keyed M/F" % (name, value))
+    if not value:
+        return
+    if row.get("openings") != "jacket" or row.get("slot") != "Chest":
+        raise ItemError("%r declares sleeve_zip but is not a Chest jacket (openings %r, slot %r); the "
+                        "pass is jacket-only" % (name, row.get("openings"), row.get("slot")))
+    methods = row.get("fit_method") or {}
+    for tag, argv in value.items():
+        if tag not in ("M", "F"):
+            raise ItemError("%r has sleeve_zip key %r; known tags are M, F" % (name, tag))
+        if not isinstance(argv, str) or "\n" in argv or "\r" in argv:
+            raise ItemError("%r sleeve_zip[%r] must be a single-line string" % (name, tag))
+        tokens = argv.split()
+        if not tokens or tokens[0] != "--sleeve-zip":
+            raise ItemError("%r sleeve_zip[%r] must start with --sleeve-zip (absent is the off switch)"
+                            % (name, tag))
+        expects = False
+        for token in tokens:
+            if token.startswith("--"):
+                if token not in SLEEVE_ZIP_FLAGS:
+                    raise ItemError("%r sleeve_zip[%r] has unknown flag %r; known flags are %s"
+                                    % (name, tag, token, ", ".join(sorted(SLEEVE_ZIP_FLAGS))))
+                expects = token not in SLEEVE_ZIP_BOOL_FLAGS
+                continue
+            if token.startswith("-") and not (token[1:2].isdigit() or token[1:2] == "."):
+                raise ItemError("%r sleeve_zip[%r] has unknown flag %r" % (name, tag, token))
+            if not expects:
+                raise ItemError("%r sleeve_zip[%r] has stray value %r" % (name, tag, token))
+            expects = False
+        if expects:
+            raise ItemError("%r sleeve_zip[%r] ends with %r, which needs a value"
+                            % (name, tag, tokens[-1]))
+        cell = methods.get(tag)
+        if not isinstance(cell, (list, tuple)) or len(cell) != 2 or cell[0] != "drape":
+            raise ItemError("%r declares sleeve_zip[%r] but has no drape fit_method cell; the pass "
+                            "reads the drape's finished object" % (name, tag))
+
 
 def validate_detail_bind(name, value, fit_method, keep_selected, fit_keep):
     """`detail_bind` is True/False; True needs a drape recipe and must not also stage a committed fit."""
@@ -1671,6 +1807,7 @@ def validate(row):
     name = row.get("source_object")
     placer = row.get("placer")
     validate_fit_method(name, row.get("fit_method", {}))
+    validate_sleeve_zip(name, row)
     validate_shoe_scale(name, row)
     validate_detail_bind(name, row.get("detail_bind", False), row.get("fit_method", {}),
                          row.get("keep_selected", False), row.get("fit_keep", False))

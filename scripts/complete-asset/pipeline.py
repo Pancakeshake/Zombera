@@ -1311,6 +1311,9 @@ def method_cells(rows, bodies):
             cells.append({"row": row, "item": row["source_object"], "body": body, "tag": tag,
                           "object": row["source_object"] + SUFFIX[body],
                           "method": method, "args": " ".join(str(args or "").split()),
+                          # THE ROW'S OPT-IN POST-PASS ARGV, passed through verbatim. Absent/empty is
+                          # every other row, and `method_command` then appends nothing at all.
+                          "sleeve_zip": " ".join(str((row.get("sleeve_zip") or {}).get(tag, "")).split()),
                           "detail_bind": bool(row.get("detail_bind")),
                           "input_blend": inputs.get((row["source_object"], tag), ""),
                           "input_recorded": bool(inputs.get((row["source_object"], tag)))})
@@ -1325,6 +1328,11 @@ def method_command(cell, assembled, out_blend, report):
     command = [source, "--python", script, "--", "--item", cell["item"],
                "--race", cell["body"].lower()] + flags
     if cell["method"] == "drape":
+        # The recorded sleeve-zip argv is part of the recipe, not a run flag: it rides on the drape
+        # invocation as ONE token so argparse sees the row's exact string. Rows without the key add
+        # nothing, so their command is byte-identical to before.
+        if cell.get("sleeve_zip"):
+            command += ["--sleeve-zip-args", cell["sleeve_zip"]]
         command += ["--out-blend", out_blend, "--report", report]
     else:
         command += ["--out", out_blend, "--report", report]
@@ -1378,6 +1386,7 @@ def update_spec_methods(spec_path, cells, summary):
         for tag, cell in by_item.get(row.get("source_object"), {}).items():
             staged = results.get(cell["object"]) or {}
             result[tag] = {"method": cell["method"], "args": cell["args"],
+                           "sleeve_zip": cell.get("sleeve_zip") or "",
                            "source": cell.get("out_blend"), "report": cell.get("report"),
                            "input": cell.get("input_blend"),
                            "input_recorded": bool(cell.get("input_recorded")),

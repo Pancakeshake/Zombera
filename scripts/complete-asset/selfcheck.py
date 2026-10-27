@@ -44,6 +44,7 @@ import switch_auto            # noqa: E402  (pure: the per-row switch rules, pha
 import switch_rules_extra     # noqa: E402  (pure rules + lazy-bpy measurement helpers)
 import retopo_reuse           # noqa: E402  (pure: the retopo-reuse decision)
 import tiling_uv              # noqa: E402  (bpy optional; compute_tiling is the pure UVTile core)
+import sleeve_zip             # noqa: E402  (pure helpers; bpy optional, so --check imports it)
 
 _results = []
 
@@ -2815,6 +2816,62 @@ def check_parallel():
           and '"method-%s.log" % cell["object"]' in src)
 
 
+def check_sleeve_zip():
+    """The sleeve-zip key: inert by default, refused where it cannot run, and its two pure rules."""
+    jackets = ("Denim_Jacket", "Hi_Vis_Jacket", "High_Collared_Jacket", "Plaid_Jacket")
+    cells = ["%s_%s" % (item, tag) for item in jackets for tag in ("M", "F")]
+    missing = [c for c in cells if not (items.ITEMS[c.rsplit("_", 1)[0]].get("sleeve_zip") or {})
+               .get(c.rsplit("_", 1)[1])]
+    check("sleeve_zip: all 8 zip cells carry an argv", not missing, ", ".join(missing))
+    check("sleeve_zip: Fur and Brown stay inert (the architect's no-zip group)",
+          "sleeve_zip" not in items.ITEMS["Brown_Leather_Jacket"]
+          and "sleeve_zip" not in items.ITEMS["Fur_Rimmed_Jacket"])
+    others = [name for name, row in items.ITEMS.items()
+              if name not in jackets and row.get("sleeve_zip")]
+    check("sleeve_zip: every other row is inert", not others, ", ".join(others))
+    check("sleeve_zip: an absent key resolves with no value",
+          items.resolve("Brown_Leather_Jacket").get("sleeve_zip") is None)
+    check("sleeve_zip: the default argv is disabled",
+          sleeve_zip.parse_options("").enabled is False)
+    check("sleeve_zip: the flag vocabulary matches the module",
+          set(items.SLEEVE_ZIP_FLAGS) == set(sleeve_zip.FLAG_NAMES),
+          "%d flags" % len(items.SLEEVE_ZIP_FLAGS))
+    unknown = items.resolve("Denim_Jacket")
+    unknown["sleeve_zip"] = {"M": "--sleeve-zip --sleeve-zip-not-a-flag 1"}
+    check("sleeve_zip: an unknown flag is refused",
+          _raises(lambda: items.validate(unknown)))
+    not_jacket = items.resolve("Camo_Pants")
+    not_jacket["sleeve_zip"] = {"M": "--sleeve-zip"}
+    check("sleeve_zip: a non-jacket row is refused",
+          _raises(lambda: items.validate(not_jacket)))
+    dangling = items.resolve("Denim_Jacket")
+    dangling["sleeve_zip"] = {"M": "--sleeve-zip --sleeve-zip-ring-s-cut"}
+    check("sleeve_zip: a flag with no value is refused",
+          _raises(lambda: items.validate(dangling)))
+    # The crease merge target: midpoint of the two placed copies, projected onto the torso offset.
+    plane = lambda q: ((q[0], q[1], 0.0), (0.0, 0.0, 1.0))
+    tgt = sleeve_zip.sleeve_zip_merge_target((1.0, 0.0, 0.02), (3.0, 2.0, 0.02), plane, 0.012)
+    check("sleeve_zip: the crease target is the projected midpoint",
+          abs(tgt[0] - 2.0) < 1e-12 and abs(tgt[1] - 1.0) < 1e-12 and abs(tgt[2] - 0.012) < 1e-12,
+          repr([round(v, 6) for v in tgt]))
+    # The row fade stays inside [0, 1] and inside its band.
+    w1 = sleeve_zip.sleeve_zip_fade_weight(1, 3, 0.0, 0.06)
+    w2 = sleeve_zip.sleeve_zip_fade_weight(2, 3, 0.03, 0.06)
+    w3 = sleeve_zip.sleeve_zip_fade_weight(4, 3, 0.0, 0.06)
+    w4 = sleeve_zip.sleeve_zip_fade_weight(2, 3, 0.5, 0.06)
+    check("sleeve_zip: the row fade is 1 at the seam and 0 outside the band",
+          abs(w1 - 1.0) < 1e-12 and w3 == 0.0 and w4 == 0.0 and 0.0 <= w2 <= 1.0,
+          "%.4f %.4f %.4f %.4f" % (w1, w2, w3, w4))
+    # The write contract: same vertex count and face list, one weight per vertex.
+    faces = [(0, 1, 2), (0, 2, 3)]
+    ok = sleeve_zip.sleeve_zip_write_contract(4, faces, [(0, 0, 0)] * 4, [{}, {}, {}, {}])
+    bad = sleeve_zip.sleeve_zip_write_contract(4, faces, [(0, 0, 0)] * 3, [{}, {}, {}, {}])
+    check("sleeve_zip: the write contract keeps vertex count and faces",
+          ok["ok"] and not bad["ok"] and ok["vertex_delta"] == 0 and bad["vertex_delta"] == -1)
+    check("sleeve_zip: the short-edge metric welds only rest edges below the limit",
+          sleeve_zip.sleeve_zip_short_metric([0.0, 0.0005, 0.002], 0.001)["welded"] == 2)
+
+
 def main():
     print("=" * 96)
     print("COMPLETE ASSET PIPELINE - self-checks")
@@ -2868,6 +2925,8 @@ def main():
     check_tiling_uv()
     print("\n-- parallel launches (--jobs)")
     check_parallel()
+    print("\n-- opt-in sleeve zip")
+    check_sleeve_zip()
 
     failed = [name for name, ok, _ in _results if not ok]
     print("\n  %d / %d checks passed" % (len(_results) - len(failed), len(_results)))
