@@ -465,6 +465,11 @@ PANTS_GARMENTS = {"Camo_Pants", "Leather_Pants", "Hi_Vis_Pants", "Suit_Pants",
 # a boot then keeps its authored shaft and cannot move a trouser, which is the row rule for
 # "no boot shares this trouser's fit context". See `items.BOOT_ANKLE_CLEAR`.
 BOOT_ANKLE_GARMENTS = set()
+# BOOTS THAT MAY READ A FITTED TROUSER FOR THEIR OWN SHAFT WIDTH. The shipped Swat Boots did this
+# (`shaft_gain=0.5` widened it to the fitted trouser); the second-pass plan-separate row would not,
+# which measured 32.8/38.6 mm of shaft. The read only GROWS the boot. The taper (which MOVES the
+# trouser) still requires the trouser's own `boot_ankle_clear`, so no boot can move another item.
+BOOT_SHAFT_SOURCE_GARMENTS = set()
 # Row opt-in for the final cuff restore (items.CUFF_ANCHORS). "" = off.
 CUFF_ANCHOR_GARMENTS = {}
 # Pieces that accept a hand-sculpt field (--bake-field) WITHOUT being dragged into every SHAPED_GARMENTS gate.
@@ -4257,7 +4262,7 @@ def place_boots(points, L, obj):
         #    `--pants-ankle-taper`: keep the boot exactly as it is and pull the TROUSER leg inside instead.
         #    The taper is measured from the trouser's own axis per height for the same reason the widening is -
         #    the shin leans, so a vertical line through the ankle overstates the requirement by 30 mm.
-        if opts.pants_ankle_taper > 0.0 and hidden is not None:
+        if opts.pants_ankle_taper > 0.0 and hidden is not None and L.get("_pants_taper", False):
             mine = [q for q in hidden if (q.x - L["centre_x"]) * (1.0 if tag == "L" else -1.0) >= 0.0]
             tstats = taper_trouser_into_boot(L.get("_pants"), pts, ankle, mine,
                                              opts.pants_ankle_taper, say=log)
@@ -5693,6 +5698,8 @@ def apply_spec(path):
         (SHAPED_GARMENTS.add if row.get("shaped") else SHAPED_GARMENTS.discard)(name)
         (PANTS_GARMENTS.add if row.get("pants") else PANTS_GARMENTS.discard)(name)
         (BOOT_ANKLE_GARMENTS.add if row.get("boot_ankle_clear") else BOOT_ANKLE_GARMENTS.discard)(name)
+        (BOOT_SHAFT_SOURCE_GARMENTS.add if row.get("boot_shaft_from_trousers")
+         else BOOT_SHAFT_SOURCE_GARMENTS.discard)(name)
         if row.get("trouser_cuff_anchor"):
             CUFF_ANCHOR_GARMENTS[name] = str(row["trouser_cuff_anchor"])
         else:
@@ -5965,6 +5972,8 @@ def apply_spec(path):
             problems.append("%s pants" % name)
         if (name in BOOT_ANKLE_GARMENTS) != bool(row.get("boot_ankle_clear")):
             problems.append("%s boot-ankle-clear" % name)
+        if (name in BOOT_SHAFT_SOURCE_GARMENTS) != bool(row.get("boot_shaft_from_trousers")):
+            problems.append("%s boot-shaft-from-trousers" % name)
         if CUFF_ANCHOR_GARMENTS.get(name, "") != str(row.get("trouser_cuff_anchor") or ""):
             problems.append("%s trouser-cuff-anchor" % name)
         if (name in SLEEVE_LANDMARK_GARMENTS) != (row.get("sleeve_fit") in ("landmarks", "rigid")):
@@ -7426,7 +7435,41 @@ def fit_pants_to_bones(points, tris, L):
                  "ankle": (ankle_z, target_ankle), "moved": moved, "worst": worst}
 
 
-def restore_trouser_cuffs(points, tris, target_z, blend_rings=8, round_only=False, say=None):
+def _cuff_section_radii(bvh, centre, z, outer=0.30, angles=72):
+    """The body's horizontal cross-section about `centre` at height `z`, as radii (m).
+
+    Ray-cast from `outer` metres outside the axis back toward it and keep the first hit: that is
+    the body's OUTER surface at each angle. Sampling body VERTICES in a slab instead is too sparse
+    here (8 body vertices in a 20 mm slab at the ankle), which is why an earlier probe read a
+    180 mm section radius from one stray heel point.
+    """
+    if bvh is None:
+        return []
+    cx, cy = centre
+    out = []
+    for k in range(angles):
+        a = 2.0 * math.pi * k / angles
+        d = Vector((math.cos(a), math.sin(a), 0.0))
+        origin = Vector((cx, cy, z)) + d * outer
+        loc, _nor, _idx, dist = bvh.ray_cast(origin, -d, outer)
+        if loc is not None:
+            out.append(math.hypot(loc.x - cx, loc.y - cy))
+    return out
+
+
+def _cuff_enclosure(bvh, centre, z_lo, height, ease=0.006, steps=5):
+    """Radius that contains the body section with `ease` over [z_lo, z_lo + height]."""
+    req = 0.0
+    for k in range(steps + 1):
+        z = z_lo + height * k / float(steps)
+        radii = _cuff_section_radii(bvh, centre, z)
+        if radii:
+            req = max(req, max(radii))
+    return (req + ease) if req > 0.0 else None
+
+
+def restore_trouser_cuffs(points, tris, target_z, blend_rings=8, round_only=False, say=None,
+                          body_bvh=None, ankle_xy=None, ease=0.006):
     """Put each trouser leg's own boundary ring back on the body's ankle plane, and back to a circle.
 
     WHY THIS EXISTS. A trouser's trunk fits well, but the conform/relax family shortens a loose leg
@@ -7434,12 +7477,32 @@ def restore_trouser_cuffs(points, tris, target_z, blend_rings=8, round_only=Fals
     +118 mm above the ankle, with the hem ring's radial spread at 1.7-8.6x. The move is not one ring
     being pushed - it is the whole lower leg relaxing up the body - so no boot-side flag can undo it.
 
+    THE SECOND DEFECT (build 359): anchoring the ring on the ankle plane at the OPENING's own centre
+    and radius still left the body outside the cloth. Measured on build 363, the trouser openings
+    were centred 62-76 mm INBOARD of the ankle bone (their centre follows the knee, x 0.144, while
+    the ankle is at x 0.212), and a ray-cast body section about that centre read 117-181 mm. So the
+    cuff was a 62-84 mm circle beside the leg, not around it: 2-7 body vertices per leg in the
+    60 mm ankle band sat outside the cloth, deepest 55 mm.
+
+    When `body_bvh` and `ankle_xy` are given (the `ankle` anchor), the ring is therefore centred on
+    that leg's own ankle bone and its radius is the body section's requirement over the cuff
+    cylinder plus `ease`:
+
+      * section = 72 horizontal rays about the bone at each of 6 heights across the cuff's own
+        topological height, first hit = the body's outer surface;
+      * radius = max section radius + ease, never below the opening's own mean radius, so the pass
+        only ever opens the cuff;
+      * the anchor stays as LOW as allowed. Each candidate height from the ankle plane up to
+        +40 mm is tried in 5 mm steps, and the first whose required radius fits inside the opening
+        radius + 10 mm flare wins. If none does, the height with the smallest requirement is used
+        and the ring is opened to it. This is a measurement, not a hand-picked height.
+
     The two LOWEST boundary loops that are not the waist are the leg openings. The bottom THREE rings
     of each leg are treated as the cuff: each is made planar (own mean height, or the ankle target)
-    and circular at its own mean radius, so the opening is round and the 4%-slab ring measure is a
+    and circular at that one radius, so the opening is round and the 4%-slab ring measure is a
     ring rather than a diagonal band. The correction fades over `blend_rings` topological rings so
     the leg above it bends instead of stepping. `round_only` keeps each ring's own height - the mode
-    for a short's mid-thigh hem, where the ankle plane would be wrong.
+    for a short's mid-thigh hem, where the ankle plane would be wrong - and never consults the body.
 
     Positions are world-space and returned as a new list; the caller writes them through the body
     transform exactly like every other pass.
@@ -7461,7 +7524,12 @@ def restore_trouser_cuffs(points, tris, target_z, blend_rings=8, round_only=Fals
             neighbours[j].add(i)
     out = list(points)
     stats = {"cuffs": 0, "moved": 0, "worst": 0.0, "rings": []}
+    # THE SHORT'S HEM KEEPS FOUR RINGS. Reducing it to one (to smooth the small inset step where the
+    # cylinder meets the ring above) was measured on build 380: circularity held at 0.993-0.994 but
+    # the bottom-4% STRETCH rose from 1.06-1.11 to 1.75-2.20, past the 1.5 target. The step stays;
+    # a cosmetic tidy may not cost a passing fit metric. Long pants solve a per-ring enclosure.
     fixed = min(4, blend_rings)
+    midline = sorted(p.x for p in points)[len(points) // 2] if points else 0.0
     for ring in cuffs:
         # BFS layers outward from this leg's opening ring.
         layer = {i: 0 for i in ring}
@@ -7485,6 +7553,7 @@ def restore_trouser_cuffs(points, tris, target_z, blend_rings=8, round_only=Fals
         base_r = None
         base_c = None
         z0 = None
+        layer_z = {}
         for k in range(fixed):
             pts_k = by_layer.get(k) or []
             if not pts_k:
@@ -7498,12 +7567,67 @@ def restore_trouser_cuffs(points, tris, target_z, blend_rings=8, round_only=Fals
                 base_r = mean_r
                 base_c = (c.x, c.y)
                 z0 = float(c.z)
-            # ONE radius and ONE centre for the whole cuff: the opening's. Using each ring's own
-            # radius leaves a taper, and each ring's own centre leaves a lean; both land inside the
-            # bottom-4% slab that the stretch measure reads. A real cuff is a short cylinder.
-            mean_r = base_r if base_r is not None else mean_r
+            layer_z[k] = float(c.z) - (z0 if z0 is not None else float(c.z))
+        # ---- the ENCLOSURE solve (ankle anchor only; `round` never opens the cuff)
+        # The candidate heights start at the ANKLE PLANE (`target_z`), not at the garment's current
+        # opening: the conform has already lifted the hem (Leather M sat at 0.1655 against a 0.1035
+        # ankle), and solving from the lifted height asked for a 92 mm ring on a 30 mm calf.
+        anchor0 = z0 if round_only else float(target_z)
+        cuff_target = anchor0
+        solved = None
+        if (not round_only) and body_bvh is not None and ankle_xy:
+            side = "L" if (base_c[0] - midline) > 0.0 else "R"
+            bone = ankle_xy.get(side)
+            if bone is not None:
+                centre = (float(bone.x), float(bone.y))
+                cyl_h = max(0.0, max(layer_z.values()) if layer_z else 0.0)
+                # THE ANKLE BAND is the measured 60 mm above the ring, not the whole 4-ring
+                # cylinder: on a coarse trouser the four rings span up to 154 mm, and demanding
+                # containment to the top of the calf asked for a 91 mm ring on a 63 mm opening
+                # (Camo M). 60 mm is the band the render review and the body-through metric use.
+                cyl_h = min(max(cyl_h, 0.005), 0.060)
+                cap = base_r + 0.010
+                best = None
+                for step in range(0, 9):            # 0, 5, ... 40 mm above the ankle plane
+                    dz = 0.005 * step
+                    req = _cuff_enclosure(body_bvh, centre, anchor0 + dz, cyl_h, ease=ease)
+                    if req is None:
+                        continue
+                    if best is None or req < best[2] - 1e-9:
+                        best = (dz, req, req)
+                    if req <= cap:
+                        best = (dz, req, req)
+                        break
+                if best is not None:
+                    dz, req, _ = best
+                    cuff_target = anchor0 + dz
+                    base_c = centre
+                    base_r = max(base_r, req)
+                    solved = {"dz_mm": 1000.0 * dz, "need_mm": 1000.0 * req,
+                              "r_mm": 1000.0 * base_r, "cyl_h_mm": 1000.0 * cyl_h,
+                              "side": side}
+        # A COARSE TROUSER'S FOUR RINGS CAN SPAN 130 mm. One cylinder at the band's radius is then
+        # still inside the calf at its top: Camo_Pants measured 31 vertices / 33 face centres inside
+        # the body. Each fixed ring therefore takes the max of that one radius and the body section
+        # AT ITS OWN HEIGHT, so the cuff follows the calf instead of guessing one radius for it.
+        ring_r = {}
+        if solved:
+            for k in range(fixed):
+                if k not in layer_z:
+                    continue
+                req_k = _cuff_enclosure(body_bvh, base_c, cuff_target + layer_z[k], 0.0, ease=ease)
+                ring_r[k] = max(base_r, req_k) if req_k is not None else base_r
+        for k in range(fixed):
+            pts_k = by_layer.get(k) or []
+            if not pts_k:
+                continue
+            c = sum((points[i] for i in pts_k), Vector((0.0, 0.0, 0.0))) / float(len(pts_k))
+            rad = [math.hypot(points[i].x - c.x, points[i].y - c.y) for i in pts_k]
+            # ONE centre for the whole cuff, and one radius for the band's bottom ring; the rings
+            # above it may need their own (larger) radius to stay outside a widening calf.
+            mean_r = ring_r.get(k, base_r) if ring_r else (base_r if base_r is not None else mean_r)
             cx, cy = base_c if base_c is not None else (c.x, c.y)
-            zk = (float(c.z) if round_only else target_z + (float(c.z) - z0))
+            zk = (float(c.z) if round_only else cuff_target + (float(c.z) - z0))
             for i, d in zip(pts_k, rad):
                 p = points[i]
                 if d > 1e-9:
@@ -7530,17 +7654,24 @@ def restore_trouser_cuffs(points, tris, target_z, blend_rings=8, round_only=Fals
             out[i] = q
             stats["moved"] += 1
         stats["cuffs"] += 1
-        stats["rings"].append({"n": len(ring), "z_in": z_ins[0] if z_ins else 0.0,
-                               "z_out": float(target_z) if not round_only else (z_ins[0] if z_ins else 0.0),
-                               "radius_in_mm": (r_in[0] * 1000.0) if r_in else 0.0,
-                               "stretch_in": (r_in[1] if r_in else 1.0)})
+        rec = {"n": len(ring), "z_in": z_ins[0] if z_ins else 0.0,
+               "z_out": cuff_target if not round_only else (z_ins[0] if z_ins else 0.0),
+               "radius_in_mm": (r_in[0] * 1000.0) if r_in else 0.0,
+               "radius_out_mm": (base_r * 1000.0) if base_r else 0.0,
+               "stretch_in": (r_in[1] if r_in else 1.0)}
+        if solved:
+            rec.update(solved)
+        stats["rings"].append(rec)
     if say:
         say("      trouser cuff anchor: %d cuff ring(s), %s, %d vertices, worst %.4f m"
             % (stats["cuffs"], "round only" if round_only else "target z %.4f" % target_z,
                stats["moved"], stats["worst"]))
         for r in stats["rings"]:
-            say("        cuff %d verts: z %.4f -> %.4f, radius %.1f mm, radial stretch before %.2f"
-                % (r["n"], r["z_in"], r["z_out"], r["radius_in_mm"], r["stretch_in"]))
+            say("        cuff %d verts: z %.4f -> %.4f, radius %.1f -> %.1f mm, radial stretch before %.2f%s"
+                % (r["n"], r["z_in"], r["z_out"], r["radius_in_mm"], r.get("radius_out_mm", 0.0),
+                   r["stretch_in"],
+                   (", enclosure %s +%.0f mm: need %.1f mm over %.0f mm"
+                    % (r["side"], r["dz_mm"], r["need_mm"], r["cyl_h_mm"])) if "need_mm" in r else ""))
     return out, stats
 
 
@@ -9510,10 +9641,11 @@ def build_garment(src, name, L, rig, body, bvh_data, collection, max_influences)
             if "pants" not in _cand.name.lower():
                 continue
             _cand_src = _cand.name.rsplit("_", 1)[0]
-            # A TROUSER MUST OPT IN. These passes READ another garment's fitted mesh (and the taper
-            # MOVES it), so a boot may only use a trouser whose row says `boot_ankle_clear=True`.
-            # With none opted in both passes are skipped: no boot widens for, or moves, another item.
-            if _cand_src not in BOOT_ANKLE_GARMENTS:
+            # A TROUSER MUST OPT IN, OR THIS BOOT MUST OPT IN. The taper MOVES another garment, so it
+            # still requires the trouser's `boot_ankle_clear=True`. The shaft WIDEN only grows this
+            # boot, and the shipped Swat Boots asked for it by row (`boot_shaft_from_trousers=True`).
+            # With neither opt-in both passes are skipped: no boot widens for, or moves, another item.
+            if _cand_src not in BOOT_ANKLE_GARMENTS and src.name not in BOOT_SHAFT_SOURCE_GARMENTS:
                 continue
             if _cand.parent is None or _cand.parent.type != "ARMATURE":
                 continue
@@ -9521,7 +9653,9 @@ def build_garment(src, name, L, rig, body, bvh_data, collection, max_influences)
                 _pants = _cand
         if _pants is not None:
             L["_pants"] = _pants
-            log("      trousers for the shaft: %s" % _pants.name)
+            L["_pants_taper"] = (_pants.name.rsplit("_", 1)[0] in BOOT_ANKLE_GARMENTS)
+            log("      trousers for the shaft: %s%s" % (
+                _pants.name, "" if L["_pants_taper"] else " (widen only; the trouser did not opt into the taper)"))
         else:
             log("      no trouser row opted into boot clearance (boot_ankle_clear) - shaft taper/widen skipped")
     # the neck radius the collar has to sit on, measured off the body rather than assumed
@@ -11046,8 +11180,11 @@ def build_garment(src, name, L, rig, body, bvh_data, collection, max_influences)
             raise SystemExit("%s: unknown trouser_cuff_anchor %r (known: ankle, round)"
                              % (src.name, _cuff_anchor))
         _target_z = (L["left_foot"].z + L["right_foot"].z) / 2.0
+        _ankle_xy = {"L": L["left_foot"], "R": L["right_foot"]}
         placed, _cstats = restore_trouser_cuffs(
-            placed, tris_for_fit, _target_z, round_only=(_cuff_anchor == "round"), say=log)
+            placed, tris_for_fit, _target_z, round_only=(_cuff_anchor == "round"), say=log,
+            body_bvh=(bvh_data["bvh"] if _cuff_anchor == "ankle" else None),
+            ankle_xy=(_ankle_xy if _cuff_anchor == "ankle" else None))
         stats["trouser_cuff_anchor"] = _cstats
 
     # store geometry in the BODY's own object space, so the two objects share one transform
