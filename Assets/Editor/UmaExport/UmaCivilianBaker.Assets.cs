@@ -13,6 +13,8 @@
 //   3. UMA stores normals SWIZZLED for its own shaders. These materials keep those shaders, so the bytes
 //      must survive untouched - see ConfigureImporter for why the importer type is NOT NormalMap.
 
+using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -24,7 +26,8 @@ namespace Zombera.Editor
     public static partial class UmaCivilianBaker
     {
         /// <summary>Bakes one renderer's mesh, materials and textures. False when the mesh is unusable.</summary>
-        private static bool BakeRenderer(SkinnedMeshRenderer smr, int index, int seed, StringBuilder report)
+        private static bool BakeRenderer(
+            SkinnedMeshRenderer smr, int index, CivilianBakeRequest request, StringBuilder report)
         {
             var source = smr != null ? smr.sharedMesh : null;
             if (source == null)
@@ -54,11 +57,11 @@ namespace Zombera.Editor
             // method runs once per SkinnedMeshRenderer, so two renderers sharing one name would have the
             // second DeleteAsset the first's just-created mesh and create its own in that slot, leaving
             // renderer 0 pointing at a deleted asset while the prefab saved cleanly.
-            var meshName = "CivilianMesh_" + seed.ToString(CultureInfo.InvariantCulture) + "_" +
+            var meshName = "CivilianMesh_" + request.AssetId + "_" +
                            index.ToString(CultureInfo.InvariantCulture);
             var meshCopy = UnityEngine.Object.Instantiate(source);
             meshCopy.name = meshName;
-            var meshPath = TargetFolder + "/" + meshName + ".asset";
+            var meshPath = request.TargetFolder + "/" + meshName + ".asset";
             AssetDatabase.DeleteAsset(meshPath);
             AssetDatabase.CreateAsset(meshCopy, meshPath);
             smr.sharedMesh = meshCopy;
@@ -69,7 +72,7 @@ namespace Zombera.Editor
             var sourceMaterials = smr.sharedMaterials;
             var bakedMaterials = new Material[sourceMaterials.Length];
             for (var m = 0; m < sourceMaterials.Length; m++)
-                bakedMaterials[m] = BakeMaterial(sourceMaterials[m], index, m, seed, report);
+                bakedMaterials[m] = BakeMaterial(sourceMaterials[m], index, m, request, report);
 
             smr.sharedMaterials = bakedMaterials;
 
@@ -88,7 +91,8 @@ namespace Zombera.Editor
             return true;
         }
 
-        private static Material BakeMaterial(Material source, int rendererIndex, int materialIndex, int seed, StringBuilder report)
+        private static Material BakeMaterial(
+            Material source, int rendererIndex, int materialIndex, CivilianBakeRequest request, StringBuilder report)
         {
             if (source == null)
             {
@@ -98,7 +102,7 @@ namespace Zombera.Editor
 
             var clone = new Material(source)
             {
-                name = "CivilianMat_" + seed.ToString(CultureInfo.InvariantCulture) + "_" +
+                name = "CivilianMat_" + request.AssetId + "_" +
                        rendererIndex.ToString(CultureInfo.InvariantCulture) + "_" +
                        materialIndex.ToString(CultureInfo.InvariantCulture)
             };
@@ -113,11 +117,11 @@ namespace Zombera.Editor
                 var texture = clone.GetTexture(propertyName);
                 if (texture == null) continue;
 
-                var saved = SaveTextureAsset(texture, propertyName, rendererIndex, materialIndex, seed, report);
+                var saved = SaveTextureAsset(texture, propertyName, rendererIndex, materialIndex, request, report);
                 if (saved != null) clone.SetTexture(propertyName, saved);
             }
 
-            var path = TargetFolder + "/" + clone.name + ".mat";
+            var path = request.TargetFolder + "/" + clone.name + ".mat";
             AssetDatabase.DeleteAsset(path);
             AssetDatabase.CreateAsset(clone, path);
             return clone;
@@ -129,34 +133,58 @@ namespace Zombera.Editor
         ///     it instead of generating another one. A RenderTexture or in-memory Texture2D is read back.
         /// </summary>
         private static Texture SaveTextureAsset(
-            Texture texture, string propertyName, int rendererIndex, int materialIndex, int seed, StringBuilder report)
+            Texture texture, string propertyName, int rendererIndex, int materialIndex,
+            CivilianBakeRequest request, StringBuilder report)
         {
             var existingPath = AssetDatabase.GetAssetPath(texture);
             if (!string.IsNullOrEmpty(existingPath))
             {
+                request.ReusedTextureCount++;
                 report.AppendLine("      tex[" + propertyName + "] reused asset " + existingPath);
                 return texture;
             }
 
-            var name = "CivilianTex_" + seed.ToString(CultureInfo.InvariantCulture) + "_" +
+            var name = "CivilianTex_" + request.AssetId + "_" +
                        rendererIndex.ToString(CultureInfo.InvariantCulture) + "_" +
                        materialIndex.ToString(CultureInfo.InvariantCulture) + "_" + Sanitise(propertyName);
-            var path = TargetFolder + "/" + name + ".png";
+            var path = request.TargetFolder + "/" + name + ".png";
             var isNormal = IsNormalProperty(propertyName);
 
-            if (!TryWritePng(texture, path))
+            // A CROWD BAKE MAY NOT WRITE A TEXTURE BIGGER THAN ITS ATLAS. Legacy (cap 0) keeps the old
+            // behaviour byte for byte: no resize, and an unreadable Texture2D still fails the same way.
+            var writeCap = request.IsCrowd ? UmaCivilianAtlasPolicy.MaxTextureSize(request.AtlasSize) : 0;
+            var sourceWidth = texture.width;
+            var sourceHeight = texture.height;
+
+            if (!TryWritePng(texture, path, writeCap, isNormal, out var writtenWidth, out var writtenHeight))
             {
                 // Naming the property is the difference between "the model looks dark" and a one-line fix.
                 report.AppendLine("      tex[" + propertyName + "] FAILED to read back (" + texture.GetType().Name + ")");
                 return texture;
             }
 
+            long pngBytes = 0;
+            try
+            {
+                pngBytes = new FileInfo(path).Length;
+            }
+            catch (Exception)
+            {
+                // Size accounting must never fail a bake; the report simply loses the byte count.
+            }
+
+            request.TextureBudget.Add(pngBytes, writtenWidth, writtenHeight);
+
             AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
-            ConfigureImporter(path, isNormal);
+            ConfigureImporter(path, isNormal, request.AtlasSize);
 
             var loaded = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
             report.AppendLine("      tex[" + propertyName + "] saved " + name + ".png " +
-                              texture.width + "x" + texture.height + (isNormal ? " (normal)" : ""));
+                              writtenWidth + "x" + writtenHeight +
+                              (writtenWidth != sourceWidth || writtenHeight != sourceHeight
+                                  ? " (capped from " + sourceWidth + "x" + sourceHeight + ")"
+                                  : string.Empty) +
+                              (isNormal ? " (normal)" : ""));
 
             return loaded != null ? loaded : texture;
         }
@@ -171,7 +199,7 @@ namespace Zombera.Editor
         ///     mangles a swizzled normal into a subtly wrong one that no count would catch.
         ///     <c>sRGBTexture = false</c> is the part that actually matters - this is data, not colour.
         /// </remarks>
-        private static void ConfigureImporter(string path, bool isNormal)
+        private static void ConfigureImporter(string path, bool isNormal, int atlasSize)
         {
             var importer = AssetImporter.GetAtPath(path) as TextureImporter;
             if (importer == null) return;
@@ -180,14 +208,27 @@ namespace Zombera.Editor
             importer.sRGBTexture = !isNormal;
             importer.alphaIsTransparency = true;
             importer.mipmapEnabled = true;
-            importer.maxTextureSize = 2048;
+            // A CROWD BAKE IS CAPPED AT ITS ATLAS; the old Max(2048, atlasSize) floor could not shrink a
+            // 2048 source for a 1024 request. Legacy (atlasSize <= 0) still resolves to the same 2048.
+            importer.maxTextureSize = UmaCivilianAtlasPolicy.MaxTextureSize(atlasSize);
             importer.textureCompression = TextureImporterCompression.CompressedHQ;
             importer.SaveAndReimport();
         }
 
-        private static bool TryWritePng(Texture texture, string path)
+        /// <summary>
+        ///     Reads a texture back to PNG, optionally downscaling it so neither dimension exceeds
+        ///     <paramref name="maxDimension" />. A non-positive cap means "write it as-is" (legacy).
+        /// </summary>
+        private static bool TryWritePng(
+            Texture texture, string path, int maxDimension, bool linearData, out int width, out int height)
         {
+            width = texture.width;
+            height = texture.height;
             Directory.CreateDirectory(Path.GetDirectoryName(path));
+
+            var downscale = UmaCivilianAtlasPolicy.NeedsDownscale(width, height, maxDimension);
+            if (downscale)
+                UmaCivilianAtlasPolicy.FitWithin(width, height, maxDimension, out width, out height);
 
             // RenderTexture is the common case: every generated UMA atlas is one, and
             // AssetDatabase.CreateAsset on it throws rather than converting.
@@ -195,11 +236,21 @@ namespace Zombera.Editor
             {
                 var previous = RenderTexture.active;
                 Texture2D readable = null;
+                RenderTexture scaled = null;
                 try
                 {
-                    RenderTexture.active = renderTexture;
-                    readable = new Texture2D(renderTexture.width, renderTexture.height, TextureFormat.RGBA32, false);
-                    readable.ReadPixels(new Rect(0, 0, renderTexture.width, renderTexture.height), 0, 0);
+                    var source = renderTexture;
+                    if (downscale)
+                    {
+                        scaled = RenderTexture.GetTemporary(
+                            width, height, 0, renderTexture.format, RenderTextureReadWrite.Linear);
+                        Graphics.Blit(renderTexture, scaled);
+                        source = scaled;
+                    }
+
+                    RenderTexture.active = source;
+                    readable = new Texture2D(width, height, TextureFormat.RGBA32, false);
+                    readable.ReadPixels(new Rect(0, 0, width, height), 0, 0);
                     readable.Apply();
                     File.WriteAllBytes(path, readable.EncodeToPNG());
                     return true;
@@ -208,17 +259,54 @@ namespace Zombera.Editor
                 {
                     RenderTexture.active = previous;
                     if (readable != null) UnityEngine.Object.DestroyImmediate(readable);
+                    if (scaled != null) RenderTexture.ReleaseTemporary(scaled);
                 }
             }
 
             if (texture is Texture2D texture2D)
             {
-                if (!texture2D.isReadable) return false;
-                File.WriteAllBytes(path, texture2D.EncodeToPNG());
-                return true;
+                if (!downscale)
+                {
+                    if (!texture2D.isReadable) return false;
+                    File.WriteAllBytes(path, texture2D.EncodeToPNG());
+                    return true;
+                }
+
+                // The capped path blits, so it also works for an unreadable source - which is the
+                // ordinary case for a 2048 authored map. Normal/data maps stay linear; an albedo is
+                // treated as colour, so neither is gamma-shifted by the resize.
+                var readWrite = linearData ? RenderTextureReadWrite.Linear : RenderTextureReadWrite.Default;
+                return TryWriteDownscaled(texture, width, height, path, readWrite);
             }
 
             return false;
+        }
+
+        /// <summary>Blits a texture through a temporary RenderTexture at the computed size and writes it.</summary>
+        private static bool TryWriteDownscaled(
+            Texture texture, int width, int height, string path, RenderTextureReadWrite readWrite)
+        {
+            var previous = RenderTexture.active;
+            RenderTexture scaled = null;
+            Texture2D readable = null;
+            try
+            {
+                scaled = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32, readWrite);
+                Graphics.Blit(texture, scaled);
+                RenderTexture.active = scaled;
+
+                readable = new Texture2D(width, height, TextureFormat.RGBA32, false);
+                readable.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                readable.Apply();
+                File.WriteAllBytes(path, readable.EncodeToPNG());
+                return true;
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                if (readable != null) UnityEngine.Object.DestroyImmediate(readable);
+                if (scaled != null) RenderTexture.ReleaseTemporary(scaled);
+            }
         }
 
         /// <summary>
@@ -229,7 +317,7 @@ namespace Zombera.Editor
         ///     and still renders, but NOT ONE HUMANOID CLIP WILL PLAY on it. It is reported loudly rather
         ///     than skipped.
         /// </remarks>
-        private static void BakeAvatar(Animator animator, int seed, StringBuilder report)
+        private static void BakeAvatar(Animator animator, CivilianBakeRequest request, StringBuilder report)
         {
             report.AppendLine();
 
@@ -249,7 +337,7 @@ namespace Zombera.Editor
             // isHuman=False isValid=False - so the prefab instantiates and renders and NOT ONE HUMANOID
             // CLIP WILL PLAY. Avatar is a native-backed object built by AvatarBuilder and does not
             // survive Instantiate. UMA's own ConvertToNonUMA saves the original for the same reason.
-            var path = TargetFolder + "/CivilianAvatar_" + seed.ToString(CultureInfo.InvariantCulture) + ".asset";
+            var path = request.TargetFolder + "/CivilianAvatar_" + request.AssetId + ".asset";
             AssetDatabase.DeleteAsset(path);
             AssetDatabase.CreateAsset(source, path);
             AssetDatabase.SaveAssets();
@@ -286,6 +374,105 @@ namespace Zombera.Editor
             }
 
             return builder.ToString();
+        }
+
+        // ------------------------------------------------------------------ assets / reports
+
+        private static CivilianBakeSummary Summarise(
+            GameObject prefab, CivilianBakeRequest request, StringBuilder report)
+        {
+            var smr = prefab.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            var verts = 0;
+            var tris = 0;
+            var subMeshes = 0;
+            var materials = 0;
+
+            if (smr != null && smr.sharedMesh != null)
+            {
+                var mesh = smr.sharedMesh;
+                verts = mesh.vertexCount;
+                subMeshes = mesh.subMeshCount;
+                materials = smr.sharedMaterials.Length;
+                for (var s = 0; s < subMeshes; s++)
+                    tris += (int)(mesh.GetIndexCount(s) / 3);
+            }
+
+            var atlasMb = EstimateAtlasMegabytes(prefab);
+            report.AppendLine("atlasMB=" + atlasMb.ToString("F2", CultureInfo.InvariantCulture));
+
+            if (request != null && request.IsCrowd)
+            {
+                // The VRAM estimate above counts every referenced texture, shared or not; these are the
+                // bytes THIS bake wrote and the largest dimension it wrote them at.
+                var budget = request.TextureBudget;
+                report.AppendLine(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "writtenTextures={0} texMB={1:F2} maxTexDim={2} reusedTextures={3} textures={4} subMeshes={5}",
+                    budget.Count, budget.Megabytes, budget.MaxDimension, request.ReusedTextureCount,
+                    materials, subMeshes));
+            }
+
+            return new CivilianBakeSummary(
+                true, null, report.ToString(), verts, tris, subMeshes, materials, atlasMb,
+                request != null ? request.TextureBudget.Bytes : 0L,
+                request != null ? request.TextureBudget.Count : 0,
+                request != null ? request.TextureBudget.MaxDimension : 0);
+        }
+
+        /// <summary>
+        ///     VRAM estimate for the unique textures the prefab references. Deliberately an ESTIMATE:
+        ///     four bytes a pixel plus a third for mips, which is the uncompressed ceiling; the saved PNGs
+        ///     are reimported CompressedHQ, so the real figure is lower.
+        /// </summary>
+        private static float EstimateAtlasMegabytes(GameObject prefab)
+        {
+            var seen = new HashSet<int>();
+            long bytes = 0;
+            var renderers = prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+
+            for (var r = 0; r < renderers.Length; r++)
+            {
+                var materials = renderers[r].sharedMaterials;
+                for (var m = 0; m < materials.Length; m++)
+                {
+                    var material = materials[m];
+                    if (material == null) continue;
+
+                    var shader = material.shader;
+                    if (shader == null) continue;
+                    var propertyCount = shader.GetPropertyCount();
+                    for (var p = 0; p < propertyCount; p++)
+                    {
+                        if (shader.GetPropertyType(p) != UnityEngine.Rendering.ShaderPropertyType.Texture)
+                            continue;
+
+                        var texture = material.GetTexture(shader.GetPropertyName(p));
+                        if (texture == null || !seen.Add(texture.GetInstanceID())) continue;
+                        bytes += (long)(texture.width * (long)texture.height * 4d * (4d / 3d));
+                    }
+                }
+            }
+
+            return (float)(bytes / 1048576d);
+        }
+
+        private static void WriteReport(CivilianBakeRequest request, StringBuilder report)
+        {
+            try
+            {
+                Directory.CreateDirectory(OutputDirectory);
+                var lastPath = Path.Combine(OutputDirectory, "bake.txt");
+                var path = string.IsNullOrEmpty(request.ReportPath) ? lastPath : request.ReportPath;
+                var text = report.ToString();
+
+                File.WriteAllText(path, text, new UTF8Encoding(false));
+                if (!string.Equals(path, lastPath, StringComparison.OrdinalIgnoreCase))
+                    File.WriteAllText(lastPath, text, new UTF8Encoding(false));
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("[UmaCivilianBaker] could not write report: " + exception.Message);
+            }
         }
     }
 }

@@ -4,7 +4,9 @@ using System.Collections.Generic;
 using UnityEngine;
 using Zombera.AI;
 using Zombera.Characters;
+using Zombera.Core;
 using Zombera.Data;
+using Zombera.Systems;
 using Zombera.World.Regions;
 using Zombera.World.Simulation;
 
@@ -45,15 +47,61 @@ namespace Zombera.World.Spawning
             if (prefab != null) zombiePrefabFallback = prefab;
         }
 
-        public void SpawnForRegion(Region region, int desiredPopulation, List<ZombieController> runtimeBuffer)
+        /// <summary>
+        ///     Binds the pooled <see cref="AI.ZombieSpawner" /> region zombies should spawn through.
+        /// </summary>
+        /// <remarks>
+        ///     WITHOUT THIS THE REGION WAS A SECOND, INVISIBLE SPAWN PATH. It used to raw-instantiate the prefab
+        ///     below and publish no event, so <see cref="ZombieManager" /> never counted those zombies and its
+        ///     budget and hard cap were blind to the largest population in the scene. Binding the spawner routes
+        ///     every region spawn through <c>ZombieSpawner.SpawnZombie</c>, the sole pooled publisher of
+        ///     <c>ZombieSpawnedEvent</c>, which registers the zombie with the manager (and pools/type-tunes it).
+        ///     The raw fallback still exists for when no spawner is wired; it now publishes the event itself.
+        ///     <para>
+        ///     IDEMPOTENT AND LOGS ONCE. Provisioning can run once per world session on the same component; a
+        ///     repeat bind with the same spawner is a no-op and does not log again.
+        ///     </para>
+        /// </remarks>
+        public void BindRuntimeSpawner(AI.ZombieSpawner spawner)
         {
+            if (spawner == null || runtimeZombieSpawner == spawner) return;
+
+            runtimeZombieSpawner = spawner;
+
+            Debug.Log("[RegionZombieMaterializer] Region zombies now spawn through pooled ZombieSpawner '" +
+                      spawner.name + "' (tracked by ZombieManager).", this);
+        }
+
+        /// <summary>
+        ///     Moves the region's runtime zombie buffer toward <paramref name="desiredPopulation" />, spawning at
+        ///     most <paramref name="maxSpawnsThisTick" /> new zombies in this call.
+        /// </summary>
+        /// <remarks>
+        ///     THE BUDGET IS THE BURST FIX. The caller recomputes the ramp target every layer evaluation; this
+        ///     method must never close a 20-35 zombie gap in one frame. Trimming an over-full buffer is not a
+        ///     spawn and is deliberately not budgeted - it can only ever run when the target fell.
+        /// </remarks>
+        public void SpawnForRegion(Region region, int desiredPopulation, List<ZombieController> runtimeBuffer,
+            int maxSpawnsThisTick)
+        {
+            // Mandatory top guard: SpawnSingle falls back to Instantiate(zombiePrefabFallback) when the
+            // pooled spawner returns null, and that fallback IS wired on [GameManager].prefab and Boot.
+            if (!OutbreakGate.AllowsSpawning)
+            {
+                OutbreakGate.LogResolvedStateOnce(this);
+                return;
+            }
+
             if (region == null || runtimeBuffer == null) return;
 
             var targetCount = Mathf.Clamp(desiredPopulation, 0, Mathf.Max(0, maxRuntimeZombiesPerRegion));
 
             if (targetCount <= 0) return;
 
-            while (runtimeBuffer.Count < targetCount)
+            var spawnBudget = Mathf.Max(0, maxSpawnsThisTick);
+            var spawnedThisTick = 0;
+
+            while (runtimeBuffer.Count < targetCount && spawnedThisTick < spawnBudget)
             {
                 var spawnPosition = GetRandomPointInBounds(region.bounds);
                 var zombie = SpawnSingle(spawnPosition);
@@ -61,6 +109,7 @@ namespace Zombera.World.Spawning
                 if (zombie == null) break;
 
                 runtimeBuffer.Add(zombie);
+                spawnedThisTick++;
             }
 
             for (var i = runtimeBuffer.Count - 1; i >= targetCount; i--)
@@ -70,14 +119,19 @@ namespace Zombera.World.Spawning
             }
 
             if (logSpawnActions)
-                Debug.Log($"[WorldZombieSpawner] Region {region.regionId} materialized {runtimeBuffer.Count} zombies.",
-                    this);
+                Debug.Log($"[WorldZombieSpawner] Region {region.regionId} materialized {runtimeBuffer.Count} zombies " +
+                          $"({spawnedThisTick} this tick).", this);
         }
 
         public void ConvertRegionRuntimeToData(Region region)
         {
             if (region == null) return;
 
+            // While the gate is closed nothing was materialized, so this conversion would count a buffer of
+            // zero and overwrite the region's abstract population with 0 - permanently emptying it before the
+            // outbreak ever opens. The runtime zombies are still returned below; only the abstract rewrite is
+            // skipped until spawning is allowed again.
+            var outbreakOpen = OutbreakGate.AllowsSpawning;
             var aliveCount = 0;
             var weightedCenter = Vector3.zero;
 
@@ -99,6 +153,16 @@ namespace Zombera.World.Spawning
                 }
 
                 ReturnRuntimeZombie(zombie);
+            }
+
+            if (!outbreakOpen)
+            {
+                if (logSpawnActions)
+                    Debug.Log(
+                        $"[WorldZombieSpawner] Region {region.regionId} de-materialized while the outbreak gate " +
+                        $"is closed; abstract population kept at {region.zombiePopulation}.",
+                        this);
+                return;
             }
 
             region.zombiePopulation = aliveCount;
@@ -126,6 +190,15 @@ namespace Zombera.World.Spawning
 
         private ZombieController SpawnSingle(Vector3 spawnPosition)
         {
+            // Mandatory top guard, repeated here and not only in SpawnForRegion: this method is the sink
+            // that owns the Instantiate(zombiePrefabFallback, ...) null-cascade, so a second or future
+            // caller must not be able to reach that fallback through a gated, null-returning spawn.
+            if (!OutbreakGate.AllowsSpawning)
+            {
+                OutbreakGate.LogResolvedStateOnce(this);
+                return null;
+            }
+
             if (runtimeZombieSpawner != null)
             {
                 var spawned = runtimeZombieSpawner.SpawnZombie(defaultZombieType, spawnPosition);
@@ -138,6 +211,17 @@ namespace Zombera.World.Spawning
             var parent = runtimeParent != null ? runtimeParent : transform;
             var fallback = Instantiate(zombiePrefabFallback, spawnPosition, Quaternion.identity, parent);
             fallback.Initialize();
+
+            // The pooled spawner is the only other publisher of ZombieSpawnedEvent, so this last-resort path
+            // has to publish it itself: otherwise the zombie exists in the scene but not in ZombieManager's
+            // registry, and neither the budget nor the hard cap can see it.
+            CoreEventBus.PublishGlobal(new ZombieSpawnedEvent
+            {
+                ZombieTypeId = defaultZombieType != null ? defaultZombieType.name : null,
+                Position = fallback.transform.position,
+                Zombie = fallback.gameObject
+            });
+
             return fallback;
         }
 

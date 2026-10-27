@@ -211,7 +211,9 @@ namespace Zombera.Systems
             _runtimeSpawnerPrewarmed = false;
             _runtimeSpawnerPrewarmQueued = false;
             _loadingScreenPrewarmComplete = false;
+            _outbreakOpenPrewarmHandled = false;
             _runtimeSpawnSuppressed = false;
+            OutbreakGate.ResetLoggedStateForSession();
             _cachedBudgetStep = -1;
             _cachedZombieBudget = 0;
             _hasCachedPlayerPosition = false;
@@ -257,6 +259,7 @@ namespace Zombera.Systems
             _runtimeSpawnerPrewarmed = false;
             _runtimeSpawnerPrewarmQueued = false;
             _loadingScreenPrewarmComplete = false;
+            _outbreakOpenPrewarmHandled = false;
             _runtimeSpawnSuppressed = false;
             _cachedBudgetStep = -1;
             _cachedZombieBudget = 0;
@@ -288,6 +291,12 @@ namespace Zombera.Systems
         {
             if (_runtimeSpawnSuppressed) return null;
 
+            if (!OutbreakGate.AllowsSpawning)
+            {
+                OutbreakGate.LogResolvedStateOnce(this);
+                return null;
+            }
+
             var runtimeSpawner = GetRuntimeZombieSpawner();
             if (runtimeSpawner == null) return null;
 
@@ -308,6 +317,12 @@ namespace Zombera.Systems
             List<ZombieController> spawnedOut = null)
         {
             if (_runtimeSpawnSuppressed) return;
+
+            if (!OutbreakGate.AllowsSpawning)
+            {
+                OutbreakGate.LogResolvedStateOnce(this);
+                return;
+            }
 
             var runtimeSpawner = GetRuntimeZombieSpawner();
             if (runtimeSpawner == null) return;
@@ -401,6 +416,12 @@ namespace Zombera.Systems
 
         public bool TrySpawnValidationZombieNearPlayer(Vector3 playerPosition)
         {
+            if (!OutbreakGate.AllowsSpawning)
+            {
+                OutbreakGate.LogResolvedStateOnce(this);
+                return false;
+            }
+
             if (!IsInitialized || !spawnValidationZombieNearPlayerOnWorldStart ||
                 _hasSpawnedValidationZombieNearPlayer || _runtimeSpawnSuppressed) return false;
 
@@ -430,6 +451,9 @@ namespace Zombera.Systems
         public void TickAmbientSpawn(Vector3 playerPosition)
         {
             if (_runtimeSpawnSuppressed) return;
+
+            EnsureRuntimePrewarmAfterOutbreakOpens();
+
             if (!TryBuildAmbientSpawnPolicyContext(playerPosition, out var context)) return;
             if (TryExecuteAmbientSpawnPolicy(ref context)) MarkAmbientSpawnSuccess();
         }
@@ -459,39 +483,6 @@ namespace Zombera.Systems
         public List<ZombieController> GetActiveZombies(List<ZombieController> result = null)
         {
             return CopyActiveZombies(result);
-        }
-
-        public bool TryRunLoadingScreenPrewarmStep()
-        {
-            if (!preloadSpawnerPoolDuringLoadingScreen || loadingScreenPrewarmTargetCount <= 0) return true;
-            if (_loadingScreenPrewarmComplete) return true;
-
-            var runtimeSpawner = GetRuntimeZombieSpawner();
-            if (runtimeSpawner == null) return true;
-
-            // Warm the pool to the size the RUNTIME prewarm is going to ask for anyway, not just to the smaller
-            // loading-screen number. Filling to loadingScreenPrewarmTargetCount here and topping up during play
-            // is what put the remainder of the pool - 28 zombie Instantiate calls, 6.6 MB, about 80% of ALL
-            // allocation in the first seconds after joining - into gameplay. Nothing about that work is
-            // gameplay-specific; it is pure warming, and this coroutine already runs it under a per-frame
-            // millisecond budget (loadingScreenPrewarmBudgetMs) for up to 600 frames behind the loading overlay.
-            // The target is now SPLIT across every prefab the ambient roll can resolve to, so the warmed
-            // instances land in the pools waves actually take from instead of the default prefab's.
-            var target = ResolvePoolPrewarmTarget();
-            var perStep = Mathf.Clamp(loadingScreenPrewarmPerStep, 1, 32);
-
-            if (!EnsureWavePrewarmPlan(runtimeSpawner, target))
-            {
-                // No ambient type resolves to a prefab: keep the original single-prefab behaviour.
-                _loadingScreenPrewarmComplete = runtimeSpawner.PrewarmPoolStep(target, perStep);
-                return _loadingScreenPrewarmComplete;
-            }
-
-            _loadingScreenPrewarmComplete = TryStepWavePrewarm(runtimeSpawner, perStep);
-
-            if (_loadingScreenPrewarmComplete) LogWavePrewarmOnce(runtimeSpawner);
-
-            return _loadingScreenPrewarmComplete;
         }
     }
 }

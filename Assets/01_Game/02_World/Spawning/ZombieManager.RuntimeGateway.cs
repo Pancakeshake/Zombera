@@ -61,6 +61,10 @@ namespace Zombera.Systems
             if (defaultZombiePrefab != null)
                 resolvedSpawner.SetZombiePrefab(defaultZombiePrefab);
 
+            // Starting the coroutine while gated would only exit immediately; the gate-open hook
+            // (EnsureRuntimePrewarmAfterOutbreakOpens) queues it once spawning is allowed.
+            if (!OutbreakGate.AllowsSpawning) return;
+
             if (!prewarmRuntimeSpawnerPool || _runtimeSpawnerPrewarmed || _runtimeSpawnerPrewarmQueued ||
                 runtimeSpawnerPrewarmCount <= 0 || !CanQueueRuntimePrewarm())
                 return;
@@ -77,6 +81,14 @@ namespace Zombera.Systems
 
         private IEnumerator PrewarmZombieSpawnerPoolDeferred()
         {
+            // A gated PrewarmPoolStep reports done (so no loop spins), but that "done" must not become the
+            // one-way _runtimeSpawnerPrewarmed latch: the gate opens later and this coroutine is requeued then.
+            if (!OutbreakGate.AllowsSpawning)
+            {
+                _runtimeSpawnerPrewarmQueued = false;
+                yield break;
+            }
+
             if (zombieSpawner == null)
             {
                 _runtimeSpawnerPrewarmQueued = false;
@@ -97,6 +109,9 @@ namespace Zombera.Systems
             while (!_runtimeSpawnerPrewarmed)
             {
                 if (ShouldStopPrewarmLoop()) break;
+
+                // The gate can also close mid-warmup when a save restores an earlier day.
+                if (!OutbreakGate.AllowsSpawning) break;
 
                 _runtimeSpawnerPrewarmed = TryRunRuntimePrewarmStep(prewarmTarget, perFrame);
                 if (_runtimeSpawnerPrewarmed) break;

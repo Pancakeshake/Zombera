@@ -290,6 +290,12 @@ namespace Zombera.Characters
 
         private IEnumerator SpawnValidationZombieNearPlayer(Transform playerTransform)
         {
+            if (!OutbreakGate.AllowsSpawning)
+            {
+                OutbreakGate.LogResolvedStateOnce(this);
+                yield break;
+            }
+
             if (playerTransform == null) yield break;
 
             if (validationZombieSpawnDelaySeconds > 0f)

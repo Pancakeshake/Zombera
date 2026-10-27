@@ -6,6 +6,7 @@ using UnityEngine;
 using Zombera.Characters;
 using Zombera.Core;
 using Zombera.Data;
+using Zombera.Systems;
 using Random = UnityEngine.Random;
 
 #endregion
@@ -96,6 +97,15 @@ namespace Zombera.AI
         /// </summary>
         public ZombieController SpawnZombie(ZombieType zombieType, Vector3 position)
         {
+            // Backstop for callers that have no outbreak guard of their own. Returning null here is safe
+            // only because every caller that would cascade on null instantiates from its own prefab - and
+            // those entry points (debug tools, region materializer, save load) are gated too.
+            if (!OutbreakGate.AllowsSpawning)
+            {
+                OutbreakGate.LogResolvedStateOnce(this);
+                return null;
+            }
+
             var prefab = ResolvePrefabForType(zombieType);
 
             if (prefab == null)
@@ -201,6 +211,14 @@ namespace Zombera.AI
         /// </remarks>
         public bool PrewarmPoolStep(int targetCount, int stepCount)
         {
+            // Gated: report DONE (true). ZombieManager.RuntimeGateway's deferred prewarm is a
+            // `while (!_runtimeSpawnerPrewarmed)` loop, so a false here would spin until shutdown.
+            if (!OutbreakGate.AllowsSpawning)
+            {
+                OutbreakGate.LogResolvedStateOnce(this);
+                return true;
+            }
+
             return PrewarmPrefabPoolStep(zombiePrefab, targetCount, stepCount);
         }
 
@@ -209,6 +227,15 @@ namespace Zombera.AI
         /// </summary>
         public bool PrewarmPrefabPoolStep(ZombieController prefab, int targetCount, int stepCount)
         {
+            // Same contract as PrewarmPoolStep: while the outbreak is gated report done instead of
+            // instantiating. The per-prefab wave plan drives this directly, so the guard cannot live
+            // only in the default-prefab wrapper.
+            if (!OutbreakGate.AllowsSpawning)
+            {
+                OutbreakGate.LogResolvedStateOnce(this);
+                return true;
+            }
+
             if (prefab == null) return true;
 
             var pool = GetOrCreatePool(prefab);

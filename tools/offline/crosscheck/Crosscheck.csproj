@@ -1,0 +1,79 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>Zombera.OfflineCrosscheck</RootNamespace>
+    <AssemblyName>Zombera.OfflineCrosscheck</AssemblyName>
+    <StartupObject>Zombera.OfflineCrosscheck.Program</StartupObject>
+    <!-- Linked Unity sources use null-conditional / switch expressions; no unsafe code. -->
+    <NoWarn>$(NoWarn);CS0618;CS0169;CS0649;CS0660;CS0661</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>C:\Program Files\Unity\Hub\Editor\6000.3.10f1-x86_64\Editor\Data\Managed\UnityEngine\UnityEngine.CoreModule.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+  <!-- Ours: the new traffic lane graph (linked, never copied, from the read-only worktree). -->
+  <ItemGroup>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Traffic\Scripts\TrafficLaneGraph.cs">
+      <Link>Linked\Traffic\TrafficLaneGraph.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Traffic\Scripts\TrafficLaneGraph.Orphans.cs">
+      <Link>Linked\Traffic\TrafficLaneGraph.Orphans.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Traffic\Scripts\TrafficLaneGraphBuilder.cs">
+      <Link>Linked\Traffic\TrafficLaneGraphBuilder.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Traffic\Scripts\TrafficLaneGraphBuilder.Welding.cs">
+      <Link>Linked\Traffic\TrafficLaneGraphBuilder.Welding.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Traffic\Scripts\TrafficLaneGraphBuilder.Lanes.cs">
+      <Link>Linked\Traffic\TrafficLaneGraphBuilder.Lanes.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Traffic\Scripts\TrafficLaneGraphBuilder.Dedupe.cs">
+      <Link>Linked\Traffic\TrafficLaneGraphBuilder.Dedupe.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Traffic\Scripts\TrafficLaneGraphBuilder.Junctions.cs">
+      <Link>Linked\Traffic\TrafficLaneGraphBuilder.Junctions.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Traffic\Scripts\TrafficLaneGraphSettings.cs">
+      <Link>Linked\Traffic\TrafficLaneGraphSettings.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Traffic\Scripts\TrafficLaneGraphTypes.cs">
+      <Link>Linked\Traffic\TrafficLaneGraphTypes.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- Baseline: the existing polyline baker and only the road sources it needs.
+       GameplayRoadGraph is shimmed (Shims\GameplayRoadGraphShim.cs): it is a passive list container and
+       its ScriptableObject base cannot be constructed offline. -->
+  <ItemGroup>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Roads\Scripts\RoadTypes.cs">
+      <Link>Linked\Roads\RoadTypes.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Roads\Scripts\RoadMeshBuilder.Geometry.cs">
+      <Link>Linked\Roads\RoadMeshBuilder.Geometry.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Roads\Scripts\Procedural\PolylineRoadGraphBuilder.cs">
+      <Link>Linked\Roads\PolylineRoadGraphBuilder.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Roads\Scripts\Procedural\JunctionApproachUtility.cs">
+      <Link>Linked\Roads\JunctionApproachUtility.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- Local harness sources: shims + generator + comparison + entry point. -->
+  <ItemGroup>
+    <Compile Include="Shims\**\*.cs" />
+    <Compile Include="*.cs" />
+  </ItemGroup>
+
+</Project>

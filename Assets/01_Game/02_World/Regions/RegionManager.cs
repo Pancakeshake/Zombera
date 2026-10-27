@@ -7,6 +7,7 @@ using UnityEngine.AI;
 using Zombera.AI;
 using Zombera.Characters;
 using Zombera.Core;
+using Zombera.Systems;
 using Zombera.World.Simulation;
 using Zombera.World.Spawning;
 
@@ -58,9 +59,14 @@ namespace Zombera.World.Regions
         [SerializeField] private SurvivorSpawner survivorSpawner;
         [SerializeField] private float reducedLayerBrainTickInterval = 1f;
 
+        [Tooltip("Region zombies a region may add per layer evaluation while topping up to the outbreak target.")]
+        [SerializeField] [Min(1)]
+        private int maxRegionZombieSpawnsPerEvaluation = 4;
+
         [Header("Debug")] [SerializeField] private bool drawRegionBoundaries = true;
 
         private readonly Dictionary<ZombieController, float> _baselineBrainTicks = new();
+        private readonly HashSet<Region> _zombieMaterializedRegions = new();
 
         private bool _gridAnchored;
 
@@ -204,7 +210,11 @@ namespace Zombera.World.Regions
 
                 var distance = Vector3.Distance(playerPosition, region.Center);
                 var targetLayer = WorldSimulationLayerUtility.GetLayer(distance, fullRange, reducedRange);
-                if (region.ActiveLayer == targetLayer) continue;
+                if (region.ActiveLayer == targetLayer)
+                {
+                    TryMaterializeZombies(region, targetLayer);
+                    continue;
+                }
 
                 pending.Add((region, targetLayer, distance));
             }
@@ -247,7 +257,13 @@ namespace Zombera.World.Regions
 
         private void SetRegionLayer(Region region, WorldSimulationLayer targetLayer)
         {
-            if (region.ActiveLayer == targetLayer) return;
+            if (region.ActiveLayer == targetLayer)
+            {
+                // The outbreak gate can open while the region is already materialized, and no layer change
+                // will ever revisit it. Re-check the zombie half on every evaluation so those regions catch up.
+                TryMaterializeZombies(region, targetLayer);
+                return;
+            }
 
             switch (targetLayer)
             {
@@ -272,15 +288,71 @@ namespace Zombera.World.Regions
 
         private void EnsureRuntimeEntities(Region region)
         {
-            if (region.RuntimeMaterialized) return;
+            if (region == null) return;
 
-            zombieSpawner?.SpawnForRegion(region, region.zombiePopulation, region.RuntimeZombies);
-            survivorSpawner?.SpawnForRegion(region, region.survivorGroups, region.RuntimeSurvivors);
-            region.RuntimeMaterialized = true;
+            // RuntimeMaterialized covers everything this pass can materialize (survivors and any future
+            // non-zombie entity). Zombies are tracked separately because the outbreak gate may be closed
+            // now and open later, and a gated pass must not latch them as done.
+            if (!region.RuntimeMaterialized)
+            {
+                survivorSpawner?.SpawnForRegion(region, region.survivorGroups, region.RuntimeSurvivors);
+                region.RuntimeMaterialized = true;
+            }
+
+            EnsureZombieEntities(region);
 
             // Sub-cell staggering: if the region is large, break materialization into
             // smaller batches in future streaming passes to avoid a single-frame spike.
             // The regionSizeMeters field on RegionManager controls granularity.
+        }
+
+        /// <summary>
+        ///     Tops the region up toward the outbreak-ramped target, adding at most
+        ///     <see cref="maxRegionZombieSpawnsPerEvaluation" /> zombies per evaluation.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THE TARGET IS RE-COMPUTED HERE RATHER THAN LATCHED. The gate can open while a region is
+        ///     already materialised - no layer change will ever revisit it - and the multiplier rises every day
+        ///     after that. A one-way "materialised" latch therefore either releases the whole population on the
+        ///     opening frame (the day-2 burst) or never lets the population grow with the ramp. The latch is now
+        ///     written only once the runtime count actually reaches the target; until then each evaluation adds
+        ///     at most the per-region budget. De-materialisation is untouched: it still stores the observed
+        ///     population in <see cref="RegionZombieMaterializer.ConvertRegionRuntimeToData" />.
+        /// </remarks>
+        private void EnsureZombieEntities(Region region)
+        {
+            if (region == null || zombieSpawner == null) return;
+
+            if (!OutbreakGate.AllowsSpawning)
+            {
+                OutbreakGate.LogResolvedStateOnce(this);
+                return;
+            }
+
+            var target = OutbreakGate.ResolveRegionZombieTarget(region.zombiePopulation,
+                OutbreakGate.SpawnRateMultiplier);
+
+            if (target <= 0) return;
+
+            if (region.RuntimeZombies.Count == target)
+            {
+                _zombieMaterializedRegions.Add(region);
+                return;
+            }
+
+            var budget = Mathf.Max(1, maxRegionZombieSpawnsPerEvaluation);
+            zombieSpawner.SpawnForRegion(region, target, region.RuntimeZombies, budget);
+
+            if (region.RuntimeZombies.Count >= target) _zombieMaterializedRegions.Add(region);
+            else _zombieMaterializedRegions.Remove(region);
+        }
+
+        private void TryMaterializeZombies(Region region, WorldSimulationLayer targetLayer)
+        {
+            if (region == null || targetLayer == WorldSimulationLayer.Abstract) return;
+            if (!region.RuntimeMaterialized) return;
+
+            EnsureZombieEntities(region);
         }
 
         private void ConvertRuntimeToAbstract(Region region)
@@ -293,6 +365,7 @@ namespace Zombera.World.Regions
             region.RuntimeZombies.Clear();
             region.RuntimeSurvivors.Clear();
             region.RuntimeMaterialized = false;
+            _zombieMaterializedRegions.Remove(region);
         }
 
         private void ApplyFullSimulation(Region region)
@@ -367,6 +440,7 @@ namespace Zombera.World.Regions
         private void GenerateRegionGrid()
         {
             regions.Clear();
+            _zombieMaterializedRegions.Clear();
 
             foreach (var y in Enumerable.Range(0, Mathf.Max(1, gridSize.y)))
             {

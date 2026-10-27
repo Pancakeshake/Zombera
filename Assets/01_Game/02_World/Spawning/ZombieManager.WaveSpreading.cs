@@ -162,6 +162,15 @@ namespace Zombera.Systems
         /// </summary>
         private bool TryStepWavePrewarm(ZombieSpawner spawner, int stepCount)
         {
+            // The per-prefab step is the spawn path the wave-spreading fix added, so gate it where it actually
+            // instantiates rather than relying on the caller. Returning false (not complete) leaves the one-way
+            // prewarm latch unset, like the gated TryRunLoadingScreenPrewarmStep path.
+            if (!OutbreakGate.AllowsSpawning)
+            {
+                OutbreakGate.LogResolvedStateOnce(this);
+                return false;
+            }
+
             var stepsLeft = Mathf.Max(1, stepCount);
 
             while (stepsLeft > 0 && _wavePrewarmIndex < _wavePrewarmPrefabs.Length)

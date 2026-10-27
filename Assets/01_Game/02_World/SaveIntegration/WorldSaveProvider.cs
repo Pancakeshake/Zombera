@@ -13,6 +13,7 @@ namespace Zombera.Systems
         [SerializeField] private ChunkLoader chunkLoader;
 
         private WorldBuilderService _worldBuilderService;
+        private bool _loggedMissingEnvironmentDay;
 
         public int Priority => 1000;
 
@@ -173,7 +174,12 @@ namespace Zombera.Systems
 
         private void RestoreEnvironmentData(GameSaveData saveData)
         {
-            if (saveData.environment == null) return;
+            if (saveData.environment == null)
+            {
+                RestoreDayNumberFromMetadata(saveData);
+                return;
+            }
+
             var weather = Object.FindFirstObjectByType<WorldWeatherDirector>();
             weather?.RestoreFromSave(saveData.environment);
 
@@ -181,6 +187,30 @@ namespace Zombera.Systems
             if (dayNight == null) return;
             dayNight.SetDayNumber(saveData.environment.dayNumber);
             dayNight.SetHour(saveData.environment.hour);
+        }
+
+        /// <summary>
+        ///     Restores the day from <c>metadata.dayNumber</c> when a save has no environment block.
+        /// </summary>
+        /// <remarks>
+        ///     <c>SaveManager.PopulateMetadata</c> always writes the day into the metadata, so an absent or
+        ///     legacy environment payload no longer loads the slot dormant on day 1. Logged once because every
+        ///     load of such a slot would otherwise repeat the same warning.
+        /// </remarks>
+        private void RestoreDayNumberFromMetadata(GameSaveData saveData)
+        {
+            var dayNight = Object.FindFirstObjectByType<DayNightController>();
+            if (dayNight == null) return;
+
+            if (!_loggedMissingEnvironmentDay)
+            {
+                _loggedMissingEnvironmentDay = true;
+                Debug.LogWarning(
+                    "[WorldSaveProvider] Save has no environment block; restoring day " +
+                    saveData.metadata.dayNumber + " from metadata.dayNumber.", this);
+            }
+
+            dayNight.SetDayNumber(saveData.metadata.dayNumber);
         }
     }
 }

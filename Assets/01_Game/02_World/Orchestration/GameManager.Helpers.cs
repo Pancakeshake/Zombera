@@ -292,6 +292,10 @@ namespace Zombera.Core
             if (manager == null)
                 return "Activating zombies... (manager missing, " + elapsedSeconds.ToString("0.0") + "s)";
 
+            if (!OutbreakGate.AllowsSpawning)
+                return "Activating zombies... (gated: day " + OutbreakGate.CurrentDay + " < start day " +
+                       OutbreakGate.OutbreakStartDay + ", " + elapsedSeconds.ToString("0.0") + "s)";
+
             return "Activating zombies... (active=" + manager.ActiveZombieCount +
                    ", validationSpawned=" + manager.HasSpawnedValidationZombieNearPlayer +
                    ", " + elapsedSeconds.ToString("0.0") + "s)";
