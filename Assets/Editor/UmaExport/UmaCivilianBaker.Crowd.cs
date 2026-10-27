@@ -31,6 +31,12 @@ namespace Zombera.Editor
         /// <summary>Crowd default: civilians are mostly seen at 10-60 m, so 2048 costs ~4x the VRAM for nothing.</summary>
         public const int CrowdAtlasDefault = 1024;
 
+        /// <summary>Default prefab-name prefix of a crowd request; <c>NamePrefixOverride</c> replaces it.</summary>
+        public const string CrowdNamePrefix = "Civilian_";
+
+        /// <summary>Default prefab-name prefix of a legacy request; <c>NamePrefixOverride</c> replaces it.</summary>
+        public const string LegacyNamePrefix = "Civilian_Baked_";
+
         /// <summary>
         ///     The inputs to one bake. A class (not a struct) so the callbacks below can fill in the captured
         ///     profile without a second out-parameter through every layer.
@@ -46,11 +52,42 @@ namespace Zombera.Editor
             public bool IsCrowd;
             public string ReportPath;
 
+            /// <summary>
+            ///     When non-null, this profile is used INSTEAD of <see cref="BuildCrowdProfile" />: no seeded
+            ///     wardrobe and no height clamp, because the profile already carries the twin's recorded
+            ///     choices (a sidecar rebuild). Null keeps the generated/legacy path.
+            /// </summary>
+            public CharacterAppearanceProfile ProfileOverride;
+
+            /// <summary>
+            ///     Overrides <see cref="TargetFolder" /> for the prefab, mesh, material, texture, avatar and
+            ///     sidecar; null or empty keeps the factory's folder. LOD meshes are the one exception:
+            ///     <see cref="SaveLodMesh" /> writes them under <see cref="CrowdTargetFolder" />, so an
+            ///     override still leaves those three assets in the crowd folder (with the prefixed names).
+            /// </summary>
+            public string OutputFolderOverride;
+
+            /// <summary>
+            ///     Replaces the default <c>Civilian_</c> prefix (<c>Civilian_Baked_</c> for a legacy request)
+            ///     in the prefab name and the asset id, so every asset this bake writes shares the new prefix;
+            ///     null or empty keeps today's names. Applied once, in <see cref="ResolveOverrides" />.
+            /// </summary>
+            public string NamePrefixOverride;
+
+            /// <summary>True only for a request built by a zombie pass; every civilian request leaves it false.</summary>
+            public bool IsZombie;
+
+            /// <summary>Opaque per-seam payload for the extension implementing the seams.</summary>
+            public object Tag;
+
             /// <summary>PNG bytes this bake actually wrote (crowd report); reused assets are not written.</summary>
             public readonly TextureWriteBudget TextureBudget = new();
 
             /// <summary>Textures the prefab references from disk instead of writing a new one.</summary>
             public int ReusedTextureCount;
+
+            /// <summary>Guards <see cref="ResolveOverrides" /> against a second bake on the same request.</summary>
+            private bool _overridesResolved;
 
             public static CivilianBakeRequest Legacy(int seed) => new()
             {
@@ -58,7 +95,7 @@ namespace Zombera.Editor
                 RaceName = "HumanMale",
                 AtlasSize = 0,
                 TargetFolder = UmaCivilianBaker.TargetFolder,
-                PrefabName = "Civilian_Baked_" + seed.ToString(CultureInfo.InvariantCulture),
+                PrefabName = LegacyNamePrefix + seed.ToString(CultureInfo.InvariantCulture),
                 AssetId = seed.ToString(CultureInfo.InvariantCulture),
                 IsCrowd = false
             };
@@ -69,10 +106,68 @@ namespace Zombera.Editor
                 RaceName = raceName,
                 AtlasSize = atlasSize > 0 ? atlasSize : CrowdAtlasDefault,
                 TargetFolder = CrowdTargetFolder,
-                PrefabName = "Civilian_" + raceName + "_" + seed.ToString(CultureInfo.InvariantCulture),
+                PrefabName = CrowdNamePrefix + raceName + "_" + seed.ToString(CultureInfo.InvariantCulture),
                 AssetId = raceName + "_" + seed.ToString(CultureInfo.InvariantCulture),
                 IsCrowd = true
             };
+
+            /// <summary>
+            ///     A crowd request that rebuilds its appearance from an explicit profile instead of the
+            ///     seeded randomiser. This is the twin-rebuild entry point: nothing is randomised, so the
+            ///     same profile produces the same person.
+            /// </summary>
+            public static CivilianBakeRequest Crowd(
+                string raceName, int seed, int atlasSize, CharacterAppearanceProfile profileOverride)
+            {
+                var request = Crowd(raceName, seed, atlasSize);
+                request.ProfileOverride = profileOverride;
+                return request;
+            }
+
+            /// <summary>
+            ///     A zombie request: the crowd pipeline (atlas, bake, sidecar) driven by an explicit profile
+            ///     and its own folder / name prefix, so a zombie can never overwrite a baked civilian.
+            ///     <para>
+            ///         The factory exists so the zombie partial builds a request without knowing the private
+            ///         field layout; every argument except <paramref name="tag" /> is required.
+            ///     </para>
+            /// </summary>
+            public static CivilianBakeRequest Zombie(
+                string raceName, int seed, int atlasSize, CharacterAppearanceProfile profileOverride,
+                string outputFolder, string namePrefix, object tag = null)
+            {
+                var request = Crowd(raceName, seed, atlasSize, profileOverride);
+                request.OutputFolderOverride = outputFolder;
+                request.NamePrefixOverride = namePrefix;
+                request.IsZombie = true;
+                request.Tag = tag;
+                return request;
+            }
+
+            /// <summary>
+            ///     Folds the optional overrides into the existing fields ONCE, before <see cref="BakeOne" />
+            ///     reads any of them. Every downstream path - generated mesh / material / texture / avatar
+            ///     asset names, the sidecar and the report - derives from TargetFolder / PrefabName /
+            ///     AssetId, so resolving here is what keeps the prefab and its side assets together.
+            ///     Safe to call twice; the second call is a no-op.
+            /// </summary>
+            public void ResolveOverrides()
+            {
+                if (_overridesResolved) return;
+                _overridesResolved = true;
+
+                if (!string.IsNullOrEmpty(OutputFolderOverride))
+                    TargetFolder = OutputFolderOverride;
+
+                if (string.IsNullOrEmpty(NamePrefixOverride)) return;
+
+                var defaultPrefix = IsCrowd ? CrowdNamePrefix : LegacyNamePrefix;
+                PrefabName = NamePrefixOverride +
+                             (PrefabName != null && PrefabName.StartsWith(defaultPrefix, StringComparison.Ordinal)
+                                 ? PrefabName.Substring(defaultPrefix.Length)
+                                 : PrefabName);
+                AssetId = NamePrefixOverride + AssetId;
+            }
         }
 
         /// <summary>What the set driver needs from one bake. Built after the prefab is saved.</summary>
@@ -115,9 +210,55 @@ namespace Zombera.Editor
                     TextureCount, MaxTextureDim);
         }
 
+        // ------------------------------------------------------------------ extension seams
+        //
+        // The zombie pass extends this bake through three partial methods. With no implementation in the
+        // assembly the compiler removes every call (arguments are not evaluated), so today's bakes behave
+        // exactly as before. CALL ORDER INSIDE ONE BAKE, crowd and legacy alike:
+        //   1. ModifyProfile     after the profile is selected, before it is applied
+        //      (apply profile -> outfit -> crowd Atlas altMaterial)
+        //   2. ModifyRecipe      after the outfit and the crowd Atlas material, immediately before
+        //                        generator.GenerateSingleUMA
+        //      (generate -> bake renderers -> strip UMA -> crowd LOD/culling)
+        //   3. DecoratePrefab    after the crowd extras, immediately before SaveAsPrefabAsset
+
+        /// <summary>
+        ///     SEAM 1 of 3. Called once per bake, for a CROWD AND A LEGACY request, after the profile has been
+        ///     chosen and before it is applied. <paramref name="profile" /> is
+        ///     <see cref="CivilianBakeRequest.ProfileOverride" /> when that is non-null, otherwise the
+        ///     generated <see cref="BuildCrowdProfile" /> result for a crowd request, otherwise null (the
+        ///     legacy path leaves appearance generation to SpawnAppearanceStylingService). Mutate the profile
+        ///     in place (and/or the request) to change the appearance before it is applied.
+        ///     <para>Order: 1 of 3, before <see cref="ModifyRecipe" /> and <see cref="DecoratePrefab" />.</para>
+        /// </summary>
+        static partial void ModifyProfile(CivilianBakeRequest request, CharacterAppearanceProfile profile);
+
+        /// <summary>
+        ///     SEAM 2 of 3. Called for a CROWD AND A LEGACY request after the outfit is on the avatar and -
+        ///     for a crowd request - after the crowd Atlas material has been installed as every eligible
+        ///     slot's <c>altMaterial</c>, and immediately before <c>generator.GenerateSingleUMA(umaData, true)</c>.
+        ///     Anything that changes the recipe (slots, overlays, materials, DNA) must happen here.
+        ///     <para>Order: 2 of 3, after <see cref="ModifyProfile" /> and before <see cref="DecoratePrefab" />.</para>
+        /// </summary>
+        static partial void ModifyRecipe(
+            CivilianBakeRequest request, DynamicCharacterAvatar avatar, UMAData umaData);
+
+        /// <summary>
+        ///     SEAM 3 of 3. Called for a CROWD AND A LEGACY request after the crowd extras (LOD group /
+        ///     culling) and immediately before <c>PrefabUtility.SaveAsPrefabAsset</c>.
+        ///     <paramref name="root" /> is the object that becomes the prefab, with every UMA runtime
+        ///     component already stripped, so decorations added here are saved into the prefab.
+        ///     <para>Order: 3 of 3, the last seam in a bake.</para>
+        /// </summary>
+        static partial void DecoratePrefab(CivilianBakeRequest request, GameObject root);
+
         /// <summary>Bakes one civilian. Never throws; every failure is reported and written to the report file.</summary>
         private static CivilianBakeSummary BakeOne(CivilianBakeRequest request)
         {
+            // FIRST, so the report, the folder, every generated asset name and the sidecar all agree with
+            // the overrides; a no-op unless a factory set them.
+            request.ResolveOverrides();
+
             var report = new StringBuilder();
             report.AppendLine("UMA CIVILIAN BAKE");
             report.AppendLine("unity=" + Application.unityVersion);
@@ -176,6 +317,9 @@ namespace Zombera.Editor
 
                 if (request.IsCrowd)
                     ApplyCrowdExtras(go, animator, request, report);
+
+                // SEAM 3: after the crowd extras, before the prefab is written, for legacy requests too.
+                DecoratePrefab(request, go);
 
                 var prefabPath = request.TargetFolder + "/" + request.PrefabName + ".prefab";
                 var prefab = PrefabUtility.SaveAsPrefabAsset(go, prefabPath, out var prefabOk);
@@ -249,15 +393,20 @@ namespace Zombera.Editor
                 UmaAnimationControllerUtility.EnsureAnimationController(avatar);
 
                 List<UMAWardrobeRecipe> outfit = null;
-                if (request.IsCrowd)
+                if (request.IsCrowd || request.ProfileOverride != null)
                 {
-                    var profile = BuildCrowdProfile(request.RaceName, report, out outfit);
+                    // An explicit profile wins over the seeded randomiser; a crowd request without one is
+                    // generated exactly as before. SEAM 1 runs after this choice and before the apply.
+                    var profile = request.ProfileOverride ?? BuildCrowdProfile(request.RaceName, report, out outfit);
+                    ModifyProfile(request, profile);
                     var apply = AppearanceProfileService.TryApplyProfile(go, profile, true, true);
                     AppendOperationReport(report, "apply", apply);
                 }
                 else
                 {
                     // The legacy path, untouched: a null profile means GenerateRandomProfile("HumanMale").
+                    // SEAM 1 still runs (with a null profile) so a legacy bake is observable to the seam.
+                    ModifyProfile(request, null);
                     SpawnAppearanceStylingService.ApplySelectedAppearanceProfile(go, null, null);
                 }
 
@@ -289,6 +438,10 @@ namespace Zombera.Editor
                     // single synchronous generate - and undone in the same finally as the atlas override.
                     if (request.IsCrowd)
                         atlasSwap = CrowdAtlasSwap.Apply(umaData, report);
+
+                    // SEAM 2: the last point at which the recipe can still be changed. Runs after the outfit
+                    // and after the crowd Atlas altMaterial, for legacy requests too.
+                    ModifyRecipe(request, avatar, umaData);
 
                     // BuildCharacter only flags the UMAData dirty; the generator would pick it up on a
                     // later frame, which never comes in edit mode. Drive it synchronously.
