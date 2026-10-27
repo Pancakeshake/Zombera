@@ -17,11 +17,11 @@ GOOD build for pruning:
 
 Status counts: **pinned**=40
 `keep_builds` (top level) is the union of every row's good/pinned/best-candidate `build<N>`, the
-folder its approved `_retopo` came from, and any legacy retopo folder: **31 folders, 26.8 GiB** on disk.
+folder its approved `_retopo` came from, and any legacy retopo folder: **32 folders, 38.5 GiB** on disk.
 
 | item | slot | good build | status | checks M | checks F | failing | reason |
 |---|---|---|---|---|---|---|---|
-| Police_Shirt | Chest | 347 | pinned | 9/10 | 9/10 | Male Police_Shirt: no body through the cloth; Female Police_Shirt: no body through the cloth | build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WITH FINGERPRINT: the base ob... |
+| Police_Shirt | Chest | 363 | pinned | 8/10 | 8/10 | Male Police_Shirt: stand-off as designed; Male Police_Shirt: surface faces outward; Female Police_Shirt: stand-off as designed; Female Police_Shirt: surface ... | build 363: full 40-item run of the committed detail_bind recipe (9235e09de); M/F SHA1 f18bfcad/0d8cd837 = prototype and build 362; staged 8/10 each (stand-off as designed, surface faces outward); committed scorecard M... |
 | Police_Pants | Legs | 347 | pinned | 10/10 | 10/10 | - | build 347: M staged shipped (EXACT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WITH FINGERPRINT: the base o... |
 | Police_Hat | Helmet | 347 | pinned | 9/10 | 9/10 | Male Police_Hat: stand-off as designed; Female Police_Hat: stand-off as designed | build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WITH FINGERPRINT: the base ob... |
 | Fire_Man_Helmet | Helmet | 347 | pinned | 9/10 | 9/10 | Male Fire_Man_Helmet: no body through the cloth; Female Fire_Man_Helmet: no body through the cloth | build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ |
@@ -114,7 +114,7 @@ _None._
 - `Police_Hat` -> build 347 - build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ - **DISAGREES with shipped build 218**
 - `Police_Helmet` -> build 347 - build 347: M reproduced (SAME vs shipped); F reproduced (SAME vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
 - `Police_Pants` -> build 347 - build 347: M staged shipped (EXACT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ - **DISAGREES with shipped build 218**
-- `Police_Shirt` -> build 347 - build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ - **DISAGREES with shipped build 218**
+- `Police_Shirt` -> build 363 - build 363: full 40-item run of the committed detail_bind recipe (9235e09de); M/F SHA1 f18bfcad/0d8cd837 = prototype and build 362; staged 8/10 each (stand-off as designed, surface faces outward); committed scorecard M CLOSE / F BAD (surface faces outward is an untolerated soft miss; F also arm coverage 47.4%); artifacts/policerecipe/, artifacts/policeadopt/ - **DISAGREES with shipped build 218**
 - `Red_Joggers` -> build 347 - build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
 - `Rubber_Gloves` -> build 347 - build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
 - `Singlet_Shirt` -> build 347 - build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
@@ -155,7 +155,7 @@ selection, so only these rows can differ body by body.
 ## keep_builds
 
 Union over all 40 rows of the good/pinned/best-candidate fit build + the retopo folder.
-**31 folders, 26.8 GiB**. Size is everything the folder owns: `<folder>/` recursively
+**32 folders, 38.5 GiB**. Size is everything the folder owns: `<folder>/` recursively
 plus `<folder>.blend` when it exists.
 
 | folder | size | kept for |
@@ -177,8 +177,9 @@ plus `<folder>.blend` when it exists.
 | build327 | 426.4 MiB | High_Collared_Jacket |
 | build328 | 426.4 MiB | Denim_Jacket |
 | build329 | 426.4 MiB | Fur_Rimmed_Jacket |
-| build347 | 9.4 GiB | Police_Shirt, Police_Pants, Police_Hat, Fire_Man_Helmet, Police_Helmet, White_Shirt, Camo_Pants, Camo_Hat, Camo_boots... |
+| build347 | 9.4 GiB | Police_Pants, Police_Hat, Fire_Man_Helmet, Police_Helmet, White_Shirt, Camo_Pants, Camo_Hat, Camo_boots, Backpack, Sw... |
 | build348 | 2.5 GiB | Denim_Jacket, Fur_Rimmed_Jacket |
+| build363 | 11.8 GiB | Police_Shirt |
 | retopo-build140 | 77.0 MiB | Fire_Mans_Gloves |
 | retopo-build177 | 94.0 MiB | Swat_Gloves |
 | retopo-build218 | 311.6 MiB | Police_Shirt, Police_Pants, Police_Hat |

@@ -98,79 +98,83 @@
         "Female": {
           "expected": 10,
           "failing": [
-            "no body through the cloth"
+            "stand-off as designed",
+            "surface faces outward"
           ],
           "inferred": false,
-          "passed": 9
+          "passed": 8
         },
         "Male": {
           "expected": 10,
           "failing": [
-            "no body through the cloth"
+            "stand-off as designed",
+            "surface faces outward"
           ],
           "inferred": false,
-          "passed": 9
+          "passed": 8
         }
       },
       "checks_source": "report",
       "evidence": "report",
       "expected_checks_per_body": 10,
       "failing": [
-        "Male Police_Shirt: no body through the cloth",
-        "Female Police_Shirt: no body through the cloth"
+        "Male Police_Shirt: stand-off as designed",
+        "Male Police_Shirt: surface faces outward",
+        "Female Police_Shirt: stand-off as designed",
+        "Female Police_Shirt: surface faces outward"
       ],
       "fingerprints": {
         "F": {
           "bounds": {
             "max": [
-              74.079041,
-              23.860218,
-              12.376242
+              64.64846,
+              39.737156,
+              19.533947
             ],
             "min": [
-              -4.746281,
-              -23.721802,
-              -22.13876
+              1.723743,
+              -40.52639,
+              -25.543152
             ]
           },
           "object": "Police_Shirt_F",
           "polys": 1664,
-          "sha1": "cf234f2383fdb53874db72f5f93b9cc22c23e758",
+          "sha1": "5301c68c1b1df2375a0c929d83eb63f12d845cb3",
           "verts": 1504
         },
         "M": {
           "bounds": {
             "max": [
-              82.831383,
-              30.758869,
-              18.115381
+              70.870667,
+              43.560764,
+              21.333426
             ],
             "min": [
-              -4.407018,
-              -31.32502,
-              -26.514351
+              2.098002,
+              -42.964977,
+              -28.534431
             ]
           },
           "object": "Police_Shirt_M",
           "polys": 1664,
-          "sha1": "fd3af77c75f8ceb5f21ad64595dabd138af0fc73",
+          "sha1": "8f63ab471fc1e43fb1defae87b85090cd22e66c2",
           "verts": 1504
         }
       },
       "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted.blend",
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build363\\steps\\04-fit\\fitted.blend",
       "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 347,
+      "good_build": 363,
       "good_build_fit_args": "",
       "item": "Police_Shirt",
       "keep_builds": [
-        "build347",
+        "build363",
         "retopo-build218"
       ],
       "pin_disagrees_with_shipped": 218,
-      "reason": "build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WITH FINGERPRINT: the base object's SHA1 is carried by build 218 (oldest match), not the pinned 347",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Police_Shirt\" --race both --until fit --build 347",
+      "reason": "build 363: full 40-item run of the committed detail_bind recipe (9235e09de); M/F SHA1 f18bfcad/0d8cd837 = prototype and build 362; staged 8/10 each (stand-off as designed, surface faces outward); committed scorecard M CLOSE / F BAD (surface faces outward is an untolerated soft miss; F also arm coverage 47.4%); artifacts/policerecipe/, artifacts/policeadopt/; PIN DISAGREES WITH FINGERPRINT: the base object's SHA1 is carried by build 218 (oldest match), not the pinned 363",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Police_Shirt\" --race both --until fit --build 363",
       "slot": "Chest",
       "source": {
         "clothes_source_object": "Police_Shirt",
@@ -184,16 +188,28 @@
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": true,
+          "detail_bind": true,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "all"
           },
           "fit_args": "",
-          "fit_method": {},
+          "fit_method": {
+            "F": {
+              "args": "--preset shirt --variant A --placement v3 --v3-seat top --scale 0.6707 --post-sim-hem",
+              "method": "drape"
+            },
+            "M": {
+              "args": "--preset shirt --variant A --placement v3 --v3-seat top --scale 0.7118 --post-sim-hem",
+              "method": "drape"
+            }
+          },
+          "fit_method_result": {},
           "hem_blend_below": 0.22,
           "hem_island": true,
           "hem_lift_m": 0.0,
@@ -203,7 +219,7 @@
           "jacket_point_clear": null,
           "jacket_ring_map": null,
           "keep_closed": false,
-          "keep_selected": true,
+          "keep_selected": false,
           "median_allowed_m": 0.05,
           "openings": "shirt",
           "pants": false,
@@ -236,23 +252,36 @@
           "source_method": false,
           "source_object": "Police_Shirt",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "M": {
           "acceptance": "cloth",
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": true,
+          "detail_bind": true,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "all"
           },
           "fit_args": "",
-          "fit_method": {},
+          "fit_method": {
+            "F": {
+              "args": "--preset shirt --variant A --placement v3 --v3-seat top --scale 0.6707 --post-sim-hem",
+              "method": "drape"
+            },
+            "M": {
+              "args": "--preset shirt --variant A --placement v3 --v3-seat top --scale 0.7118 --post-sim-hem",
+              "method": "drape"
+            }
+          },
+          "fit_method_result": {},
           "hem_blend_below": 0.22,
           "hem_island": true,
           "hem_lift_m": 0.0,
@@ -262,7 +291,7 @@
           "jacket_point_clear": null,
           "jacket_ring_map": null,
           "keep_closed": false,
-          "keep_selected": true,
+          "keep_selected": false,
           "median_allowed_m": 0.05,
           "openings": "shirt",
           "pants": false,
@@ -295,10 +324,11 @@
           "source_method": false,
           "source_object": "Police_Shirt",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build363\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -9000,6 +9030,7 @@
     "build329",
     "build347",
     "build348",
+    "build363",
     "retopo-build140",
     "retopo-build177",
     "retopo-build218",
@@ -9221,7 +9252,6 @@
     "build347": {
       "bytes": 10073698907,
       "items": [
-        "Police_Shirt",
         "Police_Pants",
         "Police_Hat",
         "Fire_Man_Helmet",
@@ -9279,6 +9309,18 @@
         {
           "bytes": 2649315876,
           "path": "build348/"
+        }
+      ]
+    },
+    "build363": {
+      "bytes": 12644809734,
+      "items": [
+        "Police_Shirt"
+      ],
+      "paths": [
+        {
+          "bytes": 12644809734,
+          "path": "build363/"
         }
       ]
     },
@@ -9450,8 +9492,8 @@
       ]
     }
   },
-  "keep_builds_size": "26.8 GiB",
-  "keep_builds_size_bytes": 28727155558,
+  "keep_builds_size": "38.5 GiB",
+  "keep_builds_size_bytes": 41371965292,
   "pins": {
     "Backpack": {
       "build": 347,
@@ -9566,8 +9608,8 @@
       "reason": "build 347: M staged shipped (EXACT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
     },
     "Police_Shirt": {
-      "build": 347,
-      "reason": "build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 363,
+      "reason": "build 363: full 40-item run of the committed detail_bind recipe (9235e09de); M/F SHA1 f18bfcad/0d8cd837 = prototype and build 362; staged 8/10 each (stand-off as designed, surface faces outward); committed scorecard M CLOSE / F BAD (surface faces outward is an untolerated soft miss; F also arm coverage 47.4%); artifacts/policerecipe/, artifacts/policeadopt/"
     },
     "Red_Joggers": {
       "build": 347,
