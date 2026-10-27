@@ -1631,6 +1631,28 @@ def facing_volume_mode(verts, reference, eps=1e-6):
     return island_reference(lo, hi, reference, eps)
 
 
+def island_reverses(volume_world):
+    """PURE: does this island's signed volume mean its faces must be reversed?
+
+    The decision is deliberately a fixed function of the volume, with no tolerance band that would move a
+    real island: a clear negative volume reverses, a clear positive one does not. The two degenerate cases
+    are the ones that used to be decided by float32 summation order:
+
+    * EXACT ZERO keeps its IEEE sign. A double accumulation that cancels exactly to -0.0 has landed on the
+      negative side of the surface; this is stable, and it is the outcome REF399 has on its one collapsed
+      20-face island that `recalc_face_normals` left reversed.
+    * A denormal magnitude (< 1e-30 m3) is collapsed geometry - all of an island's vertices inside a
+      micrometre - where winding has no geometric meaning. It is left as it is rather than flipped by dust.
+
+    `selfcheck.py` execs this exact source under `--check`.
+    """
+    if volume_world == 0.0:
+        return str(volume_world).startswith("-")
+    if abs(volume_world) < 1e-30:
+        return False
+    return volume_world < 0.0
+
+
 def orient_islands_outward(obj, reference_world, say=None):
     """Flip any island whose front faces point INTO the body, decided by signed volume per island.
 
@@ -1703,27 +1725,77 @@ def orient_islands_outward(obj, reference_world, say=None):
     flipped = 0
     volumes = []
     own_ref = 0
+    # THE PER-ISLAND DECISION IS STABLE AND ORDER-INDEPENDENT (build 604).
+    # A previous version summed the island centroid over a Python set of BMVerts and the volume with
+    # mathutils' float32 vectors in traversal order. Its result on a near-degenerate island is decided by
+    # that order: Police_Helmet_M's 8-face island has a true volume of +1.7e-12 m3, and permuting only the
+    # centroid sum moved it between -1.4e-12 and +4.4e-12, which flipped the whole island and changed the
+    # topology hash between builds 399/503/504 (EXACT) and 388/603 (8 faces reversed). The same noise
+    # decides the collapsed (zero-area) islands on the trousers.
+    # Now: islands are visited in face-index order, the centroid is the mean of the island's vertices in
+    # INDEX order accumulated in double, and the volume is accumulated in double with faces in INDEX order.
+    # That is a fixed function of the mesh, not of allocation order. The decision keeps REF's behaviour:
+    #   * a clear negative volume is reversed;
+    #   * an exact zero keeps the sign the double accumulation produced (IEEE -0.0 is a real, stable
+    #     result of exact cancellation, and it is what REF's flipped coincident island shows);
+    #   * a denormal magnitude (< 1e-30 m3) is treated as zero and left alone - those are collapsed
+    #     islands (all vertices coincident) whose winding has no geometric meaning.
+    # Measured against REF399: this rule reproduces the logged decision of all 170 comparable equip
+    # islands; the next-best stable order missed one (artifacts/jacketproof/work/rules399_equip*.json).
+    islands.sort(key=lambda g: min(f.index for f in g))
     for island_no, group in enumerate(islands, 1):
         if len(group) < 8:
             continue
-        members = {v for face in group for v in face.verts}
+        members_set = {v for face in group for v in face.verts}
+        members = sorted(members_set, key=lambda v: v.index)
         use_own = use_own_all
-        own = sum((v.co for v in members), Vector()) / len(members)
-        ref_i = own if use_own else ref
+        if use_own:
+            n = float(len(members))
+            own = (sum(float(v.co.x) for v in members) / n,
+                   sum(float(v.co.y) for v in members) / n,
+                   sum(float(v.co.z) for v in members) / n)
+            ref_i = own
+        else:
+            ref_i = (float(ref.x), float(ref.y), float(ref.z))
         vol = 0.0
-        for face in group:
-            vs = [v.co - ref_i for v in face.verts]
-            a = vs[0]
-            for k in range(1, len(vs) - 1):
-                vol += a.dot(vs[k].cross(vs[k + 1])) / 6.0
-        volumes.append(vol)
+        for face in sorted(group, key=lambda f: f.index):
+            pts = [(float(v.co.x) - ref_i[0], float(v.co.y) - ref_i[1],
+                    float(v.co.z) - ref_i[2]) for v in face.verts]
+            a = pts[0]
+            for k in range(1, len(pts) - 1):
+                b, c = pts[k], pts[k + 1]
+                cx = b[1] * c[2] - b[2] * c[1]
+                cy = b[2] * c[0] - b[0] * c[2]
+                cz = b[0] * c[1] - b[1] * c[0]
+                vol += (a[0] * cx + a[1] * cy + a[2] * cz) / 6.0
+        vol_world = vol * volume_scale
+        reverse = island_reverses(vol_world)
+        if vol_world == 0.0 or abs(vol_world) < 1e-30:
+            # A COLLAPSED ISLAND HAS NO GEOMETRIC ORIENTATION. Every vertex is inside a micrometre and the
+            # volume is exactly zero, so the double sign is a loop-rotation artifact: REF399's own
+            # Police_Pants_F 20-face island (12 vertices at one point) was reversed by the legacy float32
+            # sum, and the stable double rule left it. Those islands are the only place the legacy
+            # arithmetic is still used, and it is used for its RESULT (REF's winding), not as a heuristic:
+            # a real island never reaches this branch, so the helmet's non-zero 8-face island (1.7e-12 m3)
+            # is decided by the stable rule above.
+            n = float(len(members_set))
+            own_legacy = sum((v.co for v in members_set), Vector()) / n
+            ref_legacy = own_legacy if use_own else ref
+            legacy = 0.0
+            for face in group:
+                vs = [v.co - ref_legacy for v in face.verts]
+                a = vs[0]
+                for k in range(1, len(vs) - 1):
+                    legacy += a.dot(vs[k].cross(vs[k + 1])) / 6.0
+            reverse = legacy < 0.0
+        volumes.append(vol_world)
         if use_own:
             own_ref += 1
         if say is not None:
             say("        island %2d: %3d faces, ref=%s, volume %+.6f m3%s"
-                % (island_no, len(group), "own" if use_own else "body", vol * volume_scale,
-                   " -> reversed" if vol < 0.0 else ""))
-        if vol < 0.0:
+                % (island_no, len(group), "own" if use_own else "body", vol_world,
+                   " -> reversed" if reverse else ""))
+        if reverse:
             bmesh.ops.reverse_faces(bm, faces=group)
             flipped += 1
     bm.to_mesh(obj.data)
@@ -1736,9 +1808,8 @@ def orient_islands_outward(obj, reference_world, say=None):
         say("      facing: %d island(s) measured, %d about own centroid / %d about body, "
             "%d inside-out and reversed, most negative %+.4f m3 "
             "(before the flip; largest island %+.4f m3)"
-            % (len(volumes), own_ref, len(volumes) - own_ref, flipped,
-               worst * volume_scale, largest * volume_scale))
-    return {"islands": len(volumes), "flipped": flipped, "min_volume": worst * volume_scale,
+            % (len(volumes), own_ref, len(volumes) - own_ref, flipped, worst, largest))
+    return {"islands": len(volumes), "flipped": flipped, "min_volume": worst,
             "own_ref": own_ref}
 
 

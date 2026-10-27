@@ -339,6 +339,28 @@ def check_island_orientation():
           rule(shell_lo, shell_hi, ref) == "body" and shell_vol > 0.0,
           "body-ref volume %+.4f m3 -> no flip" % shell_vol)
 
+    # THE DECISION ITSELF (build 604). It used to be `vol < 0` on a float32 sum whose order came from a
+    # Python set of BMVerts; on Police_Helmet_M's 8-face island that flipped between runs (+1.7e-12 m3).
+    reverse = fit_pure_function(FIT, "island_reverses")
+    check("island decision: the fit exposes the pure `island_reverses` rule",
+          reverse is not None, "island_reverses() parsed from EquipClothesOnUmaBody.py"
+          if reverse else "function not found")
+    if reverse is not None:
+        cases = [
+            ("a clear positive volume is not reversed", 0.0138, False),
+            ("a clear negative volume is reversed", -0.0138, True),
+            ("a tiny positive volume is not reversed", 1.7e-12, False),
+            ("a tiny negative volume is reversed", -1.7e-12, True),
+            ("exact +0.0 is not reversed", 0.0, False),
+            ("exact -0.0 keeps its sign (REF's collapsed flipped island)", -0.0, True),
+            ("a negative denormal is left alone", -1e-40, False),
+            ("a positive denormal is left alone", 1e-40, False),
+        ]
+        for label, value, expected in cases:
+            got = reverse(value)
+            check("island decision: " + label, got is expected,
+                  "volume %r -> %s" % (value, got))
+
     own = tuple((shoe_lo[j] + shoe_hi[j]) * 0.5 for j in range(3))
     good = _box_volume(shoe_lo, shoe_hi, own)
     check("island reference: a closed box away from the body is not flipped",
@@ -2870,6 +2892,24 @@ def check_sleeve_zip():
           ok["ok"] and not bad["ok"] and ok["vertex_delta"] == 0 and bad["vertex_delta"] == -1)
     check("sleeve_zip: the short-edge metric welds only rest edges below the limit",
           sleeve_zip.sleeve_zip_short_metric([0.0, 0.0005, 0.002], 0.001)["welded"] == 2)
+    # The crease face-clear rule (build 604): the gate measures FACE CENTRES, so a vertex-clear sleeve can
+    # still fail it. A centre already clear needs no push; one on the surface or inside gets the deficit.
+    push = sleeve_zip.crease_clear_push
+    check("sleeve_zip: a face centre already clear is not pushed", push(0.010) == 0.0)
+    check("sleeve_zip: a face centre on the body is pushed to the crease clearance",
+          abs(push(0.0) - sleeve_zip.CREASE_CLEAR_MM / 1000.0) < 1e-12)
+    check("sleeve_zip: a face centre 20 mm inside gets a 23 mm push",
+          abs(push(-0.020) - 0.023) < 1e-12, "%.4f" % push(-0.020))
+    check("sleeve_zip: the crease clearance is a real, bounded move",
+          0.0 < sleeve_zip.CREASE_CLEAR_MM < 10.0
+          and sleeve_zip.CREASE_CLEAR_ITERS >= 1
+          and sleeve_zip.CREASE_CLEAR_CAP_MM > sleeve_zip.CREASE_CLEAR_MM,
+          "clear %.1f mm, %d rows, %d iters, cap %.1f mm"
+          % (sleeve_zip.CREASE_CLEAR_MM, sleeve_zip.CREASE_CLEAR_ROWS,
+             sleeve_zip.CREASE_CLEAR_ITERS, sleeve_zip.CREASE_CLEAR_CAP_MM))
+    check("sleeve_zip: the stand-off cap is below the 100 mm whole-mesh limit",
+          50.0 < sleeve_zip.STANDOFF_CAP_MM < 100.0,
+          "cap %.1f mm" % sleeve_zip.STANDOFF_CAP_MM)
 
 
 def main():

@@ -1375,6 +1375,146 @@ def sleeve_zip_clearance(state):
 
 
 # -----------------------------------------------------------------------------------------------------
+# 12b. crease face clearance (build 604)
+# -----------------------------------------------------------------------------------------------------
+# The vertex clearance above guarantees every ZIP-AFFECTED VERTEX sits at least 8 mm outside the body.
+# It cannot guarantee a FACE: the zip's closed crease is a bridge between the sleeve and the panel, and a
+# 5-19 cm face over the armpit/underarm concavity can still have its centre inside the torso. That is
+# exactly what `verify()`'s `no body through the cloth` check measures (face centres, >2 mm inside), and
+# on build 603 it failed Hi_Vis/High/Plaid M+F while build 399 passed them: 23/23/67/22/16/54 faces,
+# deepest 32 mm, all on the `*ForeArmAdjust` sleeve underside beside the new seam.
+#
+# So after the merge, the fade and the vertex clearance, push the vertices of the crease-neighbourhood
+# faces out until their CENTRES clear the body by CREASE_CLEAR_MM. The seam itself is held: it is already
+# at the merge's 12 mm ease, and moving it would reopen the zip. Neighbouring vertices are capped at
+# CREASE_CLEAR_CAP_MM of total movement so a deep face cannot produce a spike; three iterations converge
+# on the face-centre metric the gate uses.
+CREASE_CLEAR_MM = 3.0
+CREASE_CLEAR_ROWS = 4
+CREASE_CLEAR_ITERS = 4
+CREASE_CLEAR_CAP_MM = 40.0
+
+# The zip also has to keep the OTHER side of `verify()`'s stand-off check: the whole-mesh maximum. The
+# F jacket's sleeve pass pushed one shoulder/panel vertex from 98 mm (build 399, the limit is 100 mm for a
+# Denim jacket) to 127 mm. A cap on the ZIP-AFFECTED vertices only restores it without touching geometry
+# the pass did not write.
+STANDOFF_CAP_MM = 90.0
+
+
+def crease_clear_push(signed_m, clear_m=CREASE_CLEAR_MM / 1000.0):
+    """PURE: how far a face centre must move along the body normal to clear `clear_m`.
+
+    Returns 0.0 when the centre is already clear. Negative `signed_m` is inside the body.
+    """
+    if signed_m >= clear_m:
+        return 0.0
+    return clear_m - signed_m
+
+
+def sleeve_zip_crease_clear(state):
+    """Push crease-neighbourhood face centres out of the body (see the constants above)."""
+    p, gt = state.p, state.gt
+    adj, chain_set, body_bvh = state.adj, state.chain_set, state.body_bvh
+    region = set(state.sleeve_all) | set(state.pull_ids) | set(state.yoke_ids) | set(chain_set)
+    frontier = set(chain_set)
+    for _row in range(CREASE_CLEAR_ROWS):
+        nxt = set()
+        for i in frontier:
+            nxt |= adj.get(i, set())
+        nxt -= region
+        region |= nxt
+        frontier = nxt
+    faces = [f for f in gt if any(v in region for v in f)]
+    clear = CREASE_CLEAR_MM / 1000.0
+    cap = CREASE_CLEAR_CAP_MM / 1000.0
+    start = {i: p[i].copy() for i in range(len(p))}
+
+    def deficits():
+        out = []
+        min_sd = 1e9
+        min_c = None
+        for f in faces:
+            c = sum((p[v] for v in f), Vector()) / len(f)
+            h = body_bvh.find_nearest(c, 0.25)
+            if h[0] is None:
+                continue
+            sd = (c - h[0]).dot(h[1])
+            out.append(crease_clear_push(sd, clear))
+            if sd < min_sd:
+                min_sd, min_c = sd, c
+        return out, min_sd, min_c
+
+    before, min_sd, min_c = deficits()
+    stats = {"region": len(region), "faces": len(faces), "moved": 0, "max_mm": 0.0,
+             "bad_before": sum(1 for d in before if d > 0.0),
+             "worst_before_mm": round(1000 * max(before), 2) if before else 0.0,
+             "min_sd_before_mm": round(1000 * min_sd, 2) if min_c is not None else None,
+             "min_before_at": [round(v, 4) for v in min_c] if min_c is not None else None}
+    for _it in range(CREASE_CLEAR_ITERS):
+        push = {}
+        for f in faces:
+            c = sum((p[v] for v in f), Vector()) / len(f)
+            h = body_bvh.find_nearest(c, 0.25)
+            if h[0] is None:
+                continue
+            need = crease_clear_push((c - h[0]).dot(h[1]), clear)
+            if need <= 0.0:
+                continue
+            d = h[1] * need
+            for v in f:
+                if v in chain_set:
+                    continue
+                if v not in push or d.length > push[v].length:
+                    push[v] = d
+        if not push:
+            break
+        for v, d in push.items():
+            nxt = p[v] + d
+            if (nxt - start[v]).length > cap:
+                nxt = start[v] + (nxt - start[v]).normalized() * cap
+            stats["max_mm"] = max(stats["max_mm"], 1000.0 * (nxt - start[v]).length)
+            p[v] = nxt
+        stats["moved"] += len(push)
+    after, _min_after, _min_c = deficits()
+    stats["bad_after"] = sum(1 for d in after if d > 0.0)
+    stats["worst_after_mm"] = round(1000 * max(after), 2) if after else 0.0
+    stats["max_mm"] = round(stats["max_mm"], 2)
+    state.crease_clear = stats
+    return state
+
+
+def sleeve_zip_standoff_cap(state):
+    """Pull vertices back to STANDOFF_CAP_MM so the whole-mesh stand-off maximum survives.
+
+    EVERY vertex, not only the ones the earlier steps named: the fade rows move vertices that are in
+    neither `pull_ids` nor `yoke_ids`, and the F Denim jacket's 127 mm maximum was one of those. The cap
+    only fires above STANDOFF_CAP_MM, and every other cell's maximum is below it, so it is inert there.
+    """
+    p, body_bvh = state.p, state.body_bvh
+    cap = STANDOFF_CAP_MM / 1000.0
+    stats = {"cap_mm": STANDOFF_CAP_MM, "n": 0, "max_before_mm": None, "max_after_mm": None}
+    before = []
+    for i in range(len(p)):
+        h = body_bvh.find_nearest(p[i], 0.3)
+        if h[0] is None:
+            continue
+        sd = (p[i] - h[0]).dot(h[1])
+        before.append(sd)
+        if sd > cap:
+            p[i] = p[i] - h[1] * (sd - cap)
+            stats["n"] += 1
+    stats["max_before_mm"] = round(1000 * max(before), 2) if before else None
+    after = []
+    for i in range(len(p)):
+        h = body_bvh.find_nearest(p[i], 0.3)
+        if h[0] is not None:
+            after.append((p[i] - h[0]).dot(h[1]))
+    stats["max_after_mm"] = round(1000 * max(after), 2) if after else None
+    state.standoff_cap = stats
+    return state
+
+
+# -----------------------------------------------------------------------------------------------------
 # 13. weights
 # -----------------------------------------------------------------------------------------------------
 def sleeve_zip_resolve_weights(state):
@@ -1720,6 +1860,19 @@ def sleeve_zip_run(obj, item, tag, rings_item, scale, yscale, opts,
         _dump(state, "06_face")
         sleeve_zip_clearance(state)
         _dump(state, "07_clear")
+        sleeve_zip_crease_clear(state)
+        log("SLEEVE_ZIP_CREASE_CLEAR|%s|region=%d|faces=%d|bad_before=%d|worst_before_mm=%.2f|"
+            "min_sd_before_mm=%s|at=%s|bad_after=%d|worst_after_mm=%.2f|moved=%d|max_move_mm=%.2f"
+            % (state.cell, state.crease_clear["region"], state.crease_clear["faces"],
+               state.crease_clear["bad_before"], state.crease_clear["worst_before_mm"],
+               state.crease_clear["min_sd_before_mm"], state.crease_clear["min_before_at"],
+               state.crease_clear["bad_after"], state.crease_clear["worst_after_mm"],
+               state.crease_clear["moved"], state.crease_clear["max_mm"]))
+        _dump(state, "07b_crease")
+        sleeve_zip_standoff_cap(state)
+        log("SLEEVE_ZIP_STANDOFF_CAP|%s|cap_mm=%.1f|n=%d|max_before_mm=%s|max_after_mm=%s"
+            % (state.cell, state.standoff_cap["cap_mm"], state.standoff_cap["n"],
+               state.standoff_cap["max_before_mm"], state.standoff_cap["max_after_mm"]))
         sleeve_zip_resolve_weights(state)
         sleeve_zip_short_edges(state)
         _dump(state, "08_short")
