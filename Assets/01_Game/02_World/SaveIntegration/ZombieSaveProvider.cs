@@ -72,7 +72,17 @@ namespace Zombera.Systems
         public void OnLoad(GameSaveData saveData)
         {
             EnsureReferences();
+
             if (zombieManager == null || saveData.zombies == null || saveData.zombies.Count == 0) return;
+
+            if (!OutbreakGate.AllowsSpawning)
+            {
+                OutbreakGate.LogResolvedStateOnce(this);
+                Debug.LogWarning(
+                    "[ZombieSaveProvider] Skipping zombie restore: outbreak gated (day " + OutbreakGate.CurrentDay +
+                    " < start day " + OutbreakGate.OutbreakStartDay + ").", this);
+                return;
+            }
 
             var activeZombies = zombieManager.GetActiveZombies(_zombieBuffer);
 

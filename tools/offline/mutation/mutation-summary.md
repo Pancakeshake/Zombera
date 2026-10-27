@@ -1,0 +1,655 @@
+﻿# Mutation summary (Stryker.NET 5.0.0)
+
+Report: `A:\Zombera-grandplan\tools\offline\mutation\stryker-output\reports\mutation-report.json`
+
+Overall: **61.9%** - killed 487, timeout 14, survived 161, no coverage 148, compile error 72, ignored 138.
+
+| File | Killed | Timeout | Survived | NoCoverage | CompileError | Ignored | Score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| JunctionApproachUtility.cs | 0 | 0 | 0 | 0 | 0 | 0 | n/a |
+| RoadMeshBuilder.Geometry.cs | 0 | 0 | 0 | 0 | 0 | 0 | n/a |
+| RoadTypes.cs | 0 | 0 | 0 | 0 | 0 | 0 | n/a |
+| UnityShims.cs | 0 | 0 | 0 | 0 | 0 | 0 | n/a |
+| TrafficNetworkSource.cs | 3 | 0 | 1 | 6 | 2 | 2 | 30% |
+| OutbreakGate.cs | 27 | 0 | 1 | 56 | 6 | 14 | 32.1% |
+| TrafficLaneGraphBuilder.Junctions.cs | 64 | 0 | 12 | 59 | 10 | 18 | 47.4% |
+| TrafficLaneGraphTypes.cs | 29 | 4 | 15 | 9 | 0 | 8 | 57.9% |
+| TrafficLaneGraphBuilder.Dedupe.cs | 57 | 0 | 35 | 2 | 17 | 20 | 60.6% |
+| TrafficLaneGraphBuilder.Welding.cs | 88 | 4 | 45 | 3 | 14 | 32 | 65.7% |
+| TrafficLaneGraphSettings.cs | 10 | 0 | 3 | 1 | 1 | 3 | 71.4% |
+| TrafficLaneGraph.cs | 136 | 6 | 40 | 12 | 5 | 29 | 73.2% |
+| TrafficLaneGraphBuilder.Lanes.cs | 64 | 0 | 9 | 0 | 14 | 11 | 87.7% |
+| TrafficLaneGraphBuilder.cs | 9 | 0 | 0 | 0 | 3 | 1 | 100% |
+
+## Surviving / uncovered mutants
+
+- OutbreakGate.cs:66:32 [Survived] Conditional (false) mutation -> `(false?DefaultRampDays :Mathf.Max(1f, value))`
+  - code: `set => _rampDays = float.IsNaN(value) ? DefaultRampDays : Mathf.Max(1f, value);`
+- OutbreakGate.cs:74:17 [NoCoverage] Statement mutation -> `;`
+  - code: `ResolveClockIfStale();`
+- OutbreakGate.cs:84:17 [NoCoverage] Statement mutation -> `;`
+  - code: `ResolveClockIfStale();`
+- OutbreakGate.cs:85:24 [NoCoverage] Logical mutation -> `!_hasClock && AllowsSpawningOnDay(_cachedDay)`
+  - code: `return !_hasClock || AllowsSpawningOnDay(_cachedDay);`
+- OutbreakGate.cs:85:24 [NoCoverage] LogicalNotExpression to un-LogicalNotExpression mutation -> `_hasClock`
+  - code: `return !_hasClock || AllowsSpawningOnDay(_cachedDay);`
+- OutbreakGate.cs:94:17 [NoCoverage] Statement mutation -> `;`
+  - code: `ResolveClockIfStale();`
+- OutbreakGate.cs:95:24 [NoCoverage] Conditional (true) mutation -> `(true?PhaseForDay(_cachedDay) :OutbreakPhase.Saturated)`
+  - code: `return _hasClock ? PhaseForDay(_cachedDay) : OutbreakPhase.Saturated;`
+- OutbreakGate.cs:95:24 [NoCoverage] Conditional (false) mutation -> `(false?PhaseForDay(_cachedDay) :OutbreakPhase.Saturated)`
+  - code: `return _hasClock ? PhaseForDay(_cachedDay) : OutbreakPhase.Saturated;`
+- OutbreakGate.cs:104:17 [NoCoverage] Statement mutation -> `;`
+  - code: `ResolveClockIfStale();`
+- OutbreakGate.cs:105:24 [NoCoverage] Conditional (true) mutation -> `(true?SpawnRateMultiplierForDay(_cachedDay) :1f)`
+  - code: `return _hasClock ? SpawnRateMultiplierForDay(_cachedDay) : 1f;`
+- OutbreakGate.cs:105:24 [NoCoverage] Conditional (false) mutation -> `(false?SpawnRateMultiplierForDay(_cachedDay) :1f)`
+  - code: `return _hasClock ? SpawnRateMultiplierForDay(_cachedDay) : 1f;`
+- OutbreakGate.cs:153:17 [NoCoverage] Negate expression -> `!(_loggedResolvedState)`
+  - code: `if (_loggedResolvedState) return;`
+- OutbreakGate.cs:153:39 [NoCoverage] Statement mutation -> `;`
+  - code: `if (_loggedResolvedState) return;`
+- OutbreakGate.cs:155:36 [NoCoverage] Boolean mutation -> `false`
+  - code: `_loggedResolvedState = true;`
+- OutbreakGate.cs:156:13 [NoCoverage] Statement mutation -> `;`
+  - code: `ResolveClockIfStale();`
+- OutbreakGate.cs:158:17 [NoCoverage] LogicalNotExpression to un-LogicalNotExpression mutation -> `_hasClock`
+  - code: `if (!_hasClock)`
+- OutbreakGate.cs:160:17 [NoCoverage] Statement mutation -> `;`
+  - code: `Debug.LogWarning(`
+- OutbreakGate.cs:161:21 [NoCoverage] String mutation -> `""`
+  - code: `"[OutbreakGate] No DayNightController found - spawning is ALLOWED (fail open) so a missing " +`
+- OutbreakGate.cs:162:21 [NoCoverage] String mutation -> `""`
+  - code: `"clock cannot delete zombies.", context);`
+- OutbreakGate.cs:163:17 [NoCoverage] Statement mutation -> `;`
+  - code: `return;`
+- OutbreakGate.cs:166:17 [NoCoverage] LogicalNotExpression to un-LogicalNotExpression mutation -> `AllowsSpawningOnDay(_cachedDay)`
+  - code: `if (!AllowsSpawningOnDay(_cachedDay))`
+- OutbreakGate.cs:168:17 [NoCoverage] Statement mutation -> `;`
+  - code: `Debug.LogWarning(`
+- OutbreakGate.cs:169:21 [NoCoverage] String mutation -> `""`
+  - code: `"[OutbreakGate] Outbreak gated: day " + _cachedDay + " < start day " + OutbreakStartDay +`
+- OutbreakGate.cs:169:74 [NoCoverage] String mutation -> `""`
+  - code: `"[OutbreakGate] Outbreak gated: day " + _cachedDay + " < start day " + OutbreakStartDay +`
+- OutbreakGate.cs:170:21 [NoCoverage] String mutation -> `""`
+  - code: `" - zombie spawning is blocked (phase " + PhaseForDay(_cachedDay) + ").", context);`
+- OutbreakGate.cs:170:89 [NoCoverage] String mutation -> `""`
+  - code: `" - zombie spawning is blocked (phase " + PhaseForDay(_cachedDay) + ").", context);`
+- OutbreakGate.cs:171:17 [NoCoverage] Statement mutation -> `;`
+  - code: `return;`
+- OutbreakGate.cs:174:13 [NoCoverage] Statement mutation -> `;`
+  - code: `Debug.Log(`
+- OutbreakGate.cs:175:17 [NoCoverage] String mutation -> `""`
+  - code: `"[OutbreakGate] Outbreak open: day " + _cachedDay + ", phase " + PhaseForDay(_cachedDay) +`
+- OutbreakGate.cs:175:69 [NoCoverage] String mutation -> `""`
+  - code: `"[OutbreakGate] Outbreak open: day " + _cachedDay + ", phase " + PhaseForDay(_cachedDay) +`
+- OutbreakGate.cs:176:17 [NoCoverage] String mutation -> `""`
+  - code: `", spawn rate x" + SpawnRateMultiplierForDay(_cachedDay).ToString("0.00") + " (start day " +`
+- OutbreakGate.cs:176:83 [NoCoverage] String mutation -> `""`
+  - code: `", spawn rate x" + SpawnRateMultiplierForDay(_cachedDay).ToString("0.00") + " (start day " +`
+- OutbreakGate.cs:176:93 [NoCoverage] String mutation -> `""`
+  - code: `", spawn rate x" + SpawnRateMultiplierForDay(_cachedDay).ToString("0.00") + " (start day " +`
+- OutbreakGate.cs:177:36 [NoCoverage] String mutation -> `""`
+  - code: `OutbreakStartDay + ", ramp " + RampDays.ToString("0.0") + " days).", context);`
+- OutbreakGate.cs:177:66 [NoCoverage] String mutation -> `""`
+  - code: `OutbreakStartDay + ", ramp " + RampDays.ToString("0.0") + " days).", context);`
+- OutbreakGate.cs:177:75 [NoCoverage] String mutation -> `""`
+  - code: `OutbreakStartDay + ", ramp " + RampDays.ToString("0.0") + " days).", context);`
+- OutbreakGate.cs:193:17 [NoCoverage] Equality mutation -> `_clock == null`
+  - code: `if (_clock != null)`
+- OutbreakGate.cs:197:21 [NoCoverage] Equality mutation -> `now > _nextClockResolveAt`
+  - code: `if (now < _nextClockResolveAt) return;`
+- OutbreakGate.cs:197:21 [NoCoverage] Negate expression -> `!(now < _nextClockResolveAt)`
+  - code: `if (now < _nextClockResolveAt) return;`
+- OutbreakGate.cs:197:21 [NoCoverage] Equality mutation -> `now <= _nextClockResolveAt`
+  - code: `if (now < _nextClockResolveAt) return;`
+- OutbreakGate.cs:197:48 [NoCoverage] Statement mutation -> `;`
+  - code: `if (now < _nextClockResolveAt) return;`
+- OutbreakGate.cs:199:22 [NoCoverage] Equality mutation -> `now <= _nextClockResolveAt`
+  - code: `else if (now < _nextClockResolveAt)`
+- OutbreakGate.cs:199:22 [NoCoverage] Negate expression -> `!(now < _nextClockResolveAt)`
+  - code: `else if (now < _nextClockResolveAt)`
+- OutbreakGate.cs:199:22 [NoCoverage] Equality mutation -> `now > _nextClockResolveAt`
+  - code: `else if (now < _nextClockResolveAt)`
+- OutbreakGate.cs:202:17 [NoCoverage] Statement mutation -> `;`
+  - code: `return;`
+- OutbreakGate.cs:205:35 [NoCoverage] Arithmetic mutation -> `now - ClockResolveIntervalSeconds`
+  - code: `_nextClockResolveAt = now + ClockResolveIntervalSeconds;`
+- OutbreakGate.cs:208:17 [NoCoverage] Equality mutation -> `_clock == null`
+  - code: `if (_clock != null)`
+- OutbreakGate.cs:211:29 [NoCoverage] Boolean mutation -> `false`
+  - code: `_hasClock = true;`
+- OutbreakGate.cs:212:39 [NoCoverage] Boolean mutation -> `true`
+  - code: `_loggedMissingClock = false;`
+- OutbreakGate.cs:213:17 [NoCoverage] Statement mutation -> `;`
+  - code: `return;`
+- OutbreakGate.cs:216:25 [NoCoverage] Boolean mutation -> `true`
+  - code: `_hasClock = false;`
+- OutbreakGate.cs:218:17 [NoCoverage] Negate expression -> `!(_loggedMissingClock)`
+  - code: `if (_loggedMissingClock) return;`
+- OutbreakGate.cs:218:38 [NoCoverage] Statement mutation -> `;`
+  - code: `if (_loggedMissingClock) return;`
+- OutbreakGate.cs:220:35 [NoCoverage] Boolean mutation -> `false`
+  - code: `_loggedMissingClock = true;`
+- OutbreakGate.cs:221:13 [NoCoverage] Statement mutation -> `;`
+  - code: `Debug.LogWarning(`
+- OutbreakGate.cs:222:17 [NoCoverage] String mutation -> `""`
+  - code: `"[OutbreakGate] No DayNightController in the loaded scene - outbreak gate failing OPEN at full " +`
+- OutbreakGate.cs:223:17 [NoCoverage] String mutation -> `""`
+  - code: `"spawn rate until a clock exists.");`
+- TrafficLaneGraph.cs:55:27 [Survived] Linq method mutation (Max() to Min()) -> `Mathf.Min`
+  - code: `_queryRings = Mathf.Max(1, queryRings);`
+- TrafficLaneGraph.cs:59:38 [Survived] Linq method mutation (Max() to Min()) -> `Mathf.Min`
+  - code: `_oversizedClusterCount = Mathf.Max(0, oversizedClusterCount);`
+- TrafficLaneGraph.cs:61:17 [Survived] Equality mutation -> `_lanes.Length >= 0`
+  - code: `if (_lanes.Length > 0) BuildSpatialIndex();`
+- TrafficLaneGraph.cs:89:20 [Survived] Conditional (true) mutation -> `(true?_lanes[laneId].Successors
+:Array.Empty<TrafficLaneSuccessor>())`
+  - code: `return IsValidLane(laneId)`
+- TrafficLaneGraph.cs:96:20 [Survived] Conditional (true) mutation -> `(true?_lanes[laneId].SamplePosition(distanceAlong) :Vector3.zero)`
+  - code: `return IsValidLane(laneId) ? _lanes[laneId].SamplePosition(distanceAlong) : Vector3.zero;`
+- TrafficLaneGraph.cs:101:20 [Survived] Conditional (true) mutation -> `(true?_lanes[laneId].SampleTangent(distanceAlong) :Vector3.forward)`
+  - code: `return IsValidLane(laneId) ? _lanes[laneId].SampleTangent(distanceAlong) : Vector3.forward;`
+- TrafficLaneGraph.cs:117:28 [Survived] UnaryMinusExpression to UnaryPlusExpression mutation -> `+1`
+  - code: `var bestLane = -1;`
+- TrafficLaneGraph.cs:120:32 [Survived] Equality mutation -> `ring < _queryRings`
+  - code: `for (var ring = 1; ring <= _queryRings; ring++)`
+- TrafficLaneGraph.cs:120:53 [Survived] PostIncrementExpression to PostDecrementExpression mutation -> `ring--`
+  - code: `for (var ring = 1; ring <= _queryRings; ring++)`
+- TrafficLaneGraph.cs:123:21 [Survived] Equality mutation -> `bestLane > 0`
+  - code: `if (bestLane < 0) continue;`
+- TrafficLaneGraph.cs:123:21 [Survived] Negate expression -> `!(bestLane < 0)`
+  - code: `if (bestLane < 0) continue;`
+- TrafficLaneGraph.cs:123:21 [Survived] Equality mutation -> `bestLane <= 0`
+  - code: `if (bestLane < 0) continue;`
+- TrafficLaneGraph.cs:123:35 [NoCoverage] Statement mutation -> `;`
+  - code: `if (bestLane < 0) continue;`
+- TrafficLaneGraph.cs:126:34 [Survived] Arithmetic mutation -> `ring / _cellSize`
+  - code: `var guaranteed = ring * _cellSize;`
+- TrafficLaneGraph.cs:127:21 [Survived] Equality mutation -> `bestSq < guaranteed * guaranteed`
+  - code: `if (bestSq <= guaranteed * guaranteed) break;`
+- TrafficLaneGraph.cs:127:21 [Survived] Negate expression -> `!(bestSq <= guaranteed * guaranteed)`
+  - code: `if (bestSq <= guaranteed * guaranteed) break;`
+- TrafficLaneGraph.cs:127:21 [Survived] Equality mutation -> `bestSq > guaranteed * guaranteed`
+  - code: `if (bestSq <= guaranteed * guaranteed) break;`
+- TrafficLaneGraph.cs:127:31 [Survived] Arithmetic mutation -> `guaranteed / guaranteed`
+  - code: `if (bestSq <= guaranteed * guaranteed) break;`
+- TrafficLaneGraph.cs:127:56 [Survived] Statement mutation -> `;`
+  - code: `if (bestSq <= guaranteed * guaranteed) break;`
+- TrafficLaneGraph.cs:130:38 [NoCoverage] Boolean mutation -> `true`
+  - code: `if (bestLane < 0) return false;`
+- TrafficLaneGraph.cs:149:17 [Survived] Equality mutation -> `_orphanCount > 0`
+  - code: `if (_orphanCount >= 0) return _orphanCount;`
+- TrafficLaneGraph.cs:158:29 [Survived] UnaryMinusExpression to UnaryPlusExpression mutation -> `+1`
+  - code: `var bestCount = -1;`
+- TrafficLaneGraph.cs:161:17 [Survived] Statement mutation -> `;`
+  - code: `Array.Clear(visited, 0, visited.Length);`
+- TrafficLaneGraph.cs:163:21 [Survived] Equality mutation -> `count < bestCount`
+  - code: `if (count <= bestCount) continue;`
+- TrafficLaneGraph.cs:187:21 [Survived] Logical mutation -> `lane.EndNodeId < 0 && lane.EndNodeId >= _nodes.Length`
+  - code: `if (lane.EndNodeId < 0 || lane.EndNodeId >= _nodes.Length) continue;`
+- TrafficLaneGraph.cs:187:21 [Survived] Equality mutation -> `lane.EndNodeId > 0`
+  - code: `if (lane.EndNodeId < 0 || lane.EndNodeId >= _nodes.Length) continue;`
+- TrafficLaneGraph.cs:187:43 [Survived] Equality mutation -> `lane.EndNodeId > _nodes.Length`
+  - code: `if (lane.EndNodeId < 0 || lane.EndNodeId >= _nodes.Length) continue;`
+- TrafficLaneGraph.cs:187:76 [NoCoverage] Statement mutation -> `;`
+  - code: `if (lane.EndNodeId < 0 || lane.EndNodeId >= _nodes.Length) continue;`
+- TrafficLaneGraph.cs:188:55 [NoCoverage] Statement mutation -> `;`
+  - code: `if (_nodes[lane.EndNodeId].IsDeadEnd) continue;`
+- TrafficLaneGraph.cs:221:49 [Survived] Arithmetic mutation -> `_lanes.Length / 2`
+  - code: `var segments = new List<SegmentRef>(_lanes.Length * 2);`
+- TrafficLaneGraph.cs:222:57 [Survived] Linq method mutation (Max() to Min()) -> `Mathf.Min`
+  - code: `var cells = new Dictionary<long, List<int>>(Mathf.Max(4, _lanes.Length * 2));`
+- TrafficLaneGraph.cs:222:70 [Survived] Arithmetic mutation -> `_lanes.Length / 2`
+  - code: `var cells = new Dictionary<long, List<int>>(Mathf.Max(4, _lanes.Length * 2));`
+- TrafficLaneGraph.cs:281:33 [Survived] Equality mutation -> `radius < 1`
+  - code: `var inner = radius > 1 && Mathf.Abs(x - centerX) < radius && Mathf.Abs(z - centerZ) < radius;`
+- TrafficLaneGraph.cs:281:47 [NoCoverage] Equality mutation -> `Mathf.Abs(x - centerX) > radius`
+  - code: `var inner = radius > 1 && Mathf.Abs(x - centerX) < radius && Mathf.Abs(z - centerZ) < radius;`
+- TrafficLaneGraph.cs:281:47 [NoCoverage] Equality mutation -> `Mathf.Abs(x - centerX) <= radius`
+  - code: `var inner = radius > 1 && Mathf.Abs(x - centerX) < radius && Mathf.Abs(z - centerZ) < radius;`
+- TrafficLaneGraph.cs:281:57 [NoCoverage] Arithmetic mutation -> `x + centerX`
+  - code: `var inner = radius > 1 && Mathf.Abs(x - centerX) < radius && Mathf.Abs(z - centerZ) < radius;`
+- TrafficLaneGraph.cs:281:82 [NoCoverage] Equality mutation -> `Mathf.Abs(z - centerZ) <= radius`
+  - code: `var inner = radius > 1 && Mathf.Abs(x - centerX) < radius && Mathf.Abs(z - centerZ) < radius;`
+- TrafficLaneGraph.cs:281:82 [NoCoverage] Equality mutation -> `Mathf.Abs(z - centerZ) > radius`
+  - code: `var inner = radius > 1 && Mathf.Abs(x - centerX) < radius && Mathf.Abs(z - centerZ) < radius;`
+- TrafficLaneGraph.cs:281:92 [NoCoverage] Arithmetic mutation -> `z + centerZ`
+  - code: `var inner = radius > 1 && Mathf.Abs(x - centerX) < radius && Mathf.Abs(z - centerZ) < radius;`
+- TrafficLaneGraph.cs:282:25 [Survived] Negate expression -> `!(inner)`
+  - code: `if (inner) continue;`
+- TrafficLaneGraph.cs:282:32 [NoCoverage] Statement mutation -> `;`
+  - code: `if (inner) continue;`
+- TrafficLaneGraph.cs:305:21 [Survived] Equality mutation -> `distanceSq >= bestSq`
+  - code: `if (distanceSq > bestSq) continue;`
+- TrafficLaneGraph.cs:306:45 [Survived] Equality mutation -> `bestLane > 0`
+  - code: `if (distanceSq == bestSq && bestLane >= 0 && reference.LaneId > bestLane) continue;`
+- TrafficLaneGraph.cs:306:45 [Survived] Equality mutation -> `bestLane < 0`
+  - code: `if (distanceSq == bestSq && bestLane >= 0 && reference.LaneId > bestLane) continue;`
+- TrafficLaneGraph.cs:306:62 [Survived] Equality mutation -> `reference.LaneId < bestLane`
+  - code: `if (distanceSq == bestSq && bestLane >= 0 && reference.LaneId > bestLane) continue;`
+- TrafficLaneGraph.cs:306:62 [Survived] Equality mutation -> `reference.LaneId >= bestLane`
+  - code: `if (distanceSq == bestSq && bestLane >= 0 && reference.LaneId > bestLane) continue;`
+- TrafficLaneGraph.cs:306:91 [Survived] Statement mutation -> `;`
+  - code: `if (distanceSq == bestSq && bestLane >= 0 && reference.LaneId > bestLane) continue;`
+- TrafficLaneGraph.cs:321:17 [Survived] Equality mutation -> `lengthSq <= 0.000001f`
+  - code: `if (lengthSq < 0.000001f)`
+- TrafficLaneGraph.cs:324:25 [NoCoverage] Arithmetic mutation -> `point + a`
+  - code: `return (point - a).sqrMagnitude;`
+- TrafficLaneGraph.cs:334:20 [Survived] Bitwise mutation -> `((long)x << 32) & (uint)z`
+  - code: `return ((long)x << 32) | (uint)z;`
+- TrafficLaneGraph.cs:334:21 [Survived] Bitwise mutation -> `(long)x >> 32`
+  - code: `return ((long)x << 32) | (uint)z;`
+- TrafficLaneGraph.cs:334:21 [Survived] Bitwise mutation -> `(long)x >>> 32`
+  - code: `return ((long)x << 32) | (uint)z;`
+- TrafficLaneGraphBuilder.Dedupe.cs:46:13 [Survived] Statement mutation -> `;`
+  - code: `keys.Sort(CompareCanonicalPlans);`
+- TrafficLaneGraphBuilder.Dedupe.cs:59:26 [Survived] Conditional (false) mutation -> `(false?new List<Vector2>(points) :ReverseCopy(points)
+)`
+  - code: `Points = IsForwardCanonical(points) ? new List<Vector2>(points) : ReverseCopy(points)`
+- TrafficLaneGraphBuilder.Dedupe.cs:59:26 [Survived] Conditional (true) mutation -> `(true?new List<Vector2>(points) :ReverseCopy(points)
+)`
+  - code: `Points = IsForwardCanonical(points) ? new List<Vector2>(points) : ReverseCopy(points)`
+- TrafficLaneGraphBuilder.Dedupe.cs:66:29 [Survived] Equality mutation -> `i > points.Count`
+  - code: `for (var i = 0; i < points.Count; i++)`
+- TrafficLaneGraphBuilder.Dedupe.cs:69:21 [Survived] Equality mutation -> `compare == 0`
+  - code: `if (compare != 0) return compare < 0;`
+- TrafficLaneGraphBuilder.Dedupe.cs:69:42 [Survived] Equality mutation -> `compare <= 0`
+  - code: `if (compare != 0) return compare < 0;`
+- TrafficLaneGraphBuilder.Dedupe.cs:69:42 [Survived] Equality mutation -> `compare > 0`
+  - code: `if (compare != 0) return compare < 0;`
+- TrafficLaneGraphBuilder.Dedupe.cs:72:20 [Survived] Boolean mutation -> `false`
+  - code: `return true;`
+- TrafficLaneGraphBuilder.Dedupe.cs:78:44 [Survived] Equality mutation -> `i > 0`
+  - code: `for (var i = points.Count - 1; i >= 0; i--) reversed.Add(points[i]);`
+- TrafficLaneGraphBuilder.Dedupe.cs:78:44 [Survived] Equality mutation -> `i < 0`
+  - code: `for (var i = points.Count - 1; i >= 0; i--) reversed.Add(points[i]);`
+- TrafficLaneGraphBuilder.Dedupe.cs:78:57 [Survived] Statement mutation -> `;`
+  - code: `for (var i = points.Count - 1; i >= 0; i--) reversed.Add(points[i]);`
+- TrafficLaneGraphBuilder.Dedupe.cs:84:26 [Survived] Linq method mutation (Min() to Max()) -> `Mathf.Max`
+  - code: `var shared = Mathf.Min(first.Points.Count, second.Points.Count);`
+- TrafficLaneGraphBuilder.Dedupe.cs:85:29 [Survived] Equality mutation -> `i > shared`
+  - code: `for (var i = 0; i < shared; i++)`
+- TrafficLaneGraphBuilder.Dedupe.cs:88:21 [Survived] Equality mutation -> `compare == 0`
+  - code: `if (compare != 0) return compare;`
+- TrafficLaneGraphBuilder.Dedupe.cs:92:17 [Survived] Equality mutation -> `countCompare == 0`
+  - code: `if (countCompare != 0) return countCompare;`
+- TrafficLaneGraphBuilder.Dedupe.cs:95:20 [Survived] Conditional (false) mutation -> `(false?idCompare
+:first.Plan.SourceIndex.CompareTo(second.Plan.SourceIndex))`
+  - code: `return idCompare != 0`
+- TrafficLaneGraphBuilder.Dedupe.cs:95:20 [Survived] Equality mutation -> `idCompare == 0`
+  - code: `return idCompare != 0`
+- TrafficLaneGraphBuilder.Dedupe.cs:95:20 [Survived] Conditional (true) mutation -> `(true?idCompare
+:first.Plan.SourceIndex.CompareTo(second.Plan.SourceIndex))`
+  - code: `return idCompare != 0`
+- TrafficLaneGraphBuilder.Dedupe.cs:103:20 [Survived] Conditional (false) mutation -> `(false?compare :a.y.CompareTo(b.y))`
+  - code: `return compare != 0 ? compare : a.y.CompareTo(b.y);`
+- TrafficLaneGraphBuilder.Dedupe.cs:103:20 [Survived] Equality mutation -> `compare == 0`
+  - code: `return compare != 0 ? compare : a.y.CompareTo(b.y);`
+- TrafficLaneGraphBuilder.Dedupe.cs:103:20 [Survived] Conditional (true) mutation -> `(true?compare :a.y.CompareTo(b.y))`
+  - code: `return compare != 0 ? compare : a.y.CompareTo(b.y);`
+- TrafficLaneGraphBuilder.Dedupe.cs:126:30 [Survived] Linq method mutation (Max() to Min()) -> `Mathf.Min`
+  - code: `var weldRadius = Mathf.Max(0.01f, settings.WeldRadiusMeters);`
+- TrafficLaneGraphBuilder.Dedupe.cs:127:33 [Survived] Logical mutation -> `Near(a[0], b[0], weldRadius) || Near(a[^1], b[^1], weldRadius)`
+  - code: `var sameDirection = Near(a[0], b[0], weldRadius) && Near(a[^1], b[^1], weldRadius);`
+- TrafficLaneGraphBuilder.Dedupe.cs:128:37 [Survived] Logical mutation -> `Near(a[0], b[^1], weldRadius) || Near(a[^1], b[0], weldRadius)`
+  - code: `var reversedDirection = Near(a[0], b[^1], weldRadius) && Near(a[^1], b[0], weldRadius);`
+- TrafficLaneGraphBuilder.Dedupe.cs:131:29 [Survived] Linq method mutation (Max() to Min()) -> `Mathf.Min`
+  - code: `var tolerance = Mathf.Max(0.01f, settings.DuplicateToleranceMeters);`
+- TrafficLaneGraphBuilder.Dedupe.cs:132:31 [Survived] Arithmetic mutation -> `tolerance / tolerance`
+  - code: `var toleranceSq = tolerance * tolerance;`
+- TrafficLaneGraphBuilder.Dedupe.cs:133:20 [Survived] Logical mutation -> `AllPointsNearPolyline(a, b, toleranceSq)
+                   || AllPointsNearPolyline(b, a, toleranceSq)`
+  - code: `return AllPointsNearPolyline(a, b, toleranceSq)`
+- TrafficLaneGraphBuilder.Dedupe.cs:139:20 [Survived] Equality mutation -> `(a - b).sqrMagnitude < radius * radius`
+  - code: `return (a - b).sqrMagnitude <= radius * radius;`
+- TrafficLaneGraphBuilder.Dedupe.cs:139:20 [Survived] Equality mutation -> `(a - b).sqrMagnitude > radius * radius`
+  - code: `return (a - b).sqrMagnitude <= radius * radius;`
+- TrafficLaneGraphBuilder.Dedupe.cs:139:44 [Survived] Arithmetic mutation -> `radius / radius`
+  - code: `return (a - b).sqrMagnitude <= radius * radius;`
+- TrafficLaneGraphBuilder.Dedupe.cs:147:29 [Survived] Equality mutation -> `i > points.Count`
+  - code: `for (var i = 0; i < points.Count; i++)`
+- TrafficLaneGraphBuilder.Dedupe.cs:149:21 [Survived] Equality mutation -> `DistanceToPolylineSq(points[i], polyline) >= toleranceSq`
+  - code: `if (DistanceToPolylineSq(points[i], polyline) > toleranceSq) return false;`
+- TrafficLaneGraphBuilder.Dedupe.cs:149:85 [NoCoverage] Boolean mutation -> `true`
+  - code: `if (DistanceToPolylineSq(points[i], polyline) > toleranceSq) return false;`
+- TrafficLaneGraphBuilder.Dedupe.cs:161:21 [Survived] Equality mutation -> `distance <= best`
+  - code: `if (distance < best) best = distance;`
+- TrafficLaneGraphBuilder.Dedupe.cs:171:17 [Survived] Equality mutation -> `lengthSq <= 1e-8f`
+  - code: `if (lengthSq < 1e-8f) return (point - a).sqrMagnitude;`
+- TrafficLaneGraphBuilder.Dedupe.cs:171:43 [NoCoverage] Arithmetic mutation -> `point + a`
+  - code: `if (lengthSq < 1e-8f) return (point - a).sqrMagnitude;`
+- TrafficLaneGraphBuilder.Dedupe.cs:173:35 [Survived] Arithmetic mutation -> `Vector2.Dot(point - a, segment) * lengthSq`
+  - code: `var t = Mathf.Clamp01(Vector2.Dot(point - a, segment) / lengthSq);`
+- TrafficLaneGraphBuilder.Junctions.cs:33:21 [Survived] Logical mutation -> `node.LaneEnds.Count == 0 && node.LaneStarts.Count == 0`
+  - code: `if (node.LaneEnds.Count == 0 || node.LaneStarts.Count == 0) continue;`
+- TrafficLaneGraphBuilder.Junctions.cs:33:77 [NoCoverage] Statement mutation -> `;`
+  - code: `if (node.LaneEnds.Count == 0 || node.LaneStarts.Count == 0) continue;`
+- TrafficLaneGraphBuilder.Junctions.cs:77:41 [Survived] Equality mutation -> `Mathf.Abs(angle) > settings.UTurnAngleDegrees`
+  - code: `if (node.Degree >= 3 && Mathf.Abs(angle) >= settings.UTurnAngleDegrees) continue;`
+- TrafficLaneGraphBuilder.Junctions.cs:106:21 [Survived] Equality mutation -> `absAngle > bestAbsAngle`
+  - code: `if (absAngle >= bestAbsAngle) continue;`
+- TrafficLaneGraphBuilder.Junctions.cs:106:47 [NoCoverage] Statement mutation -> `;`
+  - code: `if (absAngle >= bestAbsAngle) continue;`
+- TrafficLaneGraphBuilder.Junctions.cs:126:23 [Survived] Equality mutation -> `Mathf.Abs(angle) > settings.UTurnAngleDegrees`
+  - code: `|| Mathf.Abs(angle) >= settings.UTurnAngleDegrees;`
+- TrafficLaneGraphBuilder.Junctions.cs:131:20 [Survived] Equality mutation -> `nodeDegree >= 1`
+  - code: `return nodeDegree > 1`
+- TrafficLaneGraphBuilder.Junctions.cs:141:25 [NoCoverage] Equality mutation -> `lane.Direction != TrafficLane.ReverseDirection`
+  - code: `var atEnd = lane.Direction == TrafficLane.ReverseDirection;`
+- TrafficLaneGraphBuilder.Junctions.cs:142:29 [NoCoverage] Equality mutation -> `i <= arms.Length`
+  - code: `for (var i = 0; i < arms.Length; i++)`
+- TrafficLaneGraphBuilder.Junctions.cs:142:29 [NoCoverage] Equality mutation -> `i > arms.Length`
+  - code: `for (var i = 0; i < arms.Length; i++)`
+- TrafficLaneGraphBuilder.Junctions.cs:142:46 [NoCoverage] PostIncrementExpression to PostDecrementExpression mutation -> `i--`
+  - code: `for (var i = 0; i < arms.Length; i++)`
+- TrafficLaneGraphBuilder.Junctions.cs:144:21 [NoCoverage] Equality mutation -> `arms[i].RoadIndex == lane.RoadIndex`
+  - code: `if (arms[i].RoadIndex != lane.RoadIndex || arms[i].AtEnd != atEnd) continue;`
+- TrafficLaneGraphBuilder.Junctions.cs:144:21 [NoCoverage] Negate expression -> `!(arms[i].RoadIndex != lane.RoadIndex || arms[i].AtEnd != atEnd)`
+  - code: `if (arms[i].RoadIndex != lane.RoadIndex || arms[i].AtEnd != atEnd) continue;`
+- TrafficLaneGraphBuilder.Junctions.cs:144:21 [NoCoverage] Logical mutation -> `arms[i].RoadIndex != lane.RoadIndex && arms[i].AtEnd != atEnd`
+  - code: `if (arms[i].RoadIndex != lane.RoadIndex || arms[i].AtEnd != atEnd) continue;`
+- TrafficLaneGraphBuilder.Junctions.cs:144:60 [NoCoverage] Equality mutation -> `arms[i].AtEnd == atEnd`
+  - code: `if (arms[i].RoadIndex != lane.RoadIndex || arms[i].AtEnd != atEnd) continue;`
+- TrafficLaneGraphBuilder.Junctions.cs:144:84 [NoCoverage] Statement mutation -> `;`
+  - code: `if (arms[i].RoadIndex != lane.RoadIndex || arms[i].AtEnd != atEnd) continue;`
+- TrafficLaneGraphBuilder.Junctions.cs:146:24 [NoCoverage] Conditional (true) mutation -> `(true?arms[i].Outward :tangent)`
+  - code: `return Vector3.Dot(arms[i].Outward, tangent) > 0.5f ? arms[i].Outward : tangent;`
+- TrafficLaneGraphBuilder.Junctions.cs:146:24 [NoCoverage] Equality mutation -> `Vector3.Dot(arms[i].Outward, tangent) >= 0.5f`
+  - code: `return Vector3.Dot(arms[i].Outward, tangent) > 0.5f ? arms[i].Outward : tangent;`
+- TrafficLaneGraphBuilder.Junctions.cs:146:24 [NoCoverage] Equality mutation -> `Vector3.Dot(arms[i].Outward, tangent) < 0.5f`
+  - code: `return Vector3.Dot(arms[i].Outward, tangent) > 0.5f ? arms[i].Outward : tangent;`
+- TrafficLaneGraphBuilder.Junctions.cs:146:24 [NoCoverage] Conditional (false) mutation -> `(false?arms[i].Outward :tangent)`
+  - code: `return Vector3.Dot(arms[i].Outward, tangent) > 0.5f ? arms[i].Outward : tangent;`
+- TrafficLaneGraphBuilder.Junctions.cs:161:17 [Survived] Equality mutation -> `absAngle < settings.StraightAngleDegrees`
+  - code: `if (absAngle <= settings.StraightAngleDegrees) return TrafficTurnKind.Straight;`
+- TrafficLaneGraphBuilder.Junctions.cs:162:17 [Survived] Equality mutation -> `absAngle > settings.UTurnAngleDegrees`
+  - code: `if (absAngle >= settings.UTurnAngleDegrees) return TrafficTurnKind.UTurn;`
+- TrafficLaneGraphBuilder.Junctions.cs:163:20 [Survived] Equality mutation -> `angleDegrees < 0f`
+  - code: `return angleDegrees > 0f ? TrafficTurnKind.Right : TrafficTurnKind.Left;`
+- TrafficLaneGraphBuilder.Junctions.cs:163:20 [Survived] Equality mutation -> `angleDegrees >= 0f`
+  - code: `return angleDegrees > 0f ? TrafficTurnKind.Right : TrafficTurnKind.Left;`
+- TrafficLaneGraphBuilder.Junctions.cs:163:20 [Survived] Conditional (true) mutation -> `(true?TrafficTurnKind.Right :TrafficTurnKind.Left)`
+  - code: `return angleDegrees > 0f ? TrafficTurnKind.Right : TrafficTurnKind.Left;`
+- TrafficLaneGraphBuilder.Junctions.cs:163:20 [Survived] Conditional (false) mutation -> `(false?TrafficTurnKind.Right :TrafficTurnKind.Left)`
+  - code: `return angleDegrees > 0f ? TrafficTurnKind.Right : TrafficTurnKind.Left;`
+- TrafficLaneGraphBuilder.Junctions.cs:176:36 [NoCoverage] Equality mutation -> `records.Count != 0`
+  - code: `if (records == null || records.Count == 0 || polylines == null) return null;`
+- TrafficLaneGraphBuilder.Junctions.cs:176:58 [NoCoverage] Equality mutation -> `polylines != null`
+  - code: `if (records == null || records.Count == 0 || polylines == null) return null;`
+- TrafficLaneGraphBuilder.Junctions.cs:179:17 [NoCoverage] Negate expression -> `!(recordIndex < 0)`
+  - code: `if (recordIndex < 0) return null;`
+- TrafficLaneGraphBuilder.Junctions.cs:179:17 [NoCoverage] Equality mutation -> `recordIndex <= 0`
+  - code: `if (recordIndex < 0) return null;`
+- TrafficLaneGraphBuilder.Junctions.cs:179:17 [NoCoverage] Equality mutation -> `recordIndex > 0`
+  - code: `if (recordIndex < 0) return null;`
+- TrafficLaneGraphBuilder.Junctions.cs:180:17 [Survived] LogicalNotExpression to un-LogicalNotExpression mutation -> `JunctionApproachUtility.TryGetArms(
+                    records[recordIndex],
+                    polylines,
+                    null,
+                    out var approaches,
+                    out var junctions)`
+  - code: `if (!JunctionApproachUtility.TryGetArms(`
+- TrafficLaneGraphBuilder.Junctions.cs:188:17 [NoCoverage] Logical mutation -> `approaches == null && junctions == null`
+  - code: `if (approaches == null || junctions == null || approaches.Length != junctions.Length) return null;`
+- TrafficLaneGraphBuilder.Junctions.cs:188:17 [NoCoverage] Equality mutation -> `approaches != null`
+  - code: `if (approaches == null || junctions == null || approaches.Length != junctions.Length) return null;`
+- TrafficLaneGraphBuilder.Junctions.cs:188:17 [NoCoverage] Logical mutation -> `approaches == null || junctions == null && approaches.Length != junctions.Length`
+  - code: `if (approaches == null || junctions == null || approaches.Length != junctions.Length) return null;`
+- TrafficLaneGraphBuilder.Junctions.cs:188:17 [NoCoverage] Negate expression -> `!(approaches == null || junctions == null || approaches.Length != junctions.Length)`
+  - code: `if (approaches == null || junctions == null || approaches.Length != junctions.Length) return null;`
+- TrafficLaneGraphBuilder.Junctions.cs:188:39 [NoCoverage] Equality mutation -> `junctions != null`
+  - code: `if (approaches == null || junctions == null || approaches.Length != junctions.Length) return null;`
+- TrafficLaneGraphBuilder.Junctions.cs:188:60 [NoCoverage] Equality mutation -> `approaches.Length == junctions.Length`
+  - code: `if (approaches == null || junctions == null || approaches.Length != junctions.Length) return null;`
+- TrafficLaneGraphBuilder.Junctions.cs:192:29 [NoCoverage] Equality mutation -> `i <= junctions.Length`
+  - code: `for (var i = 0; i < junctions.Length; i++)`
+- TrafficLaneGraphBuilder.Junctions.cs:192:29 [NoCoverage] Equality mutation -> `i > junctions.Length`
+  - code: `for (var i = 0; i < junctions.Length; i++)`
+- TrafficLaneGraphBuilder.Junctions.cs:192:51 [NoCoverage] PostIncrementExpression to PostDecrementExpression mutation -> `i--`
+  - code: `for (var i = 0; i < junctions.Length; i++)`
+- TrafficLaneGraphBuilder.Junctions.cs:194:21 [NoCoverage] LogicalNotExpression to un-LogicalNotExpression mutation -> `junctions[i].IsValid`
+  - code: `if (!junctions[i].IsValid) continue;`
+- TrafficLaneGraphBuilder.Junctions.cs:194:44 [NoCoverage] Statement mutation -> `;`
+  - code: `if (!junctions[i].IsValid) continue;`
+- TrafficLaneGraphBuilder.Junctions.cs:197:27 [NoCoverage] Bitwise mutation -> `((long)junctions[i].RoadIndex << 1) & (junctions[i].AtEnd ? 1L : 0L)`
+  - code: `var key = ((long)junctions[i].RoadIndex << 1) | (junctions[i].AtEnd ? 1L : 0L);`
+- TrafficLaneGraphBuilder.Junctions.cs:197:28 [NoCoverage] Bitwise mutation -> `(long)junctions[i].RoadIndex >>> 1`
+  - code: `var key = ((long)junctions[i].RoadIndex << 1) | (junctions[i].AtEnd ? 1L : 0L);`
+- TrafficLaneGraphBuilder.Junctions.cs:197:28 [NoCoverage] Bitwise mutation -> `(long)junctions[i].RoadIndex >> 1`
+  - code: `var key = ((long)junctions[i].RoadIndex << 1) | (junctions[i].AtEnd ? 1L : 0L);`
+- TrafficLaneGraphBuilder.Junctions.cs:197:66 [NoCoverage] Conditional (true) mutation -> `(true?1L :0L)`
+  - code: `var key = ((long)junctions[i].RoadIndex << 1) | (junctions[i].AtEnd ? 1L : 0L);`
+- TrafficLaneGraphBuilder.Junctions.cs:197:66 [NoCoverage] Conditional (false) mutation -> `(false?1L :0L)`
+  - code: `var key = ((long)junctions[i].RoadIndex << 1) | (junctions[i].AtEnd ? 1L : 0L);`
+- TrafficLaneGraphBuilder.Junctions.cs:198:21 [NoCoverage] LogicalNotExpression to un-LogicalNotExpression mutation -> `keys.Add(key)`
+  - code: `if (!keys.Add(key)) return null;`
+- TrafficLaneGraphBuilder.Junctions.cs:202:17 [NoCoverage] Statement mutation -> `;`
+  - code: `arms.Add(new JunctionArmDirection(`
+- TrafficLaneGraphBuilder.Junctions.cs:205:33 [NoCoverage] UnaryMinusExpression to UnaryPlusExpression mutation -> `+approach.x`
+  - code: `new Vector3(-approach.x, 0f, -approach.y)));`
+- TrafficLaneGraphBuilder.Junctions.cs:205:50 [NoCoverage] UnaryMinusExpression to UnaryPlusExpression mutation -> `+approach.y`
+  - code: `new Vector3(-approach.x, 0f, -approach.y)));`
+- TrafficLaneGraphBuilder.Junctions.cs:208:20 [NoCoverage] Equality mutation -> `arms.Count >= 0`
+  - code: `return arms.Count > 0 ? arms.ToArray() : null;`
+- TrafficLaneGraphBuilder.Junctions.cs:208:20 [NoCoverage] Equality mutation -> `arms.Count < 0`
+  - code: `return arms.Count > 0 ? arms.ToArray() : null;`
+- TrafficLaneGraphBuilder.Junctions.cs:208:20 [NoCoverage] Conditional (true) mutation -> `(true?arms.ToArray() :null)`
+  - code: `return arms.Count > 0 ? arms.ToArray() : null;`
+- TrafficLaneGraphBuilder.Junctions.cs:208:20 [NoCoverage] Conditional (false) mutation -> `(false?arms.ToArray() :null)`
+  - code: `return arms.Count > 0 ? arms.ToArray() : null;`
+- TrafficLaneGraphBuilder.Junctions.cs:216:26 [NoCoverage] Linq method mutation (Max() to Min()) -> `Mathf.Min`
+  - code: `var radius = Mathf.Max(0.01f, radiusMeters);`
+- TrafficLaneGraphBuilder.Junctions.cs:217:26 [NoCoverage] Arithmetic mutation -> `radius / radius`
+  - code: `var bestSq = radius * radius;`
+- TrafficLaneGraphBuilder.Junctions.cs:218:29 [NoCoverage] UnaryMinusExpression to UnaryPlusExpression mutation -> `+1`
+  - code: `var bestIndex = -1;`
+- TrafficLaneGraphBuilder.Junctions.cs:219:29 [NoCoverage] Equality mutation -> `i > records.Count`
+  - code: `for (var i = 0; i < records.Count; i++)`
+- TrafficLaneGraphBuilder.Junctions.cs:219:29 [NoCoverage] Equality mutation -> `i <= records.Count`
+  - code: `for (var i = 0; i < records.Count; i++)`
+- TrafficLaneGraphBuilder.Junctions.cs:219:48 [NoCoverage] PostIncrementExpression to PostDecrementExpression mutation -> `i--`
+  - code: `for (var i = 0; i < records.Count; i++)`
+- TrafficLaneGraphBuilder.Junctions.cs:222:26 [NoCoverage] Arithmetic mutation -> `recordPosition.x + position.x`
+  - code: `var dx = recordPosition.x - position.x;`
+- TrafficLaneGraphBuilder.Junctions.cs:223:26 [NoCoverage] Arithmetic mutation -> `recordPosition.y + position.z`
+  - code: `var dz = recordPosition.y - position.z;`
+- TrafficLaneGraphBuilder.Junctions.cs:224:34 [NoCoverage] Arithmetic mutation -> `dx * dx - dz * dz`
+  - code: `var distanceSq = dx * dx + dz * dz;`
+- TrafficLaneGraphBuilder.Junctions.cs:224:34 [NoCoverage] Arithmetic mutation -> `dx / dx`
+  - code: `var distanceSq = dx * dx + dz * dz;`
+- TrafficLaneGraphBuilder.Junctions.cs:224:44 [NoCoverage] Arithmetic mutation -> `dz / dz`
+  - code: `var distanceSq = dx * dx + dz * dz;`
+- TrafficLaneGraphBuilder.Junctions.cs:225:21 [NoCoverage] Negate expression -> `!(distanceSq > bestSq)`
+  - code: `if (distanceSq > bestSq) continue;`
+- TrafficLaneGraphBuilder.Junctions.cs:225:21 [NoCoverage] Equality mutation -> `distanceSq >= bestSq`
+  - code: `if (distanceSq > bestSq) continue;`
+- TrafficLaneGraphBuilder.Junctions.cs:225:21 [NoCoverage] Equality mutation -> `distanceSq < bestSq`
+  - code: `if (distanceSq > bestSq) continue;`
+- TrafficLaneGraphBuilder.Junctions.cs:225:42 [NoCoverage] Statement mutation -> `;`
+  - code: `if (distanceSq > bestSq) continue;`
+- TrafficLaneGraphBuilder.Lanes.cs:15:38 [Survived] UnaryMinusExpression to UnaryPlusExpression mutation -> `+1`
+  - code: `public int StartNodeId = -1;`
+- TrafficLaneGraphBuilder.Lanes.cs:16:36 [Survived] UnaryMinusExpression to UnaryPlusExpression mutation -> `+1`
+  - code: `public int EndNodeId = -1;`
+- TrafficLaneGraphBuilder.Lanes.cs:40:43 [Survived] Equality mutation -> `road.pointsXZ.Count > 2`
+  - code: `if (road?.pointsXZ == null || road.pointsXZ.Count < 2) return false;`
+- TrafficLaneGraphBuilder.Lanes.cs:64:20 [Survived] Equality mutation -> `total > Mathf.Max(0.01f, minimumLengthMeters)`
+  - code: `return total >= Mathf.Max(0.01f, minimumLengthMeters);`
+- TrafficLaneGraphBuilder.Lanes.cs:72:47 [Survived] Arithmetic mutation -> `roads.Count / 2`
+  - code: `var lanes = new List<TrafficLane>(roads.Count * 2);`
+- TrafficLaneGraphBuilder.Lanes.cs:131:17 [Survived] Logical mutation -> `offsetPoints == null && offsetPoints.Count < 2`
+  - code: `if (offsetPoints == null || offsetPoints.Count < 2) offsetPoints = new List<Vector2>(travelPoints);`
+- TrafficLaneGraphBuilder.Lanes.cs:131:41 [Survived] Equality mutation -> `offsetPoints.Count > 2`
+  - code: `if (offsetPoints == null || offsetPoints.Count < 2) offsetPoints = new List<Vector2>(travelPoints);`
+- TrafficLaneGraphBuilder.Lanes.cs:142:17 [Survived] Equality mutation -> `cumulative[^1] <= Mathf.Max(0.01f, settings.MinimumLaneLengthMeters)`
+  - code: `if (cumulative[^1] < Mathf.Max(0.01f, settings.MinimumLaneLengthMeters)) return null;`
+- TrafficLaneGraphBuilder.Lanes.cs:142:34 [Survived] Linq method mutation (Max() to Min()) -> `Mathf.Min`
+  - code: `if (cumulative[^1] < Mathf.Max(0.01f, settings.MinimumLaneLengthMeters)) return null;`
+- TrafficLaneGraphBuilder.Welding.cs:55:17 [Survived] Statement mutation -> `;`
+  - code: `_endpoints.Clear();`
+- TrafficLaneGraphBuilder.Welding.cs:56:17 [Survived] Statement mutation -> `;`
+  - code: `_cells.Clear();`
+- TrafficLaneGraphBuilder.Welding.cs:63:17 [Survived] Statement mutation -> `;`
+  - code: `clusters.Sort(CompareClusters);`
+- TrafficLaneGraphBuilder.Welding.cs:69:21 [Survived] Logical mutation -> `lane.StartNodeId >= 0 || lane.StartNodeId < _nodes.Length`
+  - code: `if (lane.StartNodeId >= 0 && lane.StartNodeId < _nodes.Length)`
+- TrafficLaneGraphBuilder.Welding.cs:69:46 [Survived] Equality mutation -> `lane.StartNodeId <= _nodes.Length`
+  - code: `if (lane.StartNodeId >= 0 && lane.StartNodeId < _nodes.Length)`
+- TrafficLaneGraphBuilder.Welding.cs:71:21 [Survived] Logical mutation -> `lane.EndNodeId >= 0 || lane.EndNodeId < _nodes.Length`
+  - code: `if (lane.EndNodeId >= 0 && lane.EndNodeId < _nodes.Length)`
+- TrafficLaneGraphBuilder.Welding.cs:71:44 [Survived] Equality mutation -> `lane.EndNodeId <= _nodes.Length`
+  - code: `if (lane.EndNodeId >= 0 && lane.EndNodeId < _nodes.Length)`
+- TrafficLaneGraphBuilder.Welding.cs:120:35 [Survived] Equality mutation -> `dz < 1`
+  - code: `for (var dz = -1; dz <= 1; dz++)`
+- TrafficLaneGraphBuilder.Welding.cs:124:57 [Survived] Arithmetic mutation -> `cellX - dx`
+  - code: `if (!_cells.TryGetValue(CellKey(cellX + dx, cellZ + dz), out var bucket)) continue;`
+- TrafficLaneGraphBuilder.Welding.cs:124:69 [Survived] Arithmetic mutation -> `cellZ - dz`
+  - code: `if (!_cells.TryGetValue(CellKey(cellX + dx, cellZ + dz), out var bucket)) continue;`
+- TrafficLaneGraphBuilder.Welding.cs:135:25 [Survived] Negate expression -> `!(other <= endpointIndex)`
+  - code: `if (other <= endpointIndex) continue;`
+- TrafficLaneGraphBuilder.Welding.cs:135:25 [Survived] Equality mutation -> `other < endpointIndex`
+  - code: `if (other <= endpointIndex) continue;`
+- TrafficLaneGraphBuilder.Welding.cs:135:25 [Survived] Equality mutation -> `other > endpointIndex`
+  - code: `if (other <= endpointIndex) continue;`
+- TrafficLaneGraphBuilder.Welding.cs:135:49 [Survived] Statement mutation -> `;`
+  - code: `if (other <= endpointIndex) continue;`
+- TrafficLaneGraphBuilder.Welding.cs:136:25 [Survived] Equality mutation -> `EndpointDistanceSq(endpointIndex, other) >= _radiusSq`
+  - code: `if (EndpointDistanceSq(endpointIndex, other) > _radiusSq) continue;`
+- TrafficLaneGraphBuilder.Welding.cs:136:79 [Survived] Statement mutation -> `;`
+  - code: `if (EndpointDistanceSq(endpointIndex, other) > _radiusSq) continue;`
+- TrafficLaneGraphBuilder.Welding.cs:147:24 [Survived] Arithmetic mutation -> `dx / dx`
+  - code: `return dx * dx + dz * dz;`
+- TrafficLaneGraphBuilder.Welding.cs:147:24 [Survived] Arithmetic mutation -> `dx * dx - dz * dz`
+  - code: `return dx * dx + dz * dz;`
+- TrafficLaneGraphBuilder.Welding.cs:147:34 [Survived] Arithmetic mutation -> `dz / dz`
+  - code: `return dx * dx + dz * dz;`
+- TrafficLaneGraphBuilder.Welding.cs:165:37 [Survived] Statement mutation -> `;`
+  - code: `if (rootA == rootB) return;`
+- TrafficLaneGraphBuilder.Welding.cs:166:21 [Survived] Negate expression -> `!(rootA < rootB)`
+  - code: `if (rootA < rootB) parent[rootB] = rootA;`
+- TrafficLaneGraphBuilder.Welding.cs:166:21 [Survived] Equality mutation -> `rootA <= rootB`
+  - code: `if (rootA < rootB) parent[rootB] = rootA;`
+- TrafficLaneGraphBuilder.Welding.cs:166:21 [Survived] Equality mutation -> `rootA > rootB`
+  - code: `if (rootA < rootB) parent[rootB] = rootA;`
+- TrafficLaneGraphBuilder.Welding.cs:195:21 [Survived] Equality mutation -> `compare == 0`
+  - code: `if (compare != 0) return compare;`
+- TrafficLaneGraphBuilder.Welding.cs:197:24 [Survived] Equality mutation -> `compare == 0`
+  - code: `return compare != 0 ? compare : first[0].CompareTo(second[0]);`
+- TrafficLaneGraphBuilder.Welding.cs:197:24 [Survived] Conditional (false) mutation -> `(false?compare :first[0].CompareTo(second[0]))`
+  - code: `return compare != 0 ? compare : first[0].CompareTo(second[0]);`
+- TrafficLaneGraphBuilder.Welding.cs:197:24 [Survived] Conditional (true) mutation -> `(true?compare :first[0].CompareTo(second[0]))`
+  - code: `return compare != 0 ? compare : first[0].CompareTo(second[0]);`
+- TrafficLaneGraphBuilder.Welding.cs:203:33 [Survived] Equality mutation -> `i > cluster.Count`
+  - code: `for (var i = 1; i < cluster.Count; i++)`
+- TrafficLaneGraphBuilder.Welding.cs:206:25 [Survived] Negate expression -> `!(position.x > best.x)`
+  - code: `if (position.x > best.x) continue;`
+- TrafficLaneGraphBuilder.Welding.cs:206:25 [Survived] Equality mutation -> `position.x >= best.x`
+  - code: `if (position.x > best.x) continue;`
+- TrafficLaneGraphBuilder.Welding.cs:206:25 [Survived] Equality mutation -> `position.x < best.x`
+  - code: `if (position.x > best.x) continue;`
+- TrafficLaneGraphBuilder.Welding.cs:206:46 [Survived] Statement mutation -> `;`
+  - code: `if (position.x > best.x) continue;`
+- TrafficLaneGraphBuilder.Welding.cs:207:25 [Survived] Logical mutation -> `position.x == best.x || position.y >= best.y`
+  - code: `if (position.x == best.x && position.y >= best.y) continue;`
+- TrafficLaneGraphBuilder.Welding.cs:207:25 [Survived] Negate expression -> `!(position.x == best.x && position.y >= best.y)`
+  - code: `if (position.x == best.x && position.y >= best.y) continue;`
+- TrafficLaneGraphBuilder.Welding.cs:207:25 [Survived] Equality mutation -> `position.x != best.x`
+  - code: `if (position.x == best.x && position.y >= best.y) continue;`
+- TrafficLaneGraphBuilder.Welding.cs:207:49 [Survived] Equality mutation -> `position.y > best.y`
+  - code: `if (position.x == best.x && position.y >= best.y) continue;`
+- TrafficLaneGraphBuilder.Welding.cs:207:49 [Survived] Equality mutation -> `position.y < best.y`
+  - code: `if (position.x == best.x && position.y >= best.y) continue;`
+- TrafficLaneGraphBuilder.Welding.cs:207:71 [Survived] Statement mutation -> `;`
+  - code: `if (position.x == best.x && position.y >= best.y) continue;`
+- TrafficLaneGraphBuilder.Welding.cs:222:54 [NoCoverage] PostIncrementExpression to PostDecrementExpression mutation -> `_oversizedClusterCount--`
+  - code: `if (IsOversizedCluster(cluster)) _oversizedClusterCount++;`
+- TrafficLaneGraphBuilder.Welding.cs:222:54 [NoCoverage] Statement mutation -> `;`
+  - code: `if (IsOversizedCluster(cluster)) _oversizedClusterCount++;`
+- TrafficLaneGraphBuilder.Welding.cs:256:33 [Survived] Equality mutation -> `i <= cluster.Count`
+  - code: `for (var i = 0; i < cluster.Count; i++)`
+- TrafficLaneGraphBuilder.Welding.cs:256:33 [Survived] Equality mutation -> `i > cluster.Count`
+  - code: `for (var i = 0; i < cluster.Count; i++)`
+- TrafficLaneGraphBuilder.Welding.cs:258:41 [Survived] Equality mutation -> `j > cluster.Count`
+  - code: `for (var j = i + 1; j < cluster.Count; j++)`
+- TrafficLaneGraphBuilder.Welding.cs:260:29 [Survived] Equality mutation -> `EndpointDistanceSq(cluster[i], cluster[j]) >= limitSq`
+  - code: `if (EndpointDistanceSq(cluster[i], cluster[j]) > limitSq) return true;`
+- TrafficLaneGraphBuilder.Welding.cs:260:90 [NoCoverage] Boolean mutation -> `false`
+  - code: `if (EndpointDistanceSq(cluster[i], cluster[j]) > limitSq) return true;`
+- TrafficLaneGraphBuilder.Welding.cs:269:24 [Survived] Bitwise mutation -> `((long)x << 32) & (uint)z`
+  - code: `return ((long)x << 32) | (uint)z;`
+- TrafficLaneGraphBuilder.Welding.cs:269:25 [Survived] Bitwise mutation -> `(long)x >>> 32`
+  - code: `return ((long)x << 32) | (uint)z;`
+- TrafficLaneGraphBuilder.Welding.cs:269:25 [Survived] Bitwise mutation -> `(long)x >> 32`
+  - code: `return ((long)x << 32) | (uint)z;`
+- TrafficLaneGraphSettings.cs:47:39 [Survived] Boolean mutation -> `false`
+  - code: `public bool LeftHandTraffic = true;`
+- TrafficLaneGraphSettings.cs:94:17 [Survived] Logical mutation -> `road != null || road.widthMeters > 0f`
+  - code: `if (road != null && road.widthMeters > 0f) return road.widthMeters;`
+- TrafficLaneGraphSettings.cs:94:33 [Survived] Equality mutation -> `road.widthMeters >= 0f`
+  - code: `if (road != null && road.widthMeters > 0f) return road.widthMeters;`
+- TrafficLaneGraphSettings.cs:95:20 [NoCoverage] Linq method mutation (Max() to Min()) -> `Mathf.Min`
+  - code: `return Mathf.Max(0.5f, DefaultRoadWidthMeters);`
+- TrafficLaneGraphTypes.cs:49:22 [Survived] Equality mutation -> `cumulativeDistances.Length >= 0`
+  - code: `Length = cumulativeDistances.Length > 0 ? cumulativeDistances[^1] : 0f;`
+- TrafficLaneGraphTypes.cs:49:22 [Survived] Conditional (true) mutation -> `(true?cumulativeDistances[^1] :0f)`
+  - code: `Length = cumulativeDistances.Length > 0 ? cumulativeDistances[^1] : 0f;`
+- TrafficLaneGraphTypes.cs:67:57 [Survived] UnaryMinusExpression to UnaryPlusExpression mutation -> `+1`
+  - code: `public int StartNodeId { get; internal set; } = -1;`
+- TrafficLaneGraphTypes.cs:68:55 [Survived] UnaryMinusExpression to UnaryPlusExpression mutation -> `+1`
+  - code: `public int EndNodeId { get; internal set; } = -1;`
+- TrafficLaneGraphTypes.cs:86:21 [Survived] Equality mutation -> `segmentLength >= 0.0001f`
+  - code: `var t = segmentLength > 0.0001f ? (distance - segmentStart) / segmentLength : 0f;`
+- TrafficLaneGraphTypes.cs:86:21 [Survived] Conditional (true) mutation -> `(true?(distance - segmentStart) / segmentLength :0f)`
+  - code: `var t = segmentLength > 0.0001f ? (distance - segmentStart) / segmentLength : 0f;`
+- TrafficLaneGraphTypes.cs:92:17 [Survived] Equality mutation -> `Points.Length > 2`
+  - code: `if (Points.Length < 2) return Vector3.forward;`
+- TrafficLaneGraphTypes.cs:95:35 [Survived] Equality mutation -> `i <= Points.Length - 1`
+  - code: `for (var i = segment; i < Points.Length - 1; i++)`
+- TrafficLaneGraphTypes.cs:95:39 [Survived] Arithmetic mutation -> `Points.Length + 1`
+  - code: `for (var i = segment; i < Points.Length - 1; i++)`
+- TrafficLaneGraphTypes.cs:95:58 [Survived] PostIncrementExpression to PostDecrementExpression mutation -> `i--`
+  - code: `for (var i = segment; i < Points.Length - 1; i++)`
+- TrafficLaneGraphTypes.cs:98:21 [Survived] Equality mutation -> `direction.sqrMagnitude >= 0.000001f`
+  - code: `if (direction.sqrMagnitude > 0.000001f) return direction.normalized;`
+- TrafficLaneGraphTypes.cs:101:26 [NoCoverage] Arithmetic mutation -> `segment + 1`
+  - code: `for (var i = segment - 1; i >= 0; i--)`
+- TrafficLaneGraphTypes.cs:101:39 [NoCoverage] Equality mutation -> `i < 0`
+  - code: `for (var i = segment - 1; i >= 0; i--)`
+- TrafficLaneGraphTypes.cs:101:39 [NoCoverage] Equality mutation -> `i > 0`
+  - code: `for (var i = segment - 1; i >= 0; i--)`
+- TrafficLaneGraphTypes.cs:101:47 [NoCoverage] PostDecrementExpression to PostIncrementExpression mutation -> `i++`
+  - code: `for (var i = segment - 1; i >= 0; i--)`
+- TrafficLaneGraphTypes.cs:103:33 [NoCoverage] Arithmetic mutation -> `Points[i + 1] + Points[i]`
+  - code: `var direction = Points[i + 1] - Points[i];`
+- TrafficLaneGraphTypes.cs:103:40 [NoCoverage] Arithmetic mutation -> `i - 1`
+  - code: `var direction = Points[i + 1] - Points[i];`
+- TrafficLaneGraphTypes.cs:104:21 [NoCoverage] Negate expression -> `!(direction.sqrMagnitude > 0.000001f)`
+  - code: `if (direction.sqrMagnitude > 0.000001f) return direction.normalized;`
+- TrafficLaneGraphTypes.cs:104:21 [NoCoverage] Equality mutation -> `direction.sqrMagnitude >= 0.000001f`
+  - code: `if (direction.sqrMagnitude > 0.000001f) return direction.normalized;`
+- TrafficLaneGraphTypes.cs:104:21 [NoCoverage] Equality mutation -> `direction.sqrMagnitude < 0.000001f`
+  - code: `if (direction.sqrMagnitude > 0.000001f) return direction.normalized;`
+- TrafficLaneGraphTypes.cs:113:17 [Survived] Equality mutation -> `lastSegment < 0`
+  - code: `if (lastSegment <= 0) return 0;`
+- TrafficLaneGraphTypes.cs:119:27 [Survived] Bitwise mutation -> `(low + high + 1) >>> 1`
+  - code: `var mid = (low + high + 1) >> 1;`
+- TrafficLaneGraphTypes.cs:120:21 [Survived] Equality mutation -> `CumulativeDistances[mid] < distanceAlong`
+  - code: `if (CumulativeDistances[mid] <= distanceAlong) low = mid;`
+- TrafficLaneGraphTypes.cs:151:34 [Survived] Equality mutation -> `Degree < 1`
+  - code: `public bool IsDeadEnd => Degree <= 1;`
+- TrafficNetworkSource.cs:20:20 [NoCoverage] Logical mutation -> `cached != null || cached.Count > 0`
+  - code: `return cached != null && cached.Count > 0 ? cached : NoPolylines;`
+- TrafficNetworkSource.cs:20:20 [NoCoverage] Equality mutation -> `cached == null`
+  - code: `return cached != null && cached.Count > 0 ? cached : NoPolylines;`
+- TrafficNetworkSource.cs:20:20 [NoCoverage] Conditional (true) mutation -> `(true?cached :NoPolylines)`
+  - code: `return cached != null && cached.Count > 0 ? cached : NoPolylines;`
+- TrafficNetworkSource.cs:20:20 [NoCoverage] Conditional (false) mutation -> `(false?cached :NoPolylines)`
+  - code: `return cached != null && cached.Count > 0 ? cached : NoPolylines;`
+- TrafficNetworkSource.cs:20:38 [NoCoverage] Equality mutation -> `cached.Count >= 0`
+  - code: `return cached != null && cached.Count > 0 ? cached : NoPolylines;`
+- TrafficNetworkSource.cs:20:38 [NoCoverage] Equality mutation -> `cached.Count < 0`
+  - code: `return cached != null && cached.Count > 0 ? cached : NoPolylines;`
+- TrafficNetworkSource.cs:28:20 [Survived] Equality mutation -> `polylines.Count < 0`
+  - code: `return polylines.Count > 0;`
+

@@ -194,6 +194,14 @@ namespace Zombera.Debugging.DebugTools
 
         private bool SpawnZombieOfType(ZombieType zombieType, Vector3 spawnPosition, bool logOutcome)
         {
+            // Guarded BEFORE the null-cascade below: this method instantiates zombiePrefab when the
+            // manager/spawner return null, so a null-only gate would spawn more, not less.
+            if (!OutbreakGate.AllowsSpawning)
+            {
+                OutbreakGate.LogResolvedStateOnce(this);
+                return false;
+            }
+
             AutoWireRuntimeReferences();
 
             ZombieController zombie = null;

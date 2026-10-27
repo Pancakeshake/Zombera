@@ -211,7 +211,9 @@ namespace Zombera.Systems
             _runtimeSpawnerPrewarmed = false;
             _runtimeSpawnerPrewarmQueued = false;
             _loadingScreenPrewarmComplete = false;
+            _outbreakOpenPrewarmHandled = false;
             _runtimeSpawnSuppressed = false;
+            OutbreakGate.ResetLoggedStateForSession();
             _cachedBudgetStep = -1;
             _cachedZombieBudget = 0;
             _hasCachedPlayerPosition = false;
@@ -256,6 +258,7 @@ namespace Zombera.Systems
             _runtimeSpawnerPrewarmed = false;
             _runtimeSpawnerPrewarmQueued = false;
             _loadingScreenPrewarmComplete = false;
+            _outbreakOpenPrewarmHandled = false;
             _runtimeSpawnSuppressed = false;
             _cachedBudgetStep = -1;
             _cachedZombieBudget = 0;
@@ -286,6 +289,12 @@ namespace Zombera.Systems
         {
             if (_runtimeSpawnSuppressed) return null;
 
+            if (!OutbreakGate.AllowsSpawning)
+            {
+                OutbreakGate.LogResolvedStateOnce(this);
+                return null;
+            }
+
             var runtimeSpawner = GetRuntimeZombieSpawner();
             if (runtimeSpawner == null) return null;
 
@@ -306,6 +315,12 @@ namespace Zombera.Systems
             List<ZombieController> spawnedOut = null)
         {
             if (_runtimeSpawnSuppressed) return;
+
+            if (!OutbreakGate.AllowsSpawning)
+            {
+                OutbreakGate.LogResolvedStateOnce(this);
+                return;
+            }
 
             var runtimeSpawner = GetRuntimeZombieSpawner();
             if (runtimeSpawner == null) return;
@@ -399,6 +414,12 @@ namespace Zombera.Systems
 
         public bool TrySpawnValidationZombieNearPlayer(Vector3 playerPosition)
         {
+            if (!OutbreakGate.AllowsSpawning)
+            {
+                OutbreakGate.LogResolvedStateOnce(this);
+                return false;
+            }
+
             if (!IsInitialized || !spawnValidationZombieNearPlayerOnWorldStart ||
                 _hasSpawnedValidationZombieNearPlayer || _runtimeSpawnSuppressed) return false;
 
@@ -428,6 +449,9 @@ namespace Zombera.Systems
         public void TickAmbientSpawn(Vector3 playerPosition)
         {
             if (_runtimeSpawnSuppressed) return;
+
+            EnsureRuntimePrewarmAfterOutbreakOpens();
+
             if (!TryBuildAmbientSpawnPolicyContext(playerPosition, out var context)) return;
             if (TryExecuteAmbientSpawnPolicy(ref context)) MarkAmbientSpawnSuccess();
         }
@@ -457,32 +481,6 @@ namespace Zombera.Systems
         public List<ZombieController> GetActiveZombies(List<ZombieController> result = null)
         {
             return CopyActiveZombies(result);
-        }
-
-        public bool TryRunLoadingScreenPrewarmStep()
-        {
-            if (!preloadSpawnerPoolDuringLoadingScreen || loadingScreenPrewarmTargetCount <= 0) return true;
-
-            var runtimeSpawner = GetRuntimeZombieSpawner();
-
-            if (_loadingScreenPrewarmComplete) return true;
-            if (runtimeSpawner == null) return true;
-
-            // Warm the pool to the size the RUNTIME prewarm is going to ask for anyway, not just to the smaller
-            // loading-screen number. Filling to loadingScreenPrewarmTargetCount here and topping up during play
-            // is what put the remainder of the pool - 28 zombie Instantiate calls, 6.6 MB, about 80% of ALL
-            // allocation in the first seconds after joining - into gameplay. Nothing about that work is
-            // gameplay-specific; it is pure warming, and this coroutine already runs it under a per-frame
-            // millisecond budget (loadingScreenPrewarmBudgetMs) for up to 600 frames behind the loading overlay.
-            // Once the pool reaches the runtime target, the deferred runtime prewarm finds its target already
-            // met and becomes a no-op.
-            var target = prewarmRuntimeSpawnerPool
-                ? Mathf.Max(0, Mathf.Max(loadingScreenPrewarmTargetCount, runtimeSpawnerPrewarmCount))
-                : Mathf.Max(0, loadingScreenPrewarmTargetCount);
-
-            var perStep = Mathf.Clamp(loadingScreenPrewarmPerStep, 1, 32);
-            _loadingScreenPrewarmComplete = runtimeSpawner.PrewarmPoolStep(target, perStep);
-            return _loadingScreenPrewarmComplete;
         }
     }
 }

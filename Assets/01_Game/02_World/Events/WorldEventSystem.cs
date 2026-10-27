@@ -118,6 +118,13 @@ namespace Zombera.World
 
         public void SpawnZombieHorde(Vector3 nearPosition)
         {
+            if (!OutbreakGate.AllowsSpawning)
+            {
+                OutbreakGate.LogResolvedStateOnce(this);
+                LogEvent("Zombie horde event skipped (outbreak gated)");
+                return;
+            }
+
             if (zombieManager == null) zombieManager = FindFirstObjectByType<ZombieManager>();
 
             if (zombieManager == null)

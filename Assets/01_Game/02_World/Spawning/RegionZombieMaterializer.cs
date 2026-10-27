@@ -5,6 +5,7 @@ using UnityEngine;
 using Zombera.AI;
 using Zombera.Characters;
 using Zombera.Data;
+using Zombera.Systems;
 using Zombera.World.Regions;
 using Zombera.World.Simulation;
 
@@ -47,6 +48,14 @@ namespace Zombera.World.Spawning
 
         public void SpawnForRegion(Region region, int desiredPopulation, List<ZombieController> runtimeBuffer)
         {
+            // Mandatory top guard: SpawnSingle falls back to Instantiate(zombiePrefabFallback) when the
+            // pooled spawner returns null, and that fallback IS wired on [GameManager].prefab and Boot.
+            if (!OutbreakGate.AllowsSpawning)
+            {
+                OutbreakGate.LogResolvedStateOnce(this);
+                return;
+            }
+
             if (region == null || runtimeBuffer == null) return;
 
             var targetCount = Mathf.Clamp(desiredPopulation, 0, Mathf.Max(0, maxRuntimeZombiesPerRegion));
@@ -78,6 +87,11 @@ namespace Zombera.World.Spawning
         {
             if (region == null) return;
 
+            // While the gate is closed nothing was materialized, so this conversion would count a buffer of
+            // zero and overwrite the region's abstract population with 0 - permanently emptying it before the
+            // outbreak ever opens. The runtime zombies are still returned below; only the abstract rewrite is
+            // skipped until spawning is allowed again.
+            var outbreakOpen = OutbreakGate.AllowsSpawning;
             var aliveCount = 0;
             var weightedCenter = Vector3.zero;
 
@@ -99,6 +113,16 @@ namespace Zombera.World.Spawning
                 }
 
                 ReturnRuntimeZombie(zombie);
+            }
+
+            if (!outbreakOpen)
+            {
+                if (logSpawnActions)
+                    Debug.Log(
+                        $"[WorldZombieSpawner] Region {region.regionId} de-materialized while the outbreak gate " +
+                        $"is closed; abstract population kept at {region.zombiePopulation}.",
+                        this);
+                return;
             }
 
             region.zombiePopulation = aliveCount;
@@ -126,6 +150,15 @@ namespace Zombera.World.Spawning
 
         private ZombieController SpawnSingle(Vector3 spawnPosition)
         {
+            // Mandatory top guard, repeated here and not only in SpawnForRegion: this method is the sink
+            // that owns the Instantiate(zombiePrefabFallback, ...) null-cascade, so a second or future
+            // caller must not be able to reach that fallback through a gated, null-returning spawn.
+            if (!OutbreakGate.AllowsSpawning)
+            {
+                OutbreakGate.LogResolvedStateOnce(this);
+                return null;
+            }
+
             if (runtimeZombieSpawner != null)
             {
                 var spawned = runtimeZombieSpawner.SpawnZombie(defaultZombieType, spawnPosition);

@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- NUnit runner. Links the SAME tests the offline harness uses: the existing Unity EditMode tests,
+       the randomised lane-graph invariants + oracle + generator, the outbreak matrix and the SVG dump.
+       Nothing is copied; no harness file is edited. Lives in its own folder so the two projects do not
+       share obj/project.assets.json (same-folder projects overwrite each other's restore assets). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>Zombera.Mutation.Tests</AssemblyName>
+    <RootNamespace>Zombera.Mutation.Tests</RootNamespace>
+    <NoWarn>$(NoWarn);CS0618;CS0169;CS0649;CS8981</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Zombera.Mutation.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>C:\Program Files\Unity\Hub\Editor\6000.3.10f1-x86_64\Editor\Data\Managed\UnityEngine\UnityEngine.CoreModule.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\tests\*.cs">
+      <Link>Linked\Harness\%(Filename)%(Extension)</Link>
+    </Compile>
+    <!-- The real EditMode tests under review, linked unchanged. -->
+    <Compile Include="..\..\..\..\Assets\Tests\EditMode\Outbreak\*.cs">
+      <Link>Linked\Tests\Outbreak\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Assets\Tests\EditMode\Traffic\*.cs">
+      <Link>Linked\Tests\Traffic\%(Filename)%(Extension)</Link>
+    </Compile>
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,64 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>Zombera.OfflineTests</RootNamespace>
+    <AssemblyName>Zombera.OfflineTests</AssemblyName>
+    <!-- Linked Unity sources use null-conditional / switch expressions; no unsafe code. -->
+    <NoWarn>$(NoWarn);CS0618;CS0169;CS0649</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>C:\Program Files\Unity\Hub\Editor\6000.3.10f1-x86_64\Editor\Data\Managed\UnityEngine\UnityEngine.CoreModule.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+  <!-- Sources under test, linked (never copied) from the read-only worktree. -->
+  <ItemGroup>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Traffic\Scripts\*.cs">
+      <Link>Linked\Traffic\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\01_Core\Outbreak\OutbreakGate.cs">
+      <Link>Linked\Outbreak\OutbreakGate.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Roads\Scripts\RoadTypes.cs">
+      <Link>Linked\Roads\RoadTypes.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Roads\Scripts\RoadMeshBuilder.Geometry.cs">
+      <Link>Linked\Roads\RoadMeshBuilder.Geometry.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Roads\Scripts\Procedural\JunctionApproachUtility.cs">
+      <Link>Linked\Roads\JunctionApproachUtility.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- Existing EditMode tests, linked unchanged. -->
+  <ItemGroup>
+    <Compile Include="..\..\..\Assets\Tests\EditMode\Outbreak\*.cs">
+      <Link>Linked\Tests\Outbreak\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\Tests\EditMode\Traffic\*.cs">
+      <Link>Linked\Tests\Traffic\%(Filename)%(Extension)</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- Local harness sources: shims + new tests. -->
+  <ItemGroup>
+    <Compile Include="Shims\**\*.cs" />
+    <Compile Include="*.cs" />
+  </ItemGroup>
+
+</Project>

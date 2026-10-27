@@ -1,0 +1,16 @@
+{
+  "stryker-config": {
+    "project": "Zombera.Mutation.csproj",
+    "test-projects": ["runner/Zombera.Mutation.Tests.csproj"],
+    "mutate": [
+      "../../../Assets/01_Game/02_World/CityPipeline/Traffic/Scripts/*.cs",
+      "../../../Assets/01_Game/01_Core/Outbreak/OutbreakGate.cs"
+    ],
+    "mutation-level": "Standard",
+    "reporters": ["progress", "json", "html"],
+    "concurrency": 12,
+    "coverage-analysis": "perTest",
+    "thresholds": { "high": 80, "low": 60, "break": 0 },
+    "disable-bail": true
+  }
+}

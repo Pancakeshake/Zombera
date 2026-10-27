@@ -90,7 +90,7 @@ namespace Zombera.Systems
             if (context.AvailableSlots <= 0)
                 return true;
 
-            if (!ShouldRunAmbientWaveRoll(context.ZombieBudget))
+            if (!ShouldRunAmbientWaveRoll(context.ZombieBudget, out var forcedWave))
                 return false;
 
             bool wave;
@@ -100,7 +100,8 @@ namespace Zombera.Systems
                     context.SpawnType,
                     context.PlayerPosition,
                     context.AvailableSlots,
-                    context.ZombieBudget);
+                    context.ZombieBudget,
+                    forcedWave);
             }
 
             spawnedAny |= wave;
@@ -111,6 +112,12 @@ namespace Zombera.Systems
         private bool CanTickAmbientSpawn()
         {
             if (!IsInitialized) return false;
+
+            if (!OutbreakGate.AllowsSpawning)
+            {
+                OutbreakGate.LogResolvedStateOnce(this);
+                return false;
+            }
 
             if (zombieSpawner == null && GetRuntimeZombieSpawner() == null) return false;
 
@@ -133,6 +140,11 @@ namespace Zombera.Systems
             var nearbySpawnCount = Mathf.Min(
                 availableSlots,
                 Mathf.Min(nearbyDeficit, Mathf.Max(1, maxNearbyCatchupSpawnCount)));
+
+            // Catch-up fills the nearby minimum; scale it by the outbreak ramp so day 2 does not force a
+            // full-rate batch while the ambient chance is still at 0.25x.
+            nearbySpawnCount = Mathf.Min(availableSlots,
+                OutbreakGate.ScaleSpawnCount(nearbySpawnCount, OutbreakGate.SpawnRateMultiplier));
 
             if (nearbySpawnCount <= 0) return false;
 
@@ -171,20 +183,24 @@ namespace Zombera.Systems
             return spawnedAny;
         }
 
-        private bool ShouldRunAmbientWaveRoll(int zombieBudget)
+        private bool ShouldRunAmbientWaveRoll(int zombieBudget, out bool forced)
         {
             var hasNoActiveZombies = ActiveZombieCount <= 0;
-            var shouldForceSpawn = hasNoActiveZombies || Time.time >= _nextGuaranteedAmbientSpawnTime;
-            if (shouldForceSpawn) return true;
+            forced = hasNoActiveZombies || Time.time >= _nextGuaranteedAmbientSpawnTime;
+            if (forced) return true;
 
             var spawnChance = ResolveAmbientSpawnChance(zombieBudget);
             return Random.value <= spawnChance;
         }
 
         private bool TrySpawnAmbientWave(ZombieType spawnType, Vector3 playerPosition, int availableSlots,
-            int zombieBudget)
+            int zombieBudget, bool forced)
         {
             var count = ResolveAmbientWaveCount(availableSlots, zombieBudget);
+
+            // A forced wave bypasses the ambient CHANCE, so it must still respect the ramp on its COUNT.
+            if (forced) count = OutbreakGate.ScaleSpawnCount(count, OutbreakGate.SpawnRateMultiplier);
+
             if (count <= 0) return false;
 
             var spawnCenter = ResolveAmbientSpawnCenter(playerPosition);
@@ -327,11 +343,11 @@ namespace Zombera.Systems
         {
             var baseChance = Mathf.Clamp01(ambientSpawnChancePerSimulationTick);
 
-            if (!enableDynamicSpawnBudget || zombieBudget <= 0) return baseChance;
+            if (!enableDynamicSpawnBudget || zombieBudget <= 0) return baseChance * OutbreakGate.SpawnRateMultiplier;
 
             var deficit = Mathf.Max(0, zombieBudget - ActiveZombieCount);
             var pressure = Mathf.Clamp01(deficit / (float)zombieBudget);
-            return Mathf.Clamp01(baseChance + pressure * 0.55f);
+            return Mathf.Clamp01(baseChance + pressure * 0.55f) * OutbreakGate.SpawnRateMultiplier;
         }
 
         private int ResolveAmbientWaveCount(int availableSlots, int zombieBudget)
@@ -374,52 +390,6 @@ namespace Zombera.Systems
 
             var nearbyCount = ResolveNearbyThreatCount(playerPosition, Mathf.Max(0f, nearbyThreatRadius));
             return Mathf.Max(0, desiredNearbyCount - nearbyCount);
-        }
-
-        private int ResolveNearbyThreatCount(Vector3 centerPosition, float radius)
-        {
-            if (radius <= 0f) return 0;
-
-            var now = Time.time;
-            var centerDelta = centerPosition - _nearbyThreatCachedCenter;
-            centerDelta.y = 0f;
-            var centerMovedFar = centerDelta.sqrMagnitude > 4f;
-            var radiusChanged = Mathf.Abs(radius - _nearbyThreatCachedRadius) > 0.5f;
-            var cacheExpired = now >= _nextNearbyThreatRecountAt;
-            var registryChanged = _nearbyThreatCacheVersion != _activeZombieRegistryVersion;
-
-            if (!cacheExpired && !centerMovedFar && !radiusChanged && !registryChanged)
-                return _cachedNearbyThreatCount;
-
-            _cachedNearbyThreatCount = CountActiveZombiesNearPosition(centerPosition, radius);
-            _nearbyThreatCachedCenter = centerPosition;
-            _nearbyThreatCachedRadius = radius;
-            _nearbyThreatCacheVersion = _activeZombieRegistryVersion;
-            _nextNearbyThreatRecountAt = now + Mathf.Max(0.05f, nearbyThreatRecountIntervalSeconds);
-
-            return _cachedNearbyThreatCount;
-        }
-
-        private int CountActiveZombiesNearPosition(Vector3 centerPosition, float radius)
-        {
-            if (radius <= 0f) return 0;
-
-            var radiusSqr = radius * radius;
-            var count = 0;
-            var cx = centerPosition.x;
-            var cz = centerPosition.z;
-
-            foreach (var zombie in _activeZombies)
-            {
-                if (zombie == null) continue;
-
-                var p = zombie.transform.position;
-                var dx = p.x - cx;
-                var dz = p.z - cz;
-                if (dx * dx + dz * dz <= radiusSqr) count++;
-            }
-
-            return count;
         }
 
         private bool TrySpawnAmbientBatch(ZombieType spawnType, Vector3 centerPosition, int count, float radius)
