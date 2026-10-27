@@ -455,7 +455,18 @@ _p.add_argument("--hem-restore-offset", type=float, default=0.0,
 SHAPED_GARMENTS = {"White_Shirt", "Button_Up_Shirt", "Long_shirt",
                    "Denim_Jacket", "Hi_Vis_Jacket", "High_Collared_Jacket", "Plaid_Jacket",
                    "Brown_Leather_Jacket", "Fur_Rimmed_Jacket"}
-PANTS_GARMENTS = {"Camo_Pants", "Leather_Pants", "Hi_Vis_Pants", "Suit_Pants"}
+PANTS_GARMENTS = {"Camo_Pants", "Leather_Pants", "Hi_Vis_Pants", "Suit_Pants",
+                  # The two shorts and the police trousers now ask for trouser behaviour explicitly
+                  # (`pants=True` in items.py). The live effect is the conform's boundary protection.
+                  "Denim_Shorts", "Gym_Shorts", "Police_Pants"}
+# TROUSERS THAT OPT INTO THE BOOT'S SHAFT CLEARANCE. The boot placer's `pants_ankle_taper` and
+# `widen_boot_shaft` passes read ANOTHER garment's fitted mesh, so they are only allowed for a
+# trouser whose registry row says `boot_ankle_clear=True`. Empty (the default) skips BOTH passes:
+# a boot then keeps its authored shaft and cannot move a trouser, which is the row rule for
+# "no boot shares this trouser's fit context". See `items.BOOT_ANKLE_CLEAR`.
+BOOT_ANKLE_GARMENTS = set()
+# Row opt-in for the final cuff restore (items.CUFF_ANCHORS). "" = off.
+CUFF_ANCHOR_GARMENTS = {}
 # Pieces that accept a hand-sculpt field (--bake-field) WITHOUT being dragged into every SHAPED_GARMENTS gate.
 # The field contract is index-based, so the only requirement is that the piece reaches the shoe by the same
 # vertex order it was sculpted in - not that it is a draped shirt. Keeping this separate matters: adding a name
@@ -724,6 +735,11 @@ _p.add_argument("--pants-ankle-taper", type=float, default=0.0,
                help="metres of clearance the TROUSER leg must sit inside the boot's shaft. Non-zero replaces the "
                     "boot widening: the boot keeps its authored size and the trouser hem is pulled in instead. "
                     "0 leaves the old behaviour - grow the boot - which is what changes its silhouette")
+_p.add_argument("--trouser-cuff-anchor", choices=["", "ankle"], default="",
+               help="final trouser geometry pass: put each leg's boundary ring back on the body's ankle plane "
+                    "and back to a circle, blended up the leg. The conform/relax family lifts a loose trouser hem "
+                    "(measured +50..+118 mm above the ankle) and spreads its ring (radial stretch 1.7-8.6) while "
+                    "the trunk stays right. Empty = off, the previous behaviour for every other garment")
 _p.add_argument("--pants-to-bones", action="store_true", default=False,
                help="put the waist ring on LowerBack and each ankle ring on its own foot bone. Measured, "
                     "the trousers shipped with the waist 26 cm below LowerBack and the ankles 29 cm above "
@@ -1289,7 +1305,7 @@ PER_ITEM_OPTS = ("collar_lift", "collar_radius_m", "collar_dip_m", "torso_hem_bo
                  "pit_conform", "pit_standoff", "pit_wedge", "pit_along", "pit_levels",
                  "deltoid_conform", "deltoid_standoff", "deltoid_along", "deltoid_levels",
                  "seat_conform", "seat_standoff", "seat_along", "seat_levels",
-                 "pants_ankle_taper",
+                 "pants_ankle_taper", "trouser_cuff_anchor",
                  "glove_conform", "glove_standoff", "glove_max_move", "glove_place", "glove_snap",
                  "glove_register", "glove_register_knuckle", "glove_register_sample", "glove_register_gain",
                  "glove_xform", "glove_girth", "glove_thumb", "glove_regirth",
@@ -5555,6 +5571,7 @@ def apply_spec(path):
     deltoid_conforms = []
     seat_conforms = []
     pants_ankle_tapers = []
+    cuff_anchors = []
     seat_standoffs = []
     seat_along = []
     seat_levels = []
@@ -5675,6 +5692,11 @@ def apply_spec(path):
         (CRADLE_GARMENTS.add if row["acceptance"] == "cloth" else CRADLE_GARMENTS.discard)(name)
         (SHAPED_GARMENTS.add if row.get("shaped") else SHAPED_GARMENTS.discard)(name)
         (PANTS_GARMENTS.add if row.get("pants") else PANTS_GARMENTS.discard)(name)
+        (BOOT_ANKLE_GARMENTS.add if row.get("boot_ankle_clear") else BOOT_ANKLE_GARMENTS.discard)(name)
+        if row.get("trouser_cuff_anchor"):
+            CUFF_ANCHOR_GARMENTS[name] = str(row["trouser_cuff_anchor"])
+        else:
+            CUFF_ANCHOR_GARMENTS.pop(name, None)
         (SLEEVE_LANDMARK_GARMENTS.add if row.get("sleeve_fit") in ("landmarks", "rigid")
          else SLEEVE_LANDMARK_GARMENTS.discard)(name)
         (SLEEVE_RIGID_GARMENTS.add if row.get("sleeve_fit") == "rigid"
@@ -5786,6 +5808,8 @@ def apply_spec(path):
             seat_levels.append((name, int(row["seat_levels"])))
         if row.get("pants_ankle_taper") is not None:
             pants_ankle_tapers.append((name, float(row["pants_ankle_taper"])))
+        if row.get("trouser_cuff_anchor"):
+            cuff_anchors.append((name, str(row["trouser_cuff_anchor"])))
         if row.get("glove_conform"):
             glove_conforms.append((name, True))
         if row.get("glove_register"):
@@ -5876,6 +5900,7 @@ def apply_spec(path):
                             (seat_conforms, "seat_conform"), (seat_standoffs, "seat_standoff"),
                             (seat_along, "seat_along"), (seat_levels, "seat_levels"),
                             (pants_ankle_tapers, "pants_ankle_taper"),
+                            (cuff_anchors, "trouser_cuff_anchor"),
                             (glove_conforms, "glove_conform"),
                             (glove_registers, "glove_register"),
                             (glove_xforms, "glove_xform"),
@@ -5938,6 +5963,10 @@ def apply_spec(path):
             problems.append("%s shaped" % name)
         if (name in PANTS_GARMENTS) != bool(row.get("pants")):
             problems.append("%s pants" % name)
+        if (name in BOOT_ANKLE_GARMENTS) != bool(row.get("boot_ankle_clear")):
+            problems.append("%s boot-ankle-clear" % name)
+        if CUFF_ANCHOR_GARMENTS.get(name, "") != str(row.get("trouser_cuff_anchor") or ""):
+            problems.append("%s trouser-cuff-anchor" % name)
         if (name in SLEEVE_LANDMARK_GARMENTS) != (row.get("sleeve_fit") in ("landmarks", "rigid")):
             problems.append("%s sleeve-fit" % name)
         if (name in SLEEVE_RIGID_GARMENTS) != (row.get("sleeve_fit") == "rigid"):
@@ -7395,6 +7424,124 @@ def fit_pants_to_bones(points, tris, L):
         out.append(q)
     return out, {"scale": scale, "waist": (waist_z, target_waist),
                  "ankle": (ankle_z, target_ankle), "moved": moved, "worst": worst}
+
+
+def restore_trouser_cuffs(points, tris, target_z, blend_rings=8, round_only=False, say=None):
+    """Put each trouser leg's own boundary ring back on the body's ankle plane, and back to a circle.
+
+    WHY THIS EXISTS. A trouser's trunk fits well, but the conform/relax family shortens a loose leg
+    from the hem: measured on build 347, Hi_Vis_Pants +50 mm, Leather_Pants +62 mm, Police_Pants
+    +118 mm above the ankle, with the hem ring's radial spread at 1.7-8.6x. The move is not one ring
+    being pushed - it is the whole lower leg relaxing up the body - so no boot-side flag can undo it.
+
+    The two LOWEST boundary loops that are not the waist are the leg openings. The bottom THREE rings
+    of each leg are treated as the cuff: each is made planar (own mean height, or the ankle target)
+    and circular at its own mean radius, so the opening is round and the 4%-slab ring measure is a
+    ring rather than a diagonal band. The correction fades over `blend_rings` topological rings so
+    the leg above it bends instead of stepping. `round_only` keeps each ring's own height - the mode
+    for a short's mid-thigh hem, where the ankle plane would be wrong.
+
+    Positions are world-space and returned as a new list; the caller writes them through the body
+    transform exactly like every other pass.
+    """
+    rings = [r for r in boundary_rings(tris) if len(r) >= 8]
+    if len(rings) < 3:
+        if say:
+            say("      trouser cuff anchor SKIPPED: found %d boundary ring(s), need waist + two legs"
+                % len(rings))
+        return points, {"cuffs": 0, "reason": "boundary rings"}
+    rings.sort(key=lambda r: -sum(points[i].z for i in r) / float(len(r)))
+    cuffs = rings[-2:]
+    neighbours = [set() for _ in points]
+    for tri in tris:
+        k = len(tri)
+        for a in range(k):
+            i, j = tri[a], tri[(a + 1) % k]
+            neighbours[i].add(j)
+            neighbours[j].add(i)
+    out = list(points)
+    stats = {"cuffs": 0, "moved": 0, "worst": 0.0, "rings": []}
+    fixed = min(4, blend_rings)
+    for ring in cuffs:
+        # BFS layers outward from this leg's opening ring.
+        layer = {i: 0 for i in ring}
+        prev = list(ring)
+        for step in range(1, blend_rings + 1):
+            nxt = []
+            for i in prev:
+                for j in neighbours[i]:
+                    if j not in layer:
+                        layer[j] = step
+                        nxt.append(j)
+            prev = nxt
+            if not prev:
+                break
+        by_layer = {}
+        for i, k in layer.items():
+            by_layer.setdefault(k, []).append(i)
+        disp = {}
+        z_ins = []
+        r_in = None
+        base_r = None
+        base_c = None
+        z0 = None
+        for k in range(fixed):
+            pts_k = by_layer.get(k) or []
+            if not pts_k:
+                continue
+            c = sum((points[i] for i in pts_k), Vector((0.0, 0.0, 0.0))) / float(len(pts_k))
+            rad = [math.hypot(points[i].x - c.x, points[i].y - c.y) for i in pts_k]
+            mean_r = sum(rad) / float(len(rad))
+            if k == 0:
+                z_ins.append(float(c.z))
+                r_in = (mean_r, max(rad) / max(min(rad), 1e-9))
+                base_r = mean_r
+                base_c = (c.x, c.y)
+                z0 = float(c.z)
+            # ONE radius and ONE centre for the whole cuff: the opening's. Using each ring's own
+            # radius leaves a taper, and each ring's own centre leaves a lean; both land inside the
+            # bottom-4% slab that the stretch measure reads. A real cuff is a short cylinder.
+            mean_r = base_r if base_r is not None else mean_r
+            cx, cy = base_c if base_c is not None else (c.x, c.y)
+            zk = (float(c.z) if round_only else target_z + (float(c.z) - z0))
+            for i, d in zip(pts_k, rad):
+                p = points[i]
+                if d > 1e-9:
+                    tgt = Vector((cx + (p.x - c.x) * mean_r / d,
+                                  cy + (p.y - c.y) * mean_r / d, zk))
+                else:
+                    tgt = Vector((cx, cy, zk))
+                disp[i] = tgt - p
+        # remaining layers: average the previous layer's correction, at a fading weight
+        for k in range(fixed, blend_rings + 1):
+            pts_k = by_layer.get(k) or []
+            prev_k = by_layer.get(k - 1) or []
+            if not pts_k or not prev_k:
+                continue
+            avg = sum((disp[i] for i in prev_k if i in disp), Vector((0.0, 0.0, 0.0))) \
+                / float(max(1, len(prev_k)))
+            for i in pts_k:
+                disp[i] = avg.copy()
+        for i, d in disp.items():
+            k = layer.get(i, 0)
+            w = 1.0 if k < fixed else max(0.0, 1.0 - (k - fixed + 1) / float(blend_rings + 2 - fixed))
+            q = points[i] + d * w
+            stats["worst"] = max(stats["worst"], (q - points[i]).length)
+            out[i] = q
+            stats["moved"] += 1
+        stats["cuffs"] += 1
+        stats["rings"].append({"n": len(ring), "z_in": z_ins[0] if z_ins else 0.0,
+                               "z_out": float(target_z) if not round_only else (z_ins[0] if z_ins else 0.0),
+                               "radius_in_mm": (r_in[0] * 1000.0) if r_in else 0.0,
+                               "stretch_in": (r_in[1] if r_in else 1.0)})
+    if say:
+        say("      trouser cuff anchor: %d cuff ring(s), %s, %d vertices, worst %.4f m"
+            % (stats["cuffs"], "round only" if round_only else "target z %.4f" % target_z,
+               stats["moved"], stats["worst"]))
+        for r in stats["rings"]:
+            say("        cuff %d verts: z %.4f -> %.4f, radius %.1f mm, radial stretch before %.2f"
+                % (r["n"], r["z_in"], r["z_out"], r["radius_in_mm"], r["stretch_in"]))
+    return out, stats
 
 
 def insert_gusset(points, tris, bvh, band=0.09, cuts=1, standoff=0.010, source_obj=None, lift=0.0):
@@ -9362,6 +9509,12 @@ def build_garment(src, name, L, rig, body, bvh_data, collection, max_influences)
                 continue
             if "pants" not in _cand.name.lower():
                 continue
+            _cand_src = _cand.name.rsplit("_", 1)[0]
+            # A TROUSER MUST OPT IN. These passes READ another garment's fitted mesh (and the taper
+            # MOVES it), so a boot may only use a trouser whose row says `boot_ankle_clear=True`.
+            # With none opted in both passes are skipped: no boot widens for, or moves, another item.
+            if _cand_src not in BOOT_ANKLE_GARMENTS:
+                continue
             if _cand.parent is None or _cand.parent.type != "ARMATURE":
                 continue
             if _pants is None or _cand.name.lower().startswith(_maker):
@@ -9369,6 +9522,8 @@ def build_garment(src, name, L, rig, body, bvh_data, collection, max_influences)
         if _pants is not None:
             L["_pants"] = _pants
             log("      trousers for the shaft: %s" % _pants.name)
+        else:
+            log("      no trouser row opted into boot clearance (boot_ankle_clear) - shaft taper/widen skipped")
     # the neck radius the collar has to sit on, measured off the body rather than assumed
     neck = L["neck"]
     near = []
@@ -10881,6 +11036,19 @@ def build_garment(src, name, L, rig, body, bvh_data, collection, max_influences)
     if opts.bake_field and src.name in FIELDED_GARMENTS:
         _baked, _worst = apply_bake_field(placed, opts.bake_field, log, "baked hand-edit field (LAST)")
         stats["baked_field"] = _baked
+
+    # THE TROUSER CUFF ANCHOR, LAST OF ALL. It is a row opt-in (`trouser_cuff_anchor`), so every
+    # other garment's geometry is untouched. Done here because it must see the final conformed leg:
+    # the lift is produced by the settle/relax family above, not by any one pass that can be skipped.
+    _cuff_anchor = (PER_ITEM.get("trouser_cuff_anchor") or {}).get(src.name) or ""
+    if _cuff_anchor:
+        if _cuff_anchor not in ("ankle", "round"):
+            raise SystemExit("%s: unknown trouser_cuff_anchor %r (known: ankle, round)"
+                             % (src.name, _cuff_anchor))
+        _target_z = (L["left_foot"].z + L["right_foot"].z) / 2.0
+        placed, _cstats = restore_trouser_cuffs(
+            placed, tris_for_fit, _target_z, round_only=(_cuff_anchor == "round"), say=log)
+        stats["trouser_cuff_anchor"] = _cstats
 
     # store geometry in the BODY's own object space, so the two objects share one transform
     inverse = body.matrix_world.inverted()

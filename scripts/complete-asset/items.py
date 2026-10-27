@@ -122,20 +122,19 @@ ALIASES = {
 # Hi_Vis_Pants / Leather_Pants / Suit_Pants and the M body of Police_Pants / Swat_Gloves / Swat
 # Helmet (those live in KEEP_SELECTED_BODIES below).
 KEEP_SELECTED = frozenset({
-    "Camo_Hat", "Camo_boots",
-    # Camo_Pants re-frozen by the architect: the build-346 from-source fit is baggy with a sagging
-    # crotch in a same-lighting render against shipped (scorecard GOOD both ways; the eye decides).
-    "Camo_Pants",
-    "Gym_Shorts",
+    "Camo_Hat",
+    # Camo_Pants / Camo_boots / Gym_Shorts LEFT this set for the lower-body fixes: their rows now carry
+    # the measured fix (uniform boot scale; trouser legs for the shorts; a cuff anchor for the trousers),
+    # so they must derive from source and be judged on the new numbers, not on an older build's object.
     "Police_Hat", "Police_Shirt",
     "Singlet_Shirt",
 })
 # Items whose shipped object is only in the fitted RECORD snapshot (`clothes-base.blend`); the
 # record's `good_build` report is not the blend that carries the fingerprint (Swat Helmet's M).
 KEEP_SELECTED_FROM_BASE = frozenset({"Swat Helmet"})
-# One body only. `White_Shirt` F is the equip fit that regressed; `Hi_Vis_Pants`, `Leather_Pants`,
-# `Police_Pants`, `Suit_Pants`, `Swat Helmet`, `Swat Pants` and `Swat_Gloves` keep the body whose
-# from-source fit did not pass the render/verdict/detach judgement in artifacts/unfreeze/REPORT.md.
+# One body only. `White_Shirt` F is the equip fit that regressed; `Swat Helmet` F and `Swat_Gloves` M
+# keep the body whose from-source fit did not pass the render/verdict/detach judgement in
+# artifacts/unfreeze/REPORT.md. The lower-body cells that used to live here now derive from source.
 KEEP_SELECTED_BODIES = dict([
     ("White_Shirt", {"F"}),
     # Swat Armour F re-frozen by the architect: the from-source fit shows skin through the back of
@@ -143,10 +142,9 @@ KEEP_SELECTED_BODIES = dict([
     ("Swat Armour", {"F"}),
     # Denim_Jacket M and Fur_Rimmed_Jacket M LEFT this table when their seeded drape was adopted:
     # their fit_method below reproduces the adopted geometry SHA1-exactly (artifacts/seedadopt/).
-    ("Hi_Vis_Pants", {"F"}),
-    ("Leather_Pants", {"F"}),
-    ("Police_Pants", {"M"}),
-    ("Suit_Pants", {"F"}),
+    # Hi_Vis_Pants F / Leather_Pants F / Police_Pants M / Suit_Pants F LEFT it for the lower-body fixes:
+    # their rows now carry the cuff anchor (and Police_Pants the trouser behaviour), so both bodies
+    # derive from source.
     ("Swat Helmet", {"F"}),
     ("Swat_Gloves", {"M"}),
 ])
@@ -267,6 +265,24 @@ BOOT_FIT_CHOICES = {"height_follow": ("width", "length", "mean")}
 BOOT_FIT_KEYS = tuple(sorted(set(BOOT_FIT_NUMBERS) | set(BOOT_FIT_INTS)
                              | set(BOOT_FIT_BOOLS) | set(BOOT_FIT_CHOICES)))
 
+# THE TROUSER CUFF ANCHOR. The fit's conform/relax family pulls a loose trouser hem UP the leg
+# (measured: Hi_Vis_Pants +50 mm, Leather_Pants +62 mm, Police_Pants +118 mm above the ankle) and
+# spreads the hem ring (radial stretch 1.7-8.6) while the trunk stays right. This row value runs one
+# last geometry pass over each leg's own boundary rings:
+#   ""      off (every existing row)
+#   "ankle" put the bottom three rings on the body's ankle plane and make them circular
+#   "round" make the bottom three rings circular at their OWN height - the short's mid-thigh hem,
+#           where the ankle plane would be wrong but the ring still has to be a leg opening
+# It is a ROW VALUE because the correction depends on the garment's authored hem, not build order.
+CUFF_ANCHORS = ("", "ankle", "round")
+
+# WHICH TROUSERS A BOOT MAY CLEAR. The boot placer's `pants_ankle_taper` and `widen_boot_shaft`
+# passes cross item boundaries: they read another garment's fitted mesh. They used to read ANY
+# fitted trousers in the same blend, which is why the long pants' cuffs moved during Swat Boots'
+# fit (Camo_Pants was tapered at the ankle). A trouser row now opts IN with `boot_ankle_clear=True`;
+# with no trouser opted in, BOTH passes are skipped and every boot keeps its authored shaft. This is
+# a row rule, not a build-number case: "no boot in this trouser's fit context".
+
 
 def validate_boot_fit(name, placer, fit):
     """Refuse a boot_fit that the fit would either ignore or misread.
@@ -362,7 +378,8 @@ ITEMS = {
     # so the waist comes up without stretching the legs - the knob did not exist for a trouser until now.
     # NOT `drop_invented`: tried in build 226 - its 4 membranes (61 faces) are not the leg ends. Removing them cut
     # holes in the thighs and hip (r 74-100 mm at z 0.31-0.72) while both ankle ends stayed capped.
-    "Police_Pants":  dict(slot="Legs", conform=True, pants=False, place_lift_m=0.03,
+    "Police_Pants":  dict(slot="Legs", conform=True, pants=True, place_lift_m=0.03,
+                          trouser_cuff_anchor="ankle",
                           source_clean="all", set_name="Police"),  # DIFFERS: auto False (0 boundary loops, inert); pin keeps build-218 all-clean
     # THE CAP HAS ITS OWN PLACER (`headwear_cap`), and it replaces the hand seat that was here. `place_headwear_helmet`
     # anchors a hat's top 4 mm BELOW the skull's top, which puts the skull outside the crown by construction - measured
@@ -413,16 +430,20 @@ ITEMS = {
                           # artifacts/posedshirts/v2 (F keeps the equip fit). The posed fitter normalises
                           # its own weights, so staging copies them verbatim.
                           fit_method={"M": ("posed", "")}),
-    "Camo_Pants":    dict(slot="Legs",   conform=True, pants=True),
+    "Camo_Pants":    dict(slot="Legs",   conform=True, pants=True,
+                          trouser_cuff_anchor="ankle"),
     # A BRIMMED CAP, so `headwear_cap` - moved from the helmet placer 2026-10-24 as one of the four headwear test shapes.
     # The bill is at -Y in the source (side projection, `AgentScripts/dump_object_verts.py`). It is a CLOSED shell with
     # no boundary loop, so the cap placer anchors it on its crown rather than on a head opening.
     "Camo_Hat":      dict(slot="Helmet", median_allowed_m=0.050, placer="headwear_cap", front_axis="-Y"),
-    # NO `boot_fit`: this source is the item the global boot defaults were measured on. Its sole is
-    # 0.435 x 0.200 m (aspect 2.18) against a 0.319 x 0.150 m foot (aspect 2.13), so the uniform scale is
-    # already the right answer and a plan-separate row here would be a solution in search of a problem.
+    # NO `height_follow` / plan-separate: this source is the item the global boot defaults were
+    # measured on. Its sole is 0.435 x 0.200 m (aspect 2.18) against a 0.319 x 0.150 m foot
+    # (aspect 2.13), so a UNIFORM scale is already the right answer. It is written explicitly now
+    # because the row is no longer staged: the shipped object carried a 4.63 anisotropy, which the
+    # from-source uniform fit must be measured against.
     "Camo_boots":    dict(slot="Feet", openings="none",  # pinned: pair lies toe-to-heel along Y, not side by X
-                          median_allowed_m=0.075),
+                          median_allowed_m=0.075,
+                          boot_fit=dict(plan_separate=False)),
     # The backpack is authored in the Cape slot, not Shoulders - `scripts/blender/ExportOutfitSet.ps1:60,66`
     # is the project's own working manifest and it says Cape. Shoulders has no placer of its own.
     # source_clean pinned off: the measured rule says "rips" (4 rip loops) but that changes the remesh input and
@@ -556,6 +577,7 @@ ITEMS = {
                           place_shift_y_m=-0.0221, place_pitch_deg=-7.04,
                           poly_budget=1500),
     "Swat Pants":    dict(slot="Legs",   median_allowed_m=0.060, shell_clear=True, pants=False,
+                          trouser_cuff_anchor="ankle",
                           source_clean=False,  # DIFFERS: auto "rips" (1 rip loop); pin keeps today's remesh input until a lab shows better
                           # THE SEAT IS THE ONE THING `shell_clear` CANNOT REACH. Measured on build 112: every
                           # one of the 1,122 trouser vertices is OUTSIDE the body, so `clear_penetration` has
@@ -567,45 +589,24 @@ ITEMS = {
                           # new surface can fix that. `probe_face_side.py` reports the before-number.
                           seat_conform=True, seat_standoff=0.012, seat_along="0.17,0.03", seat_levels=2,
                           poly_budget=1000),
-    # THE SWAT BOOT IS A DIFFERENT PLAN-FORM FROM THE CAMO BOOT, and one uniform scale cannot fit both.
-    # Measured in the boot's own sole frame: its sole is 0.9528 x 0.3035 m (aspect 3.14) against a
-    # 0.319 x 0.150 m foot (aspect 2.13). Scaling uniformly to the foot's WIDTH therefore leaves the sole
-    # 0.5824 m long: on build 75 it measured 0.1316 m past the toe AND 0.1316 m past the heel, and the fit
-    # still passed 16/16 because the shell test only asks "is the garment outside the body". The Camo boot
-    # (0.435 x 0.200, aspect 2.18) is why the global default is right there and wrong here - so this is a
-    # per-item row, not a new global default.
-    #
-    # `plan_separate`: each footprint axis gets its own scale -> 0.3752 along / 0.6113 across, a
-    # 0.3575 x 0.1855 m sole (19.2 mm past the toe and heel at the plan scale). After the foot-enclosure
-    # pass the male measures 0.3638 x 0.213 m with +25.4 / +19.2 mm overhang, and the female
-    # 0.3507 x 0.194 m with +25.1 / +18.4 mm; both 16/16.
-    # `height_follow="mean"` IS THE MEASURED MIDDLE (0.4789 -> 0.310 m shaft). The three choices were
-    # rendered at knee-down framing: "width" (0.6113 -> 0.396 m) reads as a mid-calf bucket that takes over
-    # the lower leg; "length" (0.3752 -> 0.232 m) reads as a deflated shoe and opens the instep gap where the
-    # body's foot shows through the tongue; "mean" sits just above the ankle and lets the trouser overlap the
-    # shaft, which is what the full-body render shows. The sole dimensions are unchanged by this choice.
-    # `shaft_gain=0.5` / `shaft_clear=0.005`: full widening is what makes the shaft a bucket. It pushes
-    # every ring to a 0.105 m trouser radius, and at z 0.30 the boot measured 0.253 m across against
-    # 0.156 m of trousers. Half drops the worst trouser protrusion through the boot 52.7 -> 29.6 mm and
-    # p95 38.2 -> 21.2 mm at the tall height; at mean height the same settings measure worst 33.8 mm,
-    # p95 17.9 mm, with the 48-ray fan still reporting the trousers inside on 77-81% of directions.
-    # `cover_faces`: the SWAT heel under-cut lets a face of the body's foot through even when every vertex
-    # is inside (measured 0.6 mm worst at mean height; 6.3 mm at the tall height); without it the heel shows
-    # a pink triangle.
+    # THE SWAT BOOT WAS THE REASON `plan_separate` EXISTED. It is now OFF, because the rail itself is
+    # what the diagnostic measured as the distortion: three independent factors (length / width /
+    # height) is an anisotropic map by construction, and the shipped boot read 67-82 mm per-shoe p95.
+    # The uniform rail keeps the authored shaft-to-sole proportion and seats the shoe on the foot.
+    # The old measured values are kept only as gains: `length_gain=1.12` / `width_gain=1.24` still
+    # ask for +12 %/+24 % over the footprint, and the uniform max() takes the more demanding one.
+    # `height_follow` is deliberately GONE: the uniform rail has no height factor to follow.
+    # `shaft_gain` / `shaft_clear` / `pants_ankle_taper` remain as the measured boot-to-trouser values,
+    # but they are now INERT unless a trouser row opts in with `boot_ankle_clear=True` (none does), so
+    # this boot cannot move another garment and no other garment moves it. `cover_faces` still runs.
     "Swat Boots":    dict(slot="Feet", openings="none",  # pinned, not measured under the 2026-10-25 rule
                           median_allowed_m=0.090, poly_budget=500,
-                          boot_fit=dict(plan_separate=True, height_follow="mean",
+                          boot_fit=dict(plan_separate=False,
                                         length_gain=1.12, width_gain=1.24,
-                                        # THE BOOT STILL NEEDS A LITTLE WIDENING: with `shaft_gain=0` the male
-                                        # boot measured 80 of 501 faces inside the leg (15.97 %) - the authored
-                                        # shaft is narrower than the ankle, so removing it shrinks the boot into
-                                        # the body. 0.5 is the size the boot already ships at; the trouser
-                                        # taper below takes the rest of the collision without changing it.
                                         shaft_gain=0.5, shaft_clear=0.005,
                                         cover_faces=True),
-                          # Metres of clearance the trouser leg must sit INSIDE the boot shaft. The boot keeps
-                          # its authored size; the trouser hem is pulled radially in below the boot's rim until
-                          # it is this far inside. 0 = off (the old behaviour, grow the boot).
+                          # Metres of clearance the trouser leg must sit INSIDE the boot shaft. Kept as the
+                          # measured value; the pass only runs for a trouser that opts into `boot_ankle_clear`.
                           pants_ankle_taper=0.006),
     # The SWAT helmet is a FULL-FACE shell with a rear skirt, not a cap. The cap placer sizes it off the
     # skull and then centres the CROWN, which left the mask 4-6 cm forward of the face and the nape outside
@@ -965,31 +966,37 @@ ITEMS = {
                             # artifacts/sleeve-waist/REPORT §3.
                             fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
                             source_clean="rips"),  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
+    # SHORTS ARE TROUSERS, NOT SHIRTS. The row carried the SHIRT best-fit string as `fit_args`; those
+    # flags are all gated on `shaped`, so the only live one was `--conform-iterations 24`, and 24
+    # iterations of the conform family collapsed the two leg tubes toward the crotch (hem circularity
+    # 0.53-0.65, radial stretch 5.2-6.6, anisotropy 2.5-4.1). The fix is the long-pants behaviour the
+    # architect accepted: `pants=True` (the conform's boundary protection), the default 8 iterations,
+    # and NO shirt string. `trouser_cuff_anchor` is deliberately absent: a short's hem belongs mid-thigh,
+    # not on the ankle.
     "Denim_Shorts":    dict(slot="Legs", poly_budget=1000,
                             drop_invented=True,  # DIFFERS: auto False (legwear); pin keeps the shipped cut
-                            conform=True, pants=False,
+                            conform=True, pants=True,
+                            trouser_cuff_anchor="round",
                             # size_from auto "openings": male x0.684 / female x0.596 vs bbox x1.120 (0.436/0.524 > 0.30)
                             # strip_fins auto True: 2 collapsible fins, none changes an opening loop (nearest rim 29.93 mm); the thigh scuff is authored
-                            # fit_args: build 233 (its derived good build) ran the White_Shirt best set -
-                            # artifacts/sleeve-waist/REPORT §3.
-                            fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
                             source_clean="rips"),  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
     "Gym_Shorts":      dict(slot="Legs", poly_budget=1000,
                             drop_invented=True,  # DIFFERS: auto False (legwear); pin keeps the shipped cut
-                            conform=True, pants=False,
-                            place_lift_m=0.10,  # waistband top to the waist (lab: -9.8/-8.1 cm -> within 3 cm, 20/20)
+                            conform=True, pants=True,
+                            trouser_cuff_anchor="round",
+                            # NO place_lift: 0.10 was measured with the shirt-args skirt fit, and it
+                            # put the waistband 151 mm above the hip on the male once the shorts took
+                            # the trouser behaviour. The trouser placer's own seat is the body's waist.
                             # size_from auto "openings": male x0.708 / female x0.617 vs bbox x1.187 (0.479/0.570 > 0.30)
                             # strip_fins auto True: 6 collapsible fins, none changes an opening loop (nearest rim 261.88 mm); the black crotch fin
-                            # fit_args: build 233 (its derived good build) ran the White_Shirt best set -
-                            # artifacts/sleeve-waist/REPORT §3.
-                            fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
                             source_clean="rips"),  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
     "Leather_Pants":   dict(slot="Legs", poly_budget=1000,
                             drop_invented=True,  # DIFFERS: auto False (legwear); pin keeps the shipped cut
                             conform=True, pants=True, place_lift_m=0.03,
-                            # fit_args: build 233 (its derived good build) ran the White_Shirt best set -
-                            # artifacts/sleeve-waist/REPORT §3.
-                            fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
+                            trouser_cuff_anchor="ankle",
+                            # NO shirt `fit_args`: they were the White_Shirt best set, and the only live
+                            # flag on a non-shaped row is `--conform-iterations 24`. A trouser takes the
+                            # trouser behaviour the architect accepted (default 8 iterations, pants=True).
                             source_clean="rips"),  # DIFFERS: auto's stage value is "rips" (2 rip loops), but the registry default would become False and make retopo reuse STALE
     # -----------------------------------------------------------------------------------------------------------
     # NEW SOURCES 18, 2026-10-25, added by hand to `Clothes Source` in build218.blend: five glove pairs, five
@@ -1057,16 +1064,17 @@ ITEMS = {
     "Black_Canvas_Shoes": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
                                source_clean="rips", openings="footwear",  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
                                # A pair authored long and narrow (per shoe 0.35 x 0.94 x 0.36 m) against a
-                               # 0.32 x 0.15 m foot: the uniform boot scale picks the WIDTH factor (0.53)
-                               # and makes the sole 0.50 m long. Plan-separate fits both axes; the height
-                               # follows the LENGTH factor (0.38) or a low shoe becomes a 0.19 m boot.
-                               boot_fit=dict(plan_separate=True, height_follow="length", shaft_gain=0.0)),
+                               # 0.32 x 0.15 m foot. `plan_separate=true` scaled length, width and height
+                               # independently (anisotropy 1.19-1.38, per-shoe p95 64-88 mm, sole 81-86 mm
+                               # against an authored 6-17 mm). UNIFORM is the measured fix: one scale for the
+                               # whole shoe, so the sole keeps the authored thickness ratio.
+                               boot_fit=dict(plan_separate=False, shaft_gain=0.0)),
     "Black_Dress_Shoes": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
                               source_clean="rips", openings="footwear",  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
                               # lab fit-new12: the default boot_fit leaves 70/54 face centres inside the
                               # body (8.4%/6.5%); cover_faces takes that to 17/12 and keeps both the score
-                              # and the pass count.
-                              boot_fit=dict(plan_separate=True, height_follow="length", shaft_gain=0.0,
+                              # and the pass count. UNIFORM scale: anisotropy was 1.53, per-shoe p95 69-85 mm.
+                              boot_fit=dict(plan_separate=False, shaft_gain=0.0,
                                             cover_faces=True)),
     # A flip-flop has no ankle aperture. Measured: one 11.75 mm loop at z_frac 0.238 (a strap/plug rim, and it
     # fails the z_hi >= 0.35 top test too). `none` means no gate, which is the correct expectation here.
@@ -1074,7 +1082,8 @@ ITEMS = {
                          source_clean="rips", openings="none",  # DIFFERS: auto False (0 loops); pin keeps the rips clean explicit
                          # No shaft and only 5 cm tall once scaled: the default 6 rim passes would smooth the
                          # WHOLE thong (the pass covers the top 55 mm), so it is off for this pair only.
-                         boot_fit=dict(plan_separate=True, height_follow="length", shaft_gain=0.0,
+                         # UNIFORM scale: anisotropy 1.18-1.30, per-shoe p95 30-61 mm.
+                         boot_fit=dict(plan_separate=False, shaft_gain=0.0,
                                        rim_smooth=0)),
     # Running SHOES, not trousers (user confirmed): they live in `Clothes Source/Shoes`. The two loops are the
     # only apertures, 47.59/48.79 mm, one per foot. 500 quads lost the HEEL COLLAR: measured on build 235's
@@ -1085,27 +1094,31 @@ ITEMS = {
     "Red_Joggers": dict(slot="Feet", poly_budget=1000,
                         source_clean="rips", openings="footwear",  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
                         # lab fit-new12: cover_faces takes body-through from 63/64 face centres to 34/24
-                        # at the same 18/20 check count.
-                        boot_fit=dict(plan_separate=True, height_follow="length", shaft_gain=0.0,
+                        # at the same 18/20 check count. UNIFORM scale: anisotropy 1.11, per-shoe p95
+                        # 83-96 mm under the plan-separate rail; the sole was 40-41 mm.
+                        boot_fit=dict(plan_separate=False, shaft_gain=0.0,
                                       cover_faces=True)),
     "Brown_Cowboy_Boots": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
                                source_clean="rips", openings="footwear",  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
-                               # The one pair with a real shaft (source 0.95 m tall). Length-follow gives a
-                               # 0.43 m boot instead of a 0.56 m thigh boot, and the shaft still widens over
-                               # the fitted trousers (the existing SWAT rule).
-                               boot_fit=dict(plan_separate=True, height_follow="length")),
+                               # The one pair with a real shaft (source 0.95 m tall). Length-follow gave a
+                               # 0.43 m boot instead of a 0.56 m thigh boot, but plan-separate still read
+                               # anisotropy 1.33-2.04 and per-shoe p95 102-117 mm. UNIFORM keeps the
+                               # authored shaft-to-sole proportion; the boot is then seated, not reshaped.
+                               boot_fit=dict(plan_separate=False)),
     # trousers. Budget 1000 (Legs slot default; the pants rows use 1000).
     "Hi_Vis_Pants": dict(slot="Legs", poly_budget=1000,  # copied from Leather_Pants, untested
                          drop_invented=True,  # DIFFERS: auto False (legwear); pin keeps the shipped cut
                          source_clean="rips", openings="legwear",  # DIFFERS: auto "all" (4 rips, missing waist/leg/leg); pin keeps the shipped rips clean
                          # basecolor_guard auto True: 5.66% wrong-surface hits in the 5.0-6.5% band (blotched the hi-vis)
-                         conform=True),  # 1 loop: a 3.83 mm rip
+                         conform=True,
+                         trouser_cuff_anchor="ankle"),  # 1 loop: a 3.83 mm rip
     "Suit_Pants": dict(slot="Legs", poly_budget=1000,  # copied from Leather_Pants, untested
                        drop_invented=True,  # DIFFERS: auto False (legwear); pin keeps the shipped cut
                        source_clean="rips", openings="legwear",  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
                        # lab fit-new12: place_lift 0.03 is 20/20 with 0 inside; base was 19/20 (Male 5
                        # face centres through, deepest 0.0237 > 0.020).
-                       conform=True, place_lift_m=0.03),  # waist + 2 legs
+                       conform=True, place_lift_m=0.03,
+                       trouser_cuff_anchor="ankle"),  # waist + 2 legs
     # jackets. Chest is the registry's only upper-body layer: SLOT_DEFAULTS has no outer-layer slot
     # (Helmet/Chest/Legs/Feet/Hands/Cape/Underwear), so a jacket is a Chest item and the `jacket` openings kind
     # is the only thing that distinguishes it from a shirt. Budget 1000 (Chest default).
@@ -1289,6 +1302,12 @@ def resolve(source_object, overrides=None):
     # this string and runs one Equip invocation per distinct value. "" is the historical command, unchanged.
     # Recorded only where the build's own lab/log shows the flags, never inferred from a tag name.
     merged.setdefault("fit_args", "")
+    # See CUFF_ANCHORS: "" is inert (every existing row); "ankle" is the measured correction for a
+    # trouser whose hem the conform family lifted.
+    merged.setdefault("trouser_cuff_anchor", "")
+    # A boot may only read this trouser's leg for shaft clearance when the row says so. Default off:
+    # both boot-side passes then skip, so no boot can move this garment.
+    merged.setdefault("boot_ankle_clear", False)
     # PER-BODY FIT METHOD. {} means EquipClothesOnUmaBody.py for both bodies (today's behaviour). A tag
     # maps to ("drape", "<fit_cloth_drape.py args>") or ("posed", "<fit_posed_garment.py args>"); the
     # pipeline runs that method on THIS build's assembled.blend and stages the result over the body's
@@ -1501,6 +1520,20 @@ def validate(row):
         raise ItemError("%r names placer %r; the pipeline has %s"
                         % (name, placer, ", ".join(PLACER_NAMES)))
     validate_boot_fit(name, placer, row.get("boot_fit"))
+    cuff_anchor = row.get("trouser_cuff_anchor") or ""
+    if cuff_anchor not in CUFF_ANCHORS:
+        raise ItemError("%r has trouser_cuff_anchor %r; known anchors are %s"
+                        % (name, row.get("trouser_cuff_anchor"),
+                           ", ".join(repr(a) for a in CUFF_ANCHORS)))
+    if cuff_anchor and placer != "pants":
+        raise ItemError("%r sets trouser_cuff_anchor but its placer is %r; only the trouser placer has legs to "
+                        "anchor" % (name, placer))
+    if not isinstance(row.get("boot_ankle_clear", False), bool):
+        raise ItemError("%r has boot_ankle_clear %r; must be True or False"
+                        % (name, row.get("boot_ankle_clear")))
+    if row.get("boot_ankle_clear") and placer != "pants":
+        raise ItemError("%r sets boot_ankle_clear but its placer is %r; only a trouser can be read by a boot"
+                        % (name, placer))
     validate_headwear_seat(name, placer, row)
     validate_cap_front(name, placer, row.get("front_axis"))
     if not isinstance(row.get("drop_invented", False), bool):

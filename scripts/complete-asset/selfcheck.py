@@ -137,13 +137,76 @@ def check_boot_fit():
 
     swat = items.resolve("Swat Boots").get("boot_fit") or {}
     camo = items.resolve("Camo_boots").get("boot_fit") or {}
-    check("the SWAT boot opts into plan-separate", swat.get("plan_separate") is True,
-          "sole aspect 3.14 against a 2.13 foot")
-    check("the SWAT boot pins the measured mean height", swat.get("height_follow") == "mean",
-          "0.310 m shaft; 0.396 m read as a mid-calf bucket, 0.232 m as a deflated shoe")
+    check("the SWAT boot now uses the uniform scale", swat.get("plan_separate") is False,
+          "plan-separate was the measured anisotropy (per-shoe p95 67-82 mm)")
+    check("the SWAT boot keeps its measured footprint gains",
+          swat.get("length_gain") == 1.12 and swat.get("width_gain") == 1.24,
+          "length_gain=1.12 width_gain=1.24")
+    check("the SWAT boot no longer declares a height-follow",
+          "height_follow" not in swat,
+          "the uniform rail has no height factor to follow")
     check("the Camo boot keeps the uniform fit",
           "plan_separate" not in camo or camo.get("plan_separate") is False,
           "sole aspect 2.18 against a 2.13 foot - the defaults were measured on it")
+
+
+def check_lower_body_fixes():
+    """The four measured lower-body fixes, as row values + the one cross-item rule."""
+    shoes = ("Black_Canvas_Shoes", "Black_Dress_Shoes", "Black_Thongs", "Brown_Cowboy_Boots",
+             "Camo_boots", "Red_Joggers", "Swat Boots")
+    for name in shoes:
+        fit = items.resolve(name).get("boot_fit") or {}
+        check("lower-body: %s uses the uniform boot scale" % name,
+              fit.get("plan_separate") is False, repr(fit.get("plan_separate")))
+        check("lower-body: %s no longer follows the plan height" % name,
+              "height_follow" not in fit, repr(fit.get("height_follow")))
+    for name in ("Denim_Shorts", "Gym_Shorts"):
+        row = items.resolve(name)
+        check("lower-body: %s has trouser behaviour" % name, row.get("pants") is True,
+              repr(row.get("pants")))
+        check("lower-body: %s carries no shirt fit_args" % name, row.get("fit_args") == "",
+              repr(row.get("fit_args"))[:80])
+        check("lower-body: %s round-anchors its hem rings" % name,
+              row.get("trouser_cuff_anchor") == "round", repr(row.get("trouser_cuff_anchor")))
+        check("lower-body: %s is no longer staged" % name, row.get("keep_selected") is False,
+              repr(row.get("keep_selected")))
+    check("lower-body: Gym_Shorts no longer carries the shirt-era waist lift",
+          items.resolve("Gym_Shorts").get("place_lift_m") in (None, 0.0),
+          repr(items.resolve("Gym_Shorts").get("place_lift_m")))
+    for name in ("Camo_Pants", "Hi_Vis_Pants", "Leather_Pants", "Suit_Pants", "Swat Pants",
+                 "Police_Pants"):
+        row = items.resolve(name)
+        check("lower-body: %s anchors its cuff" % name,
+              row.get("trouser_cuff_anchor") == "ankle", repr(row.get("trouser_cuff_anchor")))
+        check("lower-body: %s boot clearance is off" % name,
+              row.get("boot_ankle_clear") is False, repr(row.get("boot_ankle_clear")))
+    police = items.resolve("Police_Pants")
+    check("lower-body: Police_Pants takes trouser behaviour", police.get("pants") is True,
+          repr(police.get("pants")))
+    check("lower-body: Police_Pants is no longer staged",
+          police.get("keep_selected") is False, repr(police.get("keep_selected")))
+    check("lower-body: no trouser opts into boot clearance",
+          not [n for n in items.ITEMS if items.resolve(n).get("boot_ankle_clear")],
+          "the boot taper/widen passes are skipped for every garment")
+    # the rule's refusals: an unknown anchor and an anchor on a shirt are both contract errors.
+    try:
+        items.validate(dict(items.resolve("Camo_Pants"), trouser_cuff_anchor="waist"))
+        bad_anchor = False
+    except items.ItemError:
+        bad_anchor = True
+    check("lower-body: trouser_cuff_anchor refuses an unknown target", bad_anchor)
+    try:
+        items.validate(dict(items.resolve("White_Shirt"), trouser_cuff_anchor="ankle"))
+        bad_placer = False
+    except items.ItemError:
+        bad_placer = True
+    check("lower-body: trouser_cuff_anchor refuses a non-trouser placer", bad_placer)
+    try:
+        items.validate(dict(items.resolve("Camo_Pants"), boot_ankle_clear="yes"))
+        bad_flag = False
+    except items.ItemError:
+        bad_flag = True
+    check("lower-body: boot_ankle_clear refuses a non-bool", bad_flag)
 
 
 def fit_pure_function(path, name):
@@ -1711,19 +1774,24 @@ def check_fit_method():
         conflict = True
     check("fit_keep: a row cannot both keep and fit", conflict)
     # COMMITTED-SELECTION KEEP: legacy equip/topology rows stage their shipped object instead of
-    # re-fitting it, because today's equip code moves them (Camo_boots 591.8 mm on the same input).
-    camo = items.resolve("Camo_boots").get("keep_selected")
+    # re-fitting it. Camo_boots / Camo_Pants / Gym_Shorts LEFT this set for the lower-body fixes.
+    camo_hat = items.resolve("Camo_Hat").get("keep_selected")
     white = items.resolve("White_Shirt").get("keep_selected")
-    check("keep_selected: Camo_boots stages both bodies", camo is True, repr(camo))
+    check("keep_selected: Camo_Hat stages both bodies", camo_hat is True, repr(camo_hat))
     check("keep_selected: White_Shirt stages the female body only", white == ["F"], repr(white))
     check("keep_selected: the committed source blend resolves",
-          bool(pipeline.selected_blend("Camo_boots", "M"))
-          and os.path.isfile(pipeline.selected_blend("Camo_boots", "M")),
-          pipeline.selected_blend("Camo_boots", "M"))
-    check("keep_selected: a kept row with a fit method keeps only its named body",
-          "F" in (items.resolve("White_Shirt").get("keep_selected") or [])
-          and "M" not in (items.resolve("White_Shirt").get("keep_selected") or []),
-          repr(white))
+          bool(pipeline.selected_blend("Camo_Hat", "M"))
+          and os.path.isfile(pipeline.selected_blend("Camo_Hat", "M")),
+          pipeline.selected_blend("Camo_Hat", "M"))
+    check("keep_selected: the three lower-body cells now derive from source",
+          not items.resolve("Camo_boots").get("keep_selected")
+          and not items.resolve("Camo_Pants").get("keep_selected")
+          and not items.resolve("Gym_Shorts").get("keep_selected"),
+          "Camo_boots / Camo_Pants / Gym_Shorts")
+    check("keep_selected: the four per-body lower-body cells now derive from source",
+          all(not items.resolve(n).get("keep_selected") for n in
+              ("Hi_Vis_Pants", "Leather_Pants", "Police_Pants", "Suit_Pants")),
+          "Hi_Vis_Pants / Leather_Pants / Police_Pants / Suit_Pants")
 
     # THE DRY-RUN PLAN: one entry per non-equip cell, in registry/body order.
     cells = pipeline.method_cells([items.resolve("Brown_Leather_Jacket")], ["Male", "Female"])
@@ -2084,6 +2152,8 @@ def main():
     print("\n-- refusals")
     check_refusals()
     check_boot_fit()
+    print("\n-- lower-body row values and the boot/trouser rule")
+    check_lower_body_fixes()
     check_slugs()
     check_proposal()
     check_build_guard()
