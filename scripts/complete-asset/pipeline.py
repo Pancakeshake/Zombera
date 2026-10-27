@@ -103,6 +103,18 @@ SWITCH_MEASURE = os.path.join(REPO, "scripts", "blender", "switch_measure.py")
 CLOTHES = os.path.join(REPO, "clothes-fit")
 MASTER = r"C:\Users\codyc\OneDrive\Desktop\GameDev\Blender_Game_Assets\Master\Master_with_UMA.blend"
 BLENDER = r"C:\Program Files\Blender Foundation\Blender 5.1\blender.exe"
+# RECORDED AUTHORED INPUT FOR A `detail_bind` ROW. The weld reads the AUTHORED source the recipe
+# was proved on, resolved from the ITEM NAME alone - never from `ctx.base`. MEASURED (build 382):
+# `--only fit` with base = build363's assembled made the weld read that assembled blend's cut
+# Police_Shirt (1321 v / 55 islands, shell 649 v / 614 f) instead of the authored 54-island source
+# (1504 v, shell 777 v / 744 f), so the drape + bind diverged (1321 v, 54 details / 672, stand-off
+# -0.99). A full run from `clothes-base.blend` read the authored source and reproduced the shipped
+# 1504-v object. The input is a property of the RECIPE, not of the run's base, so `--only fit`,
+# `--from N` and a full run all resolve it the same way. `items.WELD_INPUTS` may override an entry
+# without touching this file; `pipeline.py --check` refuses a recorded blend that does not exist.
+WELD_INPUTS = {
+    "Police_Shirt": os.path.join(CLOTHES, "clothes-base.blend"),
+}
 
 sys.path.insert(0, HERE)
 import diag_sheet  # noqa: E402
@@ -904,6 +916,23 @@ def stage_assemble(run, ctx):
     return out
 
 
+def resolve_path(path):
+    """Resolve a USER-SUPPLIED path against the REPO ROOT, never the launch directory.
+
+    MEASURED (build 381). `--base clothes-fit\\build363\\steps\\03-assemble\\assembled.blend` was
+    handed to Windows as-is, so a process launched from `C:\\` looked for
+    `C:\\clothes-fit\\...` and the bind failed. A path typed for this project means
+    "relative to the repo", the same grammar `python scripts\\complete-asset\\pipeline.py`
+    already uses, so that is where it is resolved. Absolute paths are left untouched.
+    """
+    if not path:
+        return path
+    path = os.path.expanduser(path)
+    if not os.path.isabs(path):
+        path = os.path.join(REPO, path)
+    return os.path.abspath(path)
+
+
 def resolve_base(opts):
     """The blend a full run assembles from.
 
@@ -914,8 +943,11 @@ def resolve_base(opts):
     METHOD fit, which is why every drape/posed cell reads its own recorded `stage.json` blend
     instead of this build's assembled file (see `method_inputs`). The explicit path is kept, with
     a note; `--from` remains the only supported way to start from a previous build's output.
+
+    A relative `--base` is REPO-relative (`resolve_path`), so the same command cannot resolve to
+    `C:\\...` from one launch directory and to the repo from another.
     """
-    base = opts.base or MASTER
+    base = resolve_path(opts.base) if opts.base else MASTER
     if opts.base_build:
         return base
     snapshot = os.path.join(CLOTHES, "clothes-base.blend")
@@ -923,6 +955,18 @@ def resolve_base(opts):
         print("  NOTE    --base is the fitted RECORD snapshot: equip rows reproduce the shipped "
               "lineage; method cells read their own recorded shipped input", flush=True)
     return base
+
+
+def weld_input(item):
+    """The AUTHORED blend the detail-weld recipe for `item` was proved on.
+
+    Resolved from the item name alone, so a `--only fit` resume, a `--from N` run and a full run
+    read the same authored object. Returning "" means no authored input is recorded, which
+    `stage_weld` refuses instead of silently welding whatever the run's base happens to hold.
+    """
+    path = (getattr(registry, "WELD_INPUTS", {}) or {}).get(item) or WELD_INPUTS.get(item, "")
+    return os.path.abspath(path) if path else ""
+
 
 
 def fit_groups(rows):
@@ -1403,17 +1447,27 @@ def stage_bodyshell_cells(run, ctx, cells):
 def stage_weld(run, ctx, item):
     """Weld the authored detail islands to the structural shell and write the shell blend.
 
-    The shell blend is a copy of THIS build's base (read-only) whose `<item>` object is the authored
-    structural island; the drape reads it instead of the cut retopo. The weld report carries the
-    topology proof (`islands_after=1`, `nonmanifold_edges=0`) and the detail list. The base is never
-    saved.
+    The shell blend is a copy of the AUTHORED blend the recipe was proved on (recorded in
+    `WELD_INPUTS`, read-only) whose `<item>` object is the authored structural island; the drape
+    reads it instead of the cut retopo. It is deliberately NOT `ctx.base`: under `--only fit` the
+    base is a previous build's assembled blend, whose cut object is the wrong topology (build 382).
+    The weld report carries the topology proof (`islands_after=1`, `nonmanifold_edges=0`) and the
+    detail list. The input blend is never saved.
     """
+    source_blend = weld_input(item)
+    if not source_blend or not os.path.isfile(source_blend):
+        raise SystemExit(
+            "detail weld: %s has no authored source blend on disk (recorded: %s). A `detail_bind` "
+            "row must record the authored blend its recipe was proved on in pipeline.WELD_INPUTS "
+            "(or items.WELD_INPUTS); welding the run's --base would read a cut/assembled object."
+            % (item, source_blend or "nothing recorded"))
     slug = registry.slug(item)
     shell = run.log(os.path.join("weld", "%s_shell.blend" % slug))
     report = run.log(os.path.join("weld", "%s_weld.json" % slug))
     log = run.log("weld-%s.log" % slug)
+    run.line("WELD_INPUT|%s|%s" % (item, source_blend))
     text = blender(["--factory-startup", "--python", WELD, "--",
-                    "--blend", ctx.base, "--source", item,
+                    "--blend", source_blend, "--source", item,
                     "--out-shell", shell, "--report", report], log)
     data = {}
     try:
@@ -1435,9 +1489,9 @@ def stage_weld(run, ctx, item):
 def run_detail_binds(run, ctx, cells, method_dir):
     """Run the per-island detail bind on every welded drape cell, BEFORE it is staged.
 
-    Input: the drape output blend + the pre-drape shell blend (from the weld) + the full authored
-    source (this build's base). Output: a blend whose `<item>_<tag>` object is the shell + all detail
-    islands. The drape's own output is kept, named `*_drape`, so the bind's input is inspectable.
+    Input: the drape output blend + the pre-drape shell blend (from the weld) + the AUTHORED source
+    the weld read. Output: a blend whose `<item>_<tag>` object is the shell + all detail islands.
+    The drape's own output is kept, named `*_drape`, so the bind's input is inspectable.
     """
     bound = []
     for cell in cells:
@@ -1448,9 +1502,16 @@ def run_detail_binds(run, ctx, cells, method_dir):
         out_blend = os.path.join(method_dir, stem + ".blend")
         out_report = os.path.join(method_dir, stem + ".json")
         log = run.log("bind-%s.log" % stem)
+        # `--full` is the SAME authored source the weld read. Under `--only fit` `ctx.base` is a
+        # previous build's assembled blend, whose `<item>` is the cut object - not the 54-island
+        # authored source the bind needs (build 382 bound 54 islands / 672 verts instead of 53 / 727).
+        source_blend = cell.get("weld_input") or weld_input(cell["item"])
+        if not source_blend or not os.path.isfile(source_blend):
+            raise SystemExit("detail bind: %s has no authored source blend on disk (recorded: %s)"
+                             % (cell["item"], source_blend or "nothing recorded"))
         print("    detail bind %-24s <- %s" % (cell["object"], short(cell["out_blend"])), flush=True)
         blender(["--background", cell["out_blend"], "--python", BIND, "--",
-                 "--fit", cell["out_blend"], "--shell", cell["weld_shell"], "--full", ctx.base,
+                 "--fit", cell["out_blend"], "--shell", cell["weld_shell"], "--full", source_blend,
                  "--object", cell["object"], "--race", cell["tag"],
                  "--out", out_blend, "--report", out_report], log)
         ok = os.path.isfile(out_blend) and os.path.getsize(out_blend) > 0
@@ -1490,6 +1551,7 @@ def stage_method_cells(run, ctx, cells, groups_before):
         if cell["item"] in welded:
             cell = dict(cell)
             cell["weld_shell"], cell["weld_report"] = welded[cell["item"]]
+            cell["weld_input"] = weld_input(cell["item"])
             cell["input_blend"] = cell["weld_shell"]
             cell["input_recorded"] = bool(cell["weld_shell"])
         prepared.append(cell)
@@ -2430,7 +2492,7 @@ def cmd_promote(opts):
     except ValueError:
         raise SystemExit("--build must be a number for --promote-retopo, got %r" % opts.build)
     row = registry.resolve(item)
-    base = opts.base or MASTER
+    base = resolve_path(opts.base) if opts.base else MASTER
     if not os.path.exists(base):
         raise SystemExit("base blend not found: %s" % base)
     budget = int(row["poly_budget"])

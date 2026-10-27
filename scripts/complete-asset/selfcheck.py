@@ -1998,6 +1998,38 @@ def check_detail_bind():
           and pipeline.BIND.endswith("bind_drape_details.py"),
           pipeline.WELD)
 
+    # ---- THE WELD INPUT IS PART OF THE RECIPE, NOT OF THE RUN'S BASE (build 382).
+    # `--only fit` resumes with a previous build's ASSEMBLED blend as its base; the weld must still
+    # read the authored source (the 54-island Police_Shirt), or the shell is the cut object's shell.
+    recorded_weld = dict(getattr(pipeline, "WELD_INPUTS", {}) or {})
+    detail_items = [name for name in items.ITEMS if items.resolve(name).get("detail_bind")]
+    check("detail_bind: every welded row records an authored weld input",
+          bool(detail_items) and all(name in recorded_weld for name in detail_items),
+          ", ".join(detail_items))
+    for name in detail_items:
+        path = pipeline.weld_input(name)
+        check("detail_bind: %s weld input exists" % name,
+              bool(path) and os.path.isabs(path) and os.path.isfile(path), path or "MISSING")
+    check("detail_bind: Police_Shirt welds the authored clothes-base snapshot",
+          os.path.normcase(pipeline.weld_input(item))
+          == os.path.normcase(os.path.join(pipeline.CLOTHES, "clothes-base.blend")),
+          pipeline.weld_input(item))
+    check("detail_bind: the weld input is resolved from the item alone",
+          list(inspect.signature(pipeline.weld_input).parameters) == ["item"],
+          repr(list(inspect.signature(pipeline.weld_input).parameters)))
+    weld_stage = inspect.getsource(pipeline.stage_weld)
+    check("detail_bind: the weld reads the recorded authored blend, not ctx.base",
+          "weld_input(item)" in weld_stage and '"--blend", source_blend' in weld_stage
+          and '"--blend", ctx.base' not in weld_stage, "stage_weld")
+    method_stage = inspect.getsource(pipeline.stage_method_cells)
+    check("detail_bind: a welded cell carries the authored blend into the bind",
+          'cell["weld_input"] = weld_input(cell["item"])' in method_stage, "stage_method_cells")
+    bind_stage = inspect.getsource(pipeline.run_detail_binds)
+    check("detail_bind: the bind's --full is that same authored blend",
+          'source_blend = cell.get("weld_input") or weld_input(cell["item"])' in bind_stage
+          and '"--full", source_blend' in bind_stage and '"--full", ctx.base' not in bind_stage,
+          "run_detail_binds")
+
     # ---- weld island selection: components() finds them, shell_component() takes the LARGEST.
     weld_src = pipeline.WELD
 
@@ -2107,6 +2139,33 @@ def check_record_mechanisms():
 
     check("record: an ordinary explicit --base is left alone",
           pipeline.resolve_base(_Other) == _Other.base, pipeline.resolve_base(_Other))
+
+    # ---- A RELATIVE `--base` IS REPO-RELATIVE (build 381 resolved it against C:\).
+    # The same command must find the same blend whatever directory the process was launched from.
+    rel = os.path.join("clothes-fit", "build363.blend")
+    expected = os.path.join(pipeline.REPO, rel)
+    check("record: a relative --base resolves against the repo root",
+          os.path.normcase(pipeline.resolve_path(rel)) == os.path.normcase(expected),
+          pipeline.resolve_path(rel))
+    launch = os.getcwd()
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            os.chdir(tmp)
+            from_elsewhere = pipeline.resolve_path(rel)
+        finally:
+            os.chdir(launch)
+    check("record: a relative --base is not the launch directory's",
+          os.path.normcase(from_elsewhere) == os.path.normcase(expected), from_elsewhere)
+
+    class _Relative:
+        base = rel
+        base_build = 0
+
+    check("record: resolve_base applies the repo-root rule to a relative --base",
+          os.path.normcase(pipeline.resolve_base(_Relative)) == os.path.normcase(expected),
+          pipeline.resolve_base(_Relative))
+    check("record: an absolute --base survives resolution unchanged",
+          pipeline.resolve_path(_Other.base) == _Other.base, pipeline.resolve_path(_Other.base))
 
 
 def check_selection_policy(record):
