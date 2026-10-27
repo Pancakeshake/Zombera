@@ -1,5 +1,6 @@
 #region
 
+using System.Globalization;
 using UnityEngine;
 using Zombera.Environment;
 
@@ -14,6 +15,55 @@ namespace Zombera.Systems
         Incipient = 1,
         Escalating = 2,
         Saturated = 3
+    }
+
+    /// <summary>
+    ///     Result of <see cref="OutbreakGate.ParseCommandLine" />: the overrides a process command line supplied,
+    ///     already sanitised, plus at most one warning describing the first malformed value.
+    /// </summary>
+    /// <remarks>
+    ///     PURE DATA. Parsing never touches the process, Unity, or the gate's state, so an EditMode test can feed
+    ///     it any array and assert the result without a player build.
+    /// </remarks>
+    public readonly struct OutbreakCommandLineOverride
+    {
+        /// <summary>True when <c>-outbreakStartDay</c> supplied a usable value.</summary>
+        public bool HasStartDay { get; }
+
+        /// <summary>Start day clamped to a minimum of 1. Only meaningful when <see cref="HasStartDay" />.</summary>
+        public int StartDay { get; }
+
+        /// <summary>True when <c>-outbreakRampDays</c> supplied a usable value.</summary>
+        public bool HasRampDays { get; }
+
+        /// <summary>
+        ///     Parsed ramp length, untouched by the parser. <see cref="OutbreakGate.RampDays" /> sanitises it
+        ///     (NaN maps to the default, values below 1 clamp to 1). Only meaningful when <see cref="HasRampDays" />.
+        /// </summary>
+        public float RampDays { get; }
+
+        /// <summary>
+        ///     Description of the first malformed override value, or <c>null</c> when every recognised flag was
+        ///     well-formed. At most one is kept per read, so a command line with several typos logs one warning.
+        /// </summary>
+        public string Warning { get; }
+
+        /// <summary>True when at least one of the two flags was applied.</summary>
+        public bool HasAnyOverride => HasStartDay || HasRampDays;
+
+        public OutbreakCommandLineOverride(
+            bool hasStartDay,
+            int startDay,
+            bool hasRampDays,
+            float rampDays,
+            string warning)
+        {
+            HasStartDay = hasStartDay;
+            StartDay = startDay;
+            HasRampDays = hasRampDays;
+            RampDays = rampDays;
+            Warning = warning;
+        }
     }
 
     /// <summary>
@@ -33,16 +83,30 @@ namespace Zombera.Systems
     ///     GUARDS, NOT NULL RETURNS. Callers must guard at the top of their own entry point. Several call sites
     ///     (debug tools, the region materializer) instantiate a prefab *because* a spawn returned null, so
     ///     gating only at the low level would make them spawn more, not less.
+    ///
+    ///     COMMAND-LINE OVERRIDE. A player build can start a fresh session with zombies already active via
+    ///     <c>-outbreakStartDay &lt;int&gt;</c> and <c>-outbreakRampDays &lt;float&gt;</c>. The process arguments are read
+    ///     exactly once per domain, lazily, on the first read through this class; a value assigned through a
+    ///     setter after that first read still wins, because the command line is never re-applied. Parsing is pure
+    ///     (<see cref="ParseCommandLine" />) so tests can cover it without a process.
     /// </remarks>
     public static class OutbreakGate
     {
         public const int DefaultOutbreakStartDay = 2;
         public const float DefaultRampDays = 4f;
 
+        /// <summary>Command-line flag for <see cref="OutbreakStartDay" />; matched case-insensitively.</summary>
+        public const string StartDayFlag = "-outbreakStartDay";
+
+        /// <summary>Command-line flag for <see cref="RampDays" />; matched case-insensitively.</summary>
+        public const string RampDaysFlag = "-outbreakRampDays";
+
         private const float ClockResolveIntervalSeconds = 1f;
 
         private static int _outbreakStartDay = DefaultOutbreakStartDay;
         private static float _rampDays = DefaultRampDays;
+
+        private static bool _commandLineApplied;
 
         private static DayNightController _clock;
         private static float _nextClockResolveAt;
@@ -57,16 +121,35 @@ namespace Zombera.Systems
         private static int _loggedGateState = NoLoggedState;
 
         /// <summary>First day on which zombies may spawn. Values below 1 are clamped to 1.</summary>
+        /// <remarks>
+        ///     The first read through this class consumes <c>-outbreakStartDay &lt;int&gt;</c> from the process
+        ///     command line once per domain; <c>0</c> and negatives clamp to 1. Because that read happens only
+        ///     once, assigning this property AFTER it still wins - an editor script or test can always override
+        ///     the launch argument.
+        /// </remarks>
         public static int OutbreakStartDay
         {
-            get => _outbreakStartDay;
+            get
+            {
+                EnsureCommandLineAppliedOnce();
+                return _outbreakStartDay;
+            }
             set => _outbreakStartDay = Mathf.Max(1, value);
         }
 
         /// <summary>Days the spawn rate takes to reach full, counted from the start day. Minimum 1.</summary>
+        /// <remarks>
+        ///     The first read through this class consumes <c>-outbreakRampDays &lt;float&gt;</c> from the process
+        ///     command line once per domain; this setter sanitises it (NaN falls back to the default, values below
+        ///     1 clamp to 1). Assigning this property AFTER that first read still wins.
+        /// </remarks>
         public static float RampDays
         {
-            get => _rampDays;
+            get
+            {
+                EnsureCommandLineAppliedOnce();
+                return _rampDays;
+            }
             set => _rampDays = float.IsNaN(value) ? DefaultRampDays : Mathf.Max(1f, value);
         }
 
@@ -220,6 +303,8 @@ namespace Zombera.Systems
 
         private static void ResolveClockIfStale()
         {
+            EnsureCommandLineAppliedOnce();
+
             var now = Time.unscaledTime;
 
             if (_clock != null)
@@ -253,6 +338,128 @@ namespace Zombera.Systems
             Debug.LogWarning(
                 "[OutbreakGate] No DayNightController in the loaded scene - outbreak gate failing OPEN at full " +
                 "spawn rate until a clock exists.");
+        }
+
+        /// <summary>
+        ///     Parses outbreak overrides out of a process command-line argument array. Pure: no Unity, no process,
+        ///     no gate state - the only inputs are <paramref name="args" /> and the default constants.
+        /// </summary>
+        /// <remarks>
+        ///     Both flags are matched case-insensitively and the LAST occurrence of a flag wins. A recognised flag
+        ///     with a missing or non-numeric value is ignored, and the FIRST such problem is reported once through
+        ///     <see cref="OutbreakCommandLineOverride.Warning" />. Unrecognised arguments (Unity passes plenty) are
+        ///     ignored silently so this can never spam a player log. <c>-outbreakStartDay</c> is clamped to 1 here,
+        ///     so <c>0</c> and negatives mean "zombies from the first frame"; <c>-outbreakRampDays</c> is left raw
+        ///     for the sanitising <see cref="RampDays" /> setter.
+        /// </remarks>
+        public static OutbreakCommandLineOverride ParseCommandLine(string[] args)
+        {
+            var hasStartDay = false;
+            var startDay = DefaultOutbreakStartDay;
+            var hasRampDays = false;
+            var rampDays = DefaultRampDays;
+            string warning = null;
+
+            if (args == null)
+                return new OutbreakCommandLineOverride(false, startDay, false, rampDays, null);
+
+            for (var i = 0; i < args.Length; i++)
+            {
+                if (IsFlag(args[i], StartDayFlag))
+                {
+                    i = ReadStartDay(args, i, ref startDay, ref hasStartDay, ref warning);
+                    continue;
+                }
+
+                if (IsFlag(args[i], RampDaysFlag))
+                    i = ReadRampDays(args, i, ref rampDays, ref hasRampDays, ref warning);
+            }
+
+            return new OutbreakCommandLineOverride(hasStartDay, startDay, hasRampDays, rampDays, warning);
+        }
+
+        private static void EnsureCommandLineAppliedOnce()
+        {
+            if (_commandLineApplied) return;
+
+            // Set before applying, so a getter reached from the override log cannot re-enter the parse.
+            _commandLineApplied = true;
+
+            ApplyCommandLineOverride(System.Environment.GetCommandLineArgs());
+        }
+
+        private static void ApplyCommandLineOverride(string[] args)
+        {
+            var parsed = ParseCommandLine(args);
+
+            if (parsed.Warning != null)
+                Debug.LogWarning("[OutbreakGate] command-line override ignored: " + parsed.Warning);
+
+            if (!parsed.HasAnyOverride) return;
+
+            if (parsed.HasStartDay) OutbreakStartDay = parsed.StartDay;
+            if (parsed.HasRampDays) RampDays = parsed.RampDays;
+
+            Debug.Log(
+                "[OutbreakGate] command-line override: startDay=" + OutbreakStartDay +
+                " rampDays=" + RampDays.ToString("0.###", CultureInfo.InvariantCulture));
+        }
+
+        private static int ReadStartDay(
+            string[] args,
+            int index,
+            ref int value,
+            ref bool hasValue,
+            ref string warning)
+        {
+            if (index + 1 >= args.Length)
+            {
+                if (warning == null) warning = StartDayFlag + " has no value; ignored.";
+                return index;
+            }
+
+            var raw = args[index + 1];
+
+            if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+            {
+                if (warning == null) warning = StartDayFlag + " value '" + raw + "' is not an integer; ignored.";
+                return index;
+            }
+
+            value = Mathf.Max(1, parsed);
+            hasValue = true;
+            return index + 1;
+        }
+
+        private static int ReadRampDays(
+            string[] args,
+            int index,
+            ref float value,
+            ref bool hasValue,
+            ref string warning)
+        {
+            if (index + 1 >= args.Length)
+            {
+                if (warning == null) warning = RampDaysFlag + " has no value; ignored.";
+                return index;
+            }
+
+            var raw = args[index + 1];
+
+            if (!float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+            {
+                if (warning == null) warning = RampDaysFlag + " value '" + raw + "' is not a number; ignored.";
+                return index;
+            }
+
+            value = parsed;
+            hasValue = true;
+            return index + 1;
+        }
+
+        private static bool IsFlag(string token, string flag)
+        {
+            return string.Equals(token, flag, System.StringComparison.OrdinalIgnoreCase);
         }
     }
 }
