@@ -28,6 +28,7 @@ namespace Zombera.Systems
         {
             if (!IsInitialized) return;
 
+            DrainSpawnQueue();
             ProcessPendingDeadZombieReturns();
 
             if (enableRealtimeAmbientSpawning && TryResolvePlayerPosition(out var playerPosition))

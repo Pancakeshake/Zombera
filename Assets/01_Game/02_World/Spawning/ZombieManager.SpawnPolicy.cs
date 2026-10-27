@@ -288,8 +288,13 @@ namespace Zombera.Systems
 
         private Vector3 ResolveAmbientSpawnCenter(Vector3 playerPosition)
         {
-            if (useMapWideAmbientSpawns && TryGetRandomPointAcrossMap(playerPosition, out var mapPoint))
-                return mapPoint;
+            if (!useMapWideAmbientSpawns) return ResolvePlayerRelativeSpawnCenter(playerPosition);
+
+            // Up to 12 rejected candidates, each paying a full FinalizeSpawnCenter (terrain + raycast + 2 nav samples).
+            using (PerfTrace.Measure("Zombie: map-wide spawn point", this, log: false))
+            {
+                if (TryGetRandomPointAcrossMap(playerPosition, out var mapPoint)) return mapPoint;
+            }
 
             return ResolvePlayerRelativeSpawnCenter(playerPosition);
         }
@@ -303,7 +308,11 @@ namespace Zombera.Systems
             float distanceJitter)
         {
             var spawnCenter = BuildNearbySpawnPoint(playerPosition, distanceFromPlayer, distanceJitter);
-            var terrain = ResolveAmbientTerrain(spawnCenter);
+            // One TerrainResolver call: fast path, else FindObjectsByType<Terrain> + two sweeps of ~144 terrains.
+            Terrain terrain;
+            using (PerfTrace.Measure("Zombie: resolve ambient terrain", this, log: false))
+                terrain = ResolveAmbientTerrain(spawnCenter);
+
             return FinalizeSpawnCenter(spawnCenter, terrain);
         }
 
@@ -405,57 +414,19 @@ namespace Zombera.Systems
                 OutbreakGate.RefundSpawnBudget(count);
                 return false;
             }
-            _spawnedZombieBatchBuffer.Clear();
 
-            // A wave is the ONLY thing that makes ZombieManager.Update expensive: the marker reads a 6.5 us
-            // median and a 32-95 ms max, and every cheap sub-operation already instrumented sums to ~5.7 ms.
-            // Scoped here so the spike decomposes into placement-vs-instantiate instead of staying a mystery
-            // inside one [Invoke] marker.
+            // The policy decides the wave here; the drain runs the per-zombie path later. The scope stays around
+            // the wave request so the enqueue cost is still attributable next to the synchronous caller.
+            int queuedCount;
             using (PerfTrace.Measure("Zombie: SpawnZombieWave", this, log: false))
             {
-                var waveStart = Time.realtimeSinceStartup;
-                _spawnPlaceAttempts = 0;
-                _spawnPlaceRejections = 0;
-                _spawnPlaceRejectCapsule = 0;
-                _spawnPlaceRejectBuilding = 0;
-                _spawnPlaceRejectPath = 0;
-                _spawnPlaceProjectFailures = 0;
-
-                SpawnZombieWave(spawnType, centerPosition, count, radius, _spawnedZombieBatchBuffer);
-
-                // One line per wave, and only when spawn diagnostics are on. Attempts-per-spawn is the number
-                // that decides whether the 6-attempt validation loop is doing useful work or is wasted effort
-                // repeated on every zombie.
-                if (LogZombieSpawnWaves)
-                {
-                    var waveMs = (Time.realtimeSinceStartup - waveStart) * 1000f;
-                    DebugLogger.Log(LogCategory.World,
-                        "[ZombieManager] wave requested=" + count
-                        + " spawned=" + _spawnedZombieBatchBuffer.Count
-                        + " attempts=" + _spawnPlaceAttempts
-                        + " rejected=" + _spawnPlaceRejections
-                        + " (capsule=" + _spawnPlaceRejectCapsule
-                        + " building=" + _spawnPlaceRejectBuilding
-                        + " path=" + _spawnPlaceRejectPath
-                        + " projectFail=" + _spawnPlaceProjectFailures + ")"
-                        + " waveMs=" + waveMs.ToString("F2"), this);
-                }
+                queuedCount = EnqueueSpawnWave(spawnType, centerPosition, count, radius);
             }
 
-            // Budget credit is granted before placement, so return the part that never became a zombie.
-            var spawnedCount = _spawnedZombieBatchBuffer.Count;
+            // Budget credit is granted before placement, so return the part that never entered the queue.
+            if (queuedCount < count) OutbreakGate.RefundSpawnBudget(count - queuedCount);
 
-            if (spawnedCount < count) OutbreakGate.RefundSpawnBudget(count - spawnedCount);
-
-            if (spawnedCount <= 0) return false;
-
-            // Register dense waves as hordes so downstream AI systems can coordinate movement.
-            var runtimeHordeManager = hordeManager ?? GetRuntimeHordeManager();
-            if (runtimeHordeManager != null && spawnType.hordeAffinity > 0f)
-                runtimeHordeManager.CreateHorde(_spawnedZombieBatchBuffer);
-
-            _spawnedZombieBatchBuffer.Clear();
-            return true;
+            return queuedCount > 0;
         }
 
         private void MarkAmbientSpawnSuccess()
@@ -480,7 +451,9 @@ namespace Zombera.Systems
                 return false;
             }
 
-            var playerUnits = UnitManager.Instance.GetUnitsByRole(UnitRole.Player, _playerUnitBuffer);
+            List<Unit> playerUnits;
+            using (PerfTrace.Measure("Zombie: resolve player position", this, log: false))
+                playerUnits = UnitManager.Instance.GetUnitsByRole(UnitRole.Player, _playerUnitBuffer);
 
             if (playerUnits is not { Count: > 0 } || playerUnits[0] == null)
             {

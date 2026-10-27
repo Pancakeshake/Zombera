@@ -1,6 +1,7 @@
 #region
 
 using UnityEngine;
+using Zombera.Debugging;
 
 #endregion
 
@@ -40,22 +41,27 @@ namespace Zombera.Systems
         {
             if (radius <= 0f) return 0;
 
-            var radiusSqr = radius * radius;
-            var count = 0;
-            var cx = centerPosition.x;
-            var cz = centerPosition.z;
-
-            foreach (var zombie in _activeZombies)
+            // A full sweep of _activeZombies with a transform read per entry, re-run whenever the registry
+            // version changes - which every successful spawn does.
+            using (PerfTrace.Measure("Zombie: nearby threat recount", this, log: false))
             {
-                if (zombie == null) continue;
+                var radiusSqr = radius * radius;
+                var count = 0;
+                var cx = centerPosition.x;
+                var cz = centerPosition.z;
 
-                var p = zombie.transform.position;
-                var dx = p.x - cx;
-                var dz = p.z - cz;
-                if (dx * dx + dz * dz <= radiusSqr) count++;
+                foreach (var zombie in _activeZombies)
+                {
+                    if (zombie == null) continue;
+
+                    var p = zombie.transform.position;
+                    var dx = p.x - cx;
+                    var dz = p.z - cz;
+                    if (dx * dx + dz * dz <= radiusSqr) count++;
+                }
+
+                return count;
             }
-
-            return count;
         }
     }
 }

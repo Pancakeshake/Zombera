@@ -267,18 +267,21 @@ namespace Zombera.Systems
             navMeshPosition = requestedPosition;
             if (!requireNavMeshForZombieSpawns) return true;
 
-            var sampleOrigin = requestedPosition + Vector3.up * 2f;
-            var sampleDistance = Mathf.Max(0.5f, requiredZombieSpawnNavMeshSampleDistance);
-            const int walkableAreaMask = 1;
-
-            if (NavMesh.SamplePosition(sampleOrigin, out var navHit, sampleDistance, walkableAreaMask) ||
-                NavMesh.SamplePosition(sampleOrigin, out navHit, sampleDistance, NavMesh.AllAreas))
+            using (PerfTrace.Measure("Zombie: sample navmesh", this, log: false))
             {
-                navMeshPosition = navHit.position;
-                return true;
-            }
+                var sampleOrigin = requestedPosition + Vector3.up * 2f;
+                var sampleDistance = Mathf.Max(0.5f, requiredZombieSpawnNavMeshSampleDistance);
+                const int walkableAreaMask = 1;
 
-            return false;
+                if (NavMesh.SamplePosition(sampleOrigin, out var navHit, sampleDistance, walkableAreaMask) ||
+                    NavMesh.SamplePosition(sampleOrigin, out navHit, sampleDistance, NavMesh.AllAreas))
+                {
+                    navMeshPosition = navHit.position;
+                    return true;
+                }
+
+                return false;
+            }
         }
 
         private bool TryResolveValidatedSpawnPosition(Vector3 requestedPosition, out Vector3 validatedPosition,
@@ -435,36 +438,40 @@ namespace Zombera.Systems
 
         private bool IsInsideBuildingCollider(Vector3 candidate)
         {
-            var overlapCount = Physics.OverlapSphereNonAlloc(
-                candidate + Vector3.up * 0.2f,
-                Mathf.Max(0.1f, zombieSpawnClearanceRadius),
-                _spawnValidationOverlapBuffer,
-                zombieSpawnBlockingMask,
-                QueryTriggerInteraction.Collide);
-
-            if (overlapCount <= 0) return false;
-
-            var checkPoint = candidate + Vector3.up * 0.35f;
-
-            for (var i = 0; i < overlapCount; i++)
+            // Per overlap: bounds test, GetComponentInParent<RoomVolume>, and a name.ToLowerInvariant() allocation.
+            using (PerfTrace.Measure("Zombie: building overlap", this, log: false))
             {
-                var collider = _spawnValidationOverlapBuffer[i];
-                _spawnValidationOverlapBuffer[i] = null;
+                var overlapCount = Physics.OverlapSphereNonAlloc(
+                    candidate + Vector3.up * 0.2f,
+                    Mathf.Max(0.1f, zombieSpawnClearanceRadius),
+                    _spawnValidationOverlapBuffer,
+                    zombieSpawnBlockingMask,
+                    QueryTriggerInteraction.Collide);
 
-                if (collider == null || !collider.bounds.Contains(checkPoint)) continue;
+                if (overlapCount <= 0) return false;
 
-                if (collider.GetComponentInParent<RoomVolume>() != null)
-                    return true;
+                var checkPoint = candidate + Vector3.up * 0.35f;
 
-                var loweredName = collider.name.ToLowerInvariant();
-                for (var keywordIndex = 0; keywordIndex < BuildingColliderKeywords.Length; keywordIndex++)
+                for (var i = 0; i < overlapCount; i++)
                 {
-                    if (!loweredName.Contains(BuildingColliderKeywords[keywordIndex])) continue;
-                    return true;
-                }
-            }
+                    var collider = _spawnValidationOverlapBuffer[i];
+                    _spawnValidationOverlapBuffer[i] = null;
 
-            return false;
+                    if (collider == null || !collider.bounds.Contains(checkPoint)) continue;
+
+                    if (collider.GetComponentInParent<RoomVolume>() != null)
+                        return true;
+
+                    var loweredName = collider.name.ToLowerInvariant();
+                    for (var keywordIndex = 0; keywordIndex < BuildingColliderKeywords.Length; keywordIndex++)
+                    {
+                        if (!loweredName.Contains(BuildingColliderKeywords[keywordIndex])) continue;
+                        return true;
+                    }
+                }
+
+                return false;
+            }
         }
 
         private bool TryResolvePathTarget(Vector3? pathTargetHint, out Vector3 pathTarget)
@@ -521,13 +528,17 @@ namespace Zombera.Systems
 
         private bool HasReachableNavPath(Vector3 startPosition, Vector3 targetPosition)
         {
-            if (!TryProjectSpawnPositionToNavMesh(startPosition, out var navStart)) return false;
-            if (!TryProjectSpawnPositionToNavMesh(targetPosition, out var navTarget)) return false;
+            // Two 24 m NavMesh samples plus a full A* CalculatePath, paid per distinct candidate position.
+            using (PerfTrace.Measure("Zombie: path to player", this, log: false))
+            {
+                if (!TryProjectSpawnPositionToNavMesh(startPosition, out var navStart)) return false;
+                if (!TryProjectSpawnPositionToNavMesh(targetPosition, out var navTarget)) return false;
 
-            if (!NavMesh.CalculatePath(navStart, navTarget, NavMesh.AllAreas, _spawnValidationPath))
-                return false;
+                if (!NavMesh.CalculatePath(navStart, navTarget, NavMesh.AllAreas, _spawnValidationPath))
+                    return false;
 
-            return _spawnValidationPath.status == NavMeshPathStatus.PathComplete;
+                return _spawnValidationPath.status == NavMeshPathStatus.PathComplete;
+            }
         }
 
         private void LogSpawnValidationTrace(string message, Vector3 position)

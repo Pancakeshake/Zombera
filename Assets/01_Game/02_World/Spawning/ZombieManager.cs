@@ -86,6 +86,13 @@ namespace Zombera.Systems
         [SerializeField] [Min(1)] private int maxHordePulseSize = 8;
         [SerializeField] [Min(1f)] private float hordePulseRadius = 22f;
 
+        // Per-frame drain budget for queued waves. At most one request is guaranteed per frame once the queue
+        // is non-empty, so a zero/elapsed millisecond budget still makes progress.
+        [Header("Spawn Queue")] [SerializeField] [Min(0f)]
+        private float spawnQueueBudgetMs = 2f;
+
+        [SerializeField] [Min(1)] private int spawnQueueMaxPerFrame = 2;
+
         [Header("Outbreak pacing")] [SerializeField]
         private float outbreakTrickleZombiesPerSecond = OutbreakGate.DefaultTrickleSpawnRate;
 
@@ -100,6 +107,11 @@ namespace Zombera.Systems
         [SerializeField] [Range(1, 64)] private int runtimeSpawnerPrewarmPerFrame = 1;
         [SerializeField] [Min(0f)] private float runtimeSpawnerPrewarmStartDelaySeconds = 3f;
         [SerializeField] private bool prewarmOnlyDuringGameplayState = true;
+
+        // Negative-cache window for the horde-manager scene scan. A null lookup is not repeated until this much
+        // unscaled time has passed, so a scene with no ZombieHordeManager does not rescan on every spawn call.
+        [Header("Runtime Dependency Lookup")] [SerializeField] [Min(0f)]
+        private float hordeManagerRetrySeconds = 10f;
 
         [Header("Loading Screen Prewarm")]
         [SerializeField] private bool preloadSpawnerPoolDuringLoadingScreen = true;
@@ -177,7 +189,6 @@ namespace Zombera.Systems
         private bool _navPathCacheResult;
         private readonly Dictionary<ZombieController, float> _pendingDeadZombieReturns = new();
         private readonly List<Unit> _playerUnitBuffer = new();
-        private readonly List<ZombieController> _spawnedZombieBatchBuffer = new();
         private bool _hasSpawnedValidationZombieNearPlayer;
         private float _initializationTime;
         private float _nextAmbientSpawnEvaluationTime;
@@ -240,6 +251,8 @@ namespace Zombera.Systems
             _nearbyThreatCachedCenter = Vector3.zero;
             _nearbyThreatCachedRadius = 0f;
             ResetWavePrewarmPlan();
+            ResetRuntimeDependencyLookupRetry();
+            ClearSpawnQueue(false);
             _initializationTime = Time.time;
             _nextAmbientSpawnEvaluationTime = _initializationTime;
             _nextGuaranteedAmbientSpawnTime = _initializationTime;
@@ -263,7 +276,6 @@ namespace Zombera.Systems
             _activeZombies.Clear();
             _pendingDeadZombieReturns.Clear();
             _pendingDeadZombieReturnBuffer.Clear();
-            _spawnedZombieBatchBuffer.Clear();
             _invalidZombieBuffer.Clear();
             _playerUnitBuffer.Clear();
             _hasSpawnedValidationZombieNearPlayer = false;
@@ -287,6 +299,8 @@ namespace Zombera.Systems
             _nearbyThreatCachedCenter = Vector3.zero;
             _nearbyThreatCachedRadius = 0f;
             ResetWavePrewarmPlan();
+            ResetRuntimeDependencyLookupRetry();
+            ClearSpawnQueue(false);
             _initializationTime = 0f;
             _nextAmbientSpawnEvaluationTime = 0f;
             _nextGuaranteedAmbientSpawnTime = 0f;
@@ -335,7 +349,12 @@ namespace Zombera.Systems
                 return;
             }
 
-            var runtimeSpawner = GetRuntimeZombieSpawner();
+            ZombieSpawner runtimeSpawner;
+            using (PerfTrace.Measure("Zombie: get runtime spawner", this, log: false))
+            {
+                runtimeSpawner = GetRuntimeZombieSpawner();
+            }
+
             if (runtimeSpawner == null) return;
 
             var spawnCount = Mathf.Max(0, count);
@@ -356,7 +375,7 @@ namespace Zombera.Systems
         }
 
 
-        private void SpawnSingleZombie(ZombieSpawner runtimeSpawner, ZombieType zombieType, Vector3 centerPosition,
+        private bool SpawnSingleZombie(ZombieSpawner runtimeSpawner, ZombieType zombieType, Vector3 centerPosition,
             float radius, Vector3 playerPosition, bool hasPlayerPosition, List<ZombieController> spawnedOut)
         {
             var offset = Random.insideUnitCircle * Mathf.Max(0f, radius);
@@ -367,15 +386,16 @@ namespace Zombera.Systems
                     finalizedSpawnPosition,
                     out finalizedSpawnPosition,
                     hasPlayerPosition ? playerPosition : (Vector3?)null))
-                return;
+                return false;
 
             var spawned = runtimeSpawner.SpawnZombie(zombieType, finalizedSpawnPosition);
 
-            if (spawned == null) return;
+            if (spawned == null) return false;
 
             AddZombieToRegistry(spawned);
             _pendingDeadZombieReturns.Remove(spawned);
             spawnedOut?.Add(spawned);
+            return true;
         }
 
         /// <summary>
@@ -385,44 +405,6 @@ namespace Zombera.Systems
         public ZombieType ResolveAmbientZombieTypeForSpawn()
         {
             return ResolveAmbientZombieType();
-        }
-
-        /// <summary>
-        ///     Collects every zombie type this manager can spawn - the weighted ambient list first, then the
-        ///     single ambient type - so debug tooling can put one of each variant side by side.
-        /// </summary>
-        /// <remarks>
-        ///     Zero-weight entries are skipped (the weighted selector skips them too) and the runtime fallback
-        ///     type is never included: it is created on the fly and carries no authored prefab, so spawning it
-        ///     would prove nothing about the wiring. Returns the number of types written into
-        ///     <paramref name="destination" />, which already-held entries are not counted towards.
-        /// </remarks>
-        public int CollectConfiguredZombieTypes(List<ZombieType> destination)
-        {
-            if (destination == null) return 0;
-
-            var added = 0;
-
-            if (weightedAmbientZombieTypes != null)
-            {
-                for (var i = 0; i < weightedAmbientZombieTypes.Count; i++)
-                {
-                    var entry = weightedAmbientZombieTypes[i];
-                    if (entry?.zombieType == null || entry.weight <= 0f) continue;
-                    if (destination.Contains(entry.zombieType)) continue;
-
-                    destination.Add(entry.zombieType);
-                    added++;
-                }
-            }
-
-            if (ambientZombieType != null && !destination.Contains(ambientZombieType))
-            {
-                destination.Add(ambientZombieType);
-                added++;
-            }
-
-            return added;
         }
 
         public bool TrySpawnValidationZombieNearPlayer(Vector3 playerPosition)
@@ -465,13 +447,23 @@ namespace Zombera.Systems
 
             EnsureRuntimePrewarmAfterOutbreakOpens();
 
-            if (!TryBuildAmbientSpawnPolicyContext(playerPosition, out var context)) return;
+            // Covers the OutbreakGate check (which re-runs a scene-wide FindFirstObjectByType<DayNightController>
+            // once a second), the NavMesh readiness sample, the active-zombie prune and the weighted type roll.
+            bool hasContext;
+            AmbientSpawnPolicyContext context;
+            using (PerfTrace.Measure("Zombie: spawn policy context", this, log: false))
+                hasContext = TryBuildAmbientSpawnPolicyContext(playerPosition, out context);
+
+            if (!hasContext) return;
             if (TryExecuteAmbientSpawnPolicy(ref context)) MarkAmbientSpawnSuccess();
         }
 
         public void SetRuntimeSpawningSuppressed(bool suppressed)
         {
             _runtimeSpawnSuppressed = suppressed;
+
+            // A suppressed session must not keep spawning requests that were queued before it was suppressed.
+            if (suppressed) ClearSpawnQueue(true);
 
             if (!IsInitialized || suppressed) return;
 

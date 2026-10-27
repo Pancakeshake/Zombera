@@ -9,6 +9,7 @@ using Zombera.AI;
 using Zombera.Characters;
 using Zombera.Core;
 using Zombera.Data;
+using Zombera.Debugging;
 using Zombera.World;
 using Random = UnityEngine.Random;
 
@@ -18,6 +19,9 @@ namespace Zombera.Systems
 {
     public sealed partial class ZombieManager
     {
+        private bool _hordeManagerLookupFailed;
+        private float _nextHordeManagerLookupTime;
+
         private void EnsureRuntimeDependenciesResolved()
         {
             var runtimeSpawner = ResolveZombieSpawnerDependency();
@@ -42,12 +46,17 @@ namespace Zombera.Systems
             if (zombieSpawner != null)
                 return zombieSpawner;
 
-            zombieSpawner = FindFirstObjectByType<ZombieSpawner>();
-            if (zombieSpawner == null && autoCreateSpawnerWhenMissing)
+            // A scene-wide scan over a 2 GB world scene. It only runs while the field is unset, but that is
+            // exactly the state a runtime-created spawner starts in, so it is worth its own attribution.
+            using (PerfTrace.Measure("Zombie: resolve spawner dependency", this, log: false))
             {
-                var runtimeSpawner = new GameObject("RuntimeZombieSpawner");
-                runtimeSpawner.transform.SetParent(transform, false);
-                zombieSpawner = runtimeSpawner.AddComponent<ZombieSpawner>();
+                zombieSpawner = FindFirstObjectByType<ZombieSpawner>();
+                if (zombieSpawner == null && autoCreateSpawnerWhenMissing)
+                {
+                    var runtimeSpawner = new GameObject("RuntimeZombieSpawner");
+                    runtimeSpawner.transform.SetParent(transform, false);
+                    zombieSpawner = runtimeSpawner.AddComponent<ZombieSpawner>();
+                }
             }
 
             return zombieSpawner;
@@ -75,8 +84,37 @@ namespace Zombera.Systems
 
         private void ResolveHordeManagerDependency()
         {
-            if (hordeManager == null)
+            if (hordeManager != null) return;
+
+            // NEGATIVE CACHE. The field stays null when no ZombieHordeManager exists, so this scan used to run
+            // on EVERY GetRuntimeZombieSpawner / GetRuntimeHordeManager call - 53-80 ms across the ~2 GB scene.
+            // A null result is remembered until the retry deadline; an assigned reference returns above at once,
+            // and a manager created later is picked up by the next retry. Scoped around the scan itself.
+            if (_hordeManagerLookupFailed && Time.unscaledTime < _nextHordeManagerLookupTime) return;
+
+            using (PerfTrace.Measure("Zombie: resolve horde dependency", this, log: false))
+            {
                 hordeManager = FindFirstObjectByType<ZombieHordeManager>();
+            }
+
+            if (hordeManager != null)
+            {
+                _hordeManagerLookupFailed = false;
+                return;
+            }
+
+            _hordeManagerLookupFailed = true;
+            _nextHordeManagerLookupTime = Time.unscaledTime + Mathf.Max(0f, hordeManagerRetrySeconds);
+        }
+
+        /// <summary>
+        ///     Drops the failed-lookup deadline so a new session scans immediately instead of inheriting the
+        ///     previous session's negative cache.
+        /// </summary>
+        private void ResetRuntimeDependencyLookupRetry()
+        {
+            _hordeManagerLookupFailed = false;
+            _nextHordeManagerLookupTime = 0f;
         }
 
         private IEnumerator PrewarmZombieSpawnerPoolDeferred()
