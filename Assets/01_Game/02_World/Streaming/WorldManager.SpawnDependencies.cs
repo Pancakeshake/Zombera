@@ -130,7 +130,7 @@ namespace Zombera.World
         }
 
         /// <summary>
-        ///     True when no usable StreamingNavMeshTileService is bound to this world.
+        ///     True when no usable, DRIVING StreamingNavMeshTileService is bound to this world.
         /// </summary>
         /// <remarks>
         ///     THIS IS THE GUARD THAT MAKES THE LAZY RESOLUTION HAPPEN IN TIME. <c>InitializeWorld</c> only
@@ -140,28 +140,39 @@ namespace Zombera.World
         ///     whole 45 s timeout against a service that could never enqueue a single tile
         ///     (<c>pendingTileBakes=0</c>, <c>navMeshTriangles=0</c>), the player spawned onto no NavMesh, and the
         ///     session aborted at validation with "World scene has no active Player unit".
+        ///     <para>
+        ///         DRIVING IS PART OF "USABLE". The WorldBuilder stack carries a second, enabled but bake-only
+        ///         service. Accepting it here handed <c>ConfigureWorldTileStream</c> the one instance whose stream
+        ///         handlers all early-return on <see cref="StreamingNavMeshTileService.IsDrivingRuntimeNavMesh" />,
+        ///         so the tile stream was wired to a service that ignored it while the driver stayed streamless.
+        ///         Treating it as missing makes <c>InitializeWorld</c> re-resolve to the authority instead.
+        ///     </para>
         /// </remarks>
         private bool HasMissingNavMeshTileService() =>
-            navMeshTileService == null || !navMeshTileService.isActiveAndEnabled;
+            navMeshTileService == null
+            || !navMeshTileService.isActiveAndEnabled
+            || !navMeshTileService.IsDrivingRuntimeNavMesh;
 
         /// <summary>
-        ///     Finds the navmesh service that belongs to the world's active tile stream.
+        ///     Finds the DRIVING navmesh service for the world's active tile stream.
         /// </summary>
         /// <remarks>
         ///     The shipped scene carries TWO StreamingNavMeshTileService components - one on the WorldManager, one
         ///     under [SYSTEMS]/WorldBuilder beside the catalog - and this project has already been bitten by an
         ///     arbitrary pick between the two. When the bridge is known, a service on that same GameObject is the
-        ///     one wired to it, so prefer it and fall back to a plain scene search only when there is no bridge.
+        ///     one wired to it, but only if it drives: the collocated instance can be the bake-only provider, and
+        ///     wiring the stream to it leaves the runtime authority empty. Otherwise the single driving authority
+        ///     is the answer, so the stream always reaches the service that will act on it.
         /// </remarks>
         private StreamingNavMeshTileService ResolveNavMeshTileServiceForBridge()
         {
             if (tileStreamBridge != null)
             {
                 var collocated = tileStreamBridge.GetComponent<StreamingNavMeshTileService>();
-                if (collocated != null) return collocated;
+                if (collocated != null && collocated.IsDrivingRuntimeNavMesh) return collocated;
             }
 
-            return FindFirstObjectByType<StreamingNavMeshTileService>();
+            return StreamingNavMeshTileService.ResolveRuntimeAuthority();
         }
 
         private void ResolveSpawnDependencyReferences()

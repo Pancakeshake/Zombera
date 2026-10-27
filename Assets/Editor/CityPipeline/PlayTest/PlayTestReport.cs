@@ -203,6 +203,16 @@ namespace Zombera.Editor.PlayTest
     {
         public int settleSeconds;
         public string settleFrom;
+
+        /// <summary>
+        ///     Console substring whose log line opens a marker-armed settle window. Empty for every existing
+        ///     Arm* entry point, whose window opens at join.
+        /// </summary>
+        public string settleMarker;
+
+        /// <summary>Seconds that must pass after join before the marker may open the window.</summary>
+        public int settleMinSecondsAfterJoin;
+
         public bool perfTrace;
         public bool deepProfile;
         public bool unCapFrameRate;
@@ -251,6 +261,18 @@ namespace Zombera.Editor.PlayTest
 
         /// <summary>Milliseconds from play-mode entry to the loading overlay hiding. -1 when unknown.</summary>
         public long overlayHiddenMs;
+
+        /// <summary>
+        ///     How a marker-armed settle window opened: <c>marker</c> when the marker was seen in time,
+        ///     <c>timeout</c> when it opened at the marker timeout instead. Empty for a join-based run.
+        /// </summary>
+        public string settleGate;
+
+        /// <summary>Milliseconds from play-mode entry to the marker log line. -1 when no marker was seen.</summary>
+        public long markerSeenMs;
+
+        /// <summary>Milliseconds from play-mode entry to the settle window actually opening. -1 when unknown.</summary>
+        public long settleStartMs;
 
         public List<PlayTestStageEntry> stages;
 

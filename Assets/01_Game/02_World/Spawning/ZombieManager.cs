@@ -228,6 +228,7 @@ namespace Zombera.Systems
             _nextNearbyThreatRecountAt = 0f;
             _nearbyThreatCachedCenter = Vector3.zero;
             _nearbyThreatCachedRadius = 0f;
+            ResetWavePrewarmPlan();
             _initializationTime = Time.time;
             _nextAmbientSpawnEvaluationTime = _initializationTime;
             _nextGuaranteedAmbientSpawnTime = _initializationTime;
@@ -274,6 +275,7 @@ namespace Zombera.Systems
             _nextNearbyThreatRecountAt = 0f;
             _nearbyThreatCachedCenter = Vector3.zero;
             _nearbyThreatCachedRadius = 0f;
+            ResetWavePrewarmPlan();
             _initializationTime = 0f;
             _nextAmbientSpawnEvaluationTime = 0f;
             _nextGuaranteedAmbientSpawnTime = 0f;

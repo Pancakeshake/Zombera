@@ -136,7 +136,7 @@ namespace Zombera.Core
 
             // Resolved ONCE. This used to be re-found inside HasNearbyNavMesh on every poll - a scene-wide search
             // ten times a second for the whole stage.
-            var navMeshService = FindFirstObjectByType<StreamingNavMeshTileService>();
+            var navMeshService = StreamingNavMeshTileService.ResolveRuntimeAuthority();
 
             LogLoadingStageStart(stage, BuildNavMeshStageBottleneckSummary(navMeshService));
             LoadingScreenOverlay.BeginStep(GetLoadingStageLabel(stage));

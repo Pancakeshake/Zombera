@@ -14,8 +14,9 @@ namespace Zombera.World.Roads
     public sealed partial class CityPrefabRoadNetworkBuilder
     {
 
-        // Read by the world-builder trim stage (QuickplayTrimUtility), which deletes whole blocks outside
-        // the keep area - one shared constant keeps it from hard-coding a second copy of the name that
+        // Read by the city builder's own district/lot passes and by WorldTileContentGrouping (stage 49),
+        // which indexes these areas so SpawnRegionTileActivation can deactivate whole tiles outside the
+        // spawn region - one shared constant keeps it from hard-coding a second copy of the name that
         // could drift from the container the areas are actually spawned into.
         internal const string AreasContainerName = "CityNamedAreas";
 

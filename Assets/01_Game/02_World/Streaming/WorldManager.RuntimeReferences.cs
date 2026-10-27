@@ -38,6 +38,7 @@ namespace Zombera.World
             EnsureProceduralRoadSystemProvisioned();
             EnsureStreamedCityBuilderProvisioned();
             EnsureWorldBuildingMaterializerConfigured();
+            EnsureWorldTileContentStreamer();
 
             // CLOSES A CIRCULAR DEPENDENCY. ResolveSpawnDependencyReferences is the ONLY thing that assigns
             // navMeshTileService, and it was reachable only from IsCharacterSpawnDependencyStageReady - while

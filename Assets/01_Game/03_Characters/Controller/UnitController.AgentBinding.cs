@@ -1,6 +1,7 @@
 #region
 
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 using Zombera.Core;
@@ -24,11 +25,80 @@ namespace Zombera.Characters
         }
 
         /// <summary>
+        ///     Disables the agent before an inactive clone is activated, so an enabled prefab agent never tries to
+        ///     create itself against a world with no NavMesh yet. The normal activation path releases the hold.
+        /// </summary>
+        public void HoldAgentBeforeActivation()
+        {
+            if (_agent == null) _agent = GetComponent<NavMeshAgent>();
+            if (_agent == null) return;
+
+            if (_agent.enabled) _agent.enabled = false;
+            if (!RuntimeNavMeshReadiness.Ready) RegisterAgentHold();
+        }
+
+        /// <summary>
+        ///     Re-runs the hold/release decision once every activation callback has finished. A pooled clone's
+        ///     Awake/OnEnable only run on its first activation, after the spawner's pre-activation hold, and any
+        ///     of them (or a world system reacting to the now-active object) can leave the prefab agent enabled
+        ///     against a world with no NavMesh yet.
+        /// </summary>
+        public void ConfirmAgentHoldAfterActivation()
+        {
+            if (_agent == null) return;
+
+            var localNavMeshReady = RuntimeNavMeshReadiness.Ready || UnitNavUtils.IsNavMeshReadyAt(transform.position);
+
+            // A baked/local NavMesh already bound by OnEnable is left alone; only a defeated hold is re-applied.
+            if (localNavMeshReady && _agent.enabled && _agent.isOnNavMesh) return;
+
+            // A clone that already had a hold can also miss the ReadyChanged edge; clear the flag when the world
+            // is ready so the decision below releases onto the local bake instead of keeping a dead hold.
+            if (localNavMeshReady) DropRuntimeNavMeshAgentHold();
+
+            HoldAgentUntilRuntimeNavMeshReady();
+        }
+
+        /// <summary>
+        ///     Keeps a registered hold true against an agent that something else enabled. Runs early in Update
+        ///     because the existing LateUpdate already owns foot grounding; a local/baked NavMesh still releases
+        ///     the hold through the normal placement path instead of pinning the agent off.
+        /// </summary>
+        private void EnforceAgentHoldBeforeRuntimeNavMesh()
+        {
+            // Once the runtime NavMesh is ready only a still-registered hold needs work; keep the per-frame cost to two bool reads.
+            if (RuntimeNavMeshReadiness.Ready && !_agentHeldForRuntimeNavMesh) return;
+
+            if (_agent == null) return;
+            // A live agent already on the surface has nothing to enforce; keep the pre-ready path to a property read.
+            if (!_agentHeldForRuntimeNavMesh && (!_agent.enabled || _agent.isOnNavMesh)) return;
+
+            if (RuntimeNavMeshReadiness.Ready || UnitNavUtils.IsNavMeshReadyAt(transform.position))
+            {
+                // An agent bound on a local/baked NavMesh is the healthy case; leave it running.
+                if (!_agentHeldForRuntimeNavMesh) return;
+
+                DropRuntimeNavMeshAgentHold();
+                ReleaseAgentHoldOntoNavMesh();
+                return;
+            }
+
+            // No runtime NavMesh and none nearby: an agent enabled here only fails to create. Registering the
+            // hold also covers a unit whose hold was never applied or was lost during its first activation.
+            if (_agent.enabled) _agent.enabled = false;
+
+            RegisterAgentHold();
+        }
+
+        /// <summary>
         /// Enables and warps the NavMeshAgent when local NavMesh is ready. Returns true when on-mesh.
         /// </summary>
         public bool TryEnableAgentOnNavMesh()
         {
             LogGroundingState("ForceEnableAgent.Start");
+            // The Start fallback coroutine and any external ForceEnableAgent must not jump a live hold;
+            // it is released once by HandleRuntimeNavMeshReady.
+            if (_agentHeldForRuntimeNavMesh) return false;
             if (!CanEnableAgentInCurrentGameState()) return false;
 
             if (_agent == null)
@@ -198,13 +268,120 @@ namespace Zombera.Characters
             const float retryInterval = 0.5f;
             const float timeout = 10f;
 
-            while (elapsed < timeout && _agent != null && !_agent.isOnNavMesh)
+            while (elapsed < timeout && !_agentHeldForRuntimeNavMesh && _agent != null && !_agent.isOnNavMesh)
             {
                 ForceEnableAgent();
                 if (_agent != null && _agent.isOnNavMesh) yield break;
                 yield return new WaitForSeconds(retryInterval);
                 elapsed += retryInterval;
             }
+        }
+
+        private static readonly List<UnitController> s_heldAgentsForRuntimeNavMesh = new(64);
+        private static bool s_subscribedToRuntimeNavMeshReady;
+        private bool _agentHeldForRuntimeNavMesh;
+
+        /// <summary>
+        ///     Keeps the agent disabled until the session's runtime NavMesh exists, then lets the existing
+        ///     placement path bind it. Already-live worlds (test scenes, non-streamed scenes) bind immediately
+        ///     through the same local-readiness check used by every other enable attempt.
+        /// </summary>
+        private void HoldAgentUntilRuntimeNavMeshReady()
+        {
+            if (_agent == null) return;
+
+            // Inactive clones (a pooled survivor, a disabled prefab) bind on their activation OnEnable instead.
+            if (!isActiveAndEnabled)
+            {
+                if (_agent.enabled) _agent.enabled = false;
+                return;
+            }
+
+            if (RuntimeNavMeshReadiness.Ready || UnitNavUtils.IsNavMeshReadyAt(transform.position))
+            {
+                if (_agentHeldForRuntimeNavMesh) ReleaseAgentHoldOntoNavMesh();
+                else TryEnableAgentOnNavMesh();
+                return;
+            }
+
+            if (_agent.enabled) _agent.enabled = false;
+            RegisterAgentHold();
+        }
+
+        private void RegisterAgentHold()
+        {
+            if (_agentHeldForRuntimeNavMesh) return;
+
+            _agentHeldForRuntimeNavMesh = true;
+            s_heldAgentsForRuntimeNavMesh.Add(this);
+            SubscribeToRuntimeNavMeshReady();
+        }
+
+        private static void SubscribeToRuntimeNavMeshReady()
+        {
+            if (s_subscribedToRuntimeNavMeshReady) return;
+
+            s_subscribedToRuntimeNavMeshReady = true;
+            RuntimeNavMeshReadiness.ReadyChanged += HandleRuntimeNavMeshReady;
+
+            // Guard the edge: a unit can subscribe after the burst already flipped the flag.
+            if (RuntimeNavMeshReadiness.Ready) HandleRuntimeNavMeshReady();
+        }
+
+        private static void HandleRuntimeNavMeshReady()
+        {
+            for (var i = s_heldAgentsForRuntimeNavMesh.Count - 1; i >= 0; i--)
+            {
+                var controller = s_heldAgentsForRuntimeNavMesh[i];
+                s_heldAgentsForRuntimeNavMesh.RemoveAt(i);
+                if (controller == null) continue;
+
+                controller._agentHeldForRuntimeNavMesh = false;
+                controller.ReleaseAgentHoldOntoNavMesh();
+            }
+        }
+
+        private void ReleaseAgentHoldOntoNavMesh()
+        {
+            if (_agent == null) return;
+            if (!isActiveAndEnabled) return;
+            if (!CanEnableAgentInCurrentGameState()) return;
+
+            ConfigureAgentForRuntimeMovement();
+            if (UnitNavUtils.PlaceUnitOnNavMesh(gameObject, transform.position, 12f))
+            {
+                _nextNonPlayerAgentEnableAttemptAt = 0f;
+                _nextAgentRebindAttemptAt = 0f;
+                _loggedNavMeshFallbackWarning = false;
+                return;
+            }
+
+            // Placement stays deferred; the existing per-frame recovery retries once local NavMesh exists.
+            _nextAgentRebindAttemptAt = 0f;
+        }
+
+        private void DropRuntimeNavMeshAgentHold()
+        {
+            if (!_agentHeldForRuntimeNavMesh) return;
+
+            _agentHeldForRuntimeNavMesh = false;
+            s_heldAgentsForRuntimeNavMesh.Remove(this);
+        }
+
+        /// <summary>Clears held agents when a NavMesh session ends; called by the streaming service.</summary>
+        public static void ResetRuntimeNavMeshAgentHolds()
+        {
+            for (var i = 0; i < s_heldAgentsForRuntimeNavMesh.Count; i++)
+            {
+                var controller = s_heldAgentsForRuntimeNavMesh[i];
+                if (controller != null) controller._agentHeldForRuntimeNavMesh = false;
+            }
+
+            s_heldAgentsForRuntimeNavMesh.Clear();
+            if (!s_subscribedToRuntimeNavMeshReady) return;
+
+            RuntimeNavMeshReadiness.ReadyChanged -= HandleRuntimeNavMeshReady;
+            s_subscribedToRuntimeNavMeshReady = false;
         }
 
         private bool CanUseAgentForMove()

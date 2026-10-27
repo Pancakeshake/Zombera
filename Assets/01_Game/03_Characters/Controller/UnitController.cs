@@ -150,6 +150,7 @@ namespace Zombera.Characters
             _agent = GetComponent<NavMeshAgent>();
             if (_agent != null && _agent.acceleration > 0f)
                 _baselineAgentAcceleration = _agent.acceleration;
+            HoldAgentUntilRuntimeNavMeshReady();
             TryResolveAnimator(true, true);
             SubscribeInventoryEvents();
             RefreshAppliedSpeed();
@@ -157,6 +158,7 @@ namespace Zombera.Characters
 
         private void OnEnable()
         {
+            HoldAgentUntilRuntimeNavMeshReady();
             SubscribeInventoryEvents();
             TryResolveAnimator(true, true);
         }
@@ -177,6 +179,10 @@ namespace Zombera.Characters
 
         private void Update()
         {
+            // A registered hold must also survive code that enables the prefab agent directly (activation,
+            // region materialisation); only the hold owner can re-assert it.
+            EnforceAgentHoldBeforeRuntimeNavMesh();
+
             switch (ResolveMovementTickState())
             {
                 case MovementTickState.Dead:
@@ -253,8 +259,12 @@ namespace Zombera.Characters
 
             if (_agent != null && _agent.enabled)
             {
-                _agent.isStopped = true;
-                _agent.ResetPath();
+                if (_agent.isOnNavMesh && _agent.gameObject.activeInHierarchy)
+                {
+                    _agent.isStopped = true;
+                    _agent.ResetPath();
+                }
+
                 _agent.velocity = Vector3.zero;
                 _agent.enabled = false;
             }
@@ -394,6 +404,7 @@ namespace Zombera.Characters
         private void OnDisable()
         {
             UnsubscribeInventoryEvents();
+            DropRuntimeNavMeshAgentHold();
         }
     }
 

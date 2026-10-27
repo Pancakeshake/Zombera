@@ -128,6 +128,7 @@ namespace Zombera.World
         [SerializeField] private ProceduralRoadSystem proceduralRoadSystem;
         [SerializeField] private RoadGameplayService roadGameplayService;
         [SerializeField] private StreamingNavMeshTileService navMeshTileService;
+        [SerializeField] private WorldTileContentStreamer worldTileContentStreamer;
         [SerializeField] private WorldBuildingMaterializer worldBuildingMaterializer;
 
         [Header("Road Runtime Stack")]

@@ -1,5 +1,8 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using Zombera.Core;
 using Zombera.Systems;
 
 namespace Zombera.Characters
@@ -189,6 +192,21 @@ namespace Zombera.Characters
             var agent = unit.GetComponent<NavMeshAgent>();
             var controller = unit.GetComponent<UnitController>();
 
+            // A pooled clone is inactive until its spawner activates it; enabling/Warping its agent now
+            // creates nothing, then activation loads it against a NavMesh that does not exist yet.
+            if (!RuntimeNavMeshReadiness.Ready && !unit.activeInHierarchy)
+            {
+                if (agent != null && agent.enabled) agent.enabled = false;
+                controller?.LogGroundingState("PlaceUnitOnNavMesh.HeldInactive");
+                return false;
+            }
+
+            // An ACTIVE unit (squad/player placed through the transform fallback) would otherwise enable its
+            // agent and Warp against a NavMesh that does not exist yet, which is the "Failed to create agent"
+            // warning. Hold it only when no local/baked NavMesh is reachable, so normal scenes still place.
+            if (TryHoldForMissingRuntimeNavMesh(unit, agent, controller, targetPosition, sampleRadius, allowWideFallback))
+                return false;
+
             if (controller != null)
             {
                 controller.Stop();
@@ -295,6 +313,111 @@ namespace Zombera.Characters
 
             controller?.LogGroundingState("PlaceUnitOnNavMesh.Complete");
             return true;
+        }
+
+        /// <summary>
+        ///     Instance ids of units already waiting on <see cref="RunWhenRuntimeNavMeshReady" />; an id is
+        ///     removed when its hold runs, so a unit can be held again by a later session.
+        /// </summary>
+        private static readonly HashSet<int> s_heldForRuntimeNavMesh = new();
+
+        /// <summary>
+        ///     Returns true when placement must stop because the runtime NavMesh is not ready and no local or
+        ///     baked NavMesh is reachable at <paramref name="targetPosition" />. Leaves the agent disabled and
+        ///     the transform on the requested position (ground-projected when possible) while it waits.
+        /// </summary>
+        private static bool TryHoldForMissingRuntimeNavMesh(
+            GameObject unit,
+            NavMeshAgent agent,
+            UnitController controller,
+            Vector3 targetPosition,
+            float sampleRadius,
+            bool allowWideFallback)
+        {
+            if (RuntimeNavMeshReadiness.Ready) return false;
+
+            // Inactive clones are covered by the existing early return; only active units need the hold.
+            if (!unit.activeInHierarchy) return false;
+
+            var maxSearchRadius = ResolveMaxSearchRadius(sampleRadius, allowWideFallback);
+            if (NavMesh.SamplePosition(targetPosition, out _, maxSearchRadius, NavMesh.AllAreas)) return false;
+
+            if (agent != null && agent.enabled) agent.enabled = false;
+
+            unit.transform.position = ResolveTransformFallbackPosition(targetPosition);
+            controller?.LogGroundingState("PlaceUnitOnNavMesh.HeldNoNavMesh");
+            SchedulePlacementWhenRuntimeNavMeshReady(unit, sampleRadius);
+            return true;
+        }
+
+        /// <summary>Largest radius the caller's own placement tiers search, so the hold cannot reject a hit.</summary>
+        private static float ResolveMaxSearchRadius(float sampleRadius, bool allowWideFallback)
+        {
+            return allowWideFallback
+                ? Mathf.Max(50f, sampleRadius * 3f)
+                : Mathf.Max(sampleRadius * 2f, sampleRadius + 1f);
+        }
+
+        /// <summary>Requested XZ with the resolved ground Y when available, otherwise the requested position.</summary>
+        private static Vector3 ResolveTransformFallbackPosition(Vector3 targetPosition)
+        {
+            var profile = MovementGroundingSettings.Active;
+            if (profile.PreferTerrainHeightOverNavMeshAt(targetPosition)
+                && profile.TryResolveGroundReferenceY(targetPosition, out var groundedY)
+                && groundedY <= targetPosition.y + 0.05f)
+                return new Vector3(targetPosition.x, groundedY, targetPosition.z);
+
+            return targetPosition;
+        }
+
+        private static void SchedulePlacementWhenRuntimeNavMeshReady(GameObject unit, float sampleRadius)
+        {
+            var instanceId = unit.GetInstanceID();
+            if (!s_heldForRuntimeNavMesh.Add(instanceId)) return;
+
+            RunWhenRuntimeNavMeshReady(() =>
+            {
+                s_heldForRuntimeNavMesh.Remove(instanceId);
+
+                // A pooled unit can be destroyed while the hold is pending; a re-parented one may be inactive.
+                if (unit == null || !unit.activeInHierarchy) return;
+
+                PlaceUnitOnNavMesh(unit, unit.transform.position, sampleRadius);
+            });
+        }
+
+        /// <summary>
+        ///     Disables an agent that does not belong to a <see cref="UnitController" /> while the session
+        ///     NavMesh is still loading. Returns true when the caller must defer placement to
+        ///     <see cref="RunWhenRuntimeNavMeshReady" />.
+        /// </summary>
+        public static bool HoldAgentUntilRuntimeNavMeshReady(NavMeshAgent agent)
+        {
+            if (agent == null) return false;
+            if (agent.enabled) agent.enabled = false;
+            return !RuntimeNavMeshReadiness.Ready;
+        }
+
+        /// <summary>
+        ///     Runs <paramref name="place" /> once the runtime NavMesh is ready. Checks the flag before and
+        ///     after subscribing, so a spawn that races the readiness edge is still placed.
+        /// </summary>
+        public static void RunWhenRuntimeNavMeshReady(Action place)
+        {
+            if (place == null) return;
+
+            Action handler = null;
+            handler = () =>
+            {
+                RuntimeNavMeshReadiness.ReadyChanged -= handler;
+                place();
+            };
+
+            RuntimeNavMeshReadiness.ReadyChanged += handler;
+            if (!RuntimeNavMeshReadiness.Ready) return;
+
+            RuntimeNavMeshReadiness.ReadyChanged -= handler;
+            place();
         }
 
         private static bool IsFiniteVector3(Vector3 value)

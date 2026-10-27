@@ -63,7 +63,7 @@ def cell_args():
         if len(parts) != 4:
             raise SystemExit("--cell must be name|tag|method|source, got %r" % text)
         name, tag, method, source = parts
-        if tag not in RIG or method not in ("drape", "posed", "keep"):
+        if tag not in RIG or method not in ("drape", "posed", "keep", "shoe_rigid"):
             raise SystemExit("bad --cell %r" % text)
         opts.cells.append({"name": name, "tag": tag, "method": method, "source": source})
     if not opts.cells:
@@ -114,6 +114,18 @@ def read_source(cell, helpers):
         "matrix_parent_inverse": [[float(x) for x in row] for row in src.matrix_parent_inverse],
         "parent": src.parent.name if src.parent else None,
     }
+    # The shoe recipe's material is its OWN (the authored maps), not the template's baked atlas.
+    # `stage_fit` re-opens the template after reading this, so the material must be appended AFTER
+    # that open; record what to append here.
+    images = set()
+    for slot in src.material_slots:
+        mat = slot.material
+        if mat is None or mat.node_tree is None:
+            continue
+        for node in mat.node_tree.nodes:
+            if node.bl_idname == "ShaderNodeTexImage" and node.image is not None:
+                images.add(node.image.name)
+    data["images"] = sorted(images)
     rig = bpy.data.objects.get(RIG[cell["tag"]])
     if rig is None or rig.type != "ARMATURE":
         raise SystemExit("source has no rig %r" % RIG[cell["tag"]])
@@ -181,7 +193,13 @@ def apply_cell(cell, data):
         layout["matrix_parent_inverse"] = data["matrix_parent_inverse"]
     materials = list(old_mesh.materials)
     names = [m.name if m else None for m in materials]
-    if sorted(names) != sorted(data["materials"]):
+    if cell["method"] == "shoe_rigid":
+        # THE AUTHORED MATERIAL, appended from the cell's own source blend after the template open.
+        materials = list(data.get("materials_resolved") or [])
+        if len(materials) != len(data["materials"]) or any(m is None for m in materials):
+            raise SystemExit("shoe_rigid %r: authored material could not be appended (%r)"
+                             % (cell["name"], data.get("materials_resolved")))
+    elif sorted(names) != sorted(data["materials"]):
         # Blender appends `.001` when the equip pass re-creates a material the base already carries
         # (measured on Police_Shirt: template `Police_Shirt_baked.001`, the method output
         # `Police_Shirt_baked`). The staged mesh takes the TEMPLATE's slots below, so a numeric-copy
@@ -195,17 +213,18 @@ def apply_cell(cell, data):
     template_uv = [uv.name for uv in old_mesh.uv_layers]
     source_uv = [u[0] for u in data["uv_layers"]]
     missing_uv = [name for name in template_uv if name not in source_uv]
-    if missing_uv and cell["method"] != "keep":
+    if missing_uv and cell["method"] not in ("keep", "shoe_rigid"):
         raise SystemExit("UV layers missing from %r: template %s vs source %s"
                          % (cell["name"], template_uv, source_uv))
     # Extra layers the source carries (e.g. the tiling `UVTile`) are NOT part of the shipped object:
     # the template's layers are the object's UV layout, and the adopted builds carry exactly those.
     data["uv_dropped"] = [name for name in source_uv if name not in template_uv]
-    if cell["method"] == "keep":
+    if cell["method"] in ("keep", "shoe_rigid"):
         # A committed legacy object predates the template's tiling UV set. Its shipped atlas is the
-        # one to keep; dropping the template-only layer is the whole point of a verbatim stage.
+        # one to keep; dropping the template-only layer is the whole point of a verbatim stage. A
+        # shoe_rigid cell is the same contract: the AUTHORED UVMap is the only layer it ships.
         data["uv_dropped"] += [name for name in template_uv if name not in source_uv]
-    else:
+    if cell["method"] != "keep":
         data["uv_layers"] = [u for u in data["uv_layers"] if u[0] in template_uv]
 
     mesh = bpy.data.meshes.new(old_mesh.name)
@@ -272,7 +291,7 @@ def apply_cell(cell, data):
     assert max(abs(target.matrix_parent_inverse[r][c] - layout["matrix_parent_inverse"][r][c])
                for r in range(4) for c in range(4)) <= tol
     assert sorted(c.name for c in target.users_collection) == layout["collections"]
-    if cell["method"] in ("posed", "keep"):
+    if cell["method"] in ("posed", "keep", "shoe_rigid"):
         assert [(m.name, m.type, getattr(m, "object", None).name if getattr(m, "object", None) else None)
                 for m in target.modifiers] == layout["modifiers"]
 
@@ -350,11 +369,44 @@ def run_verify(cells):
     return payload
 
 
+def append_shoe_materials(cells, sources):
+    """Append each shoe cell's AUTHORED material from its own source blend into the template.
+
+    `read_source` keeps only plain Python, and `main` re-opens the template, so the material has
+    to come back in afterwards. One append per (source, material) pair - the male and female cell
+    of one item share it. Nothing else in the template is touched.
+    """
+    cache = {}
+    for cell in cells:
+        if cell["method"] != "shoe_rigid":
+            continue
+        data = sources[cell["name"]]
+        want = tuple(n for n in data["materials"] if n)
+        key = (os.path.abspath(cell["source"]), want)
+        if key not in cache:
+            with bpy.data.libraries.load(cell["source"]) as (data_from, data_to):
+                data_to.materials = [n for n in data_from.materials if n in want]
+            loaded = [m for m in list(data_to.materials) if m is not None]
+            resolved = []
+            for name in data["materials"]:
+                if name is None:
+                    resolved.append(None)
+                    continue
+                base = re.sub(r"\.\d+$", "", name)
+                hits = [m for m in loaded if re.sub(r"\.\d+$", "", m.name) == base]
+                resolved.append(hits[-1] if hits else bpy.data.materials.get(name))
+            cache[key] = resolved
+            print("STAGE_FIT_MATERIAL|%s|%s" % (cell["name"], ", ".join(
+                m.name if m else "MISSING" for m in resolved)), flush=True)
+        data["materials_resolved"] = cache[key]
+
+
 def main():
     opts = cell_args()
     helpers = load_helpers()
     sources = {cell["name"]: read_source(cell, helpers) for cell in opts.cells}
     bpy.ops.wm.open_mainfile(filepath=opts.template)
+    append_shoe_materials(opts.cells, sources)
     staged = [apply_cell(cell, sources[cell["name"]]) for cell in opts.cells]
     os.makedirs(os.path.dirname(os.path.abspath(opts.out)), exist_ok=True)
     bpy.context.preferences.filepaths.save_version = 0

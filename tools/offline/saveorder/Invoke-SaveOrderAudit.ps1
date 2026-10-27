@@ -77,6 +77,7 @@ $outbreakPartial  = 'Assets/01_Game/01_Core/Outbreak/OutbreakGate.cs'
 $spawnPolicy      = 'Assets/01_Game/02_World/Spawning/ZombieManager.SpawnPolicy.cs'
 $registry         = 'Assets/01_Game/02_World/Spawning/ZombieManager.RegistryCorpses.cs'
 $runtimeGateway   = 'Assets/01_Game/02_World/Spawning/ZombieManager.RuntimeGateway.cs'
+$waveSpreading    = 'Assets/01_Game/02_World/Spawning/ZombieManager.WaveSpreading.cs'
 $aiSpawner        = 'Assets/01_Game/00_Framework/AI/Scripts/ZombieSpawner.cs'
 $regionManager    = 'Assets/01_Game/02_World/Regions/RegionManager.cs'
 $materializer     = 'Assets/01_Game/02_World/Spawning/RegionZombieMaterializer.cs'
@@ -152,11 +153,21 @@ Add-Check 'A8' 'Gated loading-screen prewarm reports done without latching' $gat
 
 $prewarmCoroutine = Find-Line $runtimeGateway 'private IEnumerator PrewarmZombieSpawnerPoolDeferred()'
 $coroutineGate = Find-LineAfter $runtimeGateway 'if (!OutbreakGate.AllowsSpawning)' $prewarmCoroutine
-$latched = Find-Line $runtimeGateway '_runtimeSpawnerPrewarmed = zombieSpawner.PrewarmPoolStep(target, perFrame);'
-$latchGuard = ($coroutineGate -gt 0 -and $coroutineGate -lt $latched)
+# Retargeted for the wave-spreading merge (77146148b): the latch assignment now goes through
+# TryRunRuntimePrewarmStep instead of calling PrewarmPoolStep directly. Accept either spelling so the
+# ordering claim is still checked, and additionally require the wave-spread leaf to refuse to advance
+# while gated - otherwise the merged path could report "complete" from a gated step and latch.
+$latched = Find-LineRegex $runtimeGateway '_runtimeSpawnerPrewarmed = (?:zombieSpawner\.PrewarmPoolStep\(target, perFrame\)|TryRunRuntimePrewarmStep\(prewarmTarget, perFrame\));'
+$waveStep = Find-Line $waveSpreading 'private bool TryStepWavePrewarm('
+$waveGate = Find-LineAfter $waveSpreading 'if (!OutbreakGate.AllowsSpawning)' $waveStep
+$waveGatedReturn = Find-LineAfter $waveSpreading 'return false;' $waveGate
+$waveSpawn = Find-Line $waveSpreading 'spawner.PrewarmPrefabPoolStep('
+$waveLeafGuarded = ($waveGate -gt $waveStep -and $waveGatedReturn -gt $waveGate -and $waveSpawn -gt $waveGatedReturn)
+$latchGuard = ($coroutineGate -gt 0 -and $coroutineGate -lt $latched -and $waveLeafGuarded)
 Add-Check 'A9' 'A gated PrewarmPoolStep is never latched as prewarmed' $latchGuard `
-    ("$runtimeGateway`:$coroutineGate -> :$latched") (Quote $runtimeGateway $coroutineGate) `
-    'The deferred coroutine exits before the assignment while the gate is closed; the gate-open hook requeues it.'
+    ("$runtimeGateway`:$coroutineGate -> :$latched / $waveSpreading`:$waveGate") (Quote $runtimeGateway $coroutineGate) `
+    ('The deferred coroutine exits before the assignment while the gate is closed; the gate-open hook requeues it. ' +
+     'The wave-spread leaf also returns false (not complete) while gated, so it cannot latch either.')
 
 $ensure = Find-Line $regionManager 'private void EnsureRuntimeEntities(Region region)'
 $zombieFlag = Find-Line $regionManager '_zombieMaterializedRegions'

@@ -58,6 +58,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.LiveEdit
             var adopted = 0;
             var alreadyKnown = 0;
             var offGrid = 0;
+            var skippedInactive = 0;
             var adoptedCoords = new List<WorldTileCoord>(terrains.Count);
             for (var i = 0; i < terrains.Count; i++)
             {
@@ -69,6 +70,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.LiveEdit
                         break;
                     case Adoption.AlreadyRegistered:
                         alreadyKnown++;
+                        break;
+                    case Adoption.Inactive:
+                        skippedInactive++;
                         break;
                     default:
                         offGrid++;
@@ -83,6 +87,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.LiveEdit
                 error = alreadyKnown > 0
                     ? alreadyKnown + " terrain(s) were already registered in the catalog"
                     : "found " + terrains.Count + " terrain(s) but none sat on a grid coordinate";
+                error = WithSkippedInactive(error, skippedInactive);
                 return 0;
             }
 
@@ -90,7 +95,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.LiveEdit
             for (var i = 0; i < adoptedCoords.Count; i++)
                 AdvanceToAllocated(catalog, adoptedCoords[i]);
 
-            error = offGrid > 0 ? offGrid + " terrain(s) were off the session grid and were ignored" : null;
+            error = WithSkippedInactive(
+                offGrid > 0 ? offGrid + " terrain(s) were off the session grid and were ignored" : null,
+                skippedInactive);
             return adopted;
         }
 
@@ -148,6 +155,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.LiveEdit
             var adopted = 0;
             var alreadyKnown = 0;
             var offGrid = 0;
+            var skippedInactive = 0;
             var adoptedCoords = new List<WorldTileCoord>(terrains.Count);
 
             for (var i = 0; i < terrains.Count; i++)
@@ -160,6 +168,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.LiveEdit
                         break;
                     case Adoption.AlreadyRegistered:
                         alreadyKnown++;
+                        break;
+                    case Adoption.Inactive:
+                        skippedInactive++;
                         break;
                     default:
                         offGrid++;
@@ -178,11 +189,87 @@ namespace Zombera.World.CityPipeline.WorldBuilder.LiveEdit
                 error = alreadyKnown > 0
                     ? alreadyKnown + " terrain(s) were already registered and already at or above " + upTo
                     : "found " + terrains.Count + " terrain(s) but none sat on a grid coordinate";
+                error = WithSkippedInactive(error, skippedInactive);
                 return 0;
             }
 
-            error = offGrid > 0 ? offGrid + " terrain(s) were off the session grid and were ignored" : null;
+            error = WithSkippedInactive(
+                offGrid > 0 ? offGrid + " terrain(s) were off the session grid and were ignored" : null,
+                skippedInactive);
             return adopted;
+        }
+
+        /// <summary>
+        ///     Registers ONE terrain that became active after session start and steps its tile, one legal
+        ///     transition at a time, up to <paramref name="upTo"/>. Returns true when the tile is registered at or
+        ///     above <paramref name="upTo"/>; false (with a reason) when the terrain is null/inactive, the
+        ///     coordinate is off the catalog grid, or a transition is refused.
+        /// </summary>
+        /// <remarks>
+        ///     Idempotent: a catalog entry that already holds this live terrain is only advanced, never
+        ///     re-registered. A DIFFERENT live terrain at the same coordinate is refused rather than overwritten,
+        ///     because two objects claiming one tile is exactly what <see cref="TryAdoptOne"/> guards against. Callers
+        ///     pass <see cref="WorldTileState.TerrainReady"/> - the level <c>RuntimeSession</c> adopts standing
+        ///     terrains to - so crossing into ContentReady does not fire the gameplay apply / road rebuild storm.
+        /// </remarks>
+        public static bool AdoptOne(
+            WorldTileCatalog catalog,
+            WorldTileCoord coord,
+            Terrain terrain,
+            WorldTileState upTo,
+            out string error)
+        {
+            error = null;
+            if (catalog == null)
+            {
+                error = "no tile catalog";
+                return false;
+            }
+
+            if (terrain == null || terrain.terrainData == null)
+            {
+                error = "the terrain is null or has no terrain data";
+                return false;
+            }
+
+            if (!terrain.gameObject.activeInHierarchy)
+            {
+                error = "the terrain is inactive";
+                return false;
+            }
+
+            if (!catalog.Contains(coord))
+            {
+                error = "the coordinate " + coord + " is off the catalog grid";
+                return false;
+            }
+
+            catalog.TryGetTile(coord, out var info);
+            WorldTileInfoUtility.TryGetLiveTerrain(info, out var registered);
+            if (registered != null && registered != terrain)
+            {
+                error = "the tile already holds a different live terrain";
+                return false;
+            }
+
+            // An already-registered live terrain is only advanced; only an unassigned tile is adopted.
+            if (registered == null)
+                catalog.SetTerrain(coord, terrain);
+
+            AdvanceTo(catalog, coord, upTo);
+            if (!catalog.TryGetTile(coord, out var updated))
+            {
+                error = "the tile disappeared from the catalog";
+                return false;
+            }
+
+            if (updated.State < upTo)
+            {
+                error = "the tile stopped at " + updated.State + " before reaching " + upTo;
+                return false;
+            }
+
+            return true;
         }
 
         /// <summary>
@@ -216,7 +303,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder.LiveEdit
         {
             Rejected,
             Adopted,
-            AlreadyRegistered
+            AlreadyRegistered,
+            Inactive
+        }
+
+        /// <summary>
+        ///     Reports terrains that were left unadopted because they are deactivated, so the count is not read as
+        ///     a layout bug. Returns <paramref name="note"/> unchanged when there were none.
+        /// </summary>
+        private static string WithSkippedInactive(string note, int skippedInactive)
+        {
+            if (skippedInactive <= 0) return note;
+
+            var skipped = skippedInactive + " inactive terrain(s) were skipped";
+            return string.IsNullOrEmpty(note) ? skipped : note + "; " + skipped;
         }
 
         private static Adoption TryAdoptOne(
@@ -230,6 +330,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder.LiveEdit
             coord = default;
             if (terrain?.terrainData == null)
                 return Adoption.Rejected;
+
+            // A deactivated tile is deliberately OUT OF PLAY - tile streaming switches off what is out of range - so
+            // adopting it would cover it with chunks and queue NavMesh bakes for geometry that is not live.
+            // Activating it later must re-run adoption rather than inherit a registration made while it was hidden.
+            if (!terrain.gameObject.activeInHierarchy)
+                return Adoption.Inactive;
 
             // The grid is laid out on exact tile multiples, so rounding recovers the coordinate without
             // depending on the terrain's name.

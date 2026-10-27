@@ -39,7 +39,8 @@ namespace Zombera.BaseBuilding
             // Wait until the worker has arrived at the site before doing work.
             if (!IsAtJobSite()) return;
 
-            if (_agent != null && !_agent.isStopped) _agent.isStopped = true;
+            if (_agent != null && _agent.enabled && _agent.isOnNavMesh && _agent.gameObject.activeInHierarchy && !_agent.isStopped)
+                _agent.isStopped = true;
 
             _tickTimer += Time.deltaTime;
 

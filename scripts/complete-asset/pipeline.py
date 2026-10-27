@@ -50,6 +50,7 @@ FIT = os.path.join(REPO, "scripts", "blender", "EquipClothesOnUmaBody.py")
 DRAPE = os.path.join(REPO, "scripts", "blender", "fit_cloth_drape.py")
 POSED = os.path.join(REPO, "scripts", "blender", "fit_posed_garment.py")
 BODY_SHELL = os.path.join(REPO, "scripts", "blender", "fit_glove_bodyshell.py")
+SHOE_RIGID = os.path.join(REPO, "scripts", "blender", "fit_shoe_rigid.py")
 STAGE_FIT = os.path.join(REPO, "scripts", "blender", "stage_fit.py")
 # DETAIL BIND (`items.py` row key `detail_bind`): the weld/structural-shell stage and the per-island
 # similarity bind. The weld writes the shell the drape reads; the bind runs after the drape and before
@@ -103,6 +104,24 @@ SWITCH_MEASURE = os.path.join(REPO, "scripts", "blender", "switch_measure.py")
 CLOTHES = os.path.join(REPO, "clothes-fit")
 MASTER = r"C:\Users\codyc\OneDrive\Desktop\GameDev\Blender_Game_Assets\Master\Master_with_UMA.blend"
 BLENDER = r"C:\Program Files\Blender Foundation\Blender 5.1\blender.exe"
+# RECORDED AUTHORED INPUT FOR A `detail_bind` ROW. The weld reads the AUTHORED source the recipe
+# was proved on, resolved from the ITEM NAME alone - never from `ctx.base`. MEASURED (build 382):
+# `--only fit` with base = build363's assembled made the weld read that assembled blend's cut
+# Police_Shirt (1321 v / 55 islands, shell 649 v / 614 f) instead of the authored 54-island source
+# (1504 v, shell 777 v / 744 f), so the drape + bind diverged (1321 v, 54 details / 672, stand-off
+# -0.99). A full run from `clothes-base.blend` read the authored source and reproduced the shipped
+# 1504-v object. The input is a property of the RECIPE, not of the run's base, so `--only fit`,
+# `--from N` and a full run all resolve it the same way. `items.WELD_INPUTS` may override an entry
+# without touching this file; `pipeline.py --check` refuses a recorded blend that does not exist.
+WELD_INPUTS = {
+    "Police_Shirt": os.path.join(CLOTHES, "clothes-base.blend"),
+}
+# RECORDED AUTHORED INPUT FOR A `shoe_rigid` ROW. The authored shoe (and its own textures) is in
+# `clothes-base.blend`; the pipeline must NOT read `ctx.base` (under `--only fit` that is a previous
+# build's assembled blend whose `<Item>` is a cut/remeshed object - the foil look). Keyed by item.
+SHOE_INPUTS = dict((name, os.path.join(CLOTHES, "clothes-base.blend")) for name in (
+    "Black_Canvas_Shoes", "Black_Dress_Shoes", "Black_Thongs", "Red_Joggers",
+    "Brown_Cowboy_Boots", "Camo_boots", "Swat Boots"))
 
 sys.path.insert(0, HERE)
 import diag_sheet  # noqa: E402
@@ -904,6 +923,23 @@ def stage_assemble(run, ctx):
     return out
 
 
+def resolve_path(path):
+    """Resolve a USER-SUPPLIED path against the REPO ROOT, never the launch directory.
+
+    MEASURED (build 381). `--base clothes-fit\\build363\\steps\\03-assemble\\assembled.blend` was
+    handed to Windows as-is, so a process launched from `C:\\` looked for
+    `C:\\clothes-fit\\...` and the bind failed. A path typed for this project means
+    "relative to the repo", the same grammar `python scripts\\complete-asset\\pipeline.py`
+    already uses, so that is where it is resolved. Absolute paths are left untouched.
+    """
+    if not path:
+        return path
+    path = os.path.expanduser(path)
+    if not os.path.isabs(path):
+        path = os.path.join(REPO, path)
+    return os.path.abspath(path)
+
+
 def resolve_base(opts):
     """The blend a full run assembles from.
 
@@ -914,8 +950,11 @@ def resolve_base(opts):
     METHOD fit, which is why every drape/posed cell reads its own recorded `stage.json` blend
     instead of this build's assembled file (see `method_inputs`). The explicit path is kept, with
     a note; `--from` remains the only supported way to start from a previous build's output.
+
+    A relative `--base` is REPO-relative (`resolve_path`), so the same command cannot resolve to
+    `C:\\...` from one launch directory and to the repo from another.
     """
-    base = opts.base or MASTER
+    base = resolve_path(opts.base) if opts.base else MASTER
     if opts.base_build:
         return base
     snapshot = os.path.join(CLOTHES, "clothes-base.blend")
@@ -923,6 +962,25 @@ def resolve_base(opts):
         print("  NOTE    --base is the fitted RECORD snapshot: equip rows reproduce the shipped "
               "lineage; method cells read their own recorded shipped input", flush=True)
     return base
+
+
+def weld_input(item):
+    """The AUTHORED blend the detail-weld recipe for `item` was proved on.
+
+    Resolved from the item name alone, so a `--only fit` resume, a `--from N` run and a full run
+    read the same authored object. Returning "" means no authored input is recorded, which
+    `stage_weld` refuses instead of silently welding whatever the run's base happens to hold.
+    """
+    path = (getattr(registry, "WELD_INPUTS", {}) or {}).get(item) or WELD_INPUTS.get(item, "")
+    return os.path.abspath(path) if path else ""
+
+
+
+def shoe_input(item):
+    """The AUTHORED blend a `shoe_rigid` recipe reads; never the run's `ctx.base`."""
+    path = (getattr(registry, "SHOE_INPUTS", {}) or {}).get(item) or SHOE_INPUTS.get(item, "")
+    return os.path.abspath(path) if path else ""
+
 
 
 def fit_groups(rows):
@@ -1400,20 +1458,170 @@ def stage_bodyshell_cells(run, ctx, cells):
     return cells
 
 
+def stage_shoe_cells(run, ctx, cells):
+    """The rigid authored-shoe recipe, on THIS build's own equip objects.
+
+    Copy of `stage_bodyshell_cells`'s shape: one method Blender writes every cell from the AUTHORED
+    shoe (recorded in `SHOE_INPUTS` / `items.SHOE_INPUTS`, never the run's base), then the committed
+    stager copies those exact coordinates over this build's object. The method output is asserted
+    SHA1-equal to the staged mesh, so "the build is the recipe" is a proof, not a claim.
+    """
+    if not cells:
+        return []
+    if not ctx.fitted:
+        raise SystemExit("shoe_rigid cells need the fit step's own fitted.blend")
+    items, races = [], []
+    for cell in cells:
+        if cell["item"] not in items:
+            items.append(cell["item"])
+        if cell["tag"] not in races:
+            races.append(cell["tag"])
+    spec = {}
+    blends = {}
+    for cell in cells:
+        row = cell["row"]
+        blend = shoe_input(cell["item"])
+        if not blend or not os.path.isfile(blend):
+            raise SystemExit("shoe_rigid: %s has no authored blend on disk (recorded: %s). Record it "
+                             "in pipeline.SHOE_INPUTS (or items.SHOE_INPUTS); reading ctx.base would "
+                             "fit a cut object." % (cell["item"], blend or "nothing recorded"))
+        blends[cell["item"]] = blend
+        scale = row.get("shoe_scale") or {}
+        if not scale:
+            raise SystemExit("shoe_rigid: %s has no shoe_scale row value" % cell["item"])
+        spec[cell["item"]] = dict(scale, source=row.get("shoe_source") or cell["item"])
+    distinct = sorted({os.path.normcase(path) for path in blends.values()})
+    if len(distinct) != 1:
+        raise SystemExit("shoe_rigid cells name more than one authored blend: %s" % distinct)
+    authored = blends[items[0]]
+    out_dir = run.log("shoe-rigid")
+    textures = os.path.join(CLOTHES, os.environ.get("SHOE_TEX_DIR", "shoe-authored-textures"))
+    cells_blend = os.path.join(out_dir, "cells.blend")
+    report_json = os.path.join(out_dir, "build_report.json")
+    spec_path = run.log("shoe-spec.json")
+    with open(spec_path, "w", encoding="utf-8") as handle:
+        json.dump(spec, handle, indent=1)
+    log = run.log("shoe-rigid.log")
+    for cell in cells:
+        run.line("FIT_METHOD|%s|shoe_rigid|-|input=%s" % (cell["object"], authored))
+    args = ["--factory-startup", "--python", SHOE_RIGID, "--", "--source", authored,
+            "--template", ctx.fitted, "--spec", spec_path, "--items", ",".join(items),
+            "--races", ",".join(races), "--out", out_dir, "--tex-root", textures,
+            "--cells-out", cells_blend, "--report", report_json]
+    text = blender(args, log)
+    saved = "SHOE_RIGID_SAVED|" in text and os.path.isfile(cells_blend)
+    run.gate("15 shoe-rigid cells built from the authored shoe",
+             (saved, "%d cell(s) <- %s, %s" % (len(cells), short(authored), short(cells_blend))
+              if saved else "no SHOE_RIGID_SAVED marker or no cells blend"))
+    if not saved:
+        return cells
+    report = {}
+    try:
+        with open(report_json, encoding="utf-8") as handle:
+            report = json.load(handle)
+    except (OSError, ValueError):
+        report = {}
+    # Textures: base 2048 (Swat is authored at 1024), ORM/normal 1024; every cell has its maps.
+    missing, wrong = [], []
+    for item in items:
+        maps = report.get("textures", {}).get(item) or []
+        roles = {row["role"]: row for row in maps}
+        for need in ("basecolor", "normal"):
+            if need not in roles:
+                missing.append("%s_%s" % (item, need))
+        if not any(k in roles for k in ("orm", "roughness", "metallic")):
+            missing.append("%s_orm" % item)
+        for row in maps:
+            w, h = row["size"]
+            if row["role"] in ("basecolor", "other", "mask"):
+                want = 1024 if item == "Swat Boots" else 2048
+                if w != want or h != want:
+                    wrong.append("%s_%s=%dx%d" % (item, row["role"], w, h))
+            elif w > 1024 or h > 1024:
+                wrong.append("%s_%s=%dx%d" % (item, row["role"], w, h))
+    run.gate("16 authored shoe maps staged at 2048 base / 1024 ORM+normal",
+             (not missing and not wrong,
+              "%d map(s) in %s" % (sum(len(report.get("textures", {}).get(i) or []) for i in items),
+                                   short(textures))
+              if not missing and not wrong else
+              "missing: %s; wrong: %s" % (", ".join(missing[:4]), ", ".join(wrong[:4]))))
+    bad_weights = [name for name, row in (report.get("cells") or {}).items()
+                   if not (0.999 <= row["weights"]["sum_min"]
+                           and row["weights"]["sum_max"] <= 1.001)]
+    run.gate("17 shoe-rigid weights sum to 1", (not bad_weights,
+                                               "all %d cell(s) at 0.999..1.001" % len(cells)
+                                               if not bad_weights else ", ".join(bad_weights)))
+    # STAGE the method's exact coordinates over this build's own equip object.
+    summary_path = run.log("fit-shoe-stage.json")
+    verify_path = run.log("fit-shoe-verify.json")
+    stage_args = [ctx.fitted, "--python", STAGE_FIT, "--", "--template", ctx.fitted, "--out",
+                  ctx.fitted, "--summary", summary_path, "--verify-json", verify_path]
+    for cell in cells:
+        stage_args += ["--cell", "%s|%s|shoe_rigid|%s" % (cell["object"], cell["tag"], cells_blend)]
+    stage_log = run.log("shoe-stage.log")
+    blender(stage_args, stage_log)
+    summary = {}
+    try:
+        with open(summary_path, encoding="utf-8") as handle:
+            summary = json.load(handle)
+    except (OSError, ValueError):
+        summary = {}
+    staged = {row["object"]: row for row in summary.get("cells", [])}
+    moved = [name for name, row in staged.items() if row.get("max_displacement_m")]
+    run.gate("18 shoe-rigid staged with 0 vertex displacement",
+             (not moved and len(staged) == len(cells),
+              "%d/%d staged, moved: %s" % (len(staged), len(cells), ", ".join(moved) or "none")))
+    mismatched = []
+    for cell in cells:
+        want = (report.get("cells", {}).get("%s|%s" % (cell["item"], cell["tag"])) or {})
+        got = staged.get(cell["object"]) or {}
+        if not want or got.get("staged_co_sha1") != want.get("local_sha1"):
+            mismatched.append(cell["object"])
+    run.gate("19 staged shoe == method output (SHA1)",
+             (not mismatched, "all %d cell(s) SHA1-equal" % len(cells) if not mismatched else
+              ", ".join(mismatched)))
+    for_spec = [dict(cell, out_blend=cells_blend, input_blend=authored, input_recorded=True)
+                for cell in cells]
+    update_spec_methods(run.log("spec.json"), for_spec, summary)
+    try:
+        with open(ctx.fit_report, "a", encoding="utf-8") as handle:
+            handle.write("\n  --- rigid authored-shoe recipe (authored mesh + own textures) ---\n")
+            for cell in cells:
+                handle.write("  SHOE_RIGID|%s|fit_shoe_rigid.py|input=%s\n"
+                             % (cell["object"], authored))
+    except OSError:
+        pass
+    run.note("shoe-rigid: %d cell(s) from the authored shoe; maps in %s"
+             % (len(cells), short(textures)))
+    run.record(log, cells_blend, report_json, summary_path, verify_path, textures)
+    return cells
+
+
+
 def stage_weld(run, ctx, item):
     """Weld the authored detail islands to the structural shell and write the shell blend.
 
-    The shell blend is a copy of THIS build's base (read-only) whose `<item>` object is the authored
-    structural island; the drape reads it instead of the cut retopo. The weld report carries the
-    topology proof (`islands_after=1`, `nonmanifold_edges=0`) and the detail list. The base is never
-    saved.
+    The shell blend is a copy of the AUTHORED blend the recipe was proved on (recorded in
+    `WELD_INPUTS`, read-only) whose `<item>` object is the authored structural island; the drape
+    reads it instead of the cut retopo. It is deliberately NOT `ctx.base`: under `--only fit` the
+    base is a previous build's assembled blend, whose cut object is the wrong topology (build 382).
+    The weld report carries the topology proof (`islands_after=1`, `nonmanifold_edges=0`) and the
+    detail list. The input blend is never saved.
     """
+    source_blend = weld_input(item)
+    if not source_blend or not os.path.isfile(source_blend):
+        raise SystemExit(
+            "detail weld: %s has no authored source blend on disk (recorded: %s). A `detail_bind` "
+            "row must record the authored blend its recipe was proved on in pipeline.WELD_INPUTS "
+            "(or items.WELD_INPUTS); welding the run's --base would read a cut/assembled object."
+            % (item, source_blend or "nothing recorded"))
     slug = registry.slug(item)
     shell = run.log(os.path.join("weld", "%s_shell.blend" % slug))
     report = run.log(os.path.join("weld", "%s_weld.json" % slug))
     log = run.log("weld-%s.log" % slug)
+    run.line("WELD_INPUT|%s|%s" % (item, source_blend))
     text = blender(["--factory-startup", "--python", WELD, "--",
-                    "--blend", ctx.base, "--source", item,
+                    "--blend", source_blend, "--source", item,
                     "--out-shell", shell, "--report", report], log)
     data = {}
     try:
@@ -1435,9 +1643,9 @@ def stage_weld(run, ctx, item):
 def run_detail_binds(run, ctx, cells, method_dir):
     """Run the per-island detail bind on every welded drape cell, BEFORE it is staged.
 
-    Input: the drape output blend + the pre-drape shell blend (from the weld) + the full authored
-    source (this build's base). Output: a blend whose `<item>_<tag>` object is the shell + all detail
-    islands. The drape's own output is kept, named `*_drape`, so the bind's input is inspectable.
+    Input: the drape output blend + the pre-drape shell blend (from the weld) + the AUTHORED source
+    the weld read. Output: a blend whose `<item>_<tag>` object is the shell + all detail islands.
+    The drape's own output is kept, named `*_drape`, so the bind's input is inspectable.
     """
     bound = []
     for cell in cells:
@@ -1448,9 +1656,16 @@ def run_detail_binds(run, ctx, cells, method_dir):
         out_blend = os.path.join(method_dir, stem + ".blend")
         out_report = os.path.join(method_dir, stem + ".json")
         log = run.log("bind-%s.log" % stem)
+        # `--full` is the SAME authored source the weld read. Under `--only fit` `ctx.base` is a
+        # previous build's assembled blend, whose `<item>` is the cut object - not the 54-island
+        # authored source the bind needs (build 382 bound 54 islands / 672 verts instead of 53 / 727).
+        source_blend = cell.get("weld_input") or weld_input(cell["item"])
+        if not source_blend or not os.path.isfile(source_blend):
+            raise SystemExit("detail bind: %s has no authored source blend on disk (recorded: %s)"
+                             % (cell["item"], source_blend or "nothing recorded"))
         print("    detail bind %-24s <- %s" % (cell["object"], short(cell["out_blend"])), flush=True)
         blender(["--background", cell["out_blend"], "--python", BIND, "--",
-                 "--fit", cell["out_blend"], "--shell", cell["weld_shell"], "--full", ctx.base,
+                 "--fit", cell["out_blend"], "--shell", cell["weld_shell"], "--full", source_blend,
                  "--object", cell["object"], "--race", cell["tag"],
                  "--out", out_blend, "--report", out_report], log)
         ok = os.path.isfile(out_blend) and os.path.getsize(out_blend) > 0
@@ -1490,6 +1705,7 @@ def stage_method_cells(run, ctx, cells, groups_before):
         if cell["item"] in welded:
             cell = dict(cell)
             cell["weld_shell"], cell["weld_report"] = welded[cell["item"]]
+            cell["weld_input"] = weld_input(cell["item"])
             cell["input_blend"] = cell["weld_shell"]
             cell["input_recorded"] = bool(cell["weld_shell"])
         prepared.append(cell)
@@ -1593,8 +1809,11 @@ def stage_fit(run, ctx):
     all_methods = method_cells(fit_rows, run.bodies)
     # A body-shell cell is not a drape/posed method: it runs LAST, on this build's own fitted glove,
     # and replaces the object in the blend rather than staging a single object over an equip template.
+    # A shoe_rigid cell is the footwear analogue but reads the AUTHORED shoe, so it runs after the
+    # glove pass and is staged through `stage_fit --cell ... shoe_rigid`.
     shells = [cell for cell in all_methods if cell["method"] == "bodyshell"]
-    methods = [cell for cell in all_methods if cell["method"] != "bodyshell"]
+    shoes = [cell for cell in all_methods if cell["method"] == "shoe_rigid"]
+    methods = [cell for cell in all_methods if cell["method"] not in ("bodyshell", "shoe_rigid")]
     for row in ctx.rows:
         run.line("FIT_ARGS|%s|%s" % (row["source_object"], row.get("fit_args") or "none"))
     if ctx.dry:
@@ -1609,6 +1828,8 @@ def stage_fit(run, ctx):
                          % (i, len(groups), ", ".join(group["names"]), group["fit_args"] or "none"))
         for cell in all_methods:
             where = ("this build's fitted authored glove" if cell["method"] == "bodyshell"
+                     else "the AUTHORED shoe recorded in SHOE_INPUTS"
+                     if cell["method"] == "shoe_rigid"
                      else short(cell.get("input_blend") or "this build's assembled.blend"))
             run.note("(dry-run) cell %-28s %s %-5s: %s %s <- %s"
                      % (cell["object"], cell["tag"], cell["body"], cell["method"],
@@ -1731,6 +1952,10 @@ def stage_fit(run, ctx):
     # its texture source), not a recorded input from another build, and they replace the object in a
     # full copy of the fitted scene. See fit_glove_bodyshell.py for the accepted method.
     stage_bodyshell_cells(run, ctx, shells)
+    # RIGID AUTHORED SHOES LAST: they source the authored shoe + its own textures from a recorded
+    # input, and replace this build's equip object with that exact geometry.
+    if shoes:
+        stage_shoe_cells(run, ctx, shoes)
     return out
 
 
@@ -2430,7 +2655,7 @@ def cmd_promote(opts):
     except ValueError:
         raise SystemExit("--build must be a number for --promote-retopo, got %r" % opts.build)
     row = registry.resolve(item)
-    base = opts.base or MASTER
+    base = resolve_path(opts.base) if opts.base else MASTER
     if not os.path.exists(base):
         raise SystemExit("base blend not found: %s" % base)
     budget = int(row["poly_budget"])

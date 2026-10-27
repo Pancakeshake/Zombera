@@ -54,8 +54,12 @@ namespace Zombera.AI
 
             if (disableNavMeshAgentOnDeath && _navMeshAgent != null && _navMeshAgent.enabled)
             {
-                _navMeshAgent.isStopped = true;
-                _navMeshAgent.ResetPath();
+                if (_navMeshAgent.isOnNavMesh && _navMeshAgent.gameObject.activeInHierarchy)
+                {
+                    _navMeshAgent.isStopped = true;
+                    _navMeshAgent.ResetPath();
+                }
+
                 _navMeshAgent.enabled = false;
             }
 

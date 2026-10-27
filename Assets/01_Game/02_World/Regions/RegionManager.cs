@@ -5,6 +5,7 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.AI;
 using Zombera.AI;
+using Zombera.Characters;
 using Zombera.Core;
 using Zombera.Systems;
 using Zombera.World.Simulation;
@@ -385,7 +386,25 @@ namespace Zombera.World.Regions
             // the entity is repositioned using direct transform moves each slow tick.
             var agent = entity.GetComponent<NavMeshAgent>();
 
-            if (agent != null) agent.enabled = !reduced;
+            if (agent == null) return;
+
+            // The opposite transition switches the agent on, and an agent enabled with no NavMesh under it
+            // only logs "Failed to create agent" and leaves the unit off-mesh until Update catches it a
+            // frame later. Re-assert the same hold the spawners use before activation instead; a baked or
+            // local NavMesh keeps today's immediate enable.
+            if (!reduced && !RuntimeNavMeshReadiness.Ready
+                && !UnitNavUtils.IsNavMeshReadyAt(entity.transform.position))
+            {
+                var controller = brain.Controller;
+
+                if (controller != null)
+                {
+                    controller.HoldAgentBeforeActivation();
+                    return;
+                }
+            }
+
+            agent.enabled = !reduced;
         }
 
         private void GenerateRegionGrid()
