@@ -59,6 +59,10 @@ namespace Zombera.World.Regions
         [SerializeField] private SurvivorSpawner survivorSpawner;
         [SerializeField] private float reducedLayerBrainTickInterval = 1f;
 
+        [Tooltip("Region zombies a region may add per layer evaluation while topping up to the outbreak target.")]
+        [SerializeField] [Min(1)]
+        private int maxRegionZombieSpawnsPerEvaluation = 4;
+
         [Header("Debug")] [SerializeField] private bool drawRegionBoundaries = true;
 
         private readonly Dictionary<ZombieController, float> _baselineBrainTicks = new();
@@ -302,10 +306,22 @@ namespace Zombera.World.Regions
             // The regionSizeMeters field on RegionManager controls granularity.
         }
 
+        /// <summary>
+        ///     Tops the region up toward the outbreak-ramped target, adding at most
+        ///     <see cref="maxRegionZombieSpawnsPerEvaluation" /> zombies per evaluation.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THE TARGET IS RE-COMPUTED HERE RATHER THAN LATCHED. The gate can open while a region is
+        ///     already materialised - no layer change will ever revisit it - and the multiplier rises every day
+        ///     after that. A one-way "materialised" latch therefore either releases the whole population on the
+        ///     opening frame (the day-2 burst) or never lets the population grow with the ramp. The latch is now
+        ///     written only once the runtime count actually reaches the target; until then each evaluation adds
+        ///     at most the per-region budget. De-materialisation is untouched: it still stores the observed
+        ///     population in <see cref="RegionZombieMaterializer.ConvertRegionRuntimeToData" />.
+        /// </remarks>
         private void EnsureZombieEntities(Region region)
         {
-            if (region == null || _zombieMaterializedRegions.Contains(region)) return;
-            if (zombieSpawner == null) return;
+            if (region == null || zombieSpawner == null) return;
 
             if (!OutbreakGate.AllowsSpawning)
             {
@@ -313,8 +329,22 @@ namespace Zombera.World.Regions
                 return;
             }
 
-            zombieSpawner.SpawnForRegion(region, region.zombiePopulation, region.RuntimeZombies);
-            _zombieMaterializedRegions.Add(region);
+            var target = OutbreakGate.ResolveRegionZombieTarget(region.zombiePopulation,
+                OutbreakGate.SpawnRateMultiplier);
+
+            if (target <= 0) return;
+
+            if (region.RuntimeZombies.Count == target)
+            {
+                _zombieMaterializedRegions.Add(region);
+                return;
+            }
+
+            var budget = Mathf.Max(1, maxRegionZombieSpawnsPerEvaluation);
+            zombieSpawner.SpawnForRegion(region, target, region.RuntimeZombies, budget);
+
+            if (region.RuntimeZombies.Count >= target) _zombieMaterializedRegions.Add(region);
+            else _zombieMaterializedRegions.Remove(region);
         }
 
         private void TryMaterializeZombies(Region region, WorldSimulationLayer targetLayer)

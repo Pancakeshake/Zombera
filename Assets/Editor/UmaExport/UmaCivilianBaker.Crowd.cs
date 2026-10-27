@@ -46,6 +46,12 @@ namespace Zombera.Editor
             public bool IsCrowd;
             public string ReportPath;
 
+            /// <summary>PNG bytes this bake actually wrote (crowd report); reused assets are not written.</summary>
+            public readonly TextureWriteBudget TextureBudget = new();
+
+            /// <summary>Textures the prefab references from disk instead of writing a new one.</summary>
+            public int ReusedTextureCount;
+
             public static CivilianBakeRequest Legacy(int seed) => new()
             {
                 Seed = seed,
@@ -80,9 +86,13 @@ namespace Zombera.Editor
             public readonly int SubMeshes;
             public readonly int Materials;
             public readonly float AtlasMb;
+            public readonly long TextureBytes;
+            public readonly int TextureCount;
+            public readonly int MaxTextureDim;
 
             public CivilianBakeSummary(
-                bool ok, string error, string details, int verts, int tris, int subMeshes, int materials, float atlasMb)
+                bool ok, string error, string details, int verts, int tris, int subMeshes, int materials,
+                float atlasMb, long textureBytes, int textureCount, int maxTextureDim)
             {
                 Ok = ok;
                 Error = error;
@@ -92,13 +102,17 @@ namespace Zombera.Editor
                 SubMeshes = subMeshes;
                 Materials = materials;
                 AtlasMb = atlasMb;
+                TextureBytes = textureBytes;
+                TextureCount = textureCount;
+                MaxTextureDim = maxTextureDim;
             }
 
             public static CivilianBakeSummary Fail(string error, string details = null) =>
-                new(false, error, details, 0, 0, 0, 0, 0f);
+                new(false, error, details, 0, 0, 0, 0, 0f, 0L, 0, 0);
 
             public CivilianBakeSummary WithFailure(string error) =>
-                new(false, error, Details, Verts, Tris, SubMeshes, Materials, AtlasMb);
+                new(false, error, Details, Verts, Tris, SubMeshes, Materials, AtlasMb, TextureBytes,
+                    TextureCount, MaxTextureDim);
         }
 
         /// <summary>Bakes one civilian. Never throws; every failure is reported and written to the report file.</summary>
@@ -172,7 +186,7 @@ namespace Zombera.Editor
                     return FailAndReport(request, report, "SaveAsPrefabAsset produced no prefab.");
 
                 DescribePrefab(prefab, report);
-                var summary = Summarise(prefab, report);
+                var summary = Summarise(prefab, request, report);
                 if (request.IsCrowd)
                     WriteProfileSidecar(request, capturedProfile, report);
 
@@ -267,8 +281,15 @@ namespace Zombera.Editor
                                       " (restored afterwards)");
                 }
 
+                CrowdAtlasSwap atlasSwap = null;
                 try
                 {
+                    // CROWD ONLY: an Atlas material lets UMA merge body + garments into one
+                    // GeneratedMaterial. Applied here - after the outfit is on the recipe and before the
+                    // single synchronous generate - and undone in the same finally as the atlas override.
+                    if (request.IsCrowd)
+                        atlasSwap = CrowdAtlasSwap.Apply(umaData, report);
+
                     // BuildCharacter only flags the UMAData dirty; the generator would pick it up on a
                     // later frame, which never comes in edit mode. Drive it synchronously.
                     generator.GenerateSingleUMA(umaData, true);
@@ -277,6 +298,8 @@ namespace Zombera.Editor
                 {
                     if (request.AtlasSize > 0)
                         generator.atlasResolution = previousAtlas;
+                    if (atlasSwap != null)
+                        atlasSwap.Restore(report);
                 }
 
                 report.AppendLine("generator.atlasResolution restored=" + generator.atlasResolution);

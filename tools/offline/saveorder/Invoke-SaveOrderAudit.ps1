@@ -69,6 +69,7 @@ $saveManager      = 'Assets/01_Game/02_World/SaveIntegration/SaveManager.cs'
 $worldSave        = 'Assets/01_Game/02_World/SaveIntegration/WorldSaveProvider.cs'
 $zombieSave       = 'Assets/01_Game/02_World/SaveIntegration/ZombieSaveProvider.cs'
 $gate             = 'Assets/01_Game/01_Core/Outbreak/OutbreakGate.cs'
+$outbreakRegions  = 'Assets/01_Game/01_Core/Outbreak/OutbreakGate.Regions.cs'
 $dayNight         = 'Assets/01_Game/01_Core/Environment/DayNightController.cs'
 $worldSession     = 'Assets/01_Game/02_World/Orchestration/GameManager.WorldSession.cs'
 $zombieManager    = 'Assets/01_Game/02_World/Spawning/ZombieManager.cs'
@@ -85,6 +86,7 @@ $worldEvents      = 'Assets/01_Game/02_World/Events/WorldEventSystem.cs'
 $playerSpawner    = 'Assets/01_Game/02_World/Bootstrap/PlayerSpawner.Utility.cs'
 $worldManagerSim  = 'Assets/01_Game/02_World/Streaming/WorldManager.Simulation.cs'
 $gameLifecycle    = 'Assets/01_Game/02_World/Orchestration/GameManager.Lifecycle.cs'
+$provisioner      = 'Assets/01_Game/02_World/Orchestration/WorldRuntimeProvisioner.cs'
 
 # ---- a. ordering -----------------------------------------------------------
 $restoreMethod = Find-Line $saveManager 'private void RestoreRuntimeState(GameSaveData saveData)'
@@ -248,6 +250,72 @@ $autoStart = Find-Line $gameLifecycle 'if (autoStartSessionForTesting) StartNewG
 Add-Check 'A18' 'A fresh world always starts on day 1' ($dayInit -gt 0 -and $writerFiles.Count -eq 1 -and $autoStart -gt 0) `
     ("$dayNight`:$dayInit") (Quote $dayNight $dayInit) `
     ('Only one writer file for DayNumber = ' + ($writers -join ', ') + '; Boot/auto-start goes through StartNewGame (GameManager.Lifecycle.cs:' + $autoStart + ').')
+
+# ---- d. burst: region ramp, tracking, one manager, event horde -------------
+# a. The region target is a pure ceil(population x multiplier) helper, not the raw population.
+$targetHelper = Find-Line $outbreakRegions 'public static int ResolveRegionZombieTarget('
+$targetCeil   = Find-Line $outbreakRegions 'Mathf.CeilToInt(population * spawnRateMultiplier)'
+$targetUse    = Find-Line $regionManager 'OutbreakGate.ResolveRegionZombieTarget(region.zombiePopulation,'
+Add-Check 'B1' 'A region target is ceil(population x SpawnRateMultiplier)' `
+    ($targetHelper -gt 0 -and $targetCeil -gt $targetHelper -and $targetUse -gt 0) `
+    ("$outbreakRegions`:$targetHelper / $regionManager`:$targetUse") (Quote $outbreakRegions $targetCeil) `
+    'The ramp helper is pure in OutbreakGate.Regions.cs and RegionManager feeds it the live multiplier.'
+
+# a. Top-up is budgeted per region per evaluation instead of replaying the whole population.
+$budgetField = Find-Line $regionManager 'private int maxRegionZombieSpawnsPerEvaluation = 4;'
+$budgetPass  = Find-Line $regionManager 'zombieSpawner.SpawnForRegion(region, target, region.RuntimeZombies, budget);'
+$budgetParam = Find-Line $materializer 'int maxSpawnsThisTick'
+$budgetLoop  = Find-Line $materializer 'while (runtimeBuffer.Count < targetCount && spawnedThisTick < spawnBudget)'
+Add-Check 'B2' 'Region top-up is rate-limited to N spawns per evaluation tick' `
+    ($budgetField -gt 0 -and $budgetPass -gt 0 -and $budgetParam -gt 0 -and $budgetLoop -gt 0) `
+    ("$regionManager`:$budgetPass / $materializer`:$budgetLoop") (Quote $materializer $budgetLoop) `
+    'maxRegionZombieSpawnsPerEvaluation defaults to 4 and the spawn loop stops at spawnedThisTick < spawnBudget.'
+
+# a. The "materialised" latch is written only after the budgeted spawn, i.e. on reachable-target checks.
+$targetCompare = Find-Line $regionManager 'if (region.RuntimeZombies.Count >= target)'
+$latchAfterBudget = Find-LineAfter $regionManager '_zombieMaterializedRegions.Add(region);' $budgetPass
+Add-Check 'B3' 'The region latch is set only once the target count is reached' `
+    ($targetCompare -gt $budgetPass -and $latchAfterBudget -gt $budgetPass) `
+    ("$regionManager`:$targetCompare -> :$latchAfterBudget") (Quote $regionManager $targetCompare) `
+    'The early return latches on Count == target; after a budgeted spawn it latches only when Count >= target.'
+
+# a. De-materialisation keeps storing the observed population; the ramp does not rewrite it.
+$storesObserved = Find-Line $materializer 'region.zombiePopulation = aliveCount;'
+$rampInMaterializer = Find-Line $materializer 'ResolveRegionZombieTarget'
+Add-Check 'B4' 'De-materialisation stores the observed population, not the ramp target' `
+    ($storesObserved -gt 0 -and $rampInMaterializer -eq 0) `
+    ("$materializer`:$storesObserved") (Quote $materializer $storesObserved) `
+    'ConvertRegionRuntimeToData still writes aliveCount; the ramp helper is never consulted on that path.'
+
+# b. Region zombies are tracked: bound to the pooled spawner, and the last-resort path publishes too.
+$bindCall       = Find-Line $provisioner 'zombieMaterializer?.BindRuntimeSpawner(zombieSpawner);'
+$bindMethod     = Find-Line $materializer 'public void BindRuntimeSpawner(AI.ZombieSpawner spawner)'
+$fallbackPublish = Find-Line $materializer 'CoreEventBus.PublishGlobal(new ZombieSpawnedEvent'
+$pooledPublish  = Find-Line $aiSpawner 'CoreEventBus.PublishGlobal(new ZombieSpawnedEvent'
+Add-Check 'B5' 'Every region zombie is published to ZombieManager (pooled path or fallback)' `
+    ($bindCall -gt 0 -and $bindMethod -gt 0 -and $fallbackPublish -gt 0 -and $pooledPublish -gt 0) `
+    ("$provisioner`:$bindCall / $materializer`:$fallbackPublish") (Quote $materializer $fallbackPublish) `
+    'Provisioning binds the live spawner (the sole pooled publisher); the raw Instantiate fallback now publishes ZombieSpawnedEvent itself.'
+
+# c. One ZombieManager: adopt an existing (preferably initialised) one, create only when none exists.
+$findManagers  = Find-Line $provisioner 'FindObjectsByType<ZombieManager>('
+$preferInit    = Find-Line $provisioner 'if (manager.IsInitialized) return manager;'
+$createManager = Find-Line $provisioner 'runtimeRoot.AddComponent<ZombieManager>();'
+$bindLog       = Find-Line $provisioner 'ZombieManager bound:'
+$blindAdd      = Find-Line $provisioner 'FindOrCreateWorldComponent<ZombieManager>'
+Add-Check 'C1' 'The provisioner reuses the persistent ZombieManager instead of adding a second' `
+    ($findManagers -gt 0 -and $preferInit -gt $findManagers -and $createManager -gt $findManagers -and
+     $bindLog -gt 0 -and $blindAdd -eq 0) `
+    ("$provisioner`:$findManagers -> :$createManager") (Quote $provisioner $bindLog) `
+    'An initialised manager wins; AddComponent is the no-candidate fallback; the blind FindOrCreateWorldComponent call is gone and the choice logs once.'
+
+# d. Event hordes obey the same ramp as ambient waves.
+$hordeScale = Find-Line $worldEvents 'OutbreakGate.ScaleSpawnCount(requestedHordeSize, OutbreakGate.SpawnRateMultiplier);'
+$hordeCall  = Find-Line $worldEvents 'zombieManager.SpawnZombieWave(selectedZombieType, spawnCenter, hordeSize,'
+Add-Check 'D1' 'World-event horde size is scaled by the outbreak ramp' `
+    ($hordeScale -gt 0 -and $hordeCall -gt $hordeScale) `
+    ("$worldEvents`:$hordeScale -> :$hordeCall") (Quote $worldEvents $hordeScale) `
+    'SpawnZombieWave is called directly and does not scale, so the horde size is ramped before the call.'
 
 # ---- output ---------------------------------------------------------------
 Write-Output ''

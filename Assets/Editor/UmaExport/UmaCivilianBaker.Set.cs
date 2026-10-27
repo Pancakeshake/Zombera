@@ -155,9 +155,11 @@ namespace Zombera.Editor
         {
             var line = string.Format(
                 CultureInfo.InvariantCulture,
-                "race={0} seed={1} verts={2} tris={3} submeshes={4} materials={5} atlasMB={6:F2} seconds={7:F1} state={8}",
+                "race={0} seed={1} verts={2} tris={3} submeshes={4} materials={5} atlasMB={6:F2} " +
+                "texMB={7:F2} texCount={8} maxTexDim={9} seconds={10:F1} state={11}",
                 entry.RaceName, entry.Seed, summary.Verts, summary.Tris, summary.SubMeshes, summary.Materials,
-                summary.AtlasMb, seconds, state);
+                summary.AtlasMb, summary.TextureBytes / 1048576f, summary.TextureCount, summary.MaxTextureDim,
+                seconds, state);
 
             try
             {

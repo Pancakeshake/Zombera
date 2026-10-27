@@ -133,6 +133,10 @@ namespace Zombera.Editor
             var profile = AppearanceProfileService.GenerateRandomProfile(raceName);
             profile.raceName = raceName;
 
+            // CROWD ONLY: the garments were fitted against a narrow height band, so a crowd body outside
+            // it wears them visibly wrong. The randomiser's 0.4-0.6 range is kept for the player/squad.
+            ClampCrowdHeight(profile, report);
+
             var pools = BuildWardrobePools(raceName);
             var slots = new List<string>(pools.Keys);
             slots.Sort(StringComparer.OrdinalIgnoreCase);

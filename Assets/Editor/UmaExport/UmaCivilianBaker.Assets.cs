@@ -139,6 +139,7 @@ namespace Zombera.Editor
             var existingPath = AssetDatabase.GetAssetPath(texture);
             if (!string.IsNullOrEmpty(existingPath))
             {
+                request.ReusedTextureCount++;
                 report.AppendLine("      tex[" + propertyName + "] reused asset " + existingPath);
                 return texture;
             }
@@ -149,19 +150,41 @@ namespace Zombera.Editor
             var path = request.TargetFolder + "/" + name + ".png";
             var isNormal = IsNormalProperty(propertyName);
 
-            if (!TryWritePng(texture, path))
+            // A CROWD BAKE MAY NOT WRITE A TEXTURE BIGGER THAN ITS ATLAS. Legacy (cap 0) keeps the old
+            // behaviour byte for byte: no resize, and an unreadable Texture2D still fails the same way.
+            var writeCap = request.IsCrowd ? UmaCivilianAtlasPolicy.MaxTextureSize(request.AtlasSize) : 0;
+            var sourceWidth = texture.width;
+            var sourceHeight = texture.height;
+
+            if (!TryWritePng(texture, path, writeCap, isNormal, out var writtenWidth, out var writtenHeight))
             {
                 // Naming the property is the difference between "the model looks dark" and a one-line fix.
                 report.AppendLine("      tex[" + propertyName + "] FAILED to read back (" + texture.GetType().Name + ")");
                 return texture;
             }
 
+            long pngBytes = 0;
+            try
+            {
+                pngBytes = new FileInfo(path).Length;
+            }
+            catch (Exception)
+            {
+                // Size accounting must never fail a bake; the report simply loses the byte count.
+            }
+
+            request.TextureBudget.Add(pngBytes, writtenWidth, writtenHeight);
+
             AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
             ConfigureImporter(path, isNormal, request.AtlasSize);
 
             var loaded = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
             report.AppendLine("      tex[" + propertyName + "] saved " + name + ".png " +
-                              texture.width + "x" + texture.height + (isNormal ? " (normal)" : ""));
+                              writtenWidth + "x" + writtenHeight +
+                              (writtenWidth != sourceWidth || writtenHeight != sourceHeight
+                                  ? " (capped from " + sourceWidth + "x" + sourceHeight + ")"
+                                  : string.Empty) +
+                              (isNormal ? " (normal)" : ""));
 
             return loaded != null ? loaded : texture;
         }
@@ -185,16 +208,27 @@ namespace Zombera.Editor
             importer.sRGBTexture = !isNormal;
             importer.alphaIsTransparency = true;
             importer.mipmapEnabled = true;
-            // Never clamp below the legacy 2048, and never above the importer's own 8192 ceiling, or a
-            // crowd bake at 1024 would be resized up and a 4096 experiment silently down.
-            importer.maxTextureSize = Mathf.Clamp(Mathf.Max(2048, atlasSize), 2048, 8192);
+            // A CROWD BAKE IS CAPPED AT ITS ATLAS; the old Max(2048, atlasSize) floor could not shrink a
+            // 2048 source for a 1024 request. Legacy (atlasSize <= 0) still resolves to the same 2048.
+            importer.maxTextureSize = UmaCivilianAtlasPolicy.MaxTextureSize(atlasSize);
             importer.textureCompression = TextureImporterCompression.CompressedHQ;
             importer.SaveAndReimport();
         }
 
-        private static bool TryWritePng(Texture texture, string path)
+        /// <summary>
+        ///     Reads a texture back to PNG, optionally downscaling it so neither dimension exceeds
+        ///     <paramref name="maxDimension" />. A non-positive cap means "write it as-is" (legacy).
+        /// </summary>
+        private static bool TryWritePng(
+            Texture texture, string path, int maxDimension, bool linearData, out int width, out int height)
         {
+            width = texture.width;
+            height = texture.height;
             Directory.CreateDirectory(Path.GetDirectoryName(path));
+
+            var downscale = UmaCivilianAtlasPolicy.NeedsDownscale(width, height, maxDimension);
+            if (downscale)
+                UmaCivilianAtlasPolicy.FitWithin(width, height, maxDimension, out width, out height);
 
             // RenderTexture is the common case: every generated UMA atlas is one, and
             // AssetDatabase.CreateAsset on it throws rather than converting.
@@ -202,11 +236,21 @@ namespace Zombera.Editor
             {
                 var previous = RenderTexture.active;
                 Texture2D readable = null;
+                RenderTexture scaled = null;
                 try
                 {
-                    RenderTexture.active = renderTexture;
-                    readable = new Texture2D(renderTexture.width, renderTexture.height, TextureFormat.RGBA32, false);
-                    readable.ReadPixels(new Rect(0, 0, renderTexture.width, renderTexture.height), 0, 0);
+                    var source = renderTexture;
+                    if (downscale)
+                    {
+                        scaled = RenderTexture.GetTemporary(
+                            width, height, 0, renderTexture.format, RenderTextureReadWrite.Linear);
+                        Graphics.Blit(renderTexture, scaled);
+                        source = scaled;
+                    }
+
+                    RenderTexture.active = source;
+                    readable = new Texture2D(width, height, TextureFormat.RGBA32, false);
+                    readable.ReadPixels(new Rect(0, 0, width, height), 0, 0);
                     readable.Apply();
                     File.WriteAllBytes(path, readable.EncodeToPNG());
                     return true;
@@ -215,17 +259,54 @@ namespace Zombera.Editor
                 {
                     RenderTexture.active = previous;
                     if (readable != null) UnityEngine.Object.DestroyImmediate(readable);
+                    if (scaled != null) RenderTexture.ReleaseTemporary(scaled);
                 }
             }
 
             if (texture is Texture2D texture2D)
             {
-                if (!texture2D.isReadable) return false;
-                File.WriteAllBytes(path, texture2D.EncodeToPNG());
-                return true;
+                if (!downscale)
+                {
+                    if (!texture2D.isReadable) return false;
+                    File.WriteAllBytes(path, texture2D.EncodeToPNG());
+                    return true;
+                }
+
+                // The capped path blits, so it also works for an unreadable source - which is the
+                // ordinary case for a 2048 authored map. Normal/data maps stay linear; an albedo is
+                // treated as colour, so neither is gamma-shifted by the resize.
+                var readWrite = linearData ? RenderTextureReadWrite.Linear : RenderTextureReadWrite.Default;
+                return TryWriteDownscaled(texture, width, height, path, readWrite);
             }
 
             return false;
+        }
+
+        /// <summary>Blits a texture through a temporary RenderTexture at the computed size and writes it.</summary>
+        private static bool TryWriteDownscaled(
+            Texture texture, int width, int height, string path, RenderTextureReadWrite readWrite)
+        {
+            var previous = RenderTexture.active;
+            RenderTexture scaled = null;
+            Texture2D readable = null;
+            try
+            {
+                scaled = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32, readWrite);
+                Graphics.Blit(texture, scaled);
+                RenderTexture.active = scaled;
+
+                readable = new Texture2D(width, height, TextureFormat.RGBA32, false);
+                readable.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                readable.Apply();
+                File.WriteAllBytes(path, readable.EncodeToPNG());
+                return true;
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                if (readable != null) UnityEngine.Object.DestroyImmediate(readable);
+                if (scaled != null) RenderTexture.ReleaseTemporary(scaled);
+            }
         }
 
         /// <summary>
@@ -297,7 +378,8 @@ namespace Zombera.Editor
 
         // ------------------------------------------------------------------ assets / reports
 
-        private static CivilianBakeSummary Summarise(GameObject prefab, StringBuilder report)
+        private static CivilianBakeSummary Summarise(
+            GameObject prefab, CivilianBakeRequest request, StringBuilder report)
         {
             var smr = prefab.GetComponentInChildren<SkinnedMeshRenderer>(true);
             var verts = 0;
@@ -317,7 +399,24 @@ namespace Zombera.Editor
 
             var atlasMb = EstimateAtlasMegabytes(prefab);
             report.AppendLine("atlasMB=" + atlasMb.ToString("F2", CultureInfo.InvariantCulture));
-            return new CivilianBakeSummary(true, null, report.ToString(), verts, tris, subMeshes, materials, atlasMb);
+
+            if (request != null && request.IsCrowd)
+            {
+                // The VRAM estimate above counts every referenced texture, shared or not; these are the
+                // bytes THIS bake wrote and the largest dimension it wrote them at.
+                var budget = request.TextureBudget;
+                report.AppendLine(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "writtenTextures={0} texMB={1:F2} maxTexDim={2} reusedTextures={3} textures={4} subMeshes={5}",
+                    budget.Count, budget.Megabytes, budget.MaxDimension, request.ReusedTextureCount,
+                    materials, subMeshes));
+            }
+
+            return new CivilianBakeSummary(
+                true, null, report.ToString(), verts, tris, subMeshes, materials, atlasMb,
+                request != null ? request.TextureBudget.Bytes : 0L,
+                request != null ? request.TextureBudget.Count : 0,
+                request != null ? request.TextureBudget.MaxDimension : 0);
         }
 
         /// <summary>

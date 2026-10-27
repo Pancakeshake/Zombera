@@ -90,7 +90,7 @@ namespace Zombera.Systems
     ///     setter after that first read still wins, because the command line is never re-applied. Parsing is pure
     ///     (<see cref="ParseCommandLine" />) so tests can cover it without a process.
     /// </remarks>
-    public static class OutbreakGate
+    public static partial class OutbreakGate
     {
         public const int DefaultOutbreakStartDay = 2;
         public const float DefaultRampDays = 4f;

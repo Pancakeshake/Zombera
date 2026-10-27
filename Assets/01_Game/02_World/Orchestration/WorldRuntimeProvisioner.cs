@@ -20,6 +20,8 @@ namespace Zombera.Core
     {
         private const string RuntimeRootName = "RuntimeWorldSystems";
 
+        private static bool _loggedZombieManagerBinding;
+
         /// <summary>Ensures all world runtime systems exist in the given (already validated) world scene.</summary>
         public static void EnsureWorldRuntimeComponentsPresent(Scene activeScene)
         {
@@ -53,9 +55,9 @@ namespace Zombera.Core
             // AddComponent cannot leave a serialized reference null.
             _ = FindOrCreateWorldComponent<FenceProxyManager>(ref runtimeRoot);
 
-            _ = FindOrCreateWorldComponent<ZombieManager>(ref runtimeRoot);
+            var zombieManager = FindOrCreateZombieManager(ref runtimeRoot);
 
-            ProvisionRegionSimulation(simulationManager, ref runtimeRoot);
+            ProvisionRegionSimulation(simulationManager, zombieManager, ref runtimeRoot);
 
             EnsureSceneLevelPlayerSpawner(activeScene, ref runtimeRoot);
         }
@@ -77,7 +79,7 @@ namespace Zombera.Core
         ///     </para>
         /// </remarks>
         private static void ProvisionRegionSimulation(WorldSimulationManager simulationManager,
-            ref GameObject runtimeRoot)
+            ZombieManager zombieManager, ref GameObject runtimeRoot)
         {
             var zombieMaterializer = FindOrCreateWorldComponent<RegionZombieMaterializer>(ref runtimeRoot);
             var survivorSpawner = FindOrCreateWorldComponent<SurvivorSpawner>(ref runtimeRoot);
@@ -88,7 +90,7 @@ namespace Zombera.Core
             if (regionManager == null) return;
 
             regionManager.BindMaterializers(zombieMaterializer, survivorSpawner);
-            BindRegionPrefabs(zombieMaterializer, survivorSpawner);
+            BindRegionPrefabs(zombieMaterializer, survivorSpawner, zombieManager);
 
             simulationManager?.BindRegionManager(regionManager);
             simulationManager?.BindSurvivorManager(survivorManager);
@@ -96,17 +98,36 @@ namespace Zombera.Core
         }
 
         /// <summary>
-        ///     Gives the two materialisers their prefabs from the Resources catalog.
+        ///     Gives the two materialisers their prefabs from the Resources catalog and binds the live pooled
+        ///     zombie spawner.
         /// </summary>
         /// <remarks>
         ///     A runtime component cannot reach <c>AssetDatabase</c>, and the Boot-authored copies that DO hold
         ///     those references are destroyed with Boot.unity. <see cref="RegionRuntimeCatalog" /> documents why
         ///     Resources was chosen over addressables or moving the prefab. A missing catalog is reported rather
         ///     than swallowed, because the failure it causes - two silently inert spawners - is invisible.
+        ///     <para>
+        ///         The spawner bind happens BEFORE the catalog check: tracking must not depend on the prefab
+        ///         catalog loading, and without it every region zombie is an untracked raw Instantiate.
+        ///     </para>
         /// </remarks>
         private static void BindRegionPrefabs(RegionZombieMaterializer zombieMaterializer,
-            SurvivorSpawner survivorSpawner)
+            SurvivorSpawner survivorSpawner, ZombieManager zombieManager)
         {
+            var zombieSpawner = ResolveLiveZombieSpawner(zombieManager);
+
+            if (zombieSpawner != null)
+            {
+                zombieMaterializer?.BindRuntimeSpawner(zombieSpawner);
+            }
+            else
+            {
+                Debug.LogWarning(
+                    "[WorldRuntimeProvisioner] No ZombieSpawner found: region zombies fall back to a raw Instantiate " +
+                    "and publish ZombieSpawnedEvent themselves, so they are still counted - but they are neither " +
+                    "pooled nor type-tuned.");
+            }
+
             var catalog = RegionRuntimeCatalog.Load();
 
             if (catalog == null)
@@ -118,6 +139,90 @@ namespace Zombera.Core
 
             zombieMaterializer?.BindFallbackPrefab(catalog.ZombiePrefab);
             survivorSpawner?.BindPrefab(catalog.SurvivorPrefab);
+        }
+
+        /// <summary>
+        ///     Adopts the one persistent <see cref="ZombieManager" />; creates one only when none exists.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THE SCAN IS WORTH IT. Boot authors a ZombieManager on the [GameManager] root, which is
+        ///     DontDestroyOnLoad, so it survives the Boot-to-world transition and already holds the live
+        ///     population. Adding a second one on RuntimeWorldSystems blind - what this provisioner used to do -
+        ///     left two managers: the surviving one tracked zombies, while the new one never received
+        ///     <c>Initialize()</c>, counted zero and early-returned from Update. One scene traverse at
+        ///     provisioning time buys correctness for the whole session.
+        ///     <para>
+        ///     Preference order: an already initialised manager, then any existing manager (initialised here,
+        ///     idempotently), then a new component on the runtime root. The choice is logged once.
+        ///     </para>
+        /// </remarks>
+        private static ZombieManager FindOrCreateZombieManager(ref GameObject runtimeRoot)
+        {
+            var managers = Object.FindObjectsByType<ZombieManager>(FindObjectsInactive.Include,
+                FindObjectsSortMode.None);
+
+            var existing = SelectPreferredZombieManager(managers);
+
+            if (existing != null)
+            {
+                if (!existing.IsInitialized) existing.Initialize();
+
+                LogZombieManagerBindingOnce(existing, managers.Length);
+                return existing;
+            }
+
+            EnsureRuntimeRoot(ref runtimeRoot);
+
+            var created = runtimeRoot.AddComponent<ZombieManager>();
+            LogZombieManagerBindingOnce(created, managers.Length);
+            return created;
+        }
+
+        private static ZombieManager SelectPreferredZombieManager(ZombieManager[] managers)
+        {
+            if (managers == null) return null;
+
+            ZombieManager first = null;
+
+            for (var i = 0; i < managers.Length; i++)
+            {
+                var manager = managers[i];
+
+                if (manager == null) continue;
+
+                if (manager.IsInitialized) return manager;
+
+                if (first == null) first = manager;
+            }
+
+            return first;
+        }
+
+        private static void LogZombieManagerBindingOnce(ZombieManager manager, int candidateCount)
+        {
+            if (_loggedZombieManagerBinding) return;
+
+            _loggedZombieManagerBinding = true;
+
+            Debug.Log("[WorldRuntimeProvisioner] ZombieManager bound: '" + manager.name + "' on '" +
+                      manager.transform.root.name + "' (" +
+                      (manager.IsInitialized ? "already initialised" : "added on the runtime root") + "; " +
+                      candidateCount + " existing candidate(s) found).", manager);
+        }
+
+        /// <summary>
+        ///     The pooled spawner region zombies should use: the adopted manager's own, else the scene's.
+        /// </summary>
+        private static ZombieSpawner ResolveLiveZombieSpawner(ZombieManager zombieManager)
+        {
+            if (zombieManager != null)
+            {
+                var owned = zombieManager.GetComponentInChildren<ZombieSpawner>(true);
+
+                if (owned != null) return owned;
+            }
+
+            return Object.FindFirstObjectByType<ZombieSpawner>(FindObjectsInactive.Include);
         }
 
         public static bool IsSpawnerAttachedToUnit(PlayerSpawner spawner)
@@ -143,14 +248,12 @@ namespace Zombera.Core
         ///     in O(components on one object) instead of O(objects in the world).
         ///     </para>
         ///     <para>
-        ///     WHAT THE SCAN USED TO PROTECT, AND WHY IT NO LONGER APPLIES. It existed so a scene-wired
-        ///     instance would win over a runtime-created one, which mattered for
-        ///     <see cref="ZombieManager" />: authored in Boot.unity so its default prefab travelled. But
-        ///     Boot.unity is loaded with <c>LoadSceneMode.Single</c> and unloaded at the Boot-to-MainMenu
-        ///     transition - verified in play mode, where the scene count at world-join is 1 and the authored
-        ///     graph is already destroyed. On the World scene there is nothing for the scan to find, so it
-        ///     cost a full traverse per type and bought nothing. A component authored ON the runtime root is
-        ///     still honoured: it is the same GameObject, reached the same way.
+        ///     WHAT THE SCAN USED TO PROTECT. It existed so a scene-wired instance would win over a
+        ///     runtime-created one. Every component this method provisions is created only on the runtime root,
+        ///     so <c>GetComponent</c> on that root answers the same question without a traverse. The one
+        ///     exception is <see cref="ZombieManager" />: its Boot copy sits on the <c>DontDestroyOnLoad</c>
+        ///     <c>[GameManager]</c> root and survives the Boot unload, so it is provisioned by
+        ///     <see cref="FindOrCreateZombieManager" />, which does scan - once - and adopts it.
         ///     </para>
         /// </remarks>
         private static T FindOrCreateWorldComponent<T>(ref GameObject runtimeRoot) where T : Component

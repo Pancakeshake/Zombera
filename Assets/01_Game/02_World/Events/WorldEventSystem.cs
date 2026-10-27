@@ -135,12 +135,24 @@ namespace Zombera.World
 
             var minimum = Mathf.Max(1, minHordeSize);
             var maximum = Mathf.Max(minimum, maxHordeSize);
-            var hordeSize = Random.Range(minimum, maximum + 1);
+            var requestedHordeSize = Random.Range(minimum, maximum + 1);
+
+            // Event hordes bypass ZombieManager's own ramp-scaled paths (SpawnZombieWave is called directly),
+            // so without this line a day-2 event still released the full 6-14 while ambient waves ran at 0.25x.
+            var hordeSize = OutbreakGate.ScaleSpawnCount(requestedHordeSize, OutbreakGate.SpawnRateMultiplier);
+
+            if (hordeSize <= 0)
+            {
+                LogEvent("Zombie horde event skipped (outbreak ramp produced no zombies)");
+                return;
+            }
+
             var spawnCenter = ResolveSpawnCenter(nearPosition);
             var selectedZombieType = ResolveEventZombieType();
             zombieManager.SpawnZombieWave(selectedZombieType, spawnCenter, hordeSize, Mathf.Max(0.5f, hordeSpawnRadius));
 
-            LogEvent($"Zombie horde spawned ({hordeSize}) at {spawnCenter}");
+            LogEvent($"Zombie horde spawned ({hordeSize} of {requestedHordeSize} requested, ramp x" +
+                     $"{OutbreakGate.SpawnRateMultiplier:0.00}) at {spawnCenter}");
         }
 
         public void SpawnSurvivorEncounter(Vector3 nearPosition)
