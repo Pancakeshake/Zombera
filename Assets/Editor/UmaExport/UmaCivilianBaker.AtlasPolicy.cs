@@ -187,6 +187,213 @@ namespace Zombera.Editor
     }
 
     /// <summary>
+    ///     How a crowd atlas channel's pixels must be stored and imported.
+    ///     <para>
+    ///         DIFFUSE is the only COLOUR channel: linear values are gamma-encoded to sRGB on write and
+    ///         imported sRGB. Everything else (normal, metallic/smoothness, masks) is DATA: linear bytes
+    ///         imported linear. <see cref="UmaCivilianTextureChannel.Other" /> is deliberately data too -
+    ///         an unrecognised channel is never guessed to be colour.
+    ///     </para>
+    /// </summary>
+    internal enum UmaCivilianTextureChannel
+    {
+        Diffuse,
+        Normal,
+        MetallicSmoothness,
+        Mask,
+        Other
+    }
+
+    /// <summary>
+    ///     Pure rules for the PIXELS a crowd atlas becomes. Two measured defects live here, both invisible
+    ///     to the swap/restore logic and both provable without Unity:
+    ///     <para>
+    ///         1. COLOUR SPACE. UMA creates every generated channel RenderTexture with
+    ///         <c>RenderTextureReadWrite.Linear</c> (TextureProcessPro.cs), so <c>ReadPixels</c> hands back
+    ///         LINEAR bytes. The diffuse channel is a COLOUR: writing its linear 8-bit values and then
+    ///         declaring the PNG sRGB makes the shader decode them a second time (8-bit linear bands are
+    ///         also badly spaced in the darks). It is therefore gamma-encoded to sRGB on write and imported
+    ///         sRGB, so the shader's one decode returns the value UMA rendered. Measured on the round-2
+    ///         bake: the male body albedo mean (226,168,132) times the profile skin colour (0.93,0.78,0.64)
+    ///         should be (210,131,84); the atlas skin region is (166,57,22), which is that value decoded a
+    ///         second time. Data channels (normal, metallic/smoothness, masks) are not colour and stay
+    ///         linear bytes imported linear. The legacy (non-crowd) path keeps the old verbatim write and
+    ///         sRGB declaration, so its output is unchanged.
+    ///     </para>
+    ///     <para>
+    ///         2. TRANSPARENT-BLACK BLEED. UMA fills every unused atlas texel with transparent black. The
+    ///         imported atlas then gets mipmaps, and at any mip level the averaging pulls that black into
+    ///         each island's colour. It is worst for the 4x4 <c>&lt;Item&gt;_Albedo_Mask</c> textures the
+    ///         clothing pipeline generates - a 4-pixel island in a 1024 atlas is effectively black at mip 4,
+    ///         which is why the same white shirt that measured (255,255,255) renders flat black after
+    ///         atlasing. Filling the transparent texels with the nearest opaque colour before writing
+    ///         stops the bleed; the idle background is never sampled for colour, only through mips. The
+    ///         fill runs BEFORE any colour conversion, i.e. on the linear bytes.
+    ///     </para>
+    /// </summary>
+    internal static class UmaCivilianTexturePolicy
+    {
+        private static readonly string[] DiffuseTokens =
+            { "maintex", "basemap", "diffuse", "albedo", "basecolor", "base_color" };
+
+        private static readonly string[] NormalTokens = { "bump", "normal" };
+        private static readonly string[] MetallicTokens = { "metallic", "gloss", "smooth", "specular" };
+        private static readonly string[] MaskTokens = { "mask", "occlusion" };
+
+        /// <summary>
+        ///     The sRGB transfer curve (IEC 61966-2-1), tabulated for every linear byte. Built once and
+        ///     pure: no Unity state is read.
+        /// </summary>
+        private static readonly byte[] LinearToSrgbTable = BuildLinearToSrgbTable();
+
+        /// <summary>
+        ///     The channel a shader texture property carries. The NAME decides: the crowd material's
+        ///     diffuse slot is <c>_BaseMap</c> (or <c>_MainTex</c> on the legacy shaders), and a data map
+        ///     names itself by what it stores.
+        /// </summary>
+        public static UmaCivilianTextureChannel ClassifyChannel(string propertyName)
+        {
+            if (string.IsNullOrEmpty(propertyName)) return UmaCivilianTextureChannel.Other;
+
+            var name = propertyName.ToLowerInvariant();
+            // DATA names are checked first: a mask whose name also mentions albedo (an "albedo mask"
+            // source map) is data, and only a plain diffuse/albedo slot is COLOUR.
+            if (ContainsToken(name, NormalTokens)) return UmaCivilianTextureChannel.Normal;
+            if (ContainsToken(name, MetallicTokens)) return UmaCivilianTextureChannel.MetallicSmoothness;
+            if (ContainsToken(name, MaskTokens)) return UmaCivilianTextureChannel.Mask;
+            if (ContainsToken(name, DiffuseTokens)) return UmaCivilianTextureChannel.Diffuse;
+            return UmaCivilianTextureChannel.Other;
+        }
+
+        /// <summary>
+        ///     True when the crowd bake must gamma-encode this channel's linear read-back to sRGB before
+        ///     <c>EncodeToPNG</c>. Only DIFFUSE is colour; the legacy path never converts.
+        /// </summary>
+        public static bool EncodeSrgbOnWrite(bool isCrowd, string propertyName)
+        {
+            return isCrowd && ClassifyChannel(propertyName) == UmaCivilianTextureChannel.Diffuse;
+        }
+
+        /// <summary>
+        ///     True when the bytes written for this bake are linear DATA and must be imported as linear.
+        ///     Crowd DIFFUSE is the exception: its bytes were gamma-encoded to sRGB, so it imports as
+        ///     colour. The legacy path is left on the old sRGB declaration and is byte-identical.
+        /// </summary>
+        public static bool WrittenBytesAreLinear(bool isCrowd, string propertyName)
+        {
+            if (!isCrowd) return false;
+            return ClassifyChannel(propertyName) != UmaCivilianTextureChannel.Diffuse;
+        }
+
+        /// <summary>The linear-to-sRGB transfer for one byte. Alpha-free: callers only pass colour.</summary>
+        public static byte LinearToSrgbByte(byte linear) => LinearToSrgbTable[linear];
+
+        /// <summary>
+        ///     Gamma-encodes the RGB of an RGBA32 buffer in place, linear -> sRGB, and leaves alpha
+        ///     untouched (alpha is coverage, not colour). Returns the texel count converted, 0 when the
+        ///     buffer is unusable.
+        /// </summary>
+        public static int EncodeLinearToSrgb(byte[] rgba, int width, int height)
+        {
+            if (rgba == null || width <= 0 || height <= 0) return 0;
+
+            var texels = (long)width * height;
+            if (rgba.LongLength < texels * 4) return 0;
+
+            for (long i = 0; i < texels; i++)
+            {
+                var offset = (int)(i * 4);
+                rgba[offset] = LinearToSrgbTable[rgba[offset]];
+                rgba[offset + 1] = LinearToSrgbTable[rgba[offset + 1]];
+                rgba[offset + 2] = LinearToSrgbTable[rgba[offset + 2]];
+            }
+
+            return (int)texels;
+        }
+
+        private static bool ContainsToken(string name, string[] tokens)
+        {
+            for (var i = 0; i < tokens.Length; i++)
+            {
+                if (name.IndexOf(tokens[i], StringComparison.Ordinal) >= 0) return true;
+            }
+
+            return false;
+        }
+
+        private static byte[] BuildLinearToSrgbTable()
+        {
+            var table = new byte[256];
+            for (var i = 0; i < table.Length; i++)
+            {
+                var linear = i / 255.0;
+                var srgb = linear <= 0.0031308
+                    ? linear * 12.92
+                    : 1.055 * Math.Pow(linear, 1.0 / 2.4) - 0.055;
+                var rounded = (int)Math.Round(srgb * 255.0, MidpointRounding.AwayFromZero);
+                table[i] = (byte)(rounded < 0 ? 0 : rounded > 255 ? 255 : rounded);
+            }
+
+            return table;
+        }
+
+        /// <summary>
+        ///     Replaces every fully transparent texel with the RGB of the nearest opaque texel and makes it
+        ///     opaque. A breadth-first fill seeded from the opaque texels, so each transparent run gets the
+        ///     colour of its closest island and mip levels average island colour instead of black.
+        ///     Returns the number of texels filled (0 when the image is already fully opaque or empty).
+        ///     <paramref name="rgba" /> is four bytes per texel, row 0 first, exactly what
+        ///     <c>Texture2D.GetRawTextureData&lt;byte&gt;()</c> returns for RGBA32.
+        /// </summary>
+        public static int PadTransparentPixels(byte[] rgba, int width, int height)
+        {
+            if (rgba == null || width <= 0 || height <= 0) return 0;
+
+            var texels = (long)width * height;
+            if (rgba.LongLength < texels * 4) return 0;
+
+            var filled = 0;
+            var queue = new Queue<int>((int)Math.Min(texels, 1 << 20));
+
+            for (var i = 0; i < texels; i++)
+            {
+                if (rgba[i * 4 + 3] != 0) queue.Enqueue((int)i);
+            }
+
+            while (queue.Count > 0)
+            {
+                var index = queue.Dequeue();
+                var source = index * 4;
+                var x = index % width;
+
+                Spread(rgba, width, height, source, index - 1, x > 0, queue, ref filled);
+                Spread(rgba, width, height, source, index + 1, x < width - 1, queue, ref filled);
+                Spread(rgba, width, height, source, index - width, index >= width, queue, ref filled);
+                Spread(rgba, width, height, source, index + width, index + width < texels, queue, ref filled);
+            }
+
+            return filled;
+        }
+
+        private static void Spread(
+            byte[] rgba, int width, int height, int source, int target, bool inBounds,
+            Queue<int> queue, ref int filled)
+        {
+            if (!inBounds || target < 0 || target >= width * height) return;
+
+            var destination = target * 4;
+            if (rgba[destination + 3] != 0) return;
+
+            rgba[destination] = rgba[source];
+            rgba[destination + 1] = rgba[source + 1];
+            rgba[destination + 2] = rgba[source + 2];
+            rgba[destination + 3] = 255;
+            filled++;
+            queue.Enqueue(target);
+        }
+    }
+
+    /// <summary>
     ///     Totals the PNG bytes a bake actually writes, plus the largest written dimension. The
     ///     per-prefab <c>atlasMB</c> estimate counts every referenced texture, including the shared
     ///     project assets that are REUSED rather than written, so it cannot answer "how much did this

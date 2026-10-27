@@ -7,10 +7,18 @@ using UnityEngine;
 
 namespace Zombera.Environment
 {
-    /// <summary>Shim for the real DayNightController (Assets/01_Game/.../Environment). Only DayNumber is read.</summary>
+    /// <summary>
+    ///     Shim for the real DayNightController (Assets/01_Game/.../Environment). DayNumber is read by the
+    ///     gate's clock resolution and NormalizedTime (CurrentHour / 24) by the continuous progress rule.
+    /// </summary>
     public class DayNightController : MonoBehaviour
     {
+        public static DayNightController Instance { get; set; }
+
         public int DayNumber;
+
+        /// <summary>Current hour / 24, the time-of-day fraction the spawn budget's progress reads.</summary>
+        public float NormalizedTime;
     }
 }
 

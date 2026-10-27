@@ -58,8 +58,6 @@ namespace Zombera.Systems
 
         private bool TryExecuteAmbientSpawnPolicy(ref AmbientSpawnPolicyContext context)
         {
-            var spawnedAny = false;
-
             // The wave log measures ~22-24 ms for a batch whether it spawns 1 zombie or 8, and 34-43 ms when
             // every placement is rejected - so the cost is NOT proportional to zombie count and something runs
             // ONCE per wave. These four scopes name which of the policy's steps owns that fixed floor.
@@ -73,7 +71,10 @@ namespace Zombera.Systems
                     ref context.AvailableSlots);
             }
 
-            spawnedAny |= catchup;
+            // One budgeted wave per evaluation: later branches must not pay for zero credit.
+            if (catchup) return true;
+
+            if (context.AvailableSlots <= 0) return true;
 
             bool horde;
             using (PerfTrace.Measure("Zombie: horde pulse step", this, log: false))
@@ -85,13 +86,9 @@ namespace Zombera.Systems
                     ref context.AvailableSlots);
             }
 
-            spawnedAny |= horde;
+            if (horde) return true;
 
-            if (context.AvailableSlots <= 0)
-                return true;
-
-            // Never two waves in one frame: the next evaluation tick re-runs the roll (see WaveSpreading).
-            if (ShouldDeferAmbientWaveRoll(spawnedAny)) return true;
+            if (context.AvailableSlots <= 0) return true;
 
             if (!ShouldRunAmbientWaveRoll(context.ZombieBudget, out var forcedWave))
                 return false;
@@ -107,9 +104,7 @@ namespace Zombera.Systems
                     forcedWave);
             }
 
-            spawnedAny |= wave;
-
-            return spawnedAny;
+            return wave;
         }
 
         private bool CanTickAmbientSpawn()
@@ -144,19 +139,18 @@ namespace Zombera.Systems
                 availableSlots,
                 Mathf.Min(nearbyDeficit, Mathf.Max(1, maxNearbyCatchupSpawnCount)));
 
-            // Catch-up fills the nearby minimum; scale it by the outbreak ramp so day 2 does not force a
-            // full-rate batch while the ambient chance is still at 0.25x.
-            nearbySpawnCount = Mathf.Min(availableSlots,
-                OutbreakGate.ScaleSpawnCount(nearbySpawnCount, OutbreakGate.SpawnRateMultiplier));
-
             if (nearbySpawnCount <= 0) return false;
+
+            // Deny before centre resolution: a centre costs terrain, raycast and NavMesh samples.
+            if (!OutbreakGate.IsSpawnBudgetReady(nearbySpawnCount, OutbreakGate.MinimumSpawnBatch)) return false;
+            if (!OutbreakGate.TryConsumeSpawnBudget(nearbySpawnCount, out var granted)) return false;
 
             var nearbyCenter = ResolvePlayerRelativeSpawnCenter(
                 playerPosition,
                 nearbyCatchupSpawnDistance,
                 nearbyCatchupSpawnDistanceJitter);
 
-            if (!TrySpawnAmbientBatch(spawnType, nearbyCenter, nearbySpawnCount, ambientSpawnRadius)) return false;
+            if (!TrySpawnAmbientBatch(spawnType, nearbyCenter, granted, ambientSpawnRadius)) return false;
 
             availableSlots = ResolveAvailableAmbientSlots(zombieBudget);
             return true;
@@ -172,11 +166,17 @@ namespace Zombera.Systems
 
             if (hordePulseCount > 0)
             {
+                // Leave the timer untouched on denial so the next evaluation retries before any centre work.
+                if (!OutbreakGate.IsSpawnBudgetReady(hordePulseCount, OutbreakGate.MinimumSpawnBatch))
+                    return false;
+
+                if (!OutbreakGate.TryConsumeSpawnBudget(hordePulseCount, out var granted)) return false;
+
                 var hordePulseCenter = ResolveAmbientSpawnCenter(playerPosition);
                 spawnedAny = TrySpawnAmbientBatch(
                     spawnType,
                     hordePulseCenter,
-                    hordePulseCount,
+                    granted,
                     Mathf.Max(ambientSpawnRadius, hordePulseRadius));
 
                 if (spawnedAny) availableSlots = ResolveAvailableAmbientSlots(zombieBudget);
@@ -201,13 +201,14 @@ namespace Zombera.Systems
         {
             var count = ResolveAmbientWaveCount(availableSlots, zombieBudget);
 
-            // A forced wave bypasses the ambient CHANCE, so it must still respect the ramp on its COUNT.
-            if (forced) count = OutbreakGate.ScaleSpawnCount(count, OutbreakGate.SpawnRateMultiplier);
-
             if (count <= 0) return false;
 
+            // The bucket replaces the old forced-wave ramp scale; only the granted count spawns.
+            if (!OutbreakGate.IsSpawnBudgetReady(count, OutbreakGate.MinimumSpawnBatch)) return false;
+            if (!OutbreakGate.TryConsumeSpawnBudget(count, out var granted)) return false;
+
             var spawnCenter = ResolveAmbientSpawnCenter(playerPosition);
-            return TrySpawnAmbientBatch(spawnType, spawnCenter, count, ambientSpawnRadius);
+            return TrySpawnAmbientBatch(spawnType, spawnCenter, granted, ambientSpawnRadius);
         }
 
         private ZombieType ResolveAmbientZombieType()
@@ -397,8 +398,13 @@ namespace Zombera.Systems
 
         private bool TrySpawnAmbientBatch(ZombieType spawnType, Vector3 centerPosition, int count, float radius)
         {
-            if (spawnType == null || count <= 0) return false;
+            if (count <= 0) return false;
 
+            if (spawnType == null)
+            {
+                OutbreakGate.RefundSpawnBudget(count);
+                return false;
+            }
             _spawnedZombieBatchBuffer.Clear();
 
             // A wave is the ONLY thing that makes ZombieManager.Update expensive: the marker reads a 6.5 us
@@ -436,7 +442,12 @@ namespace Zombera.Systems
                 }
             }
 
-            if (_spawnedZombieBatchBuffer.Count <= 0) return false;
+            // Budget credit is granted before placement, so return the part that never became a zombie.
+            var spawnedCount = _spawnedZombieBatchBuffer.Count;
+
+            if (spawnedCount < count) OutbreakGate.RefundSpawnBudget(count - spawnedCount);
+
+            if (spawnedCount <= 0) return false;
 
             // Register dense waves as hordes so downstream AI systems can coordinate movement.
             var runtimeHordeManager = hordeManager ?? GetRuntimeHordeManager();

@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Zombera.AI;
 using Zombera.Data;
 using Zombera.Systems;
 using Random = UnityEngine.Random;
@@ -58,6 +59,7 @@ namespace Zombera.World
         private float samEventCooldownSeconds = 60f;
 
         private readonly Dictionary<WorldDynamicEventType, float> _eventLastFiredAt = new();
+        private readonly List<ZombieController> _eventHordeSpawnBuffer = new();
 
         private float _eventTickTimer;
 
@@ -125,34 +127,45 @@ namespace Zombera.World
                 return;
             }
 
-            if (zombieManager == null) zombieManager = FindFirstObjectByType<ZombieManager>();
-
-            if (zombieManager == null)
-            {
-                LogEvent("Zombie horde event skipped (missing ZombieManager)");
-                return;
-            }
-
             var minimum = Mathf.Max(1, minHordeSize);
             var maximum = Mathf.Max(minimum, maxHordeSize);
             var requestedHordeSize = Random.Range(minimum, maximum + 1);
 
-            // Event hordes bypass ZombieManager's own ramp-scaled paths (SpawnZombieWave is called directly),
-            // so without this line a day-2 event still released the full 6-14 while ambient waves ran at 0.25x.
-            var hordeSize = OutbreakGate.ScaleSpawnCount(requestedHordeSize, OutbreakGate.SpawnRateMultiplier);
-
-            if (hordeSize <= 0)
+            // Budget FIRST: the manager lookup, type selection and centre resolution are all avoided when the
+            // bucket denies, and the event wave never falls through to another spawn path.
+            if (!OutbreakGate.IsSpawnBudgetReady(requestedHordeSize, OutbreakGate.MinimumSpawnBatch))
             {
-                LogEvent("Zombie horde event skipped (outbreak ramp produced no zombies)");
+                LogEvent("Zombie horde event skipped (spawn budget busy)");
+                return;
+            }
+
+            if (!OutbreakGate.TryConsumeSpawnBudget(requestedHordeSize, out var hordeSize) || hordeSize <= 0)
+            {
+                LogEvent("Zombie horde event skipped (spawn budget denied)");
+                return;
+            }
+
+            if (zombieManager == null) zombieManager = FindFirstObjectByType<ZombieManager>();
+
+            if (zombieManager == null)
+            {
+                OutbreakGate.RefundSpawnBudget(hordeSize);
+                LogEvent("Zombie horde event skipped (missing ZombieManager)");
                 return;
             }
 
             var spawnCenter = ResolveSpawnCenter(nearPosition);
             var selectedZombieType = ResolveEventZombieType();
-            zombieManager.SpawnZombieWave(selectedZombieType, spawnCenter, hordeSize, Mathf.Max(0.5f, hordeSpawnRadius));
 
-            LogEvent($"Zombie horde spawned ({hordeSize} of {requestedHordeSize} requested, ramp x" +
-                     $"{OutbreakGate.SpawnRateMultiplier:0.00}) at {spawnCenter}");
+            _eventHordeSpawnBuffer.Clear();
+            zombieManager.SpawnZombieWave(selectedZombieType, spawnCenter, hordeSize,
+                Mathf.Max(0.5f, hordeSpawnRadius), _eventHordeSpawnBuffer);
+
+            var placed = _eventHordeSpawnBuffer.Count;
+            if (placed < hordeSize) OutbreakGate.RefundSpawnBudget(hordeSize - placed);
+
+            LogEvent($"Zombie horde spawned ({placed} of {requestedHordeSize} requested, budget granted {hordeSize}) " +
+                     $"at {spawnCenter}");
         }
 
         public void SpawnSurvivorEncounter(Vector3 nearPosition)

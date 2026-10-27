@@ -99,6 +99,13 @@ namespace Zombera.World.Spawning
             if (targetCount <= 0) return;
 
             var spawnBudget = Mathf.Max(0, maxSpawnsThisTick);
+            var wanted = Mathf.Min(spawnBudget, Mathf.Max(0, targetCount - runtimeBuffer.Count));
+
+            // Budget BEFORE any spawn attempt: SpawnSingle owns the raw-prefab fallback, so a denial must
+            // stop here instead of reading as "the pooled spawner failed" and instantiating anyway.
+            spawnBudget = 0;
+            if (wanted > 0) OutbreakGate.TryConsumeSpawnBudget(wanted, out spawnBudget);
+
             var spawnedThisTick = 0;
 
             while (runtimeBuffer.Count < targetCount && spawnedThisTick < spawnBudget)
@@ -111,6 +118,8 @@ namespace Zombera.World.Spawning
                 runtimeBuffer.Add(zombie);
                 spawnedThisTick++;
             }
+
+            if (spawnedThisTick < spawnBudget) OutbreakGate.RefundSpawnBudget(spawnBudget - spawnedThisTick);
 
             for (var i = runtimeBuffer.Count - 1; i >= targetCount; i--)
             {

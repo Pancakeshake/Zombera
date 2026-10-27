@@ -86,6 +86,13 @@ namespace Zombera.Systems
         [SerializeField] [Min(1)] private int maxHordePulseSize = 8;
         [SerializeField] [Min(1f)] private float hordePulseRadius = 22f;
 
+        [Header("Outbreak pacing")] [SerializeField]
+        private float outbreakTrickleZombiesPerSecond = OutbreakGate.DefaultTrickleSpawnRate;
+
+        [SerializeField] private float outbreakFullZombiesPerSecond = OutbreakGate.DefaultFullSpawnRate;
+        [SerializeField] [Min(1)] private int outbreakSpawnBurstCapacity = OutbreakGate.DefaultSpawnBudgetCapacity;
+        [SerializeField] [Min(1)] private int outbreakMinimumSpawnBatch = OutbreakGate.DefaultMinimumSpawnBatch;
+
         [Header("Runtime Spawner Bootstrap")] [SerializeField]
         private bool prewarmRuntimeSpawnerPool = true;
 
@@ -214,6 +221,10 @@ namespace Zombera.Systems
             _outbreakOpenPrewarmHandled = false;
             _runtimeSpawnSuppressed = false;
             OutbreakGate.ResetLoggedStateForSession();
+            OutbreakGate.ConfigureSpawnBudget(
+                outbreakTrickleZombiesPerSecond, outbreakFullZombiesPerSecond, outbreakSpawnBurstCapacity);
+            OutbreakGate.MinimumSpawnBatch = outbreakMinimumSpawnBatch;
+            OutbreakGate.ResetSpawnBudgetForSession();
             _cachedBudgetStep = -1;
             _cachedZombieBudget = 0;
             _hasCachedPlayerPosition = false;
