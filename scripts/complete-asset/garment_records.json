@@ -1783,32 +1783,28 @@
         "Female": {
           "expected": 11,
           "failing": [
-            "stand-off as designed",
             "no body through the cloth",
             "follows its rig"
           ],
           "inferred": false,
-          "passed": 8
+          "passed": 9
         },
         "Male": {
           "expected": 11,
           "failing": [
-            "stand-off as designed",
             "no body through the cloth",
             "follows its rig"
           ],
           "inferred": false,
-          "passed": 8
+          "passed": 9
         }
       },
       "checks_source": "report",
       "evidence": "report",
       "expected_checks_per_body": 11,
       "failing": [
-        "Male Camo_boots: stand-off as designed",
         "Male Camo_boots: no body through the cloth",
         "Male Camo_boots: follows its rig",
-        "Female Camo_boots: stand-off as designed",
         "Female Camo_boots: no body through the cloth",
         "Female Camo_boots: follows its rig"
       ],
@@ -1816,53 +1812,53 @@
         "F": {
           "bounds": {
             "max": [
-              24.700974,
-              59.893799,
-              24.164579
+              -75.593452,
+              34.264244,
+              31.779387
             ],
             "min": [
-              -17.999128,
-              -8.643001,
-              -22.344898
+              -107.28875,
+              -34.133041,
+              -1.903465
             ]
           },
           "object": "Camo_boots_F",
           "polys": 499,
-          "sha1": "603eee5838037a870766c024529b5f53ad54d864",
-          "verts": 517
+          "sha1": "c92a2d4339e3ec786ab7dd728bf5dc56c66310e9",
+          "verts": 832
         },
         "M": {
           "bounds": {
             "max": [
-              19.813906,
-              12.040285,
-              26.28614
+              -69.326118,
+              37.154221,
+              31.572727
             ],
             "min": [
-              -21.065529,
-              -61.95018,
-              -26.029951
+              -102.462311,
+              -36.97892,
+              -3.275591
             ]
           },
           "object": "Camo_boots_M",
           "polys": 499,
-          "sha1": "edace861448cd4ea0c27e0697cf823ce8bd9e246",
-          "verts": 517
+          "sha1": "8770fc7b94844fd1851cc789337f163ba9953ad7",
+          "verts": 832
         }
       },
       "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted.blend",
-      "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 347,
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\fitted-bodyshell.blend",
+      "fitted_blend_source": "steps/04-fit/fitted-bodyshell.blend",
+      "good_build": 399,
       "good_build_fit_args": "",
       "item": "Camo_boots",
       "keep_builds": [
-        "build347"
+        "build399"
       ],
       "pin_disagrees_with_shipped": 27,
-      "reason": "build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WITH FINGERPRINT: the base object's SHA1 is carried by build 27 (oldest match), not the pinned 347",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Camo_boots\" --race both --until fit --build 347",
+      "reason": "build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383 full build; architect adopted M+F from the sheets (committed scorecard CLOSE x2); artifacts/shoefix/REPORT.md, artifacts/shoeadopt/; PIN DISAGREES WITH FINGERPRINT: the base object's SHA1 is carried by build 27 (oldest match), not the pinned 399; DELIVERED CELLS: the full build's shoe-rigid stage writes its cells to fitted-bodyshell.blend; fitted.blend still holds the pre-shoe equip objects (old retopo material). This row fingerprints the delivered _M/_F cells and sources the viewer from that file, so the authored shoe maps are used.",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Camo_boots\" --race both --until fit --build 399",
       "slot": "Feet",
       "source": {
         "clothes_source_object": "Camo_boots",
@@ -1876,21 +1872,71 @@
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {},
           "fit_args": "",
-          "fit_method": {},
+          "fit_method": {
+            "F": {
+              "args": "",
+              "method": "shoe_rigid"
+            },
+            "M": {
+              "args": "",
+              "method": "shoe_rigid"
+            }
+          },
+          "fit_method_result": {
+            "F": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "c92a2d4339e3ec786ab7dd728bf5dc56c66310e9",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999159574508667,
+                "vertices": 832,
+                "zero": 0
+              }
+            },
+            "M": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "8770fc7b94844fd1851cc789337f163ba9953ad7",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999999701976776,
+                "vertices": 832,
+                "zero": 0
+              }
+            }
+          },
           "hem_lift_m": 0.0,
           "islands_expected": null,
           "item_name": "Camo_boots_F",
           "jacket_point_clear": null,
           "jacket_ring_map": null,
           "keep_closed": false,
-          "keep_selected": true,
+          "keep_selected": false,
           "median_allowed_m": 0.075,
           "openings": "none",
           "pants": false,
@@ -1907,6 +1953,15 @@
           "set_name": "Camo",
           "shaped": false,
           "shell_clear": false,
+          "shoe_scale": {
+            "cap": 1.08,
+            "collar": true,
+            "cover": false,
+            "ease": 1.03,
+            "enclose": false,
+            "widen": false
+          },
+          "shoe_source": "Camo_boots",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -1920,28 +1975,79 @@
           "source_method": false,
           "source_object": "Camo_boots",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "M": {
           "acceptance": "shell",
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {},
           "fit_args": "",
-          "fit_method": {},
+          "fit_method": {
+            "F": {
+              "args": "",
+              "method": "shoe_rigid"
+            },
+            "M": {
+              "args": "",
+              "method": "shoe_rigid"
+            }
+          },
+          "fit_method_result": {
+            "F": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "c92a2d4339e3ec786ab7dd728bf5dc56c66310e9",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999159574508667,
+                "vertices": 832,
+                "zero": 0
+              }
+            },
+            "M": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "8770fc7b94844fd1851cc789337f163ba9953ad7",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999999701976776,
+                "vertices": 832,
+                "zero": 0
+              }
+            }
+          },
           "hem_lift_m": 0.0,
           "islands_expected": null,
           "item_name": "Camo_boots_M",
           "jacket_point_clear": null,
           "jacket_ring_map": null,
           "keep_closed": false,
-          "keep_selected": true,
+          "keep_selected": false,
           "median_allowed_m": 0.075,
           "openings": "none",
           "pants": false,
@@ -1958,6 +2064,15 @@
           "set_name": "Camo",
           "shaped": false,
           "shell_clear": false,
+          "shoe_scale": {
+            "cap": 1.08,
+            "collar": true,
+            "cover": false,
+            "ease": 1.03,
+            "enclose": false,
+            "widen": false
+          },
+          "shoe_source": "Camo_boots",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -1971,10 +2086,11 @@
           "source_method": false,
           "source_object": "Camo_boots",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -2613,73 +2729,80 @@
       "checks": {
         "Female": {
           "expected": 11,
-          "failing": [],
+          "failing": [
+            "no body through the cloth"
+          ],
           "inferred": false,
-          "passed": 11
+          "passed": 10
         },
         "Male": {
           "expected": 11,
-          "failing": [],
+          "failing": [
+            "no body through the cloth"
+          ],
           "inferred": false,
-          "passed": 11
+          "passed": 10
         }
       },
       "checks_source": "report",
       "evidence": "report",
       "expected_checks_per_body": 11,
-      "failing": [],
+      "failing": [
+        "Male Swat Boots: no body through the cloth",
+        "Female Swat Boots: no body through the cloth"
+      ],
       "fingerprints": {
         "F": {
           "bounds": {
             "max": [
-              -80.439377,
-              36.705494,
-              33.170631
+              -80.020554,
+              33.463135,
+              33.964619
             ],
             "min": [
-              -108.335159,
-              -36.745995,
-              -4.025397
+              -107.815018,
+              -33.46294,
+              -2.22304
             ]
           },
           "object": "Swat Boots_F",
-          "polys": 501,
-          "sha1": "cdc35464f9fd1d381cfaf7b22bfcd05f54fd94dd",
-          "verts": 514
+          "polys": 600,
+          "sha1": "fd9d7f648ef8bbba4a96760f26dff93f09ce6bb3",
+          "verts": 864
         },
         "M": {
           "bounds": {
             "max": [
-              -73.776077,
-              39.827156,
-              33.257301
+              -73.983032,
+              36.323669,
+              33.859917
             ],
             "min": [
-              -103.608727,
-              -39.836922,
-              -5.740635
+              -103.048599,
+              -36.323116,
+              -4.204527
             ]
           },
           "object": "Swat Boots_M",
-          "polys": 501,
-          "sha1": "2d5009cd9d696106105a6cc99a554721e81c5545",
-          "verts": 514
+          "polys": 604,
+          "sha1": "1bb1351f1856aa9a6912250b58c130fc281f700d",
+          "verts": 864
         }
       },
       "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build383\\steps\\04-fit\\fitted.blend",
-      "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 383,
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\fitted-bodyshell.blend",
+      "fitted_blend_source": "steps/04-fit/fitted-bodyshell.blend",
+      "good_build": 399,
       "good_build_fit_args": "",
       "item": "Swat Boots",
       "keep_builds": [
-        "build383",
+        "build399",
         "swat-retopo"
       ],
       "pin_disagrees_with_shipped": 181,
-      "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD (body-through 0.47/0.48 % -> 0.24/0.47 %); architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/; PIN DISAGREES WITH FINGERPRINT: the base object's SHA1 is carried by build 181 (oldest match), not the pinned 383",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Swat Boots\" --race both --until fit --build 383",
+      "reason": "build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383 full build; architect adopted M+F from the sheets DESPITE the committed scorecard BAD on M (through_pct=33.3 on a 3-boundary-sample denominator; F GOOD) - adopted anyway; artifacts/shoefix/REPORT.md, artifacts/shoeadopt/; PIN DISAGREES WITH FINGERPRINT: the base object's SHA1 is carried by build 181 (oldest match), not the pinned 399; DELIVERED CELLS: the full build's shoe-rigid stage writes its cells to fitted-bodyshell.blend; fitted.blend still holds the pre-shoe equip objects (old retopo material). This row fingerprints the delivered _M/_F cells and sources the viewer from that file, so the authored shoe maps are used.",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Swat Boots\" --race both --until fit --build 399",
       "slot": "Feet",
       "source": {
         "clothes_source_object": "Swat Boots",
@@ -2703,7 +2826,7 @@
             "shaft_gain": 0.5,
             "width_gain": 1.24
           },
-          "boot_shaft_from_trousers": true,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
@@ -2712,7 +2835,54 @@
           "drop_invented": true,
           "explicit_switches": {},
           "fit_args": "",
-          "fit_method": {},
+          "fit_method": {
+            "F": {
+              "args": "",
+              "method": "shoe_rigid"
+            },
+            "M": {
+              "args": "",
+              "method": "shoe_rigid"
+            }
+          },
+          "fit_method_result": {
+            "F": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "fd9d7f648ef8bbba4a96760f26dff93f09ce6bb3",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999999701976776,
+                "vertices": 864,
+                "zero": 0
+              }
+            },
+            "M": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "1bb1351f1856aa9a6912250b58c130fc281f700d",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999999701976776,
+                "vertices": 864,
+                "zero": 0
+              }
+            }
+          },
           "hem_lift_m": 0.0,
           "islands_expected": null,
           "item_name": "Swat Boots_F",
@@ -2737,6 +2907,15 @@
           "set_name": "Swat",
           "shaped": false,
           "shell_clear": false,
+          "shoe_scale": {
+            "cap": 1.08,
+            "collar": true,
+            "cover": true,
+            "ease": 1.03,
+            "enclose": true,
+            "widen": true
+          },
+          "shoe_source": "Black_Boots",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -2768,7 +2947,7 @@
             "shaft_gain": 0.5,
             "width_gain": 1.24
           },
-          "boot_shaft_from_trousers": true,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
@@ -2777,7 +2956,54 @@
           "drop_invented": true,
           "explicit_switches": {},
           "fit_args": "",
-          "fit_method": {},
+          "fit_method": {
+            "F": {
+              "args": "",
+              "method": "shoe_rigid"
+            },
+            "M": {
+              "args": "",
+              "method": "shoe_rigid"
+            }
+          },
+          "fit_method_result": {
+            "F": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "fd9d7f648ef8bbba4a96760f26dff93f09ce6bb3",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999999701976776,
+                "vertices": 864,
+                "zero": 0
+              }
+            },
+            "M": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "1bb1351f1856aa9a6912250b58c130fc281f700d",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999999701976776,
+                "vertices": 864,
+                "zero": 0
+              }
+            }
+          },
           "hem_lift_m": 0.0,
           "islands_expected": null,
           "item_name": "Swat Boots_M",
@@ -2802,6 +3028,15 @@
           "set_name": "Swat",
           "shaped": false,
           "shell_clear": false,
+          "shoe_scale": {
+            "cap": 1.08,
+            "collar": true,
+            "cover": true,
+            "ease": 1.03,
+            "enclose": true,
+            "widen": true
+          },
+          "shoe_source": "Black_Boots",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -2819,7 +3054,7 @@
           "trouser_cuff_anchor": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build383\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -6163,53 +6398,53 @@
         "F": {
           "bounds": {
             "max": [
-              -94.779442,
-              37.725838,
-              34.203773
+              -93.82357,
+              33.645958,
+              32.595749
             ],
             "min": [
-              -108.550499,
-              -37.724022,
-              -1.15373
+              -108.156792,
+              -33.654705,
+              0.600091
             ]
           },
           "object": "Black_Canvas_Shoes_F",
-          "polys": 901,
-          "sha1": "2b970a5c97ae28a85c92df31fd2160f0ff7e4768",
-          "verts": 921
+          "polys": 1318,
+          "sha1": "970ad322bf4e3403d1b857bebb1d5b2542bce04e",
+          "verts": 1790
         },
         "M": {
           "bounds": {
             "max": [
-              -89.389999,
-              40.873322,
-              34.373077
+              -88.363922,
+              36.483849,
+              32.420063
             ],
             "min": [
-              -103.816727,
-              -40.859909,
-              -2.702892
+              -103.396324,
+              -36.59536,
+              -1.117288
             ]
           },
           "object": "Black_Canvas_Shoes_M",
-          "polys": 901,
-          "sha1": "36ac48a2ef8f385070c3efaefbab41bba804facf",
-          "verts": 921
+          "polys": 1318,
+          "sha1": "968e78ccdb34ee7816d0ac5c9957d21cf97dcbb0",
+          "verts": 1790
         }
       },
       "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted.blend",
-      "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 347,
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\fitted-bodyshell.blend",
+      "fitted_blend_source": "steps/04-fit/fitted-bodyshell.blend",
+      "good_build": 399,
       "good_build_fit_args": "",
       "item": "Black_Canvas_Shoes",
       "keep_builds": [
-        "build347",
+        "build399",
         "retopo-build235"
       ],
-      "reason": "build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Black_Canvas_Shoes\" --race both --until fit --build 347",
+      "reason": "build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383 full build; architect adopted M+F from the sheets (committed scorecard GOOD x2); artifacts/shoefix/REPORT.md, artifacts/shoeadopt/; DELIVERED CELLS: the full build's shoe-rigid stage writes its cells to fitted-bodyshell.blend; fitted.blend still holds the pre-shoe equip objects (old retopo material). This row fingerprints the delivered _M/_F cells and sources the viewer from that file, so the authored shoe maps are used.",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Black_Canvas_Shoes\" --race both --until fit --build 399",
       "slot": "Feet",
       "source": {
         "clothes_source_object": "Black_Canvas_Shoes",
@@ -6223,21 +6458,71 @@
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
           "boot_fit": {
             "height_follow": "length",
             "plan_separate": true,
             "shaft_gain": 0.0
           },
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "rips"
           },
           "fit_args": "",
-          "fit_method": {},
+          "fit_method": {
+            "F": {
+              "args": "",
+              "method": "shoe_rigid"
+            },
+            "M": {
+              "args": "",
+              "method": "shoe_rigid"
+            }
+          },
+          "fit_method_result": {
+            "F": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "970ad322bf4e3403d1b857bebb1d5b2542bce04e",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999999701976776,
+                "vertices": 1790,
+                "zero": 0
+              }
+            },
+            "M": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "968e78ccdb34ee7816d0ac5c9957d21cf97dcbb0",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999182820320129,
+                "vertices": 1790,
+                "zero": 0
+              }
+            }
+          },
           "hem_lift_m": 0.0,
           "islands_expected": null,
           "item_name": "Black_Canvas_Shoes_F",
@@ -6261,6 +6546,15 @@
           "set_name": "General",
           "shaped": false,
           "shell_clear": false,
+          "shoe_scale": {
+            "cap": 1.08,
+            "collar": true,
+            "cover": false,
+            "ease": 1.06,
+            "enclose": false,
+            "widen": true
+          },
+          "shoe_source": "Black_Canvas_Shoes",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -6274,28 +6568,79 @@
           "source_method": false,
           "source_object": "Black_Canvas_Shoes",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "M": {
           "acceptance": "shell",
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
           "boot_fit": {
             "height_follow": "length",
             "plan_separate": true,
             "shaft_gain": 0.0
           },
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "rips"
           },
           "fit_args": "",
-          "fit_method": {},
+          "fit_method": {
+            "F": {
+              "args": "",
+              "method": "shoe_rigid"
+            },
+            "M": {
+              "args": "",
+              "method": "shoe_rigid"
+            }
+          },
+          "fit_method_result": {
+            "F": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "970ad322bf4e3403d1b857bebb1d5b2542bce04e",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999999701976776,
+                "vertices": 1790,
+                "zero": 0
+              }
+            },
+            "M": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "968e78ccdb34ee7816d0ac5c9957d21cf97dcbb0",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999182820320129,
+                "vertices": 1790,
+                "zero": 0
+              }
+            }
+          },
           "hem_lift_m": 0.0,
           "islands_expected": null,
           "item_name": "Black_Canvas_Shoes_M",
@@ -6319,6 +6664,15 @@
           "set_name": "General",
           "shaped": false,
           "shell_clear": false,
+          "shoe_scale": {
+            "cap": 1.08,
+            "collar": true,
+            "cover": false,
+            "ease": 1.06,
+            "enclose": false,
+            "widen": true
+          },
+          "shoe_source": "Black_Canvas_Shoes",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -6332,10 +6686,11 @@
           "source_method": false,
           "source_object": "Black_Canvas_Shoes",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -6373,53 +6728,53 @@
         "F": {
           "bounds": {
             "max": [
-              -89.706055,
-              39.35107,
-              37.53651
+              -93.44648,
+              32.287048,
+              32.722408
             ],
             "min": [
-              -109.13166,
-              -39.132751,
-              -8.496821
+              -108.128296,
+              -32.32914,
+              0.700696
             ]
           },
           "object": "Black_Dress_Shoes_F",
-          "polys": 833,
-          "sha1": "34465b5f4cd9048432024442a66b6d6c7dfc179b",
-          "verts": 853
+          "polys": 1251,
+          "sha1": "7e77c37e90d6fea8a2b0829da7acd5b8227e5f19",
+          "verts": 1700
         },
         "M": {
           "bounds": {
             "max": [
-              -82.809212,
-              42.926353,
-              38.801826
+              -87.880508,
+              35.056561,
+              32.54393
             ],
             "min": [
-              -104.624054,
-              -42.655327,
-              -11.632187
+              -103.370468,
+              -35.152908,
+              -1.048481
             ]
           },
           "object": "Black_Dress_Shoes_M",
-          "polys": 833,
-          "sha1": "59533e6037d32b10e2af4c446ad79eecdac59b0c",
-          "verts": 853
+          "polys": 1251,
+          "sha1": "378bac12fbcbd6a22f9fc4fd17739818c968e24e",
+          "verts": 1700
         }
       },
       "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build383\\steps\\04-fit\\fitted.blend",
-      "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 383,
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\fitted-bodyshell.blend",
+      "fitted_blend_source": "steps/04-fit/fitted-bodyshell.blend",
+      "good_build": 399,
       "good_build_fit_args": "",
       "item": "Black_Dress_Shoes",
       "keep_builds": [
-        "build383",
+        "build399",
         "retopo-build235"
       ],
-      "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY per the sheets; committed scorecard BAD -> BAD (body-through 17.19/8.77 % -> 0/0; crumple 1.063/1.124 -> 1.405/1.684); architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Black_Dress_Shoes\" --race both --until fit --build 383",
+      "reason": "build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383 full build; architect adopted M+F from the sheets (committed scorecard GOOD x2); artifacts/shoefix/REPORT.md, artifacts/shoeadopt/; DELIVERED CELLS: the full build's shoe-rigid stage writes its cells to fitted-bodyshell.blend; fitted.blend still holds the pre-shoe equip objects (old retopo material). This row fingerprints the delivered _M/_F cells and sources the viewer from that file, so the authored shoe maps are used.",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Black_Dress_Shoes\" --race both --until fit --build 399",
       "slot": "Feet",
       "source": {
         "clothes_source_object": "Black_Dress_Shoes",
@@ -6450,7 +6805,54 @@
             "source_clean": "rips"
           },
           "fit_args": "",
-          "fit_method": {},
+          "fit_method": {
+            "F": {
+              "args": "",
+              "method": "shoe_rigid"
+            },
+            "M": {
+              "args": "",
+              "method": "shoe_rigid"
+            }
+          },
+          "fit_method_result": {
+            "F": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "7e77c37e90d6fea8a2b0829da7acd5b8227e5f19",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999388456344604,
+                "vertices": 1700,
+                "zero": 0
+              }
+            },
+            "M": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "378bac12fbcbd6a22f9fc4fd17739818c968e24e",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999999701976776,
+                "vertices": 1700,
+                "zero": 0
+              }
+            }
+          },
           "hem_lift_m": 0.0,
           "islands_expected": null,
           "item_name": "Black_Dress_Shoes_F",
@@ -6474,6 +6876,15 @@
           "set_name": "General",
           "shaped": false,
           "shell_clear": false,
+          "shoe_scale": {
+            "cap": 1.08,
+            "collar": true,
+            "cover": false,
+            "ease": 1.06,
+            "enclose": false,
+            "widen": true
+          },
+          "shoe_source": "Black_Dress_Shoes",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -6512,7 +6923,54 @@
             "source_clean": "rips"
           },
           "fit_args": "",
-          "fit_method": {},
+          "fit_method": {
+            "F": {
+              "args": "",
+              "method": "shoe_rigid"
+            },
+            "M": {
+              "args": "",
+              "method": "shoe_rigid"
+            }
+          },
+          "fit_method_result": {
+            "F": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "7e77c37e90d6fea8a2b0829da7acd5b8227e5f19",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999388456344604,
+                "vertices": 1700,
+                "zero": 0
+              }
+            },
+            "M": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "378bac12fbcbd6a22f9fc4fd17739818c968e24e",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999999701976776,
+                "vertices": 1700,
+                "zero": 0
+              }
+            }
+          },
           "hem_lift_m": 0.0,
           "islands_expected": null,
           "item_name": "Black_Dress_Shoes_M",
@@ -6536,6 +6994,15 @@
           "set_name": "General",
           "shaped": false,
           "shell_clear": false,
+          "shoe_scale": {
+            "cap": 1.08,
+            "collar": true,
+            "cover": false,
+            "ease": 1.06,
+            "enclose": false,
+            "widen": true
+          },
+          "shoe_source": "Black_Dress_Shoes",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -6553,7 +7020,7 @@
           "trouser_cuff_anchor": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build383\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -6580,53 +7047,53 @@
         "F": {
           "bounds": {
             "max": [
-              -102.352844,
-              37.664406,
-              33.369488
+              -101.962646,
+              34.174553,
+              32.182827
             ],
             "min": [
-              -108.542183,
-              -37.664009,
-              -1.424857
+              -107.814674,
+              -34.36887,
+              0.236524
             ]
           },
           "object": "Black_Thongs_F",
-          "polys": 532,
-          "sha1": "4af3b016354cd3b6400627f5f08246b7c78f7291",
-          "verts": 540
+          "polys": 1547,
+          "sha1": "112839bc649f10d848038cdde4084654fcfd2548",
+          "verts": 2147
         },
         "M": {
           "bounds": {
             "max": [
-              -97.230484,
-              40.231403,
-              33.502651
+              -96.824532,
+              36.990582,
+              32.034657
             ],
             "min": [
-              -103.824913,
-              -40.230579,
-              -3.090784
+              -103.046593,
+              -37.195496,
+              -1.42411
             ]
           },
           "object": "Black_Thongs_M",
-          "polys": 532,
-          "sha1": "01449c81fd90f2c51fe75a453688bb4144afa351",
-          "verts": 540
+          "polys": 1547,
+          "sha1": "91e8d2b2a016cdff1427ed352540c3846a3d0450",
+          "verts": 2147
         }
       },
       "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted.blend",
-      "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 347,
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\fitted-bodyshell.blend",
+      "fitted_blend_source": "steps/04-fit/fitted-bodyshell.blend",
+      "good_build": 399,
       "good_build_fit_args": "",
       "item": "Black_Thongs",
       "keep_builds": [
-        "build347",
+        "build399",
         "retopo-build235"
       ],
-      "reason": "build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Black_Thongs\" --race both --until fit --build 347",
+      "reason": "build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383 full build; architect adopted M+F from the sheets DESPITE the committed scorecard BAD x2 (crumple on a sandal) - adopted anyway; artifacts/shoefix/REPORT.md, artifacts/shoeadopt/; DELIVERED CELLS: the full build's shoe-rigid stage writes its cells to fitted-bodyshell.blend; fitted.blend still holds the pre-shoe equip objects (old retopo material). This row fingerprints the delivered _M/_F cells and sources the viewer from that file, so the authored shoe maps are used.",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Black_Thongs\" --race both --until fit --build 399",
       "slot": "Feet",
       "source": {
         "clothes_source_object": "Black_Thongs",
@@ -6640,22 +7107,72 @@
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
           "boot_fit": {
             "height_follow": "length",
             "plan_separate": true,
             "rim_smooth": 0,
             "shaft_gain": 0.0
           },
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "rips"
           },
           "fit_args": "",
-          "fit_method": {},
+          "fit_method": {
+            "F": {
+              "args": "",
+              "method": "shoe_rigid"
+            },
+            "M": {
+              "args": "",
+              "method": "shoe_rigid"
+            }
+          },
+          "fit_method_result": {
+            "F": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "112839bc649f10d848038cdde4084654fcfd2548",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999305605888367,
+                "vertices": 2147,
+                "zero": 0
+              }
+            },
+            "M": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "91e8d2b2a016cdff1427ed352540c3846a3d0450",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999074339866638,
+                "vertices": 2147,
+                "zero": 0
+              }
+            }
+          },
           "hem_lift_m": 0.0,
           "islands_expected": null,
           "item_name": "Black_Thongs_F",
@@ -6679,6 +7196,15 @@
           "set_name": "General",
           "shaped": false,
           "shell_clear": false,
+          "shoe_scale": {
+            "cap": 1.08,
+            "collar": false,
+            "cover": false,
+            "ease": 1.06,
+            "enclose": false,
+            "widen": false
+          },
+          "shoe_source": "Black_Thongs",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -6692,29 +7218,80 @@
           "source_method": false,
           "source_object": "Black_Thongs",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "M": {
           "acceptance": "shell",
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
           "boot_fit": {
             "height_follow": "length",
             "plan_separate": true,
             "rim_smooth": 0,
             "shaft_gain": 0.0
           },
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "rips"
           },
           "fit_args": "",
-          "fit_method": {},
+          "fit_method": {
+            "F": {
+              "args": "",
+              "method": "shoe_rigid"
+            },
+            "M": {
+              "args": "",
+              "method": "shoe_rigid"
+            }
+          },
+          "fit_method_result": {
+            "F": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "112839bc649f10d848038cdde4084654fcfd2548",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999305605888367,
+                "vertices": 2147,
+                "zero": 0
+              }
+            },
+            "M": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "91e8d2b2a016cdff1427ed352540c3846a3d0450",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999074339866638,
+                "vertices": 2147,
+                "zero": 0
+              }
+            }
+          },
           "hem_lift_m": 0.0,
           "islands_expected": null,
           "item_name": "Black_Thongs_M",
@@ -6738,6 +7315,15 @@
           "set_name": "General",
           "shaped": false,
           "shell_clear": false,
+          "shoe_scale": {
+            "cap": 1.08,
+            "collar": false,
+            "cover": false,
+            "ease": 1.06,
+            "enclose": false,
+            "widen": false
+          },
+          "shoe_source": "Black_Thongs",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -6751,10 +7337,11 @@
           "source_method": false,
           "source_object": "Black_Thongs",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -6788,53 +7375,53 @@
         "F": {
           "bounds": {
             "max": [
-              -92.100647,
-              38.270813,
-              36.726681
+              -91.654228,
+              33.553337,
+              32.457069
             ],
             "min": [
-              -108.288719,
-              -38.279343,
-              -3.935338
+              -107.683929,
+              -33.547394,
+              0.217794
             ]
           },
           "object": "Red_Joggers_F",
-          "polys": 1290,
-          "sha1": "badecca125283870526a560fe45a5e84cad98463",
-          "verts": 1198
+          "polys": 1524,
+          "sha1": "bc383fced75aba3f97fb93909d67e5a0b2417ad6",
+          "verts": 2289
         },
         "M": {
           "bounds": {
             "max": [
-              -86.709953,
-              41.234409,
-              36.558266
+              -85.910629,
+              36.457394,
+              32.256424
             ],
             "min": [
-              -103.459175,
-              -41.398949,
-              -5.84289
+              -102.874596,
+              -36.462906,
+              -1.5959
             ]
           },
           "object": "Red_Joggers_M",
-          "polys": 1290,
-          "sha1": "37c80eb2262ca2543c30275e6fcd775dd0cb9d15",
-          "verts": 1198
+          "polys": 1524,
+          "sha1": "c87b36cb03e675f7e7165193a7f3342aea4b04c1",
+          "verts": 2289
         }
       },
       "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted.blend",
-      "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 347,
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\fitted-bodyshell.blend",
+      "fitted_blend_source": "steps/04-fit/fitted-bodyshell.blend",
+      "good_build": 399,
       "good_build_fit_args": "",
       "item": "Red_Joggers",
       "keep_builds": [
-        "build347",
+        "build399",
         "retopo-build238"
       ],
-      "reason": "build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Red_Joggers\" --race both --until fit --build 347",
+      "reason": "build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383 full build; architect adopted M+F from the sheets (committed scorecard GOOD x2); artifacts/shoefix/REPORT.md, artifacts/shoeadopt/; DELIVERED CELLS: the full build's shoe-rigid stage writes its cells to fitted-bodyshell.blend; fitted.blend still holds the pre-shoe equip objects (old retopo material). This row fingerprints the delivered _M/_F cells and sources the viewer from that file, so the authored shoe maps are used.",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Red_Joggers\" --race both --until fit --build 399",
       "slot": "Feet",
       "source": {
         "clothes_source_object": "Red_Joggers",
@@ -6848,22 +7435,72 @@
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
           "boot_fit": {
             "cover_faces": true,
             "height_follow": "length",
             "plan_separate": true,
             "shaft_gain": 0.0
           },
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "rips"
           },
           "fit_args": "",
-          "fit_method": {},
+          "fit_method": {
+            "F": {
+              "args": "",
+              "method": "shoe_rigid"
+            },
+            "M": {
+              "args": "",
+              "method": "shoe_rigid"
+            }
+          },
+          "fit_method_result": {
+            "F": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "bc383fced75aba3f97fb93909d67e5a0b2417ad6",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999700784683228,
+                "vertices": 2289,
+                "zero": 0
+              }
+            },
+            "M": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "c87b36cb03e675f7e7165193a7f3342aea4b04c1",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999999701976776,
+                "vertices": 2289,
+                "zero": 0
+              }
+            }
+          },
           "hem_lift_m": 0.0,
           "islands_expected": null,
           "item_name": "Red_Joggers_F",
@@ -6887,6 +7524,15 @@
           "set_name": "General",
           "shaped": false,
           "shell_clear": false,
+          "shoe_scale": {
+            "cap": 1.08,
+            "collar": true,
+            "cover": false,
+            "ease": 1.06,
+            "enclose": false,
+            "widen": true
+          },
+          "shoe_source": "Red_Joggers",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -6900,29 +7546,80 @@
           "source_method": false,
           "source_object": "Red_Joggers",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "M": {
           "acceptance": "shell",
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
           "boot_fit": {
             "cover_faces": true,
             "height_follow": "length",
             "plan_separate": true,
             "shaft_gain": 0.0
           },
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "rips"
           },
           "fit_args": "",
-          "fit_method": {},
+          "fit_method": {
+            "F": {
+              "args": "",
+              "method": "shoe_rigid"
+            },
+            "M": {
+              "args": "",
+              "method": "shoe_rigid"
+            }
+          },
+          "fit_method_result": {
+            "F": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "bc383fced75aba3f97fb93909d67e5a0b2417ad6",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999700784683228,
+                "vertices": 2289,
+                "zero": 0
+              }
+            },
+            "M": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "c87b36cb03e675f7e7165193a7f3342aea4b04c1",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999999701976776,
+                "vertices": 2289,
+                "zero": 0
+              }
+            }
+          },
           "hem_lift_m": 0.0,
           "islands_expected": null,
           "item_name": "Red_Joggers_M",
@@ -6946,6 +7643,15 @@
           "set_name": "General",
           "shaped": false,
           "shell_clear": false,
+          "shoe_scale": {
+            "cap": 1.08,
+            "collar": true,
+            "cover": false,
+            "ease": 1.06,
+            "enclose": false,
+            "widen": true
+          },
+          "shoe_source": "Red_Joggers",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -6959,10 +7665,11 @@
           "source_method": false,
           "source_object": "Red_Joggers",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -6996,53 +7703,53 @@
         "F": {
           "bounds": {
             "max": [
-              -66.326324,
-              35.799526,
-              33.338825
+              -67.194496,
+              33.177361,
+              31.646368
             ],
             "min": [
-              -108.467537,
-              -35.866154,
-              -3.588592
+              -107.987579,
+              -33.179623,
+              -2.349575
             ]
           },
           "object": "Brown_Cowboy_Boots_F",
-          "polys": 520,
-          "sha1": "14f2fe7b16b9fac4e6ffdb64d41a3b54be18d984",
-          "verts": 560
+          "polys": 1711,
+          "sha1": "465b399e498e5d9b6abe2c695d48623b68d1fff7",
+          "verts": 1980
         },
         "M": {
           "bounds": {
             "max": [
-              -59.857941,
-              38.654629,
-              33.46888
+              -59.980793,
+              36.103821,
+              31.431236
             ],
             "min": [
-              -103.746033,
-              -38.915901,
-              -6.161519
+              -103.205414,
+              -36.105877,
+              -4.493697
             ]
           },
           "object": "Brown_Cowboy_Boots_M",
-          "polys": 520,
-          "sha1": "466902cc143635f3c9f2e137c53cb140487c7d42",
-          "verts": 560
+          "polys": 1704,
+          "sha1": "926295f2a8254b8523c61d7405f67146d3b39fdc",
+          "verts": 1980
         }
       },
       "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted.blend",
-      "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 347,
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\fitted-bodyshell.blend",
+      "fitted_blend_source": "steps/04-fit/fitted-bodyshell.blend",
+      "good_build": 399,
       "good_build_fit_args": "",
       "item": "Brown_Cowboy_Boots",
       "keep_builds": [
-        "build347",
+        "build399",
         "retopo-build235"
       ],
-      "reason": "build 347: M from-source (DIFFERENT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Brown_Cowboy_Boots\" --race both --until fit --build 347",
+      "reason": "build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383 full build; architect adopted M+F from the sheets (committed scorecard GOOD x2); artifacts/shoefix/REPORT.md, artifacts/shoeadopt/; DELIVERED CELLS: the full build's shoe-rigid stage writes its cells to fitted-bodyshell.blend; fitted.blend still holds the pre-shoe equip objects (old retopo material). This row fingerprints the delivered _M/_F cells and sources the viewer from that file, so the authored shoe maps are used.",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Brown_Cowboy_Boots\" --race both --until fit --build 399",
       "slot": "Feet",
       "source": {
         "clothes_source_object": "Brown_Cowboy_Boots",
@@ -7056,20 +7763,70 @@
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
           "boot_fit": {
             "height_follow": "length",
             "plan_separate": true
           },
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "rips"
           },
           "fit_args": "",
-          "fit_method": {},
+          "fit_method": {
+            "F": {
+              "args": "",
+              "method": "shoe_rigid"
+            },
+            "M": {
+              "args": "",
+              "method": "shoe_rigid"
+            }
+          },
+          "fit_method_result": {
+            "F": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "465b399e498e5d9b6abe2c695d48623b68d1fff7",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999983906745911,
+                "vertices": 1980,
+                "zero": 0
+              }
+            },
+            "M": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "926295f2a8254b8523c61d7405f67146d3b39fdc",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999999701976776,
+                "vertices": 1980,
+                "zero": 0
+              }
+            }
+          },
           "hem_lift_m": 0.0,
           "islands_expected": null,
           "item_name": "Brown_Cowboy_Boots_F",
@@ -7093,6 +7850,15 @@
           "set_name": "General",
           "shaped": false,
           "shell_clear": false,
+          "shoe_scale": {
+            "cap": 1.08,
+            "collar": true,
+            "cover": true,
+            "ease": 1.03,
+            "enclose": false,
+            "widen": true
+          },
+          "shoe_source": "Brown_Cowboy_Boots",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -7106,27 +7872,78 @@
           "source_method": false,
           "source_object": "Brown_Cowboy_Boots",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "M": {
           "acceptance": "shell",
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
           "boot_fit": {
             "height_follow": "length",
             "plan_separate": true
           },
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "rips"
           },
           "fit_args": "",
-          "fit_method": {},
+          "fit_method": {
+            "F": {
+              "args": "",
+              "method": "shoe_rigid"
+            },
+            "M": {
+              "args": "",
+              "method": "shoe_rigid"
+            }
+          },
+          "fit_method_result": {
+            "F": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "465b399e498e5d9b6abe2c695d48623b68d1fff7",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999983906745911,
+                "vertices": 1980,
+                "zero": 0
+              }
+            },
+            "M": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\clothes-base.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "shoe_rigid",
+              "report": null,
+              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "926295f2a8254b8523c61d7405f67146d3b39fdc",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000298023224,
+                "min": 0.9999999701976776,
+                "vertices": 1980,
+                "zero": 0
+              }
+            }
+          },
           "hem_lift_m": 0.0,
           "islands_expected": null,
           "item_name": "Brown_Cowboy_Boots_M",
@@ -7150,6 +7967,15 @@
           "set_name": "General",
           "shaped": false,
           "shell_clear": false,
+          "shoe_scale": {
+            "cap": 1.08,
+            "collar": true,
+            "cover": true,
+            "ease": 1.03,
+            "enclose": false,
+            "widen": true
+          },
+          "shoe_source": "Brown_Cowboy_Boots",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -7163,10 +7989,11 @@
           "source_method": false,
           "source_object": "Brown_Cowboy_Boots",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -9102,6 +9929,7 @@
     "build348",
     "build363",
     "build383",
+    "build399",
     "retopo-build140",
     "retopo-build177",
     "retopo-build218",
@@ -9329,7 +10157,6 @@
         "White_Shirt",
         "Camo_Pants",
         "Camo_Hat",
-        "Camo_boots",
         "Backpack",
         "Swat Armour",
         "Swat Helmet",
@@ -9343,10 +10170,6 @@
         "Boxing_Gloves",
         "Rubber_Gloves",
         "Surgical_Gloves",
-        "Black_Canvas_Shoes",
-        "Black_Thongs",
-        "Red_Joggers",
-        "Brown_Cowboy_Boots",
         "Brown_Leather_Jacket",
         "Denim_Jacket",
         "Fur_Rimmed_Jacket",
@@ -9391,11 +10214,9 @@
       "items": [
         "Police_Pants",
         "Swat Pants",
-        "Swat Boots",
         "Denim_Shorts",
         "Gym_Shorts",
         "Leather_Pants",
-        "Black_Dress_Shoes",
         "Hi_Vis_Pants",
         "Suit_Pants"
       ],
@@ -9403,6 +10224,24 @@
         {
           "bytes": 12643000111,
           "path": "build383/"
+        }
+      ]
+    },
+    "build399": {
+      "bytes": 12940828335,
+      "items": [
+        "Camo_boots",
+        "Swat Boots",
+        "Black_Canvas_Shoes",
+        "Black_Dress_Shoes",
+        "Black_Thongs",
+        "Red_Joggers",
+        "Brown_Cowboy_Boots"
+      ],
+      "paths": [
+        {
+          "bytes": 12940828335,
+          "path": "build399/"
         }
       ]
     },
@@ -9574,36 +10413,36 @@
       ]
     }
   },
-  "keep_builds_size": "50.3 GiB",
-  "keep_builds_size_bytes": 54014965403,
+  "keep_builds_size": "62.4 GiB",
+  "keep_builds_size_bytes": 66955793738,
   "pins": {
     "Backpack": {
       "build": 347,
       "reason": "build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
     },
     "Black_Canvas_Shoes": {
-      "build": 347,
-      "reason": "build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 399,
+      "reason": "build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383 full build; architect adopted M+F from the sheets (committed scorecard GOOD x2); artifacts/shoefix/REPORT.md, artifacts/shoeadopt/"
     },
     "Black_Dress_Shoes": {
-      "build": 383,
-      "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY per the sheets; committed scorecard BAD -> BAD (body-through 17.19/8.77 % -> 0/0; crumple 1.063/1.124 -> 1.405/1.684); architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/"
+      "build": 399,
+      "reason": "build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383 full build; architect adopted M+F from the sheets (committed scorecard GOOD x2); artifacts/shoefix/REPORT.md, artifacts/shoeadopt/"
     },
     "Black_Tactical_Gloves": {
       "build": 347,
       "reason": "build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
     },
     "Black_Thongs": {
-      "build": 347,
-      "reason": "build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 399,
+      "reason": "build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383 full build; architect adopted M+F from the sheets DESPITE the committed scorecard BAD x2 (crumple on a sandal) - adopted anyway; artifacts/shoefix/REPORT.md, artifacts/shoeadopt/"
     },
     "Boxing_Gloves": {
       "build": 347,
       "reason": "build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
     },
     "Brown_Cowboy_Boots": {
-      "build": 347,
-      "reason": "build 347: M from-source (DIFFERENT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 399,
+      "reason": "build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383 full build; architect adopted M+F from the sheets (committed scorecard GOOD x2); artifacts/shoefix/REPORT.md, artifacts/shoeadopt/"
     },
     "Brown_Leather_Gloves": {
       "build": 347,
@@ -9626,8 +10465,8 @@
       "reason": "build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); re-frozen cell(s) M+F: EXACT vs shipped, DIFFERENT vs build 346 by design; commit b0f920542; artifacts/adoptbuild/"
     },
     "Camo_boots": {
-      "build": 347,
-      "reason": "build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 399,
+      "reason": "build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383 full build; architect adopted M+F from the sheets (committed scorecard CLOSE x2); artifacts/shoefix/REPORT.md, artifacts/shoeadopt/"
     },
     "Denim_Jacket": {
       "build": 347,
@@ -9694,8 +10533,8 @@
       "reason": "build 363: full 40-item run of the committed detail_bind recipe (9235e09de); M/F SHA1 f18bfcad/0d8cd837 = prototype and build 362; staged 8/10 each (stand-off as designed, surface faces outward); committed scorecard M CLOSE / F BAD (surface faces outward is an untolerated soft miss; F also arm coverage 47.4%); artifacts/policerecipe/, artifacts/policeadopt/"
     },
     "Red_Joggers": {
-      "build": 347,
-      "reason": "build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 399,
+      "reason": "build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383 full build; architect adopted M+F from the sheets (committed scorecard GOOD x2); artifacts/shoefix/REPORT.md, artifacts/shoeadopt/"
     },
     "Rubber_Gloves": {
       "build": 347,
@@ -9718,8 +10557,8 @@
       "reason": "build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); re-frozen cell(s) F: EXACT vs shipped, DIFFERENT vs build 346 by design; commit b0f920542; artifacts/adoptbuild/"
     },
     "Swat Boots": {
-      "build": 383,
-      "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD (body-through 0.47/0.48 % -> 0.24/0.47 %); architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/"
+      "build": 399,
+      "reason": "build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383 full build; architect adopted M+F from the sheets DESPITE the committed scorecard BAD on M (through_pct=33.3 on a 3-boundary-sample denominator; F GOOD) - adopted anyway; artifacts/shoefix/REPORT.md, artifacts/shoeadopt/"
     },
     "Swat Helmet": {
       "build": 347,
