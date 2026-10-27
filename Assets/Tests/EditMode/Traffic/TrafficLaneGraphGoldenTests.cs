@@ -149,7 +149,11 @@ namespace Zombera.Tests.Traffic
                 Road(1, new Vector2(10f, 0f), new Vector2(0f, 0f))
             };
 
-            var graph = TrafficLaneGraphBuilder.Build(roads, Settings());
+            var settings = Settings();
+            // This case is about whole-road dedupe; the junction pre-pass would split the loop at (10,0)
+            // and make the second road a duplicate of a piece, which is a different (correct) behaviour.
+            settings.SplitAtJunctions = false;
+            var graph = TrafficLaneGraphBuilder.Build(roads, settings);
 
             Assert.AreEqual(0, graph.DroppedDuplicateRoadCount);
             Assert.AreEqual(4, graph.LaneCount);
@@ -269,7 +273,7 @@ namespace Zombera.Tests.Traffic
         {
             var settings = new TrafficLaneGraphSettings();
             Assert.IsTrue(settings.LeftHandTraffic);
-            Assert.AreEqual(1.5f, settings.WeldRadiusMeters, 0f);
+            Assert.AreEqual(0.5f, settings.WeldRadiusMeters, 0f);
             Assert.AreEqual(150f, settings.UTurnAngleDegrees, 0f);
             Assert.AreEqual(8, settings.SpatialHashQueryRings);
         }

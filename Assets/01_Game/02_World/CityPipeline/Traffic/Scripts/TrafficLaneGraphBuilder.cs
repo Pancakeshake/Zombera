@@ -28,6 +28,16 @@ namespace Zombera.World.Traffic
             // repeated road can never turn a junction into the degree-3+ U-turn case.
             var droppedDuplicates = RemoveDuplicateRoads(roads, resolved);
 
+            // T/X junction pre-pass: a crossing or a T that no endpoint marks is not a weld candidate, so
+            // split the polylines first and let the ordinary welder/turn derivation treat the new nodes.
+            // Splitting can expose an exact duplicate (a side road that lies along the through road), so
+            // the duplicate pass runs again over the pieces.
+            if (resolved.SplitAtJunctions)
+            {
+                roads = SplitRoadsAtJunctions(roads, resolved);
+                droppedDuplicates += RemoveDuplicateRoads(roads, resolved);
+            }
+
             var welder = new EndpointWelder(resolved.WeldRadiusMeters, resolved.SurfaceHeightMeters);
             welder.Weld(roads);
 

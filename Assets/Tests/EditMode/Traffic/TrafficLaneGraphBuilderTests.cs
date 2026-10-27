@@ -15,7 +15,7 @@ namespace Zombera.Tests.Traffic
             {
                 LaneWidthMeters = 3f,
                 MinimumLaneCount = 2,
-                WeldRadiusMeters = 1.5f,
+                WeldRadiusMeters = 0.5f,
                 LeftHandTraffic = true
             };
         }

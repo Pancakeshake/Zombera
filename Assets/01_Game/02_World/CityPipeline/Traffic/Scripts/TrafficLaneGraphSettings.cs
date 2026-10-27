@@ -46,8 +46,25 @@ namespace Zombera.World.Traffic
         /// </summary>
         public bool LeftHandTraffic = true;
 
-        /// <summary>Endpoints within this distance weld to one node.</summary>
-        public float WeldRadiusMeters = 1.5f;
+        /// <summary>
+        ///     Endpoints within this distance weld to one node. The live city's real endpoint gaps are all
+        ///     <= 0.25 m, so 0.5 m joins every genuine pair without creating junctions across a 0.5-1.4 m gap.
+        /// </summary>
+        public float WeldRadiusMeters = 0.5f;
+
+        /// <summary>
+        ///     When true, a pre-pass splits polylines at T junctions (an endpoint within
+        ///     <see cref="JunctionSplitToleranceMeters" /> of another road's interior) and X junctions
+        ///     (two road interiors crossing) before lane generation, so both become ordinary welded nodes.
+        /// </summary>
+        public bool SplitAtJunctions = true;
+
+        /// <summary>
+        ///     How close a road endpoint must be to another road's interior to count as a T junction. Defaults
+        ///     to the weld radius: a wider tolerance would invent junctions across a 0.5-1.4 m gap, which the
+        ///     architect's weld-radius decision explicitly forbids.
+        /// </summary>
+        public float JunctionSplitToleranceMeters = 0.5f;
 
         /// <summary>
         ///     A road whose endpoints match another road's (in either direction) and whose every point lies

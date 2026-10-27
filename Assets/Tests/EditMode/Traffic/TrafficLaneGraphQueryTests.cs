@@ -21,7 +21,7 @@ namespace Zombera.Tests.Traffic
                 LaneWidthMeters = 3f,
                 DefaultRoadWidthMeters = 6f,
                 MinimumLaneCount = 2,
-                WeldRadiusMeters = 1.5f,
+                WeldRadiusMeters = 0.5f,
                 MinimumLaneLengthMeters = 0.25f,
                 LeftHandTraffic = true,
                 RoadClassFilter = TrafficRoadClassFilter.All
@@ -169,13 +169,14 @@ namespace Zombera.Tests.Traffic
         [Test]
         public void JunctionRecords_ArmPathDiffersFromTangentFallback()
         {
-            // Four arms whose endpoints weld at the origin exactly, so the record at (0,0) resolves.
+            // Four arms whose endpoints weld at the origin (0.4 m gaps, inside the 0.5 m default), so the
+            // record at (0,0) resolves.
             var roads = new List<RoadPolyline>
             {
-                Road(0, new Vector2(50f, 0f), new Vector2(0.4f, 0f)),
-                Road(1, new Vector2(-50f, 0f), new Vector2(-0.4f, 0f)),
-                Road(2, new Vector2(0f, 50f), new Vector2(0f, 0.4f)),
-                Road(3, new Vector2(0f, -50f), new Vector2(0f, -0.4f))
+                Road(0, new Vector2(50f, 0f), new Vector2(0.2f, 0f)),
+                Road(1, new Vector2(-50f, 0f), new Vector2(-0.2f, 0f)),
+                Road(2, new Vector2(0f, 50f), new Vector2(0f, 0.2f)),
+                Road(3, new Vector2(0f, -50f), new Vector2(0f, -0.2f))
             };
 
             var tangentGraph = TrafficLaneGraphBuilder.Build(roads, Settings());

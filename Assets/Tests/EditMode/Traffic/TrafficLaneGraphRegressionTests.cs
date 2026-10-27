@@ -23,7 +23,10 @@ namespace Zombera.Tests.Traffic
                 WeldRadiusMeters = 1.5f,
                 MinimumLaneLengthMeters = 0.25f,
                 LeftHandTraffic = true,
-                RoadClassFilter = TrafficRoadClassFilter.All
+                RoadClassFilter = TrafficRoadClassFilter.All,
+                // These two fixtures exercise welder/turn-fallback rules; splitting at junctions would add
+                // arms to their clusters and is covered by TrafficLaneGraphJunctionSplitTests.
+                SplitAtJunctions = false
             };
         }
 
