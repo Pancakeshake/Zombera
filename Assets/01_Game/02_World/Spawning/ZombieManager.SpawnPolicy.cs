@@ -90,6 +90,9 @@ namespace Zombera.Systems
             if (context.AvailableSlots <= 0)
                 return true;
 
+            // Never two waves in one frame: the next evaluation tick re-runs the roll (see WaveSpreading).
+            if (ShouldDeferAmbientWaveRoll(spawnedAny)) return true;
+
             if (!ShouldRunAmbientWaveRoll(context.ZombieBudget))
                 return false;
 

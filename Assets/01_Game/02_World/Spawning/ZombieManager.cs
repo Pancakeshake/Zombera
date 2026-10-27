@@ -226,6 +226,7 @@ namespace Zombera.Systems
             _nextNearbyThreatRecountAt = 0f;
             _nearbyThreatCachedCenter = Vector3.zero;
             _nearbyThreatCachedRadius = 0f;
+            ResetWavePrewarmPlan();
             _initializationTime = Time.time;
             _nextAmbientSpawnEvaluationTime = _initializationTime;
             _nextGuaranteedAmbientSpawnTime = _initializationTime;
@@ -271,6 +272,7 @@ namespace Zombera.Systems
             _nextNearbyThreatRecountAt = 0f;
             _nearbyThreatCachedCenter = Vector3.zero;
             _nearbyThreatCachedRadius = 0f;
+            ResetWavePrewarmPlan();
             _initializationTime = 0f;
             _nextAmbientSpawnEvaluationTime = 0f;
             _nextGuaranteedAmbientSpawnTime = 0f;
@@ -462,10 +464,9 @@ namespace Zombera.Systems
         public bool TryRunLoadingScreenPrewarmStep()
         {
             if (!preloadSpawnerPoolDuringLoadingScreen || loadingScreenPrewarmTargetCount <= 0) return true;
+            if (_loadingScreenPrewarmComplete) return true;
 
             var runtimeSpawner = GetRuntimeZombieSpawner();
-
-            if (_loadingScreenPrewarmComplete) return true;
             if (runtimeSpawner == null) return true;
 
             // Warm the pool to the size the RUNTIME prewarm is going to ask for anyway, not just to the smaller
@@ -474,14 +475,22 @@ namespace Zombera.Systems
             // allocation in the first seconds after joining - into gameplay. Nothing about that work is
             // gameplay-specific; it is pure warming, and this coroutine already runs it under a per-frame
             // millisecond budget (loadingScreenPrewarmBudgetMs) for up to 600 frames behind the loading overlay.
-            // Once the pool reaches the runtime target, the deferred runtime prewarm finds its target already
-            // met and becomes a no-op.
-            var target = prewarmRuntimeSpawnerPool
-                ? Mathf.Max(0, Mathf.Max(loadingScreenPrewarmTargetCount, runtimeSpawnerPrewarmCount))
-                : Mathf.Max(0, loadingScreenPrewarmTargetCount);
-
+            // The target is now SPLIT across every prefab the ambient roll can resolve to, so the warmed
+            // instances land in the pools waves actually take from instead of the default prefab's.
+            var target = ResolvePoolPrewarmTarget();
             var perStep = Mathf.Clamp(loadingScreenPrewarmPerStep, 1, 32);
-            _loadingScreenPrewarmComplete = runtimeSpawner.PrewarmPoolStep(target, perStep);
+
+            if (!EnsureWavePrewarmPlan(runtimeSpawner, target))
+            {
+                // No ambient type resolves to a prefab: keep the original single-prefab behaviour.
+                _loadingScreenPrewarmComplete = runtimeSpawner.PrewarmPoolStep(target, perStep);
+                return _loadingScreenPrewarmComplete;
+            }
+
+            _loadingScreenPrewarmComplete = TryStepWavePrewarm(runtimeSpawner, perStep);
+
+            if (_loadingScreenPrewarmComplete) LogWavePrewarmOnce(runtimeSpawner);
+
             return _loadingScreenPrewarmComplete;
         }
     }

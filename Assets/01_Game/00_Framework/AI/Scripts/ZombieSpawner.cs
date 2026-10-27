@@ -195,26 +195,47 @@ namespace Zombera.AI
         /// Incremental prewarm step for the default prefab. Returns true when the target count is reached.
         /// </summary>
         /// <remarks>
-        ///     Types with their own prefab are pooled on first use instead of being prewarmed here: prewarming
-        ///     every variant would multiply the loading-screen instantiate cost by the number of types.
+        ///     Kept for the default-prefab path. ZombieManager splits its loading-screen target across the
+        ///     prefabs ambient waves can resolve to and drives each one through
+        ///     <see cref="PrewarmPrefabPoolStep" />, so a typed wave does not start from an empty pool.
         /// </remarks>
         public bool PrewarmPoolStep(int targetCount, int stepCount)
         {
-            if (zombiePrefab == null) return true;
+            return PrewarmPrefabPoolStep(zombiePrefab, targetCount, stepCount);
+        }
 
-            var pool = GetOrCreatePool(zombiePrefab);
+        /// <summary>
+        /// Incremental prewarm step for one prefab's pool. Returns true when that pool holds the target count.
+        /// </summary>
+        public bool PrewarmPrefabPoolStep(ZombieController prefab, int targetCount, int stepCount)
+        {
+            if (prefab == null) return true;
+
+            var pool = GetOrCreatePool(prefab);
+            var target = Mathf.Max(0, targetCount);
+            var budget = Mathf.Max(0, stepCount);
             var spawnedThisStep = 0;
 
-            while (pool.Count < targetCount && spawnedThisStep < stepCount)
+            while (pool.Count < target && spawnedThisStep < budget)
             {
-                var zombie = CreateInstance(zombiePrefab);
+                var zombie = CreateInstance(prefab);
                 zombie.gameObject.SetActive(false);
                 _pooledInstances.Add(zombie);
                 pool.Enqueue(zombie);
                 spawnedThisStep++;
             }
 
-            return pool.Count >= targetCount;
+            return pool.Count >= target;
+        }
+
+        /// <summary>
+        /// Number of instances currently sitting in <paramref name="prefab" />'s pool. Diagnostic only.
+        /// </summary>
+        public int GetPooledCount(ZombieController prefab)
+        {
+            if (prefab == null) return 0;
+
+            return _poolsByPrefab.TryGetValue(prefab, out var pool) ? pool.Count : 0;
         }
 
         // ── Prefab resolution ─────────────────────────────────────────────────

@@ -92,15 +92,19 @@ namespace Zombera.Systems
             }
 
             var perFrame = Mathf.Clamp(runtimeSpawnerPrewarmPerFrame, 1, 64);
+            var prewarmTarget = ResolvePoolPrewarmTarget();
+
             while (!_runtimeSpawnerPrewarmed)
             {
                 if (ShouldStopPrewarmLoop()) break;
 
-                _runtimeSpawnerPrewarmed = zombieSpawner.PrewarmPoolStep(target, perFrame);
+                _runtimeSpawnerPrewarmed = TryRunRuntimePrewarmStep(prewarmTarget, perFrame);
                 if (_runtimeSpawnerPrewarmed) break;
 
                 yield return null;
             }
+
+            if (_runtimeSpawnerPrewarmed && zombieSpawner != null) LogWavePrewarmOnce(zombieSpawner);
 
             _runtimeSpawnerPrewarmQueued = false;
         }
