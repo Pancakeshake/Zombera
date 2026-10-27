@@ -209,11 +209,12 @@ def check_lower_body_fixes():
           not [n for n in items.ITEMS if items.resolve(n).get("boot_ankle_clear")],
           "the boot taper/widen passes are skipped for every garment")
     # THE BOOT-SIDE OPT-IN (second pass): Swat Boots' shipped shaft was widened to the fitted
-    # trouser, so that ONE boot may read it; no other row does, and the read cannot move the trouser.
-    check("lower-body: only Swat Boots reads the fitted trouser for its shaft",
-          items.resolve("Swat Boots").get("boot_shaft_from_trousers") is True
-          and not [n for n in items.ITEMS if n != "Swat Boots"
-                   and items.resolve(n).get("boot_shaft_from_trousers")],
+    # trouser. Its row is now a `shoe_rigid` cell, which must NOT run that boot pass (commit
+    # 752e48d86): the authored shaft is the shape. No row reads the trouser any more.
+    check("lower-body: no shoe_rigid row reads the fitted trouser for its shaft",
+          items.resolve("Swat Boots").get("boot_shaft_from_trousers") is False
+          and (items.resolve("Swat Boots").get("fit_method") or {}).get("M", (None,))[0] == "shoe_rigid"
+          and not [n for n in items.ITEMS if items.resolve(n).get("boot_shaft_from_trousers")],
           repr(items.resolve("Swat Boots").get("boot_shaft_from_trousers")))
     try:
         items.validate(dict(items.resolve("Camo_Pants"), boot_shaft_from_trousers=True))
@@ -1823,11 +1824,13 @@ def check_fit_method():
           bool(pipeline.selected_blend("Camo_Hat", "M"))
           and os.path.isfile(pipeline.selected_blend("Camo_Hat", "M")),
           pipeline.selected_blend("Camo_Hat", "M"))
-    check("keep_selected: Camo_boots is staged again, Camo_Pants / Gym_Shorts are not",
-          items.resolve("Camo_boots").get("keep_selected") is True
+    check("keep_selected: Camo_boots is a shoe_rigid recipe now, not a staged object",
+          not items.resolve("Camo_boots").get("keep_selected")
+          and "Camo_boots" not in items.KEEP_SELECTED
+          and (items.resolve("Camo_boots").get("fit_method") or {}).get("M", (None,))[0] == "shoe_rigid"
           and not items.resolve("Camo_Pants").get("keep_selected")
           and not items.resolve("Gym_Shorts").get("keep_selected"),
-          "Camo_boots staged; Camo_Pants / Gym_Shorts derived")
+          "Camo_boots derived; Camo_Pants / Gym_Shorts derived")
     check("keep_selected: the four per-body lower-body cells now derive from source",
           all(not items.resolve(n).get("keep_selected") for n in
               ("Hi_Vis_Pants", "Leather_Pants", "Police_Pants", "Suit_Pants")),
@@ -1861,6 +1864,195 @@ def check_fit_method():
     check("fit_method: an equip-only row's command line is unchanged",
           pipeline.fit_command("SRC", "SPEC", "OUT", "REP", ["Male", "Female"], []) == heads,
           " ".join(heads))
+
+
+def check_shoe_recipe():
+    """The rigid authored-shoe recipe: row values, inert defaults, refusals and the pure geometry.
+
+    The geometric functions are compiled out of `fit_shoe_rigid.py` and exercised with no bpy/numpy,
+    so the similarity (det +1) and the collar fade's band are covered without a Blender launch.
+    """
+    check("shoe_rigid: the method is registered", "shoe_rigid" in items.FIT_METHODS,
+          repr(items.FIT_METHODS))
+    for name in items.SHOE_ITEMS:
+        row = items.resolve(name)
+        method = row.get("fit_method") or {}
+        check("shoe_rigid: %s runs the method on both bodies" % name,
+              set(method) == {"M", "F"} and all(cell[0] == "shoe_rigid" for cell in method.values()),
+              repr({k: v[0] for k, v in method.items()}))
+        scale = row.get("shoe_scale") or {}
+        check("shoe_rigid: %s declares the complete shoe_scale" % name,
+              set(scale) == set(items.SHOE_SCALE_KEYS), repr(scale))
+        boot = name in ("Brown_Cowboy_Boots", "Camo_boots", "Swat Boots")
+        check("shoe_rigid: %s ease is %s" % (name, 1.03 if boot else 1.06),
+              scale.get("ease") == (1.03 if boot else 1.06), repr(scale.get("ease")))
+        check("shoe_rigid: %s widen is %s" % (name, name not in ("Black_Thongs", "Camo_boots")),
+              scale.get("widen") is (name not in ("Black_Thongs", "Camo_boots")),
+              repr(scale.get("widen")))
+        check("shoe_rigid: %s cap is 1.08" % name, scale.get("cap") == 1.08, repr(scale.get("cap")))
+        check("shoe_rigid: %s collar is %s" % (name, name != "Black_Thongs"),
+              scale.get("collar") is (name != "Black_Thongs"), repr(scale.get("collar")))
+        want_source = "Black_Boots" if name == "Swat Boots" else name
+        check("shoe_rigid: %s reads the authored %s" % (name, want_source),
+              row.get("shoe_source") == want_source, repr(row.get("shoe_source")))
+        check("shoe_rigid: %s is no longer a staged committed selection" % name,
+              not row.get("keep_selected") and name not in items.KEEP_SELECTED, "derived")
+    inert = [n for n in items.ITEMS if n not in items.SHOE_ITEMS
+             and (items.resolve(n).get("shoe_scale") is not None
+                  or any(cell[0] == "shoe_rigid"
+                         for cell in (items.resolve(n).get("fit_method") or {}).values()))]
+    check("shoe_rigid: every other row is inert", not inert, ", ".join(inert) or "none")
+    check("shoe_rigid: only the thong skips the collar pass",
+          [n for n in items.SHOE_ITEMS
+           if not (items.resolve(n).get("shoe_scale") or {}).get("collar")] == ["Black_Thongs"],
+          "Black_Thongs")
+
+    def raises(fn):
+        try:
+            fn()
+            return False
+        except items.ItemError:
+            return True
+
+    row = items.resolve("Black_Canvas_Shoes")
+    scale = dict(row["shoe_scale"])
+    check("shoe_rigid: refuses an unknown shoe_scale key",
+          raises(lambda: items.validate(dict(row, shoe_scale=dict(scale, bogus=1)))))
+    check("shoe_rigid: refuses a missing shoe_scale key",
+          raises(lambda: items.validate(dict(row, shoe_scale={k: v for k, v in scale.items()
+                                                             if k != "collar"}))))
+    check("shoe_rigid: refuses a string ease",
+          raises(lambda: items.validate(dict(row, shoe_scale=dict(scale, ease="1.06")))))
+    check("shoe_rigid: refuses a cap over 1.5",
+          raises(lambda: items.validate(dict(row, shoe_scale=dict(scale, cap=1.6)))))
+    check("shoe_rigid: refuses a non-bool collar",
+          raises(lambda: items.validate(dict(row, shoe_scale=dict(scale, collar="yes")))))
+    check("shoe_rigid: refuses a cell with no shoe_scale",
+          raises(lambda: items.validate(dict(row, shoe_scale=None))))
+    check("shoe_rigid: refuses shoe_scale on a row whose cells are not shoe_rigid",
+          raises(lambda: items.validate(dict(row, fit_method={"M": ("drape", ""),
+                                                              "F": ("drape", "")}))))
+    shoe_cells = {"M": ("shoe_rigid", ""), "F": ("shoe_rigid", "")}
+    check("shoe_rigid: refuses shoe_scale on a non-footwear placer",
+          raises(lambda: items.validate(dict(items.resolve("Camo_Pants"), fit_method=shoe_cells,
+                                             shoe_scale=scale))))
+    police = items.resolve("Police_Shirt")
+    check("shoe_rigid is refused on a drape-provenance (detail_bind) row",
+          raises(lambda: items.validate(dict(police, fit_method=shoe_cells,
+                                             shoe_scale=scale))))
+    check("shoe_rigid: the boot/trouser shaft pass is off on the Swat row",
+          items.resolve("Swat Boots").get("boot_shaft_from_trousers") is False
+          and not [n for n in items.ITEMS if items.resolve(n).get("boot_shaft_from_trousers")],
+          "boot_shaft_from_trousers=False on every row")
+
+    # RECORDED INPUT + THE PIPELINE WIRING. The authored blend, never ctx.base.
+    check("shoe_rigid: SHOE_INPUTS covers all seven rows",
+          all(os.path.isfile(pipeline.shoe_input(n)) for n in items.SHOE_ITEMS),
+          ", ".join(sorted({os.path.basename(pipeline.shoe_input(n))
+                            for n in items.SHOE_ITEMS})))
+    check("shoe_rigid: shoe_input takes the item name",
+          list(inspect.signature(pipeline.shoe_input).parameters) == ["item"],
+          repr(list(inspect.signature(pipeline.shoe_input).parameters)))
+    stage_src = inspect.getsource(pipeline.stage_shoe_cells)
+    check("shoe_rigid: the stage reads the AUTHORED input, not the run base",
+          'shoe_input(cell["item"])' in stage_src and '"--source", authored' in stage_src
+          and 'ctx.assembled or ctx.base' not in stage_src,
+          "shoe_input(cell[\"item\"]) -> --source authored")
+    check("shoe_rigid: the stage runs the method and stages with stage_fit",
+          "SHOE_RIGID" in stage_src and "|shoe_rigid|" in stage_src
+          and "staged_co_sha1" in stage_src, "method + SHA1 proof")
+    cell = pipeline.method_cells([items.resolve("Black_Canvas_Shoes")], ["Male", "Female"])
+    check("shoe_rigid: the plan is one cell per body",
+          [(c["object"], c["method"], c["tag"]) for c in cell]
+          == [("Black_Canvas_Shoes_M", "shoe_rigid", "M"),
+              ("Black_Canvas_Shoes_F", "shoe_rigid", "F")],
+          ", ".join("%s/%s" % (c["object"], c["method"]) for c in cell))
+    fit_src_path = os.path.abspath(os.path.join(HERE, "..", "blender", "stage_fit.py"))
+    with open(fit_src_path, encoding="utf-8") as handle:
+        fit_src = handle.read()
+    check("shoe_rigid: stage_fit accepts the method",
+          '"shoe_rigid"' in fit_src and 'not in ("keep", "shoe_rigid")' in fit_src,
+          "cell parser + UV contract")
+    check("shoe_rigid: stage_fit appends the authored material after opening the template",
+          "append_shoe_materials" in fit_src
+          and fit_src.index("bpy.ops.wm.open_mainfile(filepath=opts.template)")
+          < fit_src.index("append_shoe_materials(opts.cells, sources)"),
+          "append after open")
+
+    # THE PURE GEOMETRY. Compile the exact functions out of the module (no bpy/numpy needed).
+    module_path = os.path.abspath(os.path.join(HERE, "..", "blender", "fit_shoe_rigid.py"))
+    with open(module_path, encoding="utf-8") as handle:
+        module_src = handle.read()
+    tree = ast.parse(module_src)
+    want_funcs = {"smoothstep", "collar_fade", "axis_of", "foot_frame",
+                  "similarity_from_source", "sole_plane_widen"}
+    want_consts = {"SINK", "BALL_BAND", "COLLAR_EASE", "COLLAR_BAND", "WIDEN_CAP"}
+    nodes = []
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name in want_funcs:
+            nodes.append(node)
+        elif isinstance(node, ast.Assign) and len(node.targets) == 1 \
+                and isinstance(node.targets[0], ast.Name) and node.targets[0].id in want_consts:
+            nodes.append(node)
+    ns = {"math": math}
+    try:
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), module_path, "exec"), ns)
+        compiled = True
+    except Exception as exc:  # noqa: BLE001 - a compile failure is the check's finding
+        compiled = False
+        ns["~error"] = str(exc)
+    check("shoe_rigid: the pure geometry compiles out of the module", compiled,
+          ns.get("~error", "%d function(s)" % len(want_funcs)))
+    check("shoe_rigid: the ball band is 55 mm and the collar ease is 6 mm",
+          ns.get("BALL_BAND") == 0.055 and ns.get("COLLAR_EASE") == 0.006
+          and ns.get("COLLAR_BAND") == 0.40 and ns.get("SINK") == 0.009,
+          "BALL_BAND=%r COLLAR_EASE=%r COLLAR_BAND=%r SINK=%r"
+          % (ns.get("BALL_BAND"), ns.get("COLLAR_EASE"), ns.get("COLLAR_BAND"), ns.get("SINK")))
+    if compiled:
+        # A known PROPER similarity (det +1) that produced the source from the target.
+        s0, ang = 1.7, math.radians(25.0)
+        R0 = [[math.cos(ang), -math.sin(ang), 0.0], [math.sin(ang), math.cos(ang), 0.0], [0.0, 0.0, 1.0]]
+        t0 = [0.30, -0.20, 0.70]
+        q = [(0.07 * math.sin(a) * math.sin(b), -0.16 * math.cos(b), 0.05 + 0.02 * math.cos(a))
+             for a in [2 * math.pi * i / 10 for i in range(10)]
+             for b in [math.pi * (j + 0.5) / 12 for j in range(12)]]
+        # p = (q - t0) @ R0 / s0  (the inverse of q = s0 * p @ R0.T + t0)
+        p = [[sum((qq[k] - t0[k]) * R0[k][j] for k in range(3)) / s0 for j in range(3)] for qq in q]
+        fr = ns["foot_frame"](q)
+        s, R, t = ns["similarity_from_source"](p, fr, 1.0)
+        det = (R[0][0] * (R[1][1] * R[2][2] - R[1][2] * R[2][1])
+               - R[0][1] * (R[1][0] * R[2][2] - R[1][2] * R[2][0])
+               + R[0][2] * (R[1][0] * R[2][1] - R[1][1] * R[2][0]))
+        mapped = [[s * sum(R[i][k] * pp[k] for k in range(3)) + t[i] for i in range(3)] for pp in p]
+        resid = max(math.sqrt(sum((mapped[i][k] - q[i][k]) ** 2 for k in range(3)))
+                    for i in range(len(q)))
+        # the recipe seats the sole SINK under the foot, so compare after that one documented shift
+        resid_seated = max(math.sqrt(sum((mapped[i][k] - q[i][k] - (0.0, 0.0, -ns["SINK"])[k]) ** 2
+                                         for k in range(3))) for i in range(len(q)))
+        check("shoe_rigid: similarity recovers a known proper similarity (det +1)",
+              abs(det - 1.0) < 1e-9 and abs(s - s0) < 1e-9 and resid_seated < 1e-9,
+              "det=%.12f s=%.9f residual=%.3e m" % (det, s, resid_seated))
+        check("shoe_rigid: similarity seats the sole 9 mm under the foot",
+              abs(resid - ns["SINK"]) < 1e-9, "shift=%.4f mm" % (resid * 1000.0))
+        fade = ns["collar_fade"]([0.10, 0.2199, 0.22, 0.24, 0.26, 0.28, 0.30], 0.30, 0.20, 0.40)
+        check("shoe_rigid: the collar fade is 0 below its band and 1 at the top",
+              fade[0] == 0.0 and fade[1] == 0.0 and fade[2] < 1e-12 and fade[6] == 1.0
+              and all(0.0 <= f <= 1.0 for f in fade),
+              "z_band=0.22 fade=%s" % [round(f, 4) for f in fade])
+        check("shoe_rigid: the collar fade is monotone inside the band",
+              all(fade[i] <= fade[i + 1] + 1e-12 for i in range(len(fade) - 1))
+              and fade[3] > 0.0 and fade[5] < 1.0,
+              "band-only movement")
+        check("shoe_rigid: sole_plane_widen clamps to the cap",
+              ns["sole_plane_widen"](0.90) == 1.0 and ns["sole_plane_widen"](1.30) == 1.08
+              and abs(ns["sole_plane_widen"](1.05) - 1.05) < 1e-12
+              and ns["sole_plane_widen"](1.30, 1.25) == 1.25, "1.0..1.08")
+    for name in ("foot_frame", "similarity_from_source", "split_by_uv", "sole_plane_widen",
+                 "skin_foot_toe", "build_cell", "fit_collar"):
+        check("shoe_rigid: fit_shoe_rigid.py defines %s" % name, "def %s(" % name in module_src)
+    check("shoe_rigid: the method logs a saved marker and reads the authored source",
+          "SHOE_RIGID_SAVED|" in module_src and "never `<Item>_retopo`" in module_src,
+          "marker + provenance")
 
 
 def _mat3_mul(a, b):
@@ -2487,6 +2679,8 @@ def main():
     check_fit_args()
     print("\n-- per-row fit methods")
     check_fit_method()
+    print("\n-- rigid authored-shoe recipe")
+    check_shoe_recipe()
     print("\n-- welded-shell detail bind (Police_Shirt)")
     check_detail_bind()
     print("\n-- record mechanisms")
