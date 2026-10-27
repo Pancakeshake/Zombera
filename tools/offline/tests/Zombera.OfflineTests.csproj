@@ -40,6 +40,12 @@
     <Compile Include="..\..\..\Assets\01_Game\01_Core\Outbreak\OutbreakGate.Regions.cs">
       <Link>Linked\Outbreak\OutbreakGate.Regions.cs</Link>
     </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\01_Core\Outbreak\OutbreakGate.Budget.cs">
+      <Link>Linked\Outbreak\OutbreakGate.Budget.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\01_Core\Outbreak\OutbreakGate.Progress.cs">
+      <Link>Linked\Outbreak\OutbreakGate.Progress.cs</Link>
+    </Compile>
     <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Roads\Scripts\RoadTypes.cs">
       <Link>Linked\Roads\RoadTypes.cs</Link>
     </Compile>

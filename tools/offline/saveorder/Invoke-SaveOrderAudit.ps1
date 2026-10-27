@@ -118,11 +118,15 @@ Add-Check 'A4' 'metadata.dayNumber can substitute for a missing environment day'
      'longer loads dormant (DayNightController.cs:' + $clamp + ' clamps a missing 0 to day 1).')
 
 # ---- a. gate cache ---------------------------------------------------------
-$readDay = Find-Line $gate '_cachedDay = _clock.DayNumber;'
-$throttle = Find-LineRegex $gate 'if \(now < _nextClockResolveAt\) return;'
-Add-Check 'A5' 'A SetDayNumber on the cached controller is seen on the next gate read' ($readDay -gt 0 -and $throttle -gt 0 -and $readDay -lt $throttle) `
-    ("$gate`:$readDay") (Quote $gate $readDay) `
-    'The day is re-read before the 1 s throttle, so only the instance LOOKUP is cached, not the day.'
+# The clock lookup lives in OutbreakGate.Clock.cs since the per-second-scan fix: a live clock is read on every
+# call (TryReadLiveClock) before any rescan decision, so a SetDayNumber is seen on the next gate read.
+$gateClock = 'Assets/01_Game/01_Core/Outbreak/OutbreakGate.Clock.cs'
+$readDay = Find-Line $gateClock '_cachedDay = _clock.DayNumber;'
+$liveFirst = Find-Line $gateClock 'if (TryReadLiveClock()) return;'
+$rescan = Find-LineRegex $gateClock 'if \(ShouldRescan\('
+Add-Check 'A5' 'A SetDayNumber on the cached controller is seen on the next gate read' ($readDay -gt 0 -and $liveFirst -gt 0 -and $rescan -gt 0 -and $liveFirst -lt $rescan) `
+    ("$gateClock`:$readDay") (Quote $gateClock $readDay) `
+    'A live cached clock is re-read on every call before any rescan decision, so only the instance LOOKUP is cached, not the day.'
 
 $destroyedBranch = Find-LineRegex $gate 'else if \(now < _nextClockResolveAt\)'
 $findClock = Find-Line $gate '_clock = Object.FindFirstObjectByType<DayNightController>();'
@@ -217,13 +221,14 @@ Add-Check 'A15' 'Pre-placed scene zombies respect the gate' $false `
     ("$registry`:$sceneZombies") (Quote $registry $sceneZombies) `
     'Initialize registers every scene ZombieController unconditionally, so day 1 can still contain live zombies.'
 
-$forced = Find-Line $spawnPolicy 'if (forced) count = OutbreakGate.ScaleSpawnCount'
-$catchup = Find-Line $spawnPolicy 'OutbreakGate.ScaleSpawnCount(nearbySpawnCount, OutbreakGate.SpawnRateMultiplier)'
-$scaleHelper = Find-Line $outbreakPartial 'public static int ScaleSpawnCount('
-$rampScales = ($forced -gt 0 -and $catchup -gt 0 -and $scaleHelper -gt 0)
-Add-Check 'A16' 'The ramp multiplier applies to the first spawn after day 1' $rampScales `
-    ("$spawnPolicy`:$forced") (Quote $spawnPolicy $forced) `
-    'The forced wave and nearby catch-up counts are scaled by SpawnRateMultiplier, rounded up, so day 2 opens at 0.25x.'
+$budgetPartial = 'Assets/01_Game/01_Core/Outbreak/OutbreakGate.Budget.cs'
+$catchupBudget = Find-Line $spawnPolicy 'OutbreakGate.TryConsumeSpawnBudget(nearbySpawnCount, out var granted)'
+$waveBudget = Find-Line $spawnPolicy 'OutbreakGate.TryConsumeSpawnBudget(count, out var granted)'
+$refillRule = Find-Line $budgetPartial 'public static float ResolveSpawnRefillRate('
+$budgetScales = ($catchupBudget -gt 0 -and $waveBudget -gt 0 -and $refillRule -gt 0)
+Add-Check 'A16' 'The global spawn budget governs the first spawn after day 1' $budgetScales `
+    ("$spawnPolicy`:$catchupBudget -> :$waveBudget") (Quote $spawnPolicy $catchupBudget) `
+    'Catch-up and forced/ambient waves request their settings size and spawn only the granted count; the bucket refills from the continuous OutbreakProgress.'
 
 $evalGate = Find-Line $spawnPolicy 'if (!OutbreakGate.AllowsSpawning)'
 $evalTimer = Find-Line $spawnPolicy 'if (now < _nextAmbientSpawnEvaluationTime) return false;'
@@ -309,13 +314,13 @@ Add-Check 'C1' 'The provisioner reuses the persistent ZombieManager instead of a
     ("$provisioner`:$findManagers -> :$createManager") (Quote $provisioner $bindLog) `
     'An initialised manager wins; AddComponent is the no-candidate fallback; the blind FindOrCreateWorldComponent call is gone and the choice logs once.'
 
-# d. Event hordes obey the same ramp as ambient waves.
-$hordeScale = Find-Line $worldEvents 'OutbreakGate.ScaleSpawnCount(requestedHordeSize, OutbreakGate.SpawnRateMultiplier);'
-$hordeCall  = Find-Line $worldEvents 'zombieManager.SpawnZombieWave(selectedZombieType, spawnCenter, hordeSize,'
-Add-Check 'D1' 'World-event horde size is scaled by the outbreak ramp' `
-    ($hordeScale -gt 0 -and $hordeCall -gt $hordeScale) `
-    ("$worldEvents`:$hordeScale -> :$hordeCall") (Quote $worldEvents $hordeScale) `
-    'SpawnZombieWave is called directly and does not scale, so the horde size is ramped before the call.'
+# d. Event hordes obey the same global bucket as ambient waves.
+$hordeBudget = Find-Line $worldEvents 'OutbreakGate.TryConsumeSpawnBudget(requestedHordeSize, out var hordeSize)'
+$hordeCall   = Find-Line $worldEvents 'zombieManager.SpawnZombieWave(selectedZombieType, spawnCenter, hordeSize,'
+Add-Check 'D1' 'World-event horde size is granted by the global spawn budget' `
+    ($hordeBudget -gt 0 -and $hordeCall -gt $hordeBudget) `
+    ("$worldEvents`:$hordeBudget -> :$hordeCall") (Quote $worldEvents $hordeBudget) `
+    'SpawnZombieWave is called directly, so the caller consumes the bucket first and hands it only the granted count.'
 
 # ---- output ---------------------------------------------------------------
 Write-Output ''

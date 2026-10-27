@@ -41,7 +41,7 @@ namespace Zombera.Editor
         ///     The inputs to one bake. A class (not a struct) so the callbacks below can fill in the captured
         ///     profile without a second out-parameter through every layer.
         /// </summary>
-        private sealed class CivilianBakeRequest
+        private sealed partial class CivilianBakeRequest
         {
             public int Seed;
             public string RaceName;
@@ -297,7 +297,13 @@ namespace Zombera.Editor
                 // sharedMesh. staticCharacter is UMA's own "do not tear this down" switch.
                 var umaData = go.GetComponentInChildren<UMAData>(true);
                 if (umaData != null)
+                {
                     umaData.staticCharacter = true;
+
+                    // The only record of which UMAMaterial / slots / overlays produced each generated
+                    // material dies with the UMAData, so snapshot it before StripUmaComponents runs.
+                    request.UmaMaterialSources = CaptureUmaMaterialSources(umaData, request);
+                }
 
                 StripUmaComponents(go, report);
 
@@ -332,6 +338,7 @@ namespace Zombera.Editor
                 if (request.IsCrowd)
                     WriteProfileSidecar(request, capturedProfile, report);
 
+                AppendSubmeshReport(request, report);
                 WriteReport(request, report);
                 if (failures > 0)
                     return summary.WithFailure(failures + " renderer(s) failed to bake.");
