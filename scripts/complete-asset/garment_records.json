@@ -355,54 +355,54 @@
         "F": {
           "bounds": {
             "max": [
-              6.825777,
-              26.471779,
-              14.159678
+              6.326235,
+              27.790079,
+              14.285692
             ],
             "min": [
-              -79.848625,
-              -26.36928,
-              -16.642138
+              -97.123116,
+              -27.787567,
+              -16.894049
             ]
           },
           "object": "Police_Pants_F",
           "polys": 1177,
-          "sha1": "0e93ff2b84e2b70e0149f344e0b30652e4164ff4",
+          "sha1": "78998733efb952d25c9f7098d2af619f94804f61",
           "verts": 1143
         },
         "M": {
           "bounds": {
             "max": [
-              3.186652,
-              27.866478,
-              16.672817
+              5.80586,
+              30.841549,
+              16.925726
             ],
             "min": [
-              -81.311394,
-              -27.842297,
-              -17.53159
+              -92.208336,
+              -30.888029,
+              -18.690849
             ]
           },
           "object": "Police_Pants_M",
-          "polys": 1191,
-          "sha1": "f58d5f4e552ecd3d55334ee9255efc95b49287fa",
-          "verts": 1147
+          "polys": 1177,
+          "sha1": "5faf977712deb49c401587ba04296d98eeb0cdb8",
+          "verts": 1143
         }
       },
       "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted.blend",
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build383\\steps\\04-fit\\fitted.blend",
       "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 347,
+      "good_build": 383,
       "good_build_fit_args": "",
       "item": "Police_Pants",
       "keep_builds": [
-        "build347",
+        "build383",
         "retopo-build218"
       ],
       "pin_disagrees_with_shipped": 218,
-      "reason": "build 347: M staged shipped (EXACT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WITH FINGERPRINT: the base object's SHA1 is carried by build 218 (oldest match), not the pinned 347",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Police_Pants\" --race both --until fit --build 347",
+      "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, inner-shin strip gone, 0 body vertices outside the cuff, no weld needed; architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/; PIN DISAGREES WITH FINGERPRINT: the base object's SHA1 is carried by build 218 (oldest match), not the pinned 383",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Police_Pants\" --race both --until fit --build 383",
       "slot": "Legs",
       "source": {
         "clothes_source_object": "Police_Pants",
@@ -416,10 +416,13 @@
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": true,
+          "detail_bind": false,
           "drop_invented": false,
           "explicit_switches": {
             "source_clean": "all"
@@ -432,12 +435,10 @@
           "jacket_point_clear": null,
           "jacket_ring_map": null,
           "keep_closed": false,
-          "keep_selected": [
-            "M"
-          ],
+          "keep_selected": false,
           "median_allowed_m": 0.05,
           "openings": "legwear",
-          "pants": false,
+          "pants": true,
           "place_lift_m": 0.03,
           "placer": "pants",
           "poly_budget": 1000,
@@ -466,17 +467,21 @@
           "source_method": false,
           "source_object": "Police_Pants",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": "ankle"
         },
         "M": {
           "acceptance": "cloth",
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": true,
+          "detail_bind": false,
           "drop_invented": false,
           "explicit_switches": {
             "source_clean": "all"
@@ -489,12 +494,10 @@
           "jacket_point_clear": null,
           "jacket_ring_map": null,
           "keep_closed": false,
-          "keep_selected": [
-            "M"
-          ],
+          "keep_selected": false,
           "median_allowed_m": 0.05,
           "openings": "legwear",
-          "pants": false,
+          "pants": true,
           "place_lift_m": 0.03,
           "placer": "pants",
           "poly_budget": 1000,
@@ -523,10 +526,11 @@
           "source_method": false,
           "source_object": "Police_Pants",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": "ankle"
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build383\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -2425,49 +2429,49 @@
               16.042124
             ],
             "min": [
-              -100.012421,
+              -97.704277,
               -30.611988,
               -16.551453
             ]
           },
           "object": "Swat Pants_F",
           "polys": 1438,
-          "sha1": "de9fa3118c09973cca396cde53a47536e7285970",
+          "sha1": "a5264e10c594e9c51336dcdd19aa0ac20225c735",
           "verts": 1504
         },
         "M": {
           "bounds": {
             "max": [
               6.696062,
-              29.027124,
+              31.333435,
               16.791157
             ],
             "min": [
-              -94.435211,
-              -28.971689,
+              -92.204613,
+              -31.339857,
               -18.07646
             ]
           },
           "object": "Swat Pants_M",
           "polys": 1390,
-          "sha1": "6cf18e80baec998293325d5bb537fa9006798c55",
+          "sha1": "0921e46d70e7c416416a4292c9862afef77de39a",
           "verts": 1452
         }
       },
       "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted.blend",
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build383\\steps\\04-fit\\fitted.blend",
       "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 347,
+      "good_build": 383,
       "good_build_fit_args": "",
       "item": "Swat Pants",
       "keep_builds": [
-        "build347",
+        "build383",
         "swat-retopo"
       ],
       "pin_disagrees_with_shipped": 217,
-      "reason": "build 347: M from-source (DIFFERENT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WITH FINGERPRINT: the base object's SHA1 is carried by build 217 (oldest match), not the pinned 347",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Swat Pants\" --race both --until fit --build 347",
+      "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, 0 body vertices outside the cuff; architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/; PIN DISAGREES WITH FINGERPRINT: the base object's SHA1 is carried by build 217 (oldest match), not the pinned 383",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Swat Pants\" --race both --until fit --build 383",
       "slot": "Legs",
       "source": {
         "clothes_source_object": "Swat Pants",
@@ -2481,10 +2485,13 @@
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": false,
           "explicit_switches": {
             "source_clean": false
@@ -2532,17 +2539,21 @@
           "source_method": false,
           "source_object": "Swat Pants",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": "ankle"
         },
         "M": {
           "acceptance": "cloth",
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": false,
           "explicit_switches": {
             "source_clean": false
@@ -2590,10 +2601,11 @@
           "source_method": false,
           "source_object": "Swat Pants",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": "ankle"
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build383\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -2620,54 +2632,54 @@
         "F": {
           "bounds": {
             "max": [
-              -80.480186,
-              36.724583,
-              33.169735
+              -80.439377,
+              36.705494,
+              33.170631
             ],
             "min": [
-              -108.338554,
-              -36.745964,
-              -3.274184
+              -108.335159,
+              -36.745995,
+              -4.025397
             ]
           },
           "object": "Swat Boots_F",
           "polys": 501,
-          "sha1": "847f4ba86d9c036a8ac5a59b49f8a4e297948918",
+          "sha1": "cdc35464f9fd1d381cfaf7b22bfcd05f54fd94dd",
           "verts": 514
         },
         "M": {
           "bounds": {
             "max": [
-              -73.859436,
-              39.827114,
-              33.257534
+              -73.776077,
+              39.827156,
+              33.257301
             ],
             "min": [
-              -103.608879,
-              -39.837082,
-              -5.154738
+              -103.608727,
+              -39.836922,
+              -5.740635
             ]
           },
           "object": "Swat Boots_M",
           "polys": 501,
-          "sha1": "718c52e5a159b824a3e8c42e973c82cb0411a745",
+          "sha1": "2d5009cd9d696106105a6cc99a554721e81c5545",
           "verts": 514
         }
       },
       "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted.blend",
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build383\\steps\\04-fit\\fitted.blend",
       "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 347,
+      "good_build": 383,
       "good_build_fit_args": "",
       "item": "Swat Boots",
       "keep_builds": [
-        "build347",
+        "build383",
         "swat-retopo"
       ],
       "pin_disagrees_with_shipped": 181,
-      "reason": "build 347: M from-source (DIFFERENT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WITH FINGERPRINT: the base object's SHA1 is carried by build 181 (oldest match), not the pinned 347",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Swat Boots\" --race both --until fit --build 347",
+      "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD (body-through 0.47/0.48 % -> 0.24/0.47 %); architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/; PIN DISAGREES WITH FINGERPRINT: the base object's SHA1 is carried by build 181 (oldest match), not the pinned 383",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Swat Boots\" --race both --until fit --build 383",
       "slot": "Feet",
       "source": {
         "clothes_source_object": "Swat Boots",
@@ -2681,6 +2693,7 @@
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
           "boot_fit": {
             "cover_faces": true,
             "height_follow": "mean",
@@ -2690,10 +2703,12 @@
             "shaft_gain": 0.5,
             "width_gain": 1.24
           },
+          "boot_shaft_from_trousers": true,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {},
           "fit_args": "",
@@ -2735,13 +2750,15 @@
           "source_method": false,
           "source_object": "Swat Boots",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "M": {
           "acceptance": "shell",
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
           "boot_fit": {
             "cover_faces": true,
             "height_follow": "mean",
@@ -2751,10 +2768,12 @@
             "shaft_gain": 0.5,
             "width_gain": 1.24
           },
+          "boot_shaft_from_trousers": true,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {},
           "fit_args": "",
@@ -2796,10 +2815,11 @@
           "source_method": false,
           "source_object": "Swat Boots",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build383\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -4264,72 +4284,79 @@
       "checks": {
         "Female": {
           "expected": 10,
-          "failing": [],
+          "failing": [
+            "stand-off as designed"
+          ],
           "inferred": false,
-          "passed": 10
+          "passed": 9
         },
         "Male": {
           "expected": 10,
-          "failing": [],
+          "failing": [
+            "stand-off as designed"
+          ],
           "inferred": false,
-          "passed": 10
+          "passed": 9
         }
       },
       "checks_source": "report",
       "evidence": "report",
       "expected_checks_per_body": 10,
-      "failing": [],
+      "failing": [
+        "Male Denim_Shorts: stand-off as designed",
+        "Female Denim_Shorts: stand-off as designed"
+      ],
       "fingerprints": {
         "F": {
           "bounds": {
             "max": [
-              3.635799,
-              22.971346,
-              14.265725
+              5.831586,
+              26.823801,
+              16.544415
             ],
             "min": [
-              -33.972473,
-              -22.909775,
-              -16.482058
+              -42.871887,
+              -26.80814,
+              -16.925713
             ]
           },
           "object": "Denim_Shorts_F",
           "polys": 1182,
-          "sha1": "78e32abe959df2d0537d0ca70d9d60a5fbb3b1d8",
+          "sha1": "4b7b806527f3e9dc9d5b8abb6807193e092f48bd",
           "verts": 1205
         },
         "M": {
           "bounds": {
             "max": [
-              2.187153,
-              25.038036,
-              16.930492
+              5.607375,
+              30.450806,
+              18.994705
             ],
             "min": [
-              -39.557968,
-              -25.04142,
-              -18.215092
+              -49.89558,
+              -30.161406,
+              -18.087416
             ]
           },
           "object": "Denim_Shorts_M",
           "polys": 1182,
-          "sha1": "c30aef018dc02fbd331a64af81ea7ee4a784a474",
+          "sha1": "0bb8d45c349293f4b418527bf88df73ae5c1e81e",
           "verts": 1205
         }
       },
-      "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
+      "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted.blend",
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build383\\steps\\04-fit\\fitted.blend",
       "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 347,
-      "good_build_fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
+      "good_build": 383,
+      "good_build_fit_args": "",
       "item": "Denim_Shorts",
       "keep_builds": [
-        "build347",
+        "build383",
         "retopo-build228"
       ],
-      "reason": "build 347: M from-source (DIFFERENT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Denim_Shorts\" --race both --until fit --build 347",
+      "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD (circ 0.995/0.995, stretch 1.10/1.06); architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Denim_Shorts\" --race both --until fit --build 383",
       "slot": "Legs",
       "source": {
         "clothes_source_object": "Denim_Shorts",
@@ -4343,16 +4370,19 @@
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": true,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "drop_invented": true,
             "source_clean": "rips"
           },
-          "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
+          "fit_args": "",
           "fit_method": {},
           "hem_lift_m": 0.0,
           "islands_expected": null,
@@ -4363,7 +4393,7 @@
           "keep_selected": false,
           "median_allowed_m": 0.05,
           "openings": "legwear",
-          "pants": false,
+          "pants": true,
           "placer": "pants",
           "poly_budget": 1000,
           "race": "Human",
@@ -4391,23 +4421,27 @@
           "source_method": false,
           "source_object": "Denim_Shorts",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": "round"
         },
         "M": {
           "acceptance": "cloth",
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": true,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "drop_invented": true,
             "source_clean": "rips"
           },
-          "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
+          "fit_args": "",
           "fit_method": {},
           "hem_lift_m": 0.0,
           "islands_expected": null,
@@ -4418,7 +4452,7 @@
           "keep_selected": false,
           "median_allowed_m": 0.05,
           "openings": "legwear",
-          "pants": false,
+          "pants": true,
           "placer": "pants",
           "poly_budget": 1000,
           "race": "Human",
@@ -4446,10 +4480,11 @@
           "source_method": false,
           "source_object": "Denim_Shorts",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": "round"
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build383\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -4457,72 +4492,79 @@
       "checks": {
         "Female": {
           "expected": 10,
-          "failing": [],
+          "failing": [
+            "stand-off as designed"
+          ],
           "inferred": false,
-          "passed": 10
+          "passed": 9
         },
         "Male": {
           "expected": 10,
-          "failing": [],
+          "failing": [
+            "stand-off as designed"
+          ],
           "inferred": false,
-          "passed": 10
+          "passed": 9
         }
       },
       "checks_source": "report",
       "evidence": "report",
       "expected_checks_per_body": 10,
-      "failing": [],
+      "failing": [
+        "Male Gym_Shorts: stand-off as designed",
+        "Female Gym_Shorts: stand-off as designed"
+      ],
       "fingerprints": {
         "F": {
           "bounds": {
             "max": [
-              7.79075,
-              22.841593,
-              12.724049
+              3.931679,
+              27.416718,
+              15.055879
             ],
             "min": [
-              -14.882029,
-              -22.744448,
-              -16.091351
+              -39.841778,
+              -27.377911,
+              -16.854929
             ]
           },
           "object": "Gym_Shorts_F",
-          "polys": 1242,
-          "sha1": "b9d63357d217528ccc156ccecc9f7aeb5a5e3959",
-          "verts": 1082
+          "polys": 1232,
+          "sha1": "a3897acdd907e88f951e55db74e4904aac54eca9",
+          "verts": 1077
         },
         "M": {
           "bounds": {
             "max": [
-              6.425092,
-              25.182558,
-              16.819294
+              3.182111,
+              30.154716,
+              18.112797
             ],
             "min": [
-              -20.664948,
-              -25.023947,
-              -14.453273
+              -46.454285,
+              -30.513908,
+              -18.330908
             ]
           },
           "object": "Gym_Shorts_M",
-          "polys": 1242,
-          "sha1": "b0a371c258c663f7ff0e5a10b6f0443f0b85955a",
-          "verts": 1082
+          "polys": 1232,
+          "sha1": "c89c74bf36bfb7527cbe359a363918cf931fd258",
+          "verts": 1077
         }
       },
-      "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
+      "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted.blend",
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build383\\steps\\04-fit\\fitted.blend",
       "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 347,
-      "good_build_fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
+      "good_build": 383,
+      "good_build_fit_args": "",
       "item": "Gym_Shorts",
       "keep_builds": [
-        "build347",
+        "build383",
         "retopo-build228"
       ],
-      "reason": "build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Gym_Shorts\" --race both --until fit --build 347",
+      "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard CLOSE -> GOOD (circ 0.994/0.994, stretch 1.11/1.08); architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Gym_Shorts\" --race both --until fit --build 383",
       "slot": "Legs",
       "source": {
         "clothes_source_object": "Gym_Shorts",
@@ -4536,16 +4578,19 @@
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": true,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "drop_invented": true,
             "source_clean": "rips"
           },
-          "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
+          "fit_args": "",
           "fit_method": {},
           "hem_lift_m": 0.0,
           "islands_expected": null,
@@ -4553,11 +4598,10 @@
           "jacket_point_clear": null,
           "jacket_ring_map": null,
           "keep_closed": false,
-          "keep_selected": true,
+          "keep_selected": false,
           "median_allowed_m": 0.05,
           "openings": "legwear",
-          "pants": false,
-          "place_lift_m": 0.1,
+          "pants": true,
           "placer": "pants",
           "poly_budget": 1000,
           "race": "Human",
@@ -4585,23 +4629,27 @@
           "source_method": false,
           "source_object": "Gym_Shorts",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": "round"
         },
         "M": {
           "acceptance": "cloth",
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": true,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "drop_invented": true,
             "source_clean": "rips"
           },
-          "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
+          "fit_args": "",
           "fit_method": {},
           "hem_lift_m": 0.0,
           "islands_expected": null,
@@ -4609,11 +4657,10 @@
           "jacket_point_clear": null,
           "jacket_ring_map": null,
           "keep_closed": false,
-          "keep_selected": true,
+          "keep_selected": false,
           "median_allowed_m": 0.05,
           "openings": "legwear",
-          "pants": false,
-          "place_lift_m": 0.1,
+          "pants": true,
           "placer": "pants",
           "poly_budget": 1000,
           "race": "Human",
@@ -4641,10 +4688,11 @@
           "source_method": false,
           "source_object": "Gym_Shorts",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": "round"
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build383\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -4671,53 +4719,53 @@
         "F": {
           "bounds": {
             "max": [
-              6.016023,
-              27.09495,
-              14.051091
+              5.976969,
+              27.766367,
+              13.989618
             ],
             "min": [
-              -92.054222,
-              -27.244186,
-              -16.431372
+              -97.123688,
+              -27.783337,
+              -16.434753
             ]
           },
           "object": "Leather_Pants_F",
           "polys": 1056,
-          "sha1": "526d9cc6451889636045689d67f1b3b2779dd884",
+          "sha1": "1717a22a3c8928aa1b3a537c1b2dd2948bc6ffb0",
           "verts": 1049
         },
         "M": {
           "bounds": {
             "max": [
-              6.481723,
-              27.917336,
-              16.668835
+              6.481701,
+              30.318762,
+              16.671598
             ],
             "min": [
-              -87.084076,
-              -28.033007,
-              -18.135262
+              -92.209328,
+              -30.337967,
+              -18.117752
             ]
           },
           "object": "Leather_Pants_M",
           "polys": 1056,
-          "sha1": "08d65bdcf48717cebae2a4902f3cae9d6bea12b2",
+          "sha1": "ceb158ac20a1484395c561377b5259d99f542e73",
           "verts": 1049
         }
       },
-      "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
+      "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted.blend",
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build383\\steps\\04-fit\\fitted.blend",
       "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 347,
-      "good_build_fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
+      "good_build": 383,
+      "good_build_fit_args": "",
       "item": "Leather_Pants",
       "keep_builds": [
-        "build347",
+        "build383",
         "retopo-build228"
       ],
-      "reason": "build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Leather_Pants\" --race both --until fit --build 347",
+      "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, 0 body vertices outside the cuff, F +5 mm, stretch 1.41; architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Leather_Pants\" --race both --until fit --build 383",
       "slot": "Legs",
       "source": {
         "clothes_source_object": "Leather_Pants",
@@ -4731,16 +4779,19 @@
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": true,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "drop_invented": true,
             "source_clean": "rips"
           },
-          "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
+          "fit_args": "",
           "fit_method": {},
           "hem_lift_m": 0.0,
           "islands_expected": null,
@@ -4748,9 +4799,7 @@
           "jacket_point_clear": null,
           "jacket_ring_map": null,
           "keep_closed": false,
-          "keep_selected": [
-            "F"
-          ],
+          "keep_selected": false,
           "median_allowed_m": 0.05,
           "openings": "legwear",
           "pants": true,
@@ -4782,23 +4831,27 @@
           "source_method": false,
           "source_object": "Leather_Pants",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": "ankle"
         },
         "M": {
           "acceptance": "cloth",
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": true,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "drop_invented": true,
             "source_clean": "rips"
           },
-          "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
+          "fit_args": "",
           "fit_method": {},
           "hem_lift_m": 0.0,
           "islands_expected": null,
@@ -4806,9 +4859,7 @@
           "jacket_point_clear": null,
           "jacket_ring_map": null,
           "keep_closed": false,
-          "keep_selected": [
-            "F"
-          ],
+          "keep_selected": false,
           "median_allowed_m": 0.05,
           "openings": "legwear",
           "pants": true,
@@ -4840,10 +4891,11 @@
           "source_method": false,
           "source_object": "Leather_Pants",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": "ankle"
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build383\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -6292,78 +6344,82 @@
         "Female": {
           "expected": 11,
           "failing": [
+            "stand-off as designed",
             "no body through the cloth"
           ],
           "inferred": false,
-          "passed": 10
+          "passed": 9
         },
         "Male": {
           "expected": 11,
           "failing": [
+            "stand-off as designed",
             "no body through the cloth"
           ],
           "inferred": false,
-          "passed": 10
+          "passed": 9
         }
       },
       "checks_source": "report",
       "evidence": "report",
       "expected_checks_per_body": 11,
       "failing": [
+        "Male Black_Dress_Shoes: stand-off as designed",
         "Male Black_Dress_Shoes: no body through the cloth",
+        "Female Black_Dress_Shoes: stand-off as designed",
         "Female Black_Dress_Shoes: no body through the cloth"
       ],
       "fingerprints": {
         "F": {
           "bounds": {
             "max": [
-              -95.121033,
-              37.890938,
-              34.193455
+              -89.706055,
+              39.35107,
+              37.53651
             ],
             "min": [
-              -108.653023,
-              -38.148426,
-              -3.289075
+              -109.13166,
+              -39.132751,
+              -8.496821
             ]
           },
           "object": "Black_Dress_Shoes_F",
           "polys": 833,
-          "sha1": "0eaaf975d4ed0c7a371815b914ff3c0702a5f244",
+          "sha1": "34465b5f4cd9048432024442a66b6d6c7dfc179b",
           "verts": 853
         },
         "M": {
           "bounds": {
             "max": [
-              -89.75724,
-              40.741951,
-              34.409687
+              -82.809212,
+              42.926353,
+              38.801826
             ],
             "min": [
-              -103.967361,
-              -41.179447,
-              -4.916152
+              -104.624054,
+              -42.655327,
+              -11.632187
             ]
           },
           "object": "Black_Dress_Shoes_M",
           "polys": 833,
-          "sha1": "893a1a6bfaff502641c2aeb82b1c30e4140b6e5a",
+          "sha1": "59533e6037d32b10e2af4c446ad79eecdac59b0c",
           "verts": 853
         }
       },
       "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted.blend",
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build383\\steps\\04-fit\\fitted.blend",
       "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 347,
+      "good_build": 383,
       "good_build_fit_args": "",
       "item": "Black_Dress_Shoes",
       "keep_builds": [
-        "build347",
+        "build383",
         "retopo-build235"
       ],
-      "reason": "build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Black_Dress_Shoes\" --race both --until fit --build 347",
+      "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY per the sheets; committed scorecard BAD -> BAD (body-through 17.19/8.77 % -> 0/0; crumple 1.063/1.124 -> 1.405/1.684); architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Black_Dress_Shoes\" --race both --until fit --build 383",
       "slot": "Feet",
       "source": {
         "clothes_source_object": "Black_Dress_Shoes",
@@ -6377,16 +6433,18 @@
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
           "boot_fit": {
             "cover_faces": true,
-            "height_follow": "length",
-            "plan_separate": true,
+            "plan_separate": false,
             "shaft_gain": 0.0
           },
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "rips"
@@ -6429,23 +6487,26 @@
           "source_method": false,
           "source_object": "Black_Dress_Shoes",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "M": {
           "acceptance": "shell",
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
           "boot_fit": {
             "cover_faces": true,
-            "height_follow": "length",
-            "plan_separate": true,
+            "plan_separate": false,
             "shaft_gain": 0.0
           },
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "rips"
@@ -6488,10 +6549,11 @@
           "source_method": false,
           "source_object": "Black_Dress_Shoes",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build383\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -7132,52 +7194,52 @@
           "bounds": {
             "max": [
               0.935425,
-              26.449924,
-              13.919999
+              28.647968,
+              14.763528
             ],
             "min": [
-              -93.26268,
-              -26.40834,
+              -97.694633,
+              -28.653366,
               -16.872934
             ]
           },
           "object": "Hi_Vis_Pants_F",
           "polys": 792,
-          "sha1": "05f0368badda843d55636405d575718372146ec2",
+          "sha1": "7eea5112540d678038a4bf28f7b47ef32a098f12",
           "verts": 820
         },
         "M": {
           "bounds": {
             "max": [
               1.551682,
-              27.790174,
+              31.259932,
               16.904152
             ],
             "min": [
-              -88.126053,
-              -27.722528,
+              -92.312424,
+              -31.200514,
               -17.525126
             ]
           },
           "object": "Hi_Vis_Pants_M",
           "polys": 792,
-          "sha1": "20528eb97d51140c3b7287da2389960b6e6590bc",
+          "sha1": "c911368b380f8991d4d57f72a36265e1a5006171",
           "verts": 820
         }
       },
       "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted.blend",
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build383\\steps\\04-fit\\fitted.blend",
       "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 347,
+      "good_build": 383,
       "good_build_fit_args": "",
       "item": "Hi_Vis_Pants",
       "keep_builds": [
-        "build347",
+        "build383",
         "retopo-build238"
       ],
-      "reason": "build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Hi_Vis_Pants\" --race both --until fit --build 347",
+      "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, 0 body vertices outside the cuff, stretch <= 1.20; architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Hi_Vis_Pants\" --race both --until fit --build 383",
       "slot": "Legs",
       "source": {
         "clothes_source_object": "Hi_Vis_Pants",
@@ -7191,10 +7253,13 @@
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": true,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "drop_invented": true,
@@ -7208,9 +7273,7 @@
           "jacket_point_clear": null,
           "jacket_ring_map": null,
           "keep_closed": false,
-          "keep_selected": [
-            "F"
-          ],
+          "keep_selected": false,
           "median_allowed_m": 0.05,
           "openings": "legwear",
           "pants": true,
@@ -7241,17 +7304,21 @@
           "source_method": false,
           "source_object": "Hi_Vis_Pants",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": "ankle"
         },
         "M": {
           "acceptance": "cloth",
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": true,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "drop_invented": true,
@@ -7265,9 +7332,7 @@
           "jacket_point_clear": null,
           "jacket_ring_map": null,
           "keep_closed": false,
-          "keep_selected": [
-            "F"
-          ],
+          "keep_selected": false,
           "median_allowed_m": 0.05,
           "openings": "legwear",
           "pants": true,
@@ -7298,10 +7363,11 @@
           "source_method": false,
           "source_object": "Hi_Vis_Pants",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": "ankle"
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build383\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -7329,52 +7395,52 @@
           "bounds": {
             "max": [
               5.750896,
-              26.253141,
+              27.779751,
               14.197378
             ],
             "min": [
-              -91.590446,
-              -26.401455,
+              -97.123283,
+              -27.778992,
               -16.666182
             ]
           },
           "object": "Suit_Pants_F",
           "polys": 978,
-          "sha1": "d927b5c8a319fa6ce61b9963da738fe6ab16eb0d",
+          "sha1": "9c8a9ff69e477eda9c0e77d0c8c68fca6d57ca1c",
           "verts": 1011
         },
         "M": {
           "bounds": {
             "max": [
               5.140647,
-              28.014341,
+              30.431082,
               16.927553
             ],
             "min": [
-              -89.427223,
-              -27.982038,
+              -92.210754,
+              -30.361971,
               -18.260134
             ]
           },
           "object": "Suit_Pants_M",
           "polys": 978,
-          "sha1": "d4d5ac907f4f2d167fa3ac035de5ff92c839f909",
+          "sha1": "5686ea0fe1a5a30e9b6d571a9962a3031e2707c5",
           "verts": 1011
         }
       },
       "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted.blend",
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build383\\steps\\04-fit\\fitted.blend",
       "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 347,
+      "good_build": 383,
       "good_build_fit_args": "",
       "item": "Suit_Pants",
       "keep_builds": [
-        "build347",
+        "build383",
         "retopo-build236"
       ],
-      "reason": "build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Suit_Pants\" --race both --until fit --build 347",
+      "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, 0 body vertices outside the cuff, F +5 mm; architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Suit_Pants\" --race both --until fit --build 383",
       "slot": "Legs",
       "source": {
         "clothes_source_object": "Suit_Pants",
@@ -7388,10 +7454,13 @@
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": true,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "drop_invented": true,
@@ -7405,9 +7474,7 @@
           "jacket_point_clear": null,
           "jacket_ring_map": null,
           "keep_closed": false,
-          "keep_selected": [
-            "F"
-          ],
+          "keep_selected": false,
           "median_allowed_m": 0.05,
           "openings": "legwear",
           "pants": true,
@@ -7439,17 +7506,21 @@
           "source_method": false,
           "source_object": "Suit_Pants",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": "ankle"
         },
         "M": {
           "acceptance": "cloth",
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": true,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "drop_invented": true,
@@ -7463,9 +7534,7 @@
           "jacket_point_clear": null,
           "jacket_ring_map": null,
           "keep_closed": false,
-          "keep_selected": [
-            "F"
-          ],
+          "keep_selected": false,
           "median_allowed_m": 0.05,
           "openings": "legwear",
           "pants": true,
@@ -7497,10 +7566,11 @@
           "source_method": false,
           "source_object": "Suit_Pants",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": "ankle"
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build383\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -9031,6 +9101,7 @@
     "build347",
     "build348",
     "build363",
+    "build383",
     "retopo-build140",
     "retopo-build177",
     "retopo-build218",
@@ -9252,7 +9323,6 @@
     "build347": {
       "bytes": 10073698907,
       "items": [
-        "Police_Pants",
         "Police_Hat",
         "Fire_Man_Helmet",
         "Police_Helmet",
@@ -9262,29 +9332,21 @@
         "Camo_boots",
         "Backpack",
         "Swat Armour",
-        "Swat Pants",
-        "Swat Boots",
         "Swat Helmet",
         "Swat_Gloves",
         "Fire_Mans_Gloves",
         "Button_Up_Shirt",
         "Long_shirt",
         "Singlet_Shirt",
-        "Denim_Shorts",
-        "Gym_Shorts",
-        "Leather_Pants",
         "Black_Tactical_Gloves",
         "Brown_Leather_Gloves",
         "Boxing_Gloves",
         "Rubber_Gloves",
         "Surgical_Gloves",
         "Black_Canvas_Shoes",
-        "Black_Dress_Shoes",
         "Black_Thongs",
         "Red_Joggers",
         "Brown_Cowboy_Boots",
-        "Hi_Vis_Pants",
-        "Suit_Pants",
         "Brown_Leather_Jacket",
         "Denim_Jacket",
         "Fur_Rimmed_Jacket",
@@ -9321,6 +9383,26 @@
         {
           "bytes": 12644809734,
           "path": "build363/"
+        }
+      ]
+    },
+    "build383": {
+      "bytes": 12643000111,
+      "items": [
+        "Police_Pants",
+        "Swat Pants",
+        "Swat Boots",
+        "Denim_Shorts",
+        "Gym_Shorts",
+        "Leather_Pants",
+        "Black_Dress_Shoes",
+        "Hi_Vis_Pants",
+        "Suit_Pants"
+      ],
+      "paths": [
+        {
+          "bytes": 12643000111,
+          "path": "build383/"
         }
       ]
     },
@@ -9492,8 +9574,8 @@
       ]
     }
   },
-  "keep_builds_size": "38.5 GiB",
-  "keep_builds_size_bytes": 41371965292,
+  "keep_builds_size": "50.3 GiB",
+  "keep_builds_size_bytes": 54014965403,
   "pins": {
     "Backpack": {
       "build": 347,
@@ -9504,8 +9586,8 @@
       "reason": "build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
     },
     "Black_Dress_Shoes": {
-      "build": 347,
-      "reason": "build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 383,
+      "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY per the sheets; committed scorecard BAD -> BAD (body-through 17.19/8.77 % -> 0/0; crumple 1.063/1.124 -> 1.405/1.684); architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/"
     },
     "Black_Tactical_Gloves": {
       "build": 347,
@@ -9552,8 +9634,8 @@
       "reason": "build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
     },
     "Denim_Shorts": {
-      "build": 347,
-      "reason": "build 347: M from-source (DIFFERENT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 383,
+      "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD (circ 0.995/0.995, stretch 1.10/1.06); architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/"
     },
     "Fire_Man_Helmet": {
       "build": 347,
@@ -9568,24 +9650,24 @@
       "reason": "build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
     },
     "Gym_Shorts": {
-      "build": 347,
-      "reason": "build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 383,
+      "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard CLOSE -> GOOD (circ 0.994/0.994, stretch 1.11/1.08); architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/"
     },
     "Hi_Vis_Jacket": {
       "build": 347,
       "reason": "build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
     },
     "Hi_Vis_Pants": {
-      "build": 347,
-      "reason": "build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 383,
+      "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, 0 body vertices outside the cuff, stretch <= 1.20; architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/"
     },
     "High_Collared_Jacket": {
       "build": 347,
       "reason": "build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
     },
     "Leather_Pants": {
-      "build": 347,
-      "reason": "build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 383,
+      "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, 0 body vertices outside the cuff, F +5 mm, stretch 1.41; architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/"
     },
     "Long_shirt": {
       "build": 347,
@@ -9604,8 +9686,8 @@
       "reason": "build 347: M reproduced (SAME vs shipped); F reproduced (SAME vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
     },
     "Police_Pants": {
-      "build": 347,
-      "reason": "build 347: M staged shipped (EXACT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 383,
+      "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, inner-shin strip gone, 0 body vertices outside the cuff, no weld needed; architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/"
     },
     "Police_Shirt": {
       "build": 363,
@@ -9624,8 +9706,8 @@
       "reason": "build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
     },
     "Suit_Pants": {
-      "build": 347,
-      "reason": "build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 383,
+      "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, 0 body vertices outside the cuff, F +5 mm; architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/"
     },
     "Surgical_Gloves": {
       "build": 347,
@@ -9636,16 +9718,16 @@
       "reason": "build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); re-frozen cell(s) F: EXACT vs shipped, DIFFERENT vs build 346 by design; commit b0f920542; artifacts/adoptbuild/"
     },
     "Swat Boots": {
-      "build": 347,
-      "reason": "build 347: M from-source (DIFFERENT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 383,
+      "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD (body-through 0.47/0.48 % -> 0.24/0.47 %); architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/"
     },
     "Swat Helmet": {
       "build": 347,
       "reason": "build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
     },
     "Swat Pants": {
-      "build": 347,
-      "reason": "build 347: M from-source (DIFFERENT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 383,
+      "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, 0 body vertices outside the cuff; architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/"
     },
     "Swat_Gloves": {
       "build": 347,
