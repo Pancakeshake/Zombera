@@ -60,10 +60,8 @@ namespace Zombera.Editor
             public CharacterAppearanceProfile ProfileOverride;
 
             /// <summary>
-            ///     Overrides <see cref="TargetFolder" /> for the prefab, mesh, material, texture, avatar and
-            ///     sidecar; null or empty keeps the factory's folder. LOD meshes are the one exception:
-            ///     <see cref="SaveLodMesh" /> writes them under <see cref="CrowdTargetFolder" />, so an
-            ///     override still leaves those three assets in the crowd folder (with the prefixed names).
+            ///     Overrides <see cref="TargetFolder" /> for the prefab, mesh, LOD meshes, material, texture,
+            ///     avatar and sidecar; null or empty keeps the factory's folder.
             /// </summary>
             public string OutputFolderOverride;
 

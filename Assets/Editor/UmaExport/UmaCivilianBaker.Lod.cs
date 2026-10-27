@@ -50,13 +50,17 @@ namespace Zombera.Editor
             var source = sourceRenderer.sharedMesh;
             var expectedBindposes = source.bindposes != null ? source.bindposes.Length : 0;
 
+            // The RESOLVED folder, so a zombie twin's LOD meshes land beside its prefab rather than in the
+            // crowd folder. For a crowd request with no override this is CrowdTargetFolder, unchanged.
+            var folder = request.TargetFolder;
+
             var meshes = new Mesh[4];
             meshes[0] = source;
-            meshes[1] = BuildLodMesh(source, 0.5f, expectedBindposes, request.AssetId, "lod1", report) ?? source;
-            meshes[2] = BuildLodMesh(source, 0.25f, expectedBindposes, request.AssetId, "lod2", report) ?? source;
+            meshes[1] = BuildLodMesh(source, 0.5f, expectedBindposes, request.AssetId, "lod1", folder, report) ?? source;
+            meshes[2] = BuildLodMesh(source, 0.25f, expectedBindposes, request.AssetId, "lod2", folder, report) ?? source;
 
             var lowest = CivilianTierSimplifier.SimplifyToTriangles(source, LodLowestTargetTriangles, report);
-            meshes[3] = SaveLodMesh(lowest.Mesh, expectedBindposes, request.AssetId, "lod3", report) ?? source;
+            meshes[3] = SaveLodMesh(lowest.Mesh, expectedBindposes, request.AssetId, "lod3", folder, report) ?? source;
 
             var lods = new LOD[LodScreenHeights.Length];
             for (var i = 0; i < lods.Length; i++)
@@ -81,19 +85,21 @@ namespace Zombera.Editor
         }
 
         private static Mesh BuildLodMesh(
-            Mesh source, float quality, int expectedBindposes, string assetId, string suffix, StringBuilder report)
+            Mesh source, float quality, int expectedBindposes, string assetId, string suffix, string folder,
+            StringBuilder report)
         {
             // A FRESH mesh per level: Simplify clones internally, so a failed save must destroy ours.
             var simplified = CivilianTierSimplifier.Simplify(source, quality, report);
-            return SaveLodMesh(simplified, expectedBindposes, assetId, suffix, report);
+            return SaveLodMesh(simplified, expectedBindposes, assetId, suffix, folder, report);
         }
 
         /// <summary>
-        ///     Saves one simplified level as an asset and returns it, or destroys it and returns null when the
-        ///     mesh is unusable (null, or bindposes that no longer match the 111-bone skeleton).
+        ///     Saves one simplified level as an asset in <paramref name="folder" /> (the request's resolved
+        ///     target folder) and returns it, or destroys it and returns null when the mesh is unusable
+        ///     (null, or bindposes that no longer match the 111-bone skeleton).
         /// </summary>
         private static Mesh SaveLodMesh(
-            Mesh mesh, int expectedBindposes, string assetId, string suffix, StringBuilder report)
+            Mesh mesh, int expectedBindposes, string assetId, string suffix, string folder, StringBuilder report)
         {
             if (mesh == null)
             {
@@ -112,7 +118,7 @@ namespace Zombera.Editor
                 return null;
             }
 
-            var path = CrowdTargetFolder + "/CivilianMesh_" + assetId + "_" + suffix + ".asset";
+            var path = folder + "/CivilianMesh_" + assetId + "_" + suffix + ".asset";
             mesh.name = "CivilianMesh_" + assetId + "_" + suffix;
             AssetDatabase.DeleteAsset(path);
             AssetDatabase.CreateAsset(mesh, path);
