@@ -17,7 +17,7 @@ GOOD build for pruning:
 
 Status counts: **pinned**=40
 `keep_builds` (top level) is the union of every row's good/pinned/best-candidate `build<N>`, the
-folder its approved `_retopo` came from, and any legacy retopo folder: **34 folders, 62.4 GiB** on disk.
+folder its approved `_retopo` came from, and any legacy retopo folder: **35 folders, 74.4 GiB** on disk.
 
 | item | slot | good build | status | checks M | checks F | failing | reason |
 |---|---|---|---|---|---|---|---|
@@ -56,11 +56,11 @@ folder its approved `_retopo` came from, and any legacy retopo folder: **34 fold
 | Hi_Vis_Pants | Legs | 383 | pinned | 10/10 | 10/10 | - | build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, 0 body vertices outside the cuff, stretch <= 1.20; architect adopted M... |
 | Suit_Pants | Legs | 383 | pinned | 10/10 | 10/10 | - | build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, 0 body vertices outside the cuff, F +5 mm; architect adopted M+F; arti... |
 | Brown_Leather_Jacket | Chest | 347 | pinned | 10/10 | 10/10 | - | build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN M -> build 320 (build 347 reproduces the d... |
-| Denim_Jacket | Chest | 347 | pinned | 9/10 | 10/10 | Male Denim_Jacket: stand-off as designed | build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN M -> build 348 (drapeseed seed06 (rota... |
+| Denim_Jacket | Chest | 605 | pinned | 10/10 | 10/10 | - | build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 n... |
 | Fur_Rimmed_Jacket | Chest | 347 | pinned | 8/10 | 9/10 | Male Fur_Rimmed_Jacket: stand-off as designed; Male Fur_Rimmed_Jacket: no body through the cloth; Female Fur_Rimmed_Jacket: stand-off as designed | build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN M -> build 348 (drapeseed seed07 (rota... |
-| Hi_Vis_Jacket | Chest | 347 | pinned | 10/10 | 10/10 | - | build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN M -> build 326 (build 347 reproduces the d... |
-| High_Collared_Jacket | Chest | 347 | pinned | 10/10 | 10/10 | - | build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN M -> build 327 (build 347 reproduces the d... |
-| Plaid_Jacket | Chest | 347 | pinned | 9/10 | 10/10 | Male Plaid_Jacket: no body through the cloth | build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN M -> build 322 (build 347 reproduces the d... |
+| Hi_Vis_Jacket | Chest | 605 | pinned | 10/10 | 10/10 | - | build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 n... |
+| High_Collared_Jacket | Chest | 605 | pinned | 10/10 | 10/10 | - | build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 n... |
+| Plaid_Jacket | Chest | 605 | pinned | 10/10 | 10/10 | - | build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 n... |
 
 ## Candidates (measured, NOT adopted)
 
@@ -99,18 +99,18 @@ _None._
 - `Camo_Hat` -> build 347 - build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ - **DISAGREES with shipped build 27**
 - `Camo_Pants` -> build 347 - build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); re-frozen cell(s) M+F: EXACT vs shipped, DIFFERENT vs build 346 by design; commit b0f920542; artifacts/adoptbuild/ - **DISAGREES with shipped build 27**
 - `Camo_boots` -> build 399 - build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383 full build; architect adopted M+F from the sheets (committed scorecard CLOSE x2); artifacts/shoefix/REPORT.md, artifacts/shoeadopt/ - **DISAGREES with shipped build 27**
-- `Denim_Jacket` -> build 347 - build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Denim_Jacket` -> build 605 - build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 non-zip cells local+world EXACT; fit report 753/810 vs 399 751/810 with ONLY Denim M stand-off FAIL->OK and Plaid M body-through FAIL->OK; architect adopted M+F from the sheets; artifacts/jacketproof/REPORT.md, artifacts/jacketzipadopt/
 - `Denim_Shorts` -> build 383 - build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD (circ 0.995/0.995, stretch 1.10/1.06); architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/
 - `Fire_Man_Helmet` -> build 347 - build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
 - `Fire_Mans_Gloves` -> build 347 - build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
 - `Fur_Rimmed_Jacket` -> build 347 - build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
 - `Gym_Shorts` -> build 383 - build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard CLOSE -> GOOD (circ 0.994/0.994, stretch 1.11/1.08); architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/
-- `Hi_Vis_Jacket` -> build 347 - build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Hi_Vis_Jacket` -> build 605 - build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 non-zip cells local+world EXACT; fit report 753/810 vs 399 751/810 with ONLY Denim M stand-off FAIL->OK and Plaid M body-through FAIL->OK; architect adopted M+F from the sheets; artifacts/jacketproof/REPORT.md, artifacts/jacketzipadopt/
 - `Hi_Vis_Pants` -> build 383 - build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, 0 body vertices outside the cuff, stretch <= 1.20; architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/
-- `High_Collared_Jacket` -> build 347 - build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `High_Collared_Jacket` -> build 605 - build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 non-zip cells local+world EXACT; fit report 753/810 vs 399 751/810 with ONLY Denim M stand-off FAIL->OK and Plaid M body-through FAIL->OK; architect adopted M+F from the sheets; artifacts/jacketproof/REPORT.md, artifacts/jacketzipadopt/
 - `Leather_Pants` -> build 383 - build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, 0 body vertices outside the cuff, F +5 mm, stretch 1.41; architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/
 - `Long_shirt` -> build 347 - build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
-- `Plaid_Jacket` -> build 347 - build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Plaid_Jacket` -> build 605 - build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 non-zip cells local+world EXACT; fit report 753/810 vs 399 751/810 with ONLY Denim M stand-off FAIL->OK and Plaid M body-through FAIL->OK; architect adopted M+F from the sheets; artifacts/jacketproof/REPORT.md, artifacts/jacketzipadopt/
 - `Police_Hat` -> build 347 - build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ - **DISAGREES with shipped build 218**
 - `Police_Helmet` -> build 347 - build 347: M reproduced (SAME vs shipped); F reproduced (SAME vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
 - `Police_Pants` -> build 383 - build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, inner-shin strip gone, 0 body vertices outside the cuff, no weld needed; architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/ - **DISAGREES with shipped build 218**
@@ -136,18 +136,10 @@ selection, so only these rows can differ body by body.
 - `Brown_Leather_Jacket` M -> build 320 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 320, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
 - `Button_Up_Shirt` F -> build 309 - build 347 reproduces the posed fit SHA1-exactly; this body pin stays on build 309, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
 - `Button_Up_Shirt` M -> build 308 - build 347 reproduces the posed fit SHA1-exactly; this body pin stays on build 308, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
-- `Denim_Jacket` F -> build 328 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 328, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
-- `Denim_Jacket` M -> build 348 - drapeseed seed06 (rotate whole garment x +0.010 deg about the recorded pivot; tear 6.69%) reproduced SHA1-exactly by build 348 (staged: 0 vertex displacement); commit 900c837 + seedadopt working tree; artifacts/drapeseed/Denim_Jacket/seed06, artifacts/seedadopt/
 - `Fur_Rimmed_Jacket` F -> build 329 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 329, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
 - `Fur_Rimmed_Jacket` M -> build 348 - drapeseed seed07 (rotate whole garment x -0.010 deg about the recorded pivot; tear 5.42%) reproduced SHA1-exactly by build 348 (staged: 0 vertex displacement); commit 900c837 + seedadopt working tree; artifacts/drapeseed/Fur_Rimmed_Jacket/seed07, artifacts/seedadopt/
-- `Hi_Vis_Jacket` F -> build 325 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 325, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
-- `Hi_Vis_Jacket` M -> build 326 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 326, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
-- `High_Collared_Jacket` F -> build 324 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 324, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
-- `High_Collared_Jacket` M -> build 327 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 327, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
 - `Long_shirt` F -> build 315 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 315, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
 - `Long_shirt` M -> build 314 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 314, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
-- `Plaid_Jacket` F -> build 323 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 323, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
-- `Plaid_Jacket` M -> build 322 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 322, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
 - `Singlet_Shirt` F -> build 311 - build 347 reproduces the posed fit SHA1-exactly; this body pin stays on build 311, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
 - `Singlet_Shirt` M -> build 316 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 316, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
 - `White_Shirt` M -> build 312 - build 347 reproduces the posed fit SHA1-exactly; this body pin stays on build 312, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
@@ -155,7 +147,7 @@ selection, so only these rows can differ body by body.
 ## keep_builds
 
 Union over all 40 rows of the good/pinned/best-candidate fit build + the retopo folder.
-**34 folders, 62.4 GiB**. Size is everything the folder owns: `<folder>/` recursively
+**35 folders, 74.4 GiB**. Size is everything the folder owns: `<folder>/` recursively
 plus `<folder>.blend` when it exists.
 
 | folder | size | kept for |
@@ -182,6 +174,7 @@ plus `<folder>.blend` when it exists.
 | build363 | 11.8 GiB | Police_Shirt |
 | build383 | 11.8 GiB | Police_Pants, Swat Pants, Denim_Shorts, Gym_Shorts, Leather_Pants, Hi_Vis_Pants, Suit_Pants |
 | build399 | 12.1 GiB | Camo_boots, Swat Boots, Black_Canvas_Shoes, Black_Dress_Shoes, Black_Thongs, Red_Joggers, Brown_Cowboy_Boots |
+| build605 | 12.1 GiB | Denim_Jacket, Hi_Vis_Jacket, High_Collared_Jacket, Plaid_Jacket |
 | retopo-build140 | 77.0 MiB | Fire_Mans_Gloves |
 | retopo-build177 | 94.0 MiB | Swat_Gloves |
 | retopo-build218 | 311.6 MiB | Police_Shirt, Police_Pants, Police_Hat |

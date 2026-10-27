@@ -18,14 +18,6 @@
       "build": 308,
       "reason": "build 347 reproduces the posed fit SHA1-exactly; this body pin stays on build 308, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
     },
-    "Denim_Jacket|F": {
-      "build": 328,
-      "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 328, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
-    },
-    "Denim_Jacket|M": {
-      "build": 348,
-      "reason": "drapeseed seed06 (rotate whole garment x +0.010 deg about the recorded pivot; tear 6.69%) reproduced SHA1-exactly by build 348 (staged: 0 vertex displacement); commit 900c837 + seedadopt working tree; artifacts/drapeseed/Denim_Jacket/seed06, artifacts/seedadopt/"
-    },
     "Fur_Rimmed_Jacket|F": {
       "build": 329,
       "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 329, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
@@ -34,22 +26,6 @@
       "build": 348,
       "reason": "drapeseed seed07 (rotate whole garment x -0.010 deg about the recorded pivot; tear 5.42%) reproduced SHA1-exactly by build 348 (staged: 0 vertex displacement); commit 900c837 + seedadopt working tree; artifacts/drapeseed/Fur_Rimmed_Jacket/seed07, artifacts/seedadopt/"
     },
-    "Hi_Vis_Jacket|F": {
-      "build": 325,
-      "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 325, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
-    },
-    "Hi_Vis_Jacket|M": {
-      "build": 326,
-      "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 326, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
-    },
-    "High_Collared_Jacket|F": {
-      "build": 324,
-      "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 324, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
-    },
-    "High_Collared_Jacket|M": {
-      "build": 327,
-      "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 327, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
-    },
     "Long_shirt|F": {
       "build": 315,
       "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 315, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
@@ -57,14 +33,6 @@
     "Long_shirt|M": {
       "build": 314,
       "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 314, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
-    },
-    "Plaid_Jacket|F": {
-      "build": 323,
-      "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 323, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
-    },
-    "Plaid_Jacket|M": {
-      "build": 322,
-      "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 322, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
     },
     "Singlet_Shirt|F": {
       "build": 311,
@@ -8651,36 +8619,6 @@
       "status": "pinned"
     },
     {
-      "body_builds": {
-        "F": 328,
-        "M": 348
-      },
-      "body_fitted_blend": {
-        "F": "A:\\Zombera\\clothes-fit\\build328\\steps\\04-fit\\fitted.blend",
-        "M": "A:\\Zombera\\clothes-fit\\build348\\steps\\04-fit\\fitted.blend"
-      },
-      "body_pins": {
-        "F": {
-          "build": 328,
-          "checks": {
-            "expected": 10,
-            "passed": 10
-          },
-          "evidence": "report",
-          "fit_args": "--item Denim_Jacket --race female --variant v4b --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last",
-          "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 328, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
-        },
-        "M": {
-          "build": 348,
-          "checks": {
-            "expected": 10,
-            "passed": 9
-          },
-          "evidence": "report",
-          "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
-          "reason": "drapeseed seed06 (rotate whole garment x +0.010 deg about the recorded pivot; tear 6.69%) reproduced SHA1-exactly by build 348 (staged: 0 vertex displacement); commit 900c837 + seedadopt working tree; artifacts/drapeseed/Denim_Jacket/seed06, artifacts/seedadopt/"
-        }
-      },
       "checks": {
         "Female": {
           "expected": 10,
@@ -8690,74 +8628,69 @@
         },
         "Male": {
           "expected": 10,
-          "failing": [
-            "stand-off as designed"
-          ],
+          "failing": [],
           "inferred": false,
-          "passed": 9
+          "passed": 10
         }
       },
       "checks_source": "report",
       "evidence": "report",
       "expected_checks_per_body": 11,
-      "failing": [
-        "Male Denim_Jacket: stand-off as designed"
-      ],
+      "failing": [],
       "fingerprints": {
         "F": {
           "bounds": {
             "max": [
-              66.402519,
-              52.981903,
-              13.984818
+              66.900299,
+              57.235497,
+              13.98482
             ],
             "min": [
-              0.719743,
-              -56.447895,
-              -29.25182
+              0.719746,
+              -57.235809,
+              -29.119987
             ]
           },
-          "build": 328,
           "object": "Denim_Jacket_F",
           "polys": 858,
-          "sha1": "7748403c4ccb3c7aec4f8188c0340d3ed2a44f74",
+          "sha1": "6be3fc29d98ef25a806003b31fee2cc26aa6b8a3",
           "verts": 903
         },
         "M": {
           "bounds": {
             "max": [
-              84.074852,
-              47.151131,
-              17.665613
+              84.074867,
+              59.354454,
+              17.665615
             ],
             "min": [
-              3.576079,
-              -47.924629,
+              3.57608,
+              -59.234077,
               -27.635529
             ]
           },
-          "build": 348,
           "object": "Denim_Jacket_M",
           "polys": 858,
-          "sha1": "7cbb577d0d8b35f1aca5e092fa6527ffbc38c264",
+          "sha1": "b5c55039209a71373823c380ced610cbb60ab82b",
           "verts": 903
         }
       },
       "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted.blend",
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build605\\steps\\04-fit\\fitted.blend",
       "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 347,
+      "good_build": 605,
       "good_build_fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
       "item": "Denim_Jacket",
       "keep_builds": [
         "build328",
         "build347",
         "build348",
+        "build605",
         "retopo-build236"
       ],
-      "reason": "build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN M -> build 348 (drapeseed seed06 (rotate whole garment x +0.010 deg about the recorded pivot; tear 6.69%) reproduced SHA1-exactly by build 348 (staged: 0 vertex displacement); commit 900c837 + seedadopt working tree; artifacts/drapeseed/Denim_Jacket/seed06, artifacts/seedadopt/): 9/10 checks; BODY PIN F -> build 328 (build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 328, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/): 10/10 checks",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Denim_Jacket\" --race both --until fit --build 347",
+      "reason": "build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 non-zip cells local+world EXACT; fit report 753/810 vs 399 751/810 with ONLY Denim M stand-off FAIL->OK and Plaid M body-through FAIL->OK; architect adopted M+F from the sheets; artifacts/jacketproof/REPORT.md, artifacts/jacketzipadopt/",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Denim_Jacket\" --race both --until fit --build 605",
       "slot": "Chest",
       "source": {
         "clothes_source_object": "Denim_Jacket",
@@ -8771,10 +8704,13 @@
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "rips",
@@ -8784,6 +8720,10 @@
           "fit_method": {
             "F": {
               "args": "--variant v4b --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last",
+              "method": "drape"
+            },
+            "M": {
+              "args": "--variant v4b --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last --pre-clear 0 --input-xform=rot_x_deg=0.01;pivot=-0.016425728797912598,-0.043813787400722504,1.073248028755188",
               "method": "drape"
             }
           },
@@ -8794,9 +8734,7 @@
           "jacket_point_clear": "normal",
           "jacket_ring_map": null,
           "keep_closed": false,
-          "keep_selected": [
-            "M"
-          ],
+          "keep_selected": false,
           "median_allowed_m": 0.05,
           "openings": "jacket",
           "pants": false,
@@ -8816,6 +8754,8 @@
           "set_name": "General",
           "shaped": true,
           "shell_clear": false,
+          "shoe_scale": null,
+          "shoe_source": "Denim_Jacket",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -8823,23 +8763,31 @@
           "sleeve_fit": "jacket",
           "sleeve_ramp_m": null,
           "sleeve_wrap": null,
+          "sleeve_zip": {
+            "F": "--sleeve-zip --sleeve-zip-zip-ease-mm 12 --sleeve-zip-theta-cut-deg 88 --sleeve-zip-cap-smooth 20 --sleeve-zip-no-strip-pull --sleeve-zip-s-top-m -0.08 --sleeve-zip-cap-torso-s 0.85 --sleeve-zip-cap-torso-ease-mm 18 --sleeve-zip-face-clear 16 --sleeve-zip-face-clear-mm 12 --sleeve-zip-face-clear-region-mm 170 --sleeve-zip-peak-cap-mm 42 --sleeve-zip-spike-smooth 20 --sleeve-zip-spike-dih-deg 120 --sleeve-zip-spike-step-mm 1.0 --sleeve-zip-spike-total-mm 8 --sleeve-zip-short-relax-mm 1.0 --sleeve-zip-weight-smooth 6 --sleeve-zip-ring-s-cut 0.78 --sleeve-zip-cuff-gap 0.06",
+            "M": "--sleeve-zip --sleeve-zip-zip-ease-mm 12 --sleeve-zip-theta-cut-deg 88 --sleeve-zip-cap-smooth 20 --sleeve-zip-no-strip-pull"
+          },
           "slot": "Chest",
           "slug": "denim-jacket",
           "source_clean": "rips",
           "source_method": false,
           "source_object": "Denim_Jacket",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "M": {
           "acceptance": "cloth",
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "rips",
@@ -8850,6 +8798,10 @@
             "F": {
               "args": "--variant v4b --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last",
               "method": "drape"
+            },
+            "M": {
+              "args": "--variant v4b --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last --pre-clear 0 --input-xform=rot_x_deg=0.01;pivot=-0.016425728797912598,-0.043813787400722504,1.073248028755188",
+              "method": "drape"
             }
           },
           "fit_method_result": {},
@@ -8859,9 +8811,7 @@
           "jacket_point_clear": "normal",
           "jacket_ring_map": null,
           "keep_closed": false,
-          "keep_selected": [
-            "M"
-          ],
+          "keep_selected": false,
           "median_allowed_m": 0.05,
           "openings": "jacket",
           "pants": false,
@@ -8881,6 +8831,8 @@
           "set_name": "General",
           "shaped": true,
           "shell_clear": false,
+          "shoe_scale": null,
+          "shoe_source": "Denim_Jacket",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -8888,16 +8840,21 @@
           "sleeve_fit": "jacket",
           "sleeve_ramp_m": null,
           "sleeve_wrap": null,
+          "sleeve_zip": {
+            "F": "--sleeve-zip --sleeve-zip-zip-ease-mm 12 --sleeve-zip-theta-cut-deg 88 --sleeve-zip-cap-smooth 20 --sleeve-zip-no-strip-pull --sleeve-zip-s-top-m -0.08 --sleeve-zip-cap-torso-s 0.85 --sleeve-zip-cap-torso-ease-mm 18 --sleeve-zip-face-clear 16 --sleeve-zip-face-clear-mm 12 --sleeve-zip-face-clear-region-mm 170 --sleeve-zip-peak-cap-mm 42 --sleeve-zip-spike-smooth 20 --sleeve-zip-spike-dih-deg 120 --sleeve-zip-spike-step-mm 1.0 --sleeve-zip-spike-total-mm 8 --sleeve-zip-short-relax-mm 1.0 --sleeve-zip-weight-smooth 6 --sleeve-zip-ring-s-cut 0.78 --sleeve-zip-cuff-gap 0.06",
+            "M": "--sleeve-zip --sleeve-zip-zip-ease-mm 12 --sleeve-zip-theta-cut-deg 88 --sleeve-zip-cap-smooth 20 --sleeve-zip-no-strip-pull"
+          },
           "slot": "Chest",
           "slug": "denim-jacket",
           "source_clean": "rips",
           "source_method": false,
           "source_object": "Denim_Jacket",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build605\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -9156,36 +9113,6 @@
       "status": "pinned"
     },
     {
-      "body_builds": {
-        "F": 325,
-        "M": 326
-      },
-      "body_fitted_blend": {
-        "F": "A:\\Zombera\\clothes-fit\\build325\\steps\\04-fit\\fitted.blend",
-        "M": "A:\\Zombera\\clothes-fit\\build326\\steps\\04-fit\\fitted.blend"
-      },
-      "body_pins": {
-        "F": {
-          "build": 325,
-          "checks": {
-            "expected": 10,
-            "passed": 10
-          },
-          "evidence": "report",
-          "fit_args": "--item Hi_Vis_Jacket --race female --variant v3 --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --outdir A:\\Zombera\\artifacts\\jacketdrape3\\out",
-          "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 325, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
-        },
-        "M": {
-          "build": 326,
-          "checks": {
-            "expected": 10,
-            "passed": 10
-          },
-          "evidence": "report",
-          "fit_args": "--item Hi_Vis_Jacket --race male --variant v4c1 --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last --post-sim-hem --cuff-reach 0",
-          "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 326, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
-        }
-      },
       "checks": {
         "Female": {
           "expected": 10,
@@ -9209,56 +9136,55 @@
           "bounds": {
             "max": [
               74.159668,
-              53.671116,
-              12.184359
+              59.450802,
+              12.184357
             ],
             "min": [
-              1.244681,
-              -55.614246,
-              -23.957483
+              1.244684,
+              -59.451832,
+              -22.306894
             ]
           },
-          "build": 325,
           "object": "Hi_Vis_Jacket_F",
           "polys": 992,
-          "sha1": "34f3c8a3a69a4c52498653d32d65057589fa31fa",
+          "sha1": "27b879b95bb77374da0ad5ba543f467af6ed127b",
           "verts": 1023
         },
         "M": {
           "bounds": {
             "max": [
               81.230652,
-              44.109947,
+              61.044548,
               17.604929
             ],
             "min": [
-              2.310171,
-              -42.111877,
-              -26.034567
+              2.31017,
+              -61.016346,
+              -26.20903
             ]
           },
-          "build": 326,
           "object": "Hi_Vis_Jacket_M",
           "polys": 992,
-          "sha1": "c58ddeec33f2b22488bd234a84873f28fc226941",
+          "sha1": "9381e9275d91de362dccc18bf2c6a713420a2488",
           "verts": 1023
         }
       },
       "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted.blend",
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build605\\steps\\04-fit\\fitted.blend",
       "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 347,
+      "good_build": 605,
       "good_build_fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
       "item": "Hi_Vis_Jacket",
       "keep_builds": [
         "build325",
         "build326",
         "build347",
+        "build605",
         "retopo-build236"
       ],
-      "reason": "build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN M -> build 326 (build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 326, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/): 10/10 checks; BODY PIN F -> build 325 (build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 325, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/): 10/10 checks",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Hi_Vis_Jacket\" --race both --until fit --build 347",
+      "reason": "build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 non-zip cells local+world EXACT; fit report 753/810 vs 399 751/810 with ONLY Denim M stand-off FAIL->OK and Plaid M body-through FAIL->OK; architect adopted M+F from the sheets; artifacts/jacketproof/REPORT.md, artifacts/jacketzipadopt/",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Hi_Vis_Jacket\" --race both --until fit --build 605",
       "slot": "Chest",
       "source": {
         "clothes_source_object": "Hi_Vis_Jacket",
@@ -9272,10 +9198,13 @@
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "rips"
@@ -9318,6 +9247,8 @@
           "set_name": "General",
           "shaped": true,
           "shell_clear": false,
+          "shoe_scale": null,
+          "shoe_source": "Hi_Vis_Jacket",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -9325,23 +9256,31 @@
           "sleeve_fit": "jacket",
           "sleeve_ramp_m": null,
           "sleeve_wrap": null,
+          "sleeve_zip": {
+            "F": "--sleeve-zip --sleeve-zip-zip-ease-mm 12 --sleeve-zip-theta-cut-deg 88 --sleeve-zip-cap-smooth 20 --sleeve-zip-no-strip-pull --sleeve-zip-s-top-m -0.08 --sleeve-zip-cap-torso-s 0.85 --sleeve-zip-cap-torso-ease-mm 18 --sleeve-zip-face-clear 16 --sleeve-zip-face-clear-mm 12 --sleeve-zip-face-clear-region-mm 170 --sleeve-zip-peak-cap-mm 42 --sleeve-zip-spike-smooth 20 --sleeve-zip-spike-dih-deg 120 --sleeve-zip-spike-step-mm 1.0 --sleeve-zip-spike-total-mm 8 --sleeve-zip-short-relax-mm 1.0 --sleeve-zip-weight-smooth 6 --sleeve-zip-ring-s-cut 0.78 --sleeve-zip-cuff-gap 0.06",
+            "M": "--sleeve-zip --sleeve-zip-zip-ease-mm 12 --sleeve-zip-theta-cut-deg 88 --sleeve-zip-cap-smooth 20 --sleeve-zip-no-strip-pull --sleeve-zip-face-clear 16 --sleeve-zip-face-clear-mm 12 --sleeve-zip-face-clear-region-mm 170 --sleeve-zip-peak-cap-mm 34 --sleeve-zip-spike-smooth 20 --sleeve-zip-spike-dih-deg 120 --sleeve-zip-spike-step-mm 1.0 --sleeve-zip-spike-total-mm 8 --sleeve-zip-short-relax-mm 1.0 --sleeve-zip-weight-smooth 6 --sleeve-zip-ring-s-cut 0.78 --sleeve-zip-cuff-gap 0.09"
+          },
           "slot": "Chest",
           "slug": "hi-vis-jacket",
           "source_clean": "rips",
           "source_method": false,
           "source_object": "Hi_Vis_Jacket",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "M": {
           "acceptance": "cloth",
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "rips"
@@ -9384,6 +9323,8 @@
           "set_name": "General",
           "shaped": true,
           "shell_clear": false,
+          "shoe_scale": null,
+          "shoe_source": "Hi_Vis_Jacket",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -9391,50 +9332,25 @@
           "sleeve_fit": "jacket",
           "sleeve_ramp_m": null,
           "sleeve_wrap": null,
+          "sleeve_zip": {
+            "F": "--sleeve-zip --sleeve-zip-zip-ease-mm 12 --sleeve-zip-theta-cut-deg 88 --sleeve-zip-cap-smooth 20 --sleeve-zip-no-strip-pull --sleeve-zip-s-top-m -0.08 --sleeve-zip-cap-torso-s 0.85 --sleeve-zip-cap-torso-ease-mm 18 --sleeve-zip-face-clear 16 --sleeve-zip-face-clear-mm 12 --sleeve-zip-face-clear-region-mm 170 --sleeve-zip-peak-cap-mm 42 --sleeve-zip-spike-smooth 20 --sleeve-zip-spike-dih-deg 120 --sleeve-zip-spike-step-mm 1.0 --sleeve-zip-spike-total-mm 8 --sleeve-zip-short-relax-mm 1.0 --sleeve-zip-weight-smooth 6 --sleeve-zip-ring-s-cut 0.78 --sleeve-zip-cuff-gap 0.06",
+            "M": "--sleeve-zip --sleeve-zip-zip-ease-mm 12 --sleeve-zip-theta-cut-deg 88 --sleeve-zip-cap-smooth 20 --sleeve-zip-no-strip-pull --sleeve-zip-face-clear 16 --sleeve-zip-face-clear-mm 12 --sleeve-zip-face-clear-region-mm 170 --sleeve-zip-peak-cap-mm 34 --sleeve-zip-spike-smooth 20 --sleeve-zip-spike-dih-deg 120 --sleeve-zip-spike-step-mm 1.0 --sleeve-zip-spike-total-mm 8 --sleeve-zip-short-relax-mm 1.0 --sleeve-zip-weight-smooth 6 --sleeve-zip-ring-s-cut 0.78 --sleeve-zip-cuff-gap 0.09"
+          },
           "slot": "Chest",
           "slug": "hi-vis-jacket",
           "source_clean": "rips",
           "source_method": false,
           "source_object": "Hi_Vis_Jacket",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build605\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
     {
-      "body_builds": {
-        "F": 324,
-        "M": 327
-      },
-      "body_fitted_blend": {
-        "F": "A:\\Zombera\\clothes-fit\\build324\\steps\\04-fit\\fitted.blend",
-        "M": "A:\\Zombera\\clothes-fit\\build327\\steps\\04-fit\\fitted.blend"
-      },
-      "body_pins": {
-        "F": {
-          "build": 324,
-          "checks": {
-            "expected": 10,
-            "passed": 10
-          },
-          "evidence": "report",
-          "fit_args": "--item High_Collared_Jacket --race female --variant v3 --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --outdir A:\\Zombera\\artifacts\\jacketdrape3\\out",
-          "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 324, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
-        },
-        "M": {
-          "build": 327,
-          "checks": {
-            "expected": 10,
-            "passed": 10
-          },
-          "evidence": "report",
-          "fit_args": "--item High_Collared_Jacket --race male --variant v4c2 --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last --cuff-target 1.02 --no-cuff-shorten",
-          "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 327, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
-        }
-      },
       "checks": {
         "Female": {
           "expected": 10,
@@ -9458,56 +9374,55 @@
           "bounds": {
             "max": [
               74.365875,
-              53.509697,
-              11.973024
+              57.962784,
+              11.973025
             ],
             "min": [
-              3.37083,
-              -56.54776,
-              -22.548372
+              3.370825,
+              -57.963821,
+              -22.548374
             ]
           },
-          "build": 324,
           "object": "High_Collared_Jacket_F",
           "polys": 900,
-          "sha1": "a89c5e68b0ae75e5a0d260d6ecd38426ebf33b4c",
+          "sha1": "9dd54cf36be62dabd4e19c5409f06a0b101dc3a9",
           "verts": 960
         },
         "M": {
           "bounds": {
             "max": [
               81.254326,
-              49.00922,
+              59.948292,
               17.402267
             ],
             "min": [
               -0.480232,
-              -53.303185,
-              -25.93932
+              -59.981281,
+              -26.3601
             ]
           },
-          "build": 327,
           "object": "High_Collared_Jacket_M",
           "polys": 900,
-          "sha1": "65f80828f22e83444a4cd5aeb2bbe2bdd7bf527c",
+          "sha1": "a51ad11995ddee1e42ceee49ca7e12308650d8a7",
           "verts": 960
         }
       },
       "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted.blend",
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build605\\steps\\04-fit\\fitted.blend",
       "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 347,
+      "good_build": 605,
       "good_build_fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
       "item": "High_Collared_Jacket",
       "keep_builds": [
         "build324",
         "build327",
         "build347",
+        "build605",
         "retopo-build236"
       ],
-      "reason": "build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN M -> build 327 (build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 327, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/): 10/10 checks; BODY PIN F -> build 324 (build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 324, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/): 10/10 checks",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"High_Collared_Jacket\" --race both --until fit --build 347",
+      "reason": "build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 non-zip cells local+world EXACT; fit report 753/810 vs 399 751/810 with ONLY Denim M stand-off FAIL->OK and Plaid M body-through FAIL->OK; architect adopted M+F from the sheets; artifacts/jacketproof/REPORT.md, artifacts/jacketzipadopt/",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"High_Collared_Jacket\" --race both --until fit --build 605",
       "slot": "Chest",
       "source": {
         "clothes_source_object": "High_Collared_Jacket",
@@ -9521,10 +9436,13 @@
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "rips"
@@ -9567,6 +9485,8 @@
           "set_name": "General",
           "shaped": true,
           "shell_clear": false,
+          "shoe_scale": null,
+          "shoe_source": "High_Collared_Jacket",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -9574,23 +9494,31 @@
           "sleeve_fit": "jacket",
           "sleeve_ramp_m": null,
           "sleeve_wrap": null,
+          "sleeve_zip": {
+            "F": "--sleeve-zip --sleeve-zip-zip-ease-mm 12 --sleeve-zip-theta-cut-deg 88 --sleeve-zip-cap-smooth 20 --sleeve-zip-no-strip-pull --sleeve-zip-s-top-m -0.08 --sleeve-zip-cap-torso-s 0.85 --sleeve-zip-cap-torso-ease-mm 18 --sleeve-zip-face-clear 16 --sleeve-zip-face-clear-mm 12 --sleeve-zip-face-clear-region-mm 170 --sleeve-zip-peak-cap-mm 42 --sleeve-zip-spike-smooth 20 --sleeve-zip-spike-dih-deg 120 --sleeve-zip-spike-step-mm 1.0 --sleeve-zip-spike-total-mm 8 --sleeve-zip-short-relax-mm 1.0 --sleeve-zip-weight-smooth 6 --sleeve-zip-ring-s-cut 0.78 --sleeve-zip-cuff-gap 0.06",
+            "M": "--sleeve-zip --sleeve-zip-zip-ease-mm 12 --sleeve-zip-theta-cut-deg 88 --sleeve-zip-cap-smooth 20 --sleeve-zip-no-strip-pull --sleeve-zip-face-clear 16 --sleeve-zip-face-clear-mm 12 --sleeve-zip-face-clear-region-mm 170 --sleeve-zip-peak-cap-mm 34 --sleeve-zip-spike-smooth 20 --sleeve-zip-spike-dih-deg 120 --sleeve-zip-spike-step-mm 1.0 --sleeve-zip-spike-total-mm 8 --sleeve-zip-short-relax-mm 1.0 --sleeve-zip-weight-smooth 6 --sleeve-zip-ring-s-cut 0.78 --sleeve-zip-cuff-gap 0.09"
+          },
           "slot": "Chest",
           "slug": "high-collared-jacket",
           "source_clean": "rips",
           "source_method": false,
           "source_object": "High_Collared_Jacket",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "M": {
           "acceptance": "cloth",
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "rips"
@@ -9633,6 +9561,8 @@
           "set_name": "General",
           "shaped": true,
           "shell_clear": false,
+          "shoe_scale": null,
+          "shoe_source": "High_Collared_Jacket",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -9640,50 +9570,25 @@
           "sleeve_fit": "jacket",
           "sleeve_ramp_m": null,
           "sleeve_wrap": null,
+          "sleeve_zip": {
+            "F": "--sleeve-zip --sleeve-zip-zip-ease-mm 12 --sleeve-zip-theta-cut-deg 88 --sleeve-zip-cap-smooth 20 --sleeve-zip-no-strip-pull --sleeve-zip-s-top-m -0.08 --sleeve-zip-cap-torso-s 0.85 --sleeve-zip-cap-torso-ease-mm 18 --sleeve-zip-face-clear 16 --sleeve-zip-face-clear-mm 12 --sleeve-zip-face-clear-region-mm 170 --sleeve-zip-peak-cap-mm 42 --sleeve-zip-spike-smooth 20 --sleeve-zip-spike-dih-deg 120 --sleeve-zip-spike-step-mm 1.0 --sleeve-zip-spike-total-mm 8 --sleeve-zip-short-relax-mm 1.0 --sleeve-zip-weight-smooth 6 --sleeve-zip-ring-s-cut 0.78 --sleeve-zip-cuff-gap 0.06",
+            "M": "--sleeve-zip --sleeve-zip-zip-ease-mm 12 --sleeve-zip-theta-cut-deg 88 --sleeve-zip-cap-smooth 20 --sleeve-zip-no-strip-pull --sleeve-zip-face-clear 16 --sleeve-zip-face-clear-mm 12 --sleeve-zip-face-clear-region-mm 170 --sleeve-zip-peak-cap-mm 34 --sleeve-zip-spike-smooth 20 --sleeve-zip-spike-dih-deg 120 --sleeve-zip-spike-step-mm 1.0 --sleeve-zip-spike-total-mm 8 --sleeve-zip-short-relax-mm 1.0 --sleeve-zip-weight-smooth 6 --sleeve-zip-ring-s-cut 0.78 --sleeve-zip-cuff-gap 0.09"
+          },
           "slot": "Chest",
           "slug": "high-collared-jacket",
           "source_clean": "rips",
           "source_method": false,
           "source_object": "High_Collared_Jacket",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build605\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
     {
-      "body_builds": {
-        "F": 323,
-        "M": 322
-      },
-      "body_fitted_blend": {
-        "F": "A:\\Zombera\\clothes-fit\\build323\\steps\\04-fit\\fitted.blend",
-        "M": "A:\\Zombera\\clothes-fit\\build322\\steps\\04-fit\\fitted.blend"
-      },
-      "body_pins": {
-        "F": {
-          "build": 323,
-          "checks": {
-            "expected": 10,
-            "passed": 10
-          },
-          "evidence": "report",
-          "fit_args": "--item Plaid_Jacket --race female --variant v3 --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --outdir A:\\Zombera\\artifacts\\jacketdrape3\\out",
-          "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 323, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
-        },
-        "M": {
-          "build": 322,
-          "checks": {
-            "expected": 10,
-            "passed": 9
-          },
-          "evidence": "report",
-          "fit_args": "--item Plaid_Jacket --race male --variant v3 --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --outdir A:\\Zombera\\artifacts\\jacketdrape3\\out",
-          "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 322, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
-        }
-      },
       "checks": {
         "Female": {
           "expected": 10,
@@ -9693,74 +9598,69 @@
         },
         "Male": {
           "expected": 10,
-          "failing": [
-            "no body through the cloth"
-          ],
+          "failing": [],
           "inferred": false,
-          "passed": 9
+          "passed": 10
         }
       },
       "checks_source": "report",
       "evidence": "report",
       "expected_checks_per_body": 11,
-      "failing": [
-        "Male Plaid_Jacket: no body through the cloth"
-      ],
+      "failing": [],
       "fingerprints": {
         "F": {
           "bounds": {
             "max": [
-              72.830544,
-              51.152542,
-              12.336825
+              72.830536,
+              59.031757,
+              12.404765
             ],
             "min": [
-              1.073524,
-              -57.437653,
-              -21.57086
+              1.073526,
+              -59.032463,
+              -23.759975
             ]
           },
-          "build": 323,
           "object": "Plaid_Jacket_F",
           "polys": 932,
-          "sha1": "7147a35fdbb00418ac2235b7505ab9b9e1d6d701",
+          "sha1": "dd2d7c015b5044bd65dcfaa1fd3965f7d02d05c3",
           "verts": 986
         },
         "M": {
           "bounds": {
             "max": [
               79.340012,
-              47.500317,
+              60.989594,
               20.041231
             ],
             "min": [
               0.486217,
-              -53.173298,
-              -26.291523
+              -61.503864,
+              -26.647356
             ]
           },
-          "build": 322,
           "object": "Plaid_Jacket_M",
           "polys": 932,
-          "sha1": "904be139d70b4eabc89520852c2ed87385e489c0",
+          "sha1": "59cefebea7905c51000e9ff569a087d7f8cccd0f",
           "verts": 986
         }
       },
       "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted.blend",
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build605\\steps\\04-fit\\fitted.blend",
       "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 347,
+      "good_build": 605,
       "good_build_fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
       "item": "Plaid_Jacket",
       "keep_builds": [
         "build322",
         "build323",
         "build347",
+        "build605",
         "retopo-build236"
       ],
-      "reason": "build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN M -> build 322 (build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 322, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/): 9/10 checks; BODY PIN F -> build 323 (build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 323, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/): 10/10 checks",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Plaid_Jacket\" --race both --until fit --build 347",
+      "reason": "build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 non-zip cells local+world EXACT; fit report 753/810 vs 399 751/810 with ONLY Denim M stand-off FAIL->OK and Plaid M body-through FAIL->OK; architect adopted M+F from the sheets; artifacts/jacketproof/REPORT.md, artifacts/jacketzipadopt/",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Plaid_Jacket\" --race both --until fit --build 605",
       "slot": "Chest",
       "source": {
         "clothes_source_object": "Plaid_Jacket",
@@ -9774,10 +9674,13 @@
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "rips"
@@ -9820,6 +9723,8 @@
           "set_name": "General",
           "shaped": true,
           "shell_clear": false,
+          "shoe_scale": null,
+          "shoe_source": "Plaid_Jacket",
           "shoulder_pad": false,
           "size_from": "openings",
           "skip_retopo": false,
@@ -9827,23 +9732,31 @@
           "sleeve_fit": "jacket",
           "sleeve_ramp_m": null,
           "sleeve_wrap": null,
+          "sleeve_zip": {
+            "F": "--sleeve-zip --sleeve-zip-zip-ease-mm 12 --sleeve-zip-theta-cut-deg 88 --sleeve-zip-cap-smooth 20 --sleeve-zip-no-strip-pull --sleeve-zip-s-top-m -0.08 --sleeve-zip-cap-torso-s 0.85 --sleeve-zip-cap-torso-ease-mm 18 --sleeve-zip-face-clear 16 --sleeve-zip-face-clear-mm 12 --sleeve-zip-face-clear-region-mm 170 --sleeve-zip-peak-cap-mm 42 --sleeve-zip-spike-smooth 20 --sleeve-zip-spike-dih-deg 120 --sleeve-zip-spike-step-mm 1.0 --sleeve-zip-spike-total-mm 8 --sleeve-zip-short-relax-mm 1.0 --sleeve-zip-weight-smooth 6 --sleeve-zip-ring-s-cut 0.78 --sleeve-zip-cuff-gap 0.06",
+            "M": "--sleeve-zip --sleeve-zip-zip-ease-mm 12 --sleeve-zip-theta-cut-deg 88 --sleeve-zip-cap-smooth 20 --sleeve-zip-no-strip-pull --sleeve-zip-face-clear 16 --sleeve-zip-face-clear-mm 12 --sleeve-zip-face-clear-region-mm 170 --sleeve-zip-peak-cap-mm 34 --sleeve-zip-spike-smooth 20 --sleeve-zip-spike-dih-deg 120 --sleeve-zip-spike-step-mm 1.0 --sleeve-zip-spike-total-mm 8 --sleeve-zip-short-relax-mm 1.0 --sleeve-zip-weight-smooth 6 --sleeve-zip-ring-s-cut 0.78 --sleeve-zip-cuff-gap 0.09"
+          },
           "slot": "Chest",
           "slug": "plaid-jacket",
           "source_clean": "rips",
           "source_method": false,
           "source_object": "Plaid_Jacket",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "M": {
           "acceptance": "cloth",
           "apertures": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "rips"
@@ -9886,6 +9799,8 @@
           "set_name": "General",
           "shaped": true,
           "shell_clear": false,
+          "shoe_scale": null,
+          "shoe_source": "Plaid_Jacket",
           "shoulder_pad": false,
           "size_from": "openings",
           "skip_retopo": false,
@@ -9893,16 +9808,21 @@
           "sleeve_fit": "jacket",
           "sleeve_ramp_m": null,
           "sleeve_wrap": null,
+          "sleeve_zip": {
+            "F": "--sleeve-zip --sleeve-zip-zip-ease-mm 12 --sleeve-zip-theta-cut-deg 88 --sleeve-zip-cap-smooth 20 --sleeve-zip-no-strip-pull --sleeve-zip-s-top-m -0.08 --sleeve-zip-cap-torso-s 0.85 --sleeve-zip-cap-torso-ease-mm 18 --sleeve-zip-face-clear 16 --sleeve-zip-face-clear-mm 12 --sleeve-zip-face-clear-region-mm 170 --sleeve-zip-peak-cap-mm 42 --sleeve-zip-spike-smooth 20 --sleeve-zip-spike-dih-deg 120 --sleeve-zip-spike-step-mm 1.0 --sleeve-zip-spike-total-mm 8 --sleeve-zip-short-relax-mm 1.0 --sleeve-zip-weight-smooth 6 --sleeve-zip-ring-s-cut 0.78 --sleeve-zip-cuff-gap 0.06",
+            "M": "--sleeve-zip --sleeve-zip-zip-ease-mm 12 --sleeve-zip-theta-cut-deg 88 --sleeve-zip-cap-smooth 20 --sleeve-zip-no-strip-pull --sleeve-zip-face-clear 16 --sleeve-zip-face-clear-mm 12 --sleeve-zip-face-clear-region-mm 170 --sleeve-zip-peak-cap-mm 34 --sleeve-zip-spike-smooth 20 --sleeve-zip-spike-dih-deg 120 --sleeve-zip-spike-step-mm 1.0 --sleeve-zip-spike-total-mm 8 --sleeve-zip-short-relax-mm 1.0 --sleeve-zip-weight-smooth 6 --sleeve-zip-ring-s-cut 0.78 --sleeve-zip-cuff-gap 0.09"
+          },
           "slot": "Chest",
           "slug": "plaid-jacket",
           "source_clean": "rips",
           "source_method": false,
           "source_object": "Plaid_Jacket",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build605\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     }
@@ -9930,6 +9850,7 @@
     "build363",
     "build383",
     "build399",
+    "build605",
     "retopo-build140",
     "retopo-build177",
     "retopo-build218",
@@ -10245,6 +10166,21 @@
         }
       ]
     },
+    "build605": {
+      "bytes": 12941713614,
+      "items": [
+        "Denim_Jacket",
+        "Hi_Vis_Jacket",
+        "High_Collared_Jacket",
+        "Plaid_Jacket"
+      ],
+      "paths": [
+        {
+          "bytes": 12941713614,
+          "path": "build605/"
+        }
+      ]
+    },
     "retopo-build140": {
       "bytes": 80769233,
       "items": [
@@ -10413,8 +10349,8 @@
       ]
     }
   },
-  "keep_builds_size": "62.4 GiB",
-  "keep_builds_size_bytes": 66955793738,
+  "keep_builds_size": "74.4 GiB",
+  "keep_builds_size_bytes": 79897507352,
   "pins": {
     "Backpack": {
       "build": 347,
@@ -10469,8 +10405,8 @@
       "reason": "build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383 full build; architect adopted M+F from the sheets (committed scorecard CLOSE x2); artifacts/shoefix/REPORT.md, artifacts/shoeadopt/"
     },
     "Denim_Jacket": {
-      "build": 347,
-      "reason": "build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 605,
+      "reason": "build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 non-zip cells local+world EXACT; fit report 753/810 vs 399 751/810 with ONLY Denim M stand-off FAIL->OK and Plaid M body-through FAIL->OK; architect adopted M+F from the sheets; artifacts/jacketproof/REPORT.md, artifacts/jacketzipadopt/"
     },
     "Denim_Shorts": {
       "build": 383,
@@ -10493,16 +10429,16 @@
       "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard CLOSE -> GOOD (circ 0.994/0.994, stretch 1.11/1.08); architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/"
     },
     "Hi_Vis_Jacket": {
-      "build": 347,
-      "reason": "build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 605,
+      "reason": "build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 non-zip cells local+world EXACT; fit report 753/810 vs 399 751/810 with ONLY Denim M stand-off FAIL->OK and Plaid M body-through FAIL->OK; architect adopted M+F from the sheets; artifacts/jacketproof/REPORT.md, artifacts/jacketzipadopt/"
     },
     "Hi_Vis_Pants": {
       "build": 383,
       "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, 0 body vertices outside the cuff, stretch <= 1.20; architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/"
     },
     "High_Collared_Jacket": {
-      "build": 347,
-      "reason": "build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 605,
+      "reason": "build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 non-zip cells local+world EXACT; fit report 753/810 vs 399 751/810 with ONLY Denim M stand-off FAIL->OK and Plaid M body-through FAIL->OK; architect adopted M+F from the sheets; artifacts/jacketproof/REPORT.md, artifacts/jacketzipadopt/"
     },
     "Leather_Pants": {
       "build": 383,
@@ -10513,8 +10449,8 @@
       "reason": "build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
     },
     "Plaid_Jacket": {
-      "build": 347,
-      "reason": "build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 605,
+      "reason": "build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 non-zip cells local+world EXACT; fit report 753/810 vs 399 751/810 with ONLY Denim M stand-off FAIL->OK and Plaid M body-through FAIL->OK; architect adopted M+F from the sheets; artifacts/jacketproof/REPORT.md, artifacts/jacketzipadopt/"
     },
     "Police_Hat": {
       "build": 347,
