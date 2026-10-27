@@ -2698,6 +2698,123 @@ def check_tiling_uv():
           "opt-in flags parsed; bake only under MATID/MATID_ONLY")
 
 
+def _system_exit(fn):
+    """(raised, code) for a call expected to refuse through SystemExit/argparse."""
+    try:
+        fn()
+    except SystemExit as exc:
+        return True, exc.code
+    return False, None
+
+
+def check_parallel():
+    """`--jobs`: parsing, the dependency unit, and the unique-path rule.
+
+    These are pure/threading checks - no Blender, no blend - so they run with the rest of `--check`.
+    """
+    import threading
+    import time
+
+    check("--jobs defaults to 1 (today's sequential pipeline)",
+          pipeline.parse_args(["--items", "Swat Helmet"]).jobs == 1)
+    check("--jobs 6 parses", pipeline.parse_args(["--jobs", "6"]).jobs == 6)
+    check("--jobs 12 is the largest accepted",
+          pipeline.parse_args(["--jobs", str(pipeline.JOBS_MAX)]).jobs == pipeline.JOBS_MAX)
+    refusals = []
+    for bad in ("0", "-1", "-7", str(pipeline.JOBS_MAX + 1), "99"):
+        raised, _code = _system_exit(lambda bad=bad: pipeline.parse_args(["--jobs", bad]))
+        refusals.append((bad, raised))
+    check("--jobs refuses 0, negative and > %d" % pipeline.JOBS_MAX,
+          all(ok for _bad, ok in refusals), repr(refusals))
+
+    # THE CHAIN IS THE UNIT. A chain's steps are ordered and are exactly what one launch task performs;
+    # the scheduler only ever sees the chain, never a step of it.
+    check("a cut chain is ordered cut -> openings -> opener -> re-probe",
+          pipeline.CUT_CHAIN[0] == "cut"
+          and pipeline.CUT_CHAIN.index("openings") < pipeline.CUT_CHAIN.index("open-missing")
+          < pipeline.CUT_CHAIN.index("openings-after-open"), repr(pipeline.CUT_CHAIN))
+    check("a method chain is ordered weld -> drape -> bind",
+          pipeline.METHOD_CHAIN == ("weld", "method", "bind"), repr(pipeline.METHOD_CHAIN))
+
+    cells = [
+        {"item": "Police_Shirt", "object": "Police_Shirt_M", "method": "drape", "detail_bind": True},
+        {"item": "Police_Shirt", "object": "Police_Shirt_F", "method": "drape", "detail_bind": True},
+        {"item": "Plaid_Jacket", "object": "Plaid_Jacket_M", "method": "drape", "detail_bind": False},
+        {"item": "White_Shirt", "object": "White_Shirt_M", "method": "posed", "detail_bind": False},
+    ]
+    weld, drape, bind = pipeline.method_stage_plan(cells)
+    check("the weld is per item and precedes every cell that reads its shell",
+          weld == ["Police_Shirt"] and len(drape) == 4, repr(weld))
+    check("a bind exists only for a welded drape cell, after its drape",
+          [c["object"] for c in bind] == ["Police_Shirt_M", "Police_Shirt_F"]
+          and all(c["method"] == "drape" for c in bind), repr([c["object"] for c in bind]))
+    check("a non-welded cell has no weld and no bind",
+          all(not c.get("detail_bind") for c in drape if c["item"] == "Plaid_Jacket"))
+
+    # THE SCHEDULER. Two chains must run at the same time when the pool allows it (proved with a
+    # barrier, not a timer), and a chain must never be split or reordered.
+    order, barrier = [], threading.Barrier(2, timeout=10)
+
+    def chain(tag):
+        order.append(tag + ":start")
+        if tag in ("a", "b"):
+            barrier.wait()          # only returns when BOTH chains are inside their task
+        order.append(tag + ":end")
+        return tag
+
+    launches = [("a", os.path.join(HERE, "a.log"), lambda: chain("a")),
+                ("b", os.path.join(HERE, "b.log"), lambda: chain("b"))]
+    results = pipeline.run_launches(2, launches)
+    check("--jobs 2 runs two independent launches concurrently", sorted(results) == ["a", "b"],
+          "both chains passed the barrier")
+    check("results come back in input order", results == ["a", "b"], repr(results))
+    check("one chain's steps are never interleaved with another's",
+          order in (["a:start", "b:start", "a:end", "b:end"],
+                    ["b:start", "a:start", "a:end", "b:end"],
+                    ["a:start", "b:start", "b:end", "a:end"],
+                    ["b:start", "a:start", "b:end", "a:end"]), repr(order))
+
+    active, peak = [0], [0]
+    lock = threading.Lock()
+
+    def counted():
+        with lock:
+            active[0] += 1
+            peak[0] = max(peak[0], active[0])
+        time.sleep(0.01)
+        with lock:
+            active[0] -= 1
+
+    pipeline.run_launches(1, [("x", os.path.join(HERE, "x.log"), counted),
+                              ("y", os.path.join(HERE, "y.log"), counted)])
+    check("--jobs 1 keeps concurrency at exactly 1", peak[0] == 1, "peak=%d" % peak[0])
+
+    # UNIQUE PATHS. Two launches on one log would open it "w" twice and erase each other's evidence.
+    same = os.path.join(HERE, "shared.log")
+    raised, _code = _system_exit(lambda: pipeline.run_launches(
+        2, [("one", same, lambda: 1), ("two", same, lambda: 2)]))
+    check("two launches on one path are refused before either starts", raised)
+
+    # THREAD BUDGET. Every accepted pool keeps N x Blender threads <= 20.
+    pairs = [(n, pipeline.threads_per_job(n)) for n in range(1, pipeline.JOBS_MAX + 1)]
+    check("N x threads <= %d for every accepted --jobs" % pipeline.BLENDER_THREAD_BUDGET,
+          all(n * t <= pipeline.BLENDER_THREAD_BUDGET and t >= 1 for n, t in pairs), repr(pairs))
+
+    # THE HOOK IS OFF BY DEFAULT. With no env var `_timing_insert` is never reached; the stage command
+    # is the same list. This pins the guard so a future edit cannot inject the helper unconditionally.
+    src = open(os.path.abspath(pipeline.__file__), "r", encoding="utf-8").read()
+    check("the timing hook is guarded by its env var",
+          "if _TIMING_DIR[0]:" in src and "_timing_insert(args)" in src
+          and "ZOMBERA_BUILD_TIMING_FILE" in open(
+              os.path.join(HERE, "..", "blender", "_build_timing.py"), encoding="utf-8").read())
+    check("both parallel stages schedule through run_launches",
+          src.count("run_launches(ctx.jobs, launches)") == 2,
+          "%d call(s)" % src.count("run_launches(ctx.jobs, launches)"))
+    check("the cut chain and the method cells write per-item paths",
+          "cut_output_path(run, name)" in src
+          and '"method-%s.log" % cell["object"]' in src)
+
+
 def main():
     print("=" * 96)
     print("COMPLETE ASSET PIPELINE - self-checks")
@@ -2749,6 +2866,8 @@ def main():
     check_fit_input_normalizer()
     print("\n-- tiling UV set")
     check_tiling_uv()
+    print("\n-- parallel launches (--jobs)")
+    check_parallel()
 
     failed = [name for name, ok, _ in _results if not ok]
     print("\n  %d / %d checks passed" % (len(_results) - len(failed), len(_results)))

@@ -38,6 +38,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -104,6 +105,29 @@ SWITCH_MEASURE = os.path.join(REPO, "scripts", "blender", "switch_measure.py")
 CLOTHES = os.path.join(REPO, "clothes-fit")
 MASTER = r"C:\Users\codyc\OneDrive\Desktop\GameDev\Blender_Game_Assets\Master\Master_with_UMA.blend"
 BLENDER = r"C:\Program Files\Blender Foundation\Blender 5.1\blender.exe"
+# PER-LAUNCH TIMING (opt-in). `--jobs`/`_build_timing.py` are the only places this file reads it:
+# with the variable unset, `blender()` builds exactly the command it built before this option existed
+# and writes nothing extra. See `scripts/blender/_build_timing.py` for the phase definitions.
+TIMING = os.path.join(REPO, "scripts", "blender", "_build_timing.py")
+TIMING_ENV = "ZOMBERA_BUILD_TIMING_DIR"
+CPROFILE_ENV = "ZOMBERA_BUILD_CPROFILE_MATCH"
+# CONCURRENCY. `--jobs 1` is today's sequential behaviour. The pool is bounded by the option, and
+# each Blender is given `20 // jobs` threads so N x threads never exceeds 20: the box has 24 logical
+# cores and the user's own Blenders keep the rest. 12 is the hard ceiling the CLI accepts.
+JOBS_MAX = 12
+BLENDER_THREAD_BUDGET = 20
+_LAUNCH_LOCK = threading.Lock()
+_PRINT_LOCK = threading.Lock()
+_LAUNCH_SEQ = [0]
+_TIMING_DIR = [None]
+_JOBS = [1]
+# The ordered steps of ONE item's cut chain. The unit `--jobs` schedules is the whole chain: the cut
+# decides on the padded source, the probe measures the CUT blend, and an opener then edits that same
+# blend, so those three reads/writes cannot be split. Different items never share by construction.
+CUT_CHAIN = ("cut", "cuff", "openings", "open-missing", "openings-after-open")
+# The ordered steps of ONE non-equip fit cell. A `detail_bind` row's shell is body-independent, so
+# one weld feeds every cell of that item; the drape reads the shell and the bind reads the drape.
+METHOD_CHAIN = ("weld", "method", "bind")
 # RECORDED AUTHORED INPUT FOR A `detail_bind` ROW. The weld reads the AUTHORED source the recipe
 # was proved on, resolved from the ITEM NAME alone - never from `ctx.base`. MEASURED (build 382):
 # `--only fit` with base = build363's assembled made the weld read that assembled blend's cut
@@ -281,6 +305,102 @@ class Run:
         return bool(self.gates) and all(ok for _, ok, _ in self.gates)
 
 
+def jobs_error(jobs):
+    """Why `--jobs N` is refused, or "" when it is accepted. Pure, so `--check` can test it."""
+    try:
+        jobs = int(jobs)
+    except (TypeError, ValueError):
+        return "--jobs must be an integer"
+    if jobs < 1:
+        return ("--jobs must be at least 1: 1 runs the stages exactly as before (a launch at a time). "
+                "0 or a negative number is not a smaller pool, it is meaningless")
+    if jobs > JOBS_MAX:
+        return ("--jobs is capped at %d: this box has 24 logical cores and the user's own Blenders "
+                "keep headroom, so a larger pool starves them rather than finishing sooner" % JOBS_MAX)
+    return ""
+
+
+def threads_per_job(jobs=None):
+    """Blender threads per process so that jobs x threads <= BLENDER_THREAD_BUDGET."""
+    jobs = max(1, int(_JOBS[0] if jobs is None else jobs))
+    return max(1, BLENDER_THREAD_BUDGET // jobs)
+
+
+def _timing_insert(args):
+    """Insert the timing helper before the .blend load and again before the stage script.
+
+    THE TWO INSERTIONS ARE THE MEASUREMENT. Blender processes options in command-line order: the
+    first one runs before the file is opened (process start), the second runs after the load and
+    immediately before the stage script (so the interval between them IS the .blend read). The
+    stage's own arguments are untouched - `--` and everything after it are exactly as before.
+    """
+    # THE BLEND IS THE FIRST POSITIONAL ARGUMENT BEFORE `--`, never a value of the stage script's
+    # own options: the weld/shoe launches pass their authored blend as `--blend X.blend` AFTER `--`,
+    # and treating that as the CLI input once put the helper inside their argparse (build 511).
+    sep = args.index("--") if "--" in args else len(args)
+    post = args.index("--python") if "--python" in args and args.index("--python") < sep else None
+    pre = None
+    for index in range(min(post if post is not None else sep, sep)):
+        arg = args[index]
+        if not arg.startswith("-") and arg.lower().endswith(".blend"):
+            pre = index
+            break
+    out = list(args)
+    if post is not None and pre is not None and pre < post:
+        out[post:post] = ["--python", TIMING]
+        out[pre:pre] = ["--python", TIMING]
+    else:
+        # NO BLEND ARGUMENT, or a `--python-expr`-only launch: both insertions sit together (the load
+        # interval is then ~0) and the stage script still follows them untouched.
+        at = (pre + 1) if pre is not None else (post if post is not None else 0)
+        out[at:at] = ["--python", TIMING, "--python", TIMING]
+    return out, (args[pre] if pre is not None else "")
+
+
+def _append_launch(row):
+    path = os.path.join(_TIMING_DIR[0] or "", "launches.jsonl")
+    with _LAUNCH_LOCK:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row, sort_keys=True) + "\n")
+
+
+def run_launches(jobs, launches):
+    """Run `(label, log_path, callable)` triples at most `jobs` at a time, results in input order.
+
+    THE UNIQUE-PATH RULE IS CHECKED BEFORE ANYTHING STARTS. A log is opened "w", so two launches
+    sharing one path would erase each other's console evidence - and any shared OUTPUT path would let
+    two Blenders write one blend. The stage builds every path from the item/cell name, so a clash
+    here means the caller made a scheduling mistake, and it is refused rather than raced.
+    """
+    seen, clashes = set(), []
+    for label, log_path, _fn in launches:
+        key = os.path.normcase(os.path.abspath(log_path))
+        if key in seen:
+            clashes.append("%s (%s)" % (log_path, label))
+        seen.add(key)
+    if clashes:
+        raise SystemExit("refusing to schedule two launches on one path: %s" % ", ".join(clashes))
+    if jobs <= 1 or len(launches) <= 1:
+        return [fn() for _label, _log, fn in launches]
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        futures = [pool.submit(fn) for _label, _log, fn in launches]
+        return [future.result() for future in futures]
+
+
+def method_stage_plan(cells):
+    """The method stage as `(weld_items, cells, bind_cells)` in the only order that is valid.
+
+    A weld is per ITEM and body-independent, so it must finish before every cell of that item; a
+    bind reads ONE cell's drape output, so it runs after that cell and before staging. Cells without
+    `detail_bind` have no weld and no bind. Everything inside each group is independent - different
+    inputs and different output blends - which is exactly what `--jobs` may run at once.
+    """
+    weld_items = sorted({cell["item"] for cell in cells if cell.get("detail_bind")})
+    drape = [cell for cell in cells if cell["method"] in ("drape", "posed")]
+    bind = [cell for cell in cells if cell.get("detail_bind") and cell["method"] == "drape"]
+    return weld_items, drape, bind
+
+
 def blender(args, log_path, timeout=7200):
     """Run Blender, capture everything in one file, return its text.
 
@@ -288,17 +408,53 @@ def blender(args, log_path, timeout=7200):
     """
     os.makedirs(os.path.dirname(log_path), exist_ok=True)
     cmd = [BLENDER, "--background"] + args
-    print("    $ %s" % " ".join('"%s"' % c if " " in c else c for c in cmd[:3] + ["..."]), flush=True)
+    show = cmd[:3]
+    env = None
+    timing_file = ""
+    spawn = time.time()
+    if _TIMING_DIR[0]:
+        with _LAUNCH_LOCK:
+            _LAUNCH_SEQ[0] += 1
+            seq = _LAUNCH_SEQ[0]
+        stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", os.path.basename(log_path)[:-4] or "launch")
+        timing_file = os.path.join(_TIMING_DIR[0], "launch-%05d-%s.json" % (seq, stem[:60]))
+        timed, blend = _timing_insert(args)
+        cmd = [BLENDER, "--background"] + timed
+        env = dict(os.environ)
+        env["ZOMBERA_BUILD_TIMING_FILE"] = timing_file
+        env["ZOMBERA_BUILD_TIMING_SPAWN"] = "%.6f" % spawn
+        env["ZOMBERA_BUILD_TIMING_STAGE"] = os.path.basename(os.path.dirname(os.path.abspath(log_path)))
+        env["ZOMBERA_BUILD_TIMING_LABEL"] = stem
+        env["ZOMBERA_BUILD_TIMING_BLEND"] = blend
+        wanted = [part for part in os.environ.get(CPROFILE_ENV, "").split(",") if part]
+        if any(part in stem for part in wanted):
+            profile_dir = os.path.join(_TIMING_DIR[0], "cprofile")
+            os.makedirs(profile_dir, exist_ok=True)
+            env["ZOMBERA_BUILD_CPROFILE_OUT"] = os.path.join(profile_dir, stem + ".prof")
+    if _JOBS[0] > 1:
+        # `-t` is Blender's own thread cap (rendering and its task pools). Only passed when the pool
+        # is real: a `--jobs 1` command stays byte-for-byte the command it was before this option.
+        cmd = cmd[:2] + ["-t", str(threads_per_job())] + cmd[2:]
+    with _PRINT_LOCK:
+        print("    $ %s" % " ".join('"%s"' % c if " " in c else c for c in show + ["..."]), flush=True)
     with open(log_path, "w", encoding="utf-8", errors="replace") as handle:
         try:
-            proc = subprocess.run(cmd, stdout=handle, stderr=subprocess.STDOUT, timeout=timeout)
+            proc = subprocess.run(cmd, stdout=handle, stderr=subprocess.STDOUT, timeout=timeout, env=env)
             code = proc.returncode
         except subprocess.TimeoutExpired:
             handle.write("\nPIPELINE: TIMEOUT after %ds\n" % timeout)
             code = -1
+    exit_epoch = time.time()
     with open(log_path, "r", encoding="utf-8", errors="replace") as handle:
         text = handle.read()
-    print("      exit=%d  log=%s" % (code, short(log_path)), flush=True)
+    with _PRINT_LOCK:
+        print("      exit=%d  log=%s" % (code, short(log_path)), flush=True)
+    if timing_file:
+        _append_launch({"label": stem, "log": os.path.abspath(log_path), "timing": timing_file,
+                        "spawn": spawn, "exit": exit_epoch, "wall_s": exit_epoch - spawn,
+                        "returncode": code, "jobs": _JOBS[0], "threads": threads_per_job(),
+                        "stage": os.path.basename(os.path.dirname(os.path.abspath(log_path))),
+                        "argv": cmd})
     return text
 
 
@@ -1696,8 +1852,9 @@ def stage_method_cells(run, ctx, cells, groups_before):
     # THE WELD RUNS BEFORE THE DRAPE for every `detail_bind` row: it writes the structural-shell blend
     # the drape reads and proves the detail weld (one component, 0 non-manifold edges). The shell is
     # body-independent, so it runs once per item even with both bodies in play.
+    weld_items, _drape_cells, _bind_cells = method_stage_plan(cells)
     welded = {}
-    for item in sorted({cell["item"] for cell in cells if cell.get("detail_bind")}):
+    for item in weld_items:
         shell, report = stage_weld(run, ctx, item)
         welded[item] = (shell, report)
     prepared = []
@@ -1720,11 +1877,14 @@ def stage_method_cells(run, ctx, cells, groups_before):
               "all %d cell(s) use the blend their record names" % len(cells)
               if not missing_input else
               "fallback to this build's assembled for: %s" % ", ".join(missing_input)))
-    # ONE METHOD BLENDER AT A TIME in this session. The accepted method fits are independent, but the
-    # box also carries other Blender work; serialising here keeps this pipeline's own concurrency at 1.
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        futures = [pool.submit(run_method_cell, run, ctx, cell, method_dir) for cell in cells]
-        cells = [future.result() for future in futures]
+    # THE DRAPE CELLS ARE INDEPENDENT OF EACH OTHER. Each one reads a recorded instance blend (or this
+    # build's assembled) and writes its OWN `<object>.blend` + `<object>.json` under `04-fit/method/`,
+    # so the pool is bounded only by `--jobs`. The weld they read is already complete (above), and the
+    # binds that consume their output run after the pool has joined (below).
+    launches = [("method:%s" % cell["object"], run.log("method-%s.log" % cell["object"]),
+                 lambda cell=cell: run_method_cell(run, ctx, cell, method_dir))
+                for cell in cells]
+    cells = run_launches(ctx.jobs, launches)
     bad = [cell["object"] for cell in cells if not cell["ok"]]
     run.gate("8 method fit saved every object", (not bad, "missing: %s" % ", ".join(bad) if bad else
                                                   "%d object(s) from their own method run" % len(cells)))
@@ -1732,7 +1892,9 @@ def stage_method_cells(run, ctx, cells, groups_before):
         return cells
     # THE DETAIL BIND IS AFTER THE DRAPE AND BEFORE STAGING: the object `stage_fit` copies must already
     # carry the detail islands, and it needs the drape output + shell + full source to place them.
-    if any(cell.get("weld_shell") for cell in cells):
+    # It stays SEQUENTIAL even under `--jobs`: each bind rewrites the step's one `evidence.txt` and the
+    # two Police_Shirt binds are the whole population, so a pool here would cost more than it saves.
+    if _bind_cells:
         bound_cells = [cell for cell in cells if cell.get("weld_shell")]
         cells = run_detail_binds(run, ctx, cells, method_dir)
         bad = [cell["object"] for cell in cells if not cell["ok"]]
@@ -1951,9 +2113,15 @@ def stage_fit(run, ctx):
     # BODY-SHELL GLOVES LAST: they consume THIS build's own fitted authored glove (its cuff ring and
     # its texture source), not a recorded input from another build, and they replace the object in a
     # full copy of the fitted scene. See fit_glove_bodyshell.py for the accepted method.
+    # NOT PARALLELISED, and the reason is in the script: it is ONE Blender launch that rebuilds every
+    # requested glove in one session (the body's hand is loaded once), so there is no per-cell launch
+    # to schedule. Splitting it would re-read the same 400 MB blend once per cell to save nothing.
     stage_bodyshell_cells(run, ctx, shells)
     # RIGID AUTHORED SHOES LAST: they source the authored shoe + its own textures from a recorded
     # input, and replace this build's equip object with that exact geometry.
+    # NOT PARALLELISED: one launch builds every shoe cell, it must read the blend `bodyshell` just
+    # replaced, and it stages into that same `fitted.blend`; and it writes its authored maps to ONE
+    # shared `clothes-fit/shoe-authored-textures/<Item>/` tree, so two of them would race on it.
     if shoes:
         stage_shoe_cells(run, ctx, shoes)
     return out
@@ -2123,6 +2291,108 @@ def missing_labels(probe_text):
     return []
 
 
+def cut_log_path(run, name, blend):
+    """The log one item's chain writes. One function, so the scheduler and the worker cannot disagree."""
+    stem = (os.path.basename(blend).replace(".blend", "") or name).replace(" ", "_")
+    return run.log("cut-%s.log" % stem)
+
+
+def cut_output_path(run, name):
+    """The cut blend one item's chain writes - keyed by the ITEM, never by a shared/counter name."""
+    return os.path.join(run.step_dir, "cut-%s.blend" % registry.slug(name))
+
+
+def cut_one_item(run, ctx, name, blend):
+    """One item's WHOLE cut chain: cut -> cuff opener -> openings probe -> missing opener -> re-probe.
+
+    THE CHAIN IS ONE UNIT because every step reads or edits the blend the previous step wrote: the
+    cut writes `cut-<item>.blend`, the probe opens it, and an opener saves it in place. Splitting those
+    across processes would be a race on one file. Different items share nothing (own input, own output,
+    own logs), which is the independence `--jobs` exploits.
+
+    Notes and the "wrote a blend" gate are RETURNED rather than emitted here: the caller replays them
+    in item order, so the console and `run-notes.txt` read the same for any pool size.
+    """
+    row = next((r for r in ctx.rows if r["source_object"] == name), {})
+    log_path = cut_log_path(run, name, blend)
+    out = cut_output_path(run, name)
+    notes, text = [], ""
+    print("    cutting %s  from %s" % (name, short(blend)), flush=True)
+    args = [blend, "--python", CUT_TRANSFER, "--", "--items", name,
+            "--out", out, "--tag", registry.slug(name)]
+    # A MEMBRANE THE REMESHER INVENTED is removed only for a row that opts in; every other row still has it
+    # MEASURED and reported (`INVENTED ... reported only`), so the same defect elsewhere shows up in the log.
+    if row.get("drop_invented"):
+        args.append("--drop-invented")
+    # A SHELL WORN CLOSED (a helmet) still has its cut decision logged, but nothing it decides is removed.
+    if row.get("keep_closed"):
+        args.append("--keep-closed")
+    # THE CUT IS NOT TIED TO HOW THE SLEEVE IS PLACED, and it used to be - `sleeve_fit` rows were handed
+    # `--keep-sleeves`, which refuses BOTH sleeve ends so the fit had to seed its walk from a closed cap. That
+    # was the wrong lever: it made the cut a function of the placer, and it turned a measurable cuff and a
+    # measurable hem into a `pick_cap_ring` guess. The cut opens what an opening is (hem, neck, cuff) on every
+    # garment; the sleeve is then moved onto the arm by the placer, which is where "use the tube as it is"
+    # belongs. `--keep-sleeve-caps` / `--keep-sleeves` still exist on `cut_transfer.py` for a hand run.
+    if ctx.opts.render:
+        args += ["--render", os.path.join(run.step_dir, "cut-%s.png" % registry.slug(name))]
+    text = blender(args, log_path)
+    # A GLOVE THAT ARRIVES CLOSED HAS NO PATCH FOR THE CUT TO REMOVE, and that is not the cut's fault: it
+    # recognises the fill a remesher leaves across an opening, and a shell that was never open has no fill.
+    # Measured on the re-authored pair (2026-10-22): the retopo reported `openings 0 -> 0`, seals=0, 0
+    # boundary edges, so the fit then seated the glove on a "nearest vertex" instead of a cuff rim and put
+    # 22 % of it inside the hand. The cuff is a fact about the GEOMETRY, not about a patch - one wide tube at
+    # the wrist against five at the fingers - so it is derived and opened here, and the CUT_RESULT line is
+    # rewritten so every downstream gate sees the openings that now exist.
+    # THE OPENER IS A GLOVE RULE, GATED ON THE SLOT. It was gated only on `openings_after == 0`, so the
+    # 2026-10-25 footwear run opened a BLACK_THONGS flip-flop (`cuff opened, 32 boundary edge(s)`) - a
+    # garment whose row says `openings="none"` precisely because it has no ankle aperture. Slot Hands keeps
+    # the existing Swat_Gloves / Fire_Mans_Gloves behaviour (their `openings="none"` is a GATE opt-out, not
+    # a statement that they are not gloves), while a closed shoe is left closed.
+    opened = re.search(r"CUT_RESULT\b.*\bopenings_after=(\d+)", text)
+    if (opened and int(opened.group(1)) == 0 and os.path.exists(out)
+            and row.get("slot") == "Hands"):
+        cuff_log = run.log("cuffs-%s.log" % registry.slug(name))
+        cuff_text = blender([out, "--python", OPEN_CUFFS, "--", "--object", name, "--write"], cuff_log)
+        after = re.search(r"AFTER\s+(\d+) faces, (\d+) boundary edge", cuff_text)
+        if after:
+            edges = int(after.group(2))
+            notes.append("%s arrived a CLOSED shell: cuff opened, %d boundary edge(s) - the placer seats on the "
+                         "cuff rim, so without it the glove is seated on a knuckle" % (name, edges))
+            text += "\nCUT_RESULT slug=%s seals=0 fills=0 plugs=0 quads=0 openings_before=0 openings_after=%d\n" \
+                % (registry.slug(name), 2 if edges else 0)
+            with open(log_path, "a", encoding="utf-8") as handle:
+                handle.write("\n[complete-asset] cuff opened: %d boundary edge(s)\n" % edges)
+    # OPENINGS AFTER THE CUT, measured on the cut blend by the same classifier the clean step used. A
+    # garment whose clean or cut sealed an aperture has no other symptom: every previous gate passed.
+    kind = row.get("openings", "none")
+    if kind != "none" and os.path.exists(out):
+        probe_text = probe_openings(run, out, name, kind)
+        text += "\n" + probe_text
+        # A CLOSED SHELL HAS NO PATCH FOR THE CUT TO REMOVE. The cut recognises the fill a remesher leaves
+        # across an opening the authored mesh had; a shell that was never open has no fill, so the gate sees
+        # `missing=` labels and nothing else can open them. Measured on build 236: Hi_Vis_Pants missing=waist,
+        # Brown_Leather_Jacket missing=front,cuff,cuff, Fur_Rimmed_Jacket missing=hem,cuff. ONE opener handles
+        # every label the probe names, then RE-PROBES so the CUT_OPENINGS line the gates read describes the
+        # mesh that now exists. The probe is the entry condition, so an already-open garment is never passed.
+        # Gloves took their slot-Hands cuff path above and keep it; footwear is not ours.
+        missing = missing_labels(probe_text)
+        if kind in OPEN_MISSING_KINDS and missing:
+            open_log = run.log("open-missing-%s.log" % registry.slug(name))
+            open_text = blender([out, "--python", OPEN_MISSING, "--", "--object", name,
+                                 "--kind", kind, "--missing", ",".join(missing), "--write"], open_log)
+            text += "\n" + open_text
+            deleted = sum(int(n) for n in re.findall(r"OPEN_MISSING\|.*?\|deleted=(\d+)\|", open_text))
+            if deleted:
+                notes.append("%s arrived with missing opening(s) %s: %d face(s) removed across %d label(s) - "
+                             "without this the gate has no aperture to find"
+                             % (name, ",".join(missing), deleted, len(missing)))
+                text += "\n" + probe_openings(run, out, name, kind)
+            else:
+                notes.append("%s reports missing %s but no CLOSED cap was found - left unchanged"
+                             % (name, ",".join(missing)))
+    return {"name": name, "log": log_path, "text": text, "out": out, "notes": notes}
+
+
 def stage_cut(run, ctx):
     """Cut each item's RETOPO, deciding on its authored mesh. One Blender run per padded blend.
 
@@ -2150,99 +2420,30 @@ def stage_cut(run, ctx):
     # True unless legwear (Police_Pants' build-229 cut removed 61 invented faces and lost thigh panels).
     # No mesh probe is needed - the cut itself measures the invented faces it finds.
     decide_switch(run, ctx, "drop_invented", lambda row: {"slot": row.get("slot")})
-    for name, blend in sorted(ctx.padded.items()):
-        stem = (os.path.basename(blend).replace(".blend", "") or name).replace(" ", "_")
-        log_path = run.log("cut-%s.log" % stem)
-        out = os.path.join(run.step_dir, "cut-%s.blend" % registry.slug(name))
-        print("    cutting %s  from %s" % (name, short(blend)), flush=True)
-        if ctx.dry:
-            run.note("(dry-run) would cut %s via %s" % (name, short(blend)))
-            continue
-        args = [blend, "--python", CUT_TRANSFER, "--", "--items", name,
-                "--out", out, "--tag", registry.slug(name)]
-        # A MEMBRANE THE REMESHER INVENTED is removed only for a row that opts in; every other row still has it
-        # MEASURED and reported (`INVENTED ... reported only`), so the same defect elsewhere shows up in the log.
-        if any(row["source_object"] == name and row.get("drop_invented") for row in ctx.rows):
-            args.append("--drop-invented")
-        # A SHELL WORN CLOSED (a helmet) still has its cut decision logged, but nothing it decides is removed.
-        if any(row["source_object"] == name and row.get("keep_closed") for row in ctx.rows):
-            args.append("--keep-closed")
-        # THE CUT IS NOT TIED TO HOW THE SLEEVE IS PLACED, and it used to be - `sleeve_fit` rows were handed
-        # `--keep-sleeves`, which refuses BOTH sleeve ends so the fit had to seed its walk from a closed cap. That
-        # was the wrong lever: it made the cut a function of the placer, and it turned a measurable cuff and a
-        # measurable hem into a `pick_cap_ring` guess. The cut opens what an opening is (hem, neck, cuff) on every
-        # garment; the sleeve is then moved onto the arm by the placer, which is where "use the tube as it is"
-        # belongs. `--keep-sleeve-caps` / `--keep-sleeves` still exist on `cut_transfer.py` for a hand run.
-        if ctx.opts.render:
-            args += ["--render", os.path.join(run.step_dir, "cut-%s.png" % registry.slug(name))]
-        text = blender(args, log_path)
-        # A GLOVE THAT ARRIVES CLOSED HAS NO PATCH FOR THE CUT TO REMOVE, and that is not the cut's fault: it
-        # recognises the fill a remesher leaves across an opening, and a shell that was never open has no fill.
-        # Measured on the re-authored pair (2026-10-22): the retopo reported `openings 0 -> 0`, seals=0, 0
-        # boundary edges, so the fit then seated the glove on a "nearest vertex" instead of a cuff rim and put
-        # 22 % of it inside the hand. The cuff is a fact about the GEOMETRY, not about a patch - one wide tube at
-        # the wrist against five at the fingers - so it is derived and opened here, and the CUT_RESULT line is
-        # rewritten so every downstream gate sees the openings that now exist.
-        # THE OPENER IS A GLOVE RULE, GATED ON THE SLOT. It was gated only on `openings_after == 0`, so the
-        # 2026-10-25 footwear run opened a BLACK_THONGS flip-flop (`cuff opened, 32 boundary edge(s)`) - a
-        # garment whose row says `openings="none"` precisely because it has no ankle aperture. Slot Hands keeps
-        # the existing Swat_Gloves / Fire_Mans_Gloves behaviour (their `openings="none"` is a GATE opt-out, not
-        # a statement that they are not gloves), while a closed shoe is left closed.
-        row = next((r for r in ctx.rows if r["source_object"] == name), {})
-        opened = re.search(r"CUT_RESULT\b.*\bopenings_after=(\d+)", text)
-        if (opened and int(opened.group(1)) == 0 and os.path.exists(out)
-                and row.get("slot") == "Hands"):
-            cuff_log = run.log("cuffs-%s.log" % registry.slug(name))
-            cuff_text = blender([out, "--python", OPEN_CUFFS, "--", "--object", name, "--write"], cuff_log)
-            after = re.search(r"AFTER\s+(\d+) faces, (\d+) boundary edge", cuff_text)
-            if after:
-                edges = int(after.group(2))
-                run.note("%s arrived a CLOSED shell: cuff opened, %d boundary edge(s) - the placer seats on the "
-                         "cuff rim, so without it the glove is seated on a knuckle" % (name, edges))
-                text += "\nCUT_RESULT slug=%s seals=0 fills=0 plugs=0 quads=0 openings_before=0 openings_after=%d\n" \
-                    % (registry.slug(name), 2 if edges else 0)
-                with open(log_path, "a", encoding="utf-8") as handle:
-                    handle.write("\n[complete-asset] cuff opened: %d boundary edge(s)\n" % edges)
-        # OPENINGS AFTER THE CUT, measured on the cut blend by the same classifier the clean step used. A
-        # garment whose clean or cut sealed an aperture has no other symptom: every previous gate passed.
-        kind = next((row.get("openings", "none") for row in ctx.rows
-                     if row["source_object"] == name), "none")
-        if kind != "none" and os.path.exists(out):
-            probe_text = probe_openings(run, out, name, kind)
-            text += "\n" + probe_text
-            # A CLOSED SHELL HAS NO PATCH FOR THE CUT TO REMOVE. The cut recognises the fill a remesher leaves
-            # across an opening the authored mesh had; a shell that was never open has no fill, so the gate sees
-            # `missing=` labels and nothing else can open them. Measured on build 236: Hi_Vis_Pants missing=waist,
-            # Brown_Leather_Jacket missing=front,cuff,cuff, Fur_Rimmed_Jacket missing=hem,cuff. ONE opener handles
-            # every label the probe names, then RE-PROBES so the CUT_OPENINGS line the gates read describes the
-            # mesh that now exists. The probe is the entry condition, so an already-open garment is never passed.
-            # Gloves took their slot-Hands cuff path above and keep it; footwear is not ours.
-            missing = missing_labels(probe_text)
-            if kind in OPEN_MISSING_KINDS and missing:
-                open_log = run.log("open-missing-%s.log" % registry.slug(name))
-                open_text = blender([out, "--python", OPEN_MISSING, "--", "--object", name,
-                                     "--kind", kind, "--missing", ",".join(missing), "--write"], open_log)
-                text += "\n" + open_text
-                deleted = sum(int(n) for n in re.findall(r"OPEN_MISSING\|.*?\|deleted=(\d+)\|", open_text))
-                if deleted:
-                    run.note("%s arrived with missing opening(s) %s: %d face(s) removed across %d label(s) - "
-                             "without this the gate has no aperture to find"
-                             % (name, ",".join(missing), deleted, len(missing)))
-                    text += "\n" + probe_openings(run, out, name, kind)
-                else:
-                    run.note("%s reports missing %s but no CLOSED cap was found - left unchanged"
-                             % (name, ",".join(missing)))
-        logs.append(log_path)
-        analysed.append(name)
-        reports.append(text)
-        if os.path.exists(out):
-            cut[name] = out
-        else:
-            run.gate("cut wrote a blend: %s" % name,
-                     (False, "no blend at %s - the Blender run reported success without writing one" % out))
-
+    items = sorted(ctx.padded.items())
     if ctx.dry:
+        for name, blend in items:
+            run.note("(dry-run) would cut %s via %s" % (name, short(blend)))
         return None
+    # ONE LAUNCH CHAIN PER ITEM, at most `ctx.jobs` chains at once. The chain is the unit because its
+    # steps hand the same blend to each other; the items are the independent axis. Results come back in
+    # item order, so the combined report and every gate below read exactly what the sequential run read.
+    launches = [(("cut:%s" % name), cut_log_path(run, name, blend),
+                 lambda name=name, blend=blend: cut_one_item(run, ctx, name, blend))
+                for name, blend in items]
+    results = run_launches(ctx.jobs, launches)
+    for result in results:
+        for note in result["notes"]:
+            run.note(note)
+        logs.append(result["log"])
+        analysed.append(result["name"])
+        reports.append(result["text"])
+        if os.path.exists(result["out"]):
+            cut[result["name"]] = result["out"]
+        else:
+            run.gate("cut wrote a blend: %s" % result["name"],
+                     (False, "no blend at %s - the Blender run reported success without writing one"
+                      % result["out"]))
 
     combined = "\n".join(reports)
     run.gate("cut decided and applied for every item",
@@ -2557,6 +2758,13 @@ def parse_args(argv):
                         "raw remesh. Refuses unless that build's fit gate passed for the item")
     p.add_argument("--remesh-engine", default="qr", choices=["qr", "quadriflow"],
                    help="stage-1 remesh engine: 'qr' (default, unchanged) or Blender's headless QuadriFlow")
+    p.add_argument("--jobs", type=int, default=1, metavar="N",
+                   help="run INDEPENDENT Blender launches concurrently, at most N at once (default 1 = "
+                        "exactly the sequential behaviour). The unit is a chain that must stay ordered "
+                        "(one item's cut -> openings -> opener; one item's weld -> drape -> bind); "
+                        "different items/cells are independent. Each Blender gets 20 // N threads, so "
+                        "N x threads never exceeds 20 and the user's own Blenders keep headroom. Max %d."
+                        % JOBS_MAX)
     p.add_argument("--no-render", dest="render", action="store_false")
     p.add_argument("--diag", default="auto", choices=["auto", "none", "all"],
                    help="four-pass material sheet per item (lit / albedo / flat / UV): 'auto' on the first race "
@@ -2570,7 +2778,13 @@ def parse_args(argv):
     p.add_argument("--extra-args", default="", help="extra flags passed straight to EquipClothesOnUmaBody.py")
     p.add_argument("--list", action="store_true", help="print the registry and exit")
     p.add_argument("--check", action="store_true", help="run the self-checks and exit")
-    return p.parse_args(argv)
+    opts = p.parse_args(argv)
+    # REFUSED BEFORE ANY WORK STARTS. `--jobs 1` is the pre-parallel pipeline, so the option cannot
+    # change the default; 0/negative is not a smaller pool and >12 starves the user's own Blenders.
+    why = jobs_error(opts.jobs)
+    if why:
+        p.error(why)
+    return opts
 
 
 def cmd_list():
@@ -2707,6 +2921,7 @@ class Ctx:
         self.bodies = bodies
         self.base = base
         self.extra = extra
+        self.jobs = max(1, int(getattr(opts, "jobs", 1)))
         self.dry = opts.dry_run
         self.padded = {}
         self.assembled = None
@@ -2718,6 +2933,13 @@ class Ctx:
 
 def main(argv):
     opts = parse_args(argv)
+    # THE POOL AND THE TIMING SINK ARE PROCESS-WIDE, and they must be set before the first launch -
+    # the retopo probe below is one. `--jobs 1` leaves `_JOBS` at 1, so every command stays exactly
+    # the command it was before this option existed; the timing hook is off unless its env var is set.
+    _JOBS[0] = opts.jobs
+    _TIMING_DIR[0] = os.environ.get(TIMING_ENV) or None
+    if _TIMING_DIR[0]:
+        os.makedirs(_TIMING_DIR[0], exist_ok=True)
     if opts.list:
         cmd_list()
         return 0
@@ -2812,6 +3034,11 @@ def main(argv):
                                         os.path.getsize(base) / 1048576.0), flush=True)
     print("  steps   : %s" % " -> ".join(plan_ids), flush=True)
     print("  workdir : %s" % short(run.dir), flush=True)
+    if opts.jobs > 1:
+        print("  jobs    : %d concurrent launch(es), Blender -t %d each (budget %d threads)"
+              % (opts.jobs, threads_per_job(), BLENDER_THREAD_BUDGET), flush=True)
+    if _TIMING_DIR[0]:
+        print("  timing  : %s" % short(_TIMING_DIR[0]), flush=True)
     if opts.dry_run:
         print_retopo_table(rows, ctx.retopo_decisions, base)
         print_switch_table(rows)
