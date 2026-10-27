@@ -249,8 +249,9 @@ SLEEVE_ANCHORS = ("armhole", "shoulder")
 # builds the template object the stager replaces, and the recipe does not read `boot_fit`. `boot_shaft_from_
 # trousers` is REMOVED from Swat Boots: a shoe_rigid row must not run that boot pass.
 # -----------------------------------------------------------------------------------------------------------
-SHOE_SCALE_KEYS = ("ease", "widen", "cap", "collar")
-SHOE_SCALE_DEFAULTS = {"ease": 1.06, "widen": True, "cap": 1.08, "collar": True}
+SHOE_SCALE_KEYS = ("ease", "widen", "cap", "collar", "cover", "enclose")
+SHOE_SCALE_DEFAULTS = {"ease": 1.06, "widen": True, "cap": 1.08, "collar": True,
+                       "cover": False, "enclose": False}
 # The seven footwear rows, for the self-check and the pipeline's recorded-input table.
 SHOE_ITEMS = ("Black_Canvas_Shoes", "Black_Dress_Shoes", "Black_Thongs", "Red_Joggers",
               "Brown_Cowboy_Boots", "Camo_boots", "Swat Boots")
@@ -493,7 +494,8 @@ ITEMS = {
                           fit_method={"M": ("shoe_rigid", ""), "F": ("shoe_rigid", "")},
                           # A0: the authored boot is already wider than this foot (kw 1.000), so widening
                           # is off; the collar pass still closes the far shaft top.
-                          shoe_scale=dict(ease=1.03, widen=False, cap=1.08, collar=True)),
+                          shoe_scale=dict(ease=1.03, widen=False, cap=1.08, collar=True,
+                                         cover=False, enclose=False)),
     # The backpack is authored in the Cape slot, not Shoulders - `scripts/blender/ExportOutfitSet.ps1:60,66`
     # is the project's own working manifest and it says Cape. Shoulders has no placer of its own.
     # source_clean pinned off: the measured rule says "rips" (4 rip loops) but that changes the remesh input and
@@ -669,7 +671,8 @@ ITEMS = {
                           fit_method={"M": ("shoe_rigid", ""), "F": ("shoe_rigid", "")},
                           # The authored object is `Black_Boots` (items.ALIASES maps the source name).
                           shoe_source="Black_Boots",
-                          shoe_scale=dict(ease=1.03, widen=True, cap=1.08, collar=True)),
+                          shoe_scale=dict(ease=1.03, widen=True, cap=1.08, collar=True,
+                                         cover=True, enclose=True)),
     # The SWAT helmet is a FULL-FACE shell with a rear skirt, not a cap. The cap placer sizes it off the
     # skull and then centres the CROWN, which left the mask 4-6 cm forward of the face and the nape outside
     # the skirt: measured on build 27, 18/23 head points had no helmet in front of them and the nape was
@@ -1126,7 +1129,8 @@ ITEMS = {
     "Black_Canvas_Shoes": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
                                source_clean="rips", openings="footwear",  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
                                fit_method={"M": ("shoe_rigid", ""), "F": ("shoe_rigid", "")},
-                               shoe_scale=dict(ease=1.06, widen=True, cap=1.08, collar=True),
+                               shoe_scale=dict(ease=1.06, widen=True, cap=1.08, collar=True,
+                                               cover=False, enclose=False),
                                # SECOND PASS: the uniform rail read worse than shipped (GOOD -> GOOD on the
                                # scorecard but p95 66.5/64.2 -> 73.4/71.6 and sole 86/81 -> 110/108 mm), so
                                # the old plan-separate row is restored exactly from `1ab6548cc^`.
@@ -1134,7 +1138,8 @@ ITEMS = {
     "Black_Dress_Shoes": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
                               source_clean="rips", openings="footwear",  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
                               fit_method={"M": ("shoe_rigid", ""), "F": ("shoe_rigid", "")},
-                              shoe_scale=dict(ease=1.06, widen=True, cap=1.08, collar=True),
+                              shoe_scale=dict(ease=1.06, widen=True, cap=1.08, collar=True,
+                                         cover=False, enclose=False),
                          # SECOND PASS: kept new. It is the ONE shoe whose verdict improves (BAD -> CLOSE,
                          # foot/hand coverage 56.8/57.1 %) - shipped left the instep and side of the foot
                          # uncovered. The shoe is bulkier and crumplier; the trade is coverage over shape.
@@ -1146,7 +1151,8 @@ ITEMS = {
                          source_clean="rips", openings="none",  # DIFFERS: auto False (0 loops); pin keeps the rips clean explicit
                          fit_method={"M": ("shoe_rigid", ""), "F": ("shoe_rigid", "")},
                          # A sandal has no collar: the highest "boundary" is the sole rim, not a shaft.
-                         shoe_scale=dict(ease=1.06, widen=False, cap=1.08, collar=False),
+                         shoe_scale=dict(ease=1.06, widen=False, cap=1.08, collar=False,
+                                         cover=False, enclose=False),
                          # SECOND PASS: restored. Both bodies were BAD before and after, and the uniform
                          # rail was worse on the numbers (p95 60.7/59.8 -> 63.5/59.7 M, 30.1/31.6 -> 33.9/58.4 F;
                          # sole 16.5/16.9 -> 23.8/24.1). Old row exactly from `1ab6548cc^`.
@@ -1161,7 +1167,8 @@ ITEMS = {
     "Red_Joggers": dict(slot="Feet", poly_budget=1000,
                         source_clean="rips", openings="footwear",  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
                         fit_method={"M": ("shoe_rigid", ""), "F": ("shoe_rigid", "")},
-                        shoe_scale=dict(ease=1.06, widen=True, cap=1.08, collar=True),
+                        shoe_scale=dict(ease=1.06, widen=True, cap=1.08, collar=True,
+                                        cover=False, enclose=False),
                         # SECOND PASS: restored. Both bodies stay BAD (ship and new), the render of the
                         # uniform shoe is visibly larger with the instep still showing, and the M p95
                         # 86.0/83.0 -> 70.6/66.3 is the only number that improves. Old row exactly from
@@ -1171,7 +1178,8 @@ ITEMS = {
     "Brown_Cowboy_Boots": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
                                source_clean="rips", openings="footwear",  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
                                fit_method={"M": ("shoe_rigid", ""), "F": ("shoe_rigid", "")},
-                               shoe_scale=dict(ease=1.03, widen=True, cap=1.08, collar=True),
+                               shoe_scale=dict(ease=1.03, widen=True, cap=1.08, collar=True,
+                                               cover=True, enclose=False),
                                # SECOND PASS: restored. Shipped was GOOD on both bodies and the uniform
                                # rail took both to BAD (skin outside the surface, 20.6/23.1 mm). Old row
                                # exactly from `1ab6548cc^`.
@@ -1640,7 +1648,7 @@ def validate_shoe_scale(name, row):
     if missing:
         raise ItemError("%r shoe_scale is missing %s; every key is part of the recipe"
                         % (name, ", ".join(missing)))
-    for key in ("widen", "collar"):
+    for key in ("widen", "collar", "cover", "enclose"):
         if not isinstance(scale[key], bool):
             raise ItemError("%r shoe_scale[%r] is %r; must be True or False"
                             % (name, key, scale[key]))

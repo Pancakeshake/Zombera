@@ -1906,6 +1906,32 @@ def check_shoe_recipe():
           [n for n in items.SHOE_ITEMS
            if not (items.resolve(n).get("shoe_scale") or {}).get("collar")] == ["Black_Thongs"],
           "Black_Thongs")
+    # THE TWO OPT-IN REPAIRS. Both default OFF and are set on exactly the rows that measured a
+    # defect: `cover` on the two boots whose shaft front is a backface slit, `enclose` on the Swat,
+    # the one boot that sat inside the foot.
+    check("shoe_rigid: shoe_scale carries the cover and enclose keys",
+          tuple(items.SHOE_SCALE_KEYS) == ("ease", "widen", "cap", "collar", "cover", "enclose"),
+          repr(items.SHOE_SCALE_KEYS))
+    check("shoe_rigid: cover defaults OFF and only the two slit boots set it",
+          items.SHOE_SCALE_DEFAULTS.get("cover") is False
+          and [n for n in items.SHOE_ITEMS
+               if (items.resolve(n).get("shoe_scale") or {}).get("cover")]
+          == ["Brown_Cowboy_Boots", "Swat Boots"],
+          ", ".join(n for n in items.SHOE_ITEMS
+                    if (items.resolve(n).get("shoe_scale") or {}).get("cover")))
+    check("shoe_rigid: enclose defaults OFF and only the Swat boot sets it",
+          items.SHOE_SCALE_DEFAULTS.get("enclose") is False
+          and [n for n in items.SHOE_ITEMS
+               if (items.resolve(n).get("shoe_scale") or {}).get("enclose")] == ["Swat Boots"],
+          ", ".join(n for n in items.SHOE_ITEMS
+                    if (items.resolve(n).get("shoe_scale") or {}).get("enclose")))
+    for name in items.SHOE_ITEMS:
+        scale_n = items.resolve(name).get("shoe_scale") or {}
+        check("shoe_rigid: %s cover/enclose are real bools" % name,
+              scale_n.get("cover") is False or scale_n.get("cover") is True,
+              repr(scale_n.get("cover")))
+        check("shoe_rigid: %s enclose is a real bool" % name,
+              scale_n.get("enclose") in (True, False), repr(scale_n.get("enclose")))
 
     def raises(fn):
         try:
@@ -1927,6 +1953,10 @@ def check_shoe_recipe():
           raises(lambda: items.validate(dict(row, shoe_scale=dict(scale, cap=1.6)))))
     check("shoe_rigid: refuses a non-bool collar",
           raises(lambda: items.validate(dict(row, shoe_scale=dict(scale, collar="yes")))))
+    check("shoe_rigid: refuses a non-bool cover",
+          raises(lambda: items.validate(dict(row, shoe_scale=dict(scale, cover="yes")))))
+    check("shoe_rigid: refuses a non-bool enclose",
+          raises(lambda: items.validate(dict(row, shoe_scale=dict(scale, enclose=1)))))
     check("shoe_rigid: refuses a cell with no shoe_scale",
           raises(lambda: items.validate(dict(row, shoe_scale=None))))
     check("shoe_rigid: refuses shoe_scale on a row whose cells are not shoe_rigid",
@@ -1973,6 +2003,9 @@ def check_shoe_recipe():
     check("shoe_rigid: stage_fit accepts the method",
           '"shoe_rigid"' in fit_src and 'not in ("keep", "shoe_rigid")' in fit_src,
           "cell parser + UV contract")
+    check("shoe_rigid: the stage's texture root defaults to the committed folder",
+          'os.environ.get("SHOE_TEX_DIR", "shoe-authored-textures")' in stage_src,
+          "SHOE_TEX_DIR override, committed default")
     check("shoe_rigid: stage_fit appends the authored material after opening the template",
           "append_shoe_materials" in fit_src
           and fit_src.index("bpy.ops.wm.open_mainfile(filepath=opts.template)")
@@ -1985,8 +2018,9 @@ def check_shoe_recipe():
         module_src = handle.read()
     tree = ast.parse(module_src)
     want_funcs = {"smoothstep", "collar_fade", "axis_of", "foot_frame",
-                  "similarity_from_source", "sole_plane_widen"}
-    want_consts = {"SINK", "BALL_BAND", "COLLAR_EASE", "COLLAR_BAND", "WIDEN_CAP"}
+                  "similarity_from_source", "sole_plane_widen", "in_cover_band", "enclose_scale"}
+    want_consts = {"SINK", "BALL_BAND", "COLLAR_EASE", "COLLAR_BAND", "WIDEN_CAP",
+                   "COVER_BAND", "ENCLOSE_CAP", "ENCLOSE_MIN", "ENCLOSE_MISS"}
     nodes = []
     for node in tree.body:
         if isinstance(node, ast.FunctionDef) and node.name in want_funcs:
@@ -2047,8 +2081,34 @@ def check_shoe_recipe():
               ns["sole_plane_widen"](0.90) == 1.0 and ns["sole_plane_widen"](1.30) == 1.08
               and abs(ns["sole_plane_widen"](1.05) - 1.05) < 1e-12
               and ns["sole_plane_widen"](1.30, 1.25) == 1.25, "1.0..1.08")
+        # THE SLIT COVER'S BAND: exactly the 20 mm below the ankle and everything above it. The
+        # foot shell below the band must never be flipped, so the cover cannot open the sole.
+        ank = 0.1035
+        band = ns["COVER_BAND"]
+        check("shoe_rigid: the cover band is 20 mm below the ankle",
+              abs(band - 0.020) < 1e-12
+              and ns["in_cover_band"](ank - band + 1e-6, ank) is True
+              and ns["in_cover_band"](ank - band - 1e-6, ank) is False,
+              "band=%.4f m" % band)
+        zs = [0.0, 0.02, 0.05, ank - band - 0.01]
+        check("shoe_rigid: the cover never reaches the foot shell",
+              not any(ns["in_cover_band"](z, ank) for z in zs)
+              and all(ns["in_cover_band"](z, ank) for z in (ank, ank + 0.05, 0.24)),
+              "foot=False shaft=True")
+        check("shoe_rigid: the cover band is monotone and exact at its edge",
+              all(ns["in_cover_band"](ank - band + i * 1e-6, ank) for i in range(0, 20000, 2500))
+              and not any(ns["in_cover_band"](ank - band - i * 1e-6, ank)
+                          for i in range(1, 20000, 2500)), "edge-only step")
+        check("shoe_rigid: the enclosure scale is clamped to [1, 1.16]",
+              ns["enclose_scale"](0.90) == 1.0 and ns["enclose_scale"](1.30) == 1.16
+              and abs(ns["enclose_scale"](1.10) - 1.10) < 1e-12
+              and ns["enclose_scale"](1.30, 1.20) == 1.20, "1.0..1.16")
+        check("shoe_rigid: the enclosure stops by 3 % uncovered",
+              abs(ns["ENCLOSE_MISS"] - 0.03) < 1e-12 and ns["ENCLOSE_CAP"] >= 1.0,
+              "miss=%.3f cap=%.3f" % (ns["ENCLOSE_MISS"], ns["ENCLOSE_CAP"]))
     for name in ("foot_frame", "similarity_from_source", "split_by_uv", "sole_plane_widen",
-                 "skin_foot_toe", "build_cell", "fit_collar"):
+                 "skin_foot_toe", "build_cell", "fit_collar", "cover_backfaces",
+                 "enclose_shell"):
         check("shoe_rigid: fit_shoe_rigid.py defines %s" % name, "def %s(" % name in module_src)
     check("shoe_rigid: the method logs a saved marker and reads the authored source",
           "SHOE_RIGID_SAVED|" in module_src and "never `<Item>_retopo`" in module_src,

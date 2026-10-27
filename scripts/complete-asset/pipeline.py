@@ -1495,7 +1495,7 @@ def stage_shoe_cells(run, ctx, cells):
         raise SystemExit("shoe_rigid cells name more than one authored blend: %s" % distinct)
     authored = blends[items[0]]
     out_dir = run.log("shoe-rigid")
-    textures = os.path.join(CLOTHES, "shoe-authored-textures")
+    textures = os.path.join(CLOTHES, os.environ.get("SHOE_TEX_DIR", "shoe-authored-textures"))
     cells_blend = os.path.join(out_dir, "cells.blend")
     report_json = os.path.join(out_dir, "build_report.json")
     spec_path = run.log("shoe-spec.json")

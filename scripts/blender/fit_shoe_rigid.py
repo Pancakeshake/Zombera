@@ -3,6 +3,13 @@
 This is the pipeline recipe proved in `artifacts/shoerigid2/` (A0/A1) plus a bounded collar close.
 It is the footwear analogue of `fit_glove_bodyshell.py`.
 
+Two opt-in repairs (both default OFF; a row turns one on only when the authored shell needs it):
+  * `cover`   - add an outward-facing copy of the lining faces whose back side is seen from outside
+                (the shaft's front slit), so the band reads as closed through single-sided faces;
+  * `enclose` - grow a side uniformly about its sole until the foot's outward rays are covered, so
+                a low-profile authored boot stops sitting inside the foot (Swat: 37 % -> 18 % by the
+                signed measure, 97 % by the outward-ray predicate).
+
 Non-negotiables, both found in the prototype:
   * the authored UV seams are SPLIT first (`split_by_uv`); averaging UVs per vertex smears the atlas;
   * the AUTHORED mesh is read, never `<Item>_retopo` (the remeshed shoe is what reads as foil);
@@ -44,6 +51,10 @@ WIDEN_CAP = 1.08
 BALL_BAND = 0.055     # 55 mm ball smoothstep (prototype measured p99 strain 1.55 at 40 mm)
 COLLAR_EASE = 0.006   # 6 mm ease from the leg surface
 COLLAR_BAND = 0.40
+COVER_BAND = 0.020    # the shaft-front cover starts 20 mm below the ankle (the slit runs up from there)
+ENCLOSE_CAP = 1.16    # the enclosure search never grows a side more than 16 % (shipped boot: ~14 %)
+ENCLOSE_MISS = 0.03   # stop growing once <= 3 % of the foot's surface rays miss the shoe
+ENCLOSE_MIN = 1.0
 BODY_NAME = {"M": "UMA_Human_Male", "F": "UMA_Human_Female"}
 RIG_NAME = {"M": "Hips", "F": "Hips_Female"}
 DEFAULT_SOURCE = {"Swat Boots": "Black_Boots"}
@@ -62,6 +73,21 @@ def collar_fade(z, z_top, shaft_h, band_frac=COLLAR_BAND):
     """The collar band's weight: EXACTLY 0 below `z_top - band_frac * shaft_h`, 1 at the top."""
     z_band = z_top - band_frac * max(shaft_h, 1e-9)
     return [smoothstep(z_band, z_top, x) for x in z]
+
+
+def in_cover_band(z, z_ankle, band=COVER_BAND):
+    """The shaft-front cover's band: it starts `band` below the ankle and runs to the top.
+
+    Pure Python so the self-check can compile and exercise the exact rule: a visible backface
+    BELOW the ankle (the foot shell) is left alone, one at or above `ankle - band` is covered.
+    """
+    return float(z) >= float(z_ankle) - float(band)
+
+
+def enclose_scale(k, cap=ENCLOSE_CAP):
+    """Clamp the enclosure's per-side uniform scale into [1, cap] (pure Python; self-checked)."""
+    return float(min(max(float(k), ENCLOSE_MIN), float(cap)))
+
 
 
 # ------------------------------------------------------------------------------- geometry (as shoerigid2)
@@ -450,6 +476,143 @@ def fit_collar(v, faces, body_v, body_f, ankle, fr):
                  "band_frac": COLLAR_BAND, "ring_z": z_top}
 
 
+def visible_backfaces(v, faces, z_ankle, n_az=12):
+    """Polygons whose BACK side is the first thing an outside ray hits (the see-through patch).
+
+    For each polygon in the cover band, rays are cast from a fan of directions back to its centroid.
+    A polygon is marked when it is the first hit and its own winding normal points away from that
+    camera (`dot(n, d) < 0`, with d from the polygon to the camera AND n computed from the winding).
+    These are the lining faces a single-sided renderer culls, so the camera sees the leg through them.
+    """
+    if not faces or not len(v):
+        return set()
+    tri, owner = [], []
+    for fi, f in enumerate(faces):
+        for k in range(1, len(f) - 1):
+            tri.append((int(f[0]), int(f[k]), int(f[k + 1])))
+            owner.append(fi)
+    if not tri:
+        return set()
+    tri = np.array(tri, dtype=np.int64)
+    owner = np.array(owner, dtype=np.int64)
+    bvh = BVHTree.FromPolygons([tuple(p) for p in v], [tuple(int(i) for i in t) for t in tri],
+                               all_triangles=True, epsilon=0.0)
+    fn = np.cross(v[tri[:, 1]] - v[tri[:, 0]], v[tri[:, 2]] - v[tri[:, 0]])
+    fn /= np.maximum(np.linalg.norm(fn, axis=1), 1e-12)[:, None]
+    marked = set()
+    for fi, f in enumerate(faces):
+        c = v[f].mean(0)
+        if not in_cover_band(c[2], z_ankle):
+            continue
+        for d in dirs_cover(n_az):
+            hit, _nrm, idx, _dist = bvh.ray_cast(c + d * 0.75, -d, 1.5)
+            if hit is None or idx is None or int(owner[int(idx)]) != fi:
+                continue
+            if float(np.dot(fn[int(idx)], d)) < -1e-6:
+                marked.add(fi)
+                break
+    return marked
+
+
+def dirs_cover(n_az):
+    out = []
+    for el in (-0.35, 0.0, 0.35, 0.8, 1.2):
+        ce, se = math.cos(el), math.sin(el)
+        for k in range(n_az):
+            th = 2.0 * math.pi * k / n_az
+            out.append(np.array([ce * math.cos(th), ce * math.sin(th), se]))
+    return out
+
+
+def cover_backfaces(v, faces, z_ankle):
+    """Add an outward-facing COPY of every see-through lining face (a one-sided lining strip).
+
+    The authored boot is a hollow shell. Its inner wall faces the leg, so through the shaft's front
+    slit (and the open top) the camera sees the BACK of that wall; URP's Lit shader culls it and the
+    leg shows through. The polygons whose back side is actually seen from outside are duplicated with
+    the winding reversed on the same vertices. Their lit side faces the camera, so the slit reads as
+    closed; the copy is coplanar with the original (no z-fighting: only one side is ever drawn), no
+    vertex, UV, weight or silhouette changes. Only the lining is copied, never the outer wall, so the
+    scorecard's body-through population is not inflated by inward-facing outer-wall duplicates.
+    """
+    marked = visible_backfaces(v, faces, z_ankle)
+    out = [list(f) for f in faces] + [list(reversed(faces[fi])) for fi in sorted(marked)]
+    added = int(len(marked))
+    return out, {"added": added, "faces_before": len(faces),
+                 "faces_after": len(out),
+                 "z_min_mm": float((z_ankle - COVER_BAND) * 1000.0),
+                 "band_mm": float(COVER_BAND * 1000.0)}
+
+
+def enclose_shell(v, faces, body_v, body_f, ankle):
+    """Grow ONE side about its sole until the foot is inside it (bounded, shape-preserving).
+
+    The authored boot is a low-profile shell: at the recipe's 3 % length ease it sits INSIDE the
+    foot over the instep (measured 37 % of foot vertices outside the shoe, up to 22.8 mm), which is
+    why the foot renders in front of it. A conform would fold the boot around the toes; a uniform
+    scale about the sole plane keeps the authored shape exactly (a similarity) and just gives the
+    foot room. The smallest scale in [1, ENCLOSE_CAP] whose outward foot rays are covered within
+    ENCLOSE_MISS is used, so the change is the minimum the geometry needs.
+    """
+    if not len(faces):
+        return v.copy(), {"scale": 1.0, "uncovered": 0.0}
+    tri = []
+    for f in faces:
+        for k in range(1, len(f) - 1):
+            tri.append((int(f[0]), int(f[k]), int(f[k + 1])))
+    tri = np.array(tri)
+    # Body surface + per-vertex normals, restricted to this side's leg/foot.
+    keep = [f for f in body_f if max(body_v[i, 2] for i in f) > ankle - 0.20]
+    btri = []
+    for f in keep:
+        for k in range(1, len(f) - 1):
+            btri.append((int(f[0]), int(f[k]), int(f[k + 1])))
+    if not btri:
+        return v.copy(), {"scale": 1.0, "uncovered": 0.0}
+    bn = np.zeros_like(body_v)
+    bc = np.zeros(len(body_v))
+    for t in btri:
+        p = body_v[list(t)]
+        n = np.cross(p[1] - p[0], p[2] - p[0])
+        ln = np.linalg.norm(n)
+        if ln < 1e-12:
+            continue
+        n /= ln
+        for i in t:
+            bn[i] += n
+            bc[i] += 1
+    bn /= np.maximum(bc, 1)[:, None]
+    lo = v.min(0)
+    hi = v.max(0)
+    anchor = np.array([0.5 * (lo[0] + hi[0]), 0.5 * (lo[1] + hi[1]), lo[2]])
+    body_bvh = BVHTree.FromPolygons([tuple(p) for p in body_v],
+                                    [tuple(t) for t in btri], all_triangles=True, epsilon=0.0)
+    # The foot's own surface on this side: vertices below the ankle with a real normal.
+    cx = 0.5 * (body_v[:, 0].min() + body_v[:, 0].max())
+    side = 1.0 if anchor[0] > cx else -1.0
+    pts = [i for i in range(len(body_v))
+           if body_v[i, 2] <= ankle + 0.01 and (body_v[i, 0] - cx) * side > 0
+           and bc[i] > 0]
+    best = (1.0, float(len(pts)))
+    for k in np.arange(ENCLOSE_MIN, ENCLOSE_CAP + 1e-9, 0.02):
+        q = anchor + float(k) * (v - anchor)
+        shoe_bvh = BVHTree.FromPolygons([tuple(p) for p in q],
+                                        [tuple(t) for t in tri], all_triangles=True, epsilon=0.0)
+        miss = 0
+        for i in pts:
+            hit, _n, _idx, _d = shoe_bvh.ray_cast(body_v[i], bn[i], 0.12)
+            if hit is None:
+                miss += 1
+        best = (float(k), float(miss) / max(len(pts), 1))
+        if best[1] <= ENCLOSE_MISS:
+            break
+    k = enclose_scale(best[0])
+    out = anchor + k * (v - anchor)
+    moved = np.linalg.norm(out - v, axis=1)
+    return out, {"scale": float(k), "uncovered": float(best[1]),
+                 "foot_points": len(pts), "moved": int((moved > 1e-9).sum()),
+                 "max_move_mm": float(moved.max() * 1000.0)}
+
 
 # ------------------------------------------------------------------------------------- authored textures
 def role_of(mat, img):
@@ -704,6 +867,18 @@ def build_cell(item, tag, body, rig, src, cfg, layout, material, groups, meta):
     v = np.vstack(parts)
     uv = np.vstack(uvs)
     faces = [f for ff in face_all for f in ff]
+    # ENCLOSURE (off by default): grow each side, about its sole plane, until the foot is inside.
+    enclose_stats = [{"scale": 1.0, "uncovered": 0.0} for _ in (0, 1)]
+    if cfg.get("enclose", False):
+        v2 = v.copy()
+        for si in (0, 1):
+            sl = np.arange(offs[si], offs[si + 1])
+            local_faces = [[i - offs[si] for i in fac] for fac in faces
+                           if offs[si] <= min(fac) and max(fac) < offs[si + 1]]
+            v2[sl], st = enclose_shell(v2[sl], local_faces, meta["body_v"], meta["body_f"],
+                                       meta["ankle"])
+            enclose_stats[si] = st
+        v = v2
     gap_before = collar_gap(v, faces, meta["body_v"], meta["body_f"], meta["ankle"], fr[0]) \
         if cfg["collar"] else {"ring_n": 0}
     # The metric is per side; summarise both rings for the report.
@@ -731,6 +906,11 @@ def build_cell(item, tag, body, rig, src, cfg, layout, material, groups, meta):
     else:
         collar_stats = [{"moved": 0, "boot": False} for _ in (0, 1)]
         gaps_after = gaps_before
+
+    # SHAFT-FRONT COVER (off by default): flip the see-through backfaces in the shaft band.
+    cover_stats = {"flipped": 0}
+    if cfg.get("cover", False):
+        faces, cover_stats = cover_backfaces(v, faces, meta["ankle"])
 
     name = "%s_%s" % (item, tag)
     ob = make_object(name, v, faces, uv, material)
@@ -772,6 +952,9 @@ def build_cell(item, tag, body, rig, src, cfg, layout, material, groups, meta):
         "n": int(len(v)), "faces": int(len(faces)),
         "ease": ease, "cap": float(cfg["cap"]), "widen": bool(cfg["widen"]),
         "collar": bool(cfg["collar"]), "wide": wide,
+        "enclose": bool(cfg.get("enclose", False)),
+        "cover": bool(cfg.get("cover", False)),
+        "enclose_fit": enclose_stats, "cover_fit": cover_stats,
         "weights": weights,
         "collar_before": {"per": gaps_before,
                           "mean_mm": float(np.nanmean([g.get("gap_mean", np.nan)
@@ -852,6 +1035,8 @@ def main():
         cfg.setdefault("widen", True)
         cfg.setdefault("cap", WIDEN_CAP)
         cfg.setdefault("collar", True)
+        cfg.setdefault("enclose", False)
+        cfg.setdefault("cover", False)
         src_name = cfg.get("source") or DEFAULT_SOURCE.get(item, item)
         src = bpy.data.objects.get(src_name)
         if src is None:
