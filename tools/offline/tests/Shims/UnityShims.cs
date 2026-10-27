@@ -7,9 +7,14 @@ using UnityEngine;
 
 namespace Zombera.Environment
 {
-    /// <summary>Shim for the real DayNightController (Assets/01_Game/.../Environment). Only DayNumber is read.</summary>
+    /// <summary>
+    ///     Shim for the real DayNightController (Assets/01_Game/.../Environment). Only DayNumber is read and
+    ///     Instance is consulted by the gate's clock resolution.
+    /// </summary>
     public class DayNightController : MonoBehaviour
     {
+        public static DayNightController Instance { get; set; }
+
         public int DayNumber;
     }
 }

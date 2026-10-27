@@ -73,8 +73,9 @@ namespace Zombera.Systems
     /// </summary>
     /// <remarks>
     ///     DERIVED, NOT A KILL SWITCH. The state is read from <see cref="DayNightController.DayNumber" /> every
-    ///     call through a cached instance (re-resolved at most once per second), so a domain reload or a new
-    ///     day cannot leave a stale "off" switch behind.
+    ///     call through a cached instance, so a domain reload or a new day cannot leave a stale "off" switch
+    ///     behind. A live cached clock is never re-resolved by a scene scan; the scan is the last resort when
+    ///     neither the cache nor <see cref="DayNightController.Instance" /> has a clock.
     ///
     ///     FAILS OPEN. A missing clock must not silently delete zombies: with no <see cref="DayNightController" />
     ///     in the scene every caller sees <c>AllowsSpawning == true</c> and a full spawn rate, and one warning
@@ -101,23 +102,15 @@ namespace Zombera.Systems
         /// <summary>Command-line flag for <see cref="RampDays" />; matched case-insensitively.</summary>
         public const string RampDaysFlag = "-outbreakRampDays";
 
-        private const float ClockResolveIntervalSeconds = 1f;
-
         private static int _outbreakStartDay = DefaultOutbreakStartDay;
         private static float _rampDays = DefaultRampDays;
 
         private static bool _commandLineApplied;
 
-        private static DayNightController _clock;
-        private static float _nextClockResolveAt;
-        private static int _cachedDay = 1;
-        private static bool _hasClock;
-
         private const int NoLoggedState = -1;
         private const int ClosedLoggedState = 0;
         private const int OpenLoggedState = 1;
 
-        private static bool _loggedMissingClock;
         private static int _loggedGateState = NoLoggedState;
 
         /// <summary>First day on which zombies may spawn. Values below 1 are clamped to 1.</summary>
@@ -299,45 +292,6 @@ namespace Zombera.Systems
 
             var ramp = float.IsNaN(rampDays) ? DefaultRampDays : Mathf.Max(1f, rampDays);
             return Mathf.Clamp01((day - startDay + 1f) / ramp);
-        }
-
-        private static void ResolveClockIfStale()
-        {
-            EnsureCommandLineAppliedOnce();
-
-            var now = Time.unscaledTime;
-
-            if (_clock != null)
-            {
-                _cachedDay = _clock.DayNumber;
-
-                if (now < _nextClockResolveAt) return;
-            }
-            else if (now < _nextClockResolveAt)
-            {
-                // No clock is cached; the lookup already ran inside this cache window.
-                return;
-            }
-
-            _nextClockResolveAt = now + ClockResolveIntervalSeconds;
-            _clock = Object.FindFirstObjectByType<DayNightController>();
-
-            if (_clock != null)
-            {
-                _cachedDay = _clock.DayNumber;
-                _hasClock = true;
-                _loggedMissingClock = false;
-                return;
-            }
-
-            _hasClock = false;
-
-            if (_loggedMissingClock) return;
-
-            _loggedMissingClock = true;
-            Debug.LogWarning(
-                "[OutbreakGate] No DayNightController in the loaded scene - outbreak gate failing OPEN at full " +
-                "spawn rate until a clock exists.");
         }
 
         /// <summary>

@@ -34,6 +34,9 @@
     <Compile Include="..\..\..\Assets\01_Game\01_Core\Outbreak\OutbreakGate.cs">
       <Link>Linked\Outbreak\OutbreakGate.cs</Link>
     </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\01_Core\Outbreak\OutbreakGate.Clock.cs">
+      <Link>Linked\Outbreak\OutbreakGate.Clock.cs</Link>
+    </Compile>
     <Compile Include="..\..\..\Assets\01_Game\01_Core\Outbreak\OutbreakGate.Regions.cs">
       <Link>Linked\Outbreak\OutbreakGate.Regions.cs</Link>
     </Compile>
