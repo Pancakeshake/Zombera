@@ -317,8 +317,26 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     new[] { WorldBuildStageId.BindWeatherConsumers, WorldBuildStageId.SyncInfrastructureSurfaces }, new StageDescriptorOptions(false, true, new[] { "terrainTiles" }, none)),
                 D(WorldBuildStageId.QueueNavMesh, "Finalize", "Queue NavMesh",
                     new[] { WorldBuildStageId.FinalizeTerrainTiles }, new StageDescriptorOptions(false, true, new[] { "navMesh" }, none)),
+                // WHY AN ID ABOVE THE FULL RUN'S LAST STAGE STILL RUNS. RunRange filters stages by BYTE VALUE, so
+                // an id of 49 is never reached by a loop that stops at ValidateAndPublish (41). It runs because
+                // ValidateAndPublish lists it as a hard prerequisite: RunStage pulls in missing hard
+                // prerequisites regardless of their id, the same route PlanInterCityHighways (45) takes.
+                D(WorldBuildStageId.GroupContentByWorldTile, "Finalize", "Group Content By World Tile",
+                    new[]
+                    {
+                        WorldBuildStageId.FinalizeTerrainTiles,
+                        WorldBuildStageId.PlaceWildernessNature,
+                        WorldBuildStageId.PlaceCityTrees,
+                        WorldBuildStageId.BuildParks,
+                        WorldBuildStageId.GenerateStreetFurniture,
+                        WorldBuildStageId.GenerateParkedCars,
+                        WorldBuildStageId.GeneratePowerLines,
+                        WorldBuildStageId.GenerateStreetLamps,
+                        WorldBuildStageId.GenerateTrafficLights,
+                        WorldBuildStageId.GenerateStreetSigns
+                    }, new StageDescriptorOptions(false, true, new[] { "tileIndex" }, none)),
                 D(WorldBuildStageId.ValidateAndPublish, "Finalize", "Validate And Publish",
-                    new[] { WorldBuildStageId.QueueNavMesh }, new StageDescriptorOptions(false, false, new[] { "published" }, none, FullMapOnly)),
+                    new[] { WorldBuildStageId.QueueNavMesh, WorldBuildStageId.GroupContentByWorldTile }, new StageDescriptorOptions(false, false, new[] { "published" }, none, FullMapOnly)),
                 // A SECTION OF ITS OWN, and last. "Finalize" means "the world is complete and published"; a
                 // trim that DELETES most of that world is not a finalize step, and putting it in that section
                 // would make the name misleading for anyone reading the registry.
@@ -380,6 +398,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 { WorldBuildStageId.BindWeatherConsumers, () => new BindWeatherConsumersStage() },
                 { WorldBuildStageId.FinalizeTerrainTiles, () => new FinalizeTerrainTilesStage() },
                 { WorldBuildStageId.QueueNavMesh, () => new QueueNavMeshStage() },
+                { WorldBuildStageId.GroupContentByWorldTile, () => new GroupContentByWorldTileStage() },
                 { WorldBuildStageId.ValidateAndPublish, () => new ValidateAndPublishStage() },
                 { WorldBuildStageId.TrimForQuickplay, () => new TrimForQuickplayStage() },
             };

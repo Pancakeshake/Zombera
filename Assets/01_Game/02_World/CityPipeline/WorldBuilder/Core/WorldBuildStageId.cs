@@ -47,6 +47,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         BindWeatherConsumers = 38,
         FinalizeTerrainTiles = 39,
         QueueNavMesh = 40,
+
+        /// <summary>Records which tile each built object belongs to, so a tile can be activated as a unit.</summary>
+        GroupContentByWorldTile = 49,
+
         GenerateCityFootpaths = 42,
         PlanInterCityHighways = 45,
         ValidateAndPublish = 41,

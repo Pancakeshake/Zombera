@@ -65,6 +65,7 @@ namespace Zombera.World.Spawning
         }
 
         private readonly Queue<SurvivorController> _survivorPool = new();
+        private GameObject _poolRoot;
 
         private void Awake()
         {
@@ -162,10 +163,25 @@ namespace Zombera.World.Spawning
 
             while (_survivorPool.Count < count)
             {
-                var survivor = Instantiate(survivorPrefab, transform);
+                var survivor = Instantiate(survivorPrefab, ResolvePoolRoot());
                 survivor.gameObject.SetActive(false);
                 _survivorPool.Enqueue(survivor);
             }
+        }
+
+        /// <summary>
+        ///     Inactive parent for pooled clones. A prefab's enabled NavMeshAgent only creates itself on
+        ///     activation, so instantiating under an inactive root keeps the 16-clone prewarm from warning
+        ///     against a world whose NavMesh does not exist yet.
+        /// </summary>
+        private Transform ResolvePoolRoot()
+        {
+            if (_poolRoot != null) return _poolRoot.transform;
+
+            _poolRoot = new GameObject("SurvivorPool");
+            _poolRoot.transform.SetParent(transform, false);
+            _poolRoot.SetActive(false);
+            return _poolRoot.transform;
         }
 
         private SurvivorController SpawnSingle(Vector3 position)
@@ -174,9 +190,18 @@ namespace Zombera.World.Spawning
 
             if (survivor == null) return null;
 
+            survivor.gameObject.SetActive(false);
+
+            var controller = survivor.GetComponent<UnitController>();
+            if (controller != null) controller.HoldAgentBeforeActivation();
+
             survivor.transform.SetPositionAndRotation(position, Quaternion.identity);
             survivor.transform.SetParent(runtimeParent != null ? runtimeParent : transform);
             survivor.gameObject.SetActive(true);
+
+            // Activation is where the clone's Awake/OnEnable finally run, and they can leave the prefab
+            // agent enabled; re-run the hold decision now that every activation callback has finished.
+            if (controller != null) controller.ConfirmAgentHoldAfterActivation();
 
             if (randomizeVisualVariantsOnSpawn) ApplyRandomizedVisualVariant(survivor.gameObject);
 
@@ -192,7 +217,7 @@ namespace Zombera.World.Spawning
 
             return survivorPrefab == null
                 ? null
-                : Instantiate(survivorPrefab, runtimeParent != null ? runtimeParent : transform);
+                : Instantiate(survivorPrefab, ResolvePoolRoot());
         }
 
         private void ReturnToPool(SurvivorController survivor)
@@ -206,7 +231,7 @@ namespace Zombera.World.Spawning
             }
 
             survivor.gameObject.SetActive(false);
-            survivor.transform.SetParent(transform);
+            survivor.transform.SetParent(ResolvePoolRoot(), false);
             _survivorPool.Enqueue(survivor);
         }
 

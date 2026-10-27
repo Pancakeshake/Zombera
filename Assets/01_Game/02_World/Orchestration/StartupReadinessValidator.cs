@@ -351,7 +351,7 @@ namespace Zombera.Core
                     "WorldManager has procedural streaming enabled but no IWorldGenerationBackend / WorldTileStreamSource is present.");
             }
 
-            if (FindFirstObjectByType<StreamingNavMeshTileService>() == null)
+            if (StreamingNavMeshTileService.ResolveRuntimeAuthority() == null)
             {
                 AddWarning(
                     "Procedural streaming is enabled but no StreamingNavMeshTileService is present. " +

@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using Zombera.Characters;
@@ -19,6 +20,72 @@ namespace Zombera.World
             worldTileStream = stream;
             _worldGenerationBackend = backend;
             SubscribeWorldTileStream();
+
+            // A new session starts unready even if the previous one left the static flag set.
+            if (IsDrivingRuntimeNavMesh) ResetRuntimeNavMeshReady();
+            if (!IsDrivingRuntimeNavMesh || worldTileStream == null) return;
+
+            RequestBootstrapBurstAfterStreamConfigured();
+        }
+
+        /// <summary>
+        ///     Requests ONE bootstrap bake burst for a stream that was just wired to the driving service.
+        /// </summary>
+        /// <remarks>
+        ///     WIRING A STREAM IS NOT THE SAME AS LOADING NAVMESH. The player-facing bootstrap
+        ///     (<c>PlayerSpawner</c> pre-join) runs long before <c>InitializeWorld</c> wires this stream and adopted
+        ///     the standing terrains, so it queues 0 tiles, gives up, and nothing asks again: a loaded world raises
+        ///     no ContentReady event, and the per-tile handler only fires on one. This burst is the ask that closes
+        ///     that gap. <c>RebuildAllDeployedTilesInPlayerScene</c> already does the cache preload before the
+        ///     nearest-N enqueue, so the burst registers cached bakes first and falls back to real bakes only for
+        ///     tiles without a cache entry.
+        /// </remarks>
+        private void RequestBootstrapBurstAfterStreamConfigured()
+        {
+            var hasFocus = TryResolveBootstrapFocus(out var focus);
+            Debug.Log(
+                "[NavMeshBake] stream configured; bootstrap burst requested focus="
+                + (hasFocus ? focus.x.ToString("0.#") + "," + focus.z.ToString("0.#") : "none"),
+                this);
+
+            if (!isActiveAndEnabled) return;
+            StartCoroutine(BootstrapBurstAfterStreamConfigured(hasFocus ? focus : (Vector3?)null));
+        }
+
+        private IEnumerator BootstrapBurstAfterStreamConfigured(Vector3? focus)
+        {
+            // AFTER ADOPTION, NOT BEFORE. Adoption runs in the backend session coroutine
+            // (WorldBuilderService.RuntimeSession.cs:55), started from WorldManager.Initialization.cs:158 - the
+            // same call chain, so it can land after _this_ wiring call (WorldManager.Initialization.cs:124-128).
+            // One frame puts the burst behind that registration; otherwise it would recompute the queue against
+            // a catalog with no adopted tiles yet and ask nothing.
+            yield return null;
+
+            if (!IsDrivingRuntimeNavMesh || worldTileStream == null) yield break;
+            RebuildAllDeployedTilesInPlayerScene(focus);
+            MarkRuntimeNavMeshReady();
+        }
+
+        /// <summary>
+        ///     The spawn/player focus if it can be read without a scene search; false when neither is known yet.
+        /// </summary>
+        private bool TryResolveBootstrapFocus(out Vector3 focus)
+        {
+            focus = default;
+
+            if (playerSpawner != null)
+            {
+                focus = playerSpawner.SpawnedPlayer != null
+                    ? playerSpawner.SpawnedPlayer.transform.position
+                    : playerSpawner.transform.position;
+                return true;
+            }
+
+            var playerUnit = UnitManager.HasInstance ? UnitManager.Instance.FindFirstUnitByRole(UnitRole.Player) : null;
+            if (playerUnit == null) return false;
+
+            focus = playerUnit.transform.position;
+            return true;
         }
 
         private void SubscribeWorldTileStream()

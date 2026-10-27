@@ -46,6 +46,10 @@ namespace Zombera.World
 
             if (_streamTileScratch.Count == 0) return 0;
 
+            // Register every cached candidate BEFORE the distance sort and the burst cap, which then only cover
+            // the tiles that were not served from cache.
+            PreloadCachedTilesAtSessionStart(_streamTileScratch);
+
             if (focusWorldPosition.HasValue)
             {
                 var focus = focusWorldPosition.Value;

@@ -58,8 +58,8 @@ namespace Zombera.Characters
             }
 
             _requestedValidationZombieSpawn = false;
-            if (streamingNavMeshTileService == null)
-                streamingNavMeshTileService = FindFirstObjectByType<StreamingNavMeshTileService>();
+            if (streamingNavMeshTileService == null || !streamingNavMeshTileService.IsDrivingRuntimeNavMesh)
+                streamingNavMeshTileService = StreamingNavMeshTileService.ResolveRuntimeAuthority();
 
             _runtimeNavMeshBootstrapper = new RuntimeNavMeshBootstrapper(
                 this,

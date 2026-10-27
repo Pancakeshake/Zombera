@@ -34,7 +34,7 @@ namespace Zombera.Editor.PlayTest
 {
     /// <summary>Observes one armed play session and writes its artifacts. Does nothing for an unarmed Play.</summary>
     [InitializeOnLoad]
-    public static class PlayTestRecorder
+    public static partial class PlayTestRecorder
     {
         /// <summary>
         ///     Wall-clock ceiling on a run. A load that never joins must not leave the editor in play mode
@@ -283,6 +283,8 @@ namespace Zombera.Editor.PlayTest
 
         private static void OnLogMessage(string condition, string stackTrace, LogType type)
         {
+            TrackSettleMarker(condition);
+
             if (_phase is Phase.Loading or Phase.Settling)
                 PlayTestCapture.AcceptLog(condition, stackTrace, type);
         }
@@ -399,6 +401,7 @@ namespace Zombera.Editor.PlayTest
             _leaveInPlayMode = SessionState.GetBool(PlayTestHarness.LeaveInPlayKey, false);
             _overrideField = SessionState.GetString(PlayTestHarness.OverrideFieldKey, string.Empty);
             _overrideValue = SessionState.GetBool(PlayTestHarness.OverrideValueKey, false);
+            LoadSettleGateOptions();
 
             _playStart = EditorApplication.timeSinceStartup;
             _deadline = _playStart + EffectiveMaxPlaySeconds;
@@ -540,6 +543,7 @@ namespace Zombera.Editor.PlayTest
             TrackOverlayHidden();
             CheckBinaryLogSize();
             MaybeResetCaptureForGameplayWindow();
+            EvaluateSettleGate();
 
             var state = CurrentGameState();
             if (state == GameState.LoadingWorld)
@@ -682,7 +686,8 @@ namespace Zombera.Editor.PlayTest
             _census = PlayTestFrameSampler.CaptureCensus();
             _confounds = PlayTestFrameSampler.CaptureConfounds(_unCapFrameRate);
 
-            PlayTestFrameSampler.StartSettle(_settleSeconds, _unCapFrameRate);
+            if (!JoinWithSettleGate())
+                PlayTestFrameSampler.StartSettle(_settleSeconds, _unCapFrameRate);
 
             ApplyMaxDeltaTimeProbe();
 
@@ -1026,6 +1031,9 @@ namespace Zombera.Editor.PlayTest
             joinedMs = _joinedMs,
             joinedFrom = _joinedFrom,
             overlayHiddenMs = _overlayHiddenMs,
+            settleGate = _gateActive ? _gateOutcome : string.Empty,
+            markerSeenMs = _markerSeenMs,
+            settleStartMs = _settleStartMs,
             timestamps = BuildTimestamps(),
             stages = PlayTestCapture.BuildStages(),
             perfScopes = PlayTestCapture.BuildPerfScopes(),
@@ -1053,7 +1061,9 @@ namespace Zombera.Editor.PlayTest
         private static PlayTestOptionsBlock BuildOptions() => new()
         {
             settleSeconds = _settleSeconds,
-            settleFrom = "playing",
+            settleFrom = SettleFromLabel(),
+            settleMarker = SettleMarkerOption(),
+            settleMinSecondsAfterJoin = SettleMinSecondsAfterJoinOption(),
             perfTrace = _perfTrace,
             deepProfile = _deepProfile,
             unCapFrameRate = _unCapFrameRate,

@@ -31,7 +31,7 @@ using Zombera.Core;
 namespace Zombera.Editor.PlayTest
 {
     /// <summary>Arms, aborts and reports play-test runs.</summary>
-    public static class PlayTestHarness
+    public static partial class PlayTestHarness
     {
         // ---------------------------------------------------------------- SessionState keys
         // Public so PlayTestRecorder reads the same strings. These survive the play-mode domain reload, which
@@ -203,7 +203,10 @@ namespace Zombera.Editor.PlayTest
             string overrideField,
             bool overrideValue,
             bool hierarchyOnly = false,
-            int captureClearDelaySeconds = 0)
+            int captureClearDelaySeconds = 0,
+            string settleMarker = null,
+            int settleMinSecondsAfterJoin = 0,
+            int settleMarkerTimeoutSeconds = 0)
         {
             var refusal = ArmRefusalReason(out var manager);
             if (refusal != null)
@@ -217,7 +220,8 @@ namespace Zombera.Editor.PlayTest
                     "playtest: arm " + runLabel,
                     () => RunArmJob(
                         capturedManager, runLabel, clampedSettle, perfTrace, deepProfile, unCapFrameRate,
-                        leaveInPlayMode, overrideField, overrideValue, hierarchyOnly, captureClearDelaySeconds),
+                        leaveInPlayMode, overrideField, overrideValue, hierarchyOnly, captureClearDelaySeconds,
+                        settleMarker, settleMinSecondsAfterJoin, settleMarkerTimeoutSeconds),
                     out var queueError))
                 return "REFUSED: could not queue the arm job (" + queueError + ")";
 
@@ -283,7 +287,10 @@ namespace Zombera.Editor.PlayTest
             string overrideField,
             bool overrideValue,
             bool hierarchyOnly,
-            int captureClearDelaySeconds)
+            int captureClearDelaySeconds,
+            string settleMarker,
+            int settleMinSecondsAfterJoin,
+            int settleMarkerTimeoutSeconds)
         {
             if (manager == null)
                 return EditorJobResult.Failure("the GameManager resolved at arm time is gone.");
@@ -343,6 +350,8 @@ namespace Zombera.Editor.PlayTest
             var armedUtc = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
             var editorLogPath = ResolveEditorLogPath();
             var editorLogOffset = FileLength(editorLogPath);
+
+            PrepareSettleGate(settleMarker, settleMinSecondsAfterJoin, settleMarkerTimeoutSeconds);
 
             WriteManifest(
                 runId,
@@ -453,6 +462,8 @@ namespace Zombera.Editor.PlayTest
                     gameManagerOverrideValue = overrideValue
                 }
             };
+
+            ApplySettleGateManifestOptions(manifestReport.options);
 
             PlayTestReportWriter.EnsureRunDirectory(runId);
             PlayTestReportWriter.WriteRunFile(

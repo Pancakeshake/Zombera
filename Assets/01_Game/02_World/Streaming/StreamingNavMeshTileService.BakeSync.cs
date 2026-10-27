@@ -176,7 +176,11 @@ namespace Zombera.World
             for (var ti = 0; ti < _cachedTerrains.Length; ti++)
             {
                 var t = _cachedTerrains[ti];
-                if (t == null || t.terrainData == null) continue;
+
+                // A deactivated tile is deliberately out of play (tile streaming switches off what is out of range).
+                // Its colliders are already excluded by physics, so emitting its terrain here would bake walkable
+                // ground with none of its blockers; activating it later must queue a fresh bake.
+                if (t == null || t.terrainData == null || !t.gameObject.activeInHierarchy) continue;
 
                 if (_ownerScene.IsValid() && t.gameObject.scene != _ownerScene) continue;
 
@@ -335,6 +339,10 @@ namespace Zombera.World
             ref int skippedOutsideBounds)
         {
             if (terrain == null || terrain.terrainData == null) return;
+
+            // Out of play by design: a deactivated tile must not contribute terrain geometry, because its colliders
+            // and blockers are already invisible to physics. Re-activating it has to queue a bake of its own.
+            if (!terrain.gameObject.activeInHierarchy) return;
 
             if (includedTerrains != null && includedTerrains.Contains(terrain)) return;
 

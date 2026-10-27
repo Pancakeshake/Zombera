@@ -142,6 +142,11 @@ namespace Zombera.Editor.PlayTest
             builder.AppendLine("armedUtc=" + report.timestamps.armedUtc);
             builder.AppendLine("settleSeconds=" + Num(report.options.settleSeconds));
             builder.AppendLine("settleFrom=" + report.options.settleFrom);
+            if (!string.IsNullOrEmpty(report.options.settleMarker))
+            {
+                builder.AppendLine("settleMarker=" + report.options.settleMarker);
+                builder.AppendLine("settleMinSecondsAfterJoin=" + report.options.settleMinSecondsAfterJoin);
+            }
             builder.AppendLine("perfTrace=" + report.options.perfTrace);
             builder.AppendLine("deepProfile=" + report.options.deepProfile);
             builder.AppendLine("unCapFrameRate=" + report.options.unCapFrameRate);
@@ -208,6 +213,7 @@ namespace Zombera.Editor.PlayTest
             var builder = new StringBuilder();
             AppendPhase(builder, report.loadPhase);
             AppendPhase(builder, report.settlePhase);
+            AppendSettleGate(builder, report);
 
             builder.AppendLine();
             builder.AppendLine("=== counters over the settle window ===");
@@ -271,6 +277,27 @@ namespace Zombera.Editor.PlayTest
             builder.AppendLine("graphics=" + confounds.graphicsDevice);
             builder.AppendLine("processor=" + confounds.processor);
             return builder.ToString();
+        }
+
+        /// <summary>
+        ///     Finish-time text for a marker-armed settle window. Printed only when the run has a gate, so an
+        ///     existing run's frames.txt stays byte-identical.
+        /// </summary>
+        private static void AppendSettleGate(StringBuilder builder, PlayTestRunReport report)
+        {
+            if (string.IsNullOrEmpty(report.options.settleMarker))
+                return;
+
+            builder.AppendLine();
+            builder.AppendLine("=== settle gate ===");
+            builder.AppendLine("settleFrom=" + report.options.settleFrom +
+                               " settleGate=" + (string.IsNullOrEmpty(report.settleGate)
+                                   ? "<not-opened>"
+                                   : report.settleGate) +
+                               " markerSeenMs=" + report.markerSeenMs.ToString(CultureInfo.InvariantCulture) +
+                               " settleStartMs=" + report.settleStartMs.ToString(CultureInfo.InvariantCulture));
+            builder.AppendLine("settleMarker=" + report.options.settleMarker +
+                               " settleMinSecondsAfterJoin=" + report.options.settleMinSecondsAfterJoin);
         }
 
         private static void AppendPhase(StringBuilder builder, PlayTestFramePhase phase)

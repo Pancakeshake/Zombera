@@ -106,5 +106,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         ///     chosen at RUNTIME, so the trim keys on the city, not the point - see QuickplayTrimUtility.
         /// </summary>
         public float QuickplayKeepRadiusMeters { get; set; } = 1500f;
+
+        /// <summary>
+        ///     Deactivates every world tile outside the spawn region just before the world is published, so the
+        ///     saved world opens with only the spawn region active. The runtime WorldTileContentStreamer switches
+        ///     the rest on by distance, and Tools &gt; World &gt; City Pipeline &gt; World Tiles &gt; Reactivate All
+        ///     Tiles restores everything in the editor. Nothing is deleted.
+        ///     Default true - a published world ships in the spawn-region state.
+        /// </summary>
+        public bool DeactivateOutsideSpawnRegion { get; set; } = true;
+
+        /// <summary>
+        ///     How far from the spawn city's centre the spawn region reaches. Matches the Quickplay keep radius,
+        ///     so the build-time region is the same city the runtime spawner picks.
+        /// </summary>
+        public float SpawnRegionRadiusMeters { get; set; } = 1500f;
     }
 }

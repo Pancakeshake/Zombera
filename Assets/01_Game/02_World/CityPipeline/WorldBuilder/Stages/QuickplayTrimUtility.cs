@@ -45,9 +45,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
 
         /// <summary>
         ///     The area to keep: a square of side 2r about the largest city site's centre, widened when the
-        ///     radius would cut the city itself.
+        ///     radius would cut the city itself. Also used by <see cref="SpawnRegionTileActivation"/>, which may
+        ///     pass a null context so only the persisted CityRegion asset is read.
         /// </summary>
-        private static bool TryResolveKeepRect(
+        internal static bool TryResolveKeepRect(
             WorldBuildContext context, float radiusMeters, out Rect keep, out string note)
         {
             keep = default;
@@ -82,7 +83,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             if (region != null && region.SiteCount > 0)
                 return TryPickLargest(region, out centre, out halfW, out halfD);
 
-            var sites = context.Artifacts?.Sites?.CitySites;
+            var sites = context?.Artifacts?.Sites?.CitySites;
             if (sites == null) { return false; }
 
             var best = 0f;

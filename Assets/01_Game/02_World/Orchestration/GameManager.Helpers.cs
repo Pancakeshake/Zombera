@@ -236,7 +236,7 @@ namespace Zombera.Core
 
             var navMeshService = resolvedService;
             if (navMeshService == null)
-                navMeshService = UnityEngine.Object.FindFirstObjectByType<StreamingNavMeshTileService>();
+                navMeshService = StreamingNavMeshTileService.ResolveRuntimeAuthority();
 
             if (navMeshService != null && navMeshService.isActiveAndEnabled)
                 return navMeshService.IsNavMeshReadyNear(worldPosition);

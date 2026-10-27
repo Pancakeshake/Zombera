@@ -1,5 +1,6 @@
 using UnityEngine;
 using Zombera.Characters;
+using Zombera.Core;
 using Zombera.Systems;
 using Zombera.World.CityPipeline.WorldBuilder.Tiles;
 
@@ -7,12 +8,45 @@ namespace Zombera.World
 {
     public sealed partial class StreamingNavMeshTileService
     {
+        /// <summary>True once the bootstrap burst has registered the session's cached tile NavMeshes.</summary>
+        public static bool RuntimeNavMeshReady => RuntimeNavMeshReadiness.Ready;
+
+        /// <summary>Raised after <see cref="RuntimeNavMeshReady" /> becomes true.</summary>
+        public static event System.Action RuntimeNavMeshReadyChanged
+        {
+            add => RuntimeNavMeshReadiness.ReadyChanged += value;
+            remove => RuntimeNavMeshReadiness.ReadyChanged -= value;
+        }
+
+        private static void MarkRuntimeNavMeshReady()
+        {
+            RuntimeNavMeshReadiness.MarkReady();
+        }
+
+        private static void ResetRuntimeNavMeshReady()
+        {
+            RuntimeNavMeshReadiness.Reset();
+            UnitController.ResetRuntimeNavMeshAgentHolds();
+        }
+
+        private void OnDestroy()
+        {
+            if (IsDrivingRuntimeNavMesh) ResetRuntimeNavMeshReady();
+        }
+
         /// <summary>
         /// True when NavMesh is sampled near the position and no tile bake is pending for that location.
         /// </summary>
         public bool IsNavMeshReadyNear(Vector3 worldPosition)
         {
-            if (!IsDrivingRuntimeNavMesh) return true;
+            if (!IsDrivingRuntimeNavMesh)
+            {
+                // A bake-only service must not answer for the runtime stream; ask the authority that will.
+                var authority = ResolveRuntimeAuthority();
+                if (authority != null && authority != this) return authority.IsNavMeshReadyNear(worldPosition);
+                return true;
+            }
+
             if (!float.IsFinite(worldPosition.x) || !float.IsFinite(worldPosition.z)) return false;
 
             if (TryFindTileAtWorldPosition(worldPosition, out _, out var coord)
@@ -58,8 +92,24 @@ namespace Zombera.World
         {
             if (!IsDrivingRuntimeNavMesh)
             {
+                // NOT DRIVING IS NOT SETTLED IN A STREAMED WORLD. The WorldBuilder stack's bake-only service used
+                // to answer "service-inactive" = settled, which let the Nav Mesh stage complete with no bake. It
+                // now defers to the authority; only when no service drives is today's answer kept.
+                var authority = ResolveRuntimeAuthority();
+                if (authority != null && authority != this)
+                    return authority.IsNavMeshTileSettledAt(worldPosition, out reason);
+
                 reason = "service-inactive";
                 return true;
+            }
+
+            // AN UNCONFIGURED STREAM IS NOT A SETTLED WORLD. With a null stream the tile lookup below finds
+            // nothing, so every focus became "no-tile" = settled - including on the driver, before InitializeWorld
+            // had wired the stream. That is the silent pass the Nav Mesh stage took in ~1 ms with zero bakes.
+            if (worldTileStream == null)
+            {
+                reason = "no-stream";
+                return false;
             }
 
             if (!float.IsFinite(worldPosition.x) || !float.IsFinite(worldPosition.z))
@@ -70,6 +120,8 @@ namespace Zombera.World
 
             if (!TryFindTileAtWorldPosition(worldPosition, out _, out var coord))
             {
+                // "no-tile" is settled only now: a stream exists and the focus is genuinely off its grid, so
+                // there is no tile work this gate could ever wait for.
                 reason = "no-tile";
                 return true;
             }

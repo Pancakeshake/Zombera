@@ -112,11 +112,24 @@ namespace Zombera.AI
 
             LogTypeResolutionOnce(zombieType, prefab);
 
-            // Use the shared NavMesh-safe placement helper instead of direct transform move
-            UnitNavUtils.PlaceUnitOnNavMesh(zombie.gameObject, position, 8f);
+            // Use the shared NavMesh-safe placement helper instead of direct transform move. While the
+            // session NavMesh is still loading the clone is kept with its agent disabled (activating an
+            // enabled agent now floods the console and the preload retries it per tile); it is placed on
+            // the readiness edge instead.
+            var agent = zombie.GetComponent<UnityEngine.AI.NavMeshAgent>();
+            var heldForRuntimeNavMesh = UnitNavUtils.HoldAgentUntilRuntimeNavMeshReady(agent);
+            if (heldForRuntimeNavMesh) zombie.transform.position = position;
+            else UnitNavUtils.PlaceUnitOnNavMesh(zombie.gameObject, position, 8f);
 
             zombie.transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
             zombie.gameObject.SetActive(true);
+
+            if (heldForRuntimeNavMesh)
+                UnitNavUtils.RunWhenRuntimeNavMeshReady(() =>
+                {
+                    if (zombie == null || !zombie.gameObject.activeInHierarchy) return;
+                    UnitNavUtils.PlaceUnitOnNavMesh(zombie.gameObject, zombie.transform.position, 8f);
+                });
 
             // Applied BEFORE Initialize so the spawn starts from the type's health rather than the prefab's,
             // and so Initialize's own ResetHealthToMax lands on the type's value instead of overwriting it.
@@ -274,6 +287,7 @@ namespace Zombera.AI
         private ZombieController CreateInstance(ZombieController prefab)
         {
             var zombie = Instantiate(prefab, poolParent != null ? poolParent : transform);
+            zombie.gameObject.SetActive(false);
             _sourcePrefabByInstance[zombie] = prefab;
             return zombie;
         }
