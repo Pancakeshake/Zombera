@@ -5,6 +5,7 @@ using System.Linq;
 using UnityEngine;
 using Zombera.BuildingSystem;
 using Zombera.Combat;
+using Zombera.Core;
 using Zombera.Inventory;
 using Zombera.Systems;
 using Zombera.UI;
@@ -91,6 +92,43 @@ namespace Zombera.Characters
             }
         }
 
+        // [AB F5 decl]
+        /// <summary>
+        ///     Scene systems resolved once per spawn/control-swap pass instead of once per unit.
+        /// </summary>
+        /// <remarks>
+        ///     <see cref="WireInputSystems(GameObject)" /> used to resolve these with whole-scene
+        ///     <c>FindFirstObjectByType</c> calls (CombatManager, CombatSystem, plus a SquadManager
+        ///     fallback) for EVERY unit. Those engine calls carry no profiler marker, so on the load
+        ///     frame they landed in <c>FinalizeWorldSpawnRoutine</c>'s self time. The pass now resolves
+        ///     them once and hands the result in.
+        /// </remarks>
+        public readonly struct InputSystemBindings
+        {
+            public readonly CombatManager Combat;
+            public readonly CombatSystem CombatSystem;
+            public readonly SquadManager Squad;
+
+            public InputSystemBindings(CombatManager combat, CombatSystem combatSystem, SquadManager squad)
+            {
+                Combat = combat;
+                CombatSystem = combatSystem;
+                Squad = squad;
+            }
+        }
+
+        public static InputSystemBindings ResolveInputSystemBindings()
+        {
+            var combatManager = Object.FindFirstObjectByType<CombatManager>();
+            var combatSystem = Object.FindFirstObjectByType<CombatSystem>();
+            var squadManager = SquadManager.Instance != null
+                ? SquadManager.Instance
+                : Object.FindFirstObjectByType<SquadManager>();
+
+            return new InputSystemBindings(combatManager, combatSystem, squadManager);
+        }
+        // [/AB F5 decl]
+
         public static void WireInputSystems(GameObject unitObject)
         {
             if (unitObject == null) return;
@@ -114,6 +152,23 @@ namespace Zombera.Characters
             // for a door that nothing is listening for.
             if (unitObject.GetComponent<DoorInteractor>() == null) unitObject.AddComponent<DoorInteractor>();
         }
+
+        // [AB F5 decl]
+        /// <summary>Wires one unit with a binding set resolved once for the whole pass.</summary>
+        public static void WireInputSystems(GameObject unitObject, in InputSystemBindings bindings)
+        {
+            if (unitObject == null) return;
+
+            var input = unitObject.GetComponent<PlayerInputController>();
+            if (input == null) return;
+
+            input.InjectSystems(bindings.Combat, bindings.CombatSystem, bindings.Squad);
+
+            if (unitObject.GetComponent<ContainerInteractor>() == null) unitObject.AddComponent<ContainerInteractor>();
+
+            if (unitObject.GetComponent<DoorInteractor>() == null) unitObject.AddComponent<DoorInteractor>();
+        }
+        // [/AB F5 decl]
 
         public static void BindHudToUnit(Unit unit)
         {

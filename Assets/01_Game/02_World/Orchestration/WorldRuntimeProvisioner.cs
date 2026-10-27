@@ -21,13 +21,18 @@ namespace Zombera.Core
         private const string RuntimeRootName = "RuntimeWorldSystems";
 
         private static bool _loggedZombieManagerBinding;
+        private static bool _loggedWorldManagerBinding;
 
         /// <summary>Ensures all world runtime systems exist in the given (already validated) world scene.</summary>
         public static void EnsureWorldRuntimeComponentsPresent(Scene activeScene)
         {
             GameObject runtimeRoot = null;
 
-            _ = FindOrCreateWorldComponent<WorldManager>(ref runtimeRoot);
+            // F3 OFF -> provision the WorldManager here, in today's position. F3 ON -> defer it until after
+            // its siblings (see the call below ProvisionRegionSimulation).
+            if (!LoadFlowAb.IsOn("F3"))
+                ProvisionWorldManager(ref runtimeRoot);
+
             _ = FindOrCreateWorldComponent<RegionSystem>(ref runtimeRoot);
             _ = FindOrCreateWorldComponent<ChunkLoader>(ref runtimeRoot);
             _ = FindOrCreateWorldComponent<ChunkGenerator>(ref runtimeRoot);
@@ -58,6 +63,20 @@ namespace Zombera.Core
             var zombieManager = FindOrCreateZombieManager(ref runtimeRoot);
 
             ProvisionRegionSimulation(simulationManager, zombieManager, ref runtimeRoot);
+
+            // WORLDMANAGER IS PROVISIONED AFTER ITS SIBLINGS, ON PURPOSE. Its Awake resolves ~18 collaborators
+            // through ResolveReference, and when it is added first every one of them falls back to a whole-scene
+            // FindFirstObjectByType because the siblings on RuntimeWorldSystems do not exist yet - 2,257.5 /
+            // 2,028.8 ms of self time (profile cap1/cap2). Provisioned here, GetComponent finds the systems this
+            // method just provisioned on the same GameObject instead. Adoption still wins when Boot's
+            // [GameManager] root already carries one (GameManager.cs:243, DontDestroyOnLoad); only the
+            // no-instance path moves. The PlayerSpawner still comes after it, so its bootstrap sees a
+            // WorldManager exactly as it did before.
+            //
+            // [AB F3]
+            if (LoadFlowAb.IsOn("F3"))
+                ProvisionWorldManager(ref runtimeRoot);
+            // [/AB F3]
 
             EnsureSceneLevelPlayerSpawner(activeScene, ref runtimeRoot);
         }
@@ -209,6 +228,94 @@ namespace Zombera.Core
                       (manager.IsInitialized ? "already initialised" : "added on the runtime root") + "; " +
                       candidateCount + " existing candidate(s) found).", manager);
         }
+
+        // [AB F2]
+        /// <summary>
+        ///     Provisions the <see cref="WorldManager" />: today's find-or-create when F2 is off, adopt-or-add
+        ///     when F2 is on.
+        /// </summary>
+        /// <remarks>
+        ///     F2 OFF IS THE PRE-FIX PATH BYTE FOR BYTE: <see cref="FindOrCreateWorldComponent{T}" /> only looks
+        ///     on <c>RuntimeWorldSystems</c>, so a live manager on Boot's <c>DontDestroyOnLoad</c> root is not
+        ///     adopted and a second one is added. Kept as a guard-clause early return, not a nested branch.
+        /// </remarks>
+        private static void ProvisionWorldManager(ref GameObject runtimeRoot)
+        {
+            if (!LoadFlowAb.IsOn("F2"))
+            {
+                _ = FindOrCreateWorldComponent<WorldManager>(ref runtimeRoot);
+                return;
+            }
+
+            _ = FindOrCreateWorldManager(ref runtimeRoot);
+        }
+
+        /// <summary>
+        ///     Adopts the one live <see cref="WorldManager" />; creates one only when none exists.
+        /// </summary>
+        /// <remarks>
+        ///     WHY THE SCAN IS WORTH IT. Boot authors a WorldManager on the [GameManager] root, which is
+        ///     DontDestroyOnLoad, so it survives the Boot-to-world transition and owns the world session for the
+        ///     whole run. Adding a second one on RuntimeWorldSystems blind - what this provisioner used to do -
+        ///     left two managers, the second re-running the whole reference resolve (measured 2,317 / 2,087 ms
+        ///     of Awake) and ticking the same world. One scene traverse at provisioning time buys one owner.
+        ///     <para>
+        ///     Preference order: an active and enabled manager, then any existing manager, then a new component
+        ///     on the runtime root. Mirrors <see cref="FindOrCreateZombieManager" />, and logs once.
+        ///     </para>
+        /// </remarks>
+        private static WorldManager FindOrCreateWorldManager(ref GameObject runtimeRoot)
+        {
+            var managers = Object.FindObjectsByType<WorldManager>(FindObjectsInactive.Include,
+                FindObjectsSortMode.None);
+
+            var existing = SelectPreferredWorldManager(managers);
+
+            if (existing != null)
+            {
+                LogWorldManagerBindingOnce(existing, managers.Length, adopted: true);
+                return existing;
+            }
+
+            EnsureRuntimeRoot(ref runtimeRoot);
+
+            var created = runtimeRoot.AddComponent<WorldManager>();
+            LogWorldManagerBindingOnce(created, managers.Length, adopted: false);
+            return created;
+        }
+
+        private static WorldManager SelectPreferredWorldManager(WorldManager[] managers)
+        {
+            if (managers == null) return null;
+
+            WorldManager first = null;
+
+            for (var i = 0; i < managers.Length; i++)
+            {
+                var manager = managers[i];
+
+                if (manager == null) continue;
+
+                if (manager.isActiveAndEnabled) return manager;
+
+                if (first == null) first = manager;
+            }
+
+            return first;
+        }
+
+        private static void LogWorldManagerBindingOnce(WorldManager manager, int candidateCount, bool adopted)
+        {
+            if (_loggedWorldManagerBinding) return;
+
+            _loggedWorldManagerBinding = true;
+
+            Debug.Log("[WorldRuntimeProvisioner] WorldManager bound: '" + manager.name + "' on '" +
+                      manager.transform.root.name + "' (" +
+                      (adopted ? "already live" : "added on the runtime root") + "; " +
+                      candidateCount + " existing candidate(s) found).", manager);
+        }
+        // [/AB F2]
 
         /// <summary>
         ///     The pooled spawner region zombies should use: the adopted manager's own, else the scene's.

@@ -166,17 +166,36 @@ namespace Zombera.Characters
             if (defaultUnit == null) return;
 
             var units = FindObjectsByType<Unit>(FindObjectsSortMode.None);
+
+            // [AB F5]
+            PlayerSpawnWiringService.InputSystemBindings inputBindings = default;
+
+            if (LoadFlowAb.IsOn("F5"))
+                inputBindings = PlayerSpawnWiringService.ResolveInputSystemBindings();
+            // [/AB F5]
+
             foreach (var unit in units)
             {
                 if (!IsControllableSquadUnit(unit)) continue;
 
                 EnsureSquadMemberForControllableUnit(unit);
 
-                var input = EnsurePlayerInputController(unit);
-                if (input == null) continue;
+                // Input controllers are attached on promotion (ActivateControlledUnit) instead of for
+                // every controllable unit here: PlayerInputController.Awake auto-adds the EasyBuild
+                // binder, BuildPlacementController and BuildGhostPreview, so a per-unit attach put 23
+                // complete input/build stacks into one frame. The SquadMember stays for the roster.
+                //
+                // [AB F4]
+                if (!LoadFlowAb.IsOn("F4"))
+                {
+                    var input = EnsurePlayerInputController(unit);
+                    if (input == null) continue;
 
-                input.enabled = false;
-                PlayerSpawnWiringService.WireInputSystems(unit.gameObject);
+                    input.enabled = false;
+                }
+                // [/AB F4]
+
+                WireUnitInputSystems(unit, inputBindings);
             }
 
             EnsureSquadMemberForControllableUnit(defaultUnit);
@@ -197,6 +216,21 @@ namespace Zombera.Characters
             ActivateControlledUnit(defaultUnit, false);
             _squadControlUiCoordinator?.TryBindPortraitStrips();
         }
+
+        // [AB F5]
+        /// <summary>Wires one unit's input systems, reusing the pass bindings when F5 is on.</summary>
+        private static void WireUnitInputSystems(Unit unit,
+            in PlayerSpawnWiringService.InputSystemBindings inputBindings)
+        {
+            if (!LoadFlowAb.IsOn("F5"))
+            {
+                PlayerSpawnWiringService.WireInputSystems(unit.gameObject);
+                return;
+            }
+
+            PlayerSpawnWiringService.WireInputSystems(unit.gameObject, inputBindings);
+        }
+        // [/AB F5]
 
         private void ActivateControlledUnit(Unit unit, bool syncPortraitSelection = true)
         {

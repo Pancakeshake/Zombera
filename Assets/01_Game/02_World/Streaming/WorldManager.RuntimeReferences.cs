@@ -1,5 +1,6 @@
 using UnityEngine;
 using Zombera.Characters.Work;
+using Zombera.Core;
 using Zombera.Factions;
 using Zombera.World.City;
 using Zombera.World.CityPipeline.WorldBuilder;
@@ -31,7 +32,15 @@ namespace Zombera.World
             worldBuildingMaterializer = ResolveReference(worldBuildingMaterializer);
             zombieManager = ResolveReference(zombieManager);
             if (streamedCityCatalog == null)
-                streamedCityCatalog = Resources.Load<StreamedCityCatalog>(DefaultStreamedCityCatalogResourcesPath);
+            {
+                // [AB F1]
+                if (LoadFlowAb.IsOn("F1"))
+                    streamedCityCatalog = StreamedCityCatalogPreloader.TryTakeCompleted();
+                // [/AB F1]
+
+                if (streamedCityCatalog == null)
+                    streamedCityCatalog = Resources.Load<StreamedCityCatalog>(DefaultStreamedCityCatalogResourcesPath);
+            }
 
             EnsureUnifiedRoadGameplayStackProvisioned();
             EnsureProceduralStreamingBridge();
@@ -357,7 +366,15 @@ namespace Zombera.World
             }
 
             if (streamedCityCatalog == null)
-                streamedCityCatalog = Resources.Load<StreamedCityCatalog>(DefaultStreamedCityCatalogResourcesPath);
+            {
+                // [AB F1]
+                if (LoadFlowAb.IsOn("F1"))
+                    streamedCityCatalog = StreamedCityCatalogPreloader.TryTakeCompleted();
+                // [/AB F1]
+
+                if (streamedCityCatalog == null)
+                    streamedCityCatalog = Resources.Load<StreamedCityCatalog>(DefaultStreamedCityCatalogResourcesPath);
+            }
 
             streamedCityBuilder.Configure(tileStreamBridge, streamedCityCatalog);
             streamedCityBuilder.enabled = streamedCityBuilder.HasAnyValidBuildingEntries;

@@ -5,6 +5,8 @@ using UnityEngine.SceneManagement;
 using Zombera.Characters;
 using Zombera.UI;
 using Zombera.UI.Menus;
+using Zombera.World;
+using Zombera.World.City;
 
 namespace Zombera.Core
 {
@@ -13,6 +15,12 @@ namespace Zombera.Core
         private IEnumerator LoadWorldSceneAsync(string targetWorldSceneName)
         {
             _worldLoadInProgress = true;
+
+            // [AB F1]
+            if (LoadFlowAb.IsOn("F1"))
+                StreamedCityCatalogPreloader.Begin(WorldManager.DefaultStreamedCityCatalogResourcesPath);
+            // [/AB F1]
+
             var loadCompleted = false;
             LoadingScreenOverlay.Show("Loading world scene...");
             LoadingScreenOverlay.BeginStep("Loading world scene (load + integration)");
@@ -343,4 +351,43 @@ namespace Zombera.Core
             return true;
         }
     }
+
+    // [AB F1]
+    /// <summary>
+    ///     Owns the asynchronous preload of <see cref="StreamedCityCatalog" /> for the world-session load.
+    /// </summary>
+    /// <remarks>
+    ///     The catalog is 27 KB but hard-references 96 prefabs (48 city + 48 proxy), so a synchronous
+    ///     <c>Resources.Load</c> deserialises that whole graph on the world scene's integration frame - measured
+    ///     at 5,482 / 4,974 ms inside <c>WorldManager.Awake</c>. GameManager already owns the world-session load
+    ///     (AGENTS.md section 3), so it starts this request while the Loading scene is active and the loader is
+    ///     still yielding. <see cref="WorldManager.ResolveRuntimeReferences" /> takes the completed asset when it
+    ///     is resident and keeps a synchronous fallback otherwise, so a missed deadline costs exactly what the
+    ///     load costs today and can never fail the session. Unreachable when F1 is off: <see cref="Begin" /> and
+    ///     its caller are both gated by <see cref="LoadFlowAb" />.
+    /// </remarks>
+    internal static class StreamedCityCatalogPreloader
+    {
+        private static ResourceRequest _request;
+
+        /// <summary>Starts the one preload for this session. Safe to call on every world load.</summary>
+        public static void Begin(string resourcesPath)
+        {
+            if (!LoadFlowAb.IsOn("F1")) return;
+            if (_request != null || string.IsNullOrEmpty(resourcesPath)) return;
+
+            _request = Resources.LoadAsync<StreamedCityCatalog>(resourcesPath);
+        }
+
+        /// <summary>The catalog once its request has completed; otherwise null (caller keeps the sync load).</summary>
+        public static StreamedCityCatalog TryTakeCompleted()
+        {
+            var request = _request;
+            if (request == null || !request.isDone) return null;
+
+            _request = null;
+            return request.asset as StreamedCityCatalog;
+        }
+    }
+    // [/AB F1]
 }

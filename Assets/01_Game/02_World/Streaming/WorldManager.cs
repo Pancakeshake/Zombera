@@ -176,7 +176,7 @@ namespace Zombera.World
         [Tooltip("Disable EasyBuild automatic save load/save while world-spawned building mode is active.")]
         private bool disableEasyBuildAutoPersistenceInSpawnOnlyMode = true;
 
-        private const string DefaultStreamedCityCatalogResourcesPath = "World/StreamedCityCatalog";
+        internal const string DefaultStreamedCityCatalogResourcesPath = "World/StreamedCityCatalog";
         private bool _loggedMissingCityCatalogWarning;
         private bool _loggedMissingTileStreamBridge;
         private readonly List<Unit> _playerUnitBuffer = new();
