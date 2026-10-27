@@ -18,7 +18,7 @@ namespace Zombera.Editor
         private const string LogPrefix = "[WorldTiles] ";
         private const string MenuRoot = "Tools/World/City Pipeline/World Tiles/";
 
-        /// <summary>Same default as WorldBuildRunOptions.QuickplayKeepRadiusMeters, so both name one region.</summary>
+        /// <summary>Same default as WorldBuildRunOptions.SpawnRegionRadiusMeters, so both name one region.</summary>
         public const float DefaultSpawnRegionRadiusMeters = 1500f;
 
         [MenuItem(MenuRoot + "Rebuild Tile Index", priority = 620)]

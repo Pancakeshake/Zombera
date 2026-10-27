@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 
 /// <summary>
 ///     Reports the generated world's top-level structure: every root, its child count and its world bounds.
-///     This is the census a "trim for quickplay" pass has to work against.
+///     This is the census a spawn-region activation pass has to work against.
 /// </summary>
 public static class ReportWorldStructure
 {

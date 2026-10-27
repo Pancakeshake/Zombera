@@ -10,8 +10,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
     ///     distance-driven tile streamer would leave around the spawn city, so the cost of the inactive rest of
     ///     the world (load, Scene View, frame time) can be A/B'd against the all-active world on one build.
     ///
-    ///     The keep rect is resolved exactly as <see cref="QuickplayTrimUtility"/> resolves it, so the region is
-    ///     the same city the runtime spawner picks.
+    ///     The keep rect is resolved by <see cref="SpawnRegionKeepRect"/>, so the region is the same city the
+    ///     runtime spawner picks.
     /// </summary>
     public static class SpawnRegionTileActivation
     {
@@ -28,7 +28,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             if (builderRoot == null)
                 return "Skipped (no city builder)";
 
-            if (!QuickplayTrimUtility.TryResolveKeepRect(context, keepRadiusMeters, out var keep, out _))
+            if (!SpawnRegionKeepRect.TryResolve(context, keepRadiusMeters, out var keep, out _))
                 return "Skipped (no city site to keep)";
 
             var index = EnsureIndex(builderRoot, out var grouping);

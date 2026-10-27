@@ -138,7 +138,6 @@ namespace Zombera.Editor
             EditorGUILayout.EndHorizontal();
 
             DrawFastBuildFoldout();
-            DrawTestingFoldout();
 
             pauseAfterStep = EditorGUILayout.Toggle("Pause after each step", pauseAfterStep);
             stepDelaySeconds = EditorGUILayout.Slider("Pause between steps (s)", stepDelaySeconds, 0f, 3f);
@@ -224,63 +223,6 @@ namespace Zombera.Editor
                         builder.ReuseCachedRoadsOnSameSeed = newReuse;
                     }
                 }
-
-                EditorGUI.indentLevel--;
-            }
-
-            EditorGUILayout.EndFoldoutHeaderGroup();
-        }
-
-        /// <summary>
-        ///     Test-only build aids. First entry: the Quickplay trim.
-        /// </summary>
-        /// <remarks>
-        ///     WHY THIS SECTION HAD TO EXIST. <c>trimForQuickplay</c> has been a serialized field on this window
-        ///     since the trim stage was written, and no GUI code ever drew it. The stage checks
-        ///     <c>Options.TrimForQuickplay</c>, so the field stayed false for everyone, the stage reported
-        ///     "Skipped (Trim for Quickplay disabled)" at 100% progress, and the build generated the whole map.
-        ///     Nothing failed and nothing warned - the only symptom was a scene far larger than intended.
-        ///     A control that is never drawn is indistinguishable from a feature that does not work, which is
-        ///     exactly how it read: "the trim quickplay is not working".
-        /// </remarks>
-        private void DrawTestingFoldout()
-        {
-            testingFoldout = EditorGUILayout.BeginFoldoutHeaderGroup(
-                testingFoldout,
-                new GUIContent(
-                    "Testing",
-                    "Destructive, iteration-only options. Nothing here should be left enabled for a published map."));
-            if (testingFoldout)
-            {
-                EditorGUI.indentLevel++;
-
-                trimForQuickplay = EditorGUILayout.Toggle(
-                    new GUIContent(
-                        "Trim For Quickplay",
-                        "After the build, keeps the spawn city and deletes every other city, prop and outlying " +
-                        "terrain tile, so Quickplay loads a small map instead of the 12 km world. " +
-                        "DESTRUCTIVE - it destroys scene objects and terrain tiles and cannot be undone; " +
-                        "re-running the pipeline from its seed restores the full map."),
-                    trimForQuickplay);
-
-                quickplayKeepRadiusMeters = Mathf.Max(1f, EditorGUILayout.FloatField(
-                    new GUIContent(
-                        "Quickplay Keep Radius (m)",
-                        "Radius kept around the spawn city's centre. Widened automatically if it would cut the " +
-                        "city it is trying to keep."),
-                    quickplayKeepRadiusMeters));
-
-                EditorGUILayout.HelpBox(
-                    trimForQuickplay
-                        ? "The next build WILL TRIM the map to " +
-                          Mathf.RoundToInt(quickplayKeepRadiusMeters) +
-                          " m around the spawn city and delete everything outside it."
-                        : "The trim stage will report 'Skipped (Trim for Quickplay disabled)' and the build " +
-                          "will produce the whole map.",
-                    trimForQuickplay ? MessageType.Warning : MessageType.Info);
-
-                if (GUILayout.Button("Run Trim For Quickplay (rebuild + trim)"))
-                    Debug.Log("[CityPipelineRunnerWindow] " + WorldPipelineFullRun.QueueQuickplayTrimRun());
 
                 EditorGUI.indentLevel--;
             }

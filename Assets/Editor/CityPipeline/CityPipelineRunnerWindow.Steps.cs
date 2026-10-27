@@ -161,12 +161,7 @@ namespace Zombera.Editor
                 // measured at 1.6-19.5 s, so deferring to that stage removes a duplicated cost rather than
                 // skipping any work.
                 ResetMode = WorldResetMode.TerrainAndContent,
-                DeferWaterTeardownToWaterStages = _deferWaterTeardownToWaterStages,
-                // PEEK, do not consume: BuildEditorContext runs twice per range run (once as a throwaway),
-                // so a request consumed here is eaten by the discarded context and the real run never trims.
-                // QuickplayTrimRequest is cleared by the trim stage itself once the trim has run.
-                TrimForQuickplay = trimForQuickplay || QuickplayTrimRequest.IsPending,
-                QuickplayKeepRadiusMeters = quickplayKeepRadiusMeters
+                DeferWaterTeardownToWaterStages = _deferWaterTeardownToWaterStages
             };
 
             return new WorldBuildContext(

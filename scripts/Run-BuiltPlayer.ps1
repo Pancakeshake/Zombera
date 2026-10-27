@@ -24,6 +24,12 @@ param(
     # whether the frame is CPU- or GPU-bound. It costs real frame time, so read the RATIO (gfx wait vs frame time),
     # never the absolute meanFrameMs, when this is on.
     [switch]$ProfilerEnable,
+    # Path to a Unity profiler .raw capture. When set, the player is launched with
+    # -profiler-enable -profiler-log-file "<abs path>", so it implies -ProfilerEnable. The capture costs frame time
+    # like -ProfilerEnable, so read ratios, not absolute frame times, from a captured run. Empty means no capture.
+    [string]$ProfilerLogFile = '',
+    # Optional binary-profiler memory cap in MB, converted to bytes for -profiler-maxusedmemory. 0 leaves it unset.
+    [int]$ProfilerMaxUsedMemoryMB = 0,
     # One named measurement override applied inside the sample window: noscene, nosunshadow or nodetails. Each removes a
     # single candidate GPU cost so the drop in gpuMs attributes it. Empty means a clean baseline run.
     [string]$Probe = ''
@@ -40,10 +46,30 @@ function Resolve-Exe([string]$dir) {
     throw "No player executable found in '$full'. Expected Zombera.exe (or Zombera)."
 }
 
+function Write-ProfilerResult([string]$path) {
+    if (-not $path) { return }
+    if (Test-Path -LiteralPath $path) {
+        $sizeMB = (Get-Item -LiteralPath $path).Length / 1MB
+        Write-Output ('profiler : {0} ({1} MB)' -f $path, [math]::Round($sizeMB, 2))
+    } else {
+        Write-Output "profiler : NOT WRITTEN $path"
+    }
+}
+
 $exe      = Resolve-Exe $BuildDir
 $buildDir = Split-Path $exe -Parent
 $logPath  = Join-Path $buildDir 'player.log'
 $cmdPath  = Join-Path $buildDir 'launch-player.cmd'
+
+$profilerPath = ''
+if ($ProfilerLogFile) {
+    $profilerPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ProfilerLogFile)
+    $profilerDir  = Split-Path $profilerPath -Parent
+    if (-not (Test-Path -LiteralPath $profilerDir)) {
+        New-Item -ItemType Directory -Path $profilerDir -Force | Out-Null
+    }
+    if (Test-Path -LiteralPath $profilerPath) { Remove-Item -LiteralPath $profilerPath -Force }
+}
 
 if (Test-Path $logPath) { Remove-Item $logPath -Force }
 
@@ -52,8 +78,15 @@ if (Test-Path $logPath) { Remove-Item $logPath -Force }
 # instead of LocalLow.
 $arguments = '-zomberaAutoStart -zomberaRunSeconds={0} -logFile "{1}" -zomberaScreenshot="{2}"' -f `
     $RunSeconds, $logPath, (Join-Path $buildDir 'window.png')
-if ($ProfilerEnable) { $arguments = '-profiler-enable ' + $arguments }
-if ($Probe)          { $arguments = '-zomberaProbe=' + $Probe + ' ' + $arguments }
+if ($ProfilerEnable -or $profilerPath) {
+    $profilerArgs = '-profiler-enable'
+    if ($profilerPath) { $profilerArgs += ' -profiler-log-file "' + $profilerPath + '"' }
+    if ($ProfilerMaxUsedMemoryMB -gt 0) {
+        $profilerArgs += ' -profiler-maxusedmemory ' + ([int64]$ProfilerMaxUsedMemoryMB * 1MB)
+    }
+    $arguments = $profilerArgs + ' ' + $arguments
+}
+if ($Probe) { $arguments = '-zomberaProbe=' + $Probe + ' ' + $arguments }
 
 # A .cmd opened through Explorer, so the player inherits Explorer's unconfined context rather than ours.
 $cmdBody = @"
@@ -105,6 +138,7 @@ if (-not $done) {
     }
     Write-Output "Partial log tail:"
     if (Test-Path $logPath) { Get-Content $logPath -Tail 40 }
+    Write-ProfilerResult $profilerPath
     exit 1
 }
 
@@ -126,3 +160,5 @@ Write-Output "=== errors / exceptions in the player log ==="
 $problems = Select-String -Path $logPath -Pattern 'Exception|error CS|NullReference|MissingReference' |
     ForEach-Object { $_.Line.Trim() }
 if ($problems) { $problems | Select-Object -First 40 } else { 'none' }
+
+Write-ProfilerResult $profilerPath

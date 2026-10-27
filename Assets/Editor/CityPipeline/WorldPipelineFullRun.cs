@@ -108,26 +108,6 @@ namespace Zombera.Editor
         /// <summary>Async twin of <see cref="QueueContentRun"/>.</summary>
         public static string StartContentRunAsync() => StartRangeAsync(ContentEndStage);
 
-        /// <summary>
-        ///     Queues Reset -> TrimForQuickplay: build the whole world, then delete everything outside the
-        ///     city the player will spawn in.
-        ///
-        ///     THIS ENTRY POINT IS REQUIRED, not a convenience. RunRange filters stages by BYTE VALUE
-        ///     (`if (value &lt; from || value &gt; to) continue;`), and every other caller stops at
-        ///     ValidateAndPublish (41). TrimForQuickplay is 48, so the ordinary full run SKIPS it even though
-        ///     it is registered last. It is reachable only by naming it as the target, because the hub path
-        ///     resolves the range by registry INDEX instead - and the trim is the final registry entry.
-        ///
-        ///     It also arms the run's one-shot trim request. Without that the stage would register, no-op
-        ///     with "Skipped (Trim for Quickplay disabled)", and the run would look successful while doing
-        ///     nothing at all.
-        /// </summary>
-        public static string QueueQuickplayTrimRun()
-        {
-            CityPipelineRunnerWindow.RequestQuickplayTrim();
-            return QueueRangeRun(WorldBuildStageId.TrimForQuickplay);
-        }
-
         private static string StartRangeAsync(WorldBuildStageId last)
         {
             HubWorldBuildProgress.RecordTo(ProgressPath);

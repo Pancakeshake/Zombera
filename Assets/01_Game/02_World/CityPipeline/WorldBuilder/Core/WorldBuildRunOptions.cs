@@ -89,25 +89,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public bool DeferWaterTeardownToWaterStages { get; set; }
 
         /// <summary>
-        ///     Runs the Quickplay trim: keep the city the player spawns in and delete every other city,
-        ///     prop and outlying terrain tile. Default false - an ordinary world build wants the whole map.
-        ///
-        ///     WHY A RUN OPTION AND NOT A READINESS CHECK. The registry has no notion of an optional stage:
-        ///     a registered stage always runs, and <c>readinessCheck</c> is a REFUSAL - returning a reason
-        ///     marks the stage Failed and RunRange aborts the entire remaining run. There is also a
-        ///     <c>SkippedCached</c> status in the enum, but nothing in the project ever assigns it. So the
-        ///     stage is always registered and no-ops itself, which is the convention the seven existing
-        ///     "Skipped (...)" stages use and the same shape as DeferWaterTeardownToWaterStages above.
-        /// </summary>
-        public bool TrimForQuickplay { get; set; }
-
-        /// <summary>
-        ///     How far from the spawn city's centre the Quickplay trim keeps. The spawn point itself is
-        ///     chosen at RUNTIME, so the trim keys on the city, not the point - see QuickplayTrimUtility.
-        /// </summary>
-        public float QuickplayKeepRadiusMeters { get; set; } = 1500f;
-
-        /// <summary>
         ///     Deactivates every world tile outside the spawn region just before the world is published, so the
         ///     saved world opens with only the spawn region active. The runtime WorldTileContentStreamer switches
         ///     the rest on by distance, and Tools &gt; World &gt; City Pipeline &gt; World Tiles &gt; Reactivate All
@@ -117,8 +98,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public bool DeactivateOutsideSpawnRegion { get; set; } = true;
 
         /// <summary>
-        ///     How far from the spawn city's centre the spawn region reaches. Matches the Quickplay keep radius,
-        ///     so the build-time region is the same city the runtime spawner picks.
+        ///     How far from the spawn city's centre the spawn region reaches. Matches the region radius used by
+        ///     <see cref="WorldBuildStageId.GroupContentByWorldTile"/>'s activation pass, so the build-time
+        ///     region is the same city the runtime spawner picks.
         /// </summary>
         public float SpawnRegionRadiusMeters { get; set; } = 1500f;
     }
