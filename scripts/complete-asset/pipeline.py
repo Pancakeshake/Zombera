@@ -51,6 +51,11 @@ DRAPE = os.path.join(REPO, "scripts", "blender", "fit_cloth_drape.py")
 POSED = os.path.join(REPO, "scripts", "blender", "fit_posed_garment.py")
 BODY_SHELL = os.path.join(REPO, "scripts", "blender", "fit_glove_bodyshell.py")
 STAGE_FIT = os.path.join(REPO, "scripts", "blender", "stage_fit.py")
+# DETAIL BIND (`items.py` row key `detail_bind`): the weld/structural-shell stage and the per-island
+# similarity bind. The weld writes the shell the drape reads; the bind runs after the drape and before
+# `stage_fit`, so the object staged into the build is the bound one.
+WELD = os.path.join(REPO, "scripts", "blender", "weld_detail_islands.py")
+BIND = os.path.join(REPO, "scripts", "blender", "bind_drape_details.py")
 TAG_OF = {"Male": "M", "Female": "F"}
 BODY_OF_TAG = {"M": "Male", "F": "Female"}
 ASSEMBLE = os.path.join(REPO, "AgentScripts", "AssembleGarmentSources.py")
@@ -1092,6 +1097,7 @@ def method_cells(rows, bodies):
             cells.append({"row": row, "item": row["source_object"], "body": body, "tag": tag,
                           "object": row["source_object"] + SUFFIX[body],
                           "method": method, "args": " ".join(str(args or "").split()),
+                          "detail_bind": bool(row.get("detail_bind")),
                           "input_blend": inputs.get((row["source_object"], tag), ""),
                           "input_recorded": bool(inputs.get((row["source_object"], tag)))})
     return cells
@@ -1394,10 +1400,100 @@ def stage_bodyshell_cells(run, ctx, cells):
     return cells
 
 
+def stage_weld(run, ctx, item):
+    """Weld the authored detail islands to the structural shell and write the shell blend.
+
+    The shell blend is a copy of THIS build's base (read-only) whose `<item>` object is the authored
+    structural island; the drape reads it instead of the cut retopo. The weld report carries the
+    topology proof (`islands_after=1`, `nonmanifold_edges=0`) and the detail list. The base is never
+    saved.
+    """
+    slug = registry.slug(item)
+    shell = run.log(os.path.join("weld", "%s_shell.blend" % slug))
+    report = run.log(os.path.join("weld", "%s_weld.json" % slug))
+    log = run.log("weld-%s.log" % slug)
+    text = blender(["--factory-startup", "--python", WELD, "--",
+                    "--blend", ctx.base, "--source", item,
+                    "--out-shell", shell, "--report", report], log)
+    data = {}
+    try:
+        with open(report, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        data = {}
+    ok = (os.path.isfile(shell) and data.get("islands_after") == 1
+          and data.get("nonmanifold_edges") == 0 and data.get("shell_verts"))
+    run.gate("13 detail weld: one component, no non-manifold edge",
+             (bool(ok), "%s: %s island(s), %s non-manifold edge(s), shell %s v / %s f"
+              % (item, data.get("islands_after"), data.get("nonmanifold_edges"),
+                 data.get("shell_verts"), data.get("shell_faces")) if data else
+              "%s: no weld report - see %s" % (item, short(log))))
+    run.record(log, shell, report)
+    return (shell if os.path.isfile(shell) else ""), report
+
+
+def run_detail_binds(run, ctx, cells, method_dir):
+    """Run the per-island detail bind on every welded drape cell, BEFORE it is staged.
+
+    Input: the drape output blend + the pre-drape shell blend (from the weld) + the full authored
+    source (this build's base). Output: a blend whose `<item>_<tag>` object is the shell + all detail
+    islands. The drape's own output is kept, named `*_drape`, so the bind's input is inspectable.
+    """
+    bound = []
+    for cell in cells:
+        if not cell.get("weld_shell") or cell["method"] != "drape":
+            bound.append(cell)
+            continue
+        stem = cell["object"] + "_bind"
+        out_blend = os.path.join(method_dir, stem + ".blend")
+        out_report = os.path.join(method_dir, stem + ".json")
+        log = run.log("bind-%s.log" % stem)
+        print("    detail bind %-24s <- %s" % (cell["object"], short(cell["out_blend"])), flush=True)
+        blender(["--background", cell["out_blend"], "--python", BIND, "--",
+                 "--fit", cell["out_blend"], "--shell", cell["weld_shell"], "--full", ctx.base,
+                 "--object", cell["object"], "--race", cell["tag"],
+                 "--out", out_blend, "--report", out_report], log)
+        ok = os.path.isfile(out_blend) and os.path.getsize(out_blend) > 0
+        row = dict(cell)
+        row.update({"drape_blend": cell["out_blend"], "drape_report": cell["report"],
+                    "bind_blend": out_blend, "bind_report": out_report,
+                    "out_blend": out_blend, "report": out_report, "ok": ok, "bind_log": log})
+        run.gate("14 detail bind saved %s" % cell["object"],
+                 (ok, "%d island(s) bound" % (len(_islands(out_report)) if ok else 0)
+                  if ok else "no blend - see %s" % short(log)))
+        run.record(log, out_blend, out_report)
+        bound.append(row)
+    return bound
+
+
+def _islands(report_path):
+    try:
+        with open(report_path, encoding="utf-8") as handle:
+            return json.load(handle).get("islands") or []
+    except (OSError, ValueError):
+        return []
+
+
 def stage_method_cells(run, ctx, cells, groups_before):
     """Run the method fits (<=3 at a time), join them into one staging pass, then re-verify."""
     method_dir = run.log("method")
     os.makedirs(method_dir, exist_ok=True)
+    # THE WELD RUNS BEFORE THE DRAPE for every `detail_bind` row: it writes the structural-shell blend
+    # the drape reads and proves the detail weld (one component, 0 non-manifold edges). The shell is
+    # body-independent, so it runs once per item even with both bodies in play.
+    welded = {}
+    for item in sorted({cell["item"] for cell in cells if cell.get("detail_bind")}):
+        shell, report = stage_weld(run, ctx, item)
+        welded[item] = (shell, report)
+    prepared = []
+    for cell in cells:
+        if cell["item"] in welded:
+            cell = dict(cell)
+            cell["weld_shell"], cell["weld_report"] = welded[cell["item"]]
+            cell["input_blend"] = cell["weld_shell"]
+            cell["input_recorded"] = bool(cell["weld_shell"])
+        prepared.append(cell)
+    cells = prepared
     for cell in cells:
         run.line("FIT_METHOD|%s|%s|%s|input=%s" % (cell["object"], cell["method"],
                                                   cell["args"] or "none",
@@ -1418,6 +1514,17 @@ def stage_method_cells(run, ctx, cells, groups_before):
                                                   "%d object(s) from their own method run" % len(cells)))
     if bad:
         return cells
+    # THE DETAIL BIND IS AFTER THE DRAPE AND BEFORE STAGING: the object `stage_fit` copies must already
+    # carry the detail islands, and it needs the drape output + shell + full source to place them.
+    if any(cell.get("weld_shell") for cell in cells):
+        bound_cells = [cell for cell in cells if cell.get("weld_shell")]
+        cells = run_detail_binds(run, ctx, cells, method_dir)
+        bad = [cell["object"] for cell in cells if not cell["ok"]]
+        run.gate("8b every welded drape has its bound details",
+                 (not bad, "missing: %s" % ", ".join(bad) if bad else
+                  "%d/%d bound object(s)" % (len(bound_cells), len(bound_cells))))
+        if bad:
+            return cells
     summary_path = run.log("fit-method-stage.json")
     verify_path = run.log("fit-method-verify.json")
     args = [ctx.fitted, "--python", STAGE_FIT, "--", "--template", ctx.fitted, "--out", ctx.fitted,
@@ -1509,6 +1616,10 @@ def stage_fit(run, ctx):
         equip = [row["source_object"] + SUFFIX[body]
                  for row in fit_rows for body in run.bodies
                  if TAG_OF[body] not in (row.get("fit_method") or {})]
+        for cell in all_methods:
+            if cell.get("detail_bind"):
+                run.note("(dry-run) cell %-28s would WELD %s: structural shell -> the drape input, "
+                         "all detail islands bound after the drape" % (cell["object"], cell["item"]))
         if equip:
             run.note("(dry-run) equip cell(s): %s" % ", ".join(equip))
         for cell in keep:

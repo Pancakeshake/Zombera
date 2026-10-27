@@ -126,7 +126,10 @@ KEEP_SELECTED = frozenset({
     # Camo_Pants / Camo_boots / Gym_Shorts LEFT this set for the lower-body fixes: their rows now carry
     # the measured fix (uniform boot scale; trouser legs for the shorts; a cuff anchor for the trousers),
     # so they must derive from source and be judged on the new numbers, not on an older build's object.
-    "Police_Hat", "Police_Shirt",
+    "Police_Hat",
+    # Police_Shirt LEFT this set when its welded shell drape + detail bind became a real recipe:
+    # both bodies now derive from source (`fit_method` + `detail_bind=True`) and reproduce the
+    # accepted `artifacts/policeweld3` geometry SHA1-exactly (artifacts/policerecipe).
     "Singlet_Shirt",
 })
 # Items whose shipped object is only in the fitted RECORD snapshot (`clothes-base.blend`); the
@@ -371,8 +374,29 @@ ITEMS = {
     # through three runs (10.1 -> 7.2 -> 5.9 -> 4.5 cm) while he closed after the first.
     # `drop_invented` auto True (non-legwear, cut): the 124-face collar membrane is dropped, which found hem/collar/cuffs
     # (build 224) and improved the fit (chest-step4 score 88.57/104.49 -> 84.41/92.53, folds 58/197 -> 42/80).
+    # WELDED-SHELL DRAPE (the accepted `artifacts/policeweld3` prototype, made reproducible).
+    #
+    # The source is 54 loose islands: one structural shell (777 v / 744 f, neck/hem/2 cuffs open) plus
+    # 53 authored details (epaulettes, pocket flaps, duty pouches, buttons). The weld stage attaches
+    # every detail island at three spread rim points and proves ONE component with 0 non-manifold edges;
+    # the DRAPE then runs on the structural shell alone and the detail bind carries each island onto the
+    # draped shell with one rigid similarity (Kabsch, det +1) over its full bound correspondence.
+    #
+    # THE SCALE IS THE HEM-AT-WAIST SOLVE, not a collar/bbox basis: put the authored hem on the body's
+    # waistband. The authored source's z span is 0.89815 m (z -0.44792..0.45023), and `--post-sim-hem`
+    # lowers the lower garment once by the measured sim rise:
+    #     scale = (shoulder_top - waist) / 0.89815
+    #     M: (1.682516 - 1.043248) / 0.89815 = 0.7118
+    #     F: (1.689360 - 1.086817) / 0.89815 = 0.6707
+    # These are the solved numbers, recorded per body exactly as Long_shirt F records its 1.1208.
+    # `detail_bind=True` is the new post-drape row key: it runs the weld before the drape and the bind
+    # after it, and defaults OFF on every other row.
     "Police_Shirt":  dict(slot="Chest", conform=True, shaped=False, hem_to_waist=0.085, hem_blend_below=0.22, hem_island=True,
-                          source_clean="all", set_name="Police"),  # DIFFERS: auto "rips" (2 rip loops, missing hem/collar/cuff); pin keeps build-218 all-clean
+                          # DIFFERS: auto "rips" (2 rip loops, missing hem/collar/cuff); pin keeps build-218 all-clean
+                          source_clean="all", set_name="Police",  # DIFFERS: pin keeps build-218 all-clean
+                          fit_method={"M": ("drape", "--preset shirt --variant A --placement v3 --v3-seat top --scale 0.7118 --post-sim-hem"),
+                                      "F": ("drape", "--preset shirt --variant A --placement v3 --v3-seat top --scale 0.6707 --post-sim-hem")},
+                          detail_bind=True),
     # ...and the trousers wear HIGHER, which is the other half of closing that gap. `place_lift_m` on a trouser is
     # the rise: it lifts the waistband seat rigidly (seat 1.0832 -> 1.1132 m on him, 1.1268 -> 1.1568 m on her),
     # so the waist comes up without stretching the legs - the knob did not exist for a trouser until now.
@@ -1313,6 +1337,11 @@ def resolve(source_object, overrides=None):
     # pipeline runs that method on THIS build's assembled.blend and stages the result over the body's
     # equip object. `fit_args` above still governs the equip pass, so an equip body is unchanged.
     merged.setdefault("fit_method", {})
+    # DETAIL BIND: a post-drape stage for a garment whose authored detail islands are separate from its
+    # structural shell. True = weld the islands to the shell at three rim points before the drape, run
+    # the drape on the shell alone, then carry every detail island onto the draped shell with one rigid
+    # similarity (`detail_bind="weld"`). OFF on every other row, so an absent key changes nothing.
+    merged.setdefault("detail_bind", False)
     # STAGE THE COMMITTED SELECTION, do not re-fit: see KEEP_SELECTED. True = both bodies;
     # a set/dict names the body tags whose object is staged.
     if source_object in KEEP_SELECTED:
@@ -1477,6 +1506,30 @@ def validate_cap_front(name, placer, front):
 
 
 FIT_METHODS = ("drape", "posed", "bodyshell")
+# The only method a `detail_bind` row may run: the bind reads a DRAPE output blend and the shell it
+# was draped from. A posed/bodyshell output has no such pair, so it is refused rather than guessed.
+DETAIL_BIND_METHODS = ("drape",)
+
+
+def validate_detail_bind(name, value, fit_method, keep_selected, fit_keep):
+    """`detail_bind` is True/False; True needs a drape recipe and must not also stage a committed fit."""
+    if not isinstance(value, bool):
+        raise ItemError("%r has detail_bind %r; must be True or False" % (name, value))
+    if not value:
+        return
+    if keep_selected or fit_keep:
+        raise ItemError("%r asks detail_bind AND stages a committed fit; the bind needs a fresh drape"
+                        % name)
+    if not isinstance(fit_method, dict) or not fit_method:
+        raise ItemError("%r sets detail_bind but declares no fit_method; the bind reads a drape output"
+                        % name)
+    bad = sorted(tag for tag, cell in fit_method.items()
+                 if not isinstance(cell, (list, tuple)) or len(cell) != 2
+                 or cell[0] not in DETAIL_BIND_METHODS)
+    if bad:
+        raise ItemError("%r sets detail_bind but its fit_method cells %s are not %s; the bind needs a "
+                        "drape output and the pre-drape shell"
+                        % (name, ", ".join(bad), " / ".join(DETAIL_BIND_METHODS)))
 
 
 def validate_fit_method(name, value):
@@ -1501,6 +1554,8 @@ def validate(row):
     name = row.get("source_object")
     placer = row.get("placer")
     validate_fit_method(name, row.get("fit_method", {}))
+    validate_detail_bind(name, row.get("detail_bind", False), row.get("fit_method", {}),
+                         row.get("keep_selected", False), row.get("fit_keep", False))
     if not isinstance(row.get("fit_keep", False), bool):
         raise ItemError("%r has fit_keep %r; must be True or False" % (name, row.get("fit_keep")))
     keep_selected = row.get("keep_selected", False)

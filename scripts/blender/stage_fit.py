@@ -182,8 +182,12 @@ def apply_cell(cell, data):
     materials = list(old_mesh.materials)
     names = [m.name if m else None for m in materials]
     if sorted(names) != sorted(data["materials"]):
+        # Blender appends `.001` when the equip pass re-creates a material the base already carries
+        # (measured on Police_Shirt: template `Police_Shirt_baked.001`, the method output
+        # `Police_Shirt_baked`). The staged mesh takes the TEMPLATE's slots below, so a numeric-copy
+        # suffix is the same material identity, not a mismatch. Any other difference still refuses.
         base = lambda name: re.sub(r"\.\d+$", "", name or "")
-        same_slots = (cell["method"] == "keep" and len(names) == len(data["materials"])
+        same_slots = (len(names) == len(data["materials"])
                       and sorted(base(n) for n in names) == sorted(base(n) for n in data["materials"]))
         if not same_slots:
             raise SystemExit("material slots differ for %r: template %s vs source %s"

@@ -1823,6 +1823,212 @@ def check_fit_method():
           " ".join(heads))
 
 
+def _mat3_mul(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+
+
+def _mat3_t(a):
+    return [[a[j][i] for j in range(3)] for i in range(3)]
+
+
+def _mat3_det(a):
+    return (a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1])
+            - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
+            + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]))
+
+
+def _sym_eig3(a, sweeps=64):
+    """Jacobi eigen-decomposition of a symmetric 3x3: (values, columns as vectors)."""
+    a = [row[:] for row in a]
+    v = [[1.0 if i == j else 0.0 for j in range(3)] for i in range(3)]
+    for _ in range(sweeps):
+        off = max(abs(a[p][q]) for p, q in ((0, 1), (0, 2), (1, 2)))
+        if off < 1e-15:
+            break
+        for p, q in ((0, 1), (0, 2), (1, 2)):
+            if abs(a[p][q]) < 1e-18:
+                continue
+            theta = 0.5 * (a[q][q] - a[p][p]) / a[p][q]
+            t = (1.0 if theta >= 0 else -1.0) / (abs(theta) + math.sqrt(theta * theta + 1.0))
+            c = 1.0 / math.sqrt(t * t + 1.0)
+            s = t * c
+            for k in range(3):
+                akp, akq = a[k][p], a[k][q]
+                a[k][p] = c * akp - s * akq
+                a[k][q] = s * akp + c * akq
+            for k in range(3):
+                apk, aqk = a[p][k], a[q][k]
+                a[p][k] = c * apk - s * aqk
+                a[q][k] = s * apk + c * aqk
+            for k in range(3):
+                vkp, vkq = v[k][p], v[k][q]
+                v[k][p] = c * vkp - s * vkq
+                v[k][q] = s * vkp + c * vkq
+    return [a[i][i] for i in range(3)], [[v[i][j] for i in range(3)] for j in range(3)]
+
+
+def _svd3(h):
+    """A genuine 3x3 SVD: H = U diag(S) Vt (Jacobian on H^T H, so it is numpy-free)."""
+    ata = _mat3_mul(_mat3_t(h), h)
+    vals, cols = _sym_eig3(ata)
+    order = sorted(range(3), key=lambda i: -vals[i])
+    s = [math.sqrt(max(0.0, vals[i])) for i in order]
+    v = [cols[i] for i in order]                 # right singular vectors (rows of Vt)
+    u = []
+    for i in range(3):
+        if s[i] < 1e-14:
+            return None
+        # U's column i is H v_i / s_i
+        u.append([sum(h[j][k] * v[i][k] for k in range(3)) / s[i] for j in range(3)])
+    big = [[u[j][i] for j in range(3)] for i in range(3)]     # U: rows x cols
+    vt = [[v[i][j] for j in range(3)] for i in range(3)]      # Vt: rows are v_i
+    return big, s, vt
+
+
+def _kabsch_pure(x, y, fix_scale=None):
+    """The promoted `kabsch` formula, in pure Python (same steps, no numpy)."""
+    mx = [sum(p[k] for p in x) / len(x) for k in range(3)]
+    my = [sum(p[k] for p in y) / len(y) for k in range(3)]
+    xc = [[p[k] - mx[k] for k in range(3)] for p in x]
+    yc = [[p[k] - my[k] for k in range(3)] for p in y]
+    h = [[sum(xc[i][a] * yc[i][b] for i in range(len(x))) for b in range(3)] for a in range(3)]
+    u, sv, vt = _svd3(h)
+    sign = 1.0 if _mat3_det(_mat3_mul(_mat3_t(vt), _mat3_t(u))) >= 0 else -1.0
+    d = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, sign]]
+    r = _mat3_mul(_mat3_mul(_mat3_t(vt), d), _mat3_t(u))
+    varx = sum(sum(c * c for c in row) for row in xc)
+    s_free = (sv[0] + sv[1] + sign * sv[2]) / varx if varx > 1e-18 else 1.0
+    s = s_free if fix_scale is None else float(fix_scale)
+    t = [my[k] - s * sum(r[k][j] * mx[j] for j in range(3)) for k in range(3)]
+    return s_free, s, r, t
+
+
+def check_detail_bind():
+    """The Police_Shirt welded-shell recipe, and the pure rules it rests on.
+
+    `items.py` row + the two promoted Blender scripts.  The weld's island selection and the bind's
+    Kabsch are tested as algorithms here, in pure Python, so the rule is covered without a Blender
+    launch; the file's own det +1 lines are asserted from the source.
+    """
+    item = "Police_Shirt"
+    row = items.resolve(item)
+    method = row.get("fit_method") or {}
+    check("detail_bind: Police_Shirt runs a drape on both bodies",
+          set(method) == {"M", "F"} and all(c[0] == "drape" for c in method.values()),
+          repr({k: v[0] for k, v in method.items()}))
+    for tag, scale in (("M", "0.7118"), ("F", "0.6707")):
+        args = (method.get(tag) or ("", ""))[1].split()
+        check("detail_bind: %s scale is the solved %s" % (tag, scale),
+              "--scale" in args and args[args.index("--scale") + 1] == scale
+              and "--post-sim-hem" in args and "--preset" in args,
+              " ".join(args))
+    check("detail_bind: Police_Shirt declares the new row key",
+          row.get("detail_bind") is True, repr(row.get("detail_bind")))
+    check("detail_bind: Police_Shirt no longer stages a committed selection",
+          not row.get("keep_selected") and item not in items.KEEP_SELECTED
+          and item not in items.KEEP_SELECTED_BODIES, "keep_selected=%r" % row.get("keep_selected"))
+    inert = [name for name in items.ITEMS if items.resolve(name).get("detail_bind")]
+    check("detail_bind: the key defaults OFF on every other row", inert == [item], ", ".join(inert))
+    for name, bad in (("Synthetic", "yes"), ("Synthetic", 1)):
+        try:
+            items.validate_detail_bind(name, bad, {"M": ("drape", "")}, False, False)
+            refused = False
+        except items.ItemError:
+            refused = True
+        check("detail_bind: %r is refused (must be bool)" % (bad,), refused)
+    for label, method, keep in (("no fit_method", {}, False),
+                                ("a posed cell", {"M": ("posed", "")}, False),
+                                ("a kept fit", {"M": ("drape", "")}, True)):
+        try:
+            items.validate_detail_bind("Synthetic", True, method, keep, False)
+            refused = False
+        except items.ItemError:
+            refused = True
+        check("detail_bind: %s is refused" % label, refused)
+    cells = pipeline.method_cells([row], ["Male", "Female"])
+    check("detail_bind: both Police_Shirt cells carry the flag",
+          len(cells) == 2 and all(c["detail_bind"] for c in cells),
+          ", ".join("%s=%r" % (c["object"], c["detail_bind"]) for c in cells))
+    plain = pipeline.method_cells([items.resolve("Long_shirt")], ["Male"])
+    check("detail_bind: an ordinary drape cell does not carry it",
+          bool(plain) and not plain[0]["detail_bind"], "Long_shirt M")
+    check("detail_bind: the weld + bind scripts are the promoted files",
+          os.path.isfile(pipeline.WELD) and os.path.isfile(pipeline.BIND)
+          and pipeline.WELD.endswith("weld_detail_islands.py")
+          and pipeline.BIND.endswith("bind_drape_details.py"),
+          pipeline.WELD)
+
+    # ---- weld island selection: components() finds them, shell_component() takes the LARGEST.
+    weld_src = pipeline.WELD
+
+    class _Edge:
+        def __init__(self, a, b):
+            self.a, self.b = a, b
+
+        def other_vert(self, v):
+            return self.b if v is self.a else self.a
+
+    class _Vert:
+        def __init__(self, i):
+            self.i = i
+            self.link_edges = []
+
+    class _BM:
+        def __init__(self, verts):
+            self.verts = verts
+
+    comps_fn = fit_pure_function(weld_src, "components")
+    shell_fn = fit_pure_function(weld_src, "shell_component")
+    ok = comps_fn is not None and shell_fn is not None
+    found, shell_pick = [], None
+    if ok:
+        verts = [_Vert(i) for i in range(8)]
+        for a, b in ((0, 1), (1, 2), (3, 4), (4, 5), (5, 6), (6, 7)):
+            e = _Edge(verts[a], verts[b])
+            verts[a].link_edges.append(e)
+            verts[b].link_edges.append(e)
+        found = sorted(len(c) for c in comps_fn(_BM(verts)))
+        shell_pick = len(shell_fn(comps_fn(_BM(verts))))
+    check("detail_bind: the weld finds connected components", found == [3, 5], repr(found))
+    check("detail_bind: the weld's shell is the LARGEST island", shell_pick == 5, repr(shell_pick))
+
+    # ---- Kabsch: det +1 and a known similarity recovered.
+    with open(pipeline.BIND, encoding="utf-8") as handle:
+        bind_src = handle.read()
+    check("detail_bind: the bind's Kabsch is constrained to det +1",
+          "d = np.sign(np.linalg.det(Vt.T @ U.T))" in bind_src
+          and "R = Vt.T @ D @ U.T" in bind_src
+          and "t = my - s * (R @ mx)" in bind_src, "source lines present")
+    kabsch_fn = fit_pure_function(pipeline.BIND, "kabsch")
+    residuals_fn = fit_pure_function(pipeline.BIND, "residuals")
+    check("detail_bind: the bind still has kabsch + residuals",
+          kabsch_fn is not None and residuals_fn is not None, pipeline.BIND)
+    # A regular tetrahedron's centred covariance is isotropic, so the SVD of H = Xc^T Yc is k*R^T and
+    # the free scale/rotation are the ones used to build Y.  Known transform: 30 deg about Z, s=1.7.
+    c30, s30 = math.cos(math.radians(30.0)), math.sin(math.radians(30.0))
+    rot = [[c30, -s30, 0.0], [s30, c30, 0.0], [0.0, 0.0, 1.0]]
+    scale = 1.7
+    x = [(1.0, 1.0, 1.0), (1.0, -1.0, -1.0), (-1.0, 1.0, -1.0), (-1.0, -1.0, 1.0)]
+    shift = (0.12, -0.34, 0.56)
+    y = [[scale * sum(rot[i][j] * p[j] for j in range(3)) + shift[i] for i in range(3)] for p in x]
+    s_free, s_used, r, t = _kabsch_pure(x, y)
+    det = _mat3_det(r)
+    err = max(abs(r[i][j] - rot[i][j]) for i in range(3) for j in range(3))
+    terr = max(abs(t[i] - shift[i]) for i in range(3))
+    check("detail_bind: Kabsch recovers a known similarity (det +1)",
+          abs(det - 1.0) < 1e-9 and abs(s_used - scale) < 1e-9 and err < 1e-9 and terr < 1e-9,
+          "det %.12f scale %.9f rot_err %.2e t_err %.2e" % (det, s_used, err, terr))
+    # A REFLECTED target must still return a proper rotation (the pipeline's recorded failure mode).
+    mirror = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0]]
+    ym = [[sum(mirror[i][j] * p[j] for j in range(3)) for i in range(3)] for p in x]
+    _sf, _sm, rm, _tm = _kabsch_pure(x, ym)
+    check("detail_bind: a reflected target still yields det +1",
+          abs(_mat3_det(rm) - 1.0) < 1e-9, "det %.12f" % _mat3_det(rm))
+    _sf2, s_fix, rf, tf = _kabsch_pure(x, y, fix_scale=2.25)
+    check("detail_bind: a fixed scale is used verbatim",
+          s_fix == 2.25 and abs(_mat3_det(rf) - 1.0) < 1e-9, "s=%.3f" % s_fix)
+
+
 def check_record_mechanisms():
     """Step-0 mechanisms: rejected trials, the match watermark and the read-only report overrides."""
     import garment_record as record
@@ -2182,6 +2388,8 @@ def main():
     check_fit_args()
     print("\n-- per-row fit methods")
     check_fit_method()
+    print("\n-- welded-shell detail bind (Police_Shirt)")
+    check_detail_bind()
     print("\n-- record mechanisms")
     check_record_mechanisms()
     print("\n-- base-input normalisation")
