@@ -23,6 +23,17 @@
 // so a collapsed vertex inherits a SURVIVING vertex's weights wholesale. Consequence for callers: no
 // count-based check ("are all vertices weighted?") can detect a bad carry. Tiers must be validated by
 // weight fidelity against LOD0 and by a render, not by counting.
+//
+// WHICH OPTION ACTUALLY SETS THE FLOOR. At LOD1 all three preservation flags are on, so they are the
+// binding constraint there. At LOD2/LOD3 they are NOT enough to explain the count: even with every
+// flag off, the vendored simplifier still refuses a collapse whose two endpoints carry DIFFERENT
+// border/seam/foldover flags (MeshSimplifier.cs:846-854 - unconditional). EnableSmartLink welds each
+// coincident UV-island border vertex into a uvSeamEdge/uvFoldoverEdge FLAG, so every UV island keeps a
+// rim of seam-vs-interior triangles that no option can relax. Measured offline on 20261027 (48k tris,
+// 5 submeshes): all flags off = 6,189 triangles, of which 6,171 are the atlas submesh; its 1,444
+// islands make it stop at ~4.3 triangles each. The alpha cards (5,390 tris) collapse to 18 - they are
+// NOT the floor. LOD2/LOD3 therefore WELD exact duplicate positions (and equal bone weights) first;
+// the seam flags disappear and the triangles reach their targets. See CivilianTierSimplifier.Weld.cs.
 
 using System.Text;
 using UnityMeshSimplifier;
@@ -32,17 +43,70 @@ using Object = UnityEngine.Object;
 namespace Zombera.Editor
 {
     /// <summary>Reduces a mesh to a fraction of its triangles, preserving seams, weights and bindings.</summary>
-    public static class CivilianTierSimplifier
+    public static partial class CivilianTierSimplifier
     {
         /// <summary>
         ///     The lowest ratio the bisection will try. NOT zero: <c>SimplifyMesh</c> clamps its input, so a
         ///     quality of 0 is a legal no-op rather than "remove everything", and a probe there would waste
-        ///     one of the eight iterations reporting the source count back.
+        ///     one bisection step reporting the source count back.
         /// </summary>
         private const float MinimumQuality = 0.01f;
 
-        /// <summary>Eight halvings of 0.01..1.0, which is finer than the preservation flags let the count move.</summary>
+        /// <summary>
+        ///     Default eight halvings of 0.01..1.0, fine enough for the far levels. LOD1 passes a larger
+        ///     budget because its 5,000 target can sit between two of these samples (see
+        ///     SimplifyToTriangles' explicit-iterations overload).
+        /// </summary>
         private const int TargetIterations = 8;
+
+        /// <summary>
+        ///     Which edge classes the simplifier must refuse to collapse. The package ties every collapse
+        ///     to two vertex flags (border / UV seam / UV foldover); a level that keeps all three cannot
+        ///     reduce a UMA body past the count of triangles those flags freeze.
+        /// </summary>
+        public readonly struct Preservation
+        {
+            public readonly bool Borders;
+            public readonly bool UvSeams;
+            public readonly bool UvFoldovers;
+
+            public Preservation(bool borders, bool uvSeams, bool uvFoldovers)
+            {
+                Borders = borders;
+                UvSeams = uvSeams;
+                UvFoldovers = uvFoldovers;
+            }
+
+            /// <summary>Every flag kept. The highest-quality set, used for the LOD1 level.</summary>
+            public static Preservation All => new Preservation(true, true, true);
+
+            /// <summary>
+            ///     Only open rims kept. Collapsing a UV seam keeps the surviving vertex's UV, so the atlas
+            ///     stretches on the affected triangles; keeping the rims protects the silhouette. Used for
+            ///     the far levels, where a character is a handful of pixels tall.
+            /// </summary>
+            public static Preservation RimsOnly => new Preservation(true, false, false);
+
+            /// <summary>Nothing kept. The diagnostic set the LOD probe compares against.</summary>
+            public static Preservation None => new Preservation(false, false, false);
+
+            public string Describe()
+            {
+                if (!Borders && !UvSeams && !UvFoldovers) return "none";
+
+                var builder = new StringBuilder(24);
+                if (Borders) builder.Append("borders");
+                if (UvSeams) Append(builder, "uv-seams");
+                if (UvFoldovers) Append(builder, "uv-foldovers");
+                return builder.ToString();
+            }
+
+            private static void Append(StringBuilder builder, string value)
+            {
+                if (builder.Length > 0) builder.Append(',');
+                builder.Append(value);
+            }
+        }
 
         /// <summary>
         ///     The best ratio found for an ABSOLUTE triangle target, and the counts it ACTUALLY achieved -
@@ -66,15 +130,39 @@ namespace Zombera.Editor
 
         /// <summary>
         ///     Simplifies <paramref name="source" /> to approximately <paramref name="quality" /> of its
+        ///     triangle count, preserving every flagged edge class. Returns null only if the source is
+        ///     unusable.
+        /// </summary>
+        public static Mesh Simplify(Mesh source, float quality, StringBuilder log)
+        {
+            return Simplify(source, quality, Preservation.All, log);
+        }
+
+        /// <summary>
+        ///     Simplifies <paramref name="source" /> to approximately <paramref name="quality" /> of its
         ///     triangle count. Returns null only if the source is unusable.
         /// </summary>
         /// <remarks>
-        ///     <paramref name="quality" /> is a REQUEST. The preservation flags below forbid collapses
-        ///     across UV seams, borders and foldovers, so the achieved count lands above the target -
-        ///     the same behaviour <c>decimate-lod-tiers.py</c> documents for the Blender chain. Callers
-        ///     must report the achieved count, never the requested one.
+        ///     <paramref name="quality" /> is a REQUEST. The preservation flags forbid collapses across UV
+        ///     seams, borders and foldovers, so the achieved count lands above the target - the same
+        ///     behaviour <c>decimate-lod-tiers.py</c> documents for the Blender chain. Callers must report
+        ///     the achieved count, never the requested one.
         /// </remarks>
-        public static Mesh Simplify(Mesh source, float quality, StringBuilder log)
+        public static Mesh Simplify(Mesh source, float quality, Preservation preservation, StringBuilder log)
+        {
+            return Simplify(source, quality, preservation, null, log);
+        }
+
+        /// <summary>
+        ///     Simplifies <paramref name="source" /> over a SUBSET of its submeshes.
+        /// </summary>
+        /// <param name="keepSubMeshes">
+        ///     Submesh indices to feed the simplifier, in output order; null means all of them. The
+        ///     vertex array is untouched, so unreferenced vertices contribute no triangles and are
+        ///     dropped by CompactMesh.
+        /// </param>
+        private static Mesh Simplify(
+            Mesh source, float quality, Preservation preservation, int[] keepSubMeshes, StringBuilder log)
         {
             if (source == null)
             {
@@ -93,14 +181,26 @@ namespace Zombera.Editor
             var simplifier = new MeshSimplifier();
             simplifier.Initialize(source);
 
+            // Feeds only the kept submeshes. Initialize already copied the attributes, so the
+            // unreferenced vertices stay in the array and simply contribute no triangles; CompactMesh
+            // drops them from the result.
+            if (keepSubMeshes != null)
+            {
+                simplifier.ClearSubMeshes();
+                for (var i = 0; i < keepSubMeshes.Length; i++)
+                    simplifier.AddSubMeshTriangles(source.GetTriangles(keepSubMeshes[i]));
+            }
+
             var options = simplifier.SimplificationOptions;
 
-            // SEAM PRESERVATION IS WHAT PROTECTS THE SHARED ATLAS. A collapse across a UV seam merges two
-            // islands into one face, and one face carries one set of UVs - so the texture tears along it.
-            // These cost reduction, which is why the achieved count is reported rather than assumed.
-            options.PreserveBorderEdges = true;
-            options.PreserveUVSeamEdges = true;
-            options.PreserveUVFoldoverEdges = true;
+            // A SEAM IS A UV-ISLAND BOUNDARY, AND COLLAPSING IT MERGES TWO ISLANDS INTO ONE FACE, which
+            // carries one set of UVs - the texture tears along it. That is why the near LOD keeps the
+            // seam and border flags. The far LODs drop them deliberately: the alternative measured on
+            // 20261027 is a 19,698-triangle floor, and at 12%/4% screen height a stretched island edge
+            // is cheaper than a duplicate silhouette.
+            options.PreserveBorderEdges = preservation.Borders;
+            options.PreserveUVSeamEdges = preservation.UvSeams;
+            options.PreserveUVFoldoverEdges = preservation.UvFoldovers;
 
             // Smart linking treats vertices at the same position as one vertex while keeping their
             // attributes separate. Without it, quantised positions produce holes in the decimated mesh.
@@ -146,35 +246,119 @@ namespace Zombera.Editor
         /// </remarks>
         public static TriangleTarget SimplifyToTriangles(Mesh source, int targetTriangles, StringBuilder log)
         {
+            return SimplifyToTriangles(source, targetTriangles, Preservation.All, log);
+        }
+
+        /// <summary>
+        ///     Simplifies towards <paramref name="targetTriangles" /> while keeping only the edge classes
+        ///     named by <paramref name="preservation" />.
+        /// </summary>
+        public static TriangleTarget SimplifyToTriangles(
+            Mesh source, int targetTriangles, Preservation preservation, StringBuilder log)
+        {
+            return SimplifyToTriangles(source, targetTriangles, preservation, null, false, log);
+        }
+
+        /// <summary>
+        ///     Simplifies towards <paramref name="targetTriangles" /> over a SUBSET of the submeshes and,
+        ///     optionally, after welding exact duplicate positions.
+        /// </summary>
+        /// <param name="keepSubMeshes">Submesh indices to keep, in order; null keeps all.</param>
+        /// <param name="weldDuplicatePositions">
+        ///     Merge vertices that share a position AND identical bone weights before simplifying.
+        ///     Required for the far levels: SmartLink turns every coincident BORDER vertex into a
+        ///     seam/foldover FLAG, and the package's class-equality gate (MeshSimplifier.cs:846-854)
+        ///     refuses a seam-to-interior collapse even when <c>PreserveUVSeamEdges</c> is false. The
+        ///     flags are what freeze the UV-island rims; removing the duplicates removes the flags.
+        /// </param>
+        public static TriangleTarget SimplifyToTriangles(
+            Mesh source, int targetTriangles, Preservation preservation,
+            int[] keepSubMeshes, bool weldDuplicatePositions, StringBuilder log)
+        {
+            return SimplifyToTriangles(
+                source, targetTriangles, preservation, keepSubMeshes, weldDuplicatePositions,
+                TargetIterations, false, log);
+        }
+
+        /// <summary>
+        ///     As above, with an explicit bisection budget. LOD1 asks for a finer solve because the
+        ///     default eight probes can stop a few triangles ABOVE its 5,000 target; LOD2/LOD3 keep the
+        ///     default so their baked meshes do not change.
+        /// </summary>
+        /// <param name="preferAtOrBelow">
+        ///     LOD1's budget is a CAP, not a midpoint: when true the solver keeps the HIGHEST achieved
+        ///     count at or below the target and only overshoots when no probe reached it. The far levels
+        ///     keep the default closest-count rule, so their baked meshes do not change.
+        /// </param>
+        public static TriangleTarget SimplifyToTriangles(
+            Mesh source, int targetTriangles, Preservation preservation,
+            int[] keepSubMeshes, bool weldDuplicatePositions, int iterations, bool preferAtOrBelow,
+            StringBuilder log)
+        {
             if (source == null || !source.isReadable || targetTriangles <= 0)
             {
                 log?.AppendLine("  target simplify SKIPPED: unusable source or target " + targetTriangles);
                 return default;
             }
 
+            if (!ValidateKeep(source, keepSubMeshes, log)) return default;
+
+            var input = source;
+            var ownsInput = false;
+            if (weldDuplicatePositions)
+            {
+                input = BuildWeldedMesh(source, log);
+                ownsInput = input != null;
+                if (input == null)
+                {
+                    log?.AppendLine("  weld SKIPPED: using the unwelded source (counts will sit at the seam floor)");
+                    input = source;
+                }
+            }
+
+            try
+            {
+                return Bisect(input, targetTriangles, preservation, keepSubMeshes, iterations,
+                    preferAtOrBelow, log);
+            }
+            finally
+            {
+                if (ownsInput) Object.DestroyImmediate(input);
+            }
+        }
+
+        /// <summary>The bisection, on the mesh it is given (which it does not own).</summary>
+        private static TriangleTarget Bisect(
+            Mesh input, int targetTriangles, Preservation preservation, int[] keepSubMeshes,
+            int iterations, bool preferAtOrBelow, StringBuilder log)
+        {
             var best = default(TriangleTarget);
-            var bestDelta = int.MaxValue;
+            var hasBest = false;
             var low = MinimumQuality;
             var high = 1f;
+            var probes = Mathf.Max(1, iterations);
 
-            for (var i = 0; i < TargetIterations; i++)
+            log?.AppendLine("  target " + targetTriangles + " t: preservation=" + preservation.Describe() +
+                            " keep=" + DescribeKeep(keepSubMeshes) + " probes=" + probes);
+
+            for (var i = 0; i < probes; i++)
             {
                 var quality = (low + high) * 0.5f;
-                var probe = ProbeAt(source, quality, out var triangles);
+                var probe = ProbeAt(input, quality, preservation, keepSubMeshes, out var triangles);
                 if (probe == null)
                 {
                     log?.AppendLine("  target simplify: probe at quality " + quality + " produced no mesh; stopping");
                     break;
                 }
 
-                var delta = Mathf.Abs(triangles - targetTriangles);
-                log?.AppendLine("  target " + targetTriangles + " t: probe " + (i + 1) + "/" + TargetIterations +
+                log?.AppendLine("  target " + targetTriangles + " t: probe " + (i + 1) + "/" + probes +
                                 " quality=" + quality.ToString("F4") + " -> " + triangles + " t");
-                if (delta < bestDelta)
+                if (!hasBest ||
+                    IsBetterCandidate(triangles, best.Triangles, targetTriangles, preferAtOrBelow))
                 {
                     if (best.Mesh != null) Object.DestroyImmediate(best.Mesh);
                     best = new TriangleTarget(probe, quality, triangles);
-                    bestDelta = delta;
+                    hasBest = true;
                 }
                 else
                 {
@@ -182,24 +366,70 @@ namespace Zombera.Editor
                 }
 
                 // Too many triangles means the ratio was too generous, so the upper half goes - and the other
-                // way round. Never trust the direction to be monotonic; the closest probe is kept regardless.
+                // way round. Never trust the direction to be monotonic; the rule above keeps the best probe
+                // seen regardless of which half it came from.
                 if (triangles > targetTriangles) high = quality;
                 else low = quality;
             }
 
             log?.AppendLine("  target " + targetTriangles + " t: best quality=" + best.Quality.ToString("F4") +
-                            " achieved " + best.Triangles + " t (" + bestDelta + " off)");
+                            " achieved " + best.Triangles + " t (" +
+                            Mathf.Abs(best.Triangles - targetTriangles) + " off)");
             return best;
         }
 
+        /// <summary>
+        ///     LOD1's cap rule keeps the highest count that does not exceed the target; the far levels keep
+        ///     the closest count on either side. When the cap is unreachable the closest overshoot wins.
+        /// </summary>
+        private static bool IsBetterCandidate(
+            int candidate, int best, int targetTriangles, bool preferAtOrBelow)
+        {
+            if (!preferAtOrBelow)
+                return Mathf.Abs(candidate - targetTriangles) < Mathf.Abs(best - targetTriangles);
+
+            var candidateFits = candidate <= targetTriangles;
+            var bestFits = best <= targetTriangles;
+            if (candidateFits != bestFits) return candidateFits;
+            return candidateFits ? candidate > best : candidate < best;
+        }
+
+        /// <summary>Rejects an out-of-range submesh index before a probe is spent on it.</summary>
+        private static bool ValidateKeep(Mesh source, int[] keepSubMeshes, StringBuilder log)
+        {
+            if (keepSubMeshes == null) return true;
+            if (keepSubMeshes.Length == 0)
+            {
+                log?.AppendLine("  target simplify SKIPPED: no submeshes kept");
+                return false;
+            }
+
+            for (var i = 0; i < keepSubMeshes.Length; i++)
+            {
+                if (keepSubMeshes[i] >= 0 && keepSubMeshes[i] < source.subMeshCount) continue;
+                log?.AppendLine("  target simplify SKIPPED: submesh " + keepSubMeshes[i] + " is out of range");
+                return false;
+            }
+            return true;
+        }
+
+        private static string DescribeKeep(int[] keepSubMeshes)
+        {
+            if (keepSubMeshes == null) return "all";
+            var names = new string[keepSubMeshes.Length];
+            for (var i = 0; i < names.Length; i++) names[i] = keepSubMeshes[i].ToString();
+            return string.Join(",", names);
+        }
+
         /// <summary>One bisection probe: a FRESH clone in, that clone destroyed, the simplified mesh out.</summary>
-        private static Mesh ProbeAt(Mesh source, float quality, out int triangles)
+        private static Mesh ProbeAt(
+            Mesh input, float quality, Preservation preservation, int[] keepSubMeshes, out int triangles)
         {
             triangles = 0;
-            var clone = Object.Instantiate(source);
+            var clone = Object.Instantiate(input);
             try
             {
-                var result = Simplify(clone, quality, null);
+                var result = Simplify(clone, quality, preservation, keepSubMeshes, null);
                 triangles = Triangles(result);
                 return result;
             }
