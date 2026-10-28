@@ -117,6 +117,7 @@ namespace Zombera.World
             if (entry.Instances.Count == 0) return false;
 
             _tiles[coord] = entry;
+            OnTileNavMeshRegistered(coord);
             return true;
         }
 

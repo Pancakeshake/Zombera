@@ -194,6 +194,7 @@ namespace Zombera.World
             }
 
             _tiles[coord] = pending.Entry;
+            OnTileNavMeshRegistered(coord);
             if (_pendingTileByCoord.TryGetValue(coord, out var info)
                 || TryResolveTileInfoFromStream(coord, out info))
             {

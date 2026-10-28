@@ -297,6 +297,8 @@ namespace Zombera.World
 
             if (!_tiles.Remove(coord, out var entry)) return;
 
+            OnTileNavMeshRemoved(coord);
+
             for (var i = 0; i < entry.Instances.Count; i++)
             {
                 var inst = entry.Instances[i];
@@ -375,6 +377,8 @@ namespace Zombera.World
         {
             var keys = new List<WorldTileCoord>(_tiles.Keys);
             for (var i = 0; i < keys.Count; i++) RemoveTile(keys[i]);
+
+            ClearSeamLinkState();
         }
     }
 }

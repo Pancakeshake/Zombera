@@ -296,6 +296,7 @@ namespace Zombera.World
             }
 
             if (anyInstance) _tiles[coord] = entry;
+            if (anyInstance) OnTileNavMeshRegistered(coord);
 
             return anyInstance;
         }

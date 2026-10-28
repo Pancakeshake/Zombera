@@ -86,6 +86,7 @@ namespace Zombera.World
             }
 
             ProcessQueuedTileBakes();
+            ProcessSeamLinkQueue();
         }
     }
 }

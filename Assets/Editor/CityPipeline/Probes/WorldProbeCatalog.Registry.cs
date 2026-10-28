@@ -244,7 +244,13 @@ namespace Zombera.Editor
                     "marker list is the expected reading either way. Leads with a CROSS-TAB rather than a total, " +
                     "because a building on a road inside a lot rect that is ITSELF on a road (fix lot generation) " +
                     "and one inside a CLEAN lot (fix the skipped containment test) look identical in a count.",
-                    RunBuildingRoadAudit)
+                    RunBuildingRoadAudit),
+                (NavMeshCoverageProbe, 160000,
+                    "Does the world have NavMesh where the player can stand? Samples the spawn area and four 128 m " +
+                    "windows on a 2 m grid, measures the no-NavMesh band across eight tile seams at 0.25 m, and " +
+                    "compares every registered tile's NavMesh height against the live terrain. Writes coverage.json, " +
+                    "coverage.csv and one PNG per area.",
+                    RunNavMeshCoverage)
             };
 
         /// <summary>Runs one probe. Never throws; a failure comes back as <see cref="EditorJobResult"/>.</summary>
