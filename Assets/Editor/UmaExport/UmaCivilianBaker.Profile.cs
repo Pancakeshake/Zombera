@@ -19,6 +19,7 @@ using UMA;
 using UMA.CharacterSystem;
 using UnityEditor;
 using UnityEngine;
+using Zombera.AI;
 using Zombera.UI.Menus.CharacterCreation;
 
 namespace Zombera.Editor

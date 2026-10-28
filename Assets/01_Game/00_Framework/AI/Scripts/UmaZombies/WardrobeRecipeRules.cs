@@ -1,8 +1,9 @@
 // WardrobeRecipeRules.cs
-// ONE source of truth for which baked wardrobe recipes may be worn.
+// ONE source of truth for which baked wardrobe recipes may be worn, shared by the editor bake and the
+// runtime outfit table so the two can never drift apart.
 //
-// The rules used to live inside PlayerOutfitPoolBuilder; they live here so the player pool, the crowd bake
-// and the offline pick proof read the SAME arrays and comparisons instead of three drifting copies.
+// The rules used to live inside PlayerOutfitPoolBuilder; they live here so the player pool, the crowd bake,
+// the baked-body outfit table and the offline pick proof read the SAME arrays and comparisons.
 //
 // Names are matched after the "_Recipe" asset suffix is removed. A prefix covers a whole family
 // (Meshy_*, Shirt_Shell*, T-shirt*), while the exact list drops the unsuffixed fit references that sit
@@ -12,12 +13,12 @@
 // straps item; the exported fit reference split one mesh into two items and drawing both shows it twice.
 //
 // This file is deliberately PURE (no UnityEditor, no UnityEngine) so the offline harness can compile it
-// directly and prove the crowd picks without the editor.
+// directly and prove the crowd picks and the runtime outfit lookups without the editor.
 
 using System;
 using System.Collections.Generic;
 
-namespace Zombera.Editor
+namespace Zombera.AI
 {
     /// <summary>Shared deny-list, pair rule and race-suffix rules for baked wardrobe recipes.</summary>
     public static class WardrobeRecipeRules
@@ -75,6 +76,23 @@ namespace Zombera.Editor
             return recipeName.EndsWith(RecipeAssetSuffix, StringComparison.OrdinalIgnoreCase)
                 ? recipeName.Substring(0, recipeName.Length - RecipeAssetSuffix.Length)
                 : recipeName;
+        }
+
+        /// <summary>
+        ///     Strips the "_Recipe" asset suffix and the race "_M"/"_F" suffix, so a full recipe asset name
+        ///     maps to the item it represents ("Camo_Boots_M_Recipe" -> "Camo_Boots").
+        /// </summary>
+        public static string ToBaseName(string itemName)
+        {
+            var name = ToItemName(itemName);
+            if (name.Length == 0) return name;
+
+            if (name.EndsWith(MaleSuffix, StringComparison.OrdinalIgnoreCase))
+                return name.Substring(0, name.Length - MaleSuffix.Length);
+            if (name.EndsWith(FemaleSuffix, StringComparison.OrdinalIgnoreCase))
+                return name.Substring(0, name.Length - FemaleSuffix.Length);
+
+            return name;
         }
 
         /// <summary>True when the recipe is denied for every body (player pool and crowd alike).</summary>

@@ -18,7 +18,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
-using Zombera.Editor;
+using Zombera.AI;
 
 namespace Zombera.Offline.Wardrobe
 {

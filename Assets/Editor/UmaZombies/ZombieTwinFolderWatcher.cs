@@ -85,6 +85,8 @@ namespace Zombera.Editor
             try
             {
                 Debug.Log("[ZombieTwinFolderWatcher] " + UmaCivilianBaker.RebuildZombieCatalog());
+                var outfitEntries = BakedBodyOutfitTableBuilder.Rebuild();
+                Debug.Log("[ZombieTwinFolderWatcher] baked outfit table rebuilt: " + outfitEntries.Count + " entries.");
             }
             catch (Exception exception)
             {

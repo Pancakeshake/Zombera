@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using UMA.CharacterSystem;
 using UnityEditor;
 using UnityEngine;
+using Zombera.AI;
 
 namespace Zombera.Editor
 {

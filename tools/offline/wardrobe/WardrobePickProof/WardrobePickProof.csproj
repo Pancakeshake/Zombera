@@ -15,7 +15,7 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <!-- The PRODUCTION rules file, linked (never copied), so the proof runs the shipped deny list. -->
-    <Compile Include="..\..\..\..\Assets\Editor\UmaZombies\WardrobeRecipeRules.cs">
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\AI\Scripts\UmaZombies\WardrobeRecipeRules.cs">
       <Link>Linked\WardrobeRecipeRules.cs</Link>
     </Compile>
   </ItemGroup>
