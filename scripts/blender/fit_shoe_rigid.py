@@ -45,6 +45,8 @@ from mathutils import Matrix
 from mathutils.bvhtree import BVHTree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import shoe_strap  # noqa: E402  (the opt-in strap conform; pure split + push, no bpy at import)
 SINK = 0.009          # sole 9 mm under the foot's lowest point
 FOOT_Z = 0.11         # foot detector for the frame (below the ankle plane)
 WIDEN_CAP = 1.08
@@ -912,6 +914,53 @@ def build_cell(item, tag, body, rig, src, cfg, layout, material, groups, meta):
     if cfg.get("cover", False):
         faces, cover_stats = cover_backfaces(v, faces, meta["ankle"])
 
+    # STRAP CONFORM (opt-in per registry row; Black_Thongs today). Two modes, behind the SAME flag:
+    #   True     - lift the AUTHORED band over the foot (THONGSTRAP2; still the fallback);
+    #   "yband"  - DELETE the authored band and build a clean swept Y-strap per foot (THONGSTRAP3).
+    # The sole is never touched in either mode. OFF (False) for every other shoe_rigid row.
+    strap_stats = {"enabled": False}
+    strap_mode = shoe_strap.mode(item)
+    if strap_mode == shoe_strap.YB_MODE:
+        cen_x = 0.5 * (float(meta["body_v"][:, 0].min()) + float(meta["body_v"][:, 0].max()))
+        new_v, new_uv, new_f, new_offs, new_map = [], [], [], [0], []
+        side_stats = []
+        for si in (0, 1):
+            sl = np.arange(offs[si], offs[si + 1])
+            block_f = [[int(i) - offs[si] for i in f] for f in faces
+                       if offs[si] <= min(f) and max(f) < offs[si + 1]]
+            sv2, suv2, sf2, st2 = shoe_strap.build_yband_side(
+                v[sl], uv[sl], block_f, meta["body_v"], meta["body_f"], fr[si], cen_x,
+                -1.0 if si == 0 else 1.0)
+            new_v.append(sv2)
+            new_uv.append(suv2)
+            new_f += [[int(i) + new_offs[-1] for i in f] for f in sf2]
+            new_offs.append(new_offs[-1] + len(sv2))
+            new_map.append(np.full(len(sv2), -1, dtype=np.int32))
+            side_stats.append(st2)
+        v = np.vstack(new_v)
+        uv = np.vstack(new_uv)
+        faces = new_f
+        offs = new_offs
+        map_src = new_map
+        worst = max([s.get("inside_frac_after", 0.0) for s in side_stats] or [0.0])
+        strap_stats = {"enabled": True, "mode": shoe_strap.YB_MODE, "sides": side_stats,
+                       "inside_frac_after": worst,
+                       "signed_after_mm": {"p05": min([s["signed_after_mm"]["p05"] for s in side_stats]),
+                                           "p50": float(np.mean([s["signed_after_mm"]["p50"]
+                                                                 for s in side_stats])),
+                                           "p95": max([s["signed_after_mm"]["p95"]
+                                                       for s in side_stats])},
+                       "max_gap_mm": max([s["max_gap_mm"] for s in side_stats])}
+        log(item, tag, "Y-band", "strap n %d/%d" % (side_stats[0]["strap_n"], side_stats[1]["strap_n"]),
+            "inside %.3f/%.3f" % (side_stats[0]["inside_frac_after"],
+                                  side_stats[1]["inside_frac_after"]),
+            "max gap %.1f/%.1f mm" % (side_stats[0]["max_gap_mm"], side_stats[1]["max_gap_mm"]))
+    elif strap_mode is True:
+        v, strap_stats = shoe_strap.conform_strap(v, faces, meta["body_v"], meta["body_f"])
+        log(item, tag, "strap conform", "inside %.3f -> %.3f" % (strap_stats["inside_frac_before"],
+                                                                strap_stats["inside_frac_after"]),
+            "max move %.1f mm" % strap_stats["max_move_mm"])
+
     name = "%s_%s" % (item, tag)
     ob = make_object(name, v, faces, uv, material)
     for si, side in ((0, "Right"), (1, "Left")):
@@ -969,6 +1018,7 @@ def build_cell(item, tag, body, rig, src, cfg, layout, material, groups, meta):
         "collar_fit": collar_stats,
         "local_sha1": co_sha1(local_coords),
         "world_sha1": co_sha1([tuple(x) for x in v]),
+        "strap_conform": strap_stats,
     }
     data["_npz"] = {"world_v": v, "faces": np.array(faces, dtype=object), "uv": uv,
                     "map_src": np.concatenate(map_src), "src_cat": meta["src_cat"],
@@ -1106,9 +1156,15 @@ def main():
     total = len(report["cells"])
     bad = [k for k, c in report["cells"].items()
            if not (0.999 <= c["weights"]["sum_min"] and c["weights"]["sum_max"] <= 1.001)]
+    strap_bad = [k for k, c in report["cells"].items()
+                 if (c.get("strap_conform") or {}).get("enabled")
+                 and c["strap_conform"]["inside_frac_after"] > 0.02]
     log("SHOE_RIGID_SAVED|%s|cells=%d|weights_bad=%d" % (args.cells_out, total, len(bad)))
     if bad:
         raise SystemExit("weight sums outside 0.999..1.001 for %s" % ", ".join(bad))
+    if strap_bad:
+        raise SystemExit("strap conform left >2%% of the strap inside the foot for %s"
+                         % ", ".join(strap_bad))
 
 
 if __name__ == "__main__":

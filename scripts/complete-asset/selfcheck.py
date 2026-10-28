@@ -46,6 +46,7 @@ import switch_rules_extra     # noqa: E402  (pure rules + lazy-bpy measurement h
 import retopo_reuse           # noqa: E402  (pure: the retopo-reuse decision)
 import tiling_uv              # noqa: E402  (bpy optional; compute_tiling is the pure UVTile core)
 import sleeve_zip             # noqa: E402  (pure helpers; bpy optional, so --check imports it)
+import shoe_strap             # noqa: E402  (pure band split + feather; no bpy/numpy at import)
 
 _results = []
 
@@ -3560,6 +3561,211 @@ def check_texture_fingerprint():
           == "base_color=aaaaaaaa normal=bbbbbbbb")
 
 
+def check_strap_conform():
+    """The opt-in strap conform: the flag is on ONE row, and the pure split/feather rules hold.
+
+    No bpy/numpy: `shoe_strap` keeps the topological split, the sole rule and the feather pure, so
+    the recipe's decision can be checked without opening a blend.
+    """
+    check("strap_conform: defaults OFF in the registry",
+          shoe_strap.STRAP_FLAG == "strap_conform"
+          and [n for n in items.ITEMS
+               if (items.resolve(n).get("strap_conform") or False)] == ["Black_Thongs"],
+          ", ".join(n for n in items.ITEMS
+                    if (items.resolve(n).get("strap_conform") or False)) or "none")
+    check("strap_conform: Black_Thongs (and only it) opts in",
+          items.resolve("Black_Thongs").get("strap_conform") == "yband"
+          and items.resolve("Black_Canvas_Shoes").get("strap_conform") is False,
+          "mode=%r" % (items.resolve("Black_Thongs").get("strap_conform"),))
+    check("strap_conform: the fit script checks the flag and calls the helper",
+          "shoe_strap.mode(item)" in open(
+              os.path.abspath(os.path.join(HERE, "..", "blender", "fit_shoe_rigid.py")),
+              encoding="utf-8").read()
+          and "shoe_strap.build_yband_side(" in open(
+              os.path.abspath(os.path.join(HERE, "..", "blender", "fit_shoe_rigid.py")),
+              encoding="utf-8").read()
+          and "shoe_strap.conform_strap(" in open(
+              os.path.abspath(os.path.join(HERE, "..", "blender", "fit_shoe_rigid.py")),
+              encoding="utf-8").read(), "flag + yband + lift")
+    check("strap_conform: the clearance is 2-3 mm and the clamp floor is 2 mm",
+          0.002 <= shoe_strap.STRAP_CLEARANCE <= 0.003
+          and shoe_strap.STRAP_MIN_CLEARANCE <= shoe_strap.STRAP_CLEARANCE,
+          "%.4f / %.4f m" % (shoe_strap.STRAP_CLEARANCE, shoe_strap.STRAP_MIN_CLEARANCE))
+    # The 1000 pass was per-vertex nearest-surface snapping and destroyed the shape. The lift is
+    # one smooth field: 0 at the sole anchors, 1 over the arch, so the toe post stays on the sole.
+    check("strap_conform: the lift is a 0..1 smoothstep from the sole anchors",
+          shoe_strap.smoothstep(0.004, 0.045, 0.004) == 0.0
+          and shoe_strap.smoothstep(0.004, 0.045, 0.045) == 1.0
+          and 0.0 < shoe_strap.smoothstep(0.004, 0.045, 0.020) < 1.0,
+          "mid=%.4f" % shoe_strap.smoothstep(0.004, 0.045, 0.020))
+    check("strap_conform: the lift weight is 0 on the sole contact and full over the arch",
+          shoe_strap.lift_weight(0.0) == 0.0
+          and shoe_strap.lift_weight(shoe_strap.LIFT_FULL) == 1.0
+          and shoe_strap.LIFT_START < shoe_strap.LIFT_FULL < shoe_strap.RAY_UP,
+          "%.3f..%.3f m" % (shoe_strap.LIFT_START, shoe_strap.LIFT_FULL))
+    check("strap_conform: the ray starts above the foot but below the shin",
+          shoe_strap.FOOT_Z < shoe_strap.RAY_UP + 0.05
+          and shoe_strap.RAY_UP >= 0.20, "%.2f m" % shoe_strap.RAY_UP)
+
+    # A two-slab + band mesh with UV-split duplicates: merge must give 3 components, and only the
+    # two slabs (the ones carrying the lowest z) are sole.
+    v = [(-1.0, 0.0, 0.0), (-1.0, 1.0, 0.0), (-1.0, 1.0, 0.02), (-1.0, 0.0, 0.02),
+         (1.0, 0.0, 0.0), (1.0, 1.0, 0.0), (1.0, 1.0, 0.02), (1.0, 0.0, 0.02),
+         (-1.0, 0.5, 0.03), (-1.0, 0.5, 0.05), (-1.0, 0.6, 0.05), (-1.0, 0.6, 0.03),
+         (1.0, 0.5, 0.03), (1.0, 0.5, 0.05), (1.0, 0.6, 0.05), (1.0, 0.6, 0.03)]
+    faces = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4],
+             [8, 9], [9, 10], [10, 11], [11, 8], [12, 13], [13, 14], [14, 15], [15, 12]]
+    uniq, uf, split, labels = shoe_strap.merge_positions(v, faces)
+    check("strap_conform: the UV-split merge restores the authored components",
+          len(uniq) == 16 and len(uf) == 16 and split[16 - 1] == 15, "%d unique" % len(uniq))
+    soles = shoe_strap.sole_labels(uniq, labels)
+    check("strap_conform: the sole is the component carrying the lowest z",
+          len(soles) == 2 and 0.02 == shoe_strap.sole_top_z(uniq, labels, soles),
+          "sole_top=%.4f m" % shoe_strap.sole_top_z(uniq, labels, soles))
+    zs = [p[2] for p in uniq]
+    mask = shoe_strap.strap_mask(zs, 0.02, 0.0015)
+    check("strap_conform: the band is everything above the sole's top plane",
+          sum(1 for m in mask if m) == 8
+          and all(m == (p[2] > 0.0215) for m, p in zip(mask, uniq)),
+          "%d band vertex" % sum(1 for m in mask if m))
+    flat = shoe_strap.feather([1.0, 1.0, 1.0], [[1], [0, 2], [1]])
+    check("strap_conform: feathering a constant field changes nothing",
+          flat == [1.0, 1.0, 1.0], repr(flat))
+    spike = shoe_strap.feather([0.0, 1.0, 0.0], [[1], [0, 2], [1]], iterations=2, weight=0.5)
+    check("strap_conform: feathering reduces a spike",
+          0.0 < spike[1] < 1.0 and spike[0] > 0.0 and spike[2] > 0.0,
+          "%.4f" % spike[1])
+    vec = shoe_strap.feather([[0.0, 0.0, 0.0], [0.0, 0.0, 0.02], [0.0, 0.0, 0.0]],
+                             [[1], [0, 2], [1]], iterations=1, weight=0.5)
+    check("strap_conform: feathering is a vector average too",
+          abs(vec[1][2] - 0.01) < 1e-12 and abs(vec[0][2] - 0.01) < 1e-12, repr(vec))
+    check("strap_conform: a point inside needs its full deficit",
+          shoe_strap.clearance_deficit(-0.010) == 0.012
+          and shoe_strap.clearance_deficit(0.005) == 0.0, "deficit")
+
+    def refuses(**over):
+        row = dict(items.resolve("Black_Thongs"), **over)
+        try:
+            items.validate(row)
+            return False
+        except items.ItemError:
+            return True
+    check("strap_conform: refuses a non-bool flag",
+          refuses(strap_conform="yes"), "string")
+    check("strap_conform: refuses it on a non-shoe_rigid row",
+          refuses(fit_method={"M": ("drape", "")}, shoe_scale=None), "drape")
+
+    # ================================ Y-BAND (THONGSTRAP3), pure geometry =====================
+    check("yband: the flag value is the mode string, False everywhere else",
+          items.resolve("Black_Thongs").get("strap_conform") == shoe_strap.YB_MODE == "yband"
+          and [n for n in items.ITEMS
+               if (items.resolve(n).get("strap_conform") or False)] == ["Black_Thongs"]
+          and shoe_strap.mode("Black_Thongs", items) == "yband"
+          and shoe_strap.mode("Black_Canvas_Shoes", items) is False,
+          "Black_Thongs=%r" % (items.resolve("Black_Thongs").get("strap_conform"),))
+    check("yband: width 12-15 mm, thickness 3 mm, bevel and 8-12 segments",
+          0.012 <= shoe_strap.YB_WIDTH <= 0.015
+          and abs(shoe_strap.YB_THICK - 0.003) < 1e-9
+          and 0.0 < shoe_strap.YB_BEVEL < shoe_strap.YB_THICK * 0.5
+          and 8 <= shoe_strap.YB_RINGS <= 12,
+          "%.1f x %.1f mm, %d rings" % (shoe_strap.YB_WIDTH * 1000, shoe_strap.YB_THICK * 1000,
+                                        shoe_strap.YB_RINGS))
+    oct8 = shoe_strap.octagon()
+    sw = max(p[0] for p in oct8) - min(p[0] for p in oct8)
+    sn = max(p[1] for p in oct8) - min(p[1] for p in oct8)
+    check("yband: the cross-section is a closed bevelled strap of the stated size",
+          len(oct8) == 8 and len(set(oct8)) == 8 and abs(sw - shoe_strap.YB_WIDTH) < 1e-9
+          and abs(sn - shoe_strap.YB_THICK) < 1e-9
+          and all(abs(p[1]) <= shoe_strap.YB_THICK * 0.5 + 1e-12 for p in oct8)
+          and oct8[1][1] == shoe_strap.YB_THICK * 0.5 and oct8[0][0] == -shoe_strap.YB_WIDTH * 0.5,
+          "%.4f x %.4f m, 8 corners" % (sw, sn))
+    # CLEARANCE ON SYNTHETIC DATA: a cross-section centred `clearance + t/2` over a flat skin has
+    # its lowest point exactly `clearance` above it, and never below the 1 mm floor.
+    floor = shoe_strap.YB_CLEAR + shoe_strap.YB_THICK * 0.5 + min(p[1] for p in oct8)
+    check("yband: the lowest cross-section point clears a flat skin by the stated clearance",
+          abs(floor - shoe_strap.YB_CLEAR) < 1e-12 and floor >= shoe_strap.YB_MIN_CLEAR >= 0.001,
+          "%.4f m (floor %.4f m)" % (floor, shoe_strap.YB_MIN_CLEAR))
+    check("yband: the clearance clamp never accepts less than the 1 mm minimum",
+          shoe_strap.clearance_deficit(0.0005, shoe_strap.YB_MIN_CLEAR) == 0.0005
+          and shoe_strap.clearance_deficit(0.004, shoe_strap.YB_MIN_CLEAR) == 0.0
+          and shoe_strap.YB_CLEAR >= shoe_strap.YB_MIN_CLEAR,
+          "min %.4f m" % shoe_strap.YB_MIN_CLEAR)
+    d120a, d120b = (1.0, 0.0), (-0.5, 0.8660254037844386)
+    cp = shoe_strap.crotch_point((0.0, 0.0), d120a, d120b, 0.5 * shoe_strap.YB_WIDTH)
+    want = 0.5 * shoe_strap.YB_WIDTH / 0.8660254037844386
+    check("yband: the junction crotch sits h/sin(theta/2) from the junction centre",
+          cp is not None and abs(math.hypot(*cp) - want) < 1e-9
+          and cp[0] > 0.0 and cp[1] > 0.0,
+          "r=%.4f m (want %.4f)" % (math.hypot(*cp) if cp else -1.0, want))
+    check("yband: a near-parallel pair is clamped instead of throwing the crotch away",
+          abs(math.hypot(*shoe_strap.crotch_point((0.0, 0.0), (1.0, 0.0), (1.0, 1e-6),
+                                                 0.5 * shoe_strap.YB_WIDTH))
+              - 3.0 * 0.5 * shoe_strap.YB_WIDTH) < 0.02 * shoe_strap.YB_WIDTH, "clamped")
+    # TOE GAP on synthetic bins: big toe at w 0..20 mm, gap 20..32 mm, second toe 32..50 mm.
+    synth = [0.004 + 0.002 * i for i in range(9)] + [0.036 + 0.002 * i for i in range(8)]
+    gp = shoe_strap.toe_gap(synth)
+    check("yband: the toe post finds the gap after the big toe on synthetic toe points",
+          gp is not None and 0.019 <= gp <= 0.033, "w=%.4f m" % (gp if gp else -1.0))
+    check("yband: a toe set too coarse to show a gap is refused, not guessed",
+          shoe_strap.toe_gap([0.0, 0.001]) is None and shoe_strap.toe_gap([]) is None, "None")
+    a0 = (0.0, 0.0, 0.10)
+    a1 = (0.08, 0.02, 0.01)
+    c = (0.0, 0.0, 0.0)
+    g0, g1, gm = (shoe_strap.arm_guide(c, a0, a1, t) for t in (0.0, 1.0, 0.5))
+    check("yband: the branch guide interpolates its anchors on a smooth arc",
+          sum((g0[i] - a0[i]) ** 2 for i in range(3)) < 1e-18
+          and sum((g1[i] - a1[i]) ** 2 for i in range(3)) < 1e-18
+          and 0.0 < math.sqrt(sum(gm[i] ** 2 for i in range(3))) < 0.12, "arc")
+    # UV PATCH on a synthetic atlas: the island bbox is 0.2..0.8 in u and 0.1..0.5 in v.
+    uvs = [(0.2, 0.1), (0.8, 0.1), (0.8, 0.5), (0.2, 0.5), (0.9, 0.9), (0.95, 0.9), (0.9, 0.95)]
+    fcs = [[0, 1, 2, 3], [4, 5, 6]]
+    patch = shoe_strap.uv_patch(uvs, fcs, [True] * 7)
+    check("yband: the UV patch lies inside the authored band's largest island",
+          patch[4] is True and 0.2 <= patch[0] < patch[1] <= 0.8
+          and 0.1 <= patch[2] < patch[3] <= 0.5,
+          "u %.3f..%.3f v %.3f..%.3f" % patch[:4])
+
+    # ================================ Y-BAND ROUTING / JUNCTION (THONGSTRAP4) =================
+    src = open(os.path.abspath(os.path.join(HERE, "..", "blender", "shoe_strap.py")),
+               encoding="utf-8").read()
+    check("yband: each arm starts from its OWN first ring (junction is a closed manifold)",
+          "base = len(SV)" in src and "base = 0\n" not in src,
+          "base = len(SV)")
+    check("yband: the side arm has a visible skin end and a separate sunk sole-rim end",
+          "def sole_rim(" in src and "def local_sole_top(" in src
+          and "def side_visible(" in src and "a_med = world(u_mid, w_med" in src
+          and "a_vis_med = side_visible(" in src,
+          "rim/local-top/side-visible")
+    check("yband: the guard metric excludes the sunk end caps explicitly",
+          "cm = cap_metric(" in src and "cap_ids" in src and "cap_inside_frac" in src,
+          "cap_metric")
+    check("yband: the routing constants sit in the stated ranges",
+          shoe_strap.YB_SIDE_INSET < 0.002 and shoe_strap.YB_SIDE_SKIN > 0.0
+          and shoe_strap.YB_VIS_OUT > 0.0
+          and shoe_strap.YB_REPAIR_CLEAR >= shoe_strap.YB_MIN_CLEAR >= 0.001
+          and shoe_strap.YB_REPAIR_ROUNDS >= 4,
+          "inset %.4f skin %.4f repair %.4f" % (shoe_strap.YB_SIDE_INSET,
+                                               shoe_strap.YB_SIDE_SKIN,
+                                               shoe_strap.YB_REPAIR_CLEAR))
+    off = shoe_strap.junction_offsets(0.002, 0.003)
+    check("yband: the junction layers follow the skin at the strap's clearance/thickness",
+          off[0] == 0.002 and off[1] == 0.005 and abs((off[1] - off[0]) - 0.003) < 1e-12,
+          "bottom %.4f top %.4f" % off)
+    cm = shoe_strap.cap_metric([-5.0, -5.0, 1.0, 2.0, 3.0, 4.0], [True, True, False, False,
+                                                                  False, False])
+    check("yband: a cap inside the foot does NOT count against the visible guard",
+          cm["cap_n"] == 2 and cm["cap_inside_frac"] == 1.0 and cm["cap_min"] == -5.0
+          and cm["visible_n"] == 4 and cm["visible_inside_frac"] == 0.0
+          and cm["visible_p05"] == 1.0,
+          "visible %.3f cap %.3f" % (cm["visible_inside_frac"], cm["cap_inside_frac"]))
+    cm2 = shoe_strap.cap_metric([-1.0, 2.0], [False, False])
+    check("yband: a visible vertex inside the foot still counts",
+          cm2["visible_inside_frac"] == 0.5 and cm2["visible_min"] == -1.0, "0.5")
+    check("yband: max_in_mask reads only the masked junction vertices",
+          shoe_strap.max_in_mask([1.0, 5.0, 2.0], [False, True, False]) == 5.0
+          and shoe_strap.max_in_mask([], []) == 0.0, "5.0")
+
+
 def main():
     print("=" * 96)
     print("COMPLETE ASSET PIPELINE - self-checks")
@@ -3603,6 +3809,8 @@ def main():
     check_fit_method()
     print("\n-- rigid authored-shoe recipe")
     check_shoe_recipe()
+    print("\n-- opt-in strap conform")
+    check_strap_conform()
     print("\n-- welded-shell detail bind (Police_Shirt)")
     check_detail_bind()
     print("\n-- authored atlas rebind")

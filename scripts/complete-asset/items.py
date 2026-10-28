@@ -1246,6 +1246,13 @@ ITEMS = {
     "Black_Thongs": dict(slot="Feet", poly_budget=500,  # copied from Swat Boots, untested
                          source_clean="rips", openings="none",  # DIFFERS: auto False (0 loops); pin keeps the rips clean explicit
                          fit_method={"M": ("shoe_rigid", ""), "F": ("shoe_rigid", "")},
+                         # OPT-IN strap repair: the rigid placement fits the sole, but the authored
+                         # thong band is built for a lower instep and ends up wholly inside the UMA
+                         # foot (measured build 399: 970/970 strap vertices inside, median -21.9 mm).
+                         # THONGSTRAP3: the band is 3.1x too low to be lifted into shape, so "yband"
+                         # DELETES it and builds a clean swept Y-strap per foot (toe post -> junction
+                         # over the instep -> both sole edges); the sole is rigid.
+                         strap_conform="yband",
                          # A sandal has no collar: the highest "boundary" is the sole rim, not a shaft.
                          shoe_scale=dict(ease=1.06, widen=False, cap=1.08, collar=False,
                                          cover=False, enclose=False),
@@ -1503,6 +1510,12 @@ def resolve(source_object, overrides=None):
     # Black_Boots) has to spell it out.
     merged.setdefault("shoe_scale", None)
     merged.setdefault("shoe_source", source_object)
+    # OPT-IN STRAP REPAIR (`strap_conform`). False on every other row and therefore inert.
+    #   True    - lift the AUTHORED band over the foot (THONGSTRAP2);
+    #   "yband" - delete the authored band and build a fresh swept Y-strap (THONGSTRAP3).
+    # The fit script reads it from this registry (`shoe_strap.mode`) and dispatches; nothing else
+    # consumes it.
+    merged.setdefault("strap_conform", False)
     # DETAIL BIND: a post-drape stage for a garment whose authored detail islands are separate from its
     # structural shell. True = weld the islands to the shell at three rim points before the drape, run
     # the drape on the shell alone, then carry every detail island onto the draped shell with one rigid
@@ -1930,6 +1943,28 @@ def validate_shoe_scale(name, row):
                         % (name, row.get("placer")))
 
 
+def validate_strap_conform(name, row):
+    """`strap_conform` is absent/False on every row but one; a mode needs a shoe_rigid footwear row.
+
+    `True` lifts the authored band (THONGSTRAP2); `"yband"` deletes it and builds a fresh swept
+    Y-strap (THONGSTRAP3). Both are meaningless on a drape or a non-footwear row, so those are
+    refused rather than silently ignored.
+    """
+    value = row.get("strap_conform")
+    if value is None or value is False:
+        return
+    if value not in (True, "yband"):
+        raise ItemError("%r has strap_conform %r; must be False, True or 'yband'" % (name, value))
+    cells = [cell for cell in (row.get("fit_method") or {}).values()
+             if isinstance(cell, (list, tuple)) and len(cell) == 2]
+    if not cells or any(cell[0] != "shoe_rigid" for cell in cells):
+        raise ItemError("%r sets strap_conform but its fit_method cells are %s; the band conform is "
+                        "part of the shoe_rigid recipe" % (name, [c[0] for c in cells]))
+    if row.get("placer") != "boots":
+        raise ItemError("%r sets strap_conform but its placer is %r; the band conform is footwear-only"
+                        % (name, row.get("placer")))
+
+
 def validate(row):
     """Structural checks only. The wardrobe-slot vocabulary belongs to Unity and is deliberately not copied."""
     name = row.get("source_object")
@@ -1937,6 +1972,7 @@ def validate(row):
     validate_fit_method(name, row.get("fit_method", {}))
     validate_sleeve_zip(name, row)
     validate_shoe_scale(name, row)
+    validate_strap_conform(name, row)
     validate_detail_bind(name, row.get("detail_bind", False), row.get("fit_method", {}),
                          row.get("keep_selected", False), row.get("fit_keep", False))
     validate_atlas_from_authored(name, row.get("atlas_from_authored", False),

@@ -7507,7 +7507,7 @@
         "F": {
           "bounds": {
             "max": [
-              -101.962646,
+              -97.055588,
               34.174553,
               32.182827
             ],
@@ -7518,21 +7518,21 @@
             ]
           },
           "object": "Black_Thongs_F",
-          "polys": 1547,
-          "sha1": "112839bc649f10d848038cdde4084654fcfd2548",
-          "texture_dir": "A:/Zombera/clothes-fit/shoe-authored-textures-fix/Black_Thongs",
+          "polys": 1000,
+          "sha1": "750a32a0b22833842a0495bc940250121a8b640b",
+          "texture_dir": "A:/Zombera/clothes-fit/shoe-authored-textures/Black_Thongs",
           "textures": {
             "base_color": "fe1fc0a1cfdf61df39e3caff7c90167796eb570a",
             "metallic": "94845c34c23de89a2157953a951993f2dea89b87",
             "normal": "d449d914ee9fd4a312321490e3ae7aa3e67070a8",
             "roughness": "94845c34c23de89a2157953a951993f2dea89b87"
           },
-          "verts": 2147
+          "verts": 1309
         },
         "M": {
           "bounds": {
             "max": [
-              -96.824532,
+              -92.347382,
               36.990582,
               32.034657
             ],
@@ -7543,31 +7543,33 @@
             ]
           },
           "object": "Black_Thongs_M",
-          "polys": 1547,
-          "sha1": "91e8d2b2a016cdff1427ed352540c3846a3d0450",
-          "texture_dir": "A:/Zombera/clothes-fit/shoe-authored-textures-fix/Black_Thongs",
+          "polys": 1000,
+          "sha1": "c02b422f58b6fdff8d37836fa7a761ab7ba1a970",
+          "texture_dir": "A:/Zombera/clothes-fit/shoe-authored-textures/Black_Thongs",
           "textures": {
             "base_color": "fe1fc0a1cfdf61df39e3caff7c90167796eb570a",
             "metallic": "94845c34c23de89a2157953a951993f2dea89b87",
             "normal": "d449d914ee9fd4a312321490e3ae7aa3e67070a8",
             "roughness": "94845c34c23de89a2157953a951993f2dea89b87"
           },
-          "verts": 2147
+          "verts": 1309
         }
       },
       "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\fitted-bodyshell.blend",
-      "fitted_blend_source": "steps/04-fit/fitted-bodyshell.blend",
-      "good_build": 399,
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build1008\\steps\\04-fit\\fitted.blend",
+      "fitted_blend_source": "steps/04-fit/fitted.blend",
+      "good_build": 1008,
       "good_build_fit_args": "",
       "item": "Black_Thongs",
       "keep_builds": [
+        "build1000",
+        "build1008",
         "build399",
         "retopo-build235"
       ],
-      "reason": "build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383 full build; architect adopted M+F from the sheets DESPITE the committed scorecard BAD x2 (crumple on a sandal) - adopted anyway; artifacts/shoefix/REPORT.md, artifacts/shoeadopt/; DELIVERED CELLS: the full build's shoe-rigid stage writes its cells to fitted-bodyshell.blend; fitted.blend still holds the pre-shoe equip objects (old retopo material). This row fingerprints the delivered _M/_F cells and sources the viewer from that file, so the authored shoe maps are used.",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Black_Thongs\" --race both --until fit --build 399",
+      "reason": "build 1008: targeted Black_Thongs-only --until fit (--race both --jobs 2); strap_conform=\"yband\" (scripts/blender/shoe_strap.py, fit_shoe_rigid.py) replaces the authored strap band (buried 92.7/91.2 % in build 399) with a swept 13.5 x 3.0 mm Y-strap (toe post -> instep junction 5.0 mm -> both sole edges), visible strap inside 0.000 %, p05 +1.25 mm, sole 0.000 mm moved, Foot/ToeBase weights; verify-records 2 CHANGED(expected) 0 DIFF, textures EXACT; user adopted 1008 from the sheets; artifacts/thongstrap4/REPORT.md",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Black_Thongs\" --race both --until fit --build 1008",
       "slot": "Feet",
       "source": {
         "clothes_source_object": "Black_Thongs",
@@ -7579,6 +7581,8 @@
         "F": {
           "acceptance": "shell",
           "apertures": null,
+          "atlas_from_authored": false,
+          "atlas_source": null,
           "basecolor_guard": false,
           "body_built": false,
           "boot_ankle_clear": false,
@@ -7617,14 +7621,15 @@
               "max_displacement_m": 0.0,
               "method": "shoe_rigid",
               "report": null,
-              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
-              "staged_co_sha1": "112839bc649f10d848038cdde4084654fcfd2548",
+              "sleeve_zip": "",
+              "source": "A:\\Zombera\\clothes-fit\\build1008\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "750a32a0b22833842a0495bc940250121a8b640b",
               "weights": {
                 "below_0_999": 0,
                 "below_1e-4": 0,
                 "max": 1.0000000298023224,
-                "min": 0.9999305605888367,
-                "vertices": 2147,
+                "min": 0.9999999701976776,
+                "vertices": 1309,
                 "zero": 0
               }
             },
@@ -7635,14 +7640,15 @@
               "max_displacement_m": 0.0,
               "method": "shoe_rigid",
               "report": null,
-              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
-              "staged_co_sha1": "91e8d2b2a016cdff1427ed352540c3846a3d0450",
+              "sleeve_zip": "",
+              "source": "A:\\Zombera\\clothes-fit\\build1008\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "c02b422f58b6fdff8d37836fa7a761ab7ba1a970",
               "weights": {
                 "below_0_999": 0,
                 "below_1e-4": 0,
                 "max": 1.0000000298023224,
-                "min": 0.9999074339866638,
-                "vertices": 2147,
+                "min": 0.9999999701976776,
+                "vertices": 1309,
                 "zero": 0
               }
             }
@@ -7691,6 +7697,7 @@
           "source_clean": "rips",
           "source_method": false,
           "source_object": "Black_Thongs",
+          "strap_conform": "yband",
           "strip_fins": false,
           "torso_hem_bone": "",
           "trouser_cuff_anchor": ""
@@ -7698,6 +7705,8 @@
         "M": {
           "acceptance": "shell",
           "apertures": null,
+          "atlas_from_authored": false,
+          "atlas_source": null,
           "basecolor_guard": false,
           "body_built": false,
           "boot_ankle_clear": false,
@@ -7736,14 +7745,15 @@
               "max_displacement_m": 0.0,
               "method": "shoe_rigid",
               "report": null,
-              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
-              "staged_co_sha1": "112839bc649f10d848038cdde4084654fcfd2548",
+              "sleeve_zip": "",
+              "source": "A:\\Zombera\\clothes-fit\\build1008\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "750a32a0b22833842a0495bc940250121a8b640b",
               "weights": {
                 "below_0_999": 0,
                 "below_1e-4": 0,
                 "max": 1.0000000298023224,
-                "min": 0.9999305605888367,
-                "vertices": 2147,
+                "min": 0.9999999701976776,
+                "vertices": 1309,
                 "zero": 0
               }
             },
@@ -7754,14 +7764,15 @@
               "max_displacement_m": 0.0,
               "method": "shoe_rigid",
               "report": null,
-              "source": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\shoe-rigid\\cells.blend",
-              "staged_co_sha1": "91e8d2b2a016cdff1427ed352540c3846a3d0450",
+              "sleeve_zip": "",
+              "source": "A:\\Zombera\\clothes-fit\\build1008\\steps\\04-fit\\shoe-rigid\\cells.blend",
+              "staged_co_sha1": "c02b422f58b6fdff8d37836fa7a761ab7ba1a970",
               "weights": {
                 "below_0_999": 0,
                 "below_1e-4": 0,
                 "max": 1.0000000298023224,
-                "min": 0.9999074339866638,
-                "vertices": 2147,
+                "min": 0.9999999701976776,
+                "vertices": 1309,
                 "zero": 0
               }
             }
@@ -7810,12 +7821,13 @@
           "source_clean": "rips",
           "source_method": false,
           "source_object": "Black_Thongs",
+          "strap_conform": "yband",
           "strip_fins": false,
           "torso_hem_bone": "",
           "trouser_cuff_anchor": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build399\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build1008\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -10500,6 +10512,8 @@
     "build901",
     "build904",
     "build909",
+    "build1000",
+    "build1008",
     "retopo-build140",
     "retopo-build177",
     "retopo-build218",
@@ -10514,6 +10528,30 @@
     "swat-retopo"
   ],
   "keep_builds_detail": {
+    "build1000": {
+      "bytes": 1089861556,
+      "items": [
+        "Black_Thongs"
+      ],
+      "paths": [
+        {
+          "bytes": 1089861556,
+          "path": "build1000/"
+        }
+      ]
+    },
+    "build1008": {
+      "bytes": 1089613974,
+      "items": [
+        "Black_Thongs"
+      ],
+      "paths": [
+        {
+          "bytes": 1089613974,
+          "path": "build1008/"
+        }
+      ]
+    },
     "build308": {
       "bytes": 308947102,
       "items": [
@@ -11035,8 +11073,8 @@
       ]
     }
   },
-  "keep_builds_size": "78.3 GiB",
-  "keep_builds_size_bytes": 84060911867,
+  "keep_builds_size": "80.3 GiB",
+  "keep_builds_size_bytes": 86240387397,
   "pins": {
     "Backpack": {
       "build": 347,
@@ -11055,8 +11093,8 @@
       "reason": "build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
     },
     "Black_Thongs": {
-      "build": 399,
-      "reason": "build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383 full build; architect adopted M+F from the sheets DESPITE the committed scorecard BAD x2 (crumple on a sandal) - adopted anyway; artifacts/shoefix/REPORT.md, artifacts/shoeadopt/"
+      "build": 1008,
+      "reason": "build 1008: targeted Black_Thongs-only --until fit (--race both --jobs 2); strap_conform=\"yband\" (scripts/blender/shoe_strap.py, fit_shoe_rigid.py) replaces the authored strap band (buried 92.7/91.2 % in build 399) with a swept 13.5 x 3.0 mm Y-strap (toe post -> instep junction 5.0 mm -> both sole edges), visible strap inside 0.000 %, p05 +1.25 mm, sole 0.000 mm moved, Foot/ToeBase weights; verify-records 2 CHANGED(expected) 0 DIFF, textures EXACT; user adopted 1008 from the sheets; artifacts/thongstrap4/REPORT.md"
     },
     "Boxing_Gloves": {
       "build": 347,

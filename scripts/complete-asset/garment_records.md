@@ -17,7 +17,7 @@ GOOD build for pruning:
 
 Status counts: **pinned**=40
 `keep_builds` (top level) is the union of every row's good/pinned/best-candidate `build<N>`, the
-folder its approved `_retopo` came from, and any legacy retopo folder: **38 folders, 78.3 GiB** on disk.
+folder its approved `_retopo` came from, and any legacy retopo folder: **40 folders, 80.3 GiB** on disk.
 
 | item | slot | good build | status | checks M | checks F | failing | textures M | textures F | reason |
 |---|---|---|---|---|---|---|---|---|---|
@@ -50,7 +50,7 @@ folder its approved `_retopo` came from, and any legacy retopo folder: **38 fold
 | Surgical_Gloves | Hands | 347 | pinned | 11/11 | 11/11 | - | base_color=69621124 | base_color=debddc9e | build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ |
 | Black_Canvas_Shoes | Feet | 399 | pinned | 10/11 | 10/11 | Male Black_Canvas_Shoes: no body through the cloth; Female Black_Canvas_Shoes: no body through the cloth | base_color=441a23ae metallic=24980cb1 normal=38df622e roughness=24980cb1 | base_color=441a23ae metallic=24980cb1 normal=38df622e roughness=24980cb1 | build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383... |
 | Black_Dress_Shoes | Feet | 399 | pinned | 9/11 | 9/11 | Male Black_Dress_Shoes: stand-off as designed; Male Black_Dress_Shoes: no body through the cloth; Female Black_Dress_Shoes: stand-off as designed; Female Bla... | base_color=b64a79af metallic=58a0cf50 normal=817316e6 roughness=58a0cf50 | base_color=b64a79af metallic=58a0cf50 normal=817316e6 roughness=58a0cf50 | build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383... |
-| Black_Thongs | Feet | 399 | pinned | 11/11 | 11/11 | - | base_color=fe1fc0a1 metallic=94845c34 normal=d449d914 roughness=94845c34 | base_color=fe1fc0a1 metallic=94845c34 normal=d449d914 roughness=94845c34 | build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383... |
+| Black_Thongs | Feet | 1008 | pinned | 11/11 | 11/11 | - | base_color=fe1fc0a1 metallic=94845c34 normal=d449d914 roughness=94845c34 | base_color=fe1fc0a1 metallic=94845c34 normal=d449d914 roughness=94845c34 | build 1008: targeted Black_Thongs-only --until fit (--race both --jobs 2); strap_conform="yband" (scripts/blender/shoe_strap.py, fit_shoe_rigid.py) replaces the authored strap band (buried 92.7/91.2 % in build 399) wi... |
 | Red_Joggers | Feet | 399 | pinned | 10/11 | 10/11 | Male Red_Joggers: no body through the cloth; Female Red_Joggers: no body through the cloth | base_color=11c4cb87 metallic=19e15cae normal=65253d75 roughness=19e15cae | base_color=11c4cb87 metallic=19e15cae normal=65253d75 roughness=19e15cae | build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383... |
 | Brown_Cowboy_Boots | Feet | 399 | pinned | 10/11 | 10/11 | Male Brown_Cowboy_Boots: no body through the cloth; Female Brown_Cowboy_Boots: no body through the cloth | base_color=a4194b90 metallic=f2ea8da1 normal=d7dbab0b roughness=f2ea8da1 | base_color=a4194b90 metallic=f2ea8da1 normal=d7dbab0b roughness=f2ea8da1 | build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383... |
 | Hi_Vis_Pants | Legs | 383 | pinned | 10/10 | 10/10 | - | base_color=061ddb4e metallic=13eccb83 normal=b90ebc50 roughness=b5dd3d27 | base_color=061ddb4e metallic=13eccb83 normal=b90ebc50 roughness=b5dd3d27 | build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, 0 body vertices outside the cuff, stretch <= 1.20; architect adopted M... |
@@ -90,7 +90,7 @@ _None._
 - `Black_Canvas_Shoes` -> build 399 - build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383 full build; architect adopted M+F from the sheets (committed scorecard GOOD x2); artifacts/shoefix/REPORT.md, artifacts/shoeadopt/
 - `Black_Dress_Shoes` -> build 399 - build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383 full build; architect adopted M+F from the sheets (committed scorecard GOOD x2); artifacts/shoefix/REPORT.md, artifacts/shoeadopt/
 - `Black_Tactical_Gloves` -> build 347 - build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
-- `Black_Thongs` -> build 399 - build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383 full build; architect adopted M+F from the sheets DESPITE the committed scorecard BAD x2 (crumple on a sandal) - adopted anyway; artifacts/shoefix/REPORT.md, artifacts/shoeadopt/
+- `Black_Thongs` -> build 1008 - build 1008: targeted Black_Thongs-only --until fit (--race both --jobs 2); strap_conform="yband" (scripts/blender/shoe_strap.py, fit_shoe_rigid.py) replaces the authored strap band (buried 92.7/91.2 % in build 399) with a swept 13.5 x 3.0 mm Y-strap (toe post -> instep junction 5.0 mm -> both sole edges), visible strap inside 0.000 %, p05 +1.25 mm, sole 0.000 mm moved, Foot/ToeBase weights; verify-records 2 CHANGED(expected) 0 DIFF, textures EXACT; user adopted 1008 from the sheets; artifacts/thongstrap4/REPORT.md
 - `Boxing_Gloves` -> build 347 - build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
 - `Brown_Cowboy_Boots` -> build 399 - build 399: full 40-item --until fit of the committed registry with the shoe_rigid recipe (commits e3c35a791, 6a62c46b7); 14/14 shoe cells EXACT to the reproducible pair 400/401; 153/153 non-shoe cells EXACT to the 383 full build; architect adopted M+F from the sheets (committed scorecard GOOD x2); artifacts/shoefix/REPORT.md, artifacts/shoeadopt/
 - `Brown_Leather_Gloves` -> build 347 - build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
@@ -147,7 +147,7 @@ selection, so only these rows can differ body by body.
 ## keep_builds
 
 Union over all 40 rows of the good/pinned/best-candidate fit build + the retopo folder.
-**38 folders, 78.3 GiB**. Size is everything the folder owns: `<folder>/` recursively
+**40 folders, 80.3 GiB**. Size is everything the folder owns: `<folder>/` recursively
 plus `<folder>.blend` when it exists.
 
 | folder | size | kept for |
@@ -178,6 +178,8 @@ plus `<folder>.blend` when it exists.
 | build901 | 2.3 GiB | Police_Shirt, Police_Hat |
 | build904 | 791.3 MiB | Police_Hat |
 | build909 | 792.6 MiB | Police_Hat |
+| build1000 | 1.0 GiB | Black_Thongs |
+| build1008 | 1.0 GiB | Black_Thongs |
 | retopo-build140 | 77.0 MiB | Fire_Mans_Gloves |
 | retopo-build177 | 94.0 MiB | Swat_Gloves |
 | retopo-build218 | 311.6 MiB | Police_Shirt, Police_Pants, Police_Hat |
