@@ -86,7 +86,7 @@ findings there each broke the pipeline *silently* and cost runs to find — do n
 **Do not retarget animations in Blender for a Unity-Humanoid target** — Unity retargets through the Avatar,
 so one Humanoid clip drives any Humanoid character. The **skeleton** is still required (Unity builds the
 Avatar from bone positions), but the clip is not. `Nurse_Zombie.fbx` and `ExtractedClips` are already
-Humanoid; `UAL1/UAL2.fbx` are Generic. See the animation-source table above.
+Humanoid; `UAL1/UAL2.fbx` are now Humanoid too (see the animation-source table above).
 
 Also: **every long-running Blender script here quits by default** unless passed `--keep-open`. A window that
 "collapsed" is usually that, not a crash — check the log's last line for `Blender quit` before believing in
@@ -245,10 +245,12 @@ There are two animation sets in this project and they are **not** interchangeabl
 
 | Source | Clips | Rig | Plays on UMA? | Finger curves per clip |
 |---|---|---|---|---|
-| **`Animation Packs/UAL1.fbx`, `UAL2.fbx`** | 254 + 270 | **Generic**, UE4 Mannequin | **NO — needs an importer change** | **400** (full FK, 40 bones × 10) |
+| **`Animation Packs/UAL1.fbx`, `UAL2.fbx`** | 254 + 270 | **Humanoid** (was Generic), UE4 Mannequin | **Expected — verify in Unity before relying on it** | **400** measured under the old Generic import |
 | **`Animation Packs/ExtractedClips/`** | 625 | **Humanoid muscle curves** | **YES, directly** | **40** (Humanoid muscles) |
 
 **UAL1.fbx / UAL2.fbx** — the licensed library, and the better source of *motion* (it has a full sword moveset: `Sword_Attack`, `Sword_Combo`, `Sword_Block`, `Sword_Heavy_A/B`, `Sword_Enter`, `Sword_Exit`, `Sword_Idle`). Measured, both are imported with **`animationType = Generic`**, so their clips bind as UE4 FK bone paths — `type=Transform path='Armature/root' prop='m_LocalRotation.x'`, bones named `root`/`pelvis`/`spine_01`/`clavicle_l`/`upperarm_r`. **Those paths do not resolve on a UMA rig**, whose bones are `Hips`/`Spine`/`RightArm`/`RightHand`. To use them the importer must become Humanoid (which generates an Avatar and lets Unity retarget), or the clips must be retargeted explicitly.
+
+**Update 2026-10-28:** both `.fbx.meta` files now read `animationType: 3` (Humanoid), so the importer change above has been made. The Generic description is the history of why it was needed. Before building on a UAL clip, confirm it plays on a UMA avatar in a Unity slot. The finger-curve counts were measured under the old Generic import, and a Humanoid import carries finger motion as muscles instead.
 
 **`ExtractedClips/`** — 625 clips, kept as **reference only**. These bind as `type=Animator path='' prop='RootT.x' / 'LeftFootQ.w'` — Mecanim Humanoid muscle curves — which is exactly why they play on UMA today with no conversion.
 
