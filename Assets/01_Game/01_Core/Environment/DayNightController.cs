@@ -4,20 +4,12 @@ using System;
 using System.Linq;
 using UnityEngine;
 using Zombera.Core;
+using Zombera.Core.Environment;
 
 #endregion
 
 namespace Zombera.Environment
 {
-    /// <summary>Phases of the in-game day for gameplay logic (zombie spawn rates, etc.).</summary>
-    public enum TimeOfDayPhase
-    {
-        Night,
-        Dawn,
-        Day,
-        Dusk
-    }
-
     /// <summary>
     ///     Controls the world day/night cycle by rotating a directional sun light and
     ///     driving skybox, ambient, and fog properties over normalized game time (0–1 = 24h).
@@ -25,7 +17,7 @@ namespace Zombera.Environment
     ///     Place one instance in the World scene. The editor tool wires everything up.
     /// </summary>
     [AddComponentMenu("Zombera/Environment/Day Night Controller")]
-    public sealed class DayNightController : MonoBehaviour
+    public sealed partial class DayNightController : MonoBehaviour
     {
         private const float GiUpdateInterval = 5f;
         private static readonly int SAtmosphereThicknessId = Shader.PropertyToID("_AtmosphereThickness");
@@ -36,6 +28,12 @@ namespace Zombera.Environment
 
         [Tooltip("How many real seconds equal one full game day (default 1200 = 20 min).")] [SerializeField] [Min(1f)]
         private float realSecondsPerGameDay = 1200f;
+
+        [Header("Enviro Calendar")] [SerializeField]
+        private int enviroBaseYear = DayNightEnviroDateLogic.DefaultBaseYear;
+
+        [SerializeField] private int enviroBaseMonth = DayNightEnviroDateLogic.DefaultBaseMonth;
+        [SerializeField] private int enviroBaseDay = DayNightEnviroDateLogic.DefaultBaseDay;
 
         [Header("Sun")] [SerializeField] private Light sun;
 
@@ -76,9 +74,6 @@ namespace Zombera.Environment
 
         private float _giTimer;
         private int _lastWholeHour = -1;
-        private bool _enviroDetected;
-        private bool _enviroDrivingActive;
-        private float _nextEnviroProbeAt;
         private DayNightRenderContext _renderContext;
         private TimeSystem _timeSystem;
         private readonly DayNightEnviroBridge _enviroBridge = new();
@@ -134,19 +129,7 @@ namespace Zombera.Environment
             CurrentHour = startingHour;
             CurrentPhase = GetPhase(CurrentHour);
 
-            _enviroDetected = _enviroBridge.DetectEnviro();
-            if (_enviroDetected && driveEnviroTimeWhenPresent)
-            {
-                _enviroDrivingActive = true;
-                _ = _enviroBridge.SyncTime(CurrentHour, DayNumber, true);
-                return;
-            }
-
-            if (_enviroDetected && disableWhenEnviroPresent)
-            {
-                enabled = false;
-                return;
-            }
+            if (TryStartEnviro()) return;
 
             ApplyAll(NormalizedTime, true);
         }
@@ -158,30 +141,22 @@ namespace Zombera.Environment
             if (_timeSystem == null)
                 _timeSystem = FindFirstObjectByType<TimeSystem>();
 
-            if (!_enviroDetected && Time.unscaledTime >= _nextEnviroProbeAt && _enviroBridge.DetectEnviro())
+            var now = Time.unscaledTime;
+            if (now >= _nextEnviroProbeAt)
             {
-                _enviroDetected = true;
-
-                if (driveEnviroTimeWhenPresent)
-                    _enviroDrivingActive = true;
-                else if (disableWhenEnviroPresent)
-                {
-                    enabled = false;
-                    return;
-                }
+                _nextEnviroProbeAt = now + EnviroProbeInterval;
+                ProbeEnviro();
+                if (!enabled) return;
             }
 
-            if (!_enviroDetected)
-                _nextEnviroProbeAt = Time.unscaledTime + Mathf.Max(0.1f, enviroProbeIntervalSeconds);
-
-            var scale = _timeSystem != null ? _timeSystem.CurrentTimeScale : 1f;
+            var scale = IsPaused() ? 0f : (_timeSystem != null ? _timeSystem.CurrentTimeScale : 1f);
             var next = DayNightClockLogic.Advance(CurrentHour, DayNumber, Time.unscaledDeltaTime, scale, realSecondsPerGameDay);
             CurrentHour = next.Hour;
             DayNumber = next.DayNumber;
+            GameEnvironment.PublishClock(CurrentHour, DayNumber, next.DeltaGameHours);
 
-            if (_enviroDrivingActive)
+            if (TrySyncEnviro())
             {
-                _ = _enviroBridge.SyncTime(CurrentHour, DayNumber, false);
                 TickEvents();
                 return;
             }
@@ -203,8 +178,19 @@ namespace Zombera.Environment
             return state is GameState.LoadingWorld or GameState.Playing or GameState.Paused;
         }
 
+        /// <summary>
+        ///     Pause must freeze the clock even when no <see cref="TimeSystem" /> is present. Unscaled delta time
+        ///     ignores <c>Time.timeScale</c>, so the state is tested explicitly instead of trusting a multiplier.
+        /// </summary>
+        private static bool IsPaused()
+        {
+            var gm = GameManagerGateway.Instance;
+            return gm != null && gm.CurrentState == GameState.Paused;
+        }
+
         private void OnDestroy()
         {
+            DayNightRenderApplier.ReleaseRuntimeSkybox();
             if (_instance == this) Instance = null;
         }
 
@@ -252,10 +238,10 @@ namespace Zombera.Environment
         public void SetHour(float hour)
         {
             CurrentHour = DayNightClockLogic.NormalizeHour(hour);
+            GameEnvironment.PublishClockJump(CurrentHour, DayNumber);
 
-            if (_enviroDrivingActive)
+            if (TrySyncEnviroForced())
             {
-                _ = _enviroBridge.SyncTime(CurrentHour, DayNumber, true);
                 TickEvents();
                 return;
             }
@@ -266,8 +252,8 @@ namespace Zombera.Environment
         public void SetDayNumber(int dayNumber)
         {
             DayNumber = Mathf.Max(1, dayNumber);
-            if (_enviroDrivingActive)
-                _ = _enviroBridge.SyncTime(CurrentHour, DayNumber, true);
+            GameEnvironment.PublishClockJump(CurrentHour, DayNumber);
+            TrySyncEnviroForced();
         }
 
         public static TimeOfDayPhase GetPhase(float hour)

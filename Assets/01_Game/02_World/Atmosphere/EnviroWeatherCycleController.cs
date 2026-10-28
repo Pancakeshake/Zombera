@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Reflection;
 using UnityEngine;
 
@@ -10,8 +9,6 @@ namespace Zombera.Environment
     {
         [SerializeField] private bool disableZoneAutoWeather = true;
         [SerializeField] private bool startOnPlay = true;
-        [SerializeField] private float minSecondsBetweenChanges = 180f;
-        [SerializeField] private float maxSecondsBetweenChanges = 420f;
         [SerializeField] private bool autoFixPurpleRain = true;
         [SerializeField] private float rainFixRescanIntervalSeconds = 8f;
         [Header("Runtime Audio Safeguards")]
@@ -20,12 +17,10 @@ namespace Zombera.Environment
         [SerializeField] private float audioSuppressionRescanIntervalSeconds = 4f;
         [SerializeField] private bool logEnviroAudioSuppression = true;
 
-        private float _nextChangeTimer;
         private float _nextRainFixTimer;
         private float _nextAudioSuppressionTimer;
         private bool _enviroAudioSuppressed;
         private static Type _enviroManagerType;
-        private static Type _enviroWeatherModuleType;
 
         private void Start()
         {
@@ -47,13 +42,10 @@ namespace Zombera.Environment
             if (disableZoneAutoWeather)
                 SetBoolMember(weatherModule, "globalAutoWeatherChange", false);
 
-            if (autoFixPurpleRain)
-            {
-                EnviroRainFixUtility.ApplySceneRainFixes();
-                _nextRainFixTimer = Mathf.Max(1f, rainFixRescanIntervalSeconds);
-            }
+            if (!autoFixPurpleRain) return;
 
-            ScheduleNextChange();
+            EnviroRainFixUtility.ApplySceneRainFixes();
+            _nextRainFixTimer = Mathf.Max(1f, rainFixRescanIntervalSeconds);
         }
 
         private void Update()
@@ -75,16 +67,7 @@ namespace Zombera.Environment
             }
 
             if (!startOnPlay) return;
-
-            if (!TryGetEnviroWeatherModule(out var weatherModule)) return;
-
-            _nextChangeTimer -= Time.deltaTime;
-            if (_nextChangeTimer <= 0f)
-            {
-                ChangeToRandomWeather(weatherModule, autoFixPurpleRain);
-                ScheduleNextChange();
-            }
-
+            if (!TryGetEnviroWeatherModule(out _)) return;
             if (!autoFixPurpleRain) return;
 
             _nextRainFixTimer -= Time.deltaTime;
@@ -92,53 +75,6 @@ namespace Zombera.Environment
 
             EnviroRainFixUtility.ApplySceneRainFixes();
             _nextRainFixTimer = Mathf.Max(1f, rainFixRescanIntervalSeconds);
-        }
-
-        private static void ChangeToRandomWeather(object weatherModule, bool applyRainFix)
-        {
-            var settings = GetMemberValue(weatherModule, "Settings");
-            if (settings == null) return;
-
-            var weatherTypesObj = GetMemberValue(settings, "weatherTypes") as IList;
-            if (weatherTypesObj == null || weatherTypesObj.Count == 0) return;
-
-            var candidates = new ArrayList();
-            for (var i = 0; i < weatherTypesObj.Count; i++)
-            {
-                var type = weatherTypesObj[i];
-                if (type != null) candidates.Add(type);
-            }
-
-            if (candidates.Count == 0) return;
-
-            var current = GetMemberValue(weatherModule, "targetWeatherType");
-            if (candidates.Count == 1)
-            {
-                InvokeMethod(weatherModule, "ChangeWeather", candidates[0]);
-                if (applyRainFix)
-                    EnviroRainFixUtility.ApplySceneRainFixes();
-                return;
-            }
-
-            var safety = 0;
-            object next;
-            do
-            {
-                next = candidates[UnityEngine.Random.Range(0, candidates.Count)];
-                safety++;
-            } while (next == current && safety < 16);
-
-            InvokeMethod(weatherModule, "ChangeWeather", next);
-
-            if (applyRainFix)
-                EnviroRainFixUtility.ApplySceneRainFixes();
-        }
-
-        private void ScheduleNextChange()
-        {
-            var min = Mathf.Max(10f, minSecondsBetweenChanges);
-            var max = Mathf.Max(min, maxSecondsBetweenChanges);
-            _nextChangeTimer = UnityEngine.Random.Range(min, max);
         }
 
         private static bool TrySuppressEnviroAudio()
@@ -184,10 +120,7 @@ namespace Zombera.Environment
             if (!TryGetEnviroManager(out var manager)) return false;
 
             weatherModule = GetMemberValue(manager, "Weather");
-            if (weatherModule == null) return false;
-
-            _enviroWeatherModuleType ??= weatherModule.GetType();
-            return true;
+            return weatherModule != null;
         }
 
         private static Type FindType(string fullName)
@@ -261,32 +194,6 @@ namespace Zombera.Environment
             var type = instance.GetType();
             var method = type.GetMethod(methodName, flags, null, Type.EmptyTypes, null);
             method?.Invoke(instance, null);
-        }
-
-        private static void InvokeMethod(object instance, string methodName, object arg)
-        {
-            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
-            var type = instance.GetType();
-            var argType = arg.GetType();
-
-            var method = type.GetMethod(methodName, flags, null, new[] { argType }, null);
-            if (method != null)
-            {
-                method.Invoke(instance, new[] { arg });
-                return;
-            }
-
-            // Fallback for overload resolution in case the runtime type comes from a base/derived lookup mismatch.
-            var allMethods = type.GetMethods(flags);
-            for (var i = 0; i < allMethods.Length; i++)
-            {
-                var parameters = allMethods[i].GetParameters();
-                if (allMethods[i].Name != methodName || parameters.Length != 1) continue;
-                if (!parameters[0].ParameterType.IsInstanceOfType(arg)) continue;
-
-                allMethods[i].Invoke(instance, new[] { arg });
-                return;
-            }
         }
     }
 }

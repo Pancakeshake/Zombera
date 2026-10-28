@@ -1,7 +1,7 @@
 using System;
-using System.Reflection;
 using UnityEngine;
 using Zombera.Core;
+using Zombera.Core.Environment;
 using Zombera.World.CityPipeline.WorldBuilder;
 
 namespace Zombera.World.Enviro
@@ -66,6 +66,10 @@ namespace Zombera.World.Enviro
             if (context?.Profile != null)
                 _profile = context.Profile;
 
+            // Only one backend may drive Enviro; the duplicate on WorldBuilderStack stays passive.
+            if (!TryClaimFogOwnership())
+                return;
+
             if (!EnsureEnviroManager(out var manager))
             {
                 LogMissingOnce("Configure");
@@ -75,6 +79,15 @@ namespace Zombera.World.Enviro
             EnsureUrpSupportForProfile(_profile);
             ApplyProfileRefs(manager, _profile);
             ApplyAtmosphereFromProfile(manager, _profile);
+
+            // Detach the shared configuration modules and swap in runtime weather clones before the
+            // first ChangeWeather, so a play-mode world build never writes the configuration asset.
+            if (Application.isPlaying)
+            {
+                EnsureRuntimeFogObjects(manager);
+                if (_profile != null)
+                    ApplyFogSettings(manager, _profile);
+            }
 
             if (!string.IsNullOrEmpty(_state.ActiveWeatherId))
                 TrySetWeather(manager, _state.ActiveWeatherId);
@@ -112,6 +125,9 @@ namespace Zombera.World.Enviro
 
         public void ApplyWeather(in WorldWeatherSnapshot weather)
         {
+            if (!CanApplyWeatherOrFog())
+                return;
+
             _state.ActiveWeatherId = weather.WeatherId;
             _state.Transition01 = weather.Transition01;
             _state.WindStrength01 = weather.WindStrength01;
@@ -124,6 +140,9 @@ namespace Zombera.World.Enviro
 
         public void Restore(WorldEnvironmentState state)
         {
+            if (!CanApplyWeatherOrFog())
+                return;
+
             _state = state ?? new WorldEnvironmentState();
             if (!EnsureEnviroManager(out var manager))
             {
@@ -136,11 +155,23 @@ namespace Zombera.World.Enviro
             {
                 ApplyTimeAndSeasonFromProfile(manager, _profile);
                 ApplyQualityFromProfile(manager, _profile);
+                // Restore previously skipped fog entirely (r3 §1), so a build that ended with
+                // suppressed fog left it off for the whole session. Re-seed it here.
+                ApplyFogSettings(manager, _profile);
             }
             else
             {
-                var time = GetMemberValue(manager, "Time");
-                TryInvoke(time, "SetTimeOfDay", _state.TimeOfDayHours);
+                // The controller, when present, is the only clock; it force-pushes the restored (day, hour).
+                if (GameEnvironment.HasClockOwner)
+                {
+                    GameEnvironment.RequestClockResync();
+                }
+                else
+                {
+                    var time = GetMemberValue(manager, "Time");
+                    TryInvoke(time, "SetTimeOfDay", _state.TimeOfDayHours);
+                }
+
                 var environment = GetMemberValue(manager, "Environment");
                 TryChangeSeason(environment, _state.Season);
             }
@@ -165,6 +196,10 @@ namespace Zombera.World.Enviro
 
         public void TearDown()
         {
+            ReleaseRuntimeFog();
+            if (ReferenceEquals(_fogOwner, this))
+                _fogOwner = null;
+
             DestroyInstance(ref _enviroInstance);
             if (_root == null) return;
             var rootGo = _root.gameObject;
@@ -239,7 +274,9 @@ namespace Zombera.World.Enviro
 
         private bool EnsureEnviroManager(out Component manager)
         {
-            if (TryGetEnviroManager(out manager))
+            // Provisioning is not a per-frame path, so a scene scan is allowed here to find an
+            // already-standing manager whose Enviro static has not been read yet.
+            if (TryGetEnviroManager(out manager, allowSceneScan: true))
                 return true;
 
             EnsureRoot();
@@ -249,7 +286,7 @@ namespace Zombera.World.Enviro
 
             _enviroInstance = Instantiate(prefab, _root);
             _enviroInstance.name = "Enviro 3";
-            return TryGetEnviroManager(out manager);
+            return TryGetEnviroManager(out manager, allowSceneScan: true);
         }
 
         private GameObject ResolveEnviroPrefab()
@@ -296,144 +333,5 @@ namespace Zombera.World.Enviro
                 this);
         }
 
-        private static bool TryGetEnviroManager(out Component manager)
-        {
-            manager = null;
-            var type = FindType("Enviro.EnviroManager") ??
-                       FindType("EnviroManager") ??
-                       FindType("Enviro3.EnviroManager");
-            if (type == null) return false;
-
-            var instanceField = type.GetField(
-                "instance",
-                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
-            manager = instanceField?.GetValue(null) as Component;
-            if (IsSceneObject(manager)) return true;
-
-            manager = FindSceneInstance(type);
-            return manager != null;
-        }
-
-        private static Component FindSceneInstance(Type type)
-        {
-            if (type == null) return null;
-            var all = Resources.FindObjectsOfTypeAll(type);
-            for (var i = 0; i < all.Length; i++)
-            {
-                var candidate = all[i] as Component;
-                if (!IsSceneObject(candidate)) continue;
-                return candidate;
-            }
-
-            return null;
-        }
-
-        private static bool IsSceneObject(Component candidate)
-        {
-            if (candidate == null) return false;
-            var go = candidate.gameObject;
-            if (go == null) return false;
-            if (!go.scene.IsValid() || !go.scene.isLoaded) return false;
-#if UNITY_EDITOR
-            if (UnityEditor.EditorUtility.IsPersistent(candidate)) return false;
-#endif
-            return true;
-        }
-
-        private static Type FindType(string name)
-        {
-            var direct = Type.GetType(name);
-            if (direct != null) return direct;
-            var assemblies = AppDomain.CurrentDomain.GetAssemblies();
-            for (var i = 0; i < assemblies.Length; i++)
-            {
-                try
-                {
-                    var type = assemblies[i].GetType(name);
-                    if (type != null) return type;
-                }
-                catch (ReflectionTypeLoadException)
-                {
-                }
-            }
-
-            return null;
-        }
-
-        private static object GetMemberValue(object target, string name)
-        {
-            if (target == null) return null;
-            var type = target.GetType();
-            try
-            {
-                var prop = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                if (prop != null)
-                    return prop.GetValue(target);
-            }
-            catch
-            {
-                // Some Unity SRP properties throw on get; fall through to fields.
-            }
-
-            try
-            {
-                var field = type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                return field?.GetValue(target);
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        private static void TrySetMember(object target, string name, object value)
-        {
-            if (target == null || value == null) return;
-            var type = target.GetType();
-            var prop = type.GetProperty(name, BindingFlags.Public | BindingFlags.Instance);
-            if (prop != null && prop.CanWrite)
-            {
-                try { prop.SetValue(target, ConvertMemberValue(prop.PropertyType, value)); }
-                catch { /* ignore type mismatch */ }
-                return;
-            }
-
-            var field = type.GetField(name, BindingFlags.Public | BindingFlags.Instance);
-            if (field == null) return;
-            try { field.SetValue(target, ConvertMemberValue(field.FieldType, value)); }
-            catch { /* ignore */ }
-        }
-
-        private static object ConvertMemberValue(Type targetType, object value)
-        {
-            if (value == null || targetType.IsInstanceOfType(value))
-                return value;
-            try { return Convert.ChangeType(value, targetType); }
-            catch { return value; }
-        }
-
-        private static bool TryInvoke(object target, string methodName, params object[] args)
-        {
-            if (target == null) return false;
-            var methods = target.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance);
-            for (var i = 0; i < methods.Length; i++)
-            {
-                var method = methods[i];
-                if (method.Name != methodName) continue;
-                var parameters = method.GetParameters();
-                if (parameters.Length != args.Length) continue;
-                try
-                {
-                    method.Invoke(target, args);
-                    return true;
-                }
-                catch
-                {
-                    // try next overload
-                }
-            }
-
-            return false;
-        }
     }
 }

@@ -41,6 +41,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private float transitionDurationSeconds = 45f;
         [SerializeField] private float changeIntervalMinHours = 3.5f;
         [SerializeField] private float changeIntervalMaxHours = 8.5f;
+        [Tooltip("Per-weather gameplay values and the Enviro preset each gameplay id maps to.")]
+        [SerializeField] private WeatherTuningRow[] weatherTuning = WeatherTuningDefaults.Create();
 
         [Header("Time Of Day")]
         // Toggle first: while it is off, the two time values below are authored but not advanced.
@@ -90,11 +92,35 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] [Range(0f, 1f)] private float cirrusCloudAlpha = 0.35f;
         [SerializeField] [Range(0f, 1f)] private float cirrusCloudCoverage = 0.3f;
 
+        [Header("House Interior Fill")]
+        [Tooltip("Ambient-only scale while the camera focus is inside a cut-away house: 1 + k * fill.")]
+        [SerializeField] [Range(0f, 2f)] private float interiorFillAmbientK = 0.6f;
+        [Tooltip("Seconds to ease the interior fill from 0 to 1 or back.")]
+        [SerializeField] private float interiorFillEaseSeconds = 0.5f;
+
         public string StartingWeatherId => startingWeatherId;
         public WorldWeatherWeightEntry[] WeatherWeights => weatherWeights;
         public float TransitionDurationSeconds => transitionDurationSeconds;
         public float ChangeIntervalMinHours => changeIntervalMinHours;
         public float ChangeIntervalMaxHours => changeIntervalMaxHours;
+
+        /// <summary>Finds the authored row for a gameplay weather id (case-insensitive), or null.</summary>
+        public WeatherTuningRow GetWeatherTuning(string weatherId)
+        {
+            if (weatherTuning == null || string.IsNullOrEmpty(weatherId))
+                return null;
+
+            for (var i = 0; i < weatherTuning.Length; i++)
+            {
+                var row = weatherTuning[i];
+                if (row == null) continue;
+                if (string.Equals(row.WeatherId, weatherId, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(row.EnviroTypeName, weatherId, StringComparison.OrdinalIgnoreCase))
+                    return row;
+            }
+
+            return null;
+        }
 
         public float TimeOfDayHours => timeOfDayHours;
         public bool SimulateTime => simulateTime;
@@ -123,5 +149,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public bool EnableCirrusClouds => enableCirrusClouds;
         public float CirrusCloudAlpha => cirrusCloudAlpha;
         public float CirrusCloudCoverage => cirrusCloudCoverage;
+        public float InteriorFillAmbientK => interiorFillAmbientK;
+        public float InteriorFillEaseSeconds => interiorFillEaseSeconds;
     }
 }

@@ -26,6 +26,9 @@ namespace Zombera.Environment
 
     internal static class DayNightRenderApplier
     {
+        private static Material _runtimeSkybox;
+        private static Material _sourceSkybox;
+
         public static void Apply(in DayNightRenderContext context, float normalizedTime, bool forceGi)
         {
             RotateSun(context.Sun, normalizedTime);
@@ -49,24 +52,73 @@ namespace Zombera.Environment
                 RenderSettings.fogDensity = EvaluateCurve(context.FogDensity, normalizedTime, RenderSettings.fogDensity);
             }
 
-            if (context.SkyboxMaterial != null)
+            var skybox = ResolveRuntimeSkybox(context.SkyboxMaterial);
+            if (skybox != null)
             {
-                if (context.SkyboxMaterial.HasProperty(context.AtmosphereThicknessShaderId))
-                {
-                    var atmosphere = EvaluateCurve(context.SkyboxAtmosphere, normalizedTime,
-                        context.SkyboxMaterial.GetFloat(context.AtmosphereThicknessShaderId));
-                    context.SkyboxMaterial.SetFloat(context.AtmosphereThicknessShaderId, atmosphere);
-                }
-
-                if (context.SkyboxMaterial.HasProperty(context.ExposureShaderId))
-                {
-                    var exposure = EvaluateCurve(context.SkyboxExposure, normalizedTime,
-                        context.SkyboxMaterial.GetFloat(context.ExposureShaderId));
-                    context.SkyboxMaterial.SetFloat(context.ExposureShaderId, exposure);
-                }
+                ApplySkyboxFloat(skybox, context.AtmosphereThicknessShaderId, context.SkyboxAtmosphere, normalizedTime);
+                ApplySkyboxFloat(skybox, context.ExposureShaderId, context.SkyboxExposure, normalizedTime);
             }
 
             if (forceGi) DynamicGI.UpdateEnvironment();
+        }
+
+        /// <summary>
+        ///     Destroys the runtime skybox instance. The controller calls this from OnDestroy so the clone never
+        ///     outlives its owner.
+        /// </summary>
+        public static void ReleaseRuntimeSkybox()
+        {
+            if (_runtimeSkybox == null)
+            {
+                _sourceSkybox = null;
+                return;
+            }
+
+            if (RenderSettings.skybox == _runtimeSkybox)
+                RenderSettings.skybox = _sourceSkybox;
+
+            DestroyMaterial(_runtimeSkybox);
+            _runtimeSkybox = null;
+            _sourceSkybox = null;
+        }
+
+        /// <summary>
+        ///     Returns a per-run clone of the serialized skybox material. The shared asset is never written: the
+        ///     scene reference is swapped only when it currently points at that exact shared material.
+        /// </summary>
+        private static Material ResolveRuntimeSkybox(Material shared)
+        {
+            if (shared == null) return null;
+            if (_runtimeSkybox != null && _sourceSkybox == shared) return _runtimeSkybox;
+
+            ReleaseRuntimeSkybox();
+
+            _sourceSkybox = shared;
+            _runtimeSkybox = new Material(shared)
+            {
+                name = shared.name + " (Runtime)"
+            };
+
+            if (RenderSettings.skybox == shared)
+                RenderSettings.skybox = _runtimeSkybox;
+
+            return _runtimeSkybox;
+        }
+
+        private static void ApplySkyboxFloat(Material material, int propertyId, AnimationCurve curve, float normalizedTime)
+        {
+            if (!material.HasProperty(propertyId)) return;
+
+            var value = EvaluateCurve(curve, normalizedTime, material.GetFloat(propertyId));
+            material.SetFloat(propertyId, value);
+        }
+
+        private static void DestroyMaterial(Material material)
+        {
+            if (Application.isPlaying)
+                UnityEngine.Object.Destroy(material);
+            else
+                UnityEngine.Object.DestroyImmediate(material);
         }
 
         private static void RotateSun(Light sun, float normalizedTime)

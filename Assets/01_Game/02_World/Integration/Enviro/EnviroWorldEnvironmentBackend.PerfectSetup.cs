@@ -2,6 +2,7 @@ using System;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.Rendering;
+using Zombera.Core.Environment;
 using Zombera.World.CityPipeline.WorldBuilder;
 
 namespace Zombera.World.Enviro
@@ -23,29 +24,55 @@ namespace Zombera.World.Enviro
             if (manager == null || profile == null) return;
 
             var time = GetMemberValue(manager, "Time");
-            if (time != null)
-            {
-                var settings = GetMemberValue(time, "Settings");
-                if (settings != null)
-                {
-                    TrySetMember(settings, "simulate", profile.SimulateTime);
-                    TrySetMember(settings, "cycleLengthInMinutes",
-                        Mathf.Max(1f, profile.CycleLengthInMinutes));
-                }
+            var environment = GetMemberValue(manager, "Environment");
+            var envSettings = environment != null ? GetMemberValue(environment, "Settings") : null;
+            var canWrite = CanWriteEnviroObjects(
+                "Time/Environment",
+                ref _loggedPersistentEnvironment,
+                time,
+                time != null ? GetMemberValue(time, "Settings") : null,
+                environment,
+                envSettings);
 
-                TryInvoke(time, "SetTimeOfDay", profile.TimeOfDayHours);
-                _state.TimeOfDayHours = profile.TimeOfDayHours;
+            // With a DayNightController subscribed it is the only clock: do not seed Enviro's simulate /
+            // cycle length / time of day from the profile, ask it to push its current (day, hour) instead.
+            // Resync is not a module write, so it still runs when the modules are shared assets.
+            if (GameEnvironment.HasClockOwner)
+            {
+                GameEnvironment.RequestClockResync();
+                if (GameEnvironment.HasClock)
+                    _state.TimeOfDayHours = GameEnvironment.Hour;
+            }
+            else if (canWrite)
+            {
+                ApplyProfileTime(manager, profile);
             }
 
-            var environment = GetMemberValue(manager, "Environment");
-            if (environment == null) return;
+            if (!canWrite || environment == null) return;
 
-            var envSettings = GetMemberValue(environment, "Settings");
             if (envSettings != null)
                 TrySetMember(envSettings, "changeSeason", profile.AutoChangeSeason);
 
             TryChangeSeason(environment, profile.Season);
             _state.Season = profile.Season;
+        }
+
+        /// <summary>No DayNightController: the profile still seeds Enviro's own clock.</summary>
+        private void ApplyProfileTime(Component manager, WorldEnvironmentProfile profile)
+        {
+            var time = GetMemberValue(manager, "Time");
+            if (time == null) return;
+
+            var settings = GetMemberValue(time, "Settings");
+            if (settings != null)
+            {
+                TrySetMember(settings, "simulate", profile.SimulateTime);
+                TrySetMember(settings, "cycleLengthInMinutes",
+                    Mathf.Max(1f, profile.CycleLengthInMinutes));
+            }
+
+            TryInvoke(time, "SetTimeOfDay", profile.TimeOfDayHours);
+            _state.TimeOfDayHours = profile.TimeOfDayHours;
         }
 
         private void ApplyQualityFromProfile(Component manager, WorldEnvironmentProfile profile)
@@ -55,11 +82,14 @@ namespace Zombera.World.Enviro
             var qualityModule = GetMemberValue(manager, "Quality");
             if (qualityModule == null) return;
 
+            var settings = GetMemberValue(qualityModule, "Settings");
+            if (!CanWriteEnviroObjects(
+                    "Quality", ref _loggedPersistentQuality, qualityModule, settings))
+                return;
+            if (settings == null) return;
+
             var qualityAsset = ResolveQualityAsset(profile);
             if (qualityAsset == null) return;
-
-            var settings = GetMemberValue(qualityModule, "Settings");
-            if (settings == null) return;
 
             TrySetMember(settings, "defaultQuality", qualityAsset);
             TryAddQualityToList(settings, qualityAsset);
@@ -297,34 +327,8 @@ namespace Zombera.World.Enviro
                 $"worldAnchor={(anchor != null ? anchor.name : "null")}; sun={sun}";
         }
 
-        private static bool TryInvokeFloat(object target, string methodName, out float value)
-        {
-            value = 0f;
-            if (target == null) return false;
-            var method = target.GetType().GetMethod(methodName, BindingFlags.Public | BindingFlags.Instance);
-            if (method == null || method.GetParameters().Length != 0) return false;
-            try
-            {
-                var result = method.Invoke(target, null);
-                if (result is float f)
-                {
-                    value = f;
-                    return true;
-                }
-
-                if (result is double d)
-                {
-                    value = (float)d;
-                    return true;
-                }
-            }
-            catch
-            {
-                return false;
-            }
-
-            return false;
-        }
+        private static bool TryInvokeFloat(object target, string methodName, out float value) =>
+            EnviroMemberCache.TryInvokeFloat(target, methodName, out value);
 
         private static bool IsTruthy(object value)
         {

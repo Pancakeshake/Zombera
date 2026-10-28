@@ -187,6 +187,9 @@ namespace Zombera.Systems
             if (dayNight == null) return;
             dayNight.SetDayNumber(saveData.environment.dayNumber);
             dayNight.SetHour(saveData.environment.hour);
+
+            // The loaded (day, hour) must be the LAST write, after the weather backend's own restore.
+            dayNight.ForceEnviroResync();
         }
 
         /// <summary>
@@ -207,7 +210,8 @@ namespace Zombera.Systems
                 _loggedMissingEnvironmentDay = true;
                 Debug.LogWarning(
                     "[WorldSaveProvider] Save has no environment block; restoring day " +
-                    saveData.metadata.dayNumber + " from metadata.dayNumber.", this);
+                    saveData.metadata.dayNumber + " from metadata.dayNumber. The saved hour is unavailable, " +
+                    "so the clock keeps its current hour.", this);
             }
 
             dayNight.SetDayNumber(saveData.metadata.dayNumber);

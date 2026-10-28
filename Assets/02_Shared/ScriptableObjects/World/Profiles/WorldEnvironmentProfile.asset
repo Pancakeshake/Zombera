@@ -29,6 +29,217 @@ MonoBehaviour:
   transitionDurationSeconds: 45
   changeIntervalMinHours: 3.5
   changeIntervalMaxHours: 8.5
+  weatherTuning:
+  - WeatherId: Clear
+    EnviroTypeName: Clear Sky
+    Rain01: 0
+    LightDim01: 0
+    TransitionGameMinutes: 30
+    Fog:
+      VisibilityMeters: 300
+      ColorBlend: 1
+      Layer1Fraction: 0.7
+      FogHeight: 0
+      FogHeight2: 0
+      FogHeightFalloff: 0
+      FogHeightFalloff2: 0
+      NightColorR: 0.1
+      NightColorG: 0.12
+      NightColorB: 0.16
+      NightColorA: 1
+      DensityCurveHours:
+      - 0
+      - 5
+      - 6.5
+      - 9
+      - 18
+      - 19.5
+      - 21
+      - 24
+      DensityCurveValues:
+      - 0.9
+      - 1
+      - 1.3
+      - 1
+      - 1
+      - 1.1
+      - 0.9
+      - 0.9
+  - WeatherId: Cloudy
+    EnviroTypeName: Cloudy 1
+    Rain01: 0
+    LightDim01: 0.25
+    TransitionGameMinutes: 30
+    Fog:
+      VisibilityMeters: 250
+      ColorBlend: 1
+      Layer1Fraction: 0.7
+      FogHeight: 0
+      FogHeight2: 0
+      FogHeightFalloff: 0
+      FogHeightFalloff2: 0
+      NightColorR: 0.1
+      NightColorG: 0.12
+      NightColorB: 0.16
+      NightColorA: 1
+      DensityCurveHours:
+      - 0
+      - 5
+      - 6.5
+      - 9
+      - 18
+      - 19.5
+      - 21
+      - 24
+      DensityCurveValues:
+      - 0.9
+      - 1
+      - 1.3
+      - 1
+      - 1
+      - 1.1
+      - 0.9
+      - 0.9
+  - WeatherId: Rain
+    EnviroTypeName: Rain
+    Rain01: 0.7
+    LightDim01: 0.45
+    TransitionGameMinutes: 30
+    Fog:
+      VisibilityMeters: 180
+      ColorBlend: 1
+      Layer1Fraction: 0.7
+      FogHeight: 0
+      FogHeight2: 0
+      FogHeightFalloff: 0
+      FogHeightFalloff2: 0
+      NightColorR: 0.1
+      NightColorG: 0.12
+      NightColorB: 0.16
+      NightColorA: 1
+      DensityCurveHours:
+      - 0
+      - 5
+      - 6.5
+      - 9
+      - 18
+      - 19.5
+      - 21
+      - 24
+      DensityCurveValues:
+      - 0.9
+      - 1
+      - 1.3
+      - 1
+      - 1
+      - 1.1
+      - 0.9
+      - 0.9
+  - WeatherId: Storm
+    EnviroTypeName: Storm
+    Rain01: 1
+    LightDim01: 0.65
+    TransitionGameMinutes: 30
+    Fog:
+      VisibilityMeters: 120
+      ColorBlend: 1
+      Layer1Fraction: 0.7
+      FogHeight: 0
+      FogHeight2: 0
+      FogHeightFalloff: 0
+      FogHeightFalloff2: 0
+      NightColorR: 0.1
+      NightColorG: 0.12
+      NightColorB: 0.16
+      NightColorA: 1
+      DensityCurveHours:
+      - 0
+      - 5
+      - 6.5
+      - 9
+      - 18
+      - 19.5
+      - 21
+      - 24
+      DensityCurveValues:
+      - 0.9
+      - 1
+      - 1.3
+      - 1
+      - 1
+      - 1.1
+      - 0.9
+      - 0.9
+  - WeatherId: Foggy
+    EnviroTypeName: Foggy
+    Rain01: 0
+    LightDim01: 0.35
+    TransitionGameMinutes: 30
+    Fog:
+      VisibilityMeters: 60
+      ColorBlend: 1
+      Layer1Fraction: 0.7
+      FogHeight: 0
+      FogHeight2: 0
+      FogHeightFalloff: 0
+      FogHeightFalloff2: 0
+      NightColorR: 0.1
+      NightColorG: 0.12
+      NightColorB: 0.16
+      NightColorA: 1
+      DensityCurveHours:
+      - 0
+      - 5
+      - 6.5
+      - 9
+      - 18
+      - 19.5
+      - 21
+      - 24
+      DensityCurveValues:
+      - 0.9
+      - 1
+      - 1.3
+      - 1
+      - 1
+      - 1.1
+      - 0.9
+      - 0.9
+  - WeatherId: Snow
+    EnviroTypeName: Snow
+    Rain01: 0
+    LightDim01: 0.3
+    TransitionGameMinutes: 30
+    Fog:
+      VisibilityMeters: 200
+      ColorBlend: 1
+      Layer1Fraction: 0.7
+      FogHeight: 0
+      FogHeight2: 0
+      FogHeightFalloff: 0
+      FogHeightFalloff2: 0
+      NightColorR: 0.1
+      NightColorG: 0.12
+      NightColorB: 0.16
+      NightColorA: 1
+      DensityCurveHours:
+      - 0
+      - 5
+      - 6.5
+      - 9
+      - 18
+      - 19.5
+      - 21
+      - 24
+      DensityCurveValues:
+      - 0.9
+      - 1
+      - 1.3
+      - 1
+      - 1
+      - 1.1
+      - 0.9
+      - 0.9
   simulateTime: 1
   timeOfDayHours: 10
   cycleLengthInMinutes: 40
@@ -54,3 +265,5 @@ MonoBehaviour:
   enableCirrusClouds: 1
   cirrusCloudAlpha: 0.35
   cirrusCloudCoverage: 0.3
+  interiorFillAmbientK: 0.6
+  interiorFillEaseSeconds: 0.5

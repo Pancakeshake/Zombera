@@ -13,45 +13,142 @@ namespace Zombera.Environment
         private static Type _cachedEnviroManagerType;
         private static bool _attemptedEnviroTypeResolve;
 
-        private bool _enviroSimulationDisabled;
+        private Component _detectedManager;
+        private object _boundTimeModule;
+        private Action<int, int, int, int, int, int> _setDateTime;
+        private Action<float> _setTimeOfDay;
 
-        public bool DetectEnviro()
+        /// <summary>Instance id of the last detected Enviro manager, or 0 when none.</summary>
+        public int ManagerInstanceId { get; private set; }
+
+        /// <summary>
+        ///     Probes for a live Enviro manager and reports whether the instance changed since the last probe
+        ///     (including a destroy/recreate). Nothing is latched: a transient null is simply "not detected".
+        /// </summary>
+        public bool DetectEnviro(out bool managerChanged)
         {
+            managerChanged = false;
             var enviroManagerType = ResolveEnviroManagerType();
-            if (enviroManagerType == null) return false;
+            if (enviroManagerType == null) return ClearDetection(ref managerChanged);
 
-            var instanceField = enviroManagerType.GetField("instance",
-                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
-            var manager = instanceField?.GetValue(null) as MonoBehaviour;
-            if (manager == null || !manager.isActiveAndEnabled) return false;
+            var manager = GetEnviroManager(enviroManagerType);
+            if (manager == null || !manager.isActiveAndEnabled) return ClearDetection(ref managerChanged);
 
             var configuration = GetMemberValue(enviroManagerType, manager, "configuration") as UnityEngine.Object;
-            return configuration != null;
+            if (configuration == null) return ClearDetection(ref managerChanged);
+
+            managerChanged = !ReferenceEquals(manager, _detectedManager);
+            _detectedManager = manager;
+            ManagerInstanceId = manager.GetInstanceID();
+            return true;
         }
 
-        public bool SyncTime(float currentHour, int dayNumber, bool forceImmediateUpdate)
+        private static Behaviour GetEnviroManager(Type enviroManagerType)
+        {
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+
+            // Enviro 3.3.2 declares `instance` as a STATIC PROPERTY over the private `_instance` field.
+            // Asking only for the field returned null forever, so detection never fired and Enviro kept
+            // running its own simulate clock while ours advanced beside it. Resolve the property (which
+            // also scene-searches) first, then keep the field path for other Enviro versions.
+            var instanceProperty = enviroManagerType.GetProperty("instance", flags);
+            if (instanceProperty != null)
+            {
+                try
+                {
+                    return instanceProperty.GetValue(null) as Behaviour;
+                }
+                catch
+                {
+                    // Fall through to the field lookup.
+                }
+            }
+
+            var instanceField = enviroManagerType.GetField("instance", flags);
+            return instanceField?.GetValue(null) as Behaviour;
+        }
+
+        private bool ClearDetection(ref bool managerChanged)
+        {
+            managerChanged = _detectedManager != null;
+            _detectedManager = null;
+            ManagerInstanceId = 0;
+            return false;
+        }
+
+        public bool SyncTime(float currentHour, int dayNumber, bool forceImmediateUpdate, DayNightCalendarDate baseDate)
         {
             if (!TryGetEnviroTimeModule(out var timeModule)) return false;
+
+            var settings = GetMemberValue(timeModule, "Settings");
+            if (settings == null) return false;
 
             // Enviro only updates sky/lighting if these toggles are enabled.
             TryEnableEnviroSkyAndLightingUpdates();
 
-            if (!_enviroSimulationDisabled)
-            {
-                var settings = GetMemberValue(timeModule, "Settings");
-                if (settings != null) SetMemberValue(settings, "simulate", false);
-                _enviroSimulationDisabled = true;
-            }
+            // Enviro is a renderer, never a clock: disable its simulation on EVERY push (a reconfigured or
+            // recreated manager comes back with simulate = true).
+            SetMemberValue(settings, "simulate", false);
 
-            var applied = TrySetEnviroTimeOfDay(timeModule, currentHour);
-            if (!applied)
-                ApplyEnviroTimeBySettingDateTime(timeModule, currentHour, dayNumber);
+            if (!TryBindTimeModule(timeModule)) return false;
 
-            InvokeMethod(timeModule, "UpdateModule");
+            var date = DayNightEnviroDateLogic.ComputeDate(baseDate, dayNumber);
+            if (!TryPushTime(currentHour, date)) return false;
 
+            // EnviroManager.Update already runs UpdateModules on a normal frame; a forced jump must not wait a
+            // frame, and must still run it exactly once.
             if (forceImmediateUpdate && TryGetEnviroManager(out var manager))
                 InvokeMethod(manager, "UpdateModules");
 
+            return true;
+        }
+
+        /// <summary>
+        ///     Binds typed delegates once per Enviro Time module so the per-frame push does not box its arguments
+        ///     through reflection. Rebuilt only when the module instance changes.
+        /// </summary>
+        private bool TryBindTimeModule(object timeModule)
+        {
+            if (timeModule == null) return false;
+            if (ReferenceEquals(_boundTimeModule, timeModule) && (_setDateTime != null || _setTimeOfDay != null))
+                return true;
+
+            _boundTimeModule = timeModule;
+            _setDateTime = TryCreateDelegate<Action<int, int, int, int, int, int>>(timeModule, "SetDateTime",
+                typeof(int), typeof(int), typeof(int), typeof(int), typeof(int), typeof(int));
+            _setTimeOfDay = TryCreateDelegate<Action<float>>(timeModule, "SetTimeOfDay", typeof(float));
+            return _setDateTime != null || _setTimeOfDay != null;
+        }
+
+        private static T TryCreateDelegate<T>(object target, string methodName, params Type[] parameterTypes)
+            where T : Delegate
+        {
+            var method = target.GetType().GetMethod(methodName,
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance, null, parameterTypes, null);
+            if (method == null || method.ReturnType != typeof(void)) return null;
+
+            try
+            {
+                return (T)Delegate.CreateDelegate(typeof(T), target, method);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private bool TryPushTime(float currentHour, DayNightCalendarDate date)
+        {
+            if (_setDateTime != null)
+            {
+                SplitHour(currentHour, out var hour, out var minute, out var second);
+                _setDateTime(second, minute, hour, date.Day, date.Month, date.Year);
+                return true;
+            }
+
+            if (_setTimeOfDay == null) return false;
+
+            _setTimeOfDay(Mathf.Repeat(currentHour, 24f));
             return true;
         }
 
@@ -77,87 +174,13 @@ namespace Zombera.Environment
             return true;
         }
 
-        private static bool TrySetEnviroTimeOfDay(object timeModule, float hourFloat)
+        private static void SplitHour(float hourFloat, out int hour, out int minute, out int second)
         {
-            if (timeModule == null) return false;
-
             var wrapped = Mathf.Repeat(hourFloat, 24f);
-            if (TryInvokeMethod(timeModule, "SetTimeOfDay", wrapped))
-                return true;
-
-            return false;
-        }
-
-        private static void ApplyEnviroTimeBySettingDateTime(object timeModule, float hourFloat, int dayNumber)
-        {
-            if (timeModule == null) return;
-
-            var wrappedHour = Mathf.Repeat(hourFloat, 24f);
-            var hour = Mathf.FloorToInt(wrappedHour);
-            var minute = Mathf.FloorToInt((wrappedHour - hour) * 60f);
-            var second = 0;
-
-            var settings = GetMemberValue(timeModule, "Settings");
-            if (settings == null) return;
-
-            // Build date from configured Enviro start date plus elapsed game days.
-            var baseDay = GetIntMemberValue(settings, "daySerial", 1);
-            var baseMonth = GetIntMemberValue(settings, "monthSerial", 1);
-            var baseYear = GetIntMemberValue(settings, "yearSerial", 1);
-            BuildCalendarDate(baseDay, baseMonth, baseYear, dayNumber, out var day, out var month, out var year);
-
-            InvokeMethod(timeModule, "SetDateTime", second, minute, hour, day, month, year);
-        }
-
-        private static void BuildCalendarDate(int baseDay, int baseMonth, int baseYear, int elapsedDayNumber, out int day,
-            out int month, out int year)
-        {
-            var normalizedDay = Mathf.Max(1, baseDay);
-            var normalizedMonth = Mathf.Clamp(baseMonth, 1, 12);
-            var normalizedYear = Mathf.Max(1, baseYear);
-            var extraDays = Mathf.Max(0, elapsedDayNumber - 1);
-
-            while (extraDays > 0)
-            {
-                var daysInMonth = DateTime.DaysInMonth(Mathf.Clamp(normalizedYear, 1, 9999), normalizedMonth);
-                var remainingInMonth = daysInMonth - normalizedDay;
-
-                if (extraDays <= remainingInMonth)
-                {
-                    normalizedDay += extraDays;
-                    extraDays = 0;
-                    continue;
-                }
-
-                extraDays -= remainingInMonth + 1;
-                normalizedDay = 1;
-                normalizedMonth++;
-                if (normalizedMonth <= 12) continue;
-
-                normalizedMonth = 1;
-                normalizedYear++;
-            }
-
-            day = normalizedDay;
-            month = normalizedMonth;
-            year = normalizedYear;
-        }
-
-        private static int GetIntMemberValue(object instance, string memberName, int fallback)
-        {
-            if (instance == null) return fallback;
-
-            var raw = GetMemberValue(instance, memberName);
-            if (raw is int i) return i;
-
-            try
-            {
-                return raw != null ? Convert.ToInt32(raw) : fallback;
-            }
-            catch
-            {
-                return fallback;
-            }
+            hour = Mathf.FloorToInt(wrapped);
+            var fractionalMinutes = (wrapped - hour) * 60f;
+            minute = Mathf.FloorToInt(fractionalMinutes);
+            second = Mathf.FloorToInt((fractionalMinutes - minute) * 60f);
         }
 
         private static void TryEnableEnviroSkyAndLightingUpdates()
@@ -165,9 +188,7 @@ namespace Zombera.Environment
             var enviroManagerType = ResolveEnviroManagerType();
             if (enviroManagerType == null) return;
 
-            var instanceField = enviroManagerType.GetField("instance",
-                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
-            var manager = instanceField?.GetValue(null) as MonoBehaviour;
+            var manager = GetEnviroManager(enviroManagerType);
             if (manager == null) return;
 
             SetMemberValue(manager, "updateSkyAndLighting", true);
@@ -214,9 +235,7 @@ namespace Zombera.Environment
             var enviroManagerType = ResolveEnviroManagerType();
             if (enviroManagerType == null) return false;
 
-            var instanceField = enviroManagerType.GetField("instance",
-                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
-            manager = instanceField?.GetValue(null);
+            manager = GetEnviroManager(enviroManagerType);
             return manager != null;
         }
 
@@ -226,9 +245,7 @@ namespace Zombera.Environment
             var enviroManagerType = ResolveEnviroManagerType();
             if (enviroManagerType == null) return false;
 
-            var instanceField = enviroManagerType.GetField("instance",
-                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
-            var manager = instanceField?.GetValue(null) as MonoBehaviour;
+            var manager = GetEnviroManager(enviroManagerType);
             if (manager == null || !manager.isActiveAndEnabled) return false;
 
             var configuration = GetMemberValue(enviroManagerType, manager, "configuration") as UnityEngine.Object;
@@ -316,27 +333,6 @@ namespace Zombera.Environment
                 method.Invoke(instance, args);
                 return;
             }
-        }
-
-        private static bool TryInvokeMethod(object instance, string methodName, params object[] args)
-        {
-            if (instance == null) return false;
-
-            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
-            var methods = instance.GetType().GetMethods(flags);
-            for (var i = 0; i < methods.Length; i++)
-            {
-                var method = methods[i];
-                if (method.Name != methodName) continue;
-
-                var parameters = method.GetParameters();
-                if (!AreParametersCompatible(parameters, args)) continue;
-
-                method.Invoke(instance, args);
-                return true;
-            }
-
-            return false;
         }
 
         private static bool TryInvokeMethodWithResult(object instance, string methodName, out object result,

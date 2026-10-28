@@ -1,0 +1,27 @@
+{
+  "name": "Zombera.Tests.Environment",
+  "rootNamespace": "Zombera.Tests.EditMode.Environment",
+  "references": [
+    "Zombera.Gameplay",
+    "Zombera.Core",
+    "Zombera.World.City",
+    "Zombera.World.Enviro",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

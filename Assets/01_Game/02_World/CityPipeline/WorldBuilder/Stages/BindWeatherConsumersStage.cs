@@ -4,7 +4,7 @@ using Zombera.World.CityPipeline.WorldBuilder;
 
 namespace Zombera.World.CityPipeline.WorldBuilder.Stages
 {
-    /// <summary>Publishes the current weather snapshot to Crest and other consumers.</summary>
+    /// <summary>Subscribes gameplay weather consumers and seeds them with the current snapshot.</summary>
     public sealed class BindWeatherConsumersStage : WorldBuildStageBase
     {
         public BindWeatherConsumersStage() : base(WorldBuildStageId.BindWeatherConsumers)
@@ -29,11 +29,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             var snapshot = source.Current;
             var consumers = Object.FindObjectsByType<MonoBehaviour>(
                 FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            var director = source as WorldWeatherDirector;
 
             var applied = 0;
             for (var i = 0; i < consumers.Length; i++)
             {
                 if (consumers[i] is not IWorldWeatherConsumer consumer) continue;
+
+                // The director owns the event adapter, so a repeated stage run cannot double-subscribe.
+                if (director != null && !director.BindWeatherConsumer(consumer)) continue;
+
                 consumer.ApplyWeather(snapshot);
                 applied++;
             }
