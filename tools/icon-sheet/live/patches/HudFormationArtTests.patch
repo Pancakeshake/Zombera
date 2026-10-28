@@ -1,0 +1,67 @@
+--- a/Assets/Tests/Editor/WorldSessionLoad/HudFormationArtTests.cs
++++ b/Assets/Tests/Editor/WorldSessionLoad/HudFormationArtTests.cs
+@@ -36,6 +36,20 @@
+         private const string RowPath = "BottomBar/SquadPageTabs/QuickFormationStrip";
+ 
+         private const string SeparatorName = "Separator";
++        private const string HudArtFolder = "Assets/02_Shared/Art/UI/HudPreview/Sprites";
++
++        private static readonly string[] RestingSprites =
++        {
++            "IconBtn_Shield", "IconBtn_Target", "IconBtn_Group", "IconBtn_Warning", "IconBtn_Grid"
++        };
++
++        private static readonly string[] SelectedSprites =
++        {
++            "IconBtn_Shield_Red", "IconBtn_Target_Red", "IconBtn_Group_Red",
++            "IconBtn_Warning_Red", "IconBtn_Grid_Red"
++        };
++
++        private static readonly float[] Widths = { 43.64f, 49.38f, 43.64f, 44.78f, 41.34f };
+ 
+         /// <summary>The row's five buttons, in the order <c>FormationPresetCatalog.QuickStripPresets</c> declares.</summary>
+         private static readonly (FormationType Type, string Label)[] Presets =
+@@ -117,10 +131,11 @@
+                 Assert.IsNotNull(image, child.name + " has no Image" + suffix);
+ 
+                 var resting = AssetDatabase.LoadAssetAtPath<Sprite>(
+-                    $"{PlateFolder}/Formation_{preset.Label}.png");
+-
++                    $"{HudArtFolder}/{RestingSprites[i]}.png");
++
++                Assert.IsNotNull(resting, "no v3 resting sprite for " + preset.Label);
+                 Assert.AreSame(resting, image.sprite,
+-                    child.name + " is not wearing its resting plate, so the Scene View shows a blank button");
++                    child.name + " is not wearing its v3 resting plate");
+ 
+                 // THE TINT IS THE BUG THIS ROW ALREADY HAD ONCE. A non-white colour MULTIPLIES the plate, which is
+                 // what turned the gold art dark olive; white is the only value that leaves the art as painted.
+@@ -129,7 +144,7 @@
+ 
+                 var element = child.GetComponent<LayoutElement>();
+                 Assert.IsNotNull(element, child.name + " has no LayoutElement");
+-                Assert.AreEqual(buttonWidth, element.minWidth, 0.5f, child.name + " is not the button's width");
++                Assert.AreEqual(Widths[i], element.minWidth, 0.5f, child.name + " is not the v3 width");
+                 Assert.AreEqual(buttonHeight, element.minHeight, 0.5f, child.name + " is not the button's height");
+             }
+         }
+@@ -162,6 +177,7 @@
+ 
+             foreach (var preset in Presets)
+             {
++                var index = System.Array.FindIndex(Presets, p => p.Label == preset.Label);
+                 Assert.IsTrue(seen.ContainsKey(preset.Type), preset.Type + " has no binding");
+ 
+                 var binding = seen[preset.Type];
+@@ -176,9 +192,9 @@
+                 Assert.IsNotNull(binding.resting, preset.Type + " has no resting plate");
+                 Assert.IsNotNull(binding.selected, preset.Type + " has no selected plate");
+ 
+-                Assert.AreEqual($"{PlateFolder}/Formation_{preset.Label}.png",
++                Assert.AreEqual($"{HudArtFolder}/{RestingSprites[index]}.png",
+                     AssetDatabase.GetAssetPath(binding.resting), preset.Type + "'s resting plate is the wrong asset");
+-                Assert.AreEqual($"{PlateFolder}/Formation_{preset.Label}_Selected.png",
++                Assert.AreEqual($"{HudArtFolder}/{SelectedSprites[index]}.png",
+                     AssetDatabase.GetAssetPath(binding.selected), preset.Type + "'s selected plate is the wrong asset");
+             }
+         }

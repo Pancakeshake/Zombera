@@ -1,0 +1,19 @@
+{
+  "Category_All_Selected": [18, 349, 136, 44],
+  "Category_Weapons": [154, 349, 134, 44],
+  "Category_Armor": [288, 349, 130, 44],
+  "Category_Consumables": [418, 349, 152, 44],
+  "Category_Misc": [570, 349, 135, 44],
+  "Category_All_Selected_Glow": [18, 399, 136, 46],
+  "Category_Weapons_B": [154, 399, 134, 46],
+  "Category_Armor_B": [288, 399, 132, 46],
+  "Category_Consumables_B": [420, 399, 150, 46],
+  "Category_Misc_B": [570, 399, 135, 46],
+  "Nav_Inventory_Selected": [18, 461, 136, 43],
+  "Nav_Trade": [154, 461, 124, 43],
+  "Nav_Equipment": [278, 461, 123, 43],
+  "Nav_Crafting": [401, 461, 123, 43],
+  "Nav_Stats": [524, 461, 127, 43],
+  "Nav_Quests": [651, 461, 124, 43],
+  "Nav_Map": [775, 461, 123, 43]
+}

@@ -27,10 +27,9 @@ namespace Zombera.Tests.Editor.WorldSessionLoad
     public sealed class HudBottomBarControlsTests
     {
         private const string PrefabPath = "Assets/02_Shared/Prefabs/Systems/UI/HUD/WorldHUDCanvas.prefab";
-        private const string PlateFolder = "Assets/02_Shared/Art/UI/HUD";
-        private const string PlusRestingPath = PlateFolder + "/AddSquadTab.png";
-        private const string PlusLitPath = PlateFolder + "/AddSquadTab_Selected.png";
-        private const string ArrowSheetPath = "Assets/02_Shared/Art/UI/Dropdownarrow.png";
+        private const string HudArtFolder = "Assets/02_Shared/Art/UI/HudPreview/Sprites";
+        private const string PlusRestingPath = HudArtFolder + "/IconBtn_Add_Red.png";
+        private const string PlusLitPath = HudArtFolder + "/IconBtn_Add_Red.png";
 
         private const string TabsPath = "BottomBar/SquadPageTabs";
 
@@ -99,13 +98,12 @@ namespace Zombera.Tests.Editor.WorldSessionLoad
                 "AddSquadTab has no lit plate on hover");
 
             var height = ReadTabHeight(strip);
-            var expectedWidth = height * (resting.rect.width / resting.rect.height);
+            const float expectedWidth = 51.67f; // v3 45 design px x 1920/1672
 
             var element = node.GetComponent<LayoutElement>();
             Assert.IsNotNull(element, "AddSquadTab has no LayoutElement");
             Assert.AreEqual(expectedWidth, element.preferredWidth, 0.5f,
-                $"AddSquadTab is {element.preferredWidth:0.0} px wide, but the plate's aspect at {height:0} px tall "
-                + $"gives {expectedWidth:0.0} - anything else stretches the plate.");
+                $"AddSquadTab is {element.preferredWidth:0.0} px wide, but v3 gives {expectedWidth:0.0}.");
             Assert.AreEqual(height, element.preferredHeight, 0.5f, "AddSquadTab is not the row's height");
 
             AssertSitsAfterTheLastSquadTab(tabs, node);
@@ -145,10 +143,12 @@ namespace Zombera.Tests.Editor.WorldSessionLoad
             Assert.IsNotNull(down, "the arrow has no down plate, so it cannot show the bar is open");
             Assert.IsNotNull(up, "the arrow has no up plate, so it cannot show the bar is collapsed");
 
-            Assert.AreEqual("Bar_Collapse", down.name, "the down plate is not the collapse arrow");
-            Assert.AreEqual("Bar_Expand", up.name, "the up plate is not the expand arrow");
-            Assert.AreEqual(ArrowSheetPath, AssetDatabase.GetAssetPath(down), "the down plate is from another sheet");
-            Assert.AreEqual(ArrowSheetPath, AssetDatabase.GetAssetPath(up), "the up plate is from another sheet");
+            Assert.AreEqual("Arrow_Left", down.name, "the down plate is not the v3 collapse arrow");
+            Assert.AreEqual("Arrow_Left", up.name, "the up plate is not the v3 collapse arrow");
+            Assert.AreEqual(HudArtFolder + "/Arrow_Left.png", AssetDatabase.GetAssetPath(down),
+                "the down plate is from another sheet");
+            Assert.AreEqual(HudArtFolder + "/Arrow_Left.png", AssetDatabase.GetAssetPath(up),
+                "the up plate is from another sheet");
 
             var dropTab = so.FindProperty("enableBottomSquadsDropTab");
             Assert.IsNotNull(dropTab, "WorldHUDController has no enableBottomSquadsDropTab field");

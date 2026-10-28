@@ -1,0 +1,30 @@
+{
+  "_note": "Slicer tile index -> sprite name. Indices are from artifacts/icon-sheet/rects.json (CharacterCreatorAtlasSlicer.Measure on Assets/Art/Icon_Sheet.png). MERGED tiles are listed under 'split' and must be sub-cut.",
+  "tiles": {
+    "72": "SmallTab_F1_Squad", "73": "SmallTab_F2_Squad_Active", "74": "SmallTab_F4_Squad_Selected", "75": "SmallTab_F1_Squad_Disabled",
+    "76": "Speed_Pause", "77": "Speed_1x_Selected", "78": "Speed_2x", "79": "Speed_4x",
+    "80": "Glyph_Squad", "81": "Glyph_Inventory", "82": "Glyph_Crafting", "83": "Glyph_Map", "84": "Glyph_Missions", "85": "Glyph_Formations", "86": "Glyph_Jobs", "87": "Glyph_Factions",
+    "61": "Arrow_Left", "62": "Arrow_Right",
+    "64": "SquadTab_3", "65": "SquadTab_4", "66": "SquadTab_Add",
+    "67": "SquadTabWide_Normal", "68": "SquadTabWide_Hover", "69": "SquadTabWide_Selected", "70": "SquadTabWide_Disabled",
+    "71": "Clock_Plate",
+    "43": "Card_Filled_Survivor", "44": "Card_Empty", "45": "Card_Empty_CrownRed", "46": "Card_Empty_CrownGrey", "47": "Card_Empty_CrownGrey_Dim",
+    "54": "Action_Medic", "55": "Action_Shield", "56": "Action_Target", "57": "Action_Group", "58": "Action_Warning", "59": "Action_Grid",
+    "48": "GroupBtn_Normal", "49": "GroupBtn_Hover", "50": "GroupBtn_Selected", "51": "GroupBtn_Disabled",
+    "60": "Crown_Gold", "53": "Crown_Red", "52": "Crown_Grey",
+    "32": "Panel_Small", "33": "Panel_Medium", "34": "Panel_Large", "35": "Panel_Header", "36": "Window_Close",
+    "41": "Button_Primary", "38": "Button_Secondary", "37": "Button_Danger", "42": "Button_Blank_A", "40": "Button_Blank_B", "39": "Button_Blank_C", "31": "Button_Blank_Disabled",
+    "26": "Check_On", "27": "Check_Off", "28": "Toggle_On", "29": "Toggle_Off", "30": "Dropdown", "22": "InputField", "24": "Tooltip",
+    "5": "Icon_Back", "6": "Icon_Forward", "7": "Icon_Close", "8": "Icon_Check", "9": "Icon_Target", "10": "Icon_Settings", "11": "Icon_Sliders", "12": "Icon_Search",
+    "13": "Icon_Info", "14": "Icon_Trash", "15": "Icon_Eye", "16": "Icon_EyeOff", "17": "Icon_Lock", "18": "Icon_Star", "19": "Icon_Bookmark", "20": "Icon_Home",
+    "4": "Strip_Thin", "0": "Strip_Plate", "2": "ContextMenu", "3": "ConfirmDialog"
+  },
+  "split": {
+    "88": "TopBar: 8 F-key tabs left to right Tab_F1_Squad, Tab_F2_Inventory, Tab_F3_Crafting, Tab_F4_Map, Tab_F5_Missions, Tab_F6_Formations, Tab_F7_Jobs, Tab_F8_Factions; then the time group plate TimeGroup_Plate (the framed box holding the 4 speed buttons) and inside it TopSpeed_Pause, TopSpeed_1x_Selected, TopSpeed_2x, TopSpeed_4x. Also keep the whole tile as TopBar_Full.",
+    "63": "SquadTab_1_Selected (left, red glow) and SquadTab_2 (right).",
+    "21": "4 stat bars top to bottom: Bar_Health, Bar_Stamina, Bar_Hunger, Bar_XP.",
+    "1": "3 toasts top to bottom: Toast_Success, Toast_Warning, Toast_Error.",
+    "23": "Slider/stepper cluster: keep whole as Slider_Cluster.",
+    "25": "keep whole as Stepper."
+  }
+}

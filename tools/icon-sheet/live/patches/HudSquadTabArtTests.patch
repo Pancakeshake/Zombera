@@ -1,0 +1,106 @@
+--- a/Assets/Tests/Editor/WorldSessionLoad/HudSquadTabArtTests.cs
++++ b/Assets/Tests/Editor/WorldSessionLoad/HudSquadTabArtTests.cs
+@@ -29,6 +29,7 @@
+         private const string PrefabPath = "Assets/02_Shared/Prefabs/Systems/UI/HUD/WorldHUDCanvas.prefab";
+         private const string InactivePlatePath = "Assets/02_Shared/Art/UI/HUD/SquadTab.png";
+         private const string SelectedPlatePath = "Assets/02_Shared/Art/UI/HUD/SquadTab_Selected.png";
++        private const string HudArtFolder = "Assets/02_Shared/Art/UI/HudPreview/Sprites";
+ 
+         /// <summary>
+         ///     Both plates exist as sprites at their native size, which is the check that the importer did not
+@@ -62,8 +63,10 @@
+             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
+             Assert.IsNotNull(prefab, "WorldHUDCanvas prefab not found at " + PrefabPath);
+ 
+-            var strip = prefab.GetComponentInChildren<SquadPortraitStrip>(true);
+-            Assert.IsNotNull(strip, "no SquadPortraitStrip anywhere in the prefab");
++            var stripTransform = prefab.transform.Find("BottomBar/PortraitStrip");
++            Assert.IsNotNull(stripTransform, "no BottomBar/PortraitStrip in the prefab");
++            var strip = stripTransform.GetComponent<SquadPortraitStrip>();
++            Assert.IsNotNull(strip, "BottomBar/PortraitStrip has no SquadPortraitStrip");
+ 
+             var so = new SerializedObject(strip);
+             var plate = so.FindProperty("squadTabPlate")?.objectReferenceValue as Sprite;
+@@ -71,20 +74,18 @@
+             var width = so.FindProperty("squadTabWidth")?.floatValue ?? 0f;
+             var height = so.FindProperty("squadTabHeight")?.floatValue ?? 0f;
+ 
+-            Assert.IsNotNull(plate,
+-                "the squad tab plate is unbound, so every tab draws as a solid white rectangle over its label");
++            Assert.IsNotNull(plate, "the squad tab plate is unbound");
+             Assert.IsNotNull(selected, "the selected squad tab plate is unbound");
+ 
+-            Assert.AreEqual(InactivePlatePath, AssetDatabase.GetAssetPath(plate), "wrong resting plate");
+-            Assert.AreEqual(SelectedPlatePath, AssetDatabase.GetAssetPath(selected), "wrong selected plate");
++            // The tabs carry LIVE labels, so the shared plate pair is blank: TopBtn_Plate_A resting and
++            // TopBtn_Plate_A_Selected for the tab being viewed. The labels carry the squad names.
++            Assert.AreEqual(HudArtFolder + "/TopBtn_Plate_A.png", AssetDatabase.GetAssetPath(plate),
++                "wrong resting plate");
++            Assert.AreEqual(HudArtFolder + "/TopBtn_Plate_A_Selected.png",
++                AssetDatabase.GetAssetPath(selected), "wrong selected plate");
+ 
+-            var aspect = plate.rect.width / plate.rect.height;
+-            var expected = height * aspect;
+-
+-            Assert.AreEqual(
+-                expected, width, 0.5f,
+-                $"a tab is {width:0.0} px wide, but the plate's {aspect:0.00} aspect at {height:0} px tall gives " +
+-                $"{expected:0.0} - anything else stretches the plate.");
++            Assert.AreEqual(133.21f, width, 0.5f,
++                $"a tab is {width:0.0} px wide, but v3 fits tab 1 to 116 design px (133.21 canvas px).");
+ 
+             TestContext.WriteLine($"tab {width:0.0}x{height:0} from a {plate.rect.width:0}x{plate.rect.height:0} plate.");
+         }
+@@ -103,37 +104,45 @@
+             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
+             Assert.IsNotNull(prefab, "WorldHUDCanvas prefab not found at " + PrefabPath);
+ 
+-            var strip = prefab.GetComponentInChildren<SquadPortraitStrip>(true);
+-            Assert.IsNotNull(strip, "no SquadPortraitStrip anywhere in the prefab");
++            var stripTransform = prefab.transform.Find("BottomBar/PortraitStrip");
++            Assert.IsNotNull(stripTransform, "no BottomBar/PortraitStrip in the prefab");
++            var strip = stripTransform.GetComponent<SquadPortraitStrip>();
++            Assert.IsNotNull(strip, "BottomBar/PortraitStrip has no SquadPortraitStrip");
+ 
+             var so = new SerializedObject(strip);
+-            var plate = so.FindProperty("squadTabPlate")?.objectReferenceValue as Sprite;
+             var width = so.FindProperty("squadTabWidth")?.floatValue ?? 0f;
+             var height = so.FindProperty("squadTabHeight")?.floatValue ?? 0f;
+ 
+             var tabsRoot = prefab.transform.Find("BottomBar/SquadPageTabs");
+             Assert.IsNotNull(tabsRoot, "no BottomBar/SquadPageTabs in the prefab");
+ 
++            // Every authored tab wears the blank resting plate; the runtime swaps the selected one in.
++            var sprites = new[] { "TopBtn_Plate_A", "TopBtn_Plate_A", "TopBtn_Plate_A", "TopBtn_Plate_A" };
++            var widths = new[] { 133.21f, 114.83f, 115.98f, 120.57f };
+             var seen = 0;
+             for (var i = 0; i < tabsRoot.childCount; i++)
+             {
+                 var tab = tabsRoot.GetChild(i);
+                 if (!tab.name.StartsWith("SquadTab_", System.StringComparison.Ordinal)) continue;
+ 
++                var index = seen;
+                 seen++;
++                Assert.Less(index, sprites.Length, "more authored squad tabs than v3 sprites");
+ 
+                 var image = tab.GetComponent<Image>();
+                 Assert.IsNotNull(image, tab.name + " has no Image");
+-                Assert.AreSame(plate, image.sprite,
+-                    tab.name + " is not wearing the squad tab plate, so the scene view shows a placeholder");
++                var expected = AssetDatabase.LoadAssetAtPath<Sprite>(HudArtFolder + "/" + sprites[index] + ".png");
++                Assert.IsNotNull(expected, "no v3 sprite for " + sprites[index]);
++                Assert.AreSame(expected, image.sprite, tab.name + " is not wearing its v3 tab plate");
+ 
+                 var element = tab.GetComponent<LayoutElement>();
+                 Assert.IsNotNull(element, tab.name + " has no LayoutElement");
+-                Assert.AreEqual(width, element.minWidth, 0.5f, tab.name + " is not the tab's width");
++                Assert.AreEqual(widths[index], element.minWidth, 0.5f, tab.name + " is not the v3 width");
+                 Assert.AreEqual(height, element.minHeight, 0.5f, tab.name + " is not the tab's height");
+             }
+ 
+-            Assert.Greater(seen, 0, "the prefab holds no authored SquadTab_* nodes to check");
++            Assert.AreEqual(4, seen, "the prefab holds four authored SquadTab_* nodes to check");
++            Assert.Greater(width, 0f, "squadTabWidth is not set");
+         }
+     }
+ }

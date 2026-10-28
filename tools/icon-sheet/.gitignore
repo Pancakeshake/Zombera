@@ -1,0 +1,8 @@
+bin/
+obj/
+rects.staged.json
+_stage/
+.venv/
+_build/
+_scratch/
+_venv_test.txt

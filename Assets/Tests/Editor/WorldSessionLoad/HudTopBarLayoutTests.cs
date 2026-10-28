@@ -45,10 +45,7 @@ namespace Zombera.Tests.Editor.WorldSessionLoad
 
         // The same argument, applied to the art: the sheet paths and the naming convention are restated so this
         // test fails if either one moves without the prefab following it.
-        private const string TabSheetPath = "Assets/02_Shared/Art/UI/JobButtons.png";
-        private const string SpeedSheetPath = "Assets/02_Shared/Art/UI/PauseButtons.png";
-        private const string TopBarSurfacePath = "Assets/02_Shared/Art/UI/Topbar.png";
-        private const string TopBarSurfaceSpriteName = "Topbar";
+        private const string HudArtFolder = "Assets/02_Shared/Art/UI/HudPreview/Sprites";
         private const string SelectedSuffix = "_Selected";
         private const string SelectedOverlayName = "Selected";
 
@@ -67,6 +64,26 @@ namespace Zombera.Tests.Editor.WorldSessionLoad
 
         /// <summary>Node and sprite name of each speed control, left to right.</summary>
         private static readonly string[] SpeedButtons = { "Btn_Pause", "Btn_1x", "Btn_2x", "Btn_4x" };
+
+        /// <summary>The v3 sprites, in the row's own order. Restated; the editor tool owns the mapping.</summary>
+        private static readonly string[] TabSprites =
+        {
+            "TopBtn_Tab_F1_Squad", "TopBtn_Tab_F2_Inventory", "TopBtn_Tab_F3_Crafting", "TopBtn_Tab_F4_Map",
+            "TopBtn_Tab_F5_Missions", "TopBtn_Tab_F6_Formations", "TopBtn_Tab_F7_Jobs", "TopBtn_Tab_F8_Factions"
+        };
+
+        private static readonly string[] SpeedSprites =
+        {
+            "TopBtn_Speed_Pause", "TopBtn_Speed_1x", "TopBtn_Speed_2x", "TopBtn_Speed_4x"
+        };
+
+        /// <summary>The v3 widths in canvas units (design px x 1920/1672). They are deliberately not uniform.</summary>
+        private static readonly float[] TabWidths =
+        {
+            164.21f, 166.51f, 175.69f, 183.73f, 169.95f, 174.55f, 176.84f, 166.51f
+        };
+
+        private static readonly float[] SpeedWidths = { 150.43f, 125.17f, 141.24f, 140.10f };
 
         private static GameObject LoadPrefab()
         {
@@ -100,22 +117,18 @@ namespace Zombera.Tests.Editor.WorldSessionLoad
                    + layout.padding.right;
         }
 
-        private static void AssertUniformWidths(RectTransform row)
+        private static void AssertWidthsMatchV3(RectTransform row, float[] widths)
         {
-            var narrowest = float.MaxValue;
-            var widest = 0f;
+            Assert.AreEqual(widths.Length, row.childCount, row.name + " child count is not the v3 row");
 
-            for (var i = 0; i < row.childCount; i++)
+            for (var i = 0; i < widths.Length; i++)
             {
                 var element = row.GetChild(i).GetComponent<LayoutElement>();
                 Assert.IsNotNull(element, row.GetChild(i).name + " has no LayoutElement");
-                if (element.minWidth < narrowest) narrowest = element.minWidth;
-                if (element.minWidth > widest) widest = element.minWidth;
+                Assert.AreEqual(widths[i], element.minWidth, 0.5f,
+                    row.GetChild(i).name + " is not the v3 width. v3 fits each tile to its spec rect, so the " +
+                    "widths differ; a mismatch means a tile or a slot moved.");
             }
-
-            Assert.AreEqual(narrowest, widest, 0.01f,
-                row.name + " must have buttons of one width. The art carries the label now, so the widths no " +
-                "longer differ by text length, and a row whose buttons differ by a few pixels reads as ragged.");
         }
 
         /// <summary>
@@ -134,8 +147,8 @@ namespace Zombera.Tests.Editor.WorldSessionLoad
             Assert.AreEqual(SpeedButtons.Length, timeGroup.childCount,
                 "the speed group is expected to hold pause plus the three speed rates");
 
-            AssertUniformWidths(tabsGroup);
-            AssertUniformWidths(timeGroup);
+            AssertWidthsMatchV3(tabsGroup, TabWidths);
+            AssertWidthsMatchV3(timeGroup, SpeedWidths);
 
             var scaler = prefab.GetComponent<CanvasScaler>();
             Assert.IsNotNull(scaler, "canvas root has no CanvasScaler");
@@ -185,14 +198,15 @@ namespace Zombera.Tests.Editor.WorldSessionLoad
         {
             var prefab = LoadPrefab();
 
-            AssertArt(RequireChild(prefab.transform, TabsGroupPath), Tabs, TabSheetPath);
-            AssertArt(RequireChild(prefab.transform, TimeGroupPath), SpeedButtons, SpeedSheetPath);
+            AssertArt(RequireChild(prefab.transform, TabsGroupPath), Tabs, TabSprites);
+            AssertArt(RequireChild(prefab.transform, TimeGroupPath), SpeedButtons, SpeedSprites);
         }
 
-        private static void AssertArt(RectTransform row, string[] names, string sheetPath)
+        private static void AssertArt(RectTransform row, string[] names, string[] sprites)
         {
-            foreach (var name in names)
+            for (var index = 0; index < names.Length; index++)
             {
+                var name = names[index];
                 var button = row.Find(name);
                 Assert.IsNotNull(button, "missing button node " + name);
 
@@ -200,12 +214,12 @@ namespace Zombera.Tests.Editor.WorldSessionLoad
                 Assert.IsNotNull(image, name + " has no Image to draw its art on");
                 Assert.IsNotNull(image.sprite, name + " has no sprite, so it draws as a flat rectangle");
 
-                Assert.AreEqual(name, image.sprite.name,
-                    $"{name} is showing the sprite '{image.sprite.name}'. Sprite names follow node names, so a " +
-                    "mismatch means the sheet was sliced into a different order than the row expects.");
+                var expected = sprites[index];
+                Assert.AreEqual(expected, image.sprite.name,
+                    $"{name} is showing the sprite '{image.sprite.name}'. The v3 table says '{expected}'.");
 
-                Assert.AreEqual(sheetPath, AssetDatabase.GetAssetPath(image.sprite),
-                    name + " is not drawing art off " + sheetPath);
+                Assert.AreEqual(HudArtFolder + "/" + expected + ".png",
+                    AssetDatabase.GetAssetPath(image.sprite), name + " is not drawing v3 art");
 
                 Assert.IsNotNull(button.GetComponent<Button>(), name + " has no Button, so clicking it does nothing");
                 Assert.IsTrue(image.raycastTarget,
@@ -233,14 +247,15 @@ namespace Zombera.Tests.Editor.WorldSessionLoad
         {
             var prefab = LoadPrefab();
 
-            AssertOverlays(RequireChild(prefab.transform, TabsGroupPath), Tabs, TabSheetPath);
-            AssertOverlays(RequireChild(prefab.transform, TimeGroupPath), SpeedButtons, SpeedSheetPath);
+            AssertOverlays(RequireChild(prefab.transform, TabsGroupPath), Tabs, TabSprites);
+            AssertOverlays(RequireChild(prefab.transform, TimeGroupPath), SpeedButtons, SpeedSprites);
         }
 
-        private static void AssertOverlays(RectTransform row, string[] names, string sheetPath)
+        private static void AssertOverlays(RectTransform row, string[] names, string[] sprites)
         {
-            foreach (var name in names)
+            for (var index = 0; index < names.Length; index++)
             {
+                var name = names[index];
                 var button = row.Find(name);
                 Assert.IsNotNull(button, "missing button node " + name);
 
@@ -258,10 +273,12 @@ namespace Zombera.Tests.Editor.WorldSessionLoad
                 var image = overlay.GetComponent<Image>();
                 Assert.IsNotNull(image, name + "'s overlay has no Image");
                 Assert.IsNotNull(image.sprite, name + "'s overlay has no sprite");
-                Assert.AreEqual(name + SelectedSuffix, image.sprite.name,
+
+                var expected = sprites[index] + SelectedSuffix;
+                Assert.AreEqual(expected, image.sprite.name,
                     name + "'s overlay is showing '" + image.sprite.name + "'");
-                Assert.AreEqual(sheetPath, AssetDatabase.GetAssetPath(image.sprite),
-                    name + "'s overlay is not drawing art off " + sheetPath);
+                Assert.AreEqual(HudArtFolder + "/" + expected + ".png",
+                    AssetDatabase.GetAssetPath(image.sprite), name + "'s overlay is not drawing v3 art");
 
                 Assert.IsFalse(image.raycastTarget,
                     name + "'s overlay must not raycast: the button's own Image is the clickable area, and an " +
@@ -287,31 +304,36 @@ namespace Zombera.Tests.Editor.WorldSessionLoad
         {
             var prefab = LoadPrefab();
 
-            foreach (var name in new[] { TopBarName, BottomBarName })
-            {
-                var bar = RequireChild(prefab.transform, name);
-                var image = bar.GetComponent<Image>();
-                Assert.IsNotNull(image, name + " has no Image");
-                Assert.IsNotNull(image.sprite, name + " has no surface sprite, so it draws as a flat fill");
+            var top = RequireChild(prefab.transform, TopBarName);
+            var topImage = top.GetComponent<Image>();
+            Assert.IsNotNull(topImage, TopBarName + " has no Image");
+            Assert.IsNotNull(topImage.sprite, TopBarName + " has no v3 surface sprite");
+            Assert.AreEqual(HudArtFolder + "/Bar_TopFrame.png", AssetDatabase.GetAssetPath(topImage.sprite),
+                TopBarName + " is not drawing its v3 surface");
+            Assert.AreEqual("Bar_TopFrame", topImage.sprite.name,
+                TopBarName + " is showing '" + topImage.sprite.name + "'");
+            Assert.AreEqual(Color.white, topImage.color,
+                TopBarName + " is tinted, which multiplies the surface down - its colour must be white.");
 
-                Assert.AreEqual(TopBarSurfacePath, AssetDatabase.GetAssetPath(image.sprite),
-                    name + " is not drawing its surface off " + TopBarSurfacePath);
-                Assert.AreEqual(TopBarSurfaceSpriteName, image.sprite.name,
-                    name + " is showing '" + image.sprite.name + "'");
-                Assert.AreEqual(
-                    Color.white, image.color,
-                    name + " is tinted, which multiplies the surface down - its colour must be white.");
-            }
+            var bottom = RequireChild(prefab.transform, BottomBarName);
+            var bottomImage = bottom.GetComponent<Image>();
+            Assert.IsNotNull(bottomImage, BottomBarName + " has no Image");
+            Assert.IsNull(bottomImage.sprite,
+                BottomBarName + " is the v3 flat panel and must have no surface sprite");
+            Assert.AreEqual(31f / 255f, bottomImage.color.r, 0.001f, BottomBarName + " red");
+            Assert.AreEqual(22f / 255f, bottomImage.color.g, 0.001f, BottomBarName + " green");
+            Assert.AreEqual(23f / 255f, bottomImage.color.b, 0.001f, BottomBarName + " blue");
+            Assert.AreEqual(1f, bottomImage.color.a, 0.001f, BottomBarName + " alpha");
 
-            var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(TopBarSurfacePath);
-            Assert.IsNotNull(texture, "no imported texture at " + TopBarSurfacePath);
+            var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(HudArtFolder + "/Bar_TopFrame.png");
+            Assert.IsNotNull(texture, "no imported texture for Bar_TopFrame");
 
-            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(TopBarSurfacePath);
-            Assert.IsNotNull(sprite, "the surface sheet did not import as a sprite");
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(HudArtFolder + "/Bar_TopFrame.png");
+            Assert.IsNotNull(sprite, "Bar_TopFrame did not import as a sprite");
             Assert.AreEqual(
                 sprite.rect.width, texture.width, 0.5f,
-                $"the surface sprite is {sprite.rect.width:0} px wide but the imported texture is " +
-                $"{texture.width} px - the importer downscaled the sheet, which is silent everywhere except on screen.");
+                $"Bar_TopFrame is {sprite.rect.width:0} px wide but the imported texture is " +
+                $"{texture.width} px - the importer downscaled it, which is silent everywhere except on screen.");
         }
 
         /// <summary>

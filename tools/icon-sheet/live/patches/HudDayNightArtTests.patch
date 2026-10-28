@@ -1,0 +1,24 @@
+--- a/Assets/Tests/Editor/WorldSessionLoad/HudDayNightArtTests.cs
++++ b/Assets/Tests/Editor/WorldSessionLoad/HudDayNightArtTests.cs
+@@ -23,6 +23,7 @@
+     {
+         private const string PrefabPath = "Assets/02_Shared/Prefabs/Systems/UI/HUD/WorldHUDCanvas.prefab";
+         private const string SheetPath = "Assets/02_Shared/Art/UI/DayNighticons.png";
++        private const string HudArtFolder = "Assets/02_Shared/Art/UI/HudPreview/Sprites";
+ 
+         private const string PlateName = "DayTimePlate";
+         private const string ReadoutName = "DayTimeBottomRight";
+@@ -78,8 +79,11 @@
+             var image = plateNode.GetComponent<Image>();
+             Assert.IsNotNull(image, PlateName + " has no Image");
+             Assert.IsNotNull(image.sprite, PlateName + " has no plate sprite");
+-            Assert.AreEqual(SheetPath, AssetDatabase.GetAssetPath(image.sprite),
+-                PlateName + " is not drawing off " + SheetPath);
++            Assert.AreEqual(HudArtFolder + "/Clock_Plate_Blank.png",
++                AssetDatabase.GetAssetPath(image.sprite),
++                PlateName + " is not drawing the blank v3 clock plate");
++            Assert.AreEqual("Clock_Plate_Blank", image.sprite.name,
++                PlateName + " is showing '" + image.sprite.name + "'");
+ 
+             Assert.AreEqual(
+                 readout.GetSiblingIndex() - 1, plateNode.GetSiblingIndex(),
