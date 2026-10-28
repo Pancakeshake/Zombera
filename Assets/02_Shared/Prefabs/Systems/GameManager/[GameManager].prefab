@@ -5396,6 +5396,7 @@ GameObject:
   m_Component:
   - component: {fileID: 114628995722295573}
   - component: {fileID: 1466977506282862261}
+  - component: {fileID: 6762059786578664454}
   m_Layer: 0
   m_Name: AudioSystem
   m_TagString: Untagged
@@ -5426,6 +5427,19 @@ AudioListener:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5129928747224484601}
   m_Enabled: 1
+--- !u!114 &6762059786578664454
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5129928747224484601}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2dee0c44b144e984fb6ea7b6709b6ef7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Audio::Zombera.Audio.AudioListenerFollow
+  _target: {fileID: 0}
 --- !u!1 &5179072879158659769
 GameObject:
   m_ObjectHideFlags: 0
@@ -5475,6 +5489,7 @@ Transform:
   - {fileID: 4719206092770489997}
   - {fileID: 5304811278189160879}
   - {fileID: 1674688739278051228}
+  - {fileID: 7709610674575614714}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &2838502174264487335
@@ -8872,6 +8887,164 @@ Transform:
   m_Children: []
   m_Father: {fileID: 6247004886797679976}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &8644423736298391818
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 7709610674575614714}
+  - component: {fileID: 6977928644848766248}
+  - component: {fileID: 6525444634645681291}
+  - component: {fileID: 4405429760196342535}
+  - component: {fileID: 74515694788221831}
+  - component: {fileID: 744481845764146125}
+  - component: {fileID: 4316020252862353355}
+  m_Layer: 0
+  m_Name: Audio
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &7709610674575614714
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8644423736298391818}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2716205267025448799}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &6977928644848766248
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8644423736298391818}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b4e7c912b04dfb4ea0d64f21c64be43, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Audio::Zombera.Audio.SfxService
+  _sfxGroup: {fileID: -6169352395347701708, guid: c28184f46e5eb0040b331c8fa9e8c845, type: 2}
+  _ambientGroup: {fileID: -6303481224923804144, guid: c28184f46e5eb0040b331c8fa9e8c845, type: 2}
+  _uiGroup: {fileID: 7718983208861850585, guid: c28184f46e5eb0040b331c8fa9e8c845, type: 2}
+  _voiceCount: 24
+  _cullDistanceScale: 1
+  _listener: {fileID: 0}
+--- !u!114 &6525444634645681291
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8644423736298391818}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f96402ae3dc17e84f83016287413f0bc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Audio::Zombera.Audio.SfxAmbientController
+  _dayCue: {fileID: 11400000, guid: 9b9491893a7e7c042a9c674df9d0429e, type: 2}
+  _nightCue: {fileID: 11400000, guid: b8ef88f915df8d942a92a96fc6b0bc86, type: 2}
+  _windCue: {fileID: 11400000, guid: 087b6940e17135f4ca65b7ca90889ee6, type: 2}
+  _ambientGroup: {fileID: -6303481224923804144, guid: c28184f46e5eb0040b331c8fa9e8c845, type: 2}
+  _volume: 0.7
+  _windVolume: 0.35
+  _crossfadeSeconds: 6
+--- !u!114 &4405429760196342535
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8644423736298391818}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1a516858e222ea748af48f95f87e711b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Audio.Bridges::Zombera.Audio.SfxGameplayBridge
+  _library: {fileID: 11400000, guid: 4dc0c506b718c5942b5df927f2adbf9c, type: 2}
+  _service: {fileID: 6977928644848766248}
+  _ambient: {fileID: 6525444634645681291}
+--- !u!114 &74515694788221831
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8644423736298391818}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4b4e115a53ebad34087958b6c8810425, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Audio.Bridges::Zombera.Audio.SfxZombieVocalTracker
+  _pollHz: 4
+  _maxVoicedZombies: 6
+  _radius: 30
+  _idleIntervalMin: 8
+  _idleIntervalMax: 18
+  _chaseIntervalMin: 3
+  _chaseIntervalMax: 7
+  _service: {fileID: 6977928644848766248}
+  _library: {fileID: 11400000, guid: 4dc0c506b718c5942b5df927f2adbf9c, type: 2}
+  _listener: {fileID: 114628995722295573}
+--- !u!114 &744481845764146125
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8644423736298391818}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ee308e156175f4c4fab8c5aa0755dd7f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Audio.Bridges::Zombera.Audio.SfxFootstepTracker
+  _pollHz: 20
+  _radius: 25
+  _maxTracked: 16
+  _humanStrideMeters: 0.75
+  _zombieStrideMeters: 0.6
+  _minSpeed: 0.3
+  _groundMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  _service: {fileID: 6977928644848766248}
+  _library: {fileID: 11400000, guid: 4dc0c506b718c5942b5df927f2adbf9c, type: 2}
+  _listener: {fileID: 114628995722295573}
+--- !u!114 &4316020252862353355
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8644423736298391818}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 19fe53baa6d42f34184b67b6c4b99c5e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Audio.Bridges::Zombera.Audio.SfxVehicleEngineTracker
+  _pollHz: 4
+  _radius: 70
+  _maxCars: 4
+  _maxBikes: 2
+  _idlePitch: 0.8
+  _topPitch: 1.4
+  _topSpeed: 14
+  _minVolume: 0.35
+  _service: {fileID: 6977928644848766248}
+  _library: {fileID: 11400000, guid: 4dc0c506b718c5942b5df927f2adbf9c, type: 2}
+  _listener: {fileID: 114628995722295573}
 --- !u!1 &8654389721520645237
 GameObject:
   m_ObjectHideFlags: 0

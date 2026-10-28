@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e944221ae32f5b74baeaa4247320ec33, type: 3}
+  m_Name: SfxCueLibrary
+  m_EditorClassIdentifier: Zombera.Audio::Zombera.Audio.SfxCueLibrary
+  _footstepConcrete: {fileID: 11400000, guid: ef41c023a5851eb408e44dc9fa16fed2, type: 2}
+  _footstepDirt: {fileID: 11400000, guid: 5b56252a922e2e04cab7487c3329c330, type: 2}
+  _footstepWood: {fileID: 11400000, guid: f0ca8869421dc6f46b1c62b9985a153a, type: 2}
+  _footstepZombie: {fileID: 11400000, guid: e07c01ce946e076428f4f1e34ce9ac91, type: 2}
+  _meleeSwing: {fileID: 11400000, guid: 7a8465779eeb8844fabc01bddb457cf3, type: 2}
+  _meleeHitFlesh: {fileID: 11400000, guid: 7980987faf7777a4e8d64f4b7626f6e2, type: 2}
+  _meleeBlock: {fileID: 11400000, guid: af20b7a116f3f1e4482a71da55434097, type: 2}
+  _meleeDodge: {fileID: 11400000, guid: ac0b018358d2df1468e683081446bf4a, type: 2}
+  _zombieGroan: {fileID: 11400000, guid: 5875b17e2c52adf43a75db3eedf087c2, type: 2}
+  _zombieAttack: {fileID: 11400000, guid: 477681ddb4b313f44826113bab50c662, type: 2}
+  _zombieDeath: {fileID: 11400000, guid: d47cbaee84af71445a7e44466ddc5bb4, type: 2}
+  _zombieRise: {fileID: 11400000, guid: 78fcadb0b8d6a084990bc544aabd1aa4, type: 2}
+  _bodyFall: {fileID: 11400000, guid: 9080d09a1cff33d4c9c5133a460165cd, type: 2}
+  _doorOpen: {fileID: 11400000, guid: f130dc134a45fbf4d87acf8837f5d9e6, type: 2}
+  _doorClose: {fileID: 11400000, guid: ab9231d6109ef9740828b9fda8f7e831, type: 2}
+  _carEngineLoop: {fileID: 11400000, guid: 4b1a219227285fd459dbb89bc4447851, type: 2}
+  _carHorn: {fileID: 11400000, guid: 566cc01924d84854eb729f3bd8d9efa7, type: 2}
+  _bikeEngineLoop: {fileID: 11400000, guid: 068c5b25176968d4da280e8e92b23267, type: 2}
+  _uiClick: {fileID: 11400000, guid: 1645545e36f9fbf48bed1e1d2077451a, type: 2}
+  _uiConfirm: {fileID: 11400000, guid: c8f34eadc32236d4da464b8691a8613a, type: 2}
+  _lootPickup: {fileID: 11400000, guid: 6aa28cf2500d46d41bbd927095fa2c52, type: 2}
+  _buildPlace: {fileID: 11400000, guid: f67dcf494e22a0d4997c669187894ebb, type: 2}
+  _gunshot: {fileID: 11400000, guid: 97c768e38ce7668478ad8b7d9ef00f9c, type: 2}
+  _ambDay: {fileID: 11400000, guid: 9b9491893a7e7c042a9c674df9d0429e, type: 2}
+  _ambNight: {fileID: 11400000, guid: b8ef88f915df8d942a92a96fc6b0bc86, type: 2}
+  _ambCity: {fileID: 11400000, guid: 4d0cbb866a254934982e84b8a1ab904b, type: 2}
+  _ambWind: {fileID: 11400000, guid: 087b6940e17135f4ca65b7ca90889ee6, type: 2}
+  _takedownKnifeStab: {fileID: 11400000, guid: 14e725b1c501b16478ba41b5b31907cc, type: 2}
+  _takedownChoke: {fileID: 11400000, guid: 33529045f3ea95141a0e9d8e8abf1283, type: 2}
+  _takedownBluntHit: {fileID: 11400000, guid: b37c8ad656058a044b5fc043444579f5, type: 2}
+  _takedownFailStruggle: {fileID: 11400000, guid: 7380b96326f759f42aef30ffe6caa901, type: 2}
+  _voiceAlarmShout: {fileID: 11400000, guid: a0e1781d875e3b740a2e41236d753f40, type: 2}
+  _pickpocketFumble: {fileID: 11400000, guid: 3a5dbdb418d7a024e9bcbd51622a99d6, type: 2}

@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5666646ca4a52644e9d2a14313a1b955, type: 3}
+  m_Name: Footstep.Wood
+  m_EditorClassIdentifier: Zombera.Audio::Zombera.Audio.SfxCue
+  _cueId: Footstep.Wood
+  _clips:
+  - {fileID: 8300000, guid: 5c0c679153367cf40a28fa7c4fa02cbb, type: 3}
+  - {fileID: 8300000, guid: 479619d658d6a644b82ee8406f8b8b42, type: 3}
+  - {fileID: 8300000, guid: d9e686766d3a1504aa7fa546cd8165d7, type: 3}
+  - {fileID: 8300000, guid: 8c633957de9baba408187c793a8d70f7, type: 3}
+  - {fileID: 8300000, guid: 0f450e03eabc5a642b0142f269075f00, type: 3}
+  - {fileID: 8300000, guid: 04dddf5c1a31a8d43b981c3e386775db, type: 3}
+  _bus: 0
+  _volume: 0.8
+  _volumeJitter: 0.1
+  _pitchMin: 0.95
+  _pitchMax: 1.05
+  _spatialBlend: 1
+  _minDistance: 2
+  _maxDistance: 25
+  _maxInstances: 4
+  _minIntervalSeconds: 0.08
+  _priority: 128
+  _loop: 0

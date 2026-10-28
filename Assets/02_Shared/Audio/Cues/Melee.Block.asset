@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5666646ca4a52644e9d2a14313a1b955, type: 3}
+  m_Name: Melee.Block
+  m_EditorClassIdentifier: Zombera.Audio::Zombera.Audio.SfxCue
+  _cueId: Melee.Block
+  _clips:
+  - {fileID: 8300000, guid: a6e85f43d8479624d867c6e071adc205, type: 3}
+  - {fileID: 8300000, guid: fd02716086a0371479ec4a267ce3bb4f, type: 3}
+  - {fileID: 8300000, guid: 84ddb46f4ac46d44a9f8e326c3d3ba4c, type: 3}
+  - {fileID: 8300000, guid: c1fa9daecfce95a4a96a910e9f41d951, type: 3}
+  _bus: 0
+  _volume: 1
+  _volumeJitter: 0.1
+  _pitchMin: 0.95
+  _pitchMax: 1.05
+  _spatialBlend: 1
+  _minDistance: 2
+  _maxDistance: 40
+  _maxInstances: 4
+  _minIntervalSeconds: 0.05
+  _priority: 128
+  _loop: 0

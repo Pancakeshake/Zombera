@@ -1,0 +1,21 @@
+{
+  "name": "Zombera.Audio.Bridges",
+  "rootNamespace": "Zombera.Audio",
+  "references": [
+    "Zombera.Core",
+    "Zombera.Gameplay",
+    "Zombera.AI",
+    "Zombera.World",
+    "Zombera.World.City",
+    "Zombera.Audio"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

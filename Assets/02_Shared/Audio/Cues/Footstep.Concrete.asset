@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5666646ca4a52644e9d2a14313a1b955, type: 3}
+  m_Name: Footstep.Concrete
+  m_EditorClassIdentifier: Zombera.Audio::Zombera.Audio.SfxCue
+  _cueId: Footstep.Concrete
+  _clips:
+  - {fileID: 8300000, guid: 72a6434553c4b6940aa373d114dc912c, type: 3}
+  - {fileID: 8300000, guid: 155f0511eaaebc74b8ae1c6bde1bddf8, type: 3}
+  - {fileID: 8300000, guid: 914d0ce88f4eefb41bb4cafb8d107c4d, type: 3}
+  - {fileID: 8300000, guid: 79ef72d988f01444b84a76292f9d5603, type: 3}
+  - {fileID: 8300000, guid: 2205591ca0e41584fbad6382164f9259, type: 3}
+  - {fileID: 8300000, guid: 2df9c7fa2f9bd954396c2bb81bc18b22, type: 3}
+  _bus: 0
+  _volume: 0.8
+  _volumeJitter: 0.1
+  _pitchMin: 0.95
+  _pitchMax: 1.05
+  _spatialBlend: 1
+  _minDistance: 2
+  _maxDistance: 25
+  _maxInstances: 4
+  _minIntervalSeconds: 0.08
+  _priority: 128
+  _loop: 0

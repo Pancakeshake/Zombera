@@ -1,0 +1,27 @@
+{
+  "name": "Zombera.Tests.Audio",
+  "rootNamespace": "Zombera.Audio.Tests",
+  "references": [
+    "Zombera.Audio",
+    "Zombera.Audio.Bridges",
+    "Zombera.Editor.Audio",
+    "Zombera.Gameplay",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

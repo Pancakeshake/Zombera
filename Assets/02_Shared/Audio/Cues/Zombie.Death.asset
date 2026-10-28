@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5666646ca4a52644e9d2a14313a1b955, type: 3}
+  m_Name: Zombie.Death
+  m_EditorClassIdentifier: Zombera.Audio::Zombera.Audio.SfxCue
+  _cueId: Zombie.Death
+  _clips:
+  - {fileID: 8300000, guid: f1cb61bd0e75c454386a7f20c476992d, type: 3}
+  - {fileID: 8300000, guid: 049a1955b5e9ab54bb08f670c92f29fd, type: 3}
+  - {fileID: 8300000, guid: 5437664a420b032409a68d016e4686fa, type: 3}
+  _bus: 0
+  _volume: 1
+  _volumeJitter: 0.1
+  _pitchMin: 0.9
+  _pitchMax: 1.05
+  _spatialBlend: 1
+  _minDistance: 2
+  _maxDistance: 40
+  _maxInstances: 4
+  _minIntervalSeconds: 0.1
+  _priority: 128
+  _loop: 0

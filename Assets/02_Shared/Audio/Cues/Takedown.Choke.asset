@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5666646ca4a52644e9d2a14313a1b955, type: 3}
+  m_Name: Takedown.Choke
+  m_EditorClassIdentifier: Zombera.Audio::Zombera.Audio.SfxCue
+  _cueId: Takedown.Choke
+  _clips:
+  - {fileID: 8300000, guid: 3eb48db2523450d4786a83789534836e, type: 3}
+  - {fileID: 8300000, guid: 584edeb2df40e7e4095907b3ee69c26e, type: 3}
+  - {fileID: 8300000, guid: 3b7a32400ba702b498b3833e76ad2074, type: 3}
+  _bus: 0
+  _volume: 0.55
+  _volumeJitter: 0.1
+  _pitchMin: 0.95
+  _pitchMax: 1.05
+  _spatialBlend: 1
+  _minDistance: 2
+  _maxDistance: 10
+  _maxInstances: 2
+  _minIntervalSeconds: 0.05
+  _priority: 128
+  _loop: 0

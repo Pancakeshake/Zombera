@@ -1,0 +1,19 @@
+{
+  "name": "Zombera.Editor.Audio",
+  "rootNamespace": "Zombera.Editor.Audio",
+  "references": [
+    "Zombera.Audio",
+    "Zombera.Audio.Bridges"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

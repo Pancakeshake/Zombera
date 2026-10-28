@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5666646ca4a52644e9d2a14313a1b955, type: 3}
+  m_Name: UI.Click
+  m_EditorClassIdentifier: Zombera.Audio::Zombera.Audio.SfxCue
+  _cueId: UI.Click
+  _clips:
+  - {fileID: 8300000, guid: fe5761282a8c13f438434aabf991709c, type: 3}
+  - {fileID: 8300000, guid: 15460824840079f40b2c77e50e8e3407, type: 3}
+  - {fileID: 8300000, guid: 0c2c9092ac5ace74ead730bd4e0498de, type: 3}
+  _bus: 2
+  _volume: 0.8
+  _volumeJitter: 0.1
+  _pitchMin: 0.98
+  _pitchMax: 1.02
+  _spatialBlend: 0
+  _minDistance: 2
+  _maxDistance: 40
+  _maxInstances: 2
+  _minIntervalSeconds: 0.03
+  _priority: 128
+  _loop: 0

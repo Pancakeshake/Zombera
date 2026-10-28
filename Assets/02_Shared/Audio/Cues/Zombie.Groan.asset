@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5666646ca4a52644e9d2a14313a1b955, type: 3}
+  m_Name: Zombie.Groan
+  m_EditorClassIdentifier: Zombera.Audio::Zombera.Audio.SfxCue
+  _cueId: Zombie.Groan
+  _clips:
+  - {fileID: 8300000, guid: 06484e77f866aa14b9d36e32140c61c8, type: 3}
+  - {fileID: 8300000, guid: 7ef4f60f1112a6d4e8bf06d4a1ed0ba7, type: 3}
+  - {fileID: 8300000, guid: ebc414a3886bb834a823f61f071135e8, type: 3}
+  - {fileID: 8300000, guid: 097f847a841b6de4c80566f00d37aac5, type: 3}
+  - {fileID: 8300000, guid: c90aeb6d06cb6df4e8c0ad2b41603141, type: 3}
+  - {fileID: 8300000, guid: dee4272fd8bd9c24891fcfb193a68f54, type: 3}
+  - {fileID: 8300000, guid: 62be292d029c1e34f924e0a2c5456108, type: 3}
+  _bus: 0
+  _volume: 0.85
+  _volumeJitter: 0.1
+  _pitchMin: 0.9
+  _pitchMax: 1.05
+  _spatialBlend: 1
+  _minDistance: 2
+  _maxDistance: 40
+  _maxInstances: 3
+  _minIntervalSeconds: 0.5
+  _priority: 128
+  _loop: 0

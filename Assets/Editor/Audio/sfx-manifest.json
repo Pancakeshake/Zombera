@@ -1,0 +1,304 @@
+{
+  "sourceRoot": "Assets/03_ThirdParty/Universal Sound FX",
+  "cues": [
+    {
+      "cue": "Footstep.Concrete", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 4, "minInterval": 0.08, "volume": 0.8, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 25,
+      "clips": [
+        "HUMAN/Footsteps/_Concrete_Footsteps/FOOTSTEP_Concrete_Walk_01_RR01_mono.wav",
+        "HUMAN/Footsteps/_Concrete_Footsteps/FOOTSTEP_Concrete_Walk_01_RR02_mono.wav",
+        "HUMAN/Footsteps/_Concrete_Footsteps/FOOTSTEP_Concrete_Walk_01_RR03_mono.wav",
+        "HUMAN/Footsteps/_Concrete_Footsteps/FOOTSTEP_Concrete_Walk_01_RR04_mono.wav",
+        "HUMAN/Footsteps/_Concrete_Footsteps/FOOTSTEP_Concrete_Walk_01_RR05_mono.wav",
+        "HUMAN/Footsteps/_Concrete_Footsteps/FOOTSTEP_Concrete_Walk_01_RR06_mono.wav"
+      ]
+    },
+    {
+      "cue": "Footstep.Dirt", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 4, "minInterval": 0.08, "volume": 0.8, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 25,
+      "clips": [
+        "HUMAN/Footsteps/_Dirt_Footsteps/FOOTSTEP_Dirt_Walk_01_RR01_mono.wav",
+        "HUMAN/Footsteps/_Dirt_Footsteps/FOOTSTEP_Dirt_Walk_01_RR02_mono.wav",
+        "HUMAN/Footsteps/_Dirt_Footsteps/FOOTSTEP_Dirt_Walk_01_RR03_mono.wav",
+        "HUMAN/Footsteps/_Dirt_Footsteps/FOOTSTEP_Dirt_Walk_01_RR04_mono.wav",
+        "HUMAN/Footsteps/_Dirt_Footsteps/FOOTSTEP_Dirt_Walk_01_RR05_mono.wav",
+        "HUMAN/Footsteps/_Dirt_Footsteps/FOOTSTEP_Dirt_Walk_01_RR06_mono.wav"
+      ]
+    },
+    {
+      "cue": "Footstep.Wood", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 4, "minInterval": 0.08, "volume": 0.8, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 25,
+      "clips": [
+        "HUMAN/Footsteps/_Wood_Footsteps/FOOTSTEP_Wood_Walk_01_RR01_mono.wav",
+        "HUMAN/Footsteps/_Wood_Footsteps/FOOTSTEP_Wood_Walk_01_RR02_mono.wav",
+        "HUMAN/Footsteps/_Wood_Footsteps/FOOTSTEP_Wood_Walk_01_RR03_mono.wav",
+        "HUMAN/Footsteps/_Wood_Footsteps/FOOTSTEP_Wood_Walk_01_RR04_mono.wav",
+        "HUMAN/Footsteps/_Wood_Footsteps/FOOTSTEP_Wood_Walk_01_RR05_mono.wav",
+        "HUMAN/Footsteps/_Wood_Footsteps/FOOTSTEP_Wood_Walk_01_RR06_mono.wav"
+      ]
+    },
+    {
+      "cue": "Footstep.Zombie", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 4, "minInterval": 0.1, "volume": 0.75, "pitchMin": 0.8, "pitchMax": 0.9, "maxDistance": 25,
+      "clips": [
+        "HUMAN/Footsteps/_Dirt_Footsteps/FOOTSTEP_Dirt_Walk_01_RR07_mono.wav",
+        "HUMAN/Footsteps/_Dirt_Footsteps/FOOTSTEP_Dirt_Walk_01_RR08_mono.wav",
+        "HUMAN/Footsteps/_Dirt_Footsteps/FOOTSTEP_Dirt_Walk_01_RR09_mono.wav",
+        "HUMAN/Footsteps/_Dirt_Footsteps/FOOTSTEP_Dirt_Walk_01_RR10_mono.wav"
+      ]
+    },
+    {
+      "cue": "Melee.Swing", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 4, "minInterval": 0.05, "volume": 0.9, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 40,
+      "clips": [
+        "WHOOSHES/Air/WHOOSH_Air_Blade_RR1_mono.wav",
+        "WHOOSHES/Air/WHOOSH_Air_Blade_RR2_mono.wav",
+        "WHOOSHES/Air/WHOOSH_Air_Blade_RR3_mono.wav",
+        "WHOOSHES/Air/WHOOSH_Air_Blade_RR4_mono.wav",
+        "WEAPONS/Melee/Blunt/BLUNT_Swing_01_mono.wav"
+      ]
+    },
+    {
+      "cue": "Melee.HitFlesh", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 4, "minInterval": 0.05, "volume": 1.0, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 40,
+      "clips": [
+        "WEAPONS/Melee/Hammer/HAMMER_Hit_Body_Gore_mono.wav",
+        "WEAPONS/Melee/Hammer/HAMMER_Hit_Body_mono.wav",
+        "WEAPONS/Melee/Blunt/BLUNT_Swing_Hit_Splat_01_mono.wav",
+        "GORE_SPLATS/GORE_Blade_Chop_mono.wav"
+      ]
+    },
+    {
+      "cue": "Melee.Block", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 4, "minInterval": 0.05, "volume": 1.0, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 40,
+      "clips": [
+        "WEAPONS/Melee/Swords/SWORD_Hit_Armor_Hard_RR1_mono.wav",
+        "WEAPONS/Melee/Swords/SWORD_Hit_Armor_Hard_RR2_mono.wav",
+        "WEAPONS/Melee/Swords/SWORD_Hit_Armor_Hard_RR3_mono.wav",
+        "WEAPONS/Melee/Swords/SWORD_Hit_Armor_Hard_RR4_mono.wav"
+      ]
+    },
+    {
+      "cue": "Melee.Dodge", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 3, "minInterval": 0.1, "volume": 0.8, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 25,
+      "clips": [
+        "HUMAN/Footsteps/Leather_Wood_Hollow_Slide/FOOTSTEP_Leather_Wood_Hollow_Slide_RR1_mono.wav",
+        "MOVEMENT/Fabrics_Metal_Rattles/MOVEMENT_Fabrics_and_Metal_Rattles_01_mono.wav"
+      ]
+    },
+    {
+      "cue": "Zombie.Groan", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 3, "minInterval": 0.5, "volume": 0.85, "pitchMin": 0.9, "pitchMax": 1.05, "maxDistance": 40,
+      "clips": [
+        "MONSTERS_CREATURES/ZOMBIE_Moan_01_mono.wav",
+        "MONSTERS_CREATURES/ZOMBIE_Moan_02_mono.wav",
+        "MONSTERS_CREATURES/ZOMBIE_Moan_03_mono.wav",
+        "MONSTERS_CREATURES/ZOMBIE_Moan_04_mono.wav",
+        "MONSTERS_CREATURES/ZOMBIE_Male_01_mono.wav",
+        "MONSTERS_CREATURES/ZOMBIE_Male_03_mono.wav",
+        "MONSTERS_CREATURES/ZOMBIE_Wheeze_01_mono.wav"
+      ]
+    },
+    {
+      "cue": "Zombie.Attack", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 4, "minInterval": 0.2, "volume": 0.95, "pitchMin": 0.9, "pitchMax": 1.05, "maxDistance": 40,
+      "clips": [
+        "MONSTERS_CREATURES/ZOMBIE_Scream_01_mono.wav",
+        "MONSTERS_CREATURES/ZOMBIE_Male_02_mono.wav",
+        "MONSTERS_CREATURES/ZOMBIE_Male_04_mono.wav",
+        "MONSTERS_CREATURES/ZOMBIE_Male_05_mono.wav"
+      ]
+    },
+    {
+      "cue": "Zombie.Death", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 4, "minInterval": 0.1, "volume": 1.0, "pitchMin": 0.9, "pitchMax": 1.05, "maxDistance": 40,
+      "clips": [
+        "MONSTERS_CREATURES/ZOMBIE_Male_07_mono.wav",
+        "MONSTERS_CREATURES/MONSTER_Deep_Hurt_Subtle_mono.wav",
+        "THUDS_THUMPS/THUD_Deep_Noisy_01_mono.wav"
+      ]
+    },
+    {
+      "cue": "Zombie.Rise", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 3, "minInterval": 0.2, "volume": 0.9, "pitchMin": 0.9, "pitchMax": 1.05, "maxDistance": 40,
+      "clips": [
+        "MONSTERS_CREATURES/MONSTER_Effort_01_Long_mono.wav",
+        "MONSTERS_CREATURES/MONSTER_Effort_02_mono.wav"
+      ]
+    },
+    {
+      "cue": "Body.Fall", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 4, "minInterval": 0.05, "volume": 0.9, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 40,
+      "clips": [
+        "THUDS_THUMPS/THUD_Medium_01_mono.wav",
+        "THUDS_THUMPS/THUD_Deep_Noisy_01_mono.wav"
+      ]
+    },
+    {
+      "cue": "Door.Open", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 4, "minInterval": 0.1, "volume": 0.9, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 40,
+      "clips": [
+        "DOORS_GATES_DRAWERS/DOOR_Wood_Door_Open_01_mono.wav",
+        "DOORS_GATES_DRAWERS/DOOR_Wood_Bedroom_Open_01_mono.wav",
+        "DOORS_GATES_DRAWERS/DOOR_Wood_Bedroom_Open_02_mono.wav",
+        "DOORS_GATES_DRAWERS/DOOR_Indoor_Wood_Open_mono.wav"
+      ]
+    },
+    {
+      "cue": "Door.Close", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 4, "minInterval": 0.1, "volume": 0.9, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 40,
+      "clips": [
+        "DOORS_GATES_DRAWERS/DOOR_Wood_Close_01_mono.wav",
+        "DOORS_GATES_DRAWERS/DOOR_Wood_Close_02_mono.wav",
+        "DOORS_GATES_DRAWERS/DOOR_Wood_Bedroom_Close_01_mono.wav",
+        "DOORS_GATES_DRAWERS/DOOR_Indoor_Wood_Close_mono.wav"
+      ]
+    },
+    {
+      "cue": "Car.EngineLoop", "bus": "SFX", "loop": true, "spatial": true,
+      "maxInstances": 1, "minInterval": 0.5, "volume": 0.7, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 60,
+      "clips": [
+        "VEHICLES/Land/Cars/CAR_Engine_Rally_Loop_01_loop_mono.wav",
+        "VEHICLES/Land/Cars/CAR_Engine_Rally_Idle_02_mono.wav"
+      ]
+    },
+    {
+      "cue": "Car.Horn", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 2, "minInterval": 0.5, "volume": 0.8, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 60,
+      "clips": [
+        "VEHICLES/Land/Cars/CAR_Horn_Short_5_Meters_Away_mono.wav",
+        "VEHICLES/Land/Cars/CAR_Horn_Medium_Mixed_mono.wav"
+      ]
+    },
+    {
+      "cue": "Bike.EngineLoop", "bus": "SFX", "loop": true, "spatial": true,
+      "maxInstances": 1, "minInterval": 0.5, "volume": 0.7, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 60,
+      "clips": [
+        "VEHICLES/Land/Motorcycles_Mopeds/MOTORCYCLE_Engine_Loop_01_loop_mono.wav"
+      ]
+    },
+    {
+      "cue": "UI.Click", "bus": "UI", "loop": false, "spatial": false,
+      "maxInstances": 2, "minInterval": 0.03, "volume": 0.8, "pitchMin": 0.98, "pitchMax": 1.02, "maxDistance": 40,
+      "clips": [
+        "USER_INTERFACES/Clicks_Taps/UI_Click_Tap_01_mono.wav",
+        "USER_INTERFACES/Clicks_Taps/UI_Click_Tap_02_mono.wav",
+        "USER_INTERFACES/Clicks_Taps/UI_Click_Tap_03_mono.wav"
+      ]
+    },
+    {
+      "cue": "UI.Confirm", "bus": "UI", "loop": false, "spatial": false,
+      "maxInstances": 2, "minInterval": 0.05, "volume": 0.8, "pitchMin": 0.98, "pitchMax": 1.02, "maxDistance": 40,
+      "clips": [
+        "BUTTONS/BUTTON_Distinct_mono.wav",
+        "NOTIFICATIONS/NOTIFICATION_Click_01_mono.wav"
+      ]
+    },
+    {
+      "cue": "Loot.Pickup", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 3, "minInterval": 0.08, "volume": 0.85, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 25,
+      "clips": [
+        "ACTIONS/ACTION_Open_Chest_01_mono.wav",
+        "FABRIC_CLOTHING/FABRIC_Movement_Short_RR1_mono.wav"
+      ]
+    },
+    {
+      "cue": "Build.Place", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 3, "minInterval": 0.08, "volume": 0.9, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 30,
+      "clips": [
+        "TOOLS/Various/TOOL_Hammer_Nail_RR1_mono.wav",
+        "TOOLS/Various/TOOL_Hammer_Nail_RR2_mono.wav"
+      ]
+    },
+    {
+      "cue": "Gunshot", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 4, "minInterval": 0.05, "volume": 1.0, "pitchMin": 0.97, "pitchMax": 1.03, "maxDistance": 80,
+      "clips": [
+        "WEAPONS/Firearms/Fire_First_Person_Shooter_FPS/FIREARM_Assault_Rifle_Model_01_Fire_Single_RR1_mono.wav",
+        "WEAPONS/Firearms/Fire_First_Person_Shooter_FPS/FIREARM_Assault_Rifle_Model_01_Fire_Single_RR2_mono.wav",
+        "WEAPONS/Firearms/Fire_First_Person_Shooter_FPS/FIREARM_Assault_Rifle_Model_01_Fire_Single_RR3_mono.wav"
+      ]
+    },
+    {
+      "cue": "Amb.Day", "bus": "Ambient", "loop": true, "spatial": false,
+      "maxInstances": 1, "minInterval": 1.0, "volume": 0.7, "pitchMin": 1.0, "pitchMax": 1.0, "maxDistance": 200,
+      "clips": [
+        "ANIMALS/ANIMAL_Birds_01_loop_mono.wav",
+        "AMBIENCES/Nature/AMBIENCE_Summer_Broadleaf_Forest_Wind_loop_stereo.wav"
+      ]
+    },
+    {
+      "cue": "Amb.Night", "bus": "Ambient", "loop": true, "spatial": false,
+      "maxInstances": 1, "minInterval": 1.0, "volume": 0.7, "pitchMin": 1.0, "pitchMax": 1.0, "maxDistance": 200,
+      "clips": [
+        "ANIMALS/INSECT_Crickets_mono.wav"
+      ]
+    },
+    {
+      "cue": "Amb.City", "bus": "Ambient", "loop": true, "spatial": false,
+      "maxInstances": 1, "minInterval": 1.0, "volume": 0.6, "pitchMin": 1.0, "pitchMax": 1.0, "maxDistance": 200,
+      "clips": [
+        "AMBIENCES/City/AMBIENCE_City_Street_Calm_Day_Short_loop_stereo.wav"
+      ]
+    },
+    {
+      "cue": "Amb.Wind", "bus": "Ambient", "loop": true, "spatial": false,
+      "maxInstances": 1, "minInterval": 1.0, "volume": 0.6, "pitchMin": 1.0, "pitchMax": 1.0, "maxDistance": 200,
+      "clips": [
+        "AMBIENCES/Nature/AMBIENCE_Forest_Wind_14sec_loop_stereo.wav"
+      ]
+    },
+    {
+      "cue": "Takedown.KnifeStab", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 2, "minInterval": 0.05, "volume": 0.6, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 15,
+      "clips": [
+        "GORE_SPLATS/GORE_Deep_Short_Stab_01_mono.wav",
+        "GORE_SPLATS/GORE_Deep_Short_Stab_02_mono.wav",
+        "GORE_SPLATS/GORE_Deep_Short_Stab_03_mono.wav"
+      ]
+    },
+    {
+      "cue": "Takedown.Choke", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 2, "minInterval": 0.05, "volume": 0.55, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 10,
+      "clips": [
+        "FRICTION/Body/FRICTION_Deep_Body_Drag_01_mono.wav",
+        "FRICTION/Body/FRICTION_Deep_Body_Drag_02_mono.wav",
+        "HUMAN/Coughing/HUMAN_Cough_Struggle_01_mono.wav"
+      ]
+    },
+    {
+      "cue": "Takedown.BluntHit", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 2, "minInterval": 0.05, "volume": 0.8, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 20,
+      "clips": [
+        "IMPACTS/Punch/IMPACT_Punch_04_mono.wav",
+        "IMPACTS/Punch/IMPACT_Punch_05_mono.wav",
+        "IMPACTS/Punch/IMPACT_Punch_06_mono.wav"
+      ]
+    },
+    {
+      "cue": "Takedown.FailStruggle", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 2, "minInterval": 0.05, "volume": 0.9, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 25,
+      "clips": [
+        "VOICES/Grunts_Groans_Hurt/GRUNT_Male_B_Hurt_Short_01_mono.wav",
+        "VOICES/Grunts_Groans_Hurt/GRUNT_Male_B_Hurt_Short_02_mono.wav",
+        "VOICES/Grunts_Groans_Hurt/GRUNT_Male_B_Hurt_Short_03_mono.wav"
+      ]
+    },
+    {
+      "cue": "Voice.AlarmShout", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 2, "minInterval": 0.5, "volume": 1.0, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 30,
+      "clips": [
+        "VOICES/Words_Phrases/Male_A/VOICE_MALE_Hey_2_Aggressive_mono.wav",
+        "VOICES/Words_Phrases/Male_A/VOICE_MALE_Stop_1_mono.wav"
+      ]
+    },
+    {
+      "cue": "Pickpocket.Fumble", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 2, "minInterval": 0.05, "volume": 0.5, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 8,
+      "clips": [
+        "FABRIC_CLOTHING/FABRIC_Flap_01_mono.wav",
+        "FABRIC_CLOTHING/FABRIC_Flap_02_mono.wav"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5666646ca4a52644e9d2a14313a1b955, type: 3}
+  m_Name: Footstep.Zombie
+  m_EditorClassIdentifier: Zombera.Audio::Zombera.Audio.SfxCue
+  _cueId: Footstep.Zombie
+  _clips:
+  - {fileID: 8300000, guid: 175afdf85ac3cee42a80b41f09ffd166, type: 3}
+  - {fileID: 8300000, guid: a947ce73366957d44bd2c6660dc0dcca, type: 3}
+  - {fileID: 8300000, guid: faf0d0dab141f674586de364808003d9, type: 3}
+  - {fileID: 8300000, guid: 946b8568ffc707e4e93378a46cc09131, type: 3}
+  _bus: 0
+  _volume: 0.75
+  _volumeJitter: 0.1
+  _pitchMin: 0.8
+  _pitchMax: 0.9
+  _spatialBlend: 1
+  _minDistance: 2
+  _maxDistance: 25
+  _maxInstances: 4
+  _minIntervalSeconds: 0.1
+  _priority: 128
+  _loop: 0
