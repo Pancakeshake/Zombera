@@ -25,104 +25,6 @@ namespace Zombera.Editor
 {
     public static partial class UmaCivilianBaker
     {
-        // ------------------------------------------------------------------ wardrobe
-
-        /// <summary>
-        ///     THE WARDROBE POOL SOURCE. Change this method to change where crowd clothing comes from.
-        ///     <para>
-        ///     Pools are built AT BAKE TIME from what exists on disk: every <c>UMAWardrobeRecipe</c> under
-        ///     <see cref="UmaContentPipelineRegistry.ClothingRoot" />, filtered to the race in its
-        ///     <c>compatibleRaces</c> and grouped by its own <c>wardrobeSlot</c> (one recipe per slot, as UMA
-        ///     keys the wardrobe by slot). An empty slot pool is simply left empty.
-        ///     </para>
-        /// </summary>
-        private static Dictionary<string, List<UMAWardrobeRecipe>> BuildWardrobePools(string raceName)
-        {
-            var pools = new Dictionary<string, List<UMAWardrobeRecipe>>(StringComparer.OrdinalIgnoreCase);
-            var seenAssets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var guids = AssetDatabase.FindAssets(
-                "t:UMAWardrobeRecipe", new[] { UmaContentPipelineRegistry.ClothingRoot });
-
-            for (var i = 0; i < guids.Length; i++)
-            {
-                var path = AssetDatabase.GUIDToAssetPath(guids[i]);
-                var recipe = AssetDatabase.LoadAssetAtPath<UMAWardrobeRecipe>(path);
-                if (recipe == null || recipe.disabled) continue;
-                if (!IsCompatibleRace(recipe, raceName)) continue;
-                if (IsControlOrTestRecipe(recipe.name, path)) continue;
-
-                var slot = recipe.wardrobeSlot;
-                if (!IsGarmentSlot(slot)) continue;
-
-                // IDENTITY IS THE ASSET (GUID/PATH), NOT THE NAME: two different recipes ship as
-                // Backpack_Recipe.asset in different folders, so a name is not unique.
-                if (!seenAssets.Add(path)) continue;
-
-                if (!pools.TryGetValue(slot, out var pool))
-                {
-                    pool = new List<UMAWardrobeRecipe>();
-                    pools[slot] = pool;
-                }
-
-                pool.Add(recipe);
-            }
-
-            foreach (var pool in pools.Values)
-                pool.Sort((left, right) => string.CompareOrdinal(left.name, right.name));
-
-            return pools;
-        }
-
-        private static bool IsGarmentSlot(string slot)
-        {
-            if (string.IsNullOrEmpty(slot)) return false;
-            if (string.Equals(slot, "None", StringComparison.OrdinalIgnoreCase)) return false;
-            if (string.Equals(slot, "Hair", StringComparison.OrdinalIgnoreCase)) return false;
-            return !string.Equals(slot, "Beard", StringComparison.OrdinalIgnoreCase);
-        }
-
-        /// <summary>
-        ///     Control/test recipes are fit references, not clothing: they are used to fit an asset
-        ///     against a body and must never be picked for a civilian.
-        /// </summary>
-        private static bool IsControlOrTestRecipe(string recipeName, string assetPath)
-        {
-            if (!string.IsNullOrEmpty(recipeName) &&
-                recipeName.IndexOf("_Control", StringComparison.OrdinalIgnoreCase) >= 0)
-                return true;
-
-            if (string.IsNullOrEmpty(assetPath)) return false;
-
-            var relative = assetPath.Replace('\\', '/');
-            var root = UmaContentPipelineRegistry.ClothingRoot.TrimEnd('/') + "/";
-            if (relative.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                relative = relative.Substring(root.Length);
-            else
-                return false;
-
-            var segments = relative.Split('/');
-            // The last segment is the file itself; a control/test FOLDER is what excludes a recipe.
-            for (var i = 0; i < segments.Length - 1; i++)
-            {
-                if (segments[i].IndexOf("control", StringComparison.OrdinalIgnoreCase) >= 0) return true;
-                if (segments[i].IndexOf("test", StringComparison.OrdinalIgnoreCase) >= 0) return true;
-            }
-
-            return false;
-        }
-
-        private static bool IsCompatibleRace(UMAWardrobeRecipe recipe, string raceName)
-        {
-            // UMA treats an empty list as "no restriction"; the pipeline recipes always declare one.
-            if (recipe.compatibleRaces == null || recipe.compatibleRaces.Count == 0) return true;
-
-            for (var i = 0; i < recipe.compatibleRaces.Count; i++)
-                if (string.Equals(recipe.compatibleRaces[i], raceName, StringComparison.OrdinalIgnoreCase))
-                    return true;
-
-            return false;
-        }
-
         private static CharacterAppearanceProfile BuildCrowdProfile(
             string raceName, StringBuilder report, out List<UMAWardrobeRecipe> outfit)
         {
@@ -147,6 +49,7 @@ namespace Zombera.Editor
             // Shoulders/Backpack_Recipe both add "Backpack"), which equips the backpack twice.
             var usedAssets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var usedBodySlots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var chosenNames = new List<string>();
             var candidates = new List<UMAWardrobeRecipe>();
 
             for (var i = 0; i < slots.Count; i++)
@@ -155,7 +58,9 @@ namespace Zombera.Editor
                 var pool = pools[slot];
                 if (pool == null || pool.Count == 0) continue;
 
-                CollectWardrobeCandidates(pool, usedAssets, usedBodySlots, candidates);
+                CollectWardrobeCandidates(pool, usedAssets, usedBodySlots, chosenNames, candidates);
+                if (candidates.Count == 0 && IsFeetSlot(slot))
+                    AddFeetFallbackCandidate(pool, candidates, raceName);
                 if (candidates.Count == 0)
                 {
                     report.AppendLine("  outfit[" + slot + "]=SKIPPED (pool=" +
@@ -168,6 +73,7 @@ namespace Zombera.Editor
                 var recipePath = AssetDatabase.GetAssetPath(recipe);
                 if (!string.IsNullOrEmpty(recipePath)) usedAssets.Add(recipePath);
                 RecordBodySlots(recipe, usedBodySlots);
+                chosenNames.Add(recipe.name);
 
                 // Record under the recipe's OWN wardrobeSlot: that is the slot UMA keys the item by,
                 // so a live re-apply from the sidecar cannot land it under a different slot.
@@ -185,11 +91,11 @@ namespace Zombera.Editor
 
         /// <summary>
         ///     Fills <paramref name="candidates" /> with the pool recipes that add no garment already
-        ///     worn: no repeated asset, and no repeated UMA body slot.
+        ///     worn (no repeated asset, no repeated UMA body slot, no backpack/straps pair).
         /// </summary>
         private static void CollectWardrobeCandidates(
             List<UMAWardrobeRecipe> pool, HashSet<string> usedAssets, HashSet<string> usedBodySlots,
-            List<UMAWardrobeRecipe> candidates)
+            List<string> chosenNames, List<UMAWardrobeRecipe> candidates)
         {
             candidates.Clear();
 
@@ -201,8 +107,32 @@ namespace Zombera.Editor
                 var path = AssetDatabase.GetAssetPath(recipe);
                 if (!string.IsNullOrEmpty(path) && usedAssets.Contains(path)) continue;
                 if (AddsUsedBodySlot(recipe, usedBodySlots)) continue;
+                if (WardrobeRecipeRules.ConflictsWith(recipe.name, chosenNames)) continue;
 
                 candidates.Add(recipe);
+            }
+        }
+
+        private static bool IsFeetSlot(string slot)
+        {
+            return string.Equals(slot, FeetSlot, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        ///     Last resort for the mandatory slot: if de-duplication left Feet with nothing, hand the pick the
+        ///     race-correct fallback anyway. The pool is expected to hold it (see <see cref="EnsureFeetPool" />).
+        /// </summary>
+        private static void AddFeetFallbackCandidate(
+            List<UMAWardrobeRecipe> pool, List<UMAWardrobeRecipe> candidates, string raceName)
+        {
+            var fallback = WardrobeRecipeRules.FeetFallbackName(raceName);
+            for (var i = 0; i < pool.Count; i++)
+            {
+                if (!string.Equals(WardrobeRecipeRules.ToItemName(pool[i].name), fallback,
+                        StringComparison.OrdinalIgnoreCase)) continue;
+
+                candidates.Add(pool[i]);
+                return;
             }
         }
 
