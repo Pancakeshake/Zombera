@@ -80,6 +80,10 @@ STAGE_FIT = os.path.join(REPO, "scripts", "blender", "stage_fit.py")
 # `stage_fit`, so the object staged into the build is the bound one.
 WELD = os.path.join(REPO, "scripts", "blender", "weld_detail_islands.py")
 BIND = os.path.join(REPO, "scripts", "blender", "bind_drape_details.py")
+# AUTHORED ATLAS (`items.py` row key `atlas_from_authored`): binds the four packed maps carried by
+# the authored object and applies the normal-only neutral fill outside the delivered UV's
+# coverage+16 px. A row without the key never reaches the launch.
+BIND_ATLAS = os.path.join(REPO, "scripts", "blender", "bind_authored_atlas.py")
 TAG_OF = {"Male": "M", "Female": "F"}
 BODY_OF_TAG = {"M": "Male", "F": "Female"}
 ASSEMBLE = os.path.join(REPO, "AgentScripts", "AssembleGarmentSources.py")
@@ -1252,6 +1256,109 @@ def weld_input(item):
 
 
 
+def atlas_source(cell):
+    """(blend, object, provenance) carrying the four packed maps this cell must bind.
+
+    A `detail_bind` cell reads the same authored blend the weld was proved on. A committed
+    selection reads its own committed source object (the one staged for this body), so the maps
+    and the delivered UVs come from one blend rather than from whatever `--base` happens to be.
+    """
+    row = cell.get("row") or {}
+    item = cell["item"]
+    if row.get("detail_bind"):
+        return weld_input(item), item, "weld_input"
+    blend = cell.get("input_blend") or selected_blend(item, cell["tag"])
+    return blend, cell["object"], "committed_selection"
+
+
+def detail_atlas_cells(rows, bodies):
+    """The cells a `atlas_from_authored` row contributes, or [] for every other row.
+
+    PURE AND INERT: a row without the key contributes nothing, and `stage_detail_atlas` returns
+    before it touches a run, a blend or a texture directory when this list is empty.
+    """
+    cells = []
+    for row in rows:
+        if not row.get("atlas_from_authored"):
+            continue
+        for body in bodies:
+            tag = TAG_OF[body]
+            cell = {"row": row, "item": row["source_object"], "body": body, "tag": tag,
+                    "object": row["source_object"] + SUFFIX[body], "method": "atlas"}
+            cell["source_blend"], cell["source_object"], cell["source_provenance"] = atlas_source(cell)
+            cells.append(cell)
+    return cells
+
+
+def neutral_fill_normal(pixels, keep):
+    """Set every texel outside `keep` to the normalpad 6.1 neutral (128,128,255).
+
+    `pixels` is an HxWx3 numpy array (the Blender path) or a list of RGB rows (the pure test path),
+    and `keep` is the matching boolean mask. Returns the number of texels whose value changed.
+    Covered texels are never written.
+    """
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
+    if np is not None and isinstance(pixels, np.ndarray):
+        mask = ~keep
+        neutral = np.array((128, 128, 255), dtype=pixels.dtype)
+        changed = int((pixels[mask] != neutral).any(axis=1).sum())
+        pixels[mask] = neutral
+        return changed
+    changed = 0
+    for y in range(len(pixels)):
+        for x in range(len(pixels[y])):
+            if keep[y][x]:
+                continue
+            if tuple(pixels[y][x][:3]) != (128, 128, 255):
+                changed += 1
+            pixels[y][x] = (128, 128, 255)
+    return changed
+
+
+def stage_detail_atlas(run, ctx, cells):
+    """Rebind the authored-keyed atlas on the delivered cells, in one Blender launch.
+
+    Called after the detail binds and the committed selections have produced the final objects,
+    and before the body-shell/shoe passes. `cells` is empty for every row without the key, in
+    which case this returns without a launch, a read or a write.
+    """
+    if not cells:
+        return []
+    textures = run.log("textures")
+    report_path = run.log("fit-detail-atlas.json")
+    log = run.log("detail-atlas.log")
+    args = [ctx.fitted, "--python", BIND_ATLAS, "--", "--out", ctx.fitted,
+            "--textures", textures, "--report", report_path]
+    for cell in cells:
+        args += ["--cell", "%s|%s|%s|%s" % (cell["object"], cell["tag"],
+                                           cell["source_blend"], cell["source_object"])]
+    use_stage("stage")
+    text = blender(args, log)
+    data = {}
+    try:
+        with open(report_path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        data = {}
+    rows = data.get("cells") or []
+    ok = (os.path.isfile(ctx.fitted) and len(rows) == len(cells)
+          and all(row.get("mesh_sha_unchanged") for row in rows)
+          and all(row.get("material_slots") == 1 for row in rows)
+          and all(row.get("images_2048") for row in rows))
+    run.gate("15 authored atlas bound on %d cell(s)" % len(cells),
+             (bool(ok), "%d/%d bound, one 2048 set each; normal neutral outside coverage+16"
+              % (len(rows), len(cells)) if ok else "no report or a cell failed - see %s"
+              % short(log)))
+    for line in text.splitlines():
+        if line.startswith("ATLAS|"):
+            run.line(line.rstrip())
+    run.record(log, report_path, textures)
+    return rows
+
+
 def shoe_input(item):
     """The AUTHORED blend a `shoe_rigid` recipe reads; never the run's `ctx.base`."""
     path = (getattr(registry, "SHOE_INPUTS", {}) or {}).get(item) or SHOE_INPUTS.get(item, "")
@@ -2276,6 +2383,11 @@ def stage_fit(run, ctx):
     # and the current fit code cannot reproduce it. Staging it after the methods keeps every body's
     # final object deterministic (White_Shirt F here, its male posed cell above).
     stage_keep_cells(run, ctx, keep)
+    # AUTHORED ATLAS AFTER BOTH DELIVERY PATHS, BEFORE THE LATER REPLACEMENT PASSES. The detail
+    # binds and the committed selections have now written the delivered objects, so this is the
+    # first point where every targeted cell is final. Rows without the key contribute no cells:
+    # the stage returns before it opens a blend or writes a texture.
+    stage_detail_atlas(run, ctx, detail_atlas_cells(ctx.rows, run.bodies))
     # BODY-SHELL GLOVES LAST: they consume THIS build's own fitted authored glove (its cuff ring and
     # its texture source), not a recorded input from another build, and they replace the object in a
     # full copy of the fitted scene. See fit_glove_bodyshell.py for the accepted method.
@@ -3016,6 +3128,7 @@ def script_reach(rows=None):
     add(WELD, [row["source_object"] for row in rows if row.get("detail_bind")])
     add(BIND, [row["source_object"] for row in rows
                if row.get("detail_bind") and "drape" in row_methods(row)])
+    add(BIND_ATLAS, [row["source_object"] for row in rows if row.get("atlas_from_authored")])
     add(OPEN_CUFFS, [row["source_object"] for row in rows if row.get("slot") == "Hands"])
     add(OPEN_MISSING, [row["source_object"] for row in rows
                        if row.get("openings") in OPEN_MISSING_KINDS])

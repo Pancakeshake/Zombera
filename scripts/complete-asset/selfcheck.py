@@ -2985,6 +2985,77 @@ def check_sleeve_zip():
           "cap %.1f mm" % sleeve_zip.STANDOFF_CAP_MM)
 
 
+def check_detail_atlas():
+    """The authored-atlas key, its inert contract, and the normal-only neutral fill.
+
+    The fill is exercised on a synthetic 4x4 image, so covered texels are proven untouched without
+    a Blender launch. `stage_detail_atlas` is called with no cells and a poison object: any read,
+    launch or write would raise instead of returning.
+    """
+    keyed = sorted(name for name in items.ITEMS if items.resolve(name).get("atlas_from_authored"))
+    check("detail atlas: exactly Police_Shirt and Police_Hat carry the key",
+          keyed == ["Police_Hat", "Police_Shirt"], ", ".join(keyed))
+    check("detail atlas: the key defaults OFF on every other row",
+          all(not items.resolve(name).get("atlas_from_authored")
+              for name in items.ITEMS if name not in keyed))
+    check("detail atlas: Police_Shirt and Police_Hat resolve it True",
+          items.resolve("Police_Shirt").get("atlas_from_authored") is True
+          and items.resolve("Police_Hat").get("atlas_from_authored") is True)
+    for bad in ("yes", 1, None):
+        try:
+            items.validate_atlas_from_authored("Synthetic", bad, True, False)
+            refused = False
+        except items.ItemError:
+            refused = True
+        check("detail atlas: %r is refused (must be bool)" % (bad,), refused)
+    try:
+        items.validate_atlas_from_authored("Synthetic", True, False, False)
+        refused = False
+    except items.ItemError:
+        refused = True
+    check("detail atlas: True needs detail_bind or keep_selected", refused)
+    items.validate_atlas_from_authored("Synthetic", True, True, False)
+    items.validate_atlas_from_authored("Synthetic", True, False, True)
+    check("detail atlas: True is accepted on both provenance paths", True)
+
+    plain = [items.resolve("Long_shirt")]
+    check("detail atlas: a row without the key contributes no cells",
+          pipeline.detail_atlas_cells(plain, ["Male", "Female"]) == [])
+    cells = pipeline.detail_atlas_cells([items.resolve("Police_Hat")], ["Male", "Female"])
+    check("detail atlas: a keyed row contributes both cells",
+          [c["object"] for c in cells] == ["Police_Hat_M", "Police_Hat_F"],
+          ", ".join(c["object"] for c in cells))
+    check("detail atlas: the stage is a no-op before any read/write when cells are empty",
+          pipeline.stage_detail_atlas(None, None, []) == [])
+    source = inspect.getsource(pipeline.stage_detail_atlas)
+    check("detail atlas: the inert return precedes every launch/read/write",
+          source.index("if not cells:") < source.index("run.log")
+          and source.index("if not cells:") < source.index("blender("),
+          "stage_detail_atlas")
+    fit_source = inspect.getsource(pipeline.stage_fit)
+    check("detail atlas: the stage runs after the keeps and before the shoe/body-shell passes",
+          fit_source.index("stage_keep_cells(run, ctx, keep)") < fit_source.index("stage_detail_atlas(")
+          < fit_source.index("stage_bodyshell_cells(run, ctx, shells)"), "stage_fit")
+    check("detail atlas: the new script is a registered launch",
+          os.path.isfile(pipeline.BIND_ATLAS)
+          and pipeline.BIND_ATLAS in pipeline.script_reach()
+          and set(pipeline.script_reach()[pipeline.BIND_ATLAS]) == {"Police_Hat", "Police_Shirt"},
+          pipeline.BIND_ATLAS)
+
+    # The neutral fill: covered texels keep their exact value, uncovered ones become the flat normal.
+    pixels = [[(10 + x, 20 + y, 30) for x in range(4)] for y in range(4)]
+    keep = [[False] * 4 for _ in range(4)]
+    keep[1][1] = keep[2][2] = True
+    covered_before = {(1, 1): pixels[1][1], (2, 2): pixels[2][2]}
+    changed = pipeline.neutral_fill_normal(pixels, keep)
+    covered_after = {(1, 1): pixels[1][1], (2, 2): pixels[2][2]}
+    check("detail atlas: neutral fill changes only uncovered texels", changed == 14, str(changed))
+    check("detail atlas: neutral fill leaves covered texels untouched", covered_after == covered_before)
+    check("detail atlas: neutral fill writes (128,128,255) outside",
+          all(pixels[y][x] == (128, 128, 255) for y in range(4) for x in range(4)
+              if not keep[y][x]))
+
+
 def check_targeting():
     """Categories, the affected-set rules, and the derived script->rows map.
 
@@ -3288,6 +3359,8 @@ def main():
     check_shoe_recipe()
     print("\n-- welded-shell detail bind (Police_Shirt)")
     check_detail_bind()
+    print("\n-- authored atlas rebind")
+    check_detail_atlas()
     print("\n-- record mechanisms")
     check_record_mechanisms()
     print("\n-- record delivered blends (no Blender)")

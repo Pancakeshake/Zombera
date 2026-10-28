@@ -497,7 +497,7 @@ ITEMS = {
                           source_clean="all", set_name="Police",  # DIFFERS: pin keeps build-218 all-clean
                           fit_method={"M": ("drape", "--preset shirt --variant A --placement v3 --v3-seat top --scale 0.7118 --post-sim-hem"),
                                       "F": ("drape", "--preset shirt --variant A --placement v3 --v3-seat top --scale 0.6707 --post-sim-hem")},
-                          detail_bind=True),
+                          detail_bind=True, atlas_from_authored=True),
     # ...and the trousers wear HIGHER, which is the other half of closing that gap. `place_lift_m` on a trouser is
     # the rise: it lifts the waistband seat rigidly (seat 1.0832 -> 1.1132 m on him, 1.1268 -> 1.1568 m on her),
     # so the waist comes up without stretching the legs - the knob did not exist for a trouser until now.
@@ -518,7 +518,8 @@ ITEMS = {
     # `Police_Hat_source` has nothing there (1 face in that volume); the retopo has 85 connected faces a median 103 mm
     # from any authored face. `drop_invented` has the cut remove them (`AgentScripts/probe_retopo_invented.py`).
     "Police_Hat":    dict(slot="Helmet", median_allowed_m=0.050, placer="headwear_cap", front_axis="-Y",
-                          source_clean="all", set_name="Police"),  # DIFFERS: auto False (0 boundary loops); pin keeps build-218 all-clean
+                          source_clean="all", set_name="Police",  # DIFFERS: auto False (0 boundary loops); pin keeps build-218 all-clean
+                          atlas_from_authored=True),
     # HEADWEAR TEST SET, added by hand 2026-10-24 to `Clothes Source` in build218.blend: two more shapes for the helmet
     # placer beside the SWAT control. Both fronts were read off side projections of the source, not guessed:
     #   Fire_Man_Helmet - dome, tall FRONT SHIELD and short peak at -Y, long tail brim at +Y, chin strap. The shield
@@ -1489,6 +1490,13 @@ def resolve(source_object, overrides=None):
     # the drape on the shell alone, then carry every detail island onto the draped shell with one rigid
     # similarity (`detail_bind="weld"`). OFF on every other row, so an absent key changes nothing.
     merged.setdefault("detail_bind", False)
+    # ATLAS FROM THE AUTHORED OBJECT. A delivered mesh can carry the AUTHORED UV set while its
+    # material still points at a retopo-bake atlas keyed to a different mesh (Police_Shirt build
+    # 363, Police_Hat build 347). This opt-in stage rebinds the four packed maps carried by the
+    # authored object, so the map is the one those UVs actually index. It needs a post-drape bind
+    # or a committed selection to have produced the delivered UVs in the first place.
+    # ABSENT MEANS FALSE: every other row is inert and no staged read or write happens.
+    merged.setdefault("atlas_from_authored", False)
     # STAGE THE COMMITTED SELECTION, do not re-fit: see KEEP_SELECTED. True = both bodies;
     # a set/dict names the body tags whose object is staged.
     if source_object in KEEP_SELECTED:
@@ -1760,6 +1768,21 @@ def validate_detail_bind(name, value, fit_method, keep_selected, fit_keep):
                         % (name, ", ".join(bad), " / ".join(DETAIL_BIND_METHODS)))
 
 
+def validate_atlas_from_authored(name, value, detail_bind, keep_selected):
+    """`atlas_from_authored` is True/False; True needs authored or committed UV provenance.
+
+    A row with neither a detail bind nor a committed selection has no authored object to read on the
+    delivered path, so the key is refused rather than silently doing nothing.
+    """
+    if not isinstance(value, bool):
+        raise ItemError("%r has atlas_from_authored %r; must be True or False" % (name, value))
+    if not value:
+        return
+    if not (detail_bind or keep_selected):
+        raise ItemError("%r sets atlas_from_authored but has neither detail_bind nor keep_selected; "
+                        "the stage needs an authored object on the delivered path" % name)
+
+
 def validate_fit_method(name, value):
     """`fit_method` is `{}` or `{"M"|"F": (method, args_string)}`; refuse anything the pipeline cannot run."""
     if not isinstance(value, dict):
@@ -1837,6 +1860,8 @@ def validate(row):
     validate_shoe_scale(name, row)
     validate_detail_bind(name, row.get("detail_bind", False), row.get("fit_method", {}),
                          row.get("keep_selected", False), row.get("fit_keep", False))
+    validate_atlas_from_authored(name, row.get("atlas_from_authored", False),
+                                 row.get("detail_bind", False), row.get("keep_selected", False))
     if not isinstance(row.get("fit_keep", False), bool):
         raise ItemError("%r has fit_keep %r; must be True or False" % (name, row.get("fit_keep")))
     keep_selected = row.get("keep_selected", False)

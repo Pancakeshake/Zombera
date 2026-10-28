@@ -59,7 +59,7 @@
     "253": "artifacts/jacket-adopt/lab/configs.json flags=BEST; build253 report signature",
     "266": "fit-args task proof: --extra-args <BEST>, report 40/44 = build 253's numbers"
   },
-  "generated": "2026-10-27",
+  "generated": "2026-10-28",
   "items": [
     {
       "checks": {
@@ -131,18 +131,19 @@
       },
       "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build363\\steps\\04-fit\\fitted.blend",
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build901\\steps\\04-fit\\fitted.blend",
       "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 363,
+      "good_build": 901,
       "good_build_fit_args": "",
       "item": "Police_Shirt",
       "keep_builds": [
         "build363",
+        "build901",
         "retopo-build218"
       ],
       "pin_disagrees_with_shipped": 218,
-      "reason": "build 363: full 40-item run of the committed detail_bind recipe (9235e09de); M/F SHA1 f18bfcad/0d8cd837 = prototype and build 362; staged 8/10 each (stand-off as designed, surface faces outward); committed scorecard M CLOSE / F BAD (surface faces outward is an untolerated soft miss; F also arm coverage 47.4%); artifacts/policerecipe/, artifacts/policeadopt/; PIN DISAGREES WITH FINGERPRINT: the base object's SHA1 is carried by build 218 (oldest match), not the pinned 363",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Police_Shirt\" --race both --until fit --build 363",
+      "reason": "build 901: targeted both-race rebuild (artifacts/policeatlas/); mesh SHA1 90317de5/58093e2e EXACT vs pinned 363; authored-keyed atlas bound to the delivered material (basecolor/roughness/metallic byte-identical, normal neutral only outside coverage+16 px; normal SHA ea388e93 = policetex prototype); UV-on-padding 0.00%; jackets control build 902 12/12 EXACT; artifacts/policetex/, artifacts/policeatlas/; PIN DISAGREES WITH FINGERPRINT: the base object's SHA1 is carried by build 218 (oldest match), not the pinned 901",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Police_Shirt\" --race both --until fit --build 901",
       "slot": "Chest",
       "source": {
         "clothes_source_object": "Police_Shirt",
@@ -154,9 +155,11 @@
         "F": {
           "acceptance": "cloth",
           "apertures": null,
+          "atlas_from_authored": true,
           "basecolor_guard": false,
           "body_built": false,
           "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
@@ -177,7 +180,46 @@
               "method": "drape"
             }
           },
-          "fit_method_result": {},
+          "fit_method_result": {
+            "F": {
+              "args": "--preset shirt --variant A --placement v3 --v3-seat top --scale 0.6707 --post-sim-hem",
+              "input": "A:\\Zombera\\clothes-fit\\build901\\steps\\04-fit\\weld\\police-shirt_shell.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "drape",
+              "report": "A:\\Zombera\\clothes-fit\\build901\\steps\\04-fit\\method\\Police_Shirt_F_bind.json",
+              "sleeve_zip": "",
+              "source": "A:\\Zombera\\clothes-fit\\build901\\steps\\04-fit\\method\\Police_Shirt_F_bind.blend",
+              "staged_co_sha1": "5301c68c1b1df2375a0c929d83eb63f12d845cb3",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000409781933,
+                "min": 0.9999999599531293,
+                "vertices": 1504,
+                "zero": 0
+              }
+            },
+            "M": {
+              "args": "--preset shirt --variant A --placement v3 --v3-seat top --scale 0.7118 --post-sim-hem",
+              "input": "A:\\Zombera\\clothes-fit\\build901\\steps\\04-fit\\weld\\police-shirt_shell.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "drape",
+              "report": "A:\\Zombera\\clothes-fit\\build901\\steps\\04-fit\\method\\Police_Shirt_M_bind.json",
+              "sleeve_zip": "",
+              "source": "A:\\Zombera\\clothes-fit\\build901\\steps\\04-fit\\method\\Police_Shirt_M_bind.blend",
+              "staged_co_sha1": "8f63ab471fc1e43fb1defae87b85090cd22e66c2",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000428408384,
+                "min": 0.9999999585998012,
+                "vertices": 1504,
+                "zero": 0
+              }
+            }
+          },
           "hem_blend_below": 0.22,
           "hem_island": true,
           "hem_lift_m": 0.0,
@@ -207,6 +249,8 @@
           "set_name": "Police",
           "shaped": false,
           "shell_clear": false,
+          "shoe_scale": null,
+          "shoe_source": "Police_Shirt",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -226,9 +270,11 @@
         "M": {
           "acceptance": "cloth",
           "apertures": null,
+          "atlas_from_authored": true,
           "basecolor_guard": false,
           "body_built": false,
           "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
@@ -249,7 +295,46 @@
               "method": "drape"
             }
           },
-          "fit_method_result": {},
+          "fit_method_result": {
+            "F": {
+              "args": "--preset shirt --variant A --placement v3 --v3-seat top --scale 0.6707 --post-sim-hem",
+              "input": "A:\\Zombera\\clothes-fit\\build901\\steps\\04-fit\\weld\\police-shirt_shell.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "drape",
+              "report": "A:\\Zombera\\clothes-fit\\build901\\steps\\04-fit\\method\\Police_Shirt_F_bind.json",
+              "sleeve_zip": "",
+              "source": "A:\\Zombera\\clothes-fit\\build901\\steps\\04-fit\\method\\Police_Shirt_F_bind.blend",
+              "staged_co_sha1": "5301c68c1b1df2375a0c929d83eb63f12d845cb3",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000409781933,
+                "min": 0.9999999599531293,
+                "vertices": 1504,
+                "zero": 0
+              }
+            },
+            "M": {
+              "args": "--preset shirt --variant A --placement v3 --v3-seat top --scale 0.7118 --post-sim-hem",
+              "input": "A:\\Zombera\\clothes-fit\\build901\\steps\\04-fit\\weld\\police-shirt_shell.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "drape",
+              "report": "A:\\Zombera\\clothes-fit\\build901\\steps\\04-fit\\method\\Police_Shirt_M_bind.json",
+              "sleeve_zip": "",
+              "source": "A:\\Zombera\\clothes-fit\\build901\\steps\\04-fit\\method\\Police_Shirt_M_bind.blend",
+              "staged_co_sha1": "8f63ab471fc1e43fb1defae87b85090cd22e66c2",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000428408384,
+                "min": 0.9999999585998012,
+                "vertices": 1504,
+                "zero": 0
+              }
+            }
+          },
           "hem_blend_below": 0.22,
           "hem_island": true,
           "hem_lift_m": 0.0,
@@ -279,6 +364,8 @@
           "set_name": "Police",
           "shaped": false,
           "shell_clear": false,
+          "shoe_scale": null,
+          "shoe_source": "Police_Shirt",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -296,7 +383,7 @@
           "trouser_cuff_anchor": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build363\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build901\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -568,18 +655,19 @@
       },
       "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted.blend",
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build901\\steps\\04-fit\\fitted.blend",
       "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 347,
+      "good_build": 901,
       "good_build_fit_args": "",
       "item": "Police_Hat",
       "keep_builds": [
         "build347",
+        "build901",
         "retopo-build218"
       ],
       "pin_disagrees_with_shipped": 218,
-      "reason": "build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WITH FINGERPRINT: the base object's SHA1 is carried by build 218 (oldest match), not the pinned 347",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Police_Hat\" --race both --until fit --build 347",
+      "reason": "build 901: targeted both-race rebuild (artifacts/policeatlas/); mesh SHA1 3f280a9c/de1d7fc2 EXACT vs pinned 347; authored-keyed atlas bound to the delivered material (basecolor/roughness/metallic byte-identical, normal neutral only outside coverage+16 px); UV-on-padding 0.00%; jackets control build 902 12/12 EXACT; artifacts/policetex/, artifacts/policeatlas/; PIN DISAGREES WITH FINGERPRINT: the base object's SHA1 is carried by build 218 (oldest match), not the pinned 901",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Police_Hat\" --race both --until fit --build 901",
       "slot": "Helmet",
       "source": {
         "clothes_source_object": "Police_Hat",
@@ -591,12 +679,16 @@
         "F": {
           "acceptance": "shell",
           "apertures": null,
+          "atlas_from_authored": true,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "all"
@@ -627,6 +719,8 @@
           "set_name": "Police",
           "shaped": false,
           "shell_clear": false,
+          "shoe_scale": null,
+          "shoe_source": "Police_Hat",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -640,17 +734,22 @@
           "source_method": false,
           "source_object": "Police_Hat",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "M": {
           "acceptance": "shell",
           "apertures": null,
+          "atlas_from_authored": true,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "all"
@@ -681,6 +780,8 @@
           "set_name": "Police",
           "shaped": false,
           "shell_clear": false,
+          "shoe_scale": null,
+          "shoe_source": "Police_Hat",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -694,10 +795,11 @@
           "source_method": false,
           "source_object": "Police_Hat",
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build901\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -9851,6 +9953,7 @@
     "build383",
     "build399",
     "build605",
+    "build901",
     "retopo-build140",
     "retopo-build177",
     "retopo-build218",
@@ -10181,6 +10284,19 @@
         }
       ]
     },
+    "build901": {
+      "bytes": 2502508144,
+      "items": [
+        "Police_Shirt",
+        "Police_Hat"
+      ],
+      "paths": [
+        {
+          "bytes": 2502508144,
+          "path": "build901/"
+        }
+      ]
+    },
     "retopo-build140": {
       "bytes": 80769233,
       "items": [
@@ -10349,8 +10465,8 @@
       ]
     }
   },
-  "keep_builds_size": "74.4 GiB",
-  "keep_builds_size_bytes": 79897507352,
+  "keep_builds_size": "76.7 GiB",
+  "keep_builds_size_bytes": 82400015496,
   "pins": {
     "Backpack": {
       "build": 347,
@@ -10453,8 +10569,8 @@
       "reason": "build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 non-zip cells local+world EXACT; fit report 753/810 vs 399 751/810 with ONLY Denim M stand-off FAIL->OK and Plaid M body-through FAIL->OK; architect adopted M+F from the sheets; artifacts/jacketproof/REPORT.md, artifacts/jacketzipadopt/"
     },
     "Police_Hat": {
-      "build": 347,
-      "reason": "build 347: M staged shipped (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 901,
+      "reason": "build 901: targeted both-race rebuild (artifacts/policeatlas/); mesh SHA1 3f280a9c/de1d7fc2 EXACT vs pinned 347; authored-keyed atlas bound to the delivered material (basecolor/roughness/metallic byte-identical, normal neutral only outside coverage+16 px); UV-on-padding 0.00%; jackets control build 902 12/12 EXACT; artifacts/policetex/, artifacts/policeatlas/"
     },
     "Police_Helmet": {
       "build": 347,
@@ -10465,8 +10581,8 @@
       "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, inner-shin strip gone, 0 body vertices outside the cuff, no weld needed; architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/"
     },
     "Police_Shirt": {
-      "build": 363,
-      "reason": "build 363: full 40-item run of the committed detail_bind recipe (9235e09de); M/F SHA1 f18bfcad/0d8cd837 = prototype and build 362; staged 8/10 each (stand-off as designed, surface faces outward); committed scorecard M CLOSE / F BAD (surface faces outward is an untolerated soft miss; F also arm coverage 47.4%); artifacts/policerecipe/, artifacts/policeadopt/"
+      "build": 901,
+      "reason": "build 901: targeted both-race rebuild (artifacts/policeatlas/); mesh SHA1 90317de5/58093e2e EXACT vs pinned 363; authored-keyed atlas bound to the delivered material (basecolor/roughness/metallic byte-identical, normal neutral only outside coverage+16 px; normal SHA ea388e93 = policetex prototype); UV-on-padding 0.00%; jackets control build 902 12/12 EXACT; artifacts/policetex/, artifacts/policeatlas/"
     },
     "Red_Joggers": {
       "build": 399,
