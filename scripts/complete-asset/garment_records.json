@@ -655,19 +655,20 @@
       },
       "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build901\\steps\\04-fit\\fitted.blend",
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build904\\steps\\04-fit\\fitted.blend",
       "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 901,
+      "good_build": 904,
       "good_build_fit_args": "",
       "item": "Police_Hat",
       "keep_builds": [
         "build347",
         "build901",
+        "build904",
         "retopo-build218"
       ],
       "pin_disagrees_with_shipped": 218,
-      "reason": "build 901: targeted both-race rebuild (artifacts/policeatlas/); mesh SHA1 3f280a9c/de1d7fc2 EXACT vs pinned 347; authored-keyed atlas bound to the delivered material (basecolor/roughness/metallic byte-identical, normal neutral only outside coverage+16 px); UV-on-padding 0.00%; jackets control build 902 12/12 EXACT; artifacts/policetex/, artifacts/policeatlas/; PIN DISAGREES WITH FINGERPRINT: the base object's SHA1 is carried by build 218 (oldest match), not the pinned 901",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Police_Hat\" --race both --until fit --build 901",
+      "reason": "build 904: targeted both-race rebuild (artifacts/policehat/); mesh SHA1 3f280a9c/de1d7fc2 EXACT vs build 901/347; transfer-baked the 493 v retopo atlas onto the delivered authored UVs (authored-frame co-location residual 0.255 mm median, <= 3 mm; basecolor/normal/roughness/metallic 2048, nearest-colour padding, normal flat outside coverage+16 px); UV-on-padding 0.00%; Police_Shirt control build 905 image SHAs equal to 901; artifacts/policehat/; PIN DISAGREES WITH FINGERPRINT: the base object's SHA1 is carried by build 218 (oldest match), not the pinned 904",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Police_Hat\" --race both --until fit --build 904",
       "slot": "Helmet",
       "source": {
         "clothes_source_object": "Police_Hat",
@@ -680,6 +681,12 @@
           "acceptance": "shell",
           "apertures": null,
           "atlas_from_authored": true,
+          "atlas_source": {
+            "authored_blend": "clothes-fit/clothes-base.blend",
+            "authored_object": "Police_Hat",
+            "mode": "bake",
+            "retopo_object": "Police_Hat"
+          },
           "basecolor_guard": false,
           "body_built": false,
           "boot_ankle_clear": false,
@@ -741,6 +748,12 @@
           "acceptance": "shell",
           "apertures": null,
           "atlas_from_authored": true,
+          "atlas_source": {
+            "authored_blend": "clothes-fit/clothes-base.blend",
+            "authored_object": "Police_Hat",
+            "mode": "bake",
+            "retopo_object": "Police_Hat"
+          },
           "basecolor_guard": false,
           "body_built": false,
           "boot_ankle_clear": false,
@@ -799,7 +812,7 @@
           "trouser_cuff_anchor": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build901\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build904\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -9954,6 +9967,7 @@
     "build399",
     "build605",
     "build901",
+    "build904",
     "retopo-build140",
     "retopo-build177",
     "retopo-build218",
@@ -10297,6 +10311,18 @@
         }
       ]
     },
+    "build904": {
+      "bytes": 829745769,
+      "items": [
+        "Police_Hat"
+      ],
+      "paths": [
+        {
+          "bytes": 829745769,
+          "path": "build904/"
+        }
+      ]
+    },
     "retopo-build140": {
       "bytes": 80769233,
       "items": [
@@ -10465,8 +10491,8 @@
       ]
     }
   },
-  "keep_builds_size": "76.7 GiB",
-  "keep_builds_size_bytes": 82400015496,
+  "keep_builds_size": "77.5 GiB",
+  "keep_builds_size_bytes": 83229761265,
   "pins": {
     "Backpack": {
       "build": 347,
@@ -10569,8 +10595,8 @@
       "reason": "build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 non-zip cells local+world EXACT; fit report 753/810 vs 399 751/810 with ONLY Denim M stand-off FAIL->OK and Plaid M body-through FAIL->OK; architect adopted M+F from the sheets; artifacts/jacketproof/REPORT.md, artifacts/jacketzipadopt/"
     },
     "Police_Hat": {
-      "build": 901,
-      "reason": "build 901: targeted both-race rebuild (artifacts/policeatlas/); mesh SHA1 3f280a9c/de1d7fc2 EXACT vs pinned 347; authored-keyed atlas bound to the delivered material (basecolor/roughness/metallic byte-identical, normal neutral only outside coverage+16 px); UV-on-padding 0.00%; jackets control build 902 12/12 EXACT; artifacts/policetex/, artifacts/policeatlas/"
+      "build": 904,
+      "reason": "build 904: targeted both-race rebuild (artifacts/policehat/); mesh SHA1 3f280a9c/de1d7fc2 EXACT vs build 901/347; transfer-baked the 493 v retopo atlas onto the delivered authored UVs (authored-frame co-location residual 0.255 mm median, <= 3 mm; basecolor/normal/roughness/metallic 2048, nearest-colour padding, normal flat outside coverage+16 px); UV-on-padding 0.00%; Police_Shirt control build 905 image SHAs equal to 901; artifacts/policehat/"
     },
     "Police_Helmet": {
       "build": 347,

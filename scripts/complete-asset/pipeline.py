@@ -84,6 +84,9 @@ BIND = os.path.join(REPO, "scripts", "blender", "bind_drape_details.py")
 # the authored object and applies the normal-only neutral fill outside the delivered UV's
 # coverage+16 px. A row without the key never reaches the launch.
 BIND_ATLAS = os.path.join(REPO, "scripts", "blender", "bind_authored_atlas.py")
+# TRANSFER-BAKE (`atlas_source` mode "bake"): the delivered UVs index no authored atlas, so the
+# retopo atlas is baked onto them selected-to-active after co-locating through the authored frame.
+BAKE_ATLAS = os.path.join(REPO, "scripts", "blender", "bake_hat_atlas.py")
 TAG_OF = {"Male": "M", "Female": "F"}
 BODY_OF_TAG = {"M": "Male", "F": "Female"}
 ASSEMBLE = os.path.join(REPO, "AgentScripts", "AssembleGarmentSources.py")
@@ -1262,9 +1265,17 @@ def atlas_source(cell):
     A `detail_bind` cell reads the same authored blend the weld was proved on. A committed
     selection reads its own committed source object (the one staged for this body), so the maps
     and the delivered UVs come from one blend rather than from whatever `--base` happens to be.
+    A row with an explicit `atlas_source` names its own blend/object instead (the pre-retopo object
+    that carries the map set the delivered UVs index).
     """
     row = cell.get("row") or {}
     item = cell["item"]
+    spec = row.get("atlas_source")
+    if spec:
+        blend = spec.get("authored_blend") or spec["blend"]
+        if not os.path.isabs(blend):
+            blend = os.path.normpath(os.path.join(REPO, blend))
+        return blend, spec.get("retopo_object") or spec["object"], "atlas_source"
     if row.get("detail_bind"):
         return weld_input(item), item, "weld_input"
     blend = cell.get("input_blend") or selected_blend(item, cell["tag"])
@@ -1286,6 +1297,15 @@ def detail_atlas_cells(rows, bodies):
             cell = {"row": row, "item": row["source_object"], "body": body, "tag": tag,
                     "object": row["source_object"] + SUFFIX[body], "method": "atlas"}
             cell["source_blend"], cell["source_object"], cell["source_provenance"] = atlas_source(cell)
+            spec = row.get("atlas_source") or {}
+            if spec.get("mode") == "bake":
+                cell["source_bake"] = {
+                    "authored_blend": cell["source_blend"],
+                    "authored_object": spec["authored_object"],
+                    "source_object": spec["retopo_object"],
+                }
+            elif spec:
+                cell["source_maps"] = dict(spec["maps"])
             cells.append(cell)
     return cells
 
@@ -1318,6 +1338,38 @@ def neutral_fill_normal(pixels, keep):
     return changed
 
 
+def atlas_cell_specs(cells):
+    """The explicit `atlas_source` cells, as the JSON the Blender stage reads from `--cell-spec`.
+
+    PURE: a cell without `source_maps` contributes nothing.
+    """
+    return [{"object": cell["object"], "tag": cell["tag"],
+             "source_blend": cell["source_blend"], "source_object": cell["source_object"],
+             "maps": dict(cell["source_maps"])}
+            for cell in cells if cell.get("source_maps")]
+
+
+def detail_atlas_args(cells, spec_path=None):
+    """The per-cell arguments for `bind_authored_atlas.py`.
+
+    A cell with `source_maps` (an explicit `atlas_source`) travels through the one spec file; every
+    other cell uses the original 4-field `--cell`, byte-identically. `spec_path` is required only
+    when there is an explicit cell, so the no-key path stays exactly as it was.
+    """
+    args = []
+    specs = atlas_cell_specs(cells)
+    if specs:
+        if not spec_path:
+            raise ValueError("detail_atlas_args needs spec_path for explicit atlas cells")
+        args += ["--cell-spec", spec_path]
+    for cell in cells:
+        if cell.get("source_maps"):
+            continue
+        args += ["--cell", "%s|%s|%s|%s" % (cell["object"], cell["tag"],
+                                           cell["source_blend"], cell["source_object"])]
+    return args
+
+
 def stage_detail_atlas(run, ctx, cells):
     """Rebind the authored-keyed atlas on the delivered cells, in one Blender launch.
 
@@ -1330,20 +1382,44 @@ def stage_detail_atlas(run, ctx, cells):
     textures = run.log("textures")
     report_path = run.log("fit-detail-atlas.json")
     log = run.log("detail-atlas.log")
-    args = [ctx.fitted, "--python", BIND_ATLAS, "--", "--out", ctx.fitted,
-            "--textures", textures, "--report", report_path]
-    for cell in cells:
-        args += ["--cell", "%s|%s|%s|%s" % (cell["object"], cell["tag"],
-                                           cell["source_blend"], cell["source_object"])]
-    use_stage("stage")
-    text = blender(args, log)
-    data = {}
-    try:
-        with open(report_path, encoding="utf-8") as handle:
-            data = json.load(handle)
-    except (OSError, ValueError):
-        data = {}
-    rows = data.get("cells") or []
+    bake_cells = [c for c in cells if c.get("source_bake")]
+    bind_cells = [c for c in cells if not c.get("source_bake")]
+    rows, texts = [], []
+    if bake_cells:
+        spec_path = run.log("fit-hat-bake-cells.json")
+        spec = {"cells": [dict({"object": c["object"], "tag": c["tag"]}, **c["source_bake"])
+                          for c in bake_cells]}
+        with open(spec_path, "w", encoding="utf-8") as fh:
+            json.dump(spec, fh, indent=1, sort_keys=True)
+        args = [ctx.fitted, "--python", BAKE_ATLAS, "--", "--out", ctx.fitted,
+                "--textures", textures, "--report", report_path, "--cell-spec", spec_path]
+        use_stage("stage")
+        texts.append(blender(args, log))
+        try:
+            with open(report_path, encoding="utf-8") as handle:
+                rows += (json.load(handle).get("cells") or [])
+        except (OSError, ValueError):
+            pass
+    if bind_cells:
+        bind_report = report_path
+        if bake_cells:
+            bind_report = run.log("fit-detail-atlas-bind.json")
+        args = [ctx.fitted, "--python", BIND_ATLAS, "--", "--out", ctx.fitted,
+                "--textures", textures, "--report", bind_report]
+        spec_path = None
+        specs = atlas_cell_specs(bind_cells)
+        if specs:
+            spec_path = run.log("fit-detail-atlas-source.json")
+            with open(spec_path, "w", encoding="utf-8") as fh:
+                json.dump({"cells": specs}, fh, indent=1, sort_keys=True)
+        args += detail_atlas_args(bind_cells, spec_path)
+        use_stage("stage")
+        texts.append(blender(args, log))
+        try:
+            with open(bind_report, encoding="utf-8") as handle:
+                rows += (json.load(handle).get("cells") or [])
+        except (OSError, ValueError):
+            pass
     ok = (os.path.isfile(ctx.fitted) and len(rows) == len(cells)
           and all(row.get("mesh_sha_unchanged") for row in rows)
           and all(row.get("material_slots") == 1 for row in rows)
@@ -1352,9 +1428,10 @@ def stage_detail_atlas(run, ctx, cells):
              (bool(ok), "%d/%d bound, one 2048 set each; normal neutral outside coverage+16"
               % (len(rows), len(cells)) if ok else "no report or a cell failed - see %s"
               % short(log)))
-    for line in text.splitlines():
-        if line.startswith("ATLAS|"):
-            run.line(line.rstrip())
+    for text in texts:
+        for line in text.splitlines():
+            if line.startswith(("ATLAS|", "BAKE|")):
+                run.line(line.rstrip())
     run.record(log, report_path, textures)
     return rows
 
@@ -3129,6 +3206,8 @@ def script_reach(rows=None):
     add(BIND, [row["source_object"] for row in rows
                if row.get("detail_bind") and "drape" in row_methods(row)])
     add(BIND_ATLAS, [row["source_object"] for row in rows if row.get("atlas_from_authored")])
+    add(BAKE_ATLAS, [row["source_object"] for row in rows
+                     if (row.get("atlas_source") or {}).get("mode") == "bake"])
     add(OPEN_CUFFS, [row["source_object"] for row in rows if row.get("slot") == "Hands"])
     add(OPEN_MISSING, [row["source_object"] for row in rows
                        if row.get("openings") in OPEN_MISSING_KINDS])

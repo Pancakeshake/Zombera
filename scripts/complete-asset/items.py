@@ -519,7 +519,22 @@ ITEMS = {
     # from any authored face. `drop_invented` has the cut remove them (`AgentScripts/probe_retopo_invented.py`).
     "Police_Hat":    dict(slot="Helmet", median_allowed_m=0.050, placer="headwear_cap", front_axis="-Y",
                           source_clean="all", set_name="Police",  # DIFFERS: auto False (0 boundary loops); pin keeps build-218 all-clean
-                          atlas_from_authored=True),
+                          atlas_from_authored=True,
+                          # THE HAT'S OWN ATLAS, TRANSFER-BAKED. The delivered 538 v hat carries the
+                          # AUTHORED UV set, but the committed selection it is staged from points at the
+                          # 493 v retopo bake. No authored-UV-keyed hat atlas exists: the original
+                          # `Image_0.006` source measures 1.0875 on the delivered mask but its islands do
+                          # not line up (rendered, it is still a shard mosaic). So this row bake-transfers
+                          # the retopo atlas onto the delivered UVs: the authored `clothes-base` hat is
+                          # the frame bridge (same 538 v topology; median vertex residual 0.00006 mm),
+                          # and the cut retopo is put on that frame (0.255 mm median surface residual,
+                          # <= 3 mm). The pipeline runs `bake_hat_atlas.py`; colour maps are padded
+                          # nearest-colour, the normal flat outside coverage+16 px.
+                          atlas_source=dict(
+                              mode="bake",
+                              authored_blend="clothes-fit/clothes-base.blend",
+                              authored_object="Police_Hat",
+                              retopo_object="Police_Hat")),
     # HEADWEAR TEST SET, added by hand 2026-10-24 to `Clothes Source` in build218.blend: two more shapes for the helmet
     # placer beside the SWAT control. Both fronts were read off side projections of the source, not guessed:
     #   Fire_Man_Helmet - dome, tall FRONT SHIELD and short peak at -Y, long tail brim at +Y, chin strap. The shield
@@ -1497,6 +1512,11 @@ def resolve(source_object, overrides=None):
     # or a committed selection to have produced the delivered UVs in the first place.
     # ABSENT MEANS FALSE: every other row is inert and no staged read or write happens.
     merged.setdefault("atlas_from_authored", False)
+    # EXPLICIT ATLAS SOURCE (`atlas_source`). Where `atlas_from_authored` reads whatever maps travel
+    # with the committed selection, this names the blend/object that carries the map set the delivered
+    # UVs actually index, plus each role's image and channel. Only consulted when `atlas_from_authored`
+    # is true; absent means the old authored-object path, byte-for-byte.
+    merged.setdefault("atlas_source", None)
     # STAGE THE COMMITTED SELECTION, do not re-fit: see KEEP_SELECTED. True = both bodies;
     # a set/dict names the body tags whose object is staged.
     if source_object in KEEP_SELECTED:
@@ -1783,6 +1803,62 @@ def validate_atlas_from_authored(name, value, detail_bind, keep_selected):
                         "the stage needs an authored object on the delivered path" % name)
 
 
+ATLAS_ROLES = ("basecolor", "normal", "roughness", "metallic")
+ATLAS_CHANNELS = ("r", "g", "b", "a")
+
+
+def validate_atlas_source(name, value, atlas_from_authored):
+    """`atlas_source` names how `atlas_from_authored` gets the delivered-UV-keyed map set.
+
+    Two shapes, both explicit and both absent by default:
+      mode="maps": {"mode","blend","object","maps"} where maps is {role: "Image" or "Image:r|g|b|a"}.
+      mode="bake": {"mode","authored_blend","authored_object","retopo_object"} transfer-bakes the
+                   retopo object's atlas onto the delivered object's own UVs.
+    """
+    if value is None:
+        return
+    if not isinstance(value, dict):
+        raise ItemError("%r has atlas_source %r; must be a dict or None" % (name, value))
+    mode = value.get("mode")
+    if mode == "maps":
+        required = {"mode", "blend", "object", "maps"}
+        if set(value) != required:
+            raise ItemError("%r atlas_source keys are %s; mode='maps' needs %s"
+                            % (name, ", ".join(sorted(value)), ", ".join(sorted(required))))
+        for key in ("blend", "object"):
+            if not isinstance(value[key], str) or not value[key].strip():
+                raise ItemError("%r atlas_source[%r] is %r; must be a non-empty string"
+                                % (name, key, value[key]))
+        maps = value["maps"]
+        if not isinstance(maps, dict) or set(maps) != set(ATLAS_ROLES):
+            raise ItemError("%r atlas_source maps are %r; must be exactly %s"
+                            % (name, maps, ", ".join(ATLAS_ROLES)))
+        for role, spec in maps.items():
+            if not isinstance(spec, str) or not spec.strip():
+                raise ItemError("%r atlas_source map %r is %r; must be 'Image' or 'Image:channel'"
+                                % (name, role, spec))
+            image, sep, channel = spec.partition(":")
+            if not image.strip():
+                raise ItemError("%r atlas_source map %r names no image" % (name, role))
+            if sep and channel.lower() not in ATLAS_CHANNELS:
+                raise ItemError("%r atlas_source map %r has channel %r; known are %s"
+                                % (name, role, channel, ", ".join(ATLAS_CHANNELS)))
+    elif mode == "bake":
+        required = {"mode", "authored_blend", "authored_object", "retopo_object"}
+        if set(value) != required:
+            raise ItemError("%r atlas_source keys are %s; mode='bake' needs %s"
+                            % (name, ", ".join(sorted(value)), ", ".join(sorted(required))))
+        for key in required - {"mode"}:
+            if not isinstance(value[key], str) or not value[key].strip():
+                raise ItemError("%r atlas_source[%r] is %r; must be a non-empty string"
+                                % (name, key, value[key]))
+    else:
+        raise ItemError("%r atlas_source mode is %r; known are maps, bake" % (name, mode))
+    if not atlas_from_authored:
+        raise ItemError("%r sets atlas_source but not atlas_from_authored; atlas_source is the "
+                        "explicit source for that stage, not a second stage" % name)
+
+
 def validate_fit_method(name, value):
     """`fit_method` is `{}` or `{"M"|"F": (method, args_string)}`; refuse anything the pipeline cannot run."""
     if not isinstance(value, dict):
@@ -1862,6 +1938,8 @@ def validate(row):
                          row.get("keep_selected", False), row.get("fit_keep", False))
     validate_atlas_from_authored(name, row.get("atlas_from_authored", False),
                                  row.get("detail_bind", False), row.get("keep_selected", False))
+    validate_atlas_source(name, row.get("atlas_source"),
+                          row.get("atlas_from_authored", False))
     if not isinstance(row.get("fit_keep", False), bool):
         raise ItemError("%r has fit_keep %r; must be True or False" % (name, row.get("fit_keep")))
     keep_selected = row.get("keep_selected", False)

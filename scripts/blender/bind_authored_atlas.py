@@ -19,6 +19,7 @@ import json
 import os
 import struct
 import sys
+import tempfile
 import zlib
 
 import bpy
@@ -46,6 +47,12 @@ def parse_args():
     ap.add_argument("--textures", required=True)
     ap.add_argument("--report", required=True)
     ap.add_argument("--cell", action="append", default=[])
+    # OPT-IN, EXPLICIT MAP SET. A row with `atlas_source` names its own blend/object and one image
+    # (plus optional channel) per role, so a generic FBX import such as Image_0/1/2 can be bound and
+    # a packed glTF metallic-roughness map can be split G=roughness / B=metallic. The spec is a file
+    # (not an inline JSON arg: PowerShell strips the quotes before a native exe sees them). Absent on
+    # every other path, which therefore keeps the original `--cell` behaviour byte-for-byte.
+    ap.add_argument("--cell-spec", default="")
     opts = ap.parse_args(argv)
     opts.cells = []
     for text in opts.cell:
@@ -54,9 +61,34 @@ def parse_args():
             raise SystemExit("--cell must be object|tag|authored_blend|authored_object, got %r" % text)
         opts.cells.append({"object": parts[0], "tag": parts[1],
                            "source_blend": parts[2], "source_object": parts[3]})
+    if opts.cell_spec:
+        with open(opts.cell_spec, encoding="utf-8-sig") as fh:
+            data = json.load(fh)
+        specs = data.get("cells") if isinstance(data, dict) else data
+        for cell in specs or []:
+            opts.cells.append(_validated_spec(cell, opts.cell_spec))
     if not opts.cells:
         raise SystemExit("no --cell given")
     return opts
+
+
+def _validated_spec(cell, where):
+    """One explicit map-set cell, refused here rather than halfway through a bake."""
+    if not isinstance(cell, dict):
+        raise SystemExit("%s: a cell spec must be an object, got %r" % (where, cell))
+    missing = [k for k in ("object", "tag", "source_blend", "source_object", "maps")
+               if not cell.get(k)]
+    if missing:
+        raise SystemExit("%s: cell spec missing %s" % (where, ", ".join(missing)))
+    if set(cell["maps"]) != set(ROLES):
+        raise SystemExit("%s: maps must be exactly %s, got %s"
+                         % (where, ", ".join(ROLES), ", ".join(sorted(cell["maps"]))))
+    for role, spec in cell["maps"].items():
+        image, _, channel = str(spec).partition(":")
+        if not image.strip() or (channel and channel.lower() not in "rgba"):
+            raise SystemExit("%s: map %r is %r; must be Image or Image:r|g|b|a"
+                             % (where, role, spec))
+    return cell
 
 
 # --------------------------------------------------------------------------------------- PNG codec
@@ -246,6 +278,30 @@ def collect_maps(blend, object_name):
     return maps
 
 
+def collect_named_maps(blend, object_name, spec):
+    """Explicit map set: one named image (optionally one channel) per role, read from one blend.
+
+    No role inference is used, so generic FBX names (Image_0/1/2) and a packed glTF
+    metallic-roughness map are both expressible without guessing from the node graph.
+    """
+    bpy.ops.wm.open_mainfile(filepath=blend, load_ui=False)
+    obj = bpy.data.objects.get(object_name)
+    if obj is None or obj.type != "MESH":
+        raise SystemExit("atlas-source blend %r has no mesh %r" % (blend, object_name))
+    maps = {}
+    for role in ROLES:
+        image_name, _, channel = str(spec[role]).partition(":")
+        image = bpy.data.images.get(image_name)
+        if image is None:
+            raise SystemExit("atlas-source object %r has no image %r for %s"
+                             % (object_name, image_name, role))
+        data = read_bytes(image)
+        maps[role] = {"bytes": data, "colorspace": image.colorspace_settings.name,
+                      "name": image.name, "sha1": sha1(data),
+                      "channel": channel.lower()}
+    return maps
+
+
 # --------------------------------------------------------------------------------------- mesh SHA
 def mesh_sha(obj):
     me = obj.data
@@ -296,6 +352,83 @@ def bind_material(obj, images):
     return mat.name
 
 
+def _image_suffix(data):
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return ".png"
+    if data[:2] == b"\xff\xd8":
+        return ".jpg"
+    return ".bin"
+
+
+def load_u8_bytes(data, label):
+    """Decode packed image bytes to a raw 8-bit HxWx4 array (no colour transform).
+
+    Blender's own decoder is used so a JPEG source (the original FBX import) and a PNG source go
+    through one path. `Non-Color` makes `pixels` the stored bytes, not a linearised value; the 1/255
+    quantisation is the same one the policetex keyedness probe uses.
+    """
+    fd, path = tempfile.mkstemp(suffix=_image_suffix(data))
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        image = bpy.data.images.load(path, check_existing=False)
+        try:
+            image.colorspace_settings.name = "Non-Color"
+            w, h = image.size
+            buf = np.empty(w * h * 4, dtype=np.float32)
+            image.pixels.foreach_get(buf)
+            arr = np.clip(np.rint(buf.reshape(h, w, 4) * 255.0), 0, 255).astype(np.uint8)
+            # Blender's pixel buffer is bottom-up; every mask and PNG writer here is top-down.
+            return arr[::-1]
+        finally:
+            bpy.data.images.remove(image)
+    except Exception as exc:  # noqa: BLE001
+        raise SystemExit("cannot decode source image %r: %s" % (label, exc))
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def write_explicit_maps(cell, maps, textures, keep):
+    """Write the four roles from an explicit `atlas_source` map set and load them into the blend.
+
+    Colour-channel roles are written exactly as decoded (RGB), channel roles are a replicated
+    single channel, and only the normal is neutral-filled outside the delivered UV coverage+16 px.
+    """
+    written, images = {}, {}
+    for role in ROLES:
+        src = maps[role]
+        arr4 = load_u8_bytes(src["bytes"], src["name"])
+        if arr4.shape[:2] != (RES, RES):
+            raise SystemExit("atlas-source %s image %r is %s, not 2048x2048"
+                             % (role, src["name"], arr4.shape[:2]))
+        channel = src.get("channel") or ""
+        if channel:
+            idx = "rgba".index(channel)
+            arr = np.repeat(arr4[..., idx:idx + 1], 3, axis=2)
+        else:
+            arr = arr4[..., :3].copy()
+        dest = os.path.join(textures, "%s_%s_2048.png" % (cell["object"], role))
+        rec = {"source_name": src["name"], "source_sha1": src["sha1"],
+               "source_bytes": len(src["bytes"]), "source_channel": channel or "rgb",
+               "out": dest, "changed_px": 0}
+        if role == "normal":
+            before_arr = arr.copy()
+            changed = pipeline.neutral_fill_normal(arr, keep)
+            kept = int((arr[keep].astype(np.int16) - before_arr[keep].astype(np.int16)).any(1).sum())
+            rec.update({"changed_px": changed, "kept_changed_px": kept,
+                        "neutral_outside_keep": changed, "roundtrip": "filter0"})
+        write_png(dest, arr)
+        data = open(dest, "rb").read()
+        rec.update({"size": [RES, RES], "out_sha1": sha1(data), "out_bytes": len(data)})
+        images[role] = load_image(dest, "%s_%s_2048" % (cell["object"], role),
+                                  COLORSPACE[role])
+        written[role] = rec
+    return written, images
+
+
 def process_cell(cell, maps, opts):
     obj = bpy.data.objects.get(cell["object"])
     if obj is None or obj.type != "MESH":
@@ -305,35 +438,38 @@ def process_cell(cell, maps, opts):
     coverage = raster(tris)
     keep = dilate(coverage, 16)
     os.makedirs(opts.textures, exist_ok=True)
-    written, images = {}, {}
-    for role in ROLES:
-        src = maps[role]
-        dest = os.path.join(opts.textures, "%s_%s_2048.png" % (cell["object"], role))
-        rec = {"source_name": src["name"], "source_sha1": src["sha1"],
-               "source_bytes": len(src["bytes"]), "out": dest}
-        if role == "normal":
-            arr = decode_png_bytes(src["bytes"])
-            if arr.shape[:2] != (RES, RES):
-                raise SystemExit("normal map %r is %s, not 2048x2048" % (src["name"], arr.shape))
-            before_arr = arr.copy()
-            changed = pipeline.neutral_fill_normal(arr, keep)
-            kept = int((arr[keep].astype(np.int16) - before_arr[keep].astype(np.int16)).any(1).sum())
-            write_png(dest, arr)
-            rec.update({"changed_px": changed, "kept_changed_px": kept,
-                        "neutral_outside_keep": changed, "roundtrip": "filter0"})
-        else:
-            with open(dest, "wb") as fh:
-                fh.write(src["bytes"])
-            back = open(dest, "rb").read()
-            rec.update({"changed_px": 0 if back == src["bytes"] else -1,
-                        "bytes_identical": back == src["bytes"]})
-        data = open(dest, "rb").read()
-        rec.update({"size": [RES, RES], "out_sha1": sha1(data), "out_bytes": len(data)})
-        if rec.get("changed_px", 0) < 0:
-            raise SystemExit("%s %s was not written byte-identically" % (cell["object"], role))
-        images[role] = load_image(dest, "%s_%s_2048" % (cell["object"], role),
-                                  COLORSPACE[role])
-        written[role] = rec
+    if cell.get("maps"):
+        written, images = write_explicit_maps(cell, maps, opts.textures, keep)
+    else:
+        written, images = {}, {}
+        for role in ROLES:
+            src = maps[role]
+            dest = os.path.join(opts.textures, "%s_%s_2048.png" % (cell["object"], role))
+            rec = {"source_name": src["name"], "source_sha1": src["sha1"],
+                   "source_bytes": len(src["bytes"]), "out": dest}
+            if role == "normal":
+                arr = decode_png_bytes(src["bytes"])
+                if arr.shape[:2] != (RES, RES):
+                    raise SystemExit("normal map %r is %s, not 2048x2048" % (src["name"], arr.shape))
+                before_arr = arr.copy()
+                changed = pipeline.neutral_fill_normal(arr, keep)
+                kept = int((arr[keep].astype(np.int16) - before_arr[keep].astype(np.int16)).any(1).sum())
+                write_png(dest, arr)
+                rec.update({"changed_px": changed, "kept_changed_px": kept,
+                            "neutral_outside_keep": changed, "roundtrip": "filter0"})
+            else:
+                with open(dest, "wb") as fh:
+                    fh.write(src["bytes"])
+                back = open(dest, "rb").read()
+                rec.update({"changed_px": 0 if back == src["bytes"] else -1,
+                            "bytes_identical": back == src["bytes"]})
+            data = open(dest, "rb").read()
+            rec.update({"size": [RES, RES], "out_sha1": sha1(data), "out_bytes": len(data)})
+            if rec.get("changed_px", 0) < 0:
+                raise SystemExit("%s %s was not written byte-identically" % (cell["object"], role))
+            images[role] = load_image(dest, "%s_%s_2048" % (cell["object"], role),
+                                      COLORSPACE[role])
+            written[role] = rec
     material = bind_material(obj, images)
     after = mesh_sha(obj)
     if after != before:
@@ -349,6 +485,8 @@ def process_cell(cell, maps, opts):
            "uv_layer": uv_name, "coverage_pct": round(100.0 * float(coverage.mean()), 4),
            "keep_pct": round(100.0 * float(keep.mean()), 4),
            "uv_on_padding_pct": 0.0, "maps": written, "images_2048": True}
+    if cell.get("maps"):
+        row["atlas_source_maps"] = dict(cell["maps"])
     return row
 
 
@@ -370,13 +508,19 @@ def main():
     opts = parse_args()
     cache = {}
     for cell in opts.cells:
-        key = (os.path.abspath(cell["source_blend"]), cell["source_object"])
+        key = (os.path.abspath(cell["source_blend"]), cell["source_object"],
+               bool(cell.get("maps")))
         if key not in cache:
-            cache[key] = collect_maps(cell["source_blend"], cell["source_object"])
+            if cell.get("maps"):
+                cache[key] = collect_named_maps(cell["source_blend"], cell["source_object"],
+                                                cell["maps"])
+            else:
+                cache[key] = collect_maps(cell["source_blend"], cell["source_object"])
     bpy.ops.wm.open_mainfile(filepath=opts.out, load_ui=False)
     rows = []
     for cell in opts.cells:
-        key = (os.path.abspath(cell["source_blend"]), cell["source_object"])
+        key = (os.path.abspath(cell["source_blend"]), cell["source_object"],
+               bool(cell.get("maps")))
         row = process_cell(cell, cache[key], opts)
         rows.append(row)
         print("ATLAS|%s|%s|coverage=%.4f|keep=%.4f|mesh=%s"

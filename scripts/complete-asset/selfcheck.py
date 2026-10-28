@@ -3042,6 +3042,59 @@ def check_detail_atlas():
           and set(pipeline.script_reach()[pipeline.BIND_ATLAS]) == {"Police_Hat", "Police_Shirt"},
           pipeline.BIND_ATLAS)
 
+    # ---- EXPLICIT `atlas_source` (the hat's transfer-bake).
+    source = items.resolve("Police_Hat").get("atlas_source")
+    check("atlas source: exactly Police_Hat carries an explicit source",
+          sorted(n for n in items.ITEMS if items.resolve(n).get("atlas_source")) == ["Police_Hat"],
+          ", ".join(n for n in items.ITEMS if items.resolve(n).get("atlas_source")))
+    check("atlas source: absent means None on every other row",
+          all(items.resolve(n).get("atlas_source") is None
+              for n in items.ITEMS if n != "Police_Hat"))
+    check("atlas source: the hat uses the transfer-bake mode",
+          bool(source) and source["mode"] == "bake"
+          and source["authored_object"] == "Police_Hat"
+          and source["retopo_object"] == "Police_Hat"
+          and source["authored_blend"].replace("\\", "/").endswith("clothes-base.blend"),
+          repr(source))
+    refused = []
+    for bad in ({"mode": "bake", "authored_blend": "x", "authored_object": "y"},
+                {"mode": "nope", "authored_blend": "x", "authored_object": "y",
+                 "retopo_object": "z"},
+                {"mode": "maps", "blend": "x", "object": "y", "maps": {}}):
+        try:
+            items.validate_atlas_source("Synthetic", bad, True)
+        except items.ItemError:
+            refused.append(True)
+    check("atlas source: malformed map/bake specs are refused",
+          refused == [True, True, True], str(refused))
+    try:
+        items.validate_atlas_source("Synthetic", source, False)
+        refused = False
+    except items.ItemError:
+        refused = True
+    check("atlas source: refused unless atlas_from_authored is true", refused)
+    items.validate_atlas_source("Synthetic", source, True)
+    check("atlas source: the hat's bake spec validates", True)
+
+    shirt = pipeline.detail_atlas_cells([items.resolve("Police_Shirt")], ["Male", "Female"])
+    hat = pipeline.detail_atlas_cells([items.resolve("Police_Hat")], ["Male", "Female"])
+    check("atlas source: Police_Shirt cells keep the original --cell path",
+          all("source_maps" not in c and "source_bake" not in c for c in shirt), str(shirt))
+    check("atlas source: hat cells carry the bake spec",
+          all(c.get("source_bake", {}).get("authored_blend", "").replace("\\", "/").endswith(
+                  "clothes-base.blend")
+              and c["source_bake"].get("authored_object") == "Police_Hat"
+              and c["source_bake"].get("source_object") == "Police_Hat" for c in hat), str(hat))
+    check("atlas source: hat cells do not use the image-map binder",
+          all("source_maps" not in c for c in hat), str(hat))
+    check("atlas source: the bake script is a registered launch for the hat only",
+          os.path.isfile(pipeline.BAKE_ATLAS)
+          and pipeline.script_reach().get(pipeline.BAKE_ATLAS) == {"Police_Hat"},
+          str(pipeline.script_reach().get(pipeline.BAKE_ATLAS)))
+    shirt_args = pipeline.detail_atlas_args(shirt)
+    check("atlas source: Police_Shirt args stay the 4-field --cell",
+          "--cell" in shirt_args and "--cell-spec" not in shirt_args, str(shirt_args))
+
     # The neutral fill: covered texels keep their exact value, uncovered ones become the flat normal.
     pixels = [[(10 + x, 20 + y, 30) for x in range(4)] for y in range(4)]
     keep = [[False] * 4 for _ in range(4)]
