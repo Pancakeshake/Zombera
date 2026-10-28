@@ -108,11 +108,6 @@ namespace Zombera.Systems
         [SerializeField] [Min(0f)] private float runtimeSpawnerPrewarmStartDelaySeconds = 3f;
         [SerializeField] private bool prewarmOnlyDuringGameplayState = true;
 
-        // Negative-cache window for the horde-manager scene scan. A null lookup is not repeated until this much
-        // unscaled time has passed, so a scene with no ZombieHordeManager does not rescan on every spawn call.
-        [Header("Runtime Dependency Lookup")] [SerializeField] [Min(0f)]
-        private float hordeManagerRetrySeconds = 10f;
-
         [Header("Loading Screen Prewarm")]
         [SerializeField] private bool preloadSpawnerPoolDuringLoadingScreen = true;
         [SerializeField] [Min(0)] private int loadingScreenPrewarmTargetCount = 12;
@@ -251,7 +246,6 @@ namespace Zombera.Systems
             _nearbyThreatCachedCenter = Vector3.zero;
             _nearbyThreatCachedRadius = 0f;
             ResetWavePrewarmPlan();
-            ResetRuntimeDependencyLookupRetry();
             ClearSpawnQueue(false);
             _initializationTime = Time.time;
             _nextAmbientSpawnEvaluationTime = _initializationTime;
@@ -299,7 +293,6 @@ namespace Zombera.Systems
             _nearbyThreatCachedCenter = Vector3.zero;
             _nearbyThreatCachedRadius = 0f;
             ResetWavePrewarmPlan();
-            ResetRuntimeDependencyLookupRetry();
             ClearSpawnQueue(false);
             _initializationTime = 0f;
             _nextAmbientSpawnEvaluationTime = 0f;

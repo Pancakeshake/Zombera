@@ -19,6 +19,30 @@ namespace Zombera.AI
         private readonly Dictionary<int, ZombieController> _leaders = new();
         private int _nextHordeId;
 
+        /// <summary>
+        ///     The first registered horde manager, so callers can resolve it without a scene scan.
+        /// </summary>
+        public static ZombieHordeManager Active { get; private set; }
+
+        private void OnEnable()
+        {
+            if (Active == null) Active = this;
+        }
+
+        private void OnDisable()
+        {
+            if (Active == this) Active = null;
+        }
+
+        /// <summary>
+        ///     Clears the registration so a disabled domain reload cannot keep a destroyed manager alive.
+        /// </summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            Active = null;
+        }
+
         public int CreateHorde(IReadOnlyList<ZombieController> zombies)
         {
             var hordeId = _nextHordeId++;

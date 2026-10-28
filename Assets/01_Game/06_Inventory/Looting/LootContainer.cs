@@ -19,11 +19,54 @@ namespace Zombera.Inventory
         [SerializeField] private int rollCount = 3;
         [SerializeField] private LootTable lootTableSystem;
 
+        private static readonly List<LootContainer> ActiveList = new();
+        private static readonly Dictionary<int, LootContainer> ActiveById = new();
+
         private readonly List<ItemStack> _generatedLoot = new();
+        private int _registryIndex = -1;
 
         public string ContainerId => containerId;
         public bool HasGeneratedLoot { get; private set; }
         public IReadOnlyList<ItemStack> GeneratedLoot => _generatedLoot;
+
+        /// <summary>
+        ///     Enabled containers only, matching FindObjectsByType's default; inactive world tiles are excluded.
+        /// </summary>
+        public static IReadOnlyList<LootContainer> Active => ActiveList;
+
+        /// <summary>
+        ///     Looks up an enabled container by its instance id.
+        /// </summary>
+        public static bool TryGetActive(int instanceId, out LootContainer container)
+        {
+            return ActiveById.TryGetValue(instanceId, out container);
+        }
+
+        /// <summary>
+        ///     Clears the registry so disabled domain reload cannot keep stale entries between play sessions.
+        /// </summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetActiveRegistry()
+        {
+            for (var i = 0; i < ActiveList.Count; i++)
+            {
+                var container = ActiveList[i];
+                if (container != null) container._registryIndex = -1;
+            }
+
+            ActiveList.Clear();
+            ActiveById.Clear();
+        }
+
+        private void OnEnable()
+        {
+            Register();
+        }
+
+        private void OnDisable()
+        {
+            Unregister();
+        }
 
         public bool HasLootRemaining()
         {
@@ -124,6 +167,33 @@ namespace Zombera.Inventory
                     _generatedLoot.Add(stack);
 
             HasGeneratedLoot = true;
+        }
+
+        private void Register()
+        {
+            if (_registryIndex >= 0) return;
+
+            _registryIndex = ActiveList.Count;
+            ActiveList.Add(this);
+            ActiveById[GetInstanceID()] = this;
+        }
+
+        private void Unregister()
+        {
+            if (_registryIndex < 0) return;
+
+            var lastIndex = ActiveList.Count - 1;
+
+            if (_registryIndex != lastIndex)
+            {
+                var moved = ActiveList[lastIndex];
+                ActiveList[_registryIndex] = moved;
+                moved._registryIndex = _registryIndex;
+            }
+
+            ActiveList.RemoveAt(lastIndex);
+            ActiveById.Remove(GetInstanceID());
+            _registryIndex = -1;
         }
     }
 }

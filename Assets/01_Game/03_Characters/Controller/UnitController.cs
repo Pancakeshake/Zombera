@@ -3,6 +3,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.AI;
+using Zombera.Debugging;
 
 #endregion
 
@@ -158,9 +159,14 @@ namespace Zombera.Characters
 
         private void OnEnable()
         {
-            HoldAgentUntilRuntimeNavMeshReady();
-            SubscribeInventoryEvents();
-            TryResolveAnimator(true, true);
+            using (PerfTrace.Measure("Unit: enable agent hold", this, log: false))
+                HoldAgentUntilRuntimeNavMeshReady();
+
+            using (PerfTrace.Measure("Unit: enable inventory events", this, log: false))
+                SubscribeInventoryEvents();
+
+            using (PerfTrace.Measure("Unit: enable animator resolve", this, log: false))
+                TryResolveAnimator(true, true);
         }
 
         private void OnTransformChildrenChanged()
@@ -398,7 +404,9 @@ namespace Zombera.Characters
             if (_animator == null || _animator == _lastVisualsReadyAnimator) return;
 
             _lastVisualsReadyAnimator = _animator;
-            VisualsReady?.Invoke(this, _animator);
+
+            using (PerfTrace.Measure("Unit: visuals ready event", this, log: false))
+                VisualsReady?.Invoke(this, _animator);
         }
 
         private void OnDisable()

@@ -1,59 +1,65 @@
 using System.Collections.Generic;
-using UnityEngine;
+using Zombera.Debugging;
 using Zombera.Inventory;
 
 namespace Zombera.Characters.Work
 {
     public sealed class LootWorkTaskProvider : IWorkTaskProvider
     {
+        private const string TaskIdPrefix = "loot:";
+
+        private static readonly Dictionary<int, string> TaskIdCache = new();
+
         public void CollectAvailableTasks(List<WorkTaskDescriptor> buffer)
         {
-            var containers = Object.FindObjectsByType<LootContainer>(FindObjectsSortMode.None);
-            for (var i = 0; i < containers.Length; i++)
+            using (PerfTrace.Measure("Work: collect loot", null, log: false))
             {
-                var container = containers[i];
-                if (container == null || !container.HasLootRemaining()) continue;
+                var containers = LootContainer.Active;
 
-                buffer.Add(new WorkTaskDescriptor(
-                    BuildTaskId(container),
-                    WorkJobType.Looting,
-                    container.transform.position,
-                    urgency: container.HasGeneratedLoot ? 1.5f : 1f,
-                    sourceInstanceId: container.GetInstanceID()));
+                for (var i = 0; i < containers.Count; i++)
+                {
+                    var container = containers[i];
+                    if (container == null || !container.HasLootRemaining()) continue;
+
+                    buffer.Add(new WorkTaskDescriptor(
+                        BuildTaskId(container),
+                        WorkJobType.Looting,
+                        container.transform.position,
+                        urgency: container.HasGeneratedLoot ? 1.5f : 1f,
+                        sourceInstanceId: container.GetInstanceID()));
+                }
             }
         }
 
+        /// <summary>
+        ///     Builds the stable "loot:&lt;instanceId&gt;" task id, formatting it once per container instance.
+        /// </summary>
         public static string BuildTaskId(LootContainer container)
         {
-            return container == null ? string.Empty : "loot:" + container.GetInstanceID();
+            if (container == null) return string.Empty;
+
+            var instanceId = container.GetInstanceID();
+            if (TaskIdCache.TryGetValue(instanceId, out var taskId)) return taskId;
+
+            taskId = TaskIdPrefix + instanceId;
+            TaskIdCache[instanceId] = taskId;
+            return taskId;
         }
 
         public static LootContainer ResolveContainer(WorkTaskDescriptor task)
         {
             if (!task.IsValid || task.jobType != WorkJobType.Looting) return null;
 
-            if (task.sourceInstanceId != 0)
-            {
-                var containers = Object.FindObjectsByType<LootContainer>(FindObjectsSortMode.None);
-                for (var i = 0; i < containers.Length; i++)
-                {
-                    if (containers[i] != null && containers[i].GetInstanceID() == task.sourceInstanceId)
-                        return containers[i];
-                }
-            }
+            if (task.sourceInstanceId != 0
+                && LootContainer.TryGetActive(task.sourceInstanceId, out var source))
+                return source;
 
-            if (!task.taskId.StartsWith("loot:", System.StringComparison.Ordinal)) return null;
-            var idText = task.taskId.Substring("loot:".Length);
+            if (!task.taskId.StartsWith(TaskIdPrefix, System.StringComparison.Ordinal)) return null;
+
+            var idText = task.taskId.Substring(TaskIdPrefix.Length);
             if (!int.TryParse(idText, out var instanceId)) return null;
 
-            var matches = Object.FindObjectsByType<LootContainer>(FindObjectsSortMode.None);
-            for (var i = 0; i < matches.Length; i++)
-            {
-                if (matches[i] != null && matches[i].GetInstanceID() == instanceId)
-                    return matches[i];
-            }
-
-            return null;
+            return LootContainer.TryGetActive(instanceId, out var container) ? container : null;
         }
     }
 }

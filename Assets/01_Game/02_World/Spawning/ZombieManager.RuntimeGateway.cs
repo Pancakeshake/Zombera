@@ -19,9 +19,6 @@ namespace Zombera.Systems
 {
     public sealed partial class ZombieManager
     {
-        private bool _hordeManagerLookupFailed;
-        private float _nextHordeManagerLookupTime;
-
         private void EnsureRuntimeDependenciesResolved()
         {
             var runtimeSpawner = ResolveZombieSpawnerDependency();
@@ -86,35 +83,8 @@ namespace Zombera.Systems
         {
             if (hordeManager != null) return;
 
-            // NEGATIVE CACHE. The field stays null when no ZombieHordeManager exists, so this scan used to run
-            // on EVERY GetRuntimeZombieSpawner / GetRuntimeHordeManager call - 53-80 ms across the ~2 GB scene.
-            // A null result is remembered until the retry deadline; an assigned reference returns above at once,
-            // and a manager created later is picked up by the next retry. Scoped around the scan itself.
-            if (_hordeManagerLookupFailed && Time.unscaledTime < _nextHordeManagerLookupTime) return;
-
-            using (PerfTrace.Measure("Zombie: resolve horde dependency", this, log: false))
-            {
-                hordeManager = FindFirstObjectByType<ZombieHordeManager>();
-            }
-
-            if (hordeManager != null)
-            {
-                _hordeManagerLookupFailed = false;
-                return;
-            }
-
-            _hordeManagerLookupFailed = true;
-            _nextHordeManagerLookupTime = Time.unscaledTime + Mathf.Max(0f, hordeManagerRetrySeconds);
-        }
-
-        /// <summary>
-        ///     Drops the failed-lookup deadline so a new session scans immediately instead of inheriting the
-        ///     previous session's negative cache.
-        /// </summary>
-        private void ResetRuntimeDependencyLookupRetry()
-        {
-            _hordeManagerLookupFailed = false;
-            _nextHordeManagerLookupTime = 0f;
+            // ZombieHordeManager registers itself in OnEnable, so no scene scan runs for it.
+            hordeManager = ZombieHordeManager.Active;
         }
 
         private IEnumerator PrewarmZombieSpawnerPoolDeferred()

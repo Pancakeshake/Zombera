@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 using Zombera.Core;
+using Zombera.Debugging;
 using Zombera.Systems;
 
 namespace Zombera.Characters
@@ -55,6 +56,9 @@ namespace Zombera.Characters
 
             foreach (var radius in tiers)
             {
+                // The probe above already asked WalkableAreaMask at exactly 2 m; repeating it is the same query.
+                if (areaMask == WalkableAreaMask && Mathf.Approximately(radius, 2f)) continue;
+
                 if (!NavMesh.SamplePosition(origin, out hit, radius, areaMask)) continue;
                 if (!IsVerticalDeltaAcceptable(hit.position.y, referenceY, maxVerticalDelta)) continue;
 
@@ -166,6 +170,9 @@ namespace Zombera.Characters
 
             foreach (var radius in tiers)
             {
+                // Same 2 m / WalkableAreaMask query as the probe above; only repeat it for a different mask.
+                if (areaMask == WalkableAreaMask && Mathf.Approximately(radius, 2f)) continue;
+
                 if (NavMesh.SamplePosition(origin, out var hit, radius, areaMask))
                 {
                     result = hit.position;
@@ -213,43 +220,42 @@ namespace Zombera.Characters
                 controller.LogGroundingState("PlaceUnitOnNavMesh.Start");
             }
 
-            var localTiers = allowWideFallback
-                ? new[] { sampleRadius, sampleRadius * 3f, 50f }
-                : new[] { sampleRadius, Mathf.Max(sampleRadius * 2f, sampleRadius + 1f) };
-
             var profile = MovementGroundingSettings.Active;
             var preferTerrain = profile.PreferTerrainHeightOverNavMeshAt(targetPosition);
 
             Vector3 navPos;
             bool hasNavSample;
-            if (preferTerrain)
+            using (PerfTrace.Measure("Unit: hold place sample navmesh", unit, log: false))
             {
-                TryResolveGroundReferenceY(targetPosition, out var groundReferenceY);
+                if (preferTerrain)
+                {
+                    TryResolveGroundReferenceY(targetPosition, out var groundReferenceY);
 
-                var sampleOrigin = new Vector3(
-                    targetPosition.x,
-                    groundReferenceY + profile.NavSampleUpOffset,
-                    targetPosition.z);
+                    var sampleOrigin = new Vector3(
+                        targetPosition.x,
+                        groundReferenceY + profile.NavSampleUpOffset,
+                        targetPosition.z);
 
-                hasNavSample = TrySampleTieredNearReferenceY(
-                    sampleOrigin,
-                    groundReferenceY,
-                    out navPos,
-                    profile.MaxNavMeshVerticalDeltaFromGround,
-                    profile.NavSampleRadii);
-            }
-            else
-            {
-                var sampleOrigin = new Vector3(
-                    targetPosition.x,
-                    targetPosition.y + profile.NavSampleUpOffset,
-                    targetPosition.z);
+                    hasNavSample = TrySampleTieredNearReferenceY(
+                        sampleOrigin,
+                        groundReferenceY,
+                        out navPos,
+                        profile.MaxNavMeshVerticalDeltaFromGround,
+                        profile.NavSampleRadii);
+                }
+                else
+                {
+                    var sampleOrigin = new Vector3(
+                        targetPosition.x,
+                        targetPosition.y + profile.NavSampleUpOffset,
+                        targetPosition.z);
 
-                hasNavSample = TrySampleTiered(
-                    sampleOrigin,
-                    out navPos,
-                    profile.NavSampleRadii,
-                    WalkableAreaMask);
+                    hasNavSample = TrySampleTiered(
+                        sampleOrigin,
+                        out navPos,
+                        profile.NavSampleRadii,
+                        WalkableAreaMask);
+                }
             }
 
             if (!hasNavSample)
@@ -267,7 +273,8 @@ namespace Zombera.Characters
                 return false;
             }
 
-            if (agent != null) agent.enabled = false;
+            using (PerfTrace.Measure("Unit: hold place disable agent", unit, log: false))
+                if (agent != null && agent.enabled) agent.enabled = false;
 
             if (preferTerrain
                 && profile.TryProjectGround(navPos, out var footPoint))
@@ -281,23 +288,32 @@ namespace Zombera.Characters
                 return true;
             }
 
-            if (!IsNavMeshReadyAt(navPos, Mathf.Max(sampleRadius, 4f), 2f, 4f))
+            bool verified;
+            using (PerfTrace.Measure("Unit: hold place verify navmesh", unit, log: false))
+                verified = IsNavMeshReadyAt(navPos, Mathf.Max(sampleRadius, 4f), 2f, 4f);
+
+            if (!verified)
             {
                 agent.enabled = false;
                 controller?.LogGroundingState("PlaceUnitOnNavMesh.NavNotReadyAtSample");
                 return false;
             }
 
-            agent.enabled = true;
+            using (PerfTrace.Measure("Unit: hold place enable agent", unit, log: false))
+                agent.enabled = true;
+
             if (!agent.enabled)
             {
                 controller?.LogGroundingState("PlaceUnitOnNavMesh.AgentEnableFailed");
                 return false;
             }
 
-            agent.Warp(navPos);
-            agent.nextPosition = navPos;
-            agent.velocity = Vector3.zero;
+            using (PerfTrace.Measure("Unit: hold place warp agent", unit, log: false))
+            {
+                agent.Warp(navPos);
+                agent.nextPosition = navPos;
+                agent.velocity = Vector3.zero;
+            }
 
             if (agent.isOnNavMesh)
             {

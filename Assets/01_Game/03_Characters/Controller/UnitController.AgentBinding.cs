@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 using Zombera.Core;
+using Zombera.Debugging;
 using Zombera.Systems;
 
 #endregion
@@ -107,20 +108,20 @@ namespace Zombera.Characters
                 return false;
             }
 
-            if (!CanAttemptAgentEnableNow()) return false;
+            using (PerfTrace.Measure("Unit: hold readiness resolve", this, log: false))
+                if (!CanAttemptAgentEnableNow()) return false;
 
-            ConfigureAgentForRuntimeMovement();
-
-            if (MovementGroundingSettings.Active.PreferTerrainHeightOverNavMeshAt(transform.position)
-                && UnitNavUtils.TryResolveGroundReferenceY(transform.position, out var groundY)
-                && transform.position.y - groundY > MovementGroundingSettings.Active.SeamVerticalDeltaThreshold)
+            using (PerfTrace.Measure("Unit: hold configure agent", this, log: false))
             {
-                var grounded = transform.position;
-                grounded.y = groundY;
-                transform.position = grounded;
+                ConfigureAgentForRuntimeMovement();
+                SnapAgentToGroundReference();
             }
 
-            if (!UnitNavUtils.PlaceUnitOnNavMesh(gameObject, transform.position, 12f))
+            bool placed;
+            using (PerfTrace.Measure("Unit: hold place agent", this, log: false))
+                placed = UnitNavUtils.PlaceUnitOnNavMesh(gameObject, transform.position, 12f);
+
+            if (!placed)
             {
                 HandleAgentEnableFailure(
                     $"[UnitController] ForceEnableAgent: no nearby NavMesh for {name}. Falling back to transform movement.");
@@ -159,9 +160,24 @@ namespace Zombera.Characters
             _agent.updateRotation = true;
         }
 
+        /// <summary>Pulls a floating unit down to the terrain-ground reference before its agent is bound.</summary>
+        private void SnapAgentToGroundReference()
+        {
+            var profile = MovementGroundingSettings.Active;
+            if (!profile.PreferTerrainHeightOverNavMeshAt(transform.position)) return;
+            if (!UnitNavUtils.TryResolveGroundReferenceY(transform.position, out var groundY)) return;
+            if (transform.position.y - groundY <= profile.SeamVerticalDeltaThreshold) return;
+
+            var grounded = transform.position;
+            grounded.y = groundY;
+            transform.position = grounded;
+        }
+
         private void SyncNavMeshAgentDimensionsFromCapsule()
         {
-            var capsule = GetComponent<CapsuleCollider>();
+            if (_agentCapsuleCollider == null) _agentCapsuleCollider = GetComponent<CapsuleCollider>();
+
+            var capsule = _agentCapsuleCollider;
             if (capsule == null)
             {
                 _agent.radius = navMeshRadius;
@@ -225,6 +241,10 @@ namespace Zombera.Characters
 
         private bool IsLocalNavMeshReadyForAgentBinding()
         {
+            // Session-wide readiness already answers what the per-unit check below would re-derive by scanning
+            // the scene and re-sampling the tile. On the activation path that scan was the dominant managed cost.
+            if (RuntimeNavMeshReadiness.Ready) return true;
+
             var pos = transform.position;
             var navMeshService = ResolveNavMeshService();
             if (navMeshService is MonoBehaviour behaviour && behaviour.isActiveAndEnabled)
@@ -236,7 +256,10 @@ namespace Zombera.Characters
         private static INavMeshTileReadiness ResolveNavMeshService()
         {
             var now = Time.unscaledTime;
-            if (s_cachedNavMeshService != null && now < s_nextNavMeshServiceLookupAt)
+
+            // Throttle the scan on a MISS too. The cache used to require a non-null result, so when no service
+            // existed every activation paid a full FindObjectsByType over the outbreak-sized scene.
+            if (now < s_nextNavMeshServiceLookupAt)
                 return s_cachedNavMeshService;
 
             s_nextNavMeshServiceLookupAt = now + 2f;
@@ -280,6 +303,7 @@ namespace Zombera.Characters
         private static readonly List<UnitController> s_heldAgentsForRuntimeNavMesh = new(64);
         private static bool s_subscribedToRuntimeNavMeshReady;
         private bool _agentHeldForRuntimeNavMesh;
+        private CapsuleCollider _agentCapsuleCollider;
 
         /// <summary>
         ///     Keeps the agent disabled until the session's runtime NavMesh exists, then lets the existing
@@ -293,19 +317,54 @@ namespace Zombera.Characters
             // Inactive clones (a pooled survivor, a disabled prefab) bind on their activation OnEnable instead.
             if (!isActiveAndEnabled)
             {
-                if (_agent.enabled) _agent.enabled = false;
+                using (PerfTrace.Measure("Unit: hold disable agent", this, log: false))
+                    if (_agent.enabled) _agent.enabled = false;
                 return;
             }
 
-            if (RuntimeNavMeshReadiness.Ready || UnitNavUtils.IsNavMeshReadyAt(transform.position))
+            var navMeshReady = false;
+            using (PerfTrace.Measure("Unit: hold readiness check", this, log: false))
+                navMeshReady = RuntimeNavMeshReadiness.Ready;
+
+            if (!navMeshReady)
             {
-                if (_agentHeldForRuntimeNavMesh) ReleaseAgentHoldOntoNavMesh();
-                else TryEnableAgentOnNavMesh();
+                using (PerfTrace.Measure("Unit: hold sample navmesh", this, log: false))
+                    navMeshReady = UnitNavUtils.IsNavMeshReadyAt(transform.position);
+            }
+
+            if (navMeshReady)
+            {
+                if (_agentHeldForRuntimeNavMesh)
+                {
+                    ReleaseAgentHoldOntoNavMesh();
+                    return;
+                }
+
+                // A reactivated agent Unity already re-bound is healthy. Re-running place would only churn the
+                // native disable/enable/Warp cycle; this is the streaming RefreshSimulationLayers re-activation.
+                if (_agent.enabled && _agent.isOnNavMesh)
+                {
+                    using (PerfTrace.Measure("Unit: hold already bound", this, log: false))
+                    {
+                        if (!CanEnableAgentInCurrentGameState()) return;
+
+                        ConfigureAgentForRuntimeMovement();
+                        SnapAgentToGroundReference();
+                    }
+
+                    return;
+                }
+
+                using (PerfTrace.Measure("Unit: hold enable agent", this, log: false))
+                    TryEnableAgentOnNavMesh();
                 return;
             }
 
-            if (_agent.enabled) _agent.enabled = false;
-            RegisterAgentHold();
+            using (PerfTrace.Measure("Unit: hold disable agent", this, log: false))
+                if (_agent.enabled) _agent.enabled = false;
+
+            using (PerfTrace.Measure("Unit: hold register", this, log: false))
+                RegisterAgentHold();
         }
 
         private void RegisterAgentHold()
@@ -330,14 +389,17 @@ namespace Zombera.Characters
 
         private static void HandleRuntimeNavMeshReady()
         {
-            for (var i = s_heldAgentsForRuntimeNavMesh.Count - 1; i >= 0; i--)
+            using (PerfTrace.Measure("Unit: hold release burst", null, log: false))
             {
-                var controller = s_heldAgentsForRuntimeNavMesh[i];
-                s_heldAgentsForRuntimeNavMesh.RemoveAt(i);
-                if (controller == null) continue;
+                for (var i = s_heldAgentsForRuntimeNavMesh.Count - 1; i >= 0; i--)
+                {
+                    var controller = s_heldAgentsForRuntimeNavMesh[i];
+                    s_heldAgentsForRuntimeNavMesh.RemoveAt(i);
+                    if (controller == null) continue;
 
-                controller._agentHeldForRuntimeNavMesh = false;
-                controller.ReleaseAgentHoldOntoNavMesh();
+                    controller._agentHeldForRuntimeNavMesh = false;
+                    controller.ReleaseAgentHoldOntoNavMesh();
+                }
             }
         }
 
@@ -347,17 +409,20 @@ namespace Zombera.Characters
             if (!isActiveAndEnabled) return;
             if (!CanEnableAgentInCurrentGameState()) return;
 
-            ConfigureAgentForRuntimeMovement();
-            if (UnitNavUtils.PlaceUnitOnNavMesh(gameObject, transform.position, 12f))
+            using (PerfTrace.Measure("Unit: hold release onto navmesh", this, log: false))
             {
-                _nextNonPlayerAgentEnableAttemptAt = 0f;
-                _nextAgentRebindAttemptAt = 0f;
-                _loggedNavMeshFallbackWarning = false;
-                return;
-            }
+                ConfigureAgentForRuntimeMovement();
+                if (UnitNavUtils.PlaceUnitOnNavMesh(gameObject, transform.position, 12f))
+                {
+                    _nextNonPlayerAgentEnableAttemptAt = 0f;
+                    _nextAgentRebindAttemptAt = 0f;
+                    _loggedNavMeshFallbackWarning = false;
+                    return;
+                }
 
-            // Placement stays deferred; the existing per-frame recovery retries once local NavMesh exists.
-            _nextAgentRebindAttemptAt = 0f;
+                // Placement stays deferred; the existing per-frame recovery retries once local NavMesh exists.
+                _nextAgentRebindAttemptAt = 0f;
+            }
         }
 
         private void DropRuntimeNavMeshAgentHold()

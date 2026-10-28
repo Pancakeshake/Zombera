@@ -36,7 +36,7 @@ using UnityEngine;
 namespace Zombera.Editor.PlayTest
 {
     /// <summary>Reads a captured profiler hierarchy and writes it as text. Editor-only, MCP-callable.</summary>
-    public static class PlayTestProfilerDump
+    public static partial class PlayTestProfilerDump
     {
         /// <summary>How many of the slowest frames get expanded into a tree.</summary>
         private const int MaxFramesExpanded = 12;

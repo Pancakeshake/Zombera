@@ -1,5 +1,6 @@
 #region
 
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using Zombera.Core;
@@ -21,12 +22,56 @@ namespace Zombera.BaseBuilding
         [SerializeField] private float requiredMaterials = 100f;
         [SerializeField] private float requiredWork = 100f;
 
+        private static readonly List<ConstructionJob> ActiveList = new();
+        private static readonly Dictionary<int, ConstructionJob> ActiveById = new();
+
+        private int _registryIndex = -1;
+
         public Blueprint TargetBlueprint { get; private set; }
         public float DeliveredMaterials { get; private set; }
         public float WorkProgress { get; private set; }
         public bool IsCompleted { get; private set; }
 
         public bool HasAllMaterials => DeliveredMaterials >= requiredMaterials;
+
+        /// <summary>
+        ///     Enabled jobs only, matching FindObjectsByType's default; inactive world tiles are excluded.
+        /// </summary>
+        public static IReadOnlyList<ConstructionJob> Active => ActiveList;
+
+        /// <summary>
+        ///     Looks up an enabled job by its instance id.
+        /// </summary>
+        public static bool TryGetActive(int instanceId, out ConstructionJob job)
+        {
+            return ActiveById.TryGetValue(instanceId, out job);
+        }
+
+        /// <summary>
+        ///     Clears the registry so disabled domain reload cannot keep stale entries between play sessions.
+        /// </summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetActiveRegistry()
+        {
+            for (var i = 0; i < ActiveList.Count; i++)
+            {
+                var job = ActiveList[i];
+                if (job != null) job._registryIndex = -1;
+            }
+
+            ActiveList.Clear();
+            ActiveById.Clear();
+        }
+
+        private void OnEnable()
+        {
+            Register();
+        }
+
+        private void OnDisable()
+        {
+            Unregister();
+        }
 
         public void Initialize(Blueprint blueprint)
         {
@@ -104,6 +149,33 @@ namespace Zombera.BaseBuilding
             var take = Mathf.Clamp(needed, 0, available);
             if (take <= 0) return 0;
             return storage.RemoveMaterial(requirement.item, take) ? take : 0;
+        }
+
+        private void Register()
+        {
+            if (_registryIndex >= 0) return;
+
+            _registryIndex = ActiveList.Count;
+            ActiveList.Add(this);
+            ActiveById[GetInstanceID()] = this;
+        }
+
+        private void Unregister()
+        {
+            if (_registryIndex < 0) return;
+
+            var lastIndex = ActiveList.Count - 1;
+
+            if (_registryIndex != lastIndex)
+            {
+                var moved = ActiveList[lastIndex];
+                ActiveList[_registryIndex] = moved;
+                moved._registryIndex = _registryIndex;
+            }
+
+            ActiveList.RemoveAt(lastIndex);
+            ActiveById.Remove(GetInstanceID());
+            _registryIndex = -1;
         }
     }
 }
