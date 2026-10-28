@@ -111,16 +111,32 @@ BLENDER = r"C:\Program Files\Blender Foundation\Blender 5.1\blender.exe"
 TIMING = os.path.join(REPO, "scripts", "blender", "_build_timing.py")
 TIMING_ENV = "ZOMBERA_BUILD_TIMING_DIR"
 CPROFILE_ENV = "ZOMBERA_BUILD_CPROFILE_MATCH"
-# CONCURRENCY. `--jobs 1` is today's sequential behaviour. The pool is bounded by the option, and
-# each Blender is given `20 // jobs` threads so N x threads never exceeds 20: the box has 24 logical
+# CONCURRENCY. `--jobs 1` is today's sequential behaviour. `--jobs N` is the run's overall budget and
+# each STAGE takes `min(N, ceiling)` launches at once (see `stage_jobs`), so a stage whose launches are
+# individually cheap but contend with each other never gets the whole budget. Each Blender in a pooled
+# stage is given `20 // stage_launches` threads, so a stage never exceeds 20: the box has 24 logical
 # cores and the user's own Blenders keep the rest. 12 is the hard ceiling the CLI accepts.
 JOBS_MAX = 12
 BLENDER_THREAD_BUDGET = 20
+# PER-STAGE CEILINGS, measured on the representative subset (artifacts/buildperf3/REPORT.md).
+# `cut` is 6: once the preview render is skipped a cut launch is ~1-2 s of work (the four Cycles PNGs
+# were ~98 % of it), so the remaining ceiling is the machine-load rule (at most 6 of our Blenders), not
+# contention. The subset measured cut=3 at 12.9 s and cut=6 at 6.2 s for the same 17 launches.
+# `method` is 6: CPU-bound Python, little I/O, and the stage that scaled best (2.55x) in round 1.
+STAGE_JOBS_MAX = {"cut": 6, "method": 6}
+# STAGES THAT ARE ONE LAUNCH BY CONSTRUCTION: equip groups (chained), the body-shell glove pass, the
+# rigid shoe pass, the stagers, assemble, the weld, the binds, the probes. They can never use a pool,
+# and they must NOT be given a `-t` cap either - the uniform cap cost the single body-shell launch ~40 s
+# in the profiling round (136.7 s at jobs 1 vs 176.9 s at jobs 6). Listed explicitly so a new stage has
+# to choose its plan rather than inherit one.
+STAGE_SINGLE = ("source", "assemble", "equip", "weld", "bind", "stage", "keep", "bodyshell", "shoe",
+                "probe", "chained", "skin", "render")
 _LAUNCH_LOCK = threading.Lock()
 _PRINT_LOCK = threading.Lock()
 _LAUNCH_SEQ = [0]
 _TIMING_DIR = [None]
 _JOBS = [1]
+_STAGE = [None]
 # The ordered steps of ONE item's cut chain. The unit `--jobs` schedules is the whole chain: the cut
 # decides on the padded source, the probe measures the CUT blend, and an opener then edits that same
 # blend, so those three reads/writes cannot be split. Different items never share by construction.
@@ -321,9 +337,48 @@ def jobs_error(jobs):
 
 
 def threads_per_job(jobs=None):
-    """Blender threads per process so that jobs x threads <= BLENDER_THREAD_BUDGET."""
+    """Blender threads per process so that jobs x threads <= BLENDER_THREAD_BUDGET.
+
+    The UNIFORM cap `--jobs` applied before the per-stage plan. Kept because it is the arithmetic the
+    budget is stated in; `stage_threads` is what a launch actually uses.
+    """
     jobs = max(1, int(_JOBS[0] if jobs is None else jobs))
     return max(1, BLENDER_THREAD_BUDGET // jobs)
+
+
+def stage_jobs(jobs, stage=None):
+    """How many launches `stage` may run at once, derived from the run's `--jobs` budget.
+
+    THE BUDGET IS AN UPPER BOUND, NOT A TARGET. A stage with no ceiling in `STAGE_JOBS_MAX` runs one
+    launch at a time - which is what it already did - so `--jobs 1` returns 1 for every stage and no
+    command changes. Pure, so `--check` can pin the whole plan.
+    """
+    jobs = max(1, int(jobs))
+    return min(jobs, STAGE_JOBS_MAX.get(stage, 1))
+
+
+def stage_threads(jobs, stage=None):
+    """The `-t` value for a launch in `stage`, or None for "do not pass `-t` at all".
+
+    NONE IS LOAD-BEARING. `--jobs 1` must produce the exact command it produced before this option,
+    and a single-launch stage must not be capped either: the uniform cap made body-shell 137 s -> 177 s
+    when only its own launch was running. So the cap follows the STAGE's pool, not the run's budget.
+    """
+    launches = stage_jobs(jobs, stage)
+    if launches <= 1:
+        return None
+    return max(1, threads_per_job(launches))
+
+
+def use_stage(stage):
+    """Name the stage the next launch belongs to, for `stage_threads`. Returns the previous name.
+
+    Set by each stage before it launches anything and left set while a pool runs; every worker in that
+    pool belongs to the same stage, and no two pools are ever open at once.
+    """
+    previous = _STAGE[0]
+    _STAGE[0] = stage
+    return previous
 
 
 def _timing_insert(args):
@@ -432,9 +487,14 @@ def blender(args, log_path, timeout=7200):
             os.makedirs(profile_dir, exist_ok=True)
             env["ZOMBERA_BUILD_CPROFILE_OUT"] = os.path.join(profile_dir, stem + ".prof")
     if _JOBS[0] > 1:
-        # `-t` is Blender's own thread cap (rendering and its task pools). Only passed when the pool
-        # is real: a `--jobs 1` command stays byte-for-byte the command it was before this option.
-        cmd = cmd[:2] + ["-t", str(threads_per_job())] + cmd[2:]
+        # `-t` is Blender's own thread cap (rendering and its task pools). Passed only to a launch in a
+        # POOLED stage: a `--jobs 1` command, and every single-launch stage, stays byte-for-byte the
+        # command it was before this option.
+        threads = stage_threads(_JOBS[0], _STAGE[0])
+    else:
+        threads = None
+    if threads:
+        cmd = cmd[:2] + ["-t", str(threads)] + cmd[2:]
     with _PRINT_LOCK:
         print("    $ %s" % " ".join('"%s"' % c if " " in c else c for c in show + ["..."]), flush=True)
     with open(log_path, "w", encoding="utf-8", errors="replace") as handle:
@@ -452,7 +512,8 @@ def blender(args, log_path, timeout=7200):
     if timing_file:
         _append_launch({"label": stem, "log": os.path.abspath(log_path), "timing": timing_file,
                         "spawn": spawn, "exit": exit_epoch, "wall_s": exit_epoch - spawn,
-                        "returncode": code, "jobs": _JOBS[0], "threads": threads_per_job(),
+                        "returncode": code, "jobs": _JOBS[0], "threads": threads,
+                        "stage_plan": _STAGE[0], "launches_at_once": stage_jobs(_JOBS[0], _STAGE[0]),
                         "stage": os.path.basename(os.path.dirname(os.path.abspath(log_path))),
                         "argv": cmd})
     return text
@@ -518,6 +579,7 @@ def probe_retopo(run, ctx, rows):
                 else run.log("retopo-probe.log"))
     pairs = ",".join("%s=%s" % (row["source_object"], base_source_name(row["source_object"]))
                      for row in rows)
+    use_stage("probe")
     text = blender(["--factory-startup", "--python", RETOPO_PROBE, "--",
                     "--base", ctx.base, "--pairs", pairs], log_path)
     for line in reversed(text.splitlines()):
@@ -1073,6 +1135,7 @@ def stage_assemble(run, ctx):
         run.note("(dry-run) would assemble %d cut object(s) into %s"
                  % (len(ctx.padded), short(out)))
         return out
+    use_stage("assemble")
     text = blender([ctx.base, "--python", ASSEMBLE, "--", "--replace", replace, "--out", out], log)
     run.gate("6 assemble appended all", gates.gate_assemble(text, list(ctx.padded)))
     run.record(log, out)
@@ -1247,6 +1310,28 @@ def prepare_fit_input(run, ctx, source):
 _METHOD_INPUT_CACHE = {}
 
 
+def recorded_cell_input(build, item, tag):
+    """The blend a normal pipeline build's METHOD CELL recorded as its input, or "".
+
+    A build that ran method cells as an ordinary pipeline run has no hand-staged `stage.json`, but it
+    does write `steps/04-fit/method/<Object>.json`, whose `blend_input` is the blend the recipe actually
+    read. That is the same evidence as `stage.json`, per cell - and it is what makes a build whose
+    `good_build` IS such a run (605 for the sleeve-zip jackets) reproducible. Detail-bind rows are
+    excluded by the caller: their cell reads the weld shell this run must build itself.
+    """
+    if build is None:
+        return ""
+    report = os.path.join(CLOTHES, "build%d" % int(build), "steps", "04-fit", "method",
+                          "%s_%s.json" % (item, tag))
+    try:
+        with open(report, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return ""
+    path = data.get("blend_input") or ""
+    return path if path and os.path.isfile(path) else ""
+
+
 def method_inputs():
     """(item, tag) -> the blend the SHIPPED method fit actually read, from the committed record.
 
@@ -1284,6 +1369,13 @@ def method_inputs():
                 # A drape saved its assembled input as `fit_input`; a posed fit was staged from the
                 # build's own fitted template. Both are the blend the recipe read.
                 path = data.get("fit_input") or data.get("template") or ""
+            if not (path and os.path.isfile(path)):
+                # A NORMAL PIPELINE BUILD HAS NO stage.json, but its per-cell method report records the
+                # blend the recipe actually read (`blend_input`). Read that before the registry table:
+                # it is per cell, and it is how a `good_build` that is itself such a run stays
+                # reproducible. A detail-bind row is skipped - its cell reads this run's weld shell.
+                if not (registry.ITEMS.get(item) or {}).get("detail_bind"):
+                    path = recorded_cell_input(build, item, tag)
             if not (path and os.path.isfile(path)):
                 # A METHOD CELL REBUILT IN A NORMAL PIPELINE BUILD HAS NO stage.json. Such a build is
                 # not a hand-staged adoption, so the blend its recipe read is recorded in the registry
@@ -1529,6 +1621,7 @@ def stage_keep_cells(run, ctx, cells):
     for cell in cells:
         args += ["--cell", "%s|%s|keep|%s" % (cell["object"], cell["tag"], cell["input_blend"])]
     log = run.log("keep-stage.log")
+    use_stage("keep")
     text = blender(args, log)
     summary = {}
     try:
@@ -1584,6 +1677,7 @@ def stage_bodyshell_cells(run, ctx, cells):
     args = [ctx.fitted, "--python", BODY_SHELL, "--", "--blend", ctx.fitted,
             "--out", out_dir, "--tex-dir", tex_dir, "--items", ",".join(items),
             "--races", ",".join(races), "--replace", "--blend-out", out_blend]
+    use_stage("bodyshell")
     text = blender(args, log)
     saved = "BODYSHELL_SAVED|" in text and os.path.isfile(out_blend)
     run.gate("13 body-shell fit saved every glove",
@@ -1673,6 +1767,7 @@ def stage_shoe_cells(run, ctx, cells):
             "--template", ctx.fitted, "--spec", spec_path, "--items", ",".join(items),
             "--races", ",".join(races), "--out", out_dir, "--tex-root", textures,
             "--cells-out", cells_blend, "--report", report_json]
+    use_stage("shoe")
     text = blender(args, log)
     saved = "SHOE_RIGID_SAVED|" in text and os.path.isfile(cells_blend)
     run.gate("15 shoe-rigid cells built from the authored shoe",
@@ -1785,6 +1880,7 @@ def stage_weld(run, ctx, item):
     report = run.log(os.path.join("weld", "%s_weld.json" % slug))
     log = run.log("weld-%s.log" % slug)
     run.line("WELD_INPUT|%s|%s" % (item, source_blend))
+    use_stage("weld")
     text = blender(["--factory-startup", "--python", WELD, "--",
                     "--blend", source_blend, "--source", item,
                     "--out-shell", shell, "--report", report], log)
@@ -1829,6 +1925,7 @@ def run_detail_binds(run, ctx, cells, method_dir):
             raise SystemExit("detail bind: %s has no authored source blend on disk (recorded: %s)"
                              % (cell["item"], source_blend or "nothing recorded"))
         print("    detail bind %-24s <- %s" % (cell["object"], short(cell["out_blend"])), flush=True)
+        use_stage("bind")
         blender(["--background", cell["out_blend"], "--python", BIND, "--",
                  "--fit", cell["out_blend"], "--shell", cell["weld_shell"], "--full", source_blend,
                  "--object", cell["object"], "--race", cell["tag"],
@@ -1893,7 +1990,8 @@ def stage_method_cells(run, ctx, cells, groups_before):
     launches = [("method:%s" % cell["object"], run.log("method-%s.log" % cell["object"]),
                  lambda cell=cell: run_method_cell(run, ctx, cell, method_dir))
                 for cell in cells]
-    cells = run_launches(ctx.jobs, launches)
+    use_stage("method")
+    cells = run_launches(ctx.plan("method"), launches)
     bad = [cell["object"] for cell in cells if not cell["ok"]]
     run.gate("8 method fit saved every object", (not bad, "missing: %s" % ", ".join(bad) if bad else
                                                   "%d object(s) from their own method run" % len(cells)))
@@ -1919,6 +2017,7 @@ def stage_method_cells(run, ctx, cells, groups_before):
     for cell in cells:
         args += ["--cell", "%s|%s|%s|%s" % (cell["object"], cell["tag"], cell["method"], cell["out_blend"])]
     log = run.log("stage.log")
+    use_stage("stage")
     text = blender(args, log)
     summary = {}
     try:
@@ -2070,6 +2169,7 @@ def stage_fit(run, ctx):
             normalize_chained_input(current, run.log("chained-input-%d.log" % index))
             run.note("fit: group %d/%d reads %s after un-hiding the deliverable view"
                      % (index, len(groups), short(current)))
+        use_stage("equip")
         text = blender(fit_command(current, group_spec, group_out, group_report, run.bodies,
                                    group_extra), group_log)
         # Gate 1 on this group's own resolution line, which lists what it actually found.
@@ -2342,7 +2442,13 @@ def cut_one_item(run, ctx, name, blend):
     # measurable hem into a `pick_cap_ring` guess. The cut opens what an opening is (hem, neck, cuff) on every
     # garment; the sleeve is then moved onto the arm by the placer, which is where "use the tube as it is"
     # belongs. `--keep-sleeve-caps` / `--keep-sleeves` still exist on `cut_transfer.py` for a hand run.
-    if ctx.opts.render:
+    # THE CUT PREVIEW IS A DIAGNOSTIC, NOT EVIDENCE. `cut_transfer.py` renders three ortho panels and
+    # stacks them into one PNG; NOTHING in this build reads them - no gate, no report, no downstream
+    # stage; `gates.gate_cut_images` reads a `CUT_IMAGE` line that no script in this pipeline emits.
+    # The render only EXISTS when `--render` is passed, so the default flow is unchanged and the full
+    # build passes `--no-cut-preview` (default ON = today). The renders were also the reason six
+    # concurrent cuts ran 4-8x slower, so skipping them is both the cheap and the scaling win.
+    if ctx.opts.render and ctx.opts.cut_preview:
         args += ["--render", os.path.join(run.step_dir, "cut-%s.png" % registry.slug(name))]
     text = blender(args, log_path)
     # A GLOVE THAT ARRIVES CLOSED HAS NO PATCH FOR THE CUT TO REMOVE, and that is not the cut's fault: it
@@ -2440,7 +2546,8 @@ def stage_cut(run, ctx):
     launches = [(("cut:%s" % name), cut_log_path(run, name, blend),
                  lambda name=name, blend=blend: cut_one_item(run, ctx, name, blend))
                 for name, blend in items]
-    results = run_launches(ctx.jobs, launches)
+    use_stage("cut")
+    results = run_launches(ctx.plan("cut"), launches)
     for result in results:
         for note in result["notes"]:
             run.note(note)
@@ -2768,13 +2875,20 @@ def parse_args(argv):
     p.add_argument("--remesh-engine", default="qr", choices=["qr", "quadriflow"],
                    help="stage-1 remesh engine: 'qr' (default, unchanged) or Blender's headless QuadriFlow")
     p.add_argument("--jobs", type=int, default=1, metavar="N",
-                   help="run INDEPENDENT Blender launches concurrently, at most N at once (default 1 = "
-                        "exactly the sequential behaviour). The unit is a chain that must stay ordered "
-                        "(one item's cut -> openings -> opener; one item's weld -> drape -> bind); "
-                        "different items/cells are independent. Each Blender gets 20 // N threads, so "
-                        "N x threads never exceeds 20 and the user's own Blenders keep headroom. Max %d."
-                        % JOBS_MAX)
+                   help="overall concurrency budget (default 1 = exactly the sequential behaviour). "
+                        "Each stage takes min(N, its ceiling): cut 6, method cells 6, every single-launch "
+                        "stage 1. A pooled stage's Blenders share 20 // launches threads; a single-launch "
+                        "stage gets no -t at all. The unit is a chain that must stay ordered (one item's "
+                        "cut -> openings -> opener; one item's weld -> drape -> bind); different "
+                        "items/cells are independent. Max %d." % JOBS_MAX)
     p.add_argument("--no-render", dest="render", action="store_false")
+    # THE CUT PREVIEW IS A DIAGNOSTIC. `cut_transfer.py --render` draws three ortho panels and stacks
+    # them into `cut-<item>.png`; no gate, report or later stage reads that file (see `cut_one_item`).
+    # Default ON, so a plain run produces exactly today's artifacts; a full build passes this flag.
+    p.add_argument("--no-cut-preview", dest="cut_preview", action="store_false",
+                   help="skip the per-cut preview PNG (cut_transfer.py --render). Default keeps it. "
+                        "Nothing in the build's verdicts reads it; it is the contention that stopped "
+                        "the cut stage scaling past ~3 concurrent launches.")
     p.add_argument("--diag", default="auto", choices=["auto", "none", "all"],
                    help="four-pass material sheet per item (lit / albedo / flat / UV): 'auto' on the first race "
                         "in the plan (the two races share one map set), 'all' on every race, 'none' to skip")
@@ -2939,6 +3053,10 @@ class Ctx:
         self.retopo = {}             # item -> probe record (retopo props + live source hash)
         self.retopo_decisions = {}   # item -> retopo_reuse.decide()
 
+    def plan(self, stage):
+        """Launches at once for `stage`, derived from `--jobs` (see `stage_jobs`)."""
+        return stage_jobs(self.jobs, stage)
+
 
 def main(argv):
     opts = parse_args(argv)
@@ -3044,8 +3162,13 @@ def main(argv):
     print("  steps   : %s" % " -> ".join(plan_ids), flush=True)
     print("  workdir : %s" % short(run.dir), flush=True)
     if opts.jobs > 1:
-        print("  jobs    : %d concurrent launch(es), Blender -t %d each (budget %d threads)"
-              % (opts.jobs, threads_per_job(), BLENDER_THREAD_BUDGET), flush=True)
+        print("  jobs    : budget %d; per stage %s (single-launch stages: no -t)"
+              % (opts.jobs,
+                 ", ".join("%s=%d/-t%d" % (stage, stage_jobs(opts.jobs, stage),
+                                           stage_threads(opts.jobs, stage) or 0)
+                           for stage in ("cut", "method"))), flush=True)
+    if not opts.cut_preview:
+        print("  cut png : skipped (--no-cut-preview); no gate or report reads it", flush=True)
     if _TIMING_DIR[0]:
         print("  timing  : %s" % short(_TIMING_DIR[0]), flush=True)
     if opts.dry_run:

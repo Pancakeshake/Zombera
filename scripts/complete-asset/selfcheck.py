@@ -2818,10 +2818,39 @@ def check_parallel():
         2, [("one", same, lambda: 1), ("two", same, lambda: 2)]))
     check("two launches on one path are refused before either starts", raised)
 
-    # THREAD BUDGET. Every accepted pool keeps N x Blender threads <= 20.
-    pairs = [(n, pipeline.threads_per_job(n)) for n in range(1, pipeline.JOBS_MAX + 1)]
-    check("N x threads <= %d for every accepted --jobs" % pipeline.BLENDER_THREAD_BUDGET,
-          all(n * t <= pipeline.BLENDER_THREAD_BUDGET and t >= 1 for n, t in pairs), repr(pairs))
+    # THREAD BUDGET. A pooled stage's launches x its Blender threads is <= 20; a single-launch stage
+    # gets NO `-t` at all (the uniform 20 // N cap cost the body-shell launch ~40 s).
+    every = ("cut", "method") + tuple(pipeline.STAGE_SINGLE)
+    at_one = {stage: pipeline.stage_jobs(1, stage) for stage in every}
+    check("--jobs 1 -> every stage runs exactly 1 launch at a time",
+          set(at_one.values()) == {1}, repr(at_one))
+    check("--jobs 1 -> no stage passes -t (today's command, byte for byte)",
+          all(pipeline.stage_threads(1, stage) is None for stage in every))
+    plan6 = {stage: pipeline.stage_jobs(6, stage) for stage in ("cut", "method")}
+    check("the per-stage plan at --jobs 6 is cut=6, method=6",
+          plan6 == {"cut": 6, "method": 6}, repr(plan6))
+    check("single-launch stages are exactly the ones with no pool ceiling",
+          all(stage not in pipeline.STAGE_JOBS_MAX for stage in pipeline.STAGE_SINGLE),
+          ", ".join(pipeline.STAGE_SINGLE))
+    check("a single-launch stage never gets -t, at any budget",
+          all(pipeline.stage_threads(n, stage) is None
+              for stage in pipeline.STAGE_SINGLE for n in range(1, pipeline.JOBS_MAX + 1)))
+    worst = max((pipeline.stage_jobs(n, stage) * (pipeline.stage_threads(n, stage) or 1), stage, n)
+                for stage in ("cut", "method") for n in range(2, pipeline.JOBS_MAX + 1))
+    check("a pooled stage's launches x threads <= %d at every budget"
+          % pipeline.BLENDER_THREAD_BUDGET, worst[0] <= pipeline.BLENDER_THREAD_BUDGET, repr(worst))
+    check("every stage's plan grows with --jobs and never exceeds it",
+          all(1 <= pipeline.stage_jobs(n, stage) <= n
+              for n in range(1, pipeline.JOBS_MAX + 1) for stage in every))
+
+    # THE CUT PREVIEW IS ON BY DEFAULT. The flag must be inert unless asked for, or a plain run stops
+    # producing the PNGs it produced yesterday.
+    plain = pipeline.parse_args(["--items", "Swat Helmet"])
+    check("the cut preview is ON by default (today's artifacts)", plain.cut_preview is True)
+    check("--no-cut-preview turns it off",
+          pipeline.parse_args(["--items", "Swat Helmet", "--no-cut-preview"]).cut_preview is False)
+    check("--no-render still suppresses the cut preview too",
+          pipeline.parse_args(["--items", "Swat Helmet", "--no-render"]).render is False)
 
     # THE HOOK IS OFF BY DEFAULT. With no env var `_timing_insert` is never reached; the stage command
     # is the same list. This pins the guard so a future edit cannot inject the helper unconditionally.
@@ -2830,12 +2859,54 @@ def check_parallel():
           "if _TIMING_DIR[0]:" in src and "_timing_insert(args)" in src
           and "ZOMBERA_BUILD_TIMING_FILE" in open(
               os.path.join(HERE, "..", "blender", "_build_timing.py"), encoding="utf-8").read())
-    check("both parallel stages schedule through run_launches",
-          src.count("run_launches(ctx.jobs, launches)") == 2,
-          "%d call(s)" % src.count("run_launches(ctx.jobs, launches)"))
+    check("both pooled stages schedule through their own plan",
+          src.count('run_launches(ctx.plan("cut"), launches)') == 1
+          and src.count('run_launches(ctx.plan("method"), launches)') == 1,
+          "%d cut / %d method"
+          % (src.count('run_launches(ctx.plan("cut"), launches)'),
+             src.count('run_launches(ctx.plan("method"), launches)')))
+    check("`-t` is passed only to a pooled launch",
+          "if threads:" in src and 'cmd[:2] + ["-t", str(threads)] + cmd[2:]' in src
+          and "threads = stage_threads(_JOBS[0], _STAGE[0])" in src)
+    check("the cut render flag is gated by --no-cut-preview",
+          "if ctx.opts.render and ctx.opts.cut_preview:" in src)
     check("the cut chain and the method cells write per-item paths",
           "cut_output_path(run, name)" in src
           and '"method-%s.log" % cell["object"]' in src)
+
+
+def check_method_inputs():
+    """A normal pipeline build's per-cell method report is a usable record of what its recipe read.
+
+    The record's `good_build` can point at an ordinary pipeline run (605 for the sleeve-zip jackets),
+    which has no hand-staged `stage.json`. Its `method/<Object>.json` still carries `blend_input`, and
+    that is what keeps the shipped fit reproducible instead of silently falling back to today's assembly.
+    """
+    root = tempfile.mkdtemp(prefix="zombera-selfcheck-method-")
+    method = os.path.join(root, "build999", "steps", "04-fit", "method")
+    os.makedirs(method)
+    blend_input = os.path.join(root, "recorded-assembled.blend")
+    with open(blend_input, "w", encoding="utf-8") as handle:
+        handle.write("not a real blend; only its existence is read\n")
+    with open(os.path.join(method, "Test_Item_M.json"), "w", encoding="utf-8") as handle:
+        json.dump({"item": "Test_Item", "blend_input": blend_input}, handle)
+    previous = pipeline.CLOTHES
+    try:
+        pipeline.CLOTHES = root
+        check("a normal build's method report names the blend its recipe read",
+              pipeline.recorded_cell_input(999, "Test_Item", "M") == blend_input)
+        check("a missing method report is not invented",
+              pipeline.recorded_cell_input(999, "Test_Item", "F") == "")
+        check("a build with no number is not consulted",
+              pipeline.recorded_cell_input(None, "Test_Item", "M") == "")
+    finally:
+        pipeline.CLOTHES = previous
+    src = open(os.path.abspath(pipeline.__file__), "r", encoding="utf-8").read()
+    check("the per-cell record is read before the registry table, and not for a detail bind",
+          "path = recorded_cell_input(build, item, tag)" in src
+          and 'if not (registry.ITEMS.get(item) or {}).get("detail_bind"):' in src
+          and src.index("path = recorded_cell_input(build, item, tag)")
+          < src.index('path = (getattr(registry, "FIT_METHOD_INPUTS", {}) or {}).get((item, tag), "")'))
 
 
 def check_sleeve_zip():
@@ -2961,6 +3032,8 @@ def main():
     check_record_mechanisms()
     print("\n-- base-input normalisation")
     check_fit_input_normalizer()
+    print("\n-- method cell inputs")
+    check_method_inputs()
     print("\n-- tiling UV set")
     check_tiling_uv()
     print("\n-- parallel launches (--jobs)")
