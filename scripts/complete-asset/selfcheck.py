@@ -3124,6 +3124,125 @@ def check_verify_records_contract():
                                "--verify-records"]).verify_records is True)
 
 
+def check_record_delivered_blends():
+    """The record's delivered-blend rule is the pipeline's table, and every committed row matches it.
+
+    Pure Python (no Blender): the row-selection path reads the committed builds' own spec/stage/
+    method evidence and the shared table, so this can run under `--check`. It is the guard that
+    stops the shoe/body-shell hand patches from coming back.
+    """
+    import contextlib
+    import io
+    import garment_record as record
+
+    for method, name in (("bodyshell", "fitted-bodyshell.blend"),
+                         ("shoe_rigid", "fitted-bodyshell.blend"),
+                         ("drape", "fitted.blend"), ("posed", "fitted.blend"),
+                         ("equip", "fitted.blend")):
+        check("record delivered blend: %s -> %s" % (method, name),
+              pipeline.delivered_blend(method) == name, pipeline.delivered_blend(method))
+    check("record delivered blend: the default is fitted.blend",
+          pipeline.DELIVERED_BLEND_DEFAULT == "fitted.blend"
+          and pipeline.delivered_blend("not-a-method") == "fitted.blend")
+    bodyshell_src = open(os.path.abspath(pipeline.__file__), encoding="utf-8").read()
+    check("record delivered blend: the body-shell stage writes the table's filename",
+          'run.log(DELIVERED_BLEND["bodyshell"])' in bodyshell_src)
+    check("record: the shipped-match evidence is frozen at build 347",
+          record.SHIPPED_MATCH_MAX == 347, str(record.SHIPPED_MATCH_MAX))
+
+    payload = json.load(open(os.path.join(HERE, "garment_records.json"), encoding="utf-8"))
+    builds = {}
+    cells, bad = 0, []
+    for rec in payload["items"]:
+        for tag in ("M", "F"):
+            cells += 1
+            path, _source = record.committed_cell_blend(rec, tag, builds)
+            want = ((rec.get("body_fitted_blend") or {}).get(tag)
+                    or rec.get("fitted_blend") or "")
+            if os.path.normcase(os.path.abspath(path or "")) != os.path.normcase(
+                    os.path.abspath(want)):
+                bad.append("%s %s: %s != %s" % (rec["item"], tag,
+                                                os.path.basename(path or "-"),
+                                                os.path.basename(want or "-")))
+    check("record delivered blend: every committed cell resolves the committed blend",
+          not bad, "%d cell(s), %d mismatch(es)" % (cells, len(bad)))
+    for failure in bad:
+        print("        " + failure)
+
+    # THE CHECK ITSELF MUST STAY BLENDER-FREE. `--check` runs in the ordinary Python, and a
+    # subprocess here would make the gate as expensive as a build.
+    original_run = record.subprocess.run
+
+    def _no_blender(*_args, **_kwargs):
+        raise AssertionError("record --check invoked a subprocess")
+
+    record.subprocess.run = _no_blender
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            pure = record.check_records(os.path.join(HERE, "garment_records.json"))
+    finally:
+        record.subprocess.run = original_run
+    check("record delivered blend: --check is pure Python (no Blender/subprocess)", pure)
+
+    # FIT-INPUT PRECEDENCE: stage.json `fit_input`, then its staged `template`, then the cell's
+    # `method/<Object>.json` blend_input. No build or blend is opened.
+    tmp = tempfile.mkdtemp(prefix="record-fit-input-")
+    try:
+        fit_dir = os.path.join(tmp, "build999", "steps", "04-fit")
+        os.makedirs(os.path.join(fit_dir, "method"))
+        stage_input = os.path.join(tmp, "stage-input.blend")
+        template = os.path.join(tmp, "template.blend")
+        method_input = os.path.join(tmp, "method-input.blend")
+        for path in (stage_input, template, method_input):
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write("placeholder; only existence is read\n")
+
+        class _Build(object):
+            number = 999
+            stage = {"fit_input": stage_input, "template": template}
+
+        _Build.fit_dir = fit_dir
+        check("record fit input: stage.json fit_input wins over its template",
+              record.cell_fit_input(_Build, "Item", "M") == stage_input,
+              os.path.basename(record.cell_fit_input(_Build, "Item", "M")))
+        _Build.stage = {"template": template}
+        check("record fit input: a staged template is the fallback",
+              record.cell_fit_input(_Build, "Item", "M") == template,
+              os.path.basename(record.cell_fit_input(_Build, "Item", "M")))
+        _Build.stage = {}
+        with open(os.path.join(fit_dir, "method", "Item_M.json"), "w", encoding="utf-8") as handle:
+            json.dump({"blend_input": method_input}, handle)
+        check("record fit input: a normal build's method report is read when there is no stage.json",
+              record.cell_fit_input(_Build, "Item", "M") == method_input,
+              os.path.basename(record.cell_fit_input(_Build, "Item", "M")))
+        check("record fit input: a missing cell is not invented",
+              record.cell_fit_input(_Build, "Item", "F") == "")
+
+        # THE TWO REAL PRECEDENTS. Build 314 is a hand-staged drape (stage.json fit_input); build
+        # 605 is the jackets' pin, an ordinary pipeline run with no stage.json, whose per-cell
+        # method report records the blend the recipe read. No blend is opened.
+        build314 = record.get_build(314)
+        build605 = record.get_build(605)
+        stage_want = (build314.stage.get("fit_input") if build314 is not None else "") or ""
+        method_want = ""
+        if build605 is not None:
+            method_json = os.path.join(build605.fit_dir, "method", "Denim_Jacket_M.json")
+            try:
+                method_want = json.load(open(method_json, encoding="utf-8")).get("blend_input") or ""
+            except (OSError, ValueError):
+                method_want = ""
+        check("record fit input: build 314's staged drape reads stage.json fit_input",
+              bool(stage_want) and build314 is not None
+              and record.cell_fit_input(build314, "Long_shirt", "M") == stage_want,
+              os.path.basename(stage_want) or "no stage.json")
+        check("record fit input: build 605's jacket cell reads method/<Object>.json blend_input",
+              bool(method_want) and build605 is not None
+              and record.cell_fit_input(build605, "Denim_Jacket", "M") == method_want,
+              os.path.basename(method_want) or "no method report")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main():
     print("=" * 96)
     print("COMPLETE ASSET PIPELINE - self-checks")
@@ -3171,6 +3290,8 @@ def main():
     check_detail_bind()
     print("\n-- record mechanisms")
     check_record_mechanisms()
+    print("\n-- record delivered blends (no Blender)")
+    check_record_delivered_blends()
     print("\n-- base-input normalisation")
     check_fit_input_normalizer()
     print("\n-- method cell inputs")

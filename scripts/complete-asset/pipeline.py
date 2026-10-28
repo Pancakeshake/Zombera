@@ -209,6 +209,30 @@ BODY_OF = {"Male": "UMA_Human_Male", "Female": "UMA_Human_Female"}
 # `FIT_METHODS`; `selfcheck.py` asserts the two sets are equal.
 METHOD_SCRIPT = {"drape": DRAPE, "posed": POSED, "bodyshell": BODY_SHELL, "shoe_rigid": SHOE_RIGID}
 
+# THE DELIVERED-BLEND TABLE. `stage_fit` writes each cell's DELIVERED object into the build's
+# `steps/04-fit/<name>`. The equip/drape/posed cells are staged into `fitted.blend`; the body-shell
+# pass then saves a FULL COPY as `fitted-bodyshell.blend` and repoints `ctx.fitted` at it, and the
+# shoe pass stages into whatever `ctx.fitted` is by then - so the shoe cells land in the body-shell
+# copy whenever a body-shell cell ran (a build with no body-shell cell leaves them in
+# `fitted.blend`). The record generator imports this table instead of writing its own copy, so a
+# record cannot drift from what the pipeline actually delivers.
+DELIVERED_BLEND = {
+    "bodyshell": "fitted-bodyshell.blend",
+    "shoe_rigid": "fitted-bodyshell.blend",
+}
+DELIVERED_BLEND_DEFAULT = "fitted.blend"
+
+
+def delivered_blend(method):
+    """The `steps/04-fit` filename a cell of `method` is delivered in.
+
+    Pure, so `--check` and `selfcheck.py` can pin the mapping without a Blender. `shoe_rigid`
+    lands in `fitted-bodyshell.blend` for a full build; a build that ran no body-shell pass has no
+    such file, and a caller that needs the on-disk answer falls back to `fitted.blend`.
+    """
+    return DELIVERED_BLEND.get(method, DELIVERED_BLEND_DEFAULT)
+
+
 # A build folder is not a scratch directory. Two parallel tasks once took 314/315/316 at the same time: one
 # staged adopted fits into steps/04-fit, the other ran `--until assemble` into the same numbers and overwrote
 # the run-notes. An explicit --build now refuses BOTH collisions before it creates anything.
@@ -1702,7 +1726,7 @@ def stage_bodyshell_cells(run, ctx, cells):
             races.append(cell["tag"])
     out_dir = run.log("body-shell")
     tex_dir = run.log("textures")
-    out_blend = run.log("fitted-bodyshell.blend")
+    out_blend = run.log(DELIVERED_BLEND["bodyshell"])
     report_json = os.path.join(out_dir, "build_report.json")
     log = run.log("body-shell.log")
     for cell in cells:

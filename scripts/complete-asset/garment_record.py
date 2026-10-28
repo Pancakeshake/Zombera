@@ -36,11 +36,14 @@ Fingerprint contract (reused, not invented): sha1 over
 (see `scripts/blender/fit_fingerprint.py`).
 """
 import argparse
+import difflib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -50,6 +53,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import retopo_manifest as rm  # noqa: E402  (read-only helpers: read_text, load_items, ...)
 import gates  # noqa: E402  (pure Python: expected-check arithmetic + pair slots)
+import pipeline  # noqa: E402  (the delivered-blend/dispatch tables, imported not copied)
 
 ROOT = rm.ROOT
 BLENDER = r"C:\Program Files\Blender Foundation\Blender 5.1\blender.exe"
@@ -58,6 +62,11 @@ RETOPO_MANIFEST = os.path.join(REPO, "artifacts", "retopo-library", "manifest.js
 BASE_BLEND = os.path.join(ROOT, "clothes-base.blend")
 OUT_JSON = os.path.join(HERE, "garment_records.json")
 OUT_MD = os.path.join(HERE, "garment_records.md")
+# THE COMMITTED BASELINE, READ EVEN WHEN AN OVERRIDE REDIRECTS THE OUTPUT. The derived-selection
+# rule and the never-drop-a-kept-folder rule compare against the committed record; a `--verify`
+# regeneration into a temp dir must not lose that baseline just because OUT_JSON moved.
+COMMITTED_JSON = OUT_JSON
+COMMITTED_MD = OUT_MD
 CACHE_JSON = os.path.join(REPO, "artifacts", "garment-record", "fingerprints.json")
 SHIPPED_CACHE = os.path.join(REPO, "artifacts", "garment-record", "shipped_scan.json")
 STAGED_MARKER = "stage.json"   # steps/04-fit marker of a hand-staged posed-fit build
@@ -112,7 +121,31 @@ ADOPT_SAME = False
 # added builds 330-336 to Backpack/Camo_*/Police_*/Swat_*/White_Shirt and the committed record does
 # not. Builds above the watermark that DO fit the row are still listed (a refit is real evidence).
 RECORD_WATERMARK = 329
+# THE SHIPPED-MATCH EVIDENCE FREEZE. The shipped-by-fingerprint match lists are HISTORICAL evidence of
+# which builds PRODUCED a base object; the committed record's lists end at build 347. A later full run
+# re-saves every base object into its own `fitted.blend` (builds 356-802 did exactly that), so listing
+# those would grow every row's "other matching builds" without any new production. Matches above this
+# number are therefore not appended. It is deliberately separate from RECORD_WATERMARK (which decides
+# whether a build above 329 may join at all): 329-347 is committed evidence, 348+ is not.
+SHIPPED_MATCH_MAX = 347
 SLEEVE_METHODS = ("landmarks", "rigid", "arm", "jacket")
+# THE FIT SCRIPT -> METHOD NAME. Used only when a build's own `spec.json` predates `fit_method`; the
+# spellings are the four `METHOD_SCRIPT` keys (pipeline.py), so an unknown script cannot invent a method.
+SCRIPT_METHOD = {
+    "fit_cloth_drape.py": "drape",
+    "fit_posed_garment.py": "posed",
+    "fit_glove_bodyshell.py": "bodyshell",
+    "fit_shoe_rigid.py": "shoe_rigid",
+}
+# WHY A SHOE ROW POINTS AT THE BODY-SHELL COPY. Appended to a pinned shoe row's reason from the CELL's
+# own method + delivered file, not from a build number, so a re-pin keeps it only when it is still true.
+DELIVERED_SHOE_REASON = (
+    "DELIVERED CELLS: the full build's shoe-rigid stage writes its cells to fitted-bodyshell.blend; "
+    "fitted.blend still holds the pre-shoe equip objects (old retopo material). This row fingerprints "
+    "the delivered _M/_F cells and sources the viewer from that file, so the authored shoe maps are used.")
+# The date `write_json` stamps. `--verify` sets it to the committed record's own date so a full
+# regenerate-and-diff is a true byte comparison and not a calendar test.
+WRITE_DATE = None
 BODIES = ("Male", "Female")
 TAGS = {"Male": "M", "Female": "F"}
 BODY_BY_TAG = {"M": "Male", "F": "Female"}
@@ -296,6 +329,16 @@ def read_spec_json(path):
         return []
 
 
+def read_json_dict(path):
+    """A JSON object, or {} when it is absent / not an object. Never raises."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def spec_index(entries):
     """item -> entry, matching item_name (_M/_F) or source_object."""
     out = {}
@@ -367,7 +410,13 @@ class BuildInfo(object):
         self.number = number
         self.dir = build_dir
         fit_dir = os.path.join(build_dir, "steps", "04-fit")
+        self.fit_dir = fit_dir
         self.fitted_blend = os.path.join(fit_dir, "fitted.blend")
+        # A hand-staged adoption has no `out`; the pipeline's normal run has no `stage.json` at all.
+        # Keeping the whole dict lets the record resolve a cell's method/input from the build's own
+        # evidence, exactly as `pipeline.method_inputs()` does.
+        self.stage = read_json_dict(os.path.join(fit_dir, STAGED_MARKER))
+        self.stage_path = os.path.join(fit_dir, STAGED_MARKER)
         report = os.path.join(fit_dir, "report.txt")
         override = report_override(number)
         self.report_source = override or report
@@ -485,6 +534,124 @@ def get_build(number, builds=None):
     if not os.path.isdir(os.path.join(build_dir, "steps", "04-fit")):
         return None
     return BuildInfo(number, build_dir)
+
+
+def registry_method(item, tag):
+    """The method TODAY'S registry declares for a cell, or `equip` when it declares none."""
+    try:
+        row = rm.load_items().resolve(item)
+    except (OSError, ValueError, KeyError):
+        return "equip"
+    cell = (row.get("fit_method") or {}).get(tag)
+    method = cell.get("method") if isinstance(cell, dict) else (
+        cell[0] if isinstance(cell, (list, tuple)) and cell else "")
+    return method or "equip"
+
+
+def build_cell_method(build, item, tag):
+    """The method THIS BUILD ran for `item`/`tag`, from the build's own evidence.
+
+    A derived record must read the build that produced the object, not today's registry: a row can
+    be re-recipe'd after an older build was adopted. The build's `spec.json` records `fit_method`
+    per cell; a hand-staged `stage.json` records the fit command that made it; a normal pipeline
+    build records a `method/<Object>.json` for a drape/posed cell. Only when all of those are
+    silent does the current registry's method apply.
+    """
+    if build is None:
+        return registry_method(item, tag)
+    entry = (build.spec_by_item or {}).get(item) or {}
+    cell = (entry.get("fit_method") or {}).get(tag)
+    method = cell.get("method") if isinstance(cell, dict) else (
+        cell[0] if isinstance(cell, (list, tuple)) and cell else "")
+    if method:
+        return method
+    stage = build.stage or {}
+    command = str(stage.get("fit_command") or stage.get("command") or "")
+    for script, name in SCRIPT_METHOD.items():
+        if script in command:
+            return name
+    if os.path.isfile(os.path.join(build.fit_dir, "method", "%s_%s.json" % (item, tag))):
+        method = registry_method(item, tag)
+        return method if method in ("drape", "posed") else "drape"
+    if cell_fit_input(build, item, tag):
+        method = registry_method(item, tag)
+        if method in ("drape", "posed", "bodyshell", "shoe_rigid"):
+            return method
+    return registry_method(item, tag)
+
+
+def cell_fit_input(build, item, tag):
+    """The blend a cell's recipe READ, by the pipeline's own precedence.
+
+    `stage.json` first (`fit_input`, then the staged `template`), else the cell's recorded
+    `method/<Object>.json` `blend_input`, else the registry's `FIT_METHOD_INPUTS`. This is
+    `pipeline.method_inputs()` for one cell; it is what lets the record say which build's evidence
+    it followed instead of re-deriving the delivered file from an input that never fed this build.
+    """
+    if build is None:
+        return ""
+    stage = build.stage or {}
+    for key in ("fit_input", "template"):
+        path = stage.get(key) or ""
+        if path and os.path.isfile(path):
+            return path
+    report = os.path.join(build.fit_dir, "method", "%s_%s.json" % (item, tag))
+    path = (read_json_dict(report) or {}).get("blend_input") or ""
+    if path and os.path.isfile(path):
+        return path
+    path = (getattr(rm.load_items(), "FIT_METHOD_INPUTS", {}) or {}).get((item, tag), "")
+    return path if path and os.path.isfile(path) else ""
+
+
+def _blend_source_label(path, build=None):
+    """The record's `fitted_blend_source`: `steps/04-fit/<file>` for a fit-step file, else repo-relative."""
+    if build is not None:
+        try:
+            if os.path.normcase(os.path.dirname(os.path.abspath(path))) == os.path.normcase(
+                    os.path.abspath(build.fit_dir)):
+                return "steps/04-fit/" + os.path.basename(path)
+        except (OSError, ValueError):
+            pass
+    try:
+        return os.path.relpath(path, ROOT).replace(os.sep, "/")
+    except ValueError:
+        return path.replace(os.sep, "/")
+
+
+def cell_delivered_blend(build, item, tag):
+    """(absolute blend, source label) of the object this cell DELIVERS, or ("", "").
+
+    The delivered file is the pipeline's final staging output, derived from
+    `pipeline.DELIVERED_BLEND` - NOT a hard-coded `fitted.blend`. A hand-staged build records its
+    own `out`; a normal build's body-shell pass writes `fitted-bodyshell.blend` and the shoe pass
+    stages into that same copy. When the declared file is absent (a build that ran no body-shell
+    cell), the fallback is `pipeline.DELIVERED_BLEND_DEFAULT`, which is what the pipeline used.
+    """
+    if build is None:
+        return "", ""
+    stage = build.stage or {}
+    out = stage.get("out") or ""
+    if out and os.path.isfile(out):
+        return out, _blend_source_label(out, build)
+    method = build_cell_method(build, item, tag)
+    name = pipeline.delivered_blend(method)
+    path = os.path.join(build.fit_dir, name)
+    if not os.path.isfile(path):
+        path = os.path.join(build.fit_dir, pipeline.DELIVERED_BLEND_DEFAULT)
+    if os.path.isfile(path):
+        return path, _blend_source_label(path, build)
+    published = os.path.join(ROOT, "build%d.blend" % build.number)
+    if os.path.isfile(published):
+        return published, "build%d.blend" % build.number
+    return "", ""
+
+
+def committed_cell_blend(rec, tag, builds=None):
+    """(blend, source) for one committed record cell, resolved from ITS recorded build."""
+    number = ((rec.get("body_builds") or {}).get(tag)
+              or rec.get("good_build"))
+    build = get_build(number, builds or {})
+    return cell_delivered_blend(build, rec["item"], tag)
 
 
 def body_checks(build, item):
@@ -689,7 +856,7 @@ def shipped_files():
         match = _BUILD.match(name)
         if match:
             number = int(match.group(1))
-            if number in REJECTED_BUILDS:
+            if number in REJECTED_BUILDS or number > SHIPPED_MATCH_MAX:
                 continue
             fit_dir = os.path.join(ROOT, name, "steps", "04-fit")
             path = os.path.join(fit_dir, "fitted.blend")
@@ -698,7 +865,10 @@ def shipped_files():
             continue
         match = _PUBLISHED.match(name)
         if match:
-            add(int(match.group(1)), "published", os.path.join(ROOT, name))
+            number = int(match.group(1))
+            if number > SHIPPED_MATCH_MAX:
+                continue
+            add(number, "published", os.path.join(ROOT, name))
     for sources in files.values():
         sources.sort(key=lambda pair: 0 if pair[0] == "fitted" else 1)
     return files
@@ -713,6 +883,9 @@ def scan_shipped(items, cache, builds=None):
     those objects (builds 330-336 did exactly that). Historical matches at or below the watermark
     are the committed record's evidence and are kept. A `published build<N>.blend` is the
     deliverable for the whole registry, so it is always a source.
+    THE EVIDENCE FREEZE: matches above SHIPPED_MATCH_MAX are not scanned at all. Builds 348+ are
+    later full runs that re-saved the same base objects; they produced nothing new, and the
+    committed match lists end at 347. `shipped_files` applies the cutoff.
     """
     builds = builds or {}
     labels = []
@@ -826,6 +999,13 @@ def pin_record(item, builds, row_fit_args, shipped):
             result["reason"] += ("; PIN DISAGREES WITH FINGERPRINT: the base object's SHA1 is carried "
                                  "by build %s (oldest match), not the pinned %s"
                                  % (shipped["build"], number))
+    # A SHOE ROW'S DELIVERED CELLS ARE IN THE BODY-SHELL COPY. Say so from the build's own method and
+    # the file the pipeline declares, so the note disappears if a future build stages shoes elsewhere.
+    delivered = [cell_delivered_blend(build, item, tag) for tag in ("M", "F")]
+    if (any((build_cell_method(build, item, tag) == "shoe_rigid") for tag in ("M", "F"))
+            and any(os.path.basename(path) == pipeline.DELIVERED_BLEND["bodyshell"]
+                    for path, _source in delivered)):
+        result["reason"] += "; " + DELIVERED_SHOE_REASON
     return result
 
 
@@ -857,14 +1037,15 @@ def shipped_record(item, builds, shipped, expected):
             "fingerprints": {tag: shipped["base"].get(tag) for tag in ("M", "F")}}
 
 
-def committed_selection():
+def committed_selection(path=None):
     """item -> the build the COMMITTED record currently selects, or {} when there is no record.
 
     Read before this run overwrites `garment_records.json`. The committed value is the only
     thing a derived candidate is allowed to replace, and only when the geometry is the same.
+    `COMMITTED_JSON` is the baseline even when an override moves the output (`--verify`).
     """
     try:
-        with open(OUT_JSON, encoding="utf-8") as handle:
+        with open(path or COMMITTED_JSON, encoding="utf-8") as handle:
             data = json.load(handle)
     except (OSError, ValueError):
         return {}
@@ -878,7 +1059,8 @@ def committed_selection():
             continue
         out[rec["item"]] = {"build": rec.get("good_build"),
                             "status": rec.get("status"),
-                            "checks": rec.get("checks")}
+                            "checks": rec.get("checks"),
+                            "keep_builds": list(rec.get("keep_builds") or [])}
     return out
 
 
@@ -979,8 +1161,8 @@ def geometry_relation(candidate_build, current_build, item, cache):
     without a misleading distance.
     """
     labels = ["%s_%s" % (item, tag) for tag in ("M", "F")]
-    a_blend = fitted_blend_path(candidate_build)
-    b_blend = fitted_blend_path(current_build)
+    a_blend = fitted_blend_path(candidate_build, item)
+    b_blend = fitted_blend_path(current_build, item)
     if not a_blend or not b_blend:
         return "different", None
     a = fingerprint_objects(a_blend, labels, cache)
@@ -1163,90 +1345,95 @@ def pick(item, builds, row_fit_args, shipped, expected, committed=None, geo_cach
 # Fingerprints of the chosen build (derived / pinned rows)
 # ---------------------------------------------------------------------------------------------
 
-def fingerprint_one(blend, item):
-    cmd = [BLENDER, "--background", blend, "--python", FINGERPRINT, "--", "--item", item]
-    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
-    text = proc.stdout.decode("utf-8", errors="replace")
-    for line in reversed(text.splitlines()):
-        if line.startswith("{") and '"objects"' in line:
-            try:
-                return json.loads(line)["objects"]
-            except ValueError:
-                continue
-    return {"error": "no JSON from fit_fingerprint.py",
-            "tail": text[-800:]}
+def load_fingerprint_cache():
+    """The per-blend fingerprint cache, `{"files": {path: {signature, objects}}}`.
+
+    The cache is keyed by the BLEND PATH, not by build+item: after the delivered-blend fix a row
+    can read a different file for the same build, and a build+item key would silently reuse the
+    pre-body-shell fingerprint. `fingerprint_objects` already reads/writes this format.
+    """
+    data = read_json_dict(CACHE_JSON)
+    if not isinstance(data.get("files"), dict):
+        data = {"files": {}}
+    return data
 
 
-def fingerprint_all(records, workers=3):
-    cache = {}
-    if os.path.isfile(CACHE_JSON):
-        try:
-            with open(CACHE_JSON, encoding="utf-8") as handle:
-                cache = json.load(handle)
-        except ValueError:
-            cache = {}
-    todo, seen = [], set()
+def fingerprint_records(records, workers=2):
+    """Hash every recorded cell from the DELIVERED blend, one Blender launch per blend.
+
+    A row's two bodies can come from different builds (BODY_PINS), so the request set is assembled
+    per cell first. Grouping by blend keeps the run cheap: the five body-shell gloves are two
+    objects in ONE file, not five launches. The cache is content-addressed by path + size + mtime.
+    """
+    cache = load_fingerprint_cache()
+    need = {}
+    cell_blend = {}
     for rec in records:
-        build = rec.get("good_build")
-        if build is None or rec.get("status") == "shipped":
+        if rec.get("status") == "shipped":
             continue
-        key = "%d|%s" % (build, rec["item"])
-        if key not in cache and key not in seen:
-            seen.add(key)
-            todo.append((key, build, rec["item"], rec["fitted_blend"]))
-    print("fingerprint: %d cached, %d to run" % (len(seen) - len(todo), len(todo)), flush=True)
+        item = rec["item"]
+        pins = rec.get("body_pins") or {}
+        if rec.get("good_build") is None and not pins:
+            rec["fingerprints"] = {"M": None, "F": None}
+            continue
+        for tag in ("M", "F"):
+            blend = ((rec.get("body_fitted_blend") or {}).get(tag)
+                     if tag in pins else rec.get("fitted_blend")) or ""
+            if not blend:
+                continue
+            key = os.path.abspath(blend)
+            need.setdefault(key, set()).add("%s_%s" % (item, tag))
+            cell_blend[(item, tag)] = key
+
+    results = {}
+    todo = []
+    for key, labels in sorted(need.items()):
+        entry = (cache.get("files") or {}).get(key) or {}
+        try:
+            signature = _file_sig(key)
+        except OSError:
+            signature = None
+        if signature is not None and entry.get("signature") == signature and all(
+                label in (entry.get("objects") or {}) for label in labels):
+            results[key] = entry.get("objects") or {}
+            continue
+        todo.append((key, sorted(labels)))
+    print("fingerprints: %d blend(s), %d cached, %d to run"
+          % (len(need), len(need) - len(todo), len(todo)), flush=True)
     if todo:
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = {pool.submit(fingerprint_one, blend, item): key
-                       for key, build, item, blend in todo}
-            for future in futures:
-                key = futures[future]
+            futures = {pool.submit(fingerprint_objects, key, labels, cache): (key, labels)
+                       for key, labels in todo}
+            for future, (key, labels) in futures.items():
                 try:
-                    cache[key] = future.result()
+                    results[key] = future.result()
                 except Exception as exc:  # noqa: BLE001 - record the failure, keep going
-                    cache[key] = {"error": "%s: %s" % (type(exc).__name__, exc)}
-                print("  fingerprint %-40s %s" % (key, "ok" if "error" not in cache[key] else "FAILED"),
+                    results[key] = {label: {"error": "%s: %s" % (type(exc).__name__, exc)}
+                                    for label in labels}
+                ok = all("error" not in (results[key].get(label) or {}) for label in labels)
+                print("  fingerprint %-58s %s" % (os.path.basename(key), "ok" if ok else "FAILED"),
                       flush=True)
         os.makedirs(os.path.dirname(CACHE_JSON), exist_ok=True)
         with open(CACHE_JSON, "w", encoding="utf-8") as handle:
             json.dump(cache, handle, indent=1, sort_keys=True)
+
     for rec in records:
         if rec.get("status") == "shipped":
             continue
-        build = rec.get("good_build")
-        if build is None:
-            rec["fingerprints"] = {"M": None, "F": None}
+        pins = rec.get("body_pins") or {}
+        if rec.get("good_build") is None and not pins:
             continue
-        rec["fingerprints"] = cache.get("%d|%s" % (build, rec["item"]),
-                                        {"M": None, "F": None})
-
-
-def apply_body_fingerprints(records):
-    """Replace a body-pinned tag's fingerprint with the one from ITS build.
-
-    `fingerprint_all` hashes one build per row, and skipped shipped rows entirely, so a row whose
-    male comes from build 312 and whose female comes from clothes-base cannot keep a single
-    source.  Each pinned body is re-hashed from its own blend, with the same contract.
-    """
-    pinned = [(rec, tag, pin) for rec in records
-              for tag, pin in (rec.get("body_pins") or {}).items()]
-    print("body pins: hashing %d body fingerprint(s)..." % len(pinned), flush=True)
-    for rec, tag, pin in pinned:
-        blend = (rec.get("body_fitted_blend") or {}).get(tag) or ""
-        if not blend:
-            print("  %-30s %s build %d has no blend on disk" % (rec["item"], tag, pin["build"]),
-                  flush=True)
-            continue
-        objs = fingerprint_one(blend, rec["item"])
-        value = objs.get(tag) or {}
-        if not value.get("sha1"):
-            print("  %-30s %s fingerprint FAILED (%s)" % (rec["item"], tag, value.get("error")),
-                  flush=True)
-            continue
-        value["build"] = pin["build"]
-        rec.setdefault("fingerprints", {})[tag] = value
-        print("  %-30s %s build %d verts=%s sha1=%s"
-              % (rec["item"], tag, pin["build"], value.get("verts"), value["sha1"][:12]), flush=True)
+        fingerprints = {}
+        for tag in ("M", "F"):
+            key = cell_blend.get((rec["item"], tag))
+            value = (results.get(key) or {}).get("%s_%s" % (rec["item"], tag)) if key else None
+            if value is None:
+                value = {"error": "no blend on disk for %s %s" % (rec["item"], tag)}
+            if tag in pins:
+                value = dict(value)
+                value["build"] = pins[tag]["build"]
+            fingerprints[tag] = value
+        rec["fingerprints"] = fingerprints
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1262,10 +1449,18 @@ def _fit_args_source_for(number, item, builds):
     return build_fit_args_source(build, item)
 
 
-def fitted_blend_path(number):
-    """`steps/04-fit/fitted.blend` when it exists, else the published `build<N>.blend`."""
+def fitted_blend_path(number, item=None, tag="M"):
+    """The blend a build DELIVERS for `item` (method-aware), else fitted.blend/published.
+
+    The optional item keeps the derived-candidate geometry comparison on the same file the record
+    reads; without it (legacy callers) the historical fitted.blend/published fallback is unchanged.
+    """
     if number is None:
         return ""
+    if item is not None:
+        blend, _source = cell_delivered_blend(get_build(number), item, tag)
+        if blend:
+            return blend
     fitted = os.path.join(ROOT, "build%d" % number, "steps", "04-fit", "fitted.blend")
     if os.path.isfile(fitted):
         return fitted
@@ -1305,15 +1500,20 @@ def build_records(builds, retopo, shipped, committed=None):
         expected = expected_per_body(item)
         picked = pick(item, builds, row_args, shipped.get(item), expected, committed, geo_cache)
         number = picked["build"]
-        blend = ""
-        blend_source = ""
-        if number is not None:
-            fitted = os.path.join(ROOT, "build%d" % number, "steps", "04-fit", "fitted.blend")
-            published = os.path.join(ROOT, "build%d.blend" % number)
-            if os.path.isfile(fitted):
-                blend, blend_source = fitted, "steps/04-fit/fitted.blend"
-            elif os.path.isfile(published):
-                blend, blend_source = published, "build%d.blend" % number
+        # THE DELIVERED OBJECT, FROM THE METHOD THE BUILD RAN. A body-shell/shoe cell is delivered in
+        # `fitted-bodyshell.blend`; every other method in `fitted.blend`. The mapping comes from
+        # `pipeline.DELIVERED_BLEND`, so the record cannot drift from the staging table. The row-level
+        # field is the common path when both bodies agree (they do for every committed row); otherwise
+        # the male's, as the historical record did.
+        build = get_build(number, builds) if number is not None else None
+        male_blend, male_source = cell_delivered_blend(build, item, "M")
+        female_blend, female_source = cell_delivered_blend(build, item, "F")
+        if male_blend and (not female_blend or male_blend == female_blend):
+            blend, blend_source = male_blend, male_source
+        elif female_blend:
+            blend, blend_source = female_blend, female_source
+        else:
+            blend, blend_source = male_blend, male_source
         source = source_for(item, (picked.get("spec") or {}).get("M"))
         r = retopo.get(item, {})
         picked_checks = picked["checks"]
@@ -1335,7 +1535,8 @@ def build_records(builds, retopo, shipped, committed=None):
                                          "expected": pin["checks"]["expected"]},
                               "fit_args": pin["fit_args"], "evidence": pin["evidence"]}
             body_builds[tag] = pin["build"]
-            body_blends[tag] = fitted_blend_path(pin["build"])
+            pin_build = get_build(pin["build"], builds)
+            body_blends[tag] = cell_delivered_blend(pin_build, item, tag)[0]
             body_notes.append("BODY PIN %s -> build %d (%s): %d/%d checks"
                               % (tag, pin["build"], pin["reason"], pin["checks"]["passed"],
                                  pin["checks"]["expected"]))
@@ -1356,6 +1557,12 @@ def build_records(builds, retopo, shipped, committed=None):
         legacy = os.path.relpath(r.get("from_path") or ROOT, ROOT).split(os.sep)[0]
         if rb is None and legacy not in (".", "..") and os.path.isdir(os.path.join(ROOT, legacy)):
             keep.add(legacy)
+        # A KEPT FOLDER IS NEVER DROPPED. A re-pin (e.g. the jacket rows moving from 347 to 605 and
+        # their old body pins 322-328 becoming unused) removes the reason but must not remove the
+        # evidence: the committed row is the floor. This is the rule the shoe/jacket patches applied
+        # by hand, moved into the generator.
+        keep |= {folder for folder in ((committed.get(item) or {}).get("keep_builds") or [])
+                 if isinstance(folder, str)}
         reason = picked["reason"]
         if body_notes:
             reason += "; " + "; ".join(body_notes)
@@ -1455,8 +1662,9 @@ def keep_build_summary(records):
 
 
 def write_json(records, keep, keep_bytes, keep_detail, shipped):
+    generated = WRITE_DATE or time.strftime("%Y-%m-%d")
     payload = {
-        "generated": time.strftime("%Y-%m-%d"),
+        "generated": generated,
         "root": ROOT,
         "base_blend": BASE_BLEND,
         "blender": BLENDER,
@@ -1483,6 +1691,18 @@ def write_json(records, keep, keep_bytes, keep_detail, shipped):
         "keep_builds_detail": keep_detail,
         "items": records,
     }
+    # IDEMPOTENT ACROSS DAYS. If the only field that would change is `generated`, keep the committed
+    # date: a re-run of unchanged inputs must be byte-identical, not a calendar event. `--verify`
+    # pins the date explicitly, so it never depends on this rule.
+    if WRITE_DATE is None and os.path.isfile(OUT_JSON):
+        previous = read_json_dict(OUT_JSON)
+        if previous.get("generated"):
+            old_body = dict(previous)
+            new_body = dict(payload)
+            old_body.pop("generated", None)
+            new_body.pop("generated", None)
+            if old_body == new_body:
+                payload["generated"] = previous["generated"]
     with open(OUT_JSON, "w", encoding="utf-8") as handle:
         json.dump(payload, handle, indent=2, sort_keys=True)
         handle.write("\n")
@@ -1628,11 +1848,147 @@ def write_md(records, keep, keep_bytes, keep_detail):
         handle.write("\n".join(lines))
 
 
+def _committed_payload(path=None):
+    try:
+        with open(path or COMMITTED_JSON, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    if isinstance(data, dict) and isinstance(data.get("items"), list):
+        return data
+    return None
+
+
+def check_records(path=None):
+    """PURE PYTHON: every committed cell resolves to the blend the committed row records.
+
+    No Blender, no report scan - it reads the committed builds' own `spec.json` / `stage.json` /
+    `method/<Object>.json` and the delivered-blend table, so `--check` stays cheap enough to run in
+    `selfcheck.py`. Also pins the table itself, which is the thing the pipeline and this generator
+    must share.
+    """
+    payload = _committed_payload(path)
+    if payload is None:
+        print("RECORD_CHECK FAIL no committed record at %s" % (path or COMMITTED_JSON))
+        return False
+    failures = []
+    for method, name in (("bodyshell", "fitted-bodyshell.blend"),
+                         ("shoe_rigid", "fitted-bodyshell.blend"),
+                         ("drape", "fitted.blend"), ("posed", "fitted.blend"),
+                         ("equip", "fitted.blend")):
+        got = pipeline.delivered_blend(method)
+        if got != name:
+            failures.append("delivered-blend table: %s -> %s, expected %s" % (method, got, name))
+    builds = {}
+    for rec in payload["items"]:
+        item = rec.get("item")
+        for tag in ("M", "F"):
+            blend, _source = committed_cell_blend(rec, tag, builds)
+            want = ((rec.get("body_fitted_blend") or {}).get(tag)
+                    or rec.get("fitted_blend") or "")
+            if os.path.normcase(os.path.abspath(blend or "")) != os.path.normcase(
+                    os.path.abspath(want)):
+                failures.append("%s %s: resolved %s, committed %s"
+                                % (item, tag, blend or "-", want or "-"))
+    print("RECORD_CHECK rows=%d blend_failures=%d" % (len(payload["items"]), len(failures)))
+    for failure in failures:
+        print("  FAIL " + failure)
+    return not failures
+
+
+def _write_outputs(records, keep, keep_bytes, keep_detail, shipped):
+    write_json(records, keep, keep_bytes, keep_detail, shipped)
+    write_md(records, keep, keep_bytes, keep_detail)
+
+
+def generate_records(opts, committed=None):
+    builds = scan_builds()
+    print("scanned %d builds (%s)" % (len(builds), ", ".join(map(str, sorted(builds)[-8:]))))
+    items = list(rm.load_items().ITEMS)
+    cache = load_shipped_cache()
+    if opts.rescan_shipped:
+        cache = {"files": {}}
+    print("shipped: hashing clothes-base and %d build blend(s)..." % len(shipped_files()), flush=True)
+    shipped, _base_by_item = scan_shipped(items, cache, builds)
+    # READ THE COMMITTED SELECTION BEFORE OVERWRITING IT. A derived candidate may only replace
+    # an item's committed build when the fitted objects are SHA1-equal/SAME (<= SAME_MM); the
+    # rest are listed as candidates. Adoption is explicit through PINS/BODY_PINS.
+    if committed is None:
+        committed = committed_selection()
+    records = build_records(builds, load_retopo(), shipped, committed=committed)
+    if not opts.no_fingerprint:
+        fingerprint_records(records)
+    keep, keep_bytes, keep_detail = keep_build_summary(records)
+    return records, keep, keep_bytes, keep_detail, shipped
+
+
+def _file_diff(path_a, path_b, limit=40):
+    """Unified diff lines of two text files (line endings normalised), for a failed --verify."""
+    try:
+        with open(path_a, encoding="utf-8") as handle:
+            a = handle.read().replace("\r\n", "\n").splitlines()
+        with open(path_b, encoding="utf-8") as handle:
+            b = handle.read().replace("\r\n", "\n").splitlines()
+    except OSError as exc:
+        return ["cannot read: %s" % exc]
+    return list(difflib.unified_diff(a, b, "committed", "regenerated", lineterm=""))[:limit]
+
+
+def _read_normalized(path):
+    """File bytes with CRLF collapsed to LF - the normalisation git applies to a text record."""
+    with open(path, "rb") as handle:
+        return handle.read().replace(b"\r\n", b"\n")
+
+
+def verify_records(opts):
+    """FULL regenerate into a temp dir, byte-diff against the committed JSON/MD. No writes to them.
+
+    `generated` is pinned to the committed record's own date, so the diff tests the record, not the
+    calendar. Fingerprints are content-addressed, so a warm cache makes this the cheap gate.
+    """
+    global OUT_JSON, OUT_MD, WRITE_DATE
+    committed_payload = _committed_payload(COMMITTED_JSON)
+    if committed_payload is None:
+        print("VERIFY FAIL no committed record at %s" % COMMITTED_JSON)
+        return False
+    real_json, real_md, real_date = OUT_JSON, OUT_MD, WRITE_DATE
+    committed = committed_selection(COMMITTED_JSON)
+    tmp = tempfile.mkdtemp(prefix="garment-record-verify-")
+    try:
+        OUT_JSON = os.path.join(tmp, "garment_records.json")
+        OUT_MD = os.path.join(tmp, "garment_records.md")
+        WRITE_DATE = committed_payload.get("generated")
+        records, keep, keep_bytes, keep_detail, shipped = generate_records(opts, committed)
+        _write_outputs(records, keep, keep_bytes, keep_detail, shipped)
+        ok_json = os.path.isfile(COMMITTED_JSON) and _read_normalized(COMMITTED_JSON) == _read_normalized(
+            OUT_JSON)
+        ok_md = os.path.isfile(COMMITTED_MD) and _read_normalized(COMMITTED_MD) == _read_normalized(
+            OUT_MD)
+        print("VERIFY json=%s md=%s (generated pinned to %s)"
+              % ("MATCH" if ok_json else "DIFF", "MATCH" if ok_md else "DIFF", WRITE_DATE))
+        if not ok_json:
+            for line in _file_diff(COMMITTED_JSON, OUT_JSON):
+                print("  " + line)
+        if not ok_md:
+            for line in _file_diff(COMMITTED_MD, OUT_MD):
+                print("  " + line)
+        return ok_json and ok_md
+    finally:
+        OUT_JSON, OUT_MD, WRITE_DATE = real_json, real_md, real_date
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-fingerprint", action="store_true")
     ap.add_argument("--rescan-shipped", action="store_true",
                     help="ignore the shipped_scan cache and re-hash every fitted/published blend")
+    ap.add_argument("--check", action="store_true",
+                    help="pure-Python: every committed row's cell resolves to the committed blend "
+                         "path, from the pipeline's own delivered-blend table (no Blender)")
+    ap.add_argument("--verify", action="store_true",
+                    help="regenerate into a temp dir and byte-diff the committed garment_records "
+                         "JSON/MD; exits 0 only on a 0-byte difference")
     ap.add_argument("--adopt-same", action="store_true",
                     help="allow a derived build that is SHA1-equal/SAME (<= %g mm) to the committed "
                          "selection to replace it; never applies to a different fit (PINS/BODY_PINS "
@@ -1641,26 +1997,13 @@ def main():
     opts = ap.parse_args()
     global ADOPT_SAME
     ADOPT_SAME = bool(opts.adopt_same)
+    if opts.check:
+        return 0 if check_records() else 1
+    if opts.verify:
+        return 0 if verify_records(opts) else 1
 
-    builds = scan_builds()
-    print("scanned %d builds (%s)" % (len(builds), ", ".join(map(str, sorted(builds)[-8:]))))
-    items = list(rm.load_items().ITEMS)
-    cache = load_shipped_cache()
-    if opts.rescan_shipped:
-        cache = {"files": {}}
-    print("shipped: hashing clothes-base and %d build blend(s)..." % len(shipped_files()), flush=True)
-    shipped, base_by_item = scan_shipped(items, cache, builds)
-    # READ THE COMMITTED SELECTION BEFORE OVERWRITING IT. A derived candidate may only replace
-    # an item's committed build when the fitted objects are SHA1-equal/SAME (<= SAME_MM); the
-    # rest are listed as candidates. Adoption is explicit through PINS/BODY_PINS.
-    committed = committed_selection()
-    records = build_records(builds, load_retopo(), shipped, committed=committed)
-    if not opts.no_fingerprint:
-        fingerprint_all(records)
-        apply_body_fingerprints(records)
-    keep, keep_bytes, keep_detail = keep_build_summary(records)
-    write_json(records, keep, keep_bytes, keep_detail, shipped)
-    write_md(records, keep, keep_bytes, keep_detail)
+    records, keep, keep_bytes, keep_detail, shipped = generate_records(opts)
+    _write_outputs(records, keep, keep_bytes, keep_detail, shipped)
     counts = {}
     for rec in records:
         counts[rec["status"]] = counts.get(rec["status"], 0) + 1
@@ -1678,7 +2021,8 @@ def main():
             rec["status"], m_text, f_text, "; ".join(rec["failing"])[:110]))
         if opts.verbose and rec["status"] == "review":
             print("    " + rec["reason"])
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
