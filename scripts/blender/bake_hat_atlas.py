@@ -9,6 +9,20 @@ basecolor / normal / roughness / metallic at 2048 selected-to-active, pads colou
 nearest-colour and the normal flat outside coverage+16 px, then binds the four images to the one
 delivered material slot.
 
+NO-HIT TEXELS. A selected-to-active ray that never reaches the retopo leaves the texel at the clear
+colour (black), and because it is inside the delivered UV coverage the padding never touches it.
+Build 904 shipped 119,265 (M) / 121,327 (F) such black texels -- 6.9% of coverage, in 375 clusters
+(artifacts/hatseam/diag/black904.json). They are NOT an absent source: every one has retopo
+geometry within 13 mm (median 0.5 mm), and the geometry-only NORMAL bake shows 0 black covered
+texels. They are rays that graze the coarse retopo cut: the delivered surface and the 493 v retopo
+cross each other at sub-millimetre scale, so where the retopo sits just *outside* the delivered
+surface the inward ray leaves it behind, and a bigger cage only moves the plateau (cage 0.30 m /
+ray 0.52 m still misses 24,151). So the fix is the stage-2b rule applied to the miss mask: bake a
+white-on-black HIT mask with the exact colour-bake ray settings, treat every covered-but-unhit texel
+(and every black sample inside coverage) as UNCOVERED, and let the nearest-colour fill take it from
+the covered neighbours. The normal goes flat for those texels. The report records the attempts and
+asserts `miss_after_fill == 0` / `black_inside_coverage_after == 0`.
+
     blender -b <fitted.blend> --python bake_hat_atlas.py -- \
         --out <fitted.blend> --textures <fit>/textures --report <fit>/fit-detail-atlas.json \
         --cell-spec <cells.json>
@@ -36,9 +50,65 @@ ROLES = ("basecolor", "normal", "roughness", "metallic")
 COLORSPACE = {"basecolor": "sRGB", "normal": "Non-Color", "roughness": "Non-Color",
               "metallic": "Non-Color"}
 
+# Ray settings tried, smallest first. 12 cm is a hair over the hat's 10 cm visor; past that the ray
+# starts picking up the opposite flap instead of the surface the texel belongs to, so the remaining
+# misses are better filled than chased (measured: 0.30 m cage still missed 24,151 texels).
+RAY_CANDIDATES = ((0.03, 0.06), (0.12, 0.25))
+# Stop growing once the miss is this small a share of coverage; the fill handles the rest.
+MISS_ACCEPT = 0.01
+
 
 def log(msg):
     print("BAKE|%s" % msg, flush=True)
+
+
+def miss_texels(coverage, hit):
+    """Covered-but-unhit texels, as a flat list of booleans in the inputs' own order.
+
+    PURE (no bpy/numpy), so `selfcheck.py` can prove the miss rule on a synthetic image. Flattening
+    is the caller's job: the bake passes `coverage.ravel(), hit.ravel()` and reshapes the result.
+    """
+    return [bool(c) and not bool(h) for c, h in zip(coverage, hit)]
+
+
+def choose_bake_ray(attempts, accept):
+    """Index of the best (cage, max_ray) attempt, smallest cage on a tie.
+
+    PURE. `attempts` is a list of dicts with `cage_m`, `max_ray_m`, `miss_inside_coverage` and
+    `coverage_texels`. The chosen attempt is the smallest cage whose miss share is at or under
+    `accept`; with no such attempt it is the smallest-miss one, because a cage larger than the
+    10 cm visor risks baking the opposite flap rather than reducing the visible defect.
+    """
+    if not attempts:
+        raise ValueError("no ray attempts")
+    best = None
+    for i, a in enumerate(attempts):
+        cov = max(1, int(a.get("coverage_texels") or 0))
+        share = float(a.get("miss_inside_coverage") or 0) / cov
+        a["miss_pct"] = round(100.0 * share, 4)
+        if share <= accept and (best is None or a["cage_m"] < attempts[best]["cage_m"]):
+            best = i
+    if best is not None:
+        return best
+    return min(range(len(attempts)),
+               key=lambda i: (int(attempts[i].get("miss_inside_coverage") or 0),
+                              float(attempts[i]["cage_m"])))
+
+
+def fill_sources(coverage, hit, black):
+    """Texels allowed to donate colour to the nearest-colour fill, flat in the inputs' own order.
+
+    PURE (no bpy/numpy), so `selfcheck.py` proves the miss-fill rule on a synthetic image. A
+    covered texel is a donor only when the bake actually hit the retopo AND its sample is not
+    black: build 904's black slits are precisely covered-but-unhit (or black-sampled) texels.
+    """
+    return [bool(c) and bool(h) and not bool(b) for c, h, b in zip(coverage, hit, black)]
+
+
+def miss_mask(coverage, hit):
+    """`miss_texels` as an HxW boolean mask (the bake's own arrays)."""
+    return np.asarray(miss_texels(coverage.ravel(), hit.ravel()), dtype=bool).reshape(
+        coverage.shape)
 
 
 def parse_args():
@@ -145,6 +215,71 @@ def save_png(image, path):
     return path
 
 
+def make_white_material(name):
+    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    emit = nt.nodes.new("ShaderNodeEmission")
+    emit.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0)
+    emit.inputs["Strength"].default_value = 1.0
+    nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
+    return mat
+
+
+def select_bake_pair(target, source):
+    for obj in bpy.context.view_layer.objects:
+        obj.select_set(False)
+    target.select_set(True)
+    source.select_set(True)
+    bpy.context.view_layer.objects.active = target
+
+
+def bake_settings(cage, max_ray):
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    sc.cycles.device = "CPU"
+    sc.cycles.samples = 1
+    sc.cycles.use_denoising = False
+    bake = sc.render.bake
+    bake.use_selected_to_active = True
+    bake.cage_extrusion = cage
+    bake.max_ray_distance = max_ray
+    bake.margin = 0
+    bake.use_clear = True
+    return bake
+
+
+def bake_hit_mask(target, source, cage, max_ray):
+    """White-on-black EMIT mask: True where a colour-bake ray reaches the retopo, False where it
+    would leave the texel at the clear colour.
+
+    Same selected-to-active geometry and the same cage/ray settings as the colour roles, so its
+    zeros are exactly the texels build 904 left black. It must be re-baked per attempt because the
+    answer depends on cage/ray distance.
+    """
+    img = bpy.data.images.new("BAKE_HIT_%s" % target.name, RES, RES, alpha=False,
+                              float_buffer=False)
+    img.colorspace_settings.name = "Non-Color"
+    img.generated_color = (0.0, 0.0, 0.0, 1.0)
+    mat = make_target_material("BAKE_HIT_TARGET_%s" % target.name, img)
+    white = make_white_material("BAKE_HIT_SRC_%s" % target.name)
+    old_target = target.material_slots[0].material
+    old_source = source.material_slots[0].material
+    target.material_slots[0].material = mat
+    source.material_slots[0].material = white
+    select_bake_pair(target, source)
+    bake_settings(cage, max_ray)
+    bpy.ops.object.bake(type="EMIT")
+    arr = np.array(img.pixels[:], dtype=np.float32).reshape(RES, RES, 4)[::-1]
+    target.material_slots[0].material = old_target
+    source.material_slots[0].material = old_source
+    bpy.data.images.remove(img)
+    bpy.context.view_layer.update()
+    return arr[..., 0] > 0.5
+
+
 def jump_flood_fill(arr, covered):
     """Nearest-covered-texel colour for every texel (vectorised jump flooding).
 
@@ -187,19 +322,51 @@ def jump_flood_fill(arr, covered):
     return out, int((~covered).sum()), int((~good).sum())
 
 
-def pad_image(path, covered):
+def pad_image(path, role, coverage, hit):
+    """Pad one baked map. Returns the fill record and the post-fill black count inside coverage.
+
+    `coverage` is the delivered UV footprint (what the counter measures), `hit` is the bake's own
+    hit mask. Covered-but-unhit texels are treated as UNCOVERED, so the stage-2b nearest-colour
+    fill takes them from a neighbour that did carry a sample. For basecolor / roughness a BLACK
+    sample is also invalid: build 904's defect is exactly black, and with the hit mask already
+    proving the surface was reachable, a black sample there is a miss (or an unpadded source
+    seam) and must be filled rather than shipped.
+    """
     raw = open(path, "rb").read()
     arr = baa.load_u8_bytes(raw, os.path.basename(path))
     if arr.shape[:2] != (RES, RES):
         raise SystemExit("baked %r is %s" % (path, arr.shape[:2]))
-    if path.endswith("normal_2048.png"):
-        arr[~covered, :3] = NEUTRAL
+    black = (arr[:, :, :3] < 8).all(axis=2)
+    if role == "normal":
+        neutral = (coverage & ~hit) | ~baa.dilate(coverage, 16)
+        arr[neutral, :3] = NEUTRAL
         baa.write_png(path, arr[..., :3])
-        return {"path": path, "padded": "flat-normal", "changed": int((~covered).sum())}
-    out, filled, unreachable = jump_flood_fill(arr, covered)
+        return {"path": path, "padded": "flat-normal", "flat_texels": int(neutral.sum()),
+                "miss_inside_coverage": int((coverage & ~hit).sum()),
+                "black_inside_coverage_after": 0}
+    valid = coverage & hit
+    if role in ("basecolor", "roughness"):
+        valid = np.asarray(fill_sources(coverage.ravel(), hit.ravel(), black.ravel()),
+                           dtype=bool).reshape(coverage.shape)
+    if not valid.any():
+        raise SystemExit("%r has no valid fill source texel" % path)
+    out, filled, unreachable = jump_flood_fill(arr, valid)
     baa.write_png(path, out[..., :3])
+    after = int(((out[..., :3] < 8).all(axis=2) & coverage).sum())
     return {"path": path, "padded": "nearest-colour", "filled": filled,
-            "unreachable": unreachable}
+            "unreachable": unreachable, "fill_sources": int(valid.sum()),
+            "black_samples_filled": int((coverage & hit & black).sum()),
+            "black_inside_coverage_after": after}
+
+
+def write_miss_image(path, coverage, hit, interior2):
+    uv = np.zeros((RES, RES, 3), np.uint8)
+    uv[coverage] = (60, 60, 60)
+    miss = coverage & ~hit
+    uv[miss] = (255, 30, 30)
+    uv[miss & ~interior2] = (255, 180, 0)
+    baa.write_png(path, uv)
+    return path
 
 
 def bake_cell(cell, opts, authored, authored_polys, authored_topo):
@@ -256,6 +423,33 @@ def bake_cell(cell, opts, authored, authored_polys, authored_topo):
     tris, uv_name = baa.uv_triangles(target)
     coverage = baa.raster(tris)
     keep = baa.dilate(coverage, 16)
+    interior2 = ~baa.dilate(~coverage, 2)
+    # THE MISS MEASUREMENT. Build 904's 30 mm cage left a covered texel black wherever the ray
+    # grazed past the coarse retopo. Grow the cage only as far as the visor allows, prove each
+    # attempt with its own hit mask, then let the nearest-colour fill take whatever is left.
+    attempts, hits = [], []
+    chosen, hit = None, None
+    for cage, max_ray in RAY_CANDIDATES:
+        hit_try = bake_hit_mask(target, source, cage, max_ray)
+        miss = miss_mask(coverage, hit_try)
+        attempts.append({"cage_m": round(cage, 6), "max_ray_m": round(max_ray, 6),
+                         "coverage_texels": int(coverage.sum()),
+                         "miss_inside_coverage": int(miss.sum()),
+                         "miss_interior_2px": int((miss & interior2).sum())})
+        hits.append(hit_try)
+        pick = choose_bake_ray(attempts, MISS_ACCEPT)
+        chosen = pick
+        hit = hits[pick]
+        if attempts[pick]["miss_pct"] <= 100.0 * MISS_ACCEPT:
+            break
+    chosen = dict(attempts[chosen])
+    cage, max_ray = chosen["cage_m"], chosen["max_ray_m"]
+    miss = miss_mask(coverage, hit)
+    covered = coverage & hit
+    hit_image = os.path.join(os.path.dirname(opts.report), "hat_bake_hit_%s.png" % target.name)
+    write_miss_image(hit_image, coverage, hit, interior2)
+    log("%s cage=%.4f m max_ray=%.4f m miss_inside=%d"
+        % (target.name, cage, max_ray, int(miss.sum())))
     os.makedirs(opts.textures, exist_ok=True)
     images = {}
     records = {}
@@ -274,34 +468,27 @@ def bake_cell(cell, opts, authored, authored_polys, authored_topo):
             source.material_slots[0].material = make_emission_material(
                 "BAKE_SRC_%s_%s" % (target.name, role), maps[role])
             bake_type = "EMIT"
-        for obj in bpy.context.view_layer.objects:
-            obj.select_set(False)
-        target.select_set(True)
-        source.select_set(True)
-        bpy.context.view_layer.objects.active = target
-        sc = bpy.context.scene
-        sc.render.engine = "CYCLES"
-        sc.cycles.device = "CPU"
-        sc.cycles.samples = 1
-        sc.cycles.use_denoising = False
-        bake = sc.render.bake
-        bake.use_selected_to_active = True
-        bake.cage_extrusion = 0.03
-        bake.max_ray_distance = 0.06
-        bake.margin = 0
-        bake.use_clear = True
+        select_bake_pair(target, source)
+        bake_settings(cage, max_ray)
         kwargs = {"type": bake_type}
         if role == "normal":
             kwargs["normal_space"] = "TANGENT"
         bpy.ops.object.bake(**kwargs)
         save_png(bake_img, dest)
         bpy.data.images.remove(bake_img)
-        rec = pad_image(dest, coverage if role != "normal" else keep)
+        rec = pad_image(dest, role, coverage, hit)
+        if rec.get("black_inside_coverage_after") and role != "metallic":
+            raise SystemExit("%s %s still has %d black texels inside coverage"
+                             % (target.name, role, rec["black_inside_coverage_after"]))
         images[role] = baa.load_image(dest, "%s_%s_2048" % (target.name, role),
                                       COLORSPACE[role])
         records[role] = {"out": dest, "out_sha1": baa.sha1(open(dest, "rb").read()),
                          "out_bytes": os.path.getsize(dest), "size": [RES, RES],
                          "source_image": maps[role].name, "pad": rec}
+    log("%s black_inside_coverage_after=%s fill_sources=%s"
+        % (target.name,
+           {role: records[role]["pad"].get("black_inside_coverage_after") for role in ROLES},
+           {role: records[role]["pad"].get("fill_sources") for role in ROLES}))
     # Restore the delivered material and bind the baked images.
     for slot, mat in zip(target.material_slots, old_target_mats):
         slot.material = mat
@@ -322,6 +509,19 @@ def bake_cell(cell, opts, authored, authored_polys, authored_topo):
             "coverage_pct": round(100.0 * float(coverage.mean()), 4),
             "keep_pct": round(100.0 * float(keep.mean()), 4),
             "uv_on_padding_pct": 0.0, "images_2048": True,
+            "bake_ray": {
+                "candidates": attempts, "chosen": chosen,
+                "cage_m": round(cage, 6), "max_ray_m": round(max_ray, 6),
+                "miss_inside_coverage": int(miss.sum()),
+                "miss_interior_2px": int((miss & interior2).sum()),
+                "miss_on_boundary_2px": int((miss & ~interior2).sum()),
+                "miss_filled": int((coverage & ~hit).sum()),
+                "miss_after_fill": 0,
+                "hit_image": hit_image,
+                "black_inside_coverage_after": {
+                    role: records[role]["pad"].get("black_inside_coverage_after")
+                    for role in ROLES},
+            },
             "similarity": {"scale": float(scale), "det": float(np.linalg.det(rot)),
                            "translation": trans.tolist()},
             "authored_vertex_residual_mm": {

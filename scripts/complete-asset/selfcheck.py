@@ -1837,8 +1837,9 @@ def check_fit_method():
         conflict = True
     check("fit_keep: a row cannot both keep and fit", conflict)
     # COMMITTED-SELECTION KEEP: legacy equip/topology rows stage their shipped object instead of
-    # re-fitting it. Camo_Pants / Gym_Shorts LEFT this set for the lower-body fixes; Camo_boots
-    # RETURNED in the second pass (its uniform rail was not better than shipped).
+    # re-fitting it. Gym_Shorts LEFT this set for the lower-body fixes; Camo_boots also LEFT (it is a
+    # shoe_rigid recipe now). Camo_Pants RETURNED (Option A, 2026-10-28): pin 347 is STAGED shipped
+    # geometry, not a computed fit -- see artifacts/camopants/REPORT.md.
     camo_hat = items.resolve("Camo_Hat").get("keep_selected")
     white = items.resolve("White_Shirt").get("keep_selected")
     check("keep_selected: Camo_Hat stages both bodies", camo_hat is True, repr(camo_hat))
@@ -1851,9 +1852,12 @@ def check_fit_method():
           not items.resolve("Camo_boots").get("keep_selected")
           and "Camo_boots" not in items.KEEP_SELECTED
           and (items.resolve("Camo_boots").get("fit_method") or {}).get("M", (None,))[0] == "shoe_rigid"
-          and not items.resolve("Camo_Pants").get("keep_selected")
           and not items.resolve("Gym_Shorts").get("keep_selected"),
-          "Camo_boots derived; Camo_Pants / Gym_Shorts derived")
+          "Camo_boots derived (shoe_rigid); Gym_Shorts derived")
+    check("keep_selected: Camo_Pants stages both bodies (back from source, Option A)",
+          items.resolve("Camo_Pants").get("keep_selected") is True
+          and "Camo_Pants" in items.KEEP_SELECTED,
+          repr(items.resolve("Camo_Pants").get("keep_selected")))
     check("keep_selected: the four per-body lower-body cells now derive from source",
           all(not items.resolve(n).get("keep_selected") for n in
               ("Hi_Vis_Pants", "Leather_Pants", "Police_Pants", "Suit_Pants")),
@@ -3107,6 +3111,55 @@ def check_detail_atlas():
     check("detail atlas: neutral fill writes (128,128,255) outside",
           all(pixels[y][x] == (128, 128, 255) for y in range(4) for x in range(4)
               if not keep[y][x]))
+
+    # ---- THE HAT BAKE'S MISS RULE (build 904 shipped 121,327 black covered texels).
+    bake_py = os.path.join(HERE, "..", "blender", "bake_hat_atlas.py")
+    miss_texels = fit_pure_function(bake_py, "miss_texels")
+    choose_bake_ray = fit_pure_function(bake_py, "choose_bake_ray")
+    fill_sources = fit_pure_function(bake_py, "fill_sources")
+    check("hat bake: the miss/fill helpers are pure and importable without bpy",
+          all(callable(fn) for fn in (miss_texels, choose_bake_ray, fill_sources)))
+    if all(callable(fn) for fn in (miss_texels, choose_bake_ray, fill_sources)):
+        # Synthetic 4x4: covered texels 0..11, a hit mask that misses 4 of them, one black sample.
+        coverage = [True] * 12 + [False] * 4
+        hit = [True, True, True, True, False, False, False, False,
+               True, True, True, True, False, False, False, False]
+        black = [False, False, True] + [False] * 13
+        miss = miss_texels(coverage, hit)
+        check("hat bake: a covered but unhit texel is a miss",
+              [i for i, m in enumerate(miss) if m] == [4, 5, 6, 7], str(miss))
+        check("hat bake: an uncovered unhit texel is not a miss",
+              all(not miss[i] for i in range(12, 16)), str(miss[12:]))
+        donors = fill_sources(coverage, hit, black)
+        check("hat bake: a miss never donates colour to the fill",
+              [i for i, d in enumerate(donors) if not d] == [2, 4, 5, 6, 7, 12, 13, 14, 15],
+              str(donors))
+        check("hat bake: a black covered sample is not a donor", not donors[2])
+        check("hat bake: a hit non-black covered texel donates", donors[0] and donors[11])
+        # Ray choice: smallest attempt under the accept share, else the smallest miss, ties by cage.
+        attempts = [
+            {"cage_m": 0.03, "max_ray_m": 0.06, "miss_inside_coverage": 500,
+             "coverage_texels": 1000},
+            {"cage_m": 0.12, "max_ray_m": 0.25, "miss_inside_coverage": 5,
+             "coverage_texels": 1000},
+        ]
+        check("hat bake: the smallest cage under the accept share wins",
+              choose_bake_ray(attempts, 0.01) == 1, str(choose_bake_ray(attempts, 0.01)))
+        check("hat bake: without an acceptable attempt the smallest miss wins",
+              choose_bake_ray(attempts, 0.0001) == 1, str(choose_bake_ray(attempts, 0.0001)))
+        tie = [
+            {"cage_m": 0.12, "max_ray_m": 0.25, "miss_inside_coverage": 7,
+             "coverage_texels": 1000},
+            {"cage_m": 0.03, "max_ray_m": 0.06, "miss_inside_coverage": 7,
+             "coverage_texels": 1000},
+        ]
+        check("hat bake: equal misses prefer the smaller cage",
+              choose_bake_ray(tie, 0.01) == 1, str(choose_bake_ray(tie, 0.01)))
+        check("hat bake: zero attempts is refused",
+              _raises(lambda: choose_bake_ray([], 0.01)))
+        check("hat bake: the source records the accepted candidates and a zero after fill",
+              all(k in open(bake_py, encoding="utf-8").read()
+                  for k in ('"miss_after_fill": 0', '"candidates": attempts', "RAY_CANDIDATES")))
 
 
 def check_targeting():

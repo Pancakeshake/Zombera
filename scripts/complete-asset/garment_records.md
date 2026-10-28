@@ -17,13 +17,13 @@ GOOD build for pruning:
 
 Status counts: **pinned**=40
 `keep_builds` (top level) is the union of every row's good/pinned/best-candidate `build<N>`, the
-folder its approved `_retopo` came from, and any legacy retopo folder: **37 folders, 77.5 GiB** on disk.
+folder its approved `_retopo` came from, and any legacy retopo folder: **38 folders, 78.3 GiB** on disk.
 
 | item | slot | good build | status | checks M | checks F | failing | reason |
 |---|---|---|---|---|---|---|---|
 | Police_Shirt | Chest | 901 | pinned | 8/10 | 8/10 | Male Police_Shirt: stand-off as designed; Male Police_Shirt: surface faces outward; Female Police_Shirt: stand-off as designed; Female Police_Shirt: surface ... | build 901: targeted both-race rebuild (artifacts/policeatlas/); mesh SHA1 90317de5/58093e2e EXACT vs pinned 363; authored-keyed atlas bound to the delivered material (basecolor/roughness/metallic byte-identical, norma... |
 | Police_Pants | Legs | 383 | pinned | 10/10 | 10/10 | - | build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, inner-shin strip gone, 0 body vertices outside the cuff, no weld neede... |
-| Police_Hat | Helmet | 904 | pinned | 9/10 | 9/10 | Male Police_Hat: stand-off as designed; Female Police_Hat: stand-off as designed | build 904: targeted both-race rebuild (artifacts/policehat/); mesh SHA1 3f280a9c/de1d7fc2 EXACT vs build 901/347; transfer-baked the 493 v retopo atlas onto the delivered authored UVs (authored-frame co-location resid... |
+| Police_Hat | Helmet | 909 | pinned | 9/10 | 9/10 | Male Police_Hat: stand-off as designed; Female Police_Hat: stand-off as designed | build 909: targeted both-race rebuild of the build-904 bake (artifacts/hatseam2/); mesh SHA1 3f280a9c/de1d7fc2 EXACT vs 904; transfer-bake now bakes a hit mask with its colour rays (cage 0.12 m / max ray 0.25 m) and f... |
 | Fire_Man_Helmet | Helmet | 347 | pinned | 9/10 | 9/10 | Male Fire_Man_Helmet: no body through the cloth; Female Fire_Man_Helmet: no body through the cloth | build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ |
 | Police_Helmet | Helmet | 347 | pinned | 8/10 | 8/10 | Male Police_Helmet: stand-off as designed; Male Police_Helmet: no body through the cloth; Female Police_Helmet: stand-off as designed; Female Police_Helmet: ... | build 347: M reproduced (SAME vs shipped); F reproduced (SAME vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/ |
 | White_Shirt | Chest | 347 | pinned | 9/10 | 9/10 | Male White_Shirt: no body through the cloth; Female White_Shirt: no body through the cloth | build 347: M reproduced (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WITH FINGERPRINT: the base object... |
@@ -111,7 +111,7 @@ _None._
 - `Leather_Pants` -> build 383 - build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, 0 body vertices outside the cuff, F +5 mm, stretch 1.41; architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/
 - `Long_shirt` -> build 347 - build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
 - `Plaid_Jacket` -> build 605 - build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 non-zip cells local+world EXACT; fit report 753/810 vs 399 751/810 with ONLY Denim M stand-off FAIL->OK and Plaid M body-through FAIL->OK; architect adopted M+F from the sheets; artifacts/jacketproof/REPORT.md, artifacts/jacketzipadopt/
-- `Police_Hat` -> build 904 - build 904: targeted both-race rebuild (artifacts/policehat/); mesh SHA1 3f280a9c/de1d7fc2 EXACT vs build 901/347; transfer-baked the 493 v retopo atlas onto the delivered authored UVs (authored-frame co-location residual 0.255 mm median, <= 3 mm; basecolor/normal/roughness/metallic 2048, nearest-colour padding, normal flat outside coverage+16 px); UV-on-padding 0.00%; Police_Shirt control build 905 image SHAs equal to 901; artifacts/policehat/ - **DISAGREES with shipped build 218**
+- `Police_Hat` -> build 909 - build 909: targeted both-race rebuild of the build-904 bake (artifacts/hatseam2/); mesh SHA1 3f280a9c/de1d7fc2 EXACT vs 904; transfer-bake now bakes a hit mask with its colour rays (cage 0.12 m / max ray 0.25 m) and fills covered-but-unhit texels by the stage-2b nearest-colour rule, normal flat; black texels inside coverage 119,265/121,327 -> 0/0 (basecolor, normal, roughness; independent counter); UV-on-padding 0.00%; Police_Shirt control build 910 mesh+4 image SHAs equal to 901; artifacts/hatseam2/ - **DISAGREES with shipped build 218**
 - `Police_Helmet` -> build 347 - build 347: M reproduced (SAME vs shipped); F reproduced (SAME vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
 - `Police_Pants` -> build 383 - build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, inner-shin strip gone, 0 body vertices outside the cuff, no weld needed; architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/ - **DISAGREES with shipped build 218**
 - `Police_Shirt` -> build 901 - build 901: targeted both-race rebuild (artifacts/policeatlas/); mesh SHA1 90317de5/58093e2e EXACT vs pinned 363; authored-keyed atlas bound to the delivered material (basecolor/roughness/metallic byte-identical, normal neutral only outside coverage+16 px; normal SHA ea388e93 = policetex prototype); UV-on-padding 0.00%; jackets control build 902 12/12 EXACT; artifacts/policetex/, artifacts/policeatlas/ - **DISAGREES with shipped build 218**
@@ -147,7 +147,7 @@ selection, so only these rows can differ body by body.
 ## keep_builds
 
 Union over all 40 rows of the good/pinned/best-candidate fit build + the retopo folder.
-**37 folders, 77.5 GiB**. Size is everything the folder owns: `<folder>/` recursively
+**38 folders, 78.3 GiB**. Size is everything the folder owns: `<folder>/` recursively
 plus `<folder>.blend` when it exists.
 
 | folder | size | kept for |
@@ -177,6 +177,7 @@ plus `<folder>.blend` when it exists.
 | build605 | 12.1 GiB | Denim_Jacket, Hi_Vis_Jacket, High_Collared_Jacket, Plaid_Jacket |
 | build901 | 2.3 GiB | Police_Shirt, Police_Hat |
 | build904 | 791.3 MiB | Police_Hat |
+| build909 | 792.6 MiB | Police_Hat |
 | retopo-build140 | 77.0 MiB | Fire_Mans_Gloves |
 | retopo-build177 | 94.0 MiB | Swat_Gloves |
 | retopo-build218 | 311.6 MiB | Police_Shirt, Police_Pants, Police_Hat |

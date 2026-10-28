@@ -143,14 +143,17 @@ CATEGORIES = {
 #
 # REMOVED AFTER THE BUILD-337 JUDGEMENT (now derived, not staged -- evidence in
 # `artifacts/unfreeze/REPORT.md`, "ADOPT-SOURCE" table):
-#   Brown_Cowboy_Boots, Camo_Pants, Denim_Shorts, Swat Armour, Swat Boots, Swat Pants  (both bodies)
+#   Brown_Cowboy_Boots, Denim_Shorts, Swat Armour, Swat Boots, Swat Pants  (both bodies)
 # and the F body of Denim_Jacket / Fur_Rimmed_Jacket (their recorded drape recipe is SHA1-exact) /
 # Hi_Vis_Pants / Leather_Pants / Suit_Pants and the M body of Police_Pants / Swat_Gloves / Swat
 # Helmet (those live in KEEP_SELECTED_BODIES below).
 KEEP_SELECTED = frozenset({
     "Camo_Hat",
-    # Camo_Pants / Gym_Shorts LEFT this set for the lower-body fixes: their rows now carry the
-    # measured fix (the enclosure cuff anchor; trouser legs for the shorts), so they must derive
+    # Camo_Pants RETURNED (Option A): pin 347 is STAGED shipped geometry, not a computed fit
+    # (artifacts/camopants/REPORT.md), so staging is the only way the registry reproduces 347.
+    "Camo_Pants",
+    # Gym_Shorts LEFT this set for the lower-body fixes: its row now carries the
+    # measured fix (trouser legs for the shorts), so it must derive
     # from source and be judged on the new numbers, not on an older build's object. Camo_boots
     # also LEFT (2026-10-27): its row is a `shoe_rigid` cell now, so the authored boot is the
     # recipe and staging the build347 object over it would defeat the point.
