@@ -82,13 +82,16 @@ namespace Zombera.World.City
 
             var rng = new System.Random(seed);
 
+            Plan plan;
             if (frontage >= UMinFrontage && cross >= UMinCross)
-                return BuildCourt(block, face, rng);
+                plan = BuildCourt(block, face, rng);
+            else if (cross >= CornerOtherFrontage)
+                plan = BuildCorner(block, face, rng.Next(2) == 0, rng);
+            else
+                plan = BuildStrip(block, face, rng);
 
-            if (cross >= CornerOtherFrontage)
-                return BuildCorner(block, face, rng.Next(2) == 0, rng);
-
-            return BuildStrip(block, face, rng);
+            TrimStoreLotSlivers(plan);
+            return plan;
         }
 
         // ── Styles ─────────────────────────────────────────────────
@@ -233,50 +236,9 @@ namespace Zombera.World.City
 
             for (var attempt = 0; attempt < attempts; attempt++)
             {
-                var pool = new List<float>(WidthPool.Length);
-                for (var i = 0; i < WidthPool.Length; i++)
-                    pool.Add(WidthPool[i]);
-                for (var i = pool.Count - 1; i > 0; i--)
-                {
-                    var j = rng.Next(i + 1);
-                    (pool[i], pool[j]) = (pool[j], pool[i]);
-                }
-
+                var pool = ShuffledWidths(rng);
                 var slots = new List<Rect>(8);
-                var used = 0f;
-                while (run.Length - used >= 12f)
-                {
-                    var remaining = run.Length - used;
-                    var chosen = -1;
-                    var chosenWidth = 0f;
-                    for (var i = 0; i < pool.Count; i++)
-                    {
-                        var width = pool[i];
-                        if (width > remaining + 0.1f)
-                            continue;
-
-                        if (remaining - width < 12f)
-                        {
-                            chosen = i; // nearly completes the run — prefer it
-                            chosenWidth = width;
-                            break;
-                        }
-
-                        if (chosen < 0)
-                        {
-                            chosen = i;
-                            chosenWidth = width;
-                        }
-                    }
-
-                    if (chosen < 0)
-                        break;
-
-                    slots.Add(MakeSlot(run, used, chosenWidth));
-                    used += chosenWidth;
-                }
-
-                var leftover = run.Length - used;
+                var leftover = PackAttempt(run, pool, slots);
                 if (leftover >= bestLeftover)
                     continue;
 
@@ -292,6 +254,69 @@ namespace Zombera.World.City
             }
 
             AddLeftoverParking(plan, run, run.Length - bestLeftover, bestLeftover, centerLeftover, paintLeftover);
+        }
+
+        private static List<float> ShuffledWidths(System.Random rng)
+        {
+            var pool = new List<float>(WidthPool.Length);
+            for (var i = 0; i < WidthPool.Length; i++)
+                pool.Add(WidthPool[i]);
+            for (var i = pool.Count - 1; i > 0; i--)
+            {
+                var j = rng.Next(i + 1);
+                (pool[i], pool[j]) = (pool[j], pool[i]);
+            }
+
+            return pool;
+        }
+
+        /// <summary>
+        ///     One packing attempt: fills <paramref name="slots"/> from the shuffled
+        ///     width pool and returns the unused remainder. A piece chosen under the
+        ///     0.1 m tolerance is clamped to what remains, so the run can never be
+        ///     overshot (an overshoot made a centered row shift by a negative offset,
+        ///     outside the run and into the corner lot, and an uncentered one poke
+        ///     past the block edge).
+        /// </summary>
+        private static float PackAttempt(Run run, List<float> pool, List<Rect> slots)
+        {
+            var used = 0f;
+            while (run.Length - used >= 12f)
+            {
+                var chosenWidth = ChooseWidth(pool, run.Length - used);
+                if (chosenWidth <= 0f)
+                    break;
+
+                slots.Add(MakeSlot(run, used, chosenWidth));
+                used += chosenWidth;
+            }
+
+            var leftover = run.Length - used;
+            return leftover < 0f ? 0f : leftover;
+        }
+
+        private static float ChooseWidth(List<float> pool, float remaining)
+        {
+            var chosenWidth = -1f;
+            for (var i = 0; i < pool.Count; i++)
+            {
+                var width = pool[i];
+                if (width > remaining + 0.1f)
+                    continue;
+
+                if (remaining - width < 12f)
+                {
+                    chosenWidth = width; // nearly completes the run — prefer it
+                    break;
+                }
+
+                if (chosenWidth < 0f)
+                    chosenWidth = width;
+            }
+
+            if (chosenWidth < 0f)
+                return 0f;
+            return chosenWidth > remaining ? remaining : chosenWidth;
         }
 
         private static Rect ShiftSlot(Run run, Rect slot, float offset)
@@ -389,90 +414,5 @@ namespace Zombera.World.City
             };
         }
 
-        private struct CornerPair
-        {
-            public Run Primary;
-            public Run Secondary;
-            public BlockFace SecondFace;
-        }
-
-        /// <summary>
-        ///     Two runs meeting at one end of the primary street edge. Door faces
-        ///     point inward toward the parking courtyard (lot centre), while
-        ///     <see cref="CornerPair.SecondFace"/> stays on the street edge for
-        ///     walkway/parking insets.
-        /// </summary>
-        private static CornerPair CornerRuns(Rect block, BlockFace face, bool leftSide)
-        {
-            var inwardPrimary = OppositeFace(face);
-            switch (face)
-            {
-                case BlockFace.South:
-                    if (leftSide)
-                        return new CornerPair
-                        {
-                            Primary = HorizontalRun(inwardPrimary, block, block.xMin + Walkway, block.yMin + Walkway, block.width - Walkway, true),
-                            Secondary = VerticalRun(OppositeFace(BlockFace.West), block, block.yMin + CornerOffset, block.xMin + Walkway, block.height - CornerOffset, true),
-                            SecondFace = BlockFace.West
-                        };
-                    return new CornerPair
-                    {
-                        Primary = HorizontalRun(inwardPrimary, block, block.xMax - Walkway, block.yMin + Walkway, block.width - Walkway, false),
-                        Secondary = VerticalRun(OppositeFace(BlockFace.East), block, block.yMin + CornerOffset, block.xMax - Walkway - StoreBandSpan, block.height - CornerOffset, true),
-                        SecondFace = BlockFace.East
-                    };
-
-                case BlockFace.North:
-                    if (leftSide)
-                        return new CornerPair
-                        {
-                            Primary = HorizontalRun(inwardPrimary, block, block.xMin + Walkway, block.yMax - Walkway - StoreBandSpan, block.width - Walkway, true),
-                            Secondary = VerticalRun(OppositeFace(BlockFace.West), block, block.yMax - CornerOffset, block.xMin + Walkway, block.height - CornerOffset, false),
-                            SecondFace = BlockFace.West
-                        };
-                    return new CornerPair
-                    {
-                        Primary = HorizontalRun(inwardPrimary, block, block.xMax - Walkway, block.yMax - Walkway - StoreBandSpan, block.width - Walkway, false),
-                        Secondary = VerticalRun(OppositeFace(BlockFace.East), block, block.yMax - CornerOffset, block.xMax - Walkway - StoreBandSpan, block.height - CornerOffset, false),
-                        SecondFace = BlockFace.East
-                    };
-
-                case BlockFace.West:
-                    if (leftSide)
-                        return new CornerPair
-                        {
-                            Primary = VerticalRun(inwardPrimary, block, block.yMin + Walkway, block.xMin + Walkway, block.height - Walkway, true),
-                            Secondary = HorizontalRun(OppositeFace(BlockFace.South), block, block.xMin + CornerOffset, block.yMin + Walkway, block.width - CornerOffset, true),
-                            SecondFace = BlockFace.South
-                        };
-                    return new CornerPair
-                    {
-                        Primary = VerticalRun(inwardPrimary, block, block.yMax - Walkway, block.xMin + Walkway, block.height - Walkway, false),
-                        Secondary = HorizontalRun(OppositeFace(BlockFace.North), block, block.xMin + CornerOffset, block.yMax - Walkway - StoreBandSpan, block.width - CornerOffset, true),
-                        SecondFace = BlockFace.North
-                    };
-
-                default:
-                    if (leftSide)
-                        return new CornerPair
-                        {
-                            Primary = VerticalRun(inwardPrimary, block, block.yMin + Walkway, block.xMax - Walkway - StoreBandSpan, block.height - Walkway, true),
-                            Secondary = HorizontalRun(OppositeFace(BlockFace.South), block, block.xMax - CornerOffset, block.yMin + Walkway, block.width - CornerOffset, false),
-                            SecondFace = BlockFace.South
-                        };
-                    return new CornerPair
-                    {
-                        Primary = VerticalRun(inwardPrimary, block, block.yMax - Walkway, block.xMax - Walkway - StoreBandSpan, block.height - Walkway, false),
-                        Secondary = HorizontalRun(OppositeFace(BlockFace.North), block, block.xMax - CornerOffset, block.yMax - Walkway - StoreBandSpan, block.width - CornerOffset, false),
-                        SecondFace = BlockFace.North
-                    };
-            }
-        }
-
-        /// <summary>
-        ///     Block-layout corner offset: the secondary run starts exactly at the
-        ///     primary band's building back wall (walkway + inset + 12 m piece).
-        /// </summary>
-        private static float CornerOffset => Walkway + FrontInset + CityCommercialLotLayoutPlanner.ShopDepthMeters;
     }
 }

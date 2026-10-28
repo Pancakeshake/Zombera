@@ -79,7 +79,7 @@ namespace Zombera.World.City
             public FenceChoice ResolvedFence;
             public Config Config;
             public HashSet<string> PlacedEdges;
-            /// <summary>Collected ONCE for the whole pass — per-area collection was the District Lots hot path.</summary>
+            /// <summary>Always null at stage 21 — a full build has no city road meshes then.</summary>
             public IReadOnlyList<CityRoadMeshQuery.RoadMeshInfo> RoadMeshes;
             /// <summary>District the lots belong to (drives commercial kind assignment).</summary>
             public CityDistrictType DistrictType;
@@ -147,7 +147,6 @@ namespace Zombera.World.City
 
         private sealed class LotPhaseTimings
         {
-            public long RoadCollectMs;
             public long SubdivideMs;
             public long PopulateMs;
             public long VisualMs;
@@ -164,19 +163,17 @@ namespace Zombera.World.City
             var placedEdges = new HashSet<string>();
             var timings = new LotPhaseTimings();
 
-            // Collect the road-mesh acceleration data ONCE for the whole pass —
-            // re-collecting per area re-read every road mesh's vertices for
-            // every district block.
-            var roadWatch = System.Diagnostics.Stopwatch.StartNew();
-            var roadMeshes = config.RoadObjectsRoot != null
-                ? CityRoadMeshQuery.CollectRoadMeshes(config.RoadObjectsRoot)
-                : null;
-            timings.RoadCollectMs = roadWatch.ElapsedMilliseconds;
+            // Full builds have no city roads at stage 21 (Reset destroys them and stage 28
+            // rebuilds them), so reading them in a partial rebuild made the lot layout
+            // depend on scene state.
+            HashSet<Transform> areaFilter = null;
+            if (config.AreaFilter != null)
+                areaFilter = new HashSet<Transform>(config.AreaFilter);
 
             for (var a = 0; a < areasRoot.childCount; a++)
             {
                 var child = areasRoot.GetChild(a);
-                if (config.AreaFilter != null && !AreaFilterContains(config.AreaFilter, child))
+                if (areaFilter != null && !areaFilter.Contains(child))
                     continue;
 
                 // Resolved PER AREA, not once for the pass. This path used to take a single
@@ -186,7 +183,7 @@ namespace Zombera.World.City
                 var marker = child.GetComponent<CityNamedAreaMarker>();
                 var areaFence = marker != null ? ResolveAreaFence(marker, config) : default;
 
-                ProcessResidentialArea(child, areaFence, config, roadMeshes, rng, placedEdges, timings, ref lotsCreated);
+                ProcessResidentialArea(child, areaFence, config, roadMeshes: null, rng, placedEdges, timings, ref lotsCreated);
             }
 
             // Terrain paint belongs to the Lot Terrain step — District Lots only
@@ -194,21 +191,10 @@ namespace Zombera.World.City
 
             Debug.Log(
                 "[CityPrefabResidentialLotBuilder] Residential lots: " + lotsCreated +
-                " — roadCollect=" + timings.RoadCollectMs + "ms subdivide=" + timings.SubdivideMs +
+                " — subdivide=" + timings.SubdivideMs +
                 "ms populate=" + timings.PopulateMs + "ms (visual=" + timings.VisualMs +
                 "ms facing=" + timings.FacingMs + "ms).");
             return lotsCreated;
-        }
-
-        private static bool AreaFilterContains(IReadOnlyList<Transform> filter, Transform child)
-        {
-            for (var i = 0; i < filter.Count; i++)
-            {
-                if (filter[i] == child)
-                    return true;
-            }
-
-            return false;
         }
 
         private static void ProcessResidentialArea(

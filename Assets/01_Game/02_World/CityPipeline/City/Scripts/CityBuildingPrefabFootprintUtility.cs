@@ -63,11 +63,18 @@ namespace Zombera.World.City
             return footprintCenter - rotation * localOffset;
         }
 
+        /// <summary>Largest X/Z scale ratio a fill-exact building may be given.</summary>
+        public const float MaxScaleAnisotropy = 1.15f;
+
         /// <summary>
-        ///     Uniformly scales an instance on XZ so its world AABB matches
-        ///     <paramref name="lotRect"/>, then snaps the bounds centre to the
-        ///     lot centre. Used by commercial store-lot placement so catalog
-        ///     pieces fill the lot exactly (wall-to-wall with neighbours).
+        ///     Scales an instance on XZ so its world AABB fills <paramref name="lotRect"/>,
+        ///     then snaps the bounds centre to the lot centre. X and Z are scaled
+        ///     independently, so the resulting anisotropy is capped at
+        ///     <see cref="MaxScaleAnisotropy"/> by reducing the larger factor — the
+        ///     building is never stretched past that ratio and leaves a small centred
+        ///     gap on the capped axis instead of being squashed. Used by commercial
+        ///     store-lot placement so catalog pieces fill the lot (wall-to-wall with
+        ///     neighbours) without visible distortion.
         /// </summary>
         public static bool TryScaleInstanceToLotRect(GameObject instance, Rect lotRect, out Rect placedBounds)
         {
@@ -82,6 +89,7 @@ namespace Zombera.World.City
 
             var sx = lotRect.width / bounds.width;
             var sz = lotRect.height / bounds.height;
+            ClampAnisotropy(ref sx, ref sz);
             var yawQuarter = Mathf.RoundToInt(instance.transform.eulerAngles.y / 90f) % 4;
             if (yawQuarter < 0) yawQuarter += 4;
 
@@ -112,6 +120,23 @@ namespace Zombera.World.City
 #else
             return false;
 #endif
+        }
+
+        /// <summary>
+        ///     Caps the fill-exact anisotropy at <see cref="MaxScaleAnisotropy"/> by
+        ///     reducing the larger factor. Reducing (never raising) a factor keeps the
+        ///     piece inside its slot and away from its neighbours; the caller's
+        ///     re-centre then distributes the freed space evenly.
+        /// </summary>
+        private static void ClampAnisotropy(ref float scaleX, ref float scaleZ)
+        {
+            if (scaleX <= 0f || scaleZ <= 0f)
+                return;
+
+            if (scaleX > scaleZ)
+                scaleX = Mathf.Min(scaleX, scaleZ * MaxScaleAnisotropy);
+            else
+                scaleZ = Mathf.Min(scaleZ, scaleX * MaxScaleAnisotropy);
         }
 
         public static void ClampToBlock(ref float width, ref float depth, Rect blockBounds, float maxFraction = 0.35f)

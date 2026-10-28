@@ -16,6 +16,9 @@ namespace Zombera.World.City
 
         private const float BlockEdgeSnap = 0.05f;
 
+        /// <summary>A lot sub-zone thinner than this on either axis is a degenerate split that paints nothing.</summary>
+        private const float MinZoneSpanMeters = 1e-3f;
+
         /// <summary>
         ///     Subdivides a single lot into terrain sub-zones based on its
         ///     street-facing edge(s), block bounds, and the per-district layout.
@@ -53,8 +56,19 @@ namespace Zombera.World.City
             AddBackyard(in ctx, in pad, subZones, ref heightOrder);
             AddFootpath(in ctx, in pad, building, subZones, ref heightOrder);
 
+            // A degenerate split (e.g. a corner lot whose layout has a zero front-yard fraction, which
+            // yields a FrontYard_Second of 0 x depth) covers no texel centre and has no soft-pass area,
+            // so it paints nothing in either alphamap pass — but it is still queued and tested against
+            // every terrain. Drop it. HeightOffset is assigned before this filter, so the paint order
+            // of the zones that remain is unchanged.
+            subZones.RemoveAll(IsDegenerateZone);
+
             return subZones;
         }
+
+        /// <summary>True for a zone whose width or height is at or below <see cref="MinZoneSpanMeters" />.</summary>
+        private static bool IsDegenerateZone(LotSubZone zone) =>
+            zone.Bounds.width <= MinZoneSpanMeters || zone.Bounds.height <= MinZoneSpanMeters;
 
         // ── Sub-zone context + measurement helpers ──────────────────
 

@@ -55,6 +55,7 @@ namespace Zombera.World.City
                 clusterName = marker.ClusterName,
                 districtType = marker.DistrictType,
                 boundsXZ = marker.BoundsXZ,
+                cityCenterXZ = marker.CityCenterXZ,
                 areaSquareMeters = marker.AreaSquareMeters,
                 roundedCorners = marker.RoundedCorners,
                 outlineXZ = marker.OutlineXZ ?? System.Array.Empty<Vector2>()
@@ -95,6 +96,7 @@ namespace Zombera.World.City
                 districtType = marker.DistrictType,
                 boundsXZ = bounds,
                 centerXZ = bounds.center,
+                cityCenterXZ = marker.CityCenterXZ,
                 areaSquareMeters = marker.AreaSquareMeters,
                 roundedCorners = marker.RoundedCorners,
                 outlineXZ = shiftedOutline
@@ -142,7 +144,7 @@ namespace Zombera.World.City
             for (var i = 0; i < allAreas.Count; i++)
             {
                 var other = allAreas[i];
-                if (other == null || other.id == self.id)
+                if (other == null || IsSameArea(other, self))
                     continue;
 
                 if (CityBlockEdgeAdjacencyUtility.IsSharedStreetBlockEdge(
@@ -152,5 +154,19 @@ namespace Zombera.World.City
 
             return true;
         }
+
+        /// <summary>
+        ///     True when <paramref name="other" /> is the list entry that <paramref name="self" /> was built
+        ///     from. <see cref="FromMarker" /> / <see cref="CollectFromAreasRoot" /> always create NEW
+        ///     objects, so reference equality can never skip self; identity is (id, city centre) instead.
+        ///     Bounds are deliberately NOT part of it: <see cref="FromMarkerHubShifted" /> gives self the
+        ///     hub-shifted bounds while the collected entries keep the unshifted marker bounds, so with a
+        ///     non-zero hub shift a bounds match would stop self from being skipped at all. ids restart at
+        ///     5000 for every site, so id alone would also skip an unrelated city's block and treat a
+        ///     shared edge as street-facing; cities have distinct centres, which tells them apart.
+        /// </summary>
+        private static bool IsSameArea(CityNamedArea other, CityNamedArea self) =>
+            other.id == self.id &&
+            other.cityCenterXZ == self.cityCenterXZ;
     }
 }

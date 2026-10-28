@@ -201,6 +201,9 @@ namespace Zombera.World.City
         ///     its parking edge. Picks the closest along-axis piece from the
         ///     12/15/18/24 m pool — placement then scales XZ to the lot so
         ///     neighbours stay wall-to-wall even when catalog dims overhang.
+        ///     Among the fitting pieces, prefers the ones whose yawed proxy
+        ///     footprint aspect matches the slot (<see cref="CityStoreLotEntrySelector"/>),
+        ///     so the fill-exact scale does not squash a deep piece into a shallow band.
         /// </summary>
         private static CommercialLotPlan BuildStoreLotPlan(
             Rect lotRect, BlockFace streetFace,
@@ -249,13 +252,20 @@ namespace Zombera.World.City
                 var cornerOnly = new List<CityAssembledBuildingCatalogEntry>(4);
                 for (var i = 0; i < fitting.Count; i++)
                 {
-                    if (fitting[i].prefab.name.Contains("Corner_Shop", System.StringComparison.OrdinalIgnoreCase))
+                    // entry.id is the prefab name (CityAssembledBuildingCatalogLoader.cs:30) and
+                    // is readable from managed code, so the offline lab can call this method.
+                    if (fitting[i].id.Contains("Corner_Shop", System.StringComparison.OrdinalIgnoreCase))
                         cornerOnly.Add(fitting[i]);
                 }
 
                 if (cornerOnly.Count > 0)
                     fitting = cornerOnly;
             }
+
+            // Prefer a piece whose yawed aspect fits the slot, so the exact fill does not
+            // squash it. Fallback is the unfiltered set (today's choice). Still exactly one
+            // rng draw for the pick, so later slots and lots keep their draw sequence.
+            fitting = CityStoreLotEntrySelector.PreferAspectMatch(fitting, lotRect, streetFace);
 
             var entry = fitting[rng.Next(fitting.Count)];
             plan.Slots.Add(new CommercialShopSlot
