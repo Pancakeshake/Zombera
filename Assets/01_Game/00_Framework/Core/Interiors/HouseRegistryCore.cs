@@ -11,6 +11,7 @@ namespace Zombera.Interiors
         private readonly HouseSpatialIndex _index;
         private readonly HouseOccupancyTracker _occupancy;
         private readonly HouseDoorStateStore _doors;
+        private readonly HouseOwnershipStore _ownership;
         private HouseInstance[] _nearBuffer = new HouseInstance[0];
         private int _nextId = 1;
 
@@ -19,13 +20,16 @@ namespace Zombera.Interiors
             _index = new HouseSpatialIndex();
             _occupancy = new HouseOccupancyTracker(_index);
             _doors = new HouseDoorStateStore();
+            _ownership = new HouseOwnershipStore();
             _occupancy.Changed += OnOccupancyChanged;
             _doors.Changed += OnDoorChanged;
+            _ownership.OwnerChanged += OnOwnerChanged;
         }
 
         public event Action<HouseOccupancyEvent> OccupantEntered;
         public event Action<HouseOccupancyEvent> OccupantExited;
         public event Action<int, int, bool> DoorChanged;
+        public event Action<int, HouseOwner> OwnerChanged;
 
         public int HouseCount => _index.Count;
 
@@ -38,6 +42,7 @@ namespace Zombera.Interiors
 
             if (_index.TryGet(h.Id, out _)) Unregister(h.Id);
             _index.Add(h);
+            _ownership.OnHouseRegistered(h.Id, HouseOwnershipStore.BuildStableKey(h));
             return h.Id;
         }
 
@@ -47,6 +52,7 @@ namespace Zombera.Interiors
             if (!_index.TryGet(houseId, out _)) return false;
             _occupancy.OnHouseRemoved(houseId);
             _doors.Clear(houseId);
+            _ownership.OnHouseUnregistered(houseId);
             _index.Remove(houseId);
             return true;
         }
@@ -101,6 +107,21 @@ namespace Zombera.Interiors
             if (_index.TryGet(houseId, out var instance)) instance.IsInteractive = interactive;
         }
 
+        public HouseOwner GetOwner(int houseId) => _ownership.GetOwner(houseId);
+
+        public void SetOwner(int houseId, HouseOwner owner) => _ownership.SetOwner(houseId, owner);
+
+        public bool IsOwned(int houseId) => _ownership.IsOwned(houseId);
+
+        public bool TryGetPlayerHome(out int houseId) => _ownership.TryGetPlayerHome(out houseId);
+
+        /// <summary>The stable save key of a live house, or an empty string when it is not registered.</summary>
+        public string GetHouseSaveKey(int houseId) => _ownership.GetHouseSaveKey(houseId);
+
+        public bool TryGetPlayerHomeKey(out string key) => _ownership.TryGetPlayerHomeKey(out key);
+
+        public void SetPendingPlayerHome(string key) => _ownership.SetPendingPlayerHome(key);
+
         private void OnOccupancyChanged(HouseOccupancyEvent e)
         {
             if (e.Entered) OccupantEntered?.Invoke(e);
@@ -108,5 +129,7 @@ namespace Zombera.Interiors
         }
 
         private void OnDoorChanged(int houseId, int doorIndex, bool open) => DoorChanged?.Invoke(houseId, doorIndex, open);
+
+        private void OnOwnerChanged(int houseId, HouseOwner owner) => OwnerChanged?.Invoke(houseId, owner);
     }
 }

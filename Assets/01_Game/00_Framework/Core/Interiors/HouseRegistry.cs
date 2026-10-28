@@ -24,6 +24,9 @@ namespace Zombera.Interiors
         /// <summary>Raised after an occupant leaves a house, is unregistered, or its house is removed.</summary>
         public static event Action<HouseOccupancyEvent> OccupantExited;
 
+        /// <summary>Raised for every house whose owner changes, including a cleared previous home.</summary>
+        public static event Action<int, HouseOwner> OwnerChanged;
+
         public static int HouseCount => _core.HouseCount;
 
         /// <summary>Registers a house (identity/components) and returns its id, assigning one when it is 0.</summary>
@@ -37,6 +40,22 @@ namespace Zombera.Interiors
         /// <summary>Fills <paramref name="results"/> with houses near the point; returns how many were written.</summary>
         public static int FindHousesNear(Vector3 pos, float radius, HouseHandle[] results) =>
             _core.FindHousesNear(pos, radius, results);
+
+        public static HouseOwner GetOwner(int houseId) => _core.GetOwner(houseId);
+
+        public static void SetOwner(int houseId, HouseOwner owner) => _core.SetOwner(houseId, owner);
+
+        public static bool IsOwned(int houseId) => _core.IsOwned(houseId);
+
+        public static bool TryGetPlayerHome(out int houseId) => _core.TryGetPlayerHome(out houseId);
+
+        /// <summary>The stable save key of a live house, or an empty string when it is not registered.</summary>
+        public static string GetHouseSaveKey(int houseId) => _core.GetHouseSaveKey(houseId);
+
+        public static bool TryGetPlayerHomeKey(out string key) => _core.TryGetPlayerHomeKey(out key);
+
+        /// <summary>Applies a loaded home now when its house is live, otherwise when that house registers.</summary>
+        public static void SetPendingPlayerHome(string key) => _core.SetPendingPlayerHome(key);
 
         /// <summary>Registers an occupant (id = <see cref="UnityEngine.Object.GetInstanceID"/>) for the next tick.</summary>
         public static void RegisterOccupant(Transform occupant, HouseOccupantKind kind)
@@ -105,6 +124,7 @@ namespace Zombera.Interiors
             _deadOccupants.Clear();
             OccupantEntered = null;
             OccupantExited = null;
+            OwnerChanged = null;
             ResetCore();
         }
 
@@ -113,10 +133,13 @@ namespace Zombera.Interiors
             _core = new HouseRegistryCore();
             _core.OccupantEntered += RaiseEntered;
             _core.OccupantExited += RaiseExited;
+            _core.OwnerChanged += RaiseOwnerChanged;
         }
 
         private static void RaiseEntered(HouseOccupancyEvent e) => OccupantEntered?.Invoke(e);
 
         private static void RaiseExited(HouseOccupancyEvent e) => OccupantExited?.Invoke(e);
+
+        private static void RaiseOwnerChanged(int houseId, HouseOwner owner) => OwnerChanged?.Invoke(houseId, owner);
     }
 }
