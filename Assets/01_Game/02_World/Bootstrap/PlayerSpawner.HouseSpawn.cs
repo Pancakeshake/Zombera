@@ -16,6 +16,7 @@ namespace Zombera.Characters
     {
         private const float HousePoseMaxXZOffset = 0.75f;
         private const float HousePoseContainmentMargin = -0.2f;
+        private const float HouseSpawnReseatToleranceXZ = 0.5f;
 
         [Header("House spawn")]
         [Tooltip("Spawns a new-game player inside a house room instead of on the street.")]
@@ -52,6 +53,7 @@ namespace Zombera.Characters
         private int _houseRegistryCountAtFailure;
         private bool _hasHouseSpawnPose;
         private bool _loggedHouseSpawnFallback;
+        private bool _loggedHouseSpawnReseat;
         private Vector3 _houseSpawnPosition;
         private Quaternion _houseSpawnRotation;
 
@@ -219,6 +221,50 @@ namespace Zombera.Characters
             Debug.Log(
                 "[PlayerSpawner] house spawn unavailable (" + DescribeHouseSpawnFailure() +
                 ") - using the existing spawn logic.", this);
+        }
+
+        /// <summary>
+        ///     Re-seats the player on the cached house pose. The reuse path writes only <c>transform.position</c>,
+        ///     so the still-bound agent keeps its old internal position and the force-enable re-seat drags the
+        ///     unit back to it. Warping the agent moves both, which keeps the player in the house room.
+        /// </summary>
+        private void SeatPlayerOnHouseSpawn(GameObject player)
+        {
+            if (!_hasHouseSpawnPose || player == null) return;
+
+            var root = player.transform;
+            var unit = player.GetComponent<Unit>();
+            var unitTransform = unit != null ? unit.transform : root;
+            if (!IsOffHouseSpawn(root.position) && !IsOffHouseSpawn(unitTransform.position)) return;
+
+            var before = root.position;
+            var agent = player.GetComponentInChildren<NavMeshAgent>(true);
+            var agentWarp = agent != null && agent.enabled && agent.isOnNavMesh;
+
+            if (agentWarp) agent.Warp(_houseSpawnPosition);
+            else root.position = _houseSpawnPosition;
+
+            root.rotation = _houseSpawnRotation;
+            if (unitTransform != root) unitTransform.rotation = _houseSpawnRotation;
+
+            LogHouseSpawnReseatOnce(before, root.position, agentWarp);
+        }
+
+        private bool IsOffHouseSpawn(Vector3 position)
+        {
+            var dx = position.x - _houseSpawnPosition.x;
+            var dz = position.z - _houseSpawnPosition.z;
+            return dx * dx + dz * dz > HouseSpawnReseatToleranceXZ * HouseSpawnReseatToleranceXZ;
+        }
+
+        private void LogHouseSpawnReseatOnce(Vector3 before, Vector3 after, bool agentWarp)
+        {
+            if (_loggedHouseSpawnReseat) return;
+
+            _loggedHouseSpawnReseat = true;
+            Debug.Log(
+                "[PlayerSpawner] house spawn re-seated player from " + before.ToString("F2") + " to " +
+                after.ToString("F2") + " (agentWarp=" + (agentWarp ? "true" : "false") + ")", this);
         }
 
         private string DescribeHouseSpawnFailure() =>

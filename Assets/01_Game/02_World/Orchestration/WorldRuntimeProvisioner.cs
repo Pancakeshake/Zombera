@@ -5,6 +5,7 @@ using Zombera.AI;
 using Zombera.Characters;
 using Zombera.Systems;
 using Zombera.World;
+using Zombera.World.Interiors;
 using Zombera.World.Regions;
 using Zombera.World.Simulation;
 using Zombera.World.Spawning;
@@ -21,6 +22,24 @@ namespace Zombera.Core
         private const string RuntimeRootName = "RuntimeWorldSystems";
 
         private static bool _loggedZombieManagerBinding;
+        private static bool _loggedHouseInteriorView;
+
+        /// <summary>
+        ///     Adopts a scene-wired <see cref="HouseInteriorViewService"/> when one is already on the runtime root,
+        ///     otherwise adds it there. Idempotent: re-provisioning finds the component and does not add a second.
+        /// </summary>
+        private static HouseInteriorViewService FindOrCreateHouseInteriorView(ref GameObject runtimeRoot)
+        {
+            var view = FindOrCreateWorldComponent<HouseInteriorViewService>(ref runtimeRoot);
+
+            if (_loggedHouseInteriorView) return view;
+
+            _loggedHouseInteriorView = true;
+            Debug.Log("[WorldRuntimeProvisioner] HouseInteriorViewService bound on '" + view.gameObject.name +
+                      "' (roof/storey cutaway).", view);
+            return view;
+        }
+
         private static bool _loggedWorldManagerBinding;
 
         /// <summary>Ensures all world runtime systems exist in the given (already validated) world scene.</summary>
@@ -59,6 +78,8 @@ namespace Zombera.Core
             // AITickManager is: every field is a primitive or discovered at runtime, so
             // AddComponent cannot leave a serialized reference null.
             _ = FindOrCreateWorldComponent<FenceProxyManager>(ref runtimeRoot);
+
+            _ = FindOrCreateHouseInteriorView(ref runtimeRoot);
 
             var zombieManager = FindOrCreateZombieManager(ref runtimeRoot);
 

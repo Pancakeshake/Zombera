@@ -52,7 +52,11 @@ namespace Zombera.World.City.Editor.Interiors
                 AssetDatabase.SaveAssets();
             }
 
-            return summary.ToString();
+            // The chunk prefabs only exist as imported assets now, so the references the bake wrote are null.
+            // Relink outside StartAssetEditing, then persist the corrected plan assets.
+            var relink = RelinkChunks();
+            AssetDatabase.SaveAssets();
+            return summary + " | " + relink;
         }
 
         private static void BakeOne(string prefabPath, BakeSummary summary)

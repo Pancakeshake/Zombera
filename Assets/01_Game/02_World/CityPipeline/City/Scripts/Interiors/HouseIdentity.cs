@@ -12,6 +12,7 @@ namespace Zombera.World.City.Interiors
     public sealed class HouseIdentity : MonoBehaviour
     {
         private static readonly HashSet<string> _warnedArchetypes = new();
+        private static readonly Dictionary<int, HouseIdentity> _byId = new(4500);
 
         [SerializeField] private HousePlanAsset _plan;
 
@@ -19,6 +20,13 @@ namespace Zombera.World.City.Interiors
         private int _houseId;
 
         public HousePlanAsset Plan => _plan;
+
+        /// <summary>Registry id assigned in <see cref="OnEnable"/>, or 0 while disabled.</summary>
+        public int HouseId => _houseId;
+
+        /// <summary>The live identity for a registry id. Read-only; the map follows enable/disable.</summary>
+        public static bool TryGetHouse(int houseId, out HouseIdentity identity) =>
+            _byId.TryGetValue(houseId, out identity) && identity != null;
 
         private void OnEnable()
         {
@@ -41,12 +49,14 @@ namespace Zombera.World.City.Interiors
             ResolveFrontDoor(plan, instance);
 
             _houseId = HouseRegistry.Register(instance);
+            _byId[_houseId] = this;
             _registered = true;
         }
 
         private void OnDisable()
         {
             if (!_registered) return;
+            _byId.Remove(_houseId);
             HouseRegistry.Unregister(_houseId);
             _houseId = 0;
             _registered = false;

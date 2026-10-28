@@ -199,6 +199,8 @@ namespace Zombera.Characters
                 unitController.LogGroundingState("SpawnPlayer.AfterEnableAgent");
             }
 
+            SeatPlayerOnHouseSpawn(instance);
+
             EnsureStartupTestSquad(SpawnedPlayer);
             InitializeSquadControlSwap(SpawnedPlayer);
             ReassertPlayerRoleAfterSquadWiring(SpawnedPlayer);
