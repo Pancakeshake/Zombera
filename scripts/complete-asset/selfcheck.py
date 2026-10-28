@@ -27,6 +27,7 @@ sys.path.insert(0, HERE)
 SWITCH_SNAPSHOT = os.path.join(HERE, "switch_snapshot.json")
 
 import gates      # noqa: E402
+import garment_record_textures  # noqa: E402  (pure role rule + record compare)
 import items      # noqa: E402
 import pipeline   # noqa: E402  (pure helpers: fit_groups / fit_command; no Blender at import)
 
@@ -3420,6 +3421,145 @@ def check_record_delivered_blends():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def check_texture_fingerprint():
+    """The texture role rule and the records compare, on a synthetic node tree (pure Python).
+
+    `garment_record_textures` never imports bpy, so the walk that `fit_fingerprint.py --textures`
+    runs inside Blender is exercised here without a Blender: image -> Normal Map -> Normal, image
+    -> Separate Color -> Roughness, two images mixed into Base Color, a direct Metallic, an
+    Emission Color, an `other:` socket, and an unconnected image that must be ignored.
+    """
+    class Link(object):
+        def __init__(self, node):
+            self.from_node = node
+
+    class Socket(object):
+        def __init__(self, name, links=()):
+            self.name = name
+            self.links = list(links)
+
+    class Node(object):
+        def __init__(self, name, kind, inputs=(), image=None):
+            self.name, self.type, self.inputs, self.image = name, kind, list(inputs), image
+
+    class Tree(object):
+        def __init__(self, nodes):
+            self.nodes = nodes
+
+    class Material(object):
+        def __init__(self, name, tree):
+            self.name, self.node_tree = name, tree
+
+    class Slot(object):
+        def __init__(self, material):
+            self.material = material
+
+    class Obj(object):
+        def __init__(self, slots):
+            self.material_slots = slots
+
+    images = {name: object() for name in ("base_a", "base_b", "normal", "rough", "metal",
+                                          "emission", "aniso", "unused")}
+    tex = lambda name, image, node_name: Node(node_name, "TEX_IMAGE", image=images[image])
+    base_a = tex("base_a", "base_a", "TexBaseA")
+    base_b = tex("base_b", "base_b", "TexBaseB")
+    mix = Node("Mix", "MIX_RGB", inputs=[Socket("A", [Link(base_a)]),
+                                        Socket("B", [Link(base_b)])])
+    normal_tex = tex("normal", "normal", "TexNormal")
+    normal_map = Node("NormalMap", "NORMAL_MAP", inputs=[Socket("Color", [Link(normal_tex)])])
+    rough_tex = tex("rough", "rough", "TexRough")
+    separate = Node("Sep", "SEPARATE_COLOR", inputs=[Socket("Color", [Link(rough_tex)])])
+    metal_tex = tex("metal", "metal", "TexMetal")
+    emission_tex = tex("emission", "emission", "TexEmission")
+    aniso_tex = tex("aniso", "aniso", "TexAniso")
+    unused_tex = tex("unused", "unused", "TexUnused")
+    bsdf = Node("Principled BSDF", "BSDF_PRINCIPLED", inputs=[
+        Socket("Base Color", [Link(mix)]),
+        Socket("Normal", [Link(normal_map)]),
+        Socket("Roughness", [Link(separate)]),
+        Socket("Metallic", [Link(metal_tex)]),
+        Socket("Emission Color", [Link(emission_tex)]),
+        Socket("Anisotropic", [Link(aniso_tex)]),
+    ])
+    output = Node("Material Output", "OUTPUT_MATERIAL",
+                  inputs=[Socket("Surface", [Link(bsdf)])])
+    obj = Obj([Slot(Material("Synthetic", Tree([bsdf, output, base_a, base_b, mix,
+                                                normal_tex, normal_map, rough_tex, separate,
+                                                metal_tex, emission_tex, aniso_tex,
+                                                unused_tex])))])
+    keys = garment_record_textures.role_keys(garment_record_textures.object_roles(obj))
+    named = [(key, node.name) for key, node in keys]
+    check("texture role: Base Color is base_color (two images -> #1/#2 in node-name order)",
+          named[:2] == [("base_color#1", "TexBaseA"), ("base_color#2", "TexBaseB")], str(named[:2]))
+    check("texture role: Normal Map -> normal; Separate Color -> roughness",
+          ("normal", "TexNormal") in named and ("roughness", "TexRough") in named, str(named))
+    check("texture role: direct Metallic and Emission Color sockets",
+          ("metallic", "TexMetal") in named and ("emission", "TexEmission") in named, str(named))
+    check("texture role: an unnamed Principled socket is other:<socket>",
+          ("other:anisotropic", "TexAniso") in named, str(named))
+    check("texture role: an unconnected image does not reach the output",
+          "TexUnused" not in [node for _key, node in named])
+    check("texture role: the key list is sorted and deterministic",
+          [key for key, _node in named] == sorted(key for key, _node in named), str(named))
+    check("texture role: socket names map to stable roles",
+          garment_record_textures.role_name("Base Color") == "base_color"
+          and garment_record_textures.role_name("Emission Color") == "emission"
+          and garment_record_textures.role_name("Sheen Weight") == "other:sheen_weight")
+
+    tmp = tempfile.mkdtemp(prefix="texture-sha1-")
+    try:
+        path = os.path.join(tmp, "map.png")
+        with open(path, "wb") as handle:
+            handle.write(b"texture-bytes")
+        class FakeImage(object):
+            filepath = path
+            packed_file = None
+        digest, resolved = garment_record_textures.image_sha1(
+            FakeImage(), lambda image: image.filepath)
+        import hashlib as _hashlib
+        check("texture hash: the SHA1 is of the image bytes on disk",
+              digest == _hashlib.sha1(b"texture-bytes").hexdigest() and resolved == path)
+        class FakePacked(object):
+            filepath = ""
+            packed_file = type("Packed", (), {"size": 9, "data": b"packed-by"})()
+        digest, _resolved = garment_record_textures.image_sha1(
+            FakePacked(), lambda image: image.filepath)
+        check("texture hash: packed data wins over the file path",
+              digest == _hashlib.sha1(b"packed-by").hexdigest())
+        class FakeBroken(object):
+            filepath = os.path.join(tmp, "absent.png")
+            packed_file = None
+        digest, _resolved = garment_record_textures.image_sha1(
+            FakeBroken(), lambda image: image.filepath)
+        check("texture hash: a broken path is recorded as missing",
+              digest == garment_record_textures.MISSING, digest)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    record = {"base_color": "a" * 40, "normal": "b" * 40}
+    local = {"base_color": "a" * 40, "normal": "c" * 40, "metallic": "d" * 40}
+    check("record textures: equal role maps compare EXACT",
+          garment_record_textures.exact(record, dict(record)))
+    check("record textures: a changed role is DIFF",
+          not garment_record_textures.exact(record, local))
+    lines = garment_record_textures.diffs("Police_Shirt", "M", record, local)
+    check("record textures: a mismatch names item, tag and role",
+          lines == ["TEXTURE_DIFF Police_Shirt M metallic record=- local=%s" % ("d" * 40),
+                    "TEXTURE_DIFF Police_Shirt M normal record=%s local=%s" % ("b" * 40, "c" * 40)],
+          str(lines))
+    payload_a = {"items": [{"item": "Police_Hat", "fingerprints": {
+        "M": {"textures": {"base_color": "1" * 40}}}}]}
+    payload_b = {"items": [{"item": "Police_Hat", "fingerprints": {
+        "M": {"textures": {"base_color": "2" * 40}}}}]}
+    check("record textures: two payloads are compared item by item",
+          garment_record_textures.record_diffs(payload_a, payload_b)
+          == ["TEXTURE_DIFF Police_Hat M base_color record=%s local=%s"
+              % ("1" * 40, "2" * 40)])
+    check("record textures: the md cell is the first 8 hex digits per role",
+          garment_record_textures.brief({"normal": "b" * 40, "base_color": "a" * 40})
+          == "base_color=aaaaaaaa normal=bbbbbbbb")
+
+
 def main():
     print("=" * 96)
     print("COMPLETE ASSET PIPELINE - self-checks")
@@ -3483,6 +3623,8 @@ def main():
     check_targeting()
     print("\n-- recorded fingerprint proof")
     check_verify_records_contract()
+    print("\n-- texture fingerprints (roles, hashes, record compare)")
+    check_texture_fingerprint()
     print("\n-- opt-in sleeve zip")
     check_sleeve_zip()
 

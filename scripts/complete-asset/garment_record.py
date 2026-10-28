@@ -54,6 +54,7 @@ if HERE not in sys.path:
 import retopo_manifest as rm  # noqa: E402  (read-only helpers: read_text, load_items, ...)
 import gates  # noqa: E402  (pure Python: expected-check arithmetic + pair slots)
 import pipeline  # noqa: E402  (the delivered-blend/dispatch tables, imported not copied)
+import garment_record_textures as texture_records  # noqa: E402  (role rule + record compare)
 
 ROOT = rm.ROOT
 BLENDER = r"C:\Program Files\Blender Foundation\Blender 5.1\blender.exe"
@@ -807,12 +808,19 @@ def save_shipped_cache(cache):
         json.dump(cache, handle, indent=1, sort_keys=True)
 
 
-def fingerprint_objects(blend, objects, cache):
-    """SHA1 of `objects` in `blend`, cached by path + size + mtime."""
+def fingerprint_objects(blend, objects, cache, textures=False):
+    """SHA1 of `objects` in `blend`, cached by path + size + mtime.
+
+    `textures=True` adds the material-bound image SHA1s (`textures` + `texture_dir`) and uses a
+    SEPARATE cache partition, so a mesh-only entry can never be served as a textured one. The
+    mesh-only path is unchanged, byte for byte.
+    """
+    objects = [name for name in objects if name]
+    if textures:
+        return texture_records.fingerprint(blend, objects, cache, BLENDER, FINGERPRINT)
     key = os.path.abspath(blend)
     signature = _file_sig(blend)
     entry = cache.get("files", {}).get(key)
-    objects = [name for name in objects if name]
     if entry and entry.get("signature") == signature:
         have = entry.get("objects") or {}
         if all(name in have for name in objects):
@@ -892,7 +900,7 @@ def scan_shipped(items, cache, builds=None):
     for item in items:
         for tag in ("M", "F"):
             labels.append("%s_%s" % (item, tag))
-    base = fingerprint_objects(BASE_BLEND, labels, cache)
+    base = fingerprint_objects(BASE_BLEND, labels, cache, textures=True)
     base_by_item = {}
     for item in items:
         entry = {}
@@ -1388,7 +1396,7 @@ def fingerprint_records(records, workers=2):
     results = {}
     todo = []
     for key, labels in sorted(need.items()):
-        entry = (cache.get("files") or {}).get(key) or {}
+        entry = (cache.get("files") or {}).get(texture_records.cache_key(key)) or {}
         try:
             signature = _file_sig(key)
         except OSError:
@@ -1402,7 +1410,7 @@ def fingerprint_records(records, workers=2):
           % (len(need), len(need) - len(todo), len(todo)), flush=True)
     if todo:
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = {pool.submit(fingerprint_objects, key, labels, cache): (key, labels)
+            futures = {pool.submit(fingerprint_objects, key, labels, cache, True): (key, labels)
                        for key, labels in todo}
             for future, (key, labels) in futures.items():
                 try:
@@ -1713,6 +1721,12 @@ def _md_cell(value, limit=200):
     return text if len(text) <= limit else text[:limit - 3] + "..."
 
 
+def _md_textures(rec, tag):
+    """The `.md` texture cell: `role=first8hex` for every role the cell's material binds."""
+    fingerprint = ((rec.get("fingerprints") or {}).get(tag) or {})
+    return texture_records.brief(fingerprint.get("textures") or {})
+
+
 def write_md(records, keep, keep_bytes, keep_detail):
     counts = {}
     for rec in records:
@@ -1736,8 +1750,8 @@ def write_md(records, keep, keep_bytes, keep_detail):
              "`keep_builds` (top level) is the union of every row's good/pinned/best-candidate `build<N>`, the",
              "folder its approved `_retopo` came from, and any legacy retopo folder: **%d folders, %s** on disk."
              % (len(keep), human_bytes(keep_bytes)), "",
-             "| item | slot | good build | status | checks M | checks F | failing | reason |",
-             "|---|---|---|---|---|---|---|---|"]
+             "| item | slot | good build | status | checks M | checks F | failing | textures M | textures F | reason |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
     for rec in records:
         m = rec["checks"]["Male"]
         f = rec["checks"]["Female"]
@@ -1747,10 +1761,12 @@ def write_md(records, keep, keep_bytes, keep_detail):
             "0/0" if rec["checks_source"].startswith("no checks") else "-")
         failing = rec["failing"] or []
         fail_text = "; ".join(failing) if failing else "-"
-        lines.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (
+        lines.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
             rec["item"], rec["slot"],
             rec["good_build"] if rec["good_build"] is not None else "-",
-            rec["status"], m_text, f_text, _md_cell(fail_text, 160), _md_cell(rec["reason"], 220)))
+            rec["status"], m_text, f_text, _md_cell(fail_text, 160),
+            _md_cell(_md_textures(rec, "M"), 200), _md_cell(_md_textures(rec, "F"), 200),
+            _md_cell(rec["reason"], 220)))
     lines += ["", "## Candidates (measured, NOT adopted)", "",
               "A derived build whose fitted objects are neither SHA1-equal nor SAME (max <= %g mm)" % SAME_MM,
               "to the committed selection is listed here. `good_build` is unchanged; adopting one is an",
@@ -1964,8 +1980,18 @@ def verify_records(opts):
             OUT_JSON)
         ok_md = os.path.isfile(COMMITTED_MD) and _read_normalized(COMMITTED_MD) == _read_normalized(
             OUT_MD)
-        print("VERIFY json=%s md=%s (generated pinned to %s)"
-              % ("MATCH" if ok_json else "DIFF", "MATCH" if ok_md else "DIFF", WRITE_DATE))
+        texture_lines = []
+        try:
+            texture_lines = texture_records.record_diffs(read_json_dict(COMMITTED_JSON),
+                                                         read_json_dict(OUT_JSON))
+        except (OSError, ValueError):
+            pass
+        for line in texture_lines:
+            print("  " + line)
+        print("VERIFY json=%s md=%s textures=%s (generated pinned to %s)"
+              % ("MATCH" if ok_json else "DIFF", "MATCH" if ok_md else "DIFF",
+                 "MATCH" if not texture_lines else "DIFF(%d role(s))" % len(texture_lines),
+                 WRITE_DATE))
         if not ok_json:
             for line in _file_diff(COMMITTED_JSON, OUT_JSON):
                 print("  " + line)

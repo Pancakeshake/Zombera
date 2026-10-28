@@ -15,6 +15,11 @@ Usage:
 
 Prints exactly ONE JSON line (other Blender noise may precede it):
     {"blend": "...", "objects": {"M": {"object": "...", "verts": 1021, ...}, ...}}
+
+`--textures` is OPT-IN and adds `textures` + `texture_dir` to each object: the SHA1 of the image
+bytes every material actually binds, keyed by the Principled BSDF role that image feeds. Without
+the flag the output is byte-identical to the mesh-only contract above. See
+`scripts/complete-asset/garment_record_textures.py` for the role rule and the compare.
 """
 import argparse
 import hashlib
@@ -25,6 +30,10 @@ import sys
 
 import bpy
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                "complete-asset"))
+import garment_record_textures as texture_fp  # noqa: E402  (pure role rule, no bpy)
+
 argv = sys.argv
 args = argv[argv.index("--") + 1:] if "--" in argv else []
 p = argparse.ArgumentParser(prog="fit_fingerprint")
@@ -32,6 +41,8 @@ p.add_argument("--item", default="", help="resolve <item>_M / <item>_F by suffix
 p.add_argument("--objects", default="", help="explicit object names (comma separated)")
 p.add_argument("--labels", default="", help="labels for --objects (default: object name)")
 p.add_argument("--suffixes", default="M,F", help="labels for --item (default M,F)")
+p.add_argument("--textures", action="store_true",
+               help="also SHA1 the image bytes each material binds, by Principled role")
 opts = p.parse_args(args)
 
 
@@ -62,17 +73,43 @@ def bounds(obj):
     }
 
 
-def fingerprint(obj):
+def resolve_image(image):
+    """The image's file on disk, resolved against the blend (Blender's own path rule)."""
+    try:
+        return bpy.path.abspath(image.filepath) if image.filepath else ""
+    except (AttributeError, RuntimeError, TypeError):
+        return image.filepath or ""
+
+
+def textures_of(obj):
+    """{role: sha1} the object's materials bind, plus the directory those bytes came from."""
+    hashes, paths = {}, []
+    for key, node in texture_fp.role_keys(texture_fp.object_roles(obj)):
+        image = getattr(node, "image", None)
+        if image is None:
+            continue
+        sha1, path = texture_fp.image_sha1(image, resolve_image)
+        hashes[key] = sha1
+        if path:
+            paths.append(path)
+    return {"textures": hashes,
+            "texture_dir": texture_fp.texture_dir(paths, bpy.data.filepath)}
+
+
+def fingerprint(obj, textures=False):
     h = hashlib.sha1()
     for v in obj.data.vertices:
         h.update(("%.9f %.9f %.9f\n" % (v.co.x, v.co.y, v.co.z)).encode("ascii"))
-    return {
+    result = {
         "object": obj.name,
         "verts": len(obj.data.vertices),
         "polys": len(obj.data.polygons),
         "sha1": h.hexdigest(),
         "bounds": bounds(obj),
     }
+    if textures:
+        result.update(textures_of(obj))
+    return result
 
 
 targets = []
@@ -93,7 +130,7 @@ for label, obj, requested in targets:
         out["objects"][label] = {"object": None, "requested": requested,
                                  "error": "object not found in blend"}
         continue
-    out["objects"][label] = fingerprint(obj)
+    out["objects"][label] = fingerprint(obj, opts.textures)
 
 print(json.dumps(out, sort_keys=True))
 sys.stdout.flush()

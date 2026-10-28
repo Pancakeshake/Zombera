@@ -108,6 +108,13 @@
           "object": "Police_Shirt_F",
           "polys": 1664,
           "sha1": "5301c68c1b1df2375a0c929d83eb63f12d845cb3",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "9912005fbd9cdec2ba3a645bf9edc6e859e4c4dc",
+            "metallic": "64ce5d21c985b7c8bdc492d52a98e1b98dc9fbee",
+            "normal": "ea388e931049a5ac62e45e1008b2464d1e625faa",
+            "roughness": "66d2fb1f9ff4d896cc2b98d1d23f8c350faec7e8"
+          },
           "verts": 1504
         },
         "M": {
@@ -126,6 +133,13 @@
           "object": "Police_Shirt_M",
           "polys": 1664,
           "sha1": "8f63ab471fc1e43fb1defae87b85090cd22e66c2",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "9912005fbd9cdec2ba3a645bf9edc6e859e4c4dc",
+            "metallic": "64ce5d21c985b7c8bdc492d52a98e1b98dc9fbee",
+            "normal": "ea388e931049a5ac62e45e1008b2464d1e625faa",
+            "roughness": "66d2fb1f9ff4d896cc2b98d1d23f8c350faec7e8"
+          },
           "verts": 1504
         }
       },
@@ -423,6 +437,13 @@
           "object": "Police_Pants_F",
           "polys": 1177,
           "sha1": "78998733efb952d25c9f7098d2af619f94804f61",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "378a55b85e15f547dca2f9b934f38e9198e749e0",
+            "metallic": "327dcef8a1bd0242103c7f20a7c56cf6c72207a7",
+            "normal": "70c8389b2eb73d1dc0463dd78d32f6363eb9e791",
+            "roughness": "3309f3e7191bc046ac93934562a67adacc2dc248"
+          },
           "verts": 1143
         },
         "M": {
@@ -441,6 +462,13 @@
           "object": "Police_Pants_M",
           "polys": 1177,
           "sha1": "5faf977712deb49c401587ba04296d98eeb0cdb8",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "378a55b85e15f547dca2f9b934f38e9198e749e0",
+            "metallic": "327dcef8a1bd0242103c7f20a7c56cf6c72207a7",
+            "normal": "70c8389b2eb73d1dc0463dd78d32f6363eb9e791",
+            "roughness": "3309f3e7191bc046ac93934562a67adacc2dc248"
+          },
           "verts": 1143
         }
       },
@@ -632,6 +660,13 @@
           "object": "Police_Hat_F",
           "polys": 580,
           "sha1": "46b4b58b282da805677da8cdac8aa9d59ab5f0a9",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "d5a99e9940b0c43e677af418684fe395f5347b37",
+            "metallic": "c02ee439cff8193c0aada44b20d1f19dd839eaed",
+            "normal": "a2d187dd23f67f049a211ab275564827dded8825",
+            "roughness": "4516dd34871254ff46e900708a4a9f3782806bf1"
+          },
           "verts": 538
         },
         "M": {
@@ -650,6 +685,13 @@
           "object": "Police_Hat_M",
           "polys": 580,
           "sha1": "500722a3bbc85fc8ef1dff979db17981a121b93b",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "3a34999a9fabb10feddb7667f93d6367df262e17",
+            "metallic": "7a7c07d91adc2fc509d46ea32509c616d7ffdab2",
+            "normal": "4e3119837e4f548c4be0385600e9b718b8054f93",
+            "roughness": "d4dcc85662da3b133b76c722f35ff50ca59465b7"
+          },
           "verts": 538
         }
       },
@@ -860,6 +902,13 @@
           "object": "Fire_Man_Helmet_F",
           "polys": 1242,
           "sha1": "6d57cd3dd7aa04ae8be6ce9fbb803e5fcdbe0422",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "f229e902c51764bfcbfc16310c89e1a787ffc039",
+            "metallic": "e12370b64bb72e6336185ace552cce46fd845f0f",
+            "normal": "48a6029c11b892d4a0fabaef1cb1c2083c9c76a1",
+            "roughness": "cd4cf32c23256500a276009dc826989ea5a06023"
+          },
           "verts": 1199
         },
         "M": {
@@ -878,6 +927,13 @@
           "object": "Fire_Man_Helmet_M",
           "polys": 1242,
           "sha1": "f29dd999b10949998b42b53182ec18f7278675b7",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "f229e902c51764bfcbfc16310c89e1a787ffc039",
+            "metallic": "e12370b64bb72e6336185ace552cce46fd845f0f",
+            "normal": "48a6029c11b892d4a0fabaef1cb1c2083c9c76a1",
+            "roughness": "cd4cf32c23256500a276009dc826989ea5a06023"
+          },
           "verts": 1199
         }
       },
@@ -1064,6 +1120,13 @@
           "object": "Police_Helmet_F",
           "polys": 992,
           "sha1": "ee1c7ceb6fcf19c2ae68e5d24daeeee2ac8074e2",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "e8f0203d02e05d22a9d49f53bdbf7256ba11810a",
+            "metallic": "8f51e836ec264c52d4bfdcfd4cf375d8d838e811",
+            "normal": "2786ba3905896f8e7c6520f0d657ec2a88990034",
+            "roughness": "3d88ac04fdc73b5e697c1122ed38afea17f691bf"
+          },
           "verts": 998
         },
         "M": {
@@ -1082,6 +1145,13 @@
           "object": "Police_Helmet_M",
           "polys": 992,
           "sha1": "02552d6b26a7e0e57d3ae35ecc5d88551ee12824",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "e8f0203d02e05d22a9d49f53bdbf7256ba11810a",
+            "metallic": "8f51e836ec264c52d4bfdcfd4cf375d8d838e811",
+            "normal": "2786ba3905896f8e7c6520f0d657ec2a88990034",
+            "roughness": "3d88ac04fdc73b5e697c1122ed38afea17f691bf"
+          },
           "verts": 998
         }
       },
@@ -1291,6 +1361,13 @@
           "object": "White_Shirt_F",
           "polys": 438,
           "sha1": "7214a14523364ee49f8cb8bcc315e33b1dda579b",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "931ac443b1190eed59231cb0f777501cb40c4e45",
+            "metallic": "fca3cc74c8aff9745297dab64c2f942dcc082e72",
+            "normal": "43fc6b98d28b586e4cc0463b2d80dc1f21066a2f",
+            "roughness": "79977c7b90b4b7d79ccf076d7f467aa557348968"
+          },
           "verts": 481
         },
         "M": {
@@ -1310,6 +1387,13 @@
           "object": "White_Shirt_M",
           "polys": 438,
           "sha1": "7a6c94f12cc091d09a4900656ba790ea812d50f0",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "931ac443b1190eed59231cb0f777501cb40c4e45",
+            "metallic": "fca3cc74c8aff9745297dab64c2f942dcc082e72",
+            "normal": "43fc6b98d28b586e4cc0463b2d80dc1f21066a2f",
+            "roughness": "79977c7b90b4b7d79ccf076d7f467aa557348968"
+          },
           "verts": 481
         }
       },
@@ -1509,6 +1593,13 @@
           "object": "Camo_Pants_F",
           "polys": 484,
           "sha1": "4559ed50839d5809813c5581cb8ecb93febd2308",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "97e0e73a40dd7a293dee2c2c1e9c8461255b158a",
+            "metallic": "1921f849f488d2daaad050d23624c08b2a3b4db8",
+            "normal": "a21b83a31242e5b4574e4fd88000b068a2c82c8e",
+            "roughness": "07beb2b0adcf1e1f8d1238ac7d82d377aea9402e"
+          },
           "verts": 507
         },
         "M": {
@@ -1527,6 +1618,13 @@
           "object": "Camo_Pants_M",
           "polys": 484,
           "sha1": "ed49d9adc26c74e1490f06aa22ca05080f26f899",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "97e0e73a40dd7a293dee2c2c1e9c8461255b158a",
+            "metallic": "1921f849f488d2daaad050d23624c08b2a3b4db8",
+            "normal": "a21b83a31242e5b4574e4fd88000b068a2c82c8e",
+            "roughness": "07beb2b0adcf1e1f8d1238ac7d82d377aea9402e"
+          },
           "verts": 507
         }
       },
@@ -1711,6 +1809,13 @@
           "object": "Camo_Hat_F",
           "polys": 478,
           "sha1": "7b494f405fc14a05653d4149b8fab716536c6008",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "af96cef982817b91f3239fc3580b9975c2cd328f",
+            "metallic": "57be3f631772ab3b9b633c7604d913d8c035f112",
+            "normal": "139eca10e8bdbf57bc3ca2fa4f74b26e21ba6de5",
+            "roughness": "30fa2527451fa02bb59b76e50afb0d7984301a93"
+          },
           "verts": 478
         },
         "M": {
@@ -1729,6 +1834,13 @@
           "object": "Camo_Hat_M",
           "polys": 478,
           "sha1": "6b2e5f500231da380d1c247e6bb3f3a942e6b187",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "af96cef982817b91f3239fc3580b9975c2cd328f",
+            "metallic": "57be3f631772ab3b9b633c7604d913d8c035f112",
+            "normal": "139eca10e8bdbf57bc3ca2fa4f74b26e21ba6de5",
+            "roughness": "30fa2527451fa02bb59b76e50afb0d7984301a93"
+          },
           "verts": 478
         }
       },
@@ -1909,6 +2021,13 @@
           "object": "Camo_boots_F",
           "polys": 499,
           "sha1": "c92a2d4339e3ec786ab7dd728bf5dc56c66310e9",
+          "texture_dir": "A:/Zombera/clothes-fit/shoe-authored-textures-fix/Camo_boots",
+          "textures": {
+            "base_color": "4c9d504484873c627f3835e3f421f862fdb67419",
+            "metallic": "771152391c0d07671e810a9e35d15eb9fa201edd",
+            "normal": "beb174ef8ea7944e837ec6f0ab1a3291bc9f4037",
+            "roughness": "a6c914ea3a3d4b9abe3a6e9bcf7f09d78803ba64"
+          },
           "verts": 832
         },
         "M": {
@@ -1927,6 +2046,13 @@
           "object": "Camo_boots_M",
           "polys": 499,
           "sha1": "8770fc7b94844fd1851cc789337f163ba9953ad7",
+          "texture_dir": "A:/Zombera/clothes-fit/shoe-authored-textures-fix/Camo_boots",
+          "textures": {
+            "base_color": "4c9d504484873c627f3835e3f421f862fdb67419",
+            "metallic": "771152391c0d07671e810a9e35d15eb9fa201edd",
+            "normal": "beb174ef8ea7944e837ec6f0ab1a3291bc9f4037",
+            "roughness": "a6c914ea3a3d4b9abe3a6e9bcf7f09d78803ba64"
+          },
           "verts": 832
         }
       },
@@ -2214,6 +2340,13 @@
           "object": "Backpack_F",
           "polys": 2346,
           "sha1": "626d77086eec03e6089dd9de103e0d51b8966518",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "38bdaebad07ef0119eba24bc839eeb79842b41ec",
+            "metallic": "0adb2fe67b08faf22a9bc1b9e404c39292eb1719",
+            "normal": "254d6ce3c417173cefa8a8a1abf396c02f35926a",
+            "roughness": "cb871bf7c01b230db9b5ac690298bfab5e718fb3"
+          },
           "verts": 2551
         },
         "M": {
@@ -2232,6 +2365,13 @@
           "object": "Backpack_M",
           "polys": 2346,
           "sha1": "1dd6da2b07634612c396a40577819ab7cb42902f",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "38bdaebad07ef0119eba24bc839eeb79842b41ec",
+            "metallic": "0adb2fe67b08faf22a9bc1b9e404c39292eb1719",
+            "normal": "254d6ce3c417173cefa8a8a1abf396c02f35926a",
+            "roughness": "cb871bf7c01b230db9b5ac690298bfab5e718fb3"
+          },
           "verts": 2562
         }
       },
@@ -2405,6 +2545,13 @@
           "object": "Swat Armour_F",
           "polys": 3829,
           "sha1": "25921ce4236c3f7c18ba22208ee3265e4ad8386a",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "29cd4d8854c9cf1b1bf54906401aec42f4769d05",
+            "metallic": "6f81b9940de76888e54d7b13230a7773c8cd9160",
+            "normal": "efc1d2cc68d800f3d03e084516fd3fd176c75996",
+            "roughness": "b438ced931bb126607ad70ec24b1ce508de3b6f3"
+          },
           "verts": 3949
         },
         "M": {
@@ -2423,6 +2570,13 @@
           "object": "Swat Armour_M",
           "polys": 3955,
           "sha1": "8191b498d29baa928bf4a0b2b89f6567059c53a2",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "29cd4d8854c9cf1b1bf54906401aec42f4769d05",
+            "metallic": "6f81b9940de76888e54d7b13230a7773c8cd9160",
+            "normal": "efc1d2cc68d800f3d03e084516fd3fd176c75996",
+            "roughness": "b438ced931bb126607ad70ec24b1ce508de3b6f3"
+          },
           "verts": 3892
         }
       },
@@ -2637,6 +2791,13 @@
           "object": "Swat Pants_F",
           "polys": 1438,
           "sha1": "a5264e10c594e9c51336dcdd19aa0ac20225c735",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "a764ef8ec0b3f2e8db6931e0e651afe8cedb6f70",
+            "metallic": "3f6dcb2c8f91a0b4da942605b9c7afd227447c2f",
+            "normal": "d86bcb71a97db3b0a3fd6042e7abe33b8bb5f500",
+            "roughness": "f6125855b49fa7808f673892f3d074ac50c93bf5"
+          },
           "verts": 1504
         },
         "M": {
@@ -2655,6 +2816,13 @@
           "object": "Swat Pants_M",
           "polys": 1390,
           "sha1": "0921e46d70e7c416416a4292c9862afef77de39a",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "a764ef8ec0b3f2e8db6931e0e651afe8cedb6f70",
+            "metallic": "3f6dcb2c8f91a0b4da942605b9c7afd227447c2f",
+            "normal": "d86bcb71a97db3b0a3fd6042e7abe33b8bb5f500",
+            "roughness": "f6125855b49fa7808f673892f3d074ac50c93bf5"
+          },
           "verts": 1452
         }
       },
@@ -2852,6 +3020,13 @@
           "object": "Swat Boots_F",
           "polys": 600,
           "sha1": "fd9d7f648ef8bbba4a96760f26dff93f09ce6bb3",
+          "texture_dir": "A:/Zombera/clothes-fit/shoe-authored-textures-fix/Swat Boots",
+          "textures": {
+            "base_color": "2a983eee2205c4b5b7b9dd7da26f756aa054c70e",
+            "metallic": "dcc215f736dd7862c9a890e49d379ae99b552466",
+            "normal": "7e361d6b34f480ec0f00fcc3169f392b94fbf3f8",
+            "roughness": "9bf0e84ce61feab54be0bdcf33de2036a6b4c074"
+          },
           "verts": 864
         },
         "M": {
@@ -2870,6 +3045,13 @@
           "object": "Swat Boots_M",
           "polys": 604,
           "sha1": "1bb1351f1856aa9a6912250b58c130fc281f700d",
+          "texture_dir": "A:/Zombera/clothes-fit/shoe-authored-textures-fix/Swat Boots",
+          "textures": {
+            "base_color": "2a983eee2205c4b5b7b9dd7da26f756aa054c70e",
+            "metallic": "dcc215f736dd7862c9a890e49d379ae99b552466",
+            "normal": "7e361d6b34f480ec0f00fcc3169f392b94fbf3f8",
+            "roughness": "9bf0e84ce61feab54be0bdcf33de2036a6b4c074"
+          },
           "verts": 864
         }
       },
@@ -3182,6 +3364,13 @@
           "object": "Swat Helmet_F",
           "polys": 564,
           "sha1": "f52a87d92c9531c7e5d043e5c905e94dbb01b6d9",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "d715a853c066ddd6c44d8b6a30b57f732b0ff94f",
+            "metallic": "03fe1e92b2189292a932df94b468d2609d736866",
+            "normal": "c2e3a95b8684cdf3ffa26b9c6adcc5f143d27631",
+            "roughness": "cccc0c03791385e2b6b447d0d896b07a4711df24"
+          },
           "verts": 587
         },
         "M": {
@@ -3200,6 +3389,13 @@
           "object": "Swat Helmet_M",
           "polys": 564,
           "sha1": "d8e5f087c25bdb6a54a051eea4aca14cc67dfa6b",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "d715a853c066ddd6c44d8b6a30b57f732b0ff94f",
+            "metallic": "03fe1e92b2189292a932df94b468d2609d736866",
+            "normal": "c2e3a95b8684cdf3ffa26b9c6adcc5f143d27631",
+            "roughness": "cccc0c03791385e2b6b447d0d896b07a4711df24"
+          },
           "verts": 587
         }
       },
@@ -3382,6 +3578,13 @@
           "object": "Swat_Gloves_F",
           "polys": 932,
           "sha1": "7d91a88415ba2dfb5979d2fa756b199b8cda0882",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "04a98b10993736cf510ff9b51feb228b6f817ebc",
+            "metallic": "778d9f3d1c5474c7ba09d30b56bdc78a33f88bbd",
+            "normal": "79989042299295f850fd88e1616e79a768fd7839",
+            "roughness": "a4818adf1a83bddba5ffc35c3ac96f84ad51e440"
+          },
           "verts": 944
         },
         "M": {
@@ -3400,6 +3603,13 @@
           "object": "Swat_Gloves_M",
           "polys": 937,
           "sha1": "b75fc4e4166994b7fa1ed298a29ac8079479f786",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "04a98b10993736cf510ff9b51feb228b6f817ebc",
+            "metallic": "778d9f3d1c5474c7ba09d30b56bdc78a33f88bbd",
+            "normal": "79989042299295f850fd88e1616e79a768fd7839",
+            "roughness": "a4818adf1a83bddba5ffc35c3ac96f84ad51e440"
+          },
           "verts": 953
         }
       },
@@ -3598,6 +3808,10 @@
           "object": "Fire_Mans_Gloves_F",
           "polys": 1012,
           "sha1": "63a14ad38dea0cf6913060e46ab8a94cea78e1de",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "208cb7ebbca63ef09e34da502115118daeb5cb91"
+          },
           "verts": 523
         },
         "M": {
@@ -3616,6 +3830,10 @@
           "object": "Fire_Mans_Gloves_M",
           "polys": 1012,
           "sha1": "ae8ef528fc5de9b9dfb2ddea99b70a702d019dc1",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "d07b852a66f69f10cfa37ec348900118b703a4b6"
+          },
           "verts": 520
         }
       },
@@ -3904,6 +4122,13 @@
           "object": "Button_Up_Shirt_F",
           "polys": 856,
           "sha1": "24ddb8516453a24dafb2552f85cec357931b1d90",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "f7e5f50edf4cf874122bbd8f44e10e6cbfabb979",
+            "metallic": "8e1fa76af8f1bb48bb96f37d51051fa171ec6968",
+            "normal": "28aa250d4a0edbd59b4b5f9a435983e01184ab9b",
+            "roughness": "7fbfac63f092619ae4e1b026b163b25afbc3357b"
+          },
           "verts": 886
         },
         "M": {
@@ -3923,6 +4148,13 @@
           "object": "Button_Up_Shirt_M",
           "polys": 856,
           "sha1": "208ae154176733be423c9442d4bcdbd55996418a",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "f7e5f50edf4cf874122bbd8f44e10e6cbfabb979",
+            "metallic": "8e1fa76af8f1bb48bb96f37d51051fa171ec6968",
+            "normal": "28aa250d4a0edbd59b4b5f9a435983e01184ab9b",
+            "roughness": "7fbfac63f092619ae4e1b026b163b25afbc3357b"
+          },
           "verts": 886
         }
       },
@@ -4160,6 +4392,13 @@
           "object": "Long_shirt_F",
           "polys": 946,
           "sha1": "446a8241cfd1f520e3ee21b318e2884870ce3024",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "45d5c359fa43159c2d29a8c6fc1f37efe77b1bc3",
+            "metallic": "1b459cfecec5a5f03ddb4bc680d96056dea13a75",
+            "normal": "6c2a05c451c57232704a3454614907c5699db784",
+            "roughness": "356de8a2cd292662498938e185e612078adff755"
+          },
           "verts": 989
         },
         "M": {
@@ -4179,6 +4418,13 @@
           "object": "Long_shirt_M",
           "polys": 946,
           "sha1": "437a06744d87f7889e4d8be1e8663a856b2276f1",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "45d5c359fa43159c2d29a8c6fc1f37efe77b1bc3",
+            "metallic": "1b459cfecec5a5f03ddb4bc680d96056dea13a75",
+            "normal": "6c2a05c451c57232704a3454614907c5699db784",
+            "roughness": "356de8a2cd292662498938e185e612078adff755"
+          },
           "verts": 989
         }
       },
@@ -4417,6 +4663,13 @@
           "object": "Singlet_Shirt_F",
           "polys": 1006,
           "sha1": "1f19b0146c73d88acac153aafc812eeb48ee77d5",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "ebbe334282551ea6a840ee9721d0e57b9de4d36f",
+            "metallic": "76f112d5791a076b314d4713f5b884f4f60728a2",
+            "normal": "4f7ad1c1ea49158c39af826bcedbecb12a4d0284",
+            "roughness": "a35e0f08d6e272659cc373944d08fb0dfe66c62d"
+          },
           "verts": 1072
         },
         "M": {
@@ -4436,6 +4689,13 @@
           "object": "Singlet_Shirt_M",
           "polys": 1006,
           "sha1": "36230dd49a0a34e2e343603042ba94ff97dabe02",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "ebbe334282551ea6a840ee9721d0e57b9de4d36f",
+            "metallic": "76f112d5791a076b314d4713f5b884f4f60728a2",
+            "normal": "4f7ad1c1ea49158c39af826bcedbecb12a4d0284",
+            "roughness": "a35e0f08d6e272659cc373944d08fb0dfe66c62d"
+          },
           "verts": 1072
         }
       },
@@ -4642,6 +4902,13 @@
           "object": "Denim_Shorts_F",
           "polys": 1182,
           "sha1": "4b7b806527f3e9dc9d5b8abb6807193e092f48bd",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "7f6cbe386eec4a4ed5b435a9a6baa87546b0c063",
+            "metallic": "9e3de6ff4338e17372031d4e732fbf271cfe4d4d",
+            "normal": "d9ba7870fb1d0ab31a071b49de777ca3b39376d3",
+            "roughness": "e0c7c1d7d5aaf2fccb3e1eaa6c7576d45fe01e5d"
+          },
           "verts": 1205
         },
         "M": {
@@ -4660,6 +4927,13 @@
           "object": "Denim_Shorts_M",
           "polys": 1182,
           "sha1": "0bb8d45c349293f4b418527bf88df73ae5c1e81e",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "7f6cbe386eec4a4ed5b435a9a6baa87546b0c063",
+            "metallic": "9e3de6ff4338e17372031d4e732fbf271cfe4d4d",
+            "normal": "d9ba7870fb1d0ab31a071b49de777ca3b39376d3",
+            "roughness": "e0c7c1d7d5aaf2fccb3e1eaa6c7576d45fe01e5d"
+          },
           "verts": 1205
         }
       },
@@ -4850,6 +5124,13 @@
           "object": "Gym_Shorts_F",
           "polys": 1232,
           "sha1": "a3897acdd907e88f951e55db74e4904aac54eca9",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "4c8fb48951e893ada1c5b278869e8a2295fd458c",
+            "metallic": "f860eb32624578ccd94c47f61565300f16c7d44f",
+            "normal": "83259d64c504579b22a61fdc89d226bcb26f5c16",
+            "roughness": "5122ab2aa90a6d8e1d10b25a7d159e219254e442"
+          },
           "verts": 1077
         },
         "M": {
@@ -4868,6 +5149,13 @@
           "object": "Gym_Shorts_M",
           "polys": 1232,
           "sha1": "c89c74bf36bfb7527cbe359a363918cf931fd258",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "4c8fb48951e893ada1c5b278869e8a2295fd458c",
+            "metallic": "f860eb32624578ccd94c47f61565300f16c7d44f",
+            "normal": "83259d64c504579b22a61fdc89d226bcb26f5c16",
+            "roughness": "5122ab2aa90a6d8e1d10b25a7d159e219254e442"
+          },
           "verts": 1077
         }
       },
@@ -5051,6 +5339,13 @@
           "object": "Leather_Pants_F",
           "polys": 1056,
           "sha1": "1717a22a3c8928aa1b3a537c1b2dd2948bc6ffb0",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "d8cb7e55d3cdc7871341b11e5c875a940bcaee0f",
+            "metallic": "e380b7b27caa8bf29b83b827e064d1d88c6e023c",
+            "normal": "9f5a3c9be528884ae25eafcd63763c597376cd5c",
+            "roughness": "c52cff3d089d1a8d279ce01af4625d48d1b61010"
+          },
           "verts": 1049
         },
         "M": {
@@ -5069,6 +5364,13 @@
           "object": "Leather_Pants_M",
           "polys": 1056,
           "sha1": "ceb158ac20a1484395c561377b5259d99f542e73",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "d8cb7e55d3cdc7871341b11e5c875a940bcaee0f",
+            "metallic": "e380b7b27caa8bf29b83b827e064d1d88c6e023c",
+            "normal": "9f5a3c9be528884ae25eafcd63763c597376cd5c",
+            "roughness": "c52cff3d089d1a8d279ce01af4625d48d1b61010"
+          },
           "verts": 1049
         }
       },
@@ -5254,6 +5556,10 @@
           "object": "Black_Tactical_Gloves_F",
           "polys": 1012,
           "sha1": "fff7b866e44472af1f895fd2d90b2e7ef40f3956",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "4def2de4eb1bd6722c86082ad1ac83838d2706b5"
+          },
           "verts": 524
         },
         "M": {
@@ -5272,6 +5578,10 @@
           "object": "Black_Tactical_Gloves_M",
           "polys": 1013,
           "sha1": "8f2fa92f446007ba1669f832caadd6865e156cb9",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "5eb92aecdf71327b224ba4d37acf5fa6dd25ae6f"
+          },
           "verts": 523
         }
       },
@@ -5511,6 +5821,10 @@
           "object": "Brown_Leather_Gloves_F",
           "polys": 1012,
           "sha1": "6f57572efa72f0c1c9af72debbd1355f534d3553",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "d057d02eb5bacc03bb936fb54ab118dcbb05f33e"
+          },
           "verts": 523
         },
         "M": {
@@ -5529,6 +5843,10 @@
           "object": "Brown_Leather_Gloves_M",
           "polys": 1012,
           "sha1": "5d8aa5ac32ebbbe4d075381d4fdd91faead1798b",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "814caab54c8876a05ecddd90db30452b1ad29b74"
+          },
           "verts": 524
         }
       },
@@ -5779,6 +6097,13 @@
           "object": "Boxing_Gloves_F",
           "polys": 1016,
           "sha1": "ec156de61e2ee62e8ed3c671217e1ea913a0c31f",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "3396d6d0c1876f91d506efedc14e94c51fd56c42",
+            "metallic": "be1aee42815bb1f777a0b3a1bc0ffefd34487984",
+            "normal": "50a0d3761ef54f535c68201a4d501f202785f286",
+            "roughness": "c662b9d597232da5c440b94cd4db7f2c5a90fb58"
+          },
           "verts": 1070
         },
         "M": {
@@ -5797,6 +6122,13 @@
           "object": "Boxing_Gloves_M",
           "polys": 1016,
           "sha1": "1901252c510021f8b1875e5af1e872a582cb182b",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "3396d6d0c1876f91d506efedc14e94c51fd56c42",
+            "metallic": "be1aee42815bb1f777a0b3a1bc0ffefd34487984",
+            "normal": "50a0d3761ef54f535c68201a4d501f202785f286",
+            "roughness": "c662b9d597232da5c440b94cd4db7f2c5a90fb58"
+          },
           "verts": 1070
         }
       },
@@ -5970,6 +6302,10 @@
           "object": "Rubber_Gloves_F",
           "polys": 1022,
           "sha1": "35efd166c395e48bbf9036780a87e7ba8a7150dc",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "8a902ab0388088de7423b4442571c0780e2ef496"
+          },
           "verts": 532
         },
         "M": {
@@ -5988,6 +6324,10 @@
           "object": "Rubber_Gloves_M",
           "polys": 1022,
           "sha1": "7a8252587a32e8b67d79d019a2b389709bf3b4a4",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "722d6626405c21100dc404f3dc0ea1ab2ed20a8b"
+          },
           "verts": 533
         }
       },
@@ -6231,6 +6571,10 @@
           "object": "Surgical_Gloves_F",
           "polys": 1022,
           "sha1": "34a11efb6115d2d2ae0024c01efe4f2c8118fbbc",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "debddc9e5c57407a442f9e1ef78f8d40dc1d4a4f"
+          },
           "verts": 531
         },
         "M": {
@@ -6249,6 +6593,10 @@
           "object": "Surgical_Gloves_M",
           "polys": 1021,
           "sha1": "ade76a75120f5e8b92856cc7d6f57edc7b50bea6",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "69621124f15538449822520d101ecd0655c1835b"
+          },
           "verts": 530
         }
       },
@@ -6495,6 +6843,13 @@
           "object": "Black_Canvas_Shoes_F",
           "polys": 1318,
           "sha1": "970ad322bf4e3403d1b857bebb1d5b2542bce04e",
+          "texture_dir": "A:/Zombera/clothes-fit/shoe-authored-textures-fix/Black_Canvas_Shoes",
+          "textures": {
+            "base_color": "441a23ae4cb1660be5d2a1193ae60792b7699a8e",
+            "metallic": "24980cb12c8bde3162920c9426a64c11fd998736",
+            "normal": "38df622e6a4d0cfa68a6586ce899139bb52c6177",
+            "roughness": "24980cb12c8bde3162920c9426a64c11fd998736"
+          },
           "verts": 1790
         },
         "M": {
@@ -6513,6 +6868,13 @@
           "object": "Black_Canvas_Shoes_M",
           "polys": 1318,
           "sha1": "968e78ccdb34ee7816d0ac5c9957d21cf97dcbb0",
+          "texture_dir": "A:/Zombera/clothes-fit/shoe-authored-textures-fix/Black_Canvas_Shoes",
+          "textures": {
+            "base_color": "441a23ae4cb1660be5d2a1193ae60792b7699a8e",
+            "metallic": "24980cb12c8bde3162920c9426a64c11fd998736",
+            "normal": "38df622e6a4d0cfa68a6586ce899139bb52c6177",
+            "roughness": "24980cb12c8bde3162920c9426a64c11fd998736"
+          },
           "verts": 1790
         }
       },
@@ -6825,6 +7187,13 @@
           "object": "Black_Dress_Shoes_F",
           "polys": 1251,
           "sha1": "7e77c37e90d6fea8a2b0829da7acd5b8227e5f19",
+          "texture_dir": "A:/Zombera/clothes-fit/shoe-authored-textures-fix/Black_Dress_Shoes",
+          "textures": {
+            "base_color": "b64a79afb096e7e66dfa1134b10c282ab3f5dec2",
+            "metallic": "58a0cf50835cee1f40d34e4d00462135e0285066",
+            "normal": "817316e694b01ce8e4ce4b2c7594e0e0c59da805",
+            "roughness": "58a0cf50835cee1f40d34e4d00462135e0285066"
+          },
           "verts": 1700
         },
         "M": {
@@ -6843,6 +7212,13 @@
           "object": "Black_Dress_Shoes_M",
           "polys": 1251,
           "sha1": "378bac12fbcbd6a22f9fc4fd17739818c968e24e",
+          "texture_dir": "A:/Zombera/clothes-fit/shoe-authored-textures-fix/Black_Dress_Shoes",
+          "textures": {
+            "base_color": "b64a79afb096e7e66dfa1134b10c282ab3f5dec2",
+            "metallic": "58a0cf50835cee1f40d34e4d00462135e0285066",
+            "normal": "817316e694b01ce8e4ce4b2c7594e0e0c59da805",
+            "roughness": "58a0cf50835cee1f40d34e4d00462135e0285066"
+          },
           "verts": 1700
         }
       },
@@ -7144,6 +7520,13 @@
           "object": "Black_Thongs_F",
           "polys": 1547,
           "sha1": "112839bc649f10d848038cdde4084654fcfd2548",
+          "texture_dir": "A:/Zombera/clothes-fit/shoe-authored-textures-fix/Black_Thongs",
+          "textures": {
+            "base_color": "fe1fc0a1cfdf61df39e3caff7c90167796eb570a",
+            "metallic": "94845c34c23de89a2157953a951993f2dea89b87",
+            "normal": "d449d914ee9fd4a312321490e3ae7aa3e67070a8",
+            "roughness": "94845c34c23de89a2157953a951993f2dea89b87"
+          },
           "verts": 2147
         },
         "M": {
@@ -7162,6 +7545,13 @@
           "object": "Black_Thongs_M",
           "polys": 1547,
           "sha1": "91e8d2b2a016cdff1427ed352540c3846a3d0450",
+          "texture_dir": "A:/Zombera/clothes-fit/shoe-authored-textures-fix/Black_Thongs",
+          "textures": {
+            "base_color": "fe1fc0a1cfdf61df39e3caff7c90167796eb570a",
+            "metallic": "94845c34c23de89a2157953a951993f2dea89b87",
+            "normal": "d449d914ee9fd4a312321490e3ae7aa3e67070a8",
+            "roughness": "94845c34c23de89a2157953a951993f2dea89b87"
+          },
           "verts": 2147
         }
       },
@@ -7472,6 +7862,13 @@
           "object": "Red_Joggers_F",
           "polys": 1524,
           "sha1": "bc383fced75aba3f97fb93909d67e5a0b2417ad6",
+          "texture_dir": "A:/Zombera/clothes-fit/shoe-authored-textures-fix/Red_Joggers",
+          "textures": {
+            "base_color": "11c4cb879a9f60a3400739216d1e6b59453f6aba",
+            "metallic": "19e15cae9073da3b08a2a1da236dc52b88d7600f",
+            "normal": "65253d75c08faaad93b3c0bbdfa8d479d2bd441c",
+            "roughness": "19e15cae9073da3b08a2a1da236dc52b88d7600f"
+          },
           "verts": 2289
         },
         "M": {
@@ -7490,6 +7887,13 @@
           "object": "Red_Joggers_M",
           "polys": 1524,
           "sha1": "c87b36cb03e675f7e7165193a7f3342aea4b04c1",
+          "texture_dir": "A:/Zombera/clothes-fit/shoe-authored-textures-fix/Red_Joggers",
+          "textures": {
+            "base_color": "11c4cb879a9f60a3400739216d1e6b59453f6aba",
+            "metallic": "19e15cae9073da3b08a2a1da236dc52b88d7600f",
+            "normal": "65253d75c08faaad93b3c0bbdfa8d479d2bd441c",
+            "roughness": "19e15cae9073da3b08a2a1da236dc52b88d7600f"
+          },
           "verts": 2289
         }
       },
@@ -7800,6 +8204,13 @@
           "object": "Brown_Cowboy_Boots_F",
           "polys": 1711,
           "sha1": "465b399e498e5d9b6abe2c695d48623b68d1fff7",
+          "texture_dir": "A:/Zombera/clothes-fit/shoe-authored-textures-fix/Brown_Cowboy_Boots",
+          "textures": {
+            "base_color": "a4194b901777b1650faf0b1610af4de94d4bc39b",
+            "metallic": "f2ea8da1e46d29ddc2ac0e7dcaed6875679a8541",
+            "normal": "d7dbab0b075b6321fc4622597672dfe2309e2f24",
+            "roughness": "f2ea8da1e46d29ddc2ac0e7dcaed6875679a8541"
+          },
           "verts": 1980
         },
         "M": {
@@ -7818,6 +8229,13 @@
           "object": "Brown_Cowboy_Boots_M",
           "polys": 1704,
           "sha1": "926295f2a8254b8523c61d7405f67146d3b39fdc",
+          "texture_dir": "A:/Zombera/clothes-fit/shoe-authored-textures-fix/Brown_Cowboy_Boots",
+          "textures": {
+            "base_color": "a4194b901777b1650faf0b1610af4de94d4bc39b",
+            "metallic": "f2ea8da1e46d29ddc2ac0e7dcaed6875679a8541",
+            "normal": "d7dbab0b075b6321fc4622597672dfe2309e2f24",
+            "roughness": "f2ea8da1e46d29ddc2ac0e7dcaed6875679a8541"
+          },
           "verts": 1980
         }
       },
@@ -8117,6 +8535,13 @@
           "object": "Hi_Vis_Pants_F",
           "polys": 792,
           "sha1": "7eea5112540d678038a4bf28f7b47ef32a098f12",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "061ddb4ea7a98b8432eecd7ce6cd931d5ef0bf4a",
+            "metallic": "13eccb8339f0c1637e1df48269031132fb49d5c7",
+            "normal": "b90ebc50c155ea4d8c33703f2333665fcb40eb91",
+            "roughness": "b5dd3d277ff869efe40c147f1d142f2f537da758"
+          },
           "verts": 820
         },
         "M": {
@@ -8135,6 +8560,13 @@
           "object": "Hi_Vis_Pants_M",
           "polys": 792,
           "sha1": "c911368b380f8991d4d57f72a36265e1a5006171",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "061ddb4ea7a98b8432eecd7ce6cd931d5ef0bf4a",
+            "metallic": "13eccb8339f0c1637e1df48269031132fb49d5c7",
+            "normal": "b90ebc50c155ea4d8c33703f2333665fcb40eb91",
+            "roughness": "b5dd3d277ff869efe40c147f1d142f2f537da758"
+          },
           "verts": 820
         }
       },
@@ -8318,6 +8750,13 @@
           "object": "Suit_Pants_F",
           "polys": 978,
           "sha1": "9c8a9ff69e477eda9c0e77d0c8c68fca6d57ca1c",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "464ced362273d76f759ba8fe06e0966ab6a2f68c",
+            "metallic": "c8320f5327b294a747bda11c21dfae4762cf49af",
+            "normal": "467d57712ad986136c9d1b42f72d0243e5e80805",
+            "roughness": "911164f0c3a03b2623ff5b5b35f46a99081f6c80"
+          },
           "verts": 1011
         },
         "M": {
@@ -8336,6 +8775,13 @@
           "object": "Suit_Pants_M",
           "polys": 978,
           "sha1": "5686ea0fe1a5a30e9b6d571a9962a3031e2707c5",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "464ced362273d76f759ba8fe06e0966ab6a2f68c",
+            "metallic": "c8320f5327b294a747bda11c21dfae4762cf49af",
+            "normal": "467d57712ad986136c9d1b42f72d0243e5e80805",
+            "roughness": "911164f0c3a03b2623ff5b5b35f46a99081f6c80"
+          },
           "verts": 1011
         }
       },
@@ -8552,6 +8998,13 @@
           "object": "Brown_Leather_Jacket_F",
           "polys": 804,
           "sha1": "ee2ab6500b8a39dee9f3c8bd7b7c0259d12a48e0",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "70ec86829a4d1375311311aec2d6780a0e76a619",
+            "metallic": "f0a69b446ddee4b4ec51b36739e7d2e7ad962952",
+            "normal": "c777f197c601e92444439bda76734fcde2849fcc",
+            "roughness": "925846ccbcb51a03961113eda2a2efa121080db4"
+          },
           "verts": 847
         },
         "M": {
@@ -8571,6 +9024,13 @@
           "object": "Brown_Leather_Jacket_M",
           "polys": 804,
           "sha1": "3b1f8db49b88c86e252cf4c8ee61ea3119d83ee9",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "70ec86829a4d1375311311aec2d6780a0e76a619",
+            "metallic": "f0a69b446ddee4b4ec51b36739e7d2e7ad962952",
+            "normal": "c777f197c601e92444439bda76734fcde2849fcc",
+            "roughness": "925846ccbcb51a03961113eda2a2efa121080db4"
+          },
           "verts": 847
         }
       },
@@ -8770,6 +9230,13 @@
           "object": "Denim_Jacket_F",
           "polys": 858,
           "sha1": "6be3fc29d98ef25a806003b31fee2cc26aa6b8a3",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "639614b1e18a5d2c38716cf66e58a72d3a1af17c",
+            "metallic": "0d7f5cd8a9160d9016f9ef0c06dd2c1b4aa6efe1",
+            "normal": "8f2c8a2ae428f4204d2dcf3db391f8261fa679f3",
+            "roughness": "e1587cb3fc94695b55164289147dbdfeeaacdeff"
+          },
           "verts": 903
         },
         "M": {
@@ -8788,6 +9255,13 @@
           "object": "Denim_Jacket_M",
           "polys": 858,
           "sha1": "b5c55039209a71373823c380ced610cbb60ab82b",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "639614b1e18a5d2c38716cf66e58a72d3a1af17c",
+            "metallic": "0d7f5cd8a9160d9016f9ef0c06dd2c1b4aa6efe1",
+            "normal": "8f2c8a2ae428f4204d2dcf3db391f8261fa679f3",
+            "roughness": "e1587cb3fc94695b55164289147dbdfeeaacdeff"
+          },
           "verts": 903
         }
       },
@@ -9050,6 +9524,13 @@
           "object": "Fur_Rimmed_Jacket_F",
           "polys": 948,
           "sha1": "cf23069b7b77654f5486f1f2414e3f9647d9fe21",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "d37ccd300620e333d23eee290b4fb2984fe87cc6",
+            "metallic": "eecb73553b10c07315c42f4b054118eac5a75b70",
+            "normal": "89b74b82c9aa1cd8b54ded856617b23ce42b6114",
+            "roughness": "e35499411eb59e45e4cf9927adf5444ac40e4736"
+          },
           "verts": 999
         },
         "M": {
@@ -9069,6 +9550,13 @@
           "object": "Fur_Rimmed_Jacket_M",
           "polys": 948,
           "sha1": "a98389dca8e01cdfbdee904d754c5d8f4812f9eb",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "d37ccd300620e333d23eee290b4fb2984fe87cc6",
+            "metallic": "eecb73553b10c07315c42f4b054118eac5a75b70",
+            "normal": "89b74b82c9aa1cd8b54ded856617b23ce42b6114",
+            "roughness": "e35499411eb59e45e4cf9927adf5444ac40e4736"
+          },
           "verts": 999
         }
       },
@@ -9264,6 +9752,13 @@
           "object": "Hi_Vis_Jacket_F",
           "polys": 992,
           "sha1": "27b879b95bb77374da0ad5ba543f467af6ed127b",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "4196468b1c52fa610da8848d7223d98f67b0ab81",
+            "metallic": "29945e3cd53e90451b8427a1143614afd6733546",
+            "normal": "2d0ebed51b5d139fe94e9388191a1bca48b7aca1",
+            "roughness": "4c9185460d44e73a73ee3739ee6f4e4c56903aa8"
+          },
           "verts": 1023
         },
         "M": {
@@ -9282,6 +9777,13 @@
           "object": "Hi_Vis_Jacket_M",
           "polys": 992,
           "sha1": "9381e9275d91de362dccc18bf2c6a713420a2488",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "4196468b1c52fa610da8848d7223d98f67b0ab81",
+            "metallic": "29945e3cd53e90451b8427a1143614afd6733546",
+            "normal": "2d0ebed51b5d139fe94e9388191a1bca48b7aca1",
+            "roughness": "4c9185460d44e73a73ee3739ee6f4e4c56903aa8"
+          },
           "verts": 1023
         }
       },
@@ -9502,6 +10004,13 @@
           "object": "High_Collared_Jacket_F",
           "polys": 900,
           "sha1": "9dd54cf36be62dabd4e19c5409f06a0b101dc3a9",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "7311689dbc2d49acb5d2ad62deda936880203352",
+            "metallic": "8e13319bf6eb344f36a1b03a42e03f8511f1723d",
+            "normal": "00988169efc6daf36ed4dd37dd9a08eae0c9b1f0",
+            "roughness": "1120f1f743ae497a383cab34c6201a924a0a3eee"
+          },
           "verts": 960
         },
         "M": {
@@ -9520,6 +10029,13 @@
           "object": "High_Collared_Jacket_M",
           "polys": 900,
           "sha1": "a51ad11995ddee1e42ceee49ca7e12308650d8a7",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "7311689dbc2d49acb5d2ad62deda936880203352",
+            "metallic": "8e13319bf6eb344f36a1b03a42e03f8511f1723d",
+            "normal": "00988169efc6daf36ed4dd37dd9a08eae0c9b1f0",
+            "roughness": "1120f1f743ae497a383cab34c6201a924a0a3eee"
+          },
           "verts": 960
         }
       },
@@ -9740,6 +10256,13 @@
           "object": "Plaid_Jacket_F",
           "polys": 932,
           "sha1": "dd2d7c015b5044bd65dcfaa1fd3965f7d02d05c3",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "6d3719f810162d9fc110a0706e81b999ba61fbd8",
+            "metallic": "6540b3dd3fa3f351b3ad7e92a5023abc6ad2ae53",
+            "normal": "4cf4d0f9539d4bc743731f0de023c4237e757dd6",
+            "roughness": "1ad2eee329b81e4f7d7d21b26514c37732c40d30"
+          },
           "verts": 986
         },
         "M": {
@@ -9758,6 +10281,13 @@
           "object": "Plaid_Jacket_M",
           "polys": 932,
           "sha1": "59cefebea7905c51000e9ff569a087d7f8cccd0f",
+          "texture_dir": "",
+          "textures": {
+            "base_color": "6d3719f810162d9fc110a0706e81b999ba61fbd8",
+            "metallic": "6540b3dd3fa3f351b3ad7e92a5023abc6ad2ae53",
+            "normal": "4cf4d0f9539d4bc743731f0de023c4237e757dd6",
+            "roughness": "1ad2eee329b81e4f7d7d21b26514c37732c40d30"
+          },
           "verts": 986
         }
       },

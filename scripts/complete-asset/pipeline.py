@@ -201,6 +201,7 @@ SHOE_INPUTS = dict((name, os.path.join(CLOTHES, "clothes-base.blend")) for name 
 sys.path.insert(0, HERE)
 import diag_sheet  # noqa: E402
 import gates  # noqa: E402
+import garment_record_textures as record_textures  # noqa: E402  (texture role compare)
 import items as registry  # noqa: E402
 import retopo_reuse  # noqa: E402  (the pure reuse decision: hash / budget / settings)
 import steps as steplib  # noqa: E402
@@ -3410,15 +3411,18 @@ def verify_records(run, ctx):
             cells.append({"item": item, "tag": tag,
                           "object": fp.get("object") or (item + SUFFIX[body]),
                           "label": "%s_%s" % (item, tag),
-                          "record": fp.get("sha1") or ""})
+                          "record": fp.get("sha1") or "",
+                          "record_textures": fp.get("textures") or {}})
     log = run.log("verify-records.log")
     use_stage("probe")
     text = blender([ctx.fitted, "--python", FINGERPRINT, "--",
                     "--objects", ",".join(cell["object"] for cell in cells),
-                    "--labels", ",".join(cell["label"] for cell in cells)], log)
+                    "--labels", ",".join(cell["label"] for cell in cells),
+                    "--textures"], log)
     data = _fingerprint_json(text)
     got = data.get("objects") or {}
     counts = {"EXACT": 0, "CHANGED": 0, "DIFF": 0, "NO_RECORD": 0}
+    texture_counts = {"EXACT": 0, "DIFF": 0, "NO_RECORD": 0}
     for cell in cells:
         local = (got.get(cell["label"]) or {}).get("sha1") or ""
         if not cell["record"]:
@@ -3439,6 +3443,22 @@ def verify_records(run, ctx):
             counts["DIFF"] += 1
             run.line("VERIFY|%s|DIFF(unexpected)|record=%s local=%s"
                      % (cell["label"], cell["record"], local))
+        # TEXTURES ARE PROVED SEPARATELY. A mesh-EXACT cell whose material now binds different
+        # bytes is a TEXTURE_DIFF, never a silent pass; the role is named.
+        local_textures = (got.get(cell["label"]) or {}).get("textures") or {}
+        if not cell["record_textures"]:
+            texture_counts["NO_RECORD"] += 1
+            run.line("TEXTURES|%s|NO_RECORD|no recorded textures" % cell["label"])
+        elif record_textures.exact(cell["record_textures"], local_textures):
+            texture_counts["EXACT"] += 1
+            run.line("TEXTURES|%s|EXACT|%d role(s)" % (cell["label"], len(local_textures)))
+        else:
+            texture_counts["DIFF"] += 1
+            texture_lines = record_textures.diffs(cell["item"], cell["tag"],
+                                                  cell["record_textures"], local_textures)
+            run.line("TEXTURES|%s|DIFF|%d role(s) differ" % (cell["label"], len(texture_lines)))
+            for line in texture_lines:
+                run.line(line)
     built = {row["source_object"] for row in ctx.rows}
     for name in registry.ITEMS:
         if name not in built:
@@ -3447,6 +3467,11 @@ def verify_records(run, ctx):
              (counts["DIFF"] == 0,
               "exact=%d changed=%d diff=%d no-record=%d"
               % (counts["EXACT"], counts["CHANGED"], counts["DIFF"], counts["NO_RECORD"])))
+    run.gate("21 recorded textures (built cells)",
+             (texture_counts["DIFF"] == 0,
+              "exact=%d diff=%d no-record=%d"
+              % (texture_counts["EXACT"], texture_counts["DIFF"],
+                 texture_counts["NO_RECORD"])))
 
 
 # ---------------------------------------------------------------------------------------- command line
