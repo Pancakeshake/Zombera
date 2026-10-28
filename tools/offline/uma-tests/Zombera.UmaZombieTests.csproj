@@ -1,0 +1,70 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>Zombera.OfflineTests</RootNamespace>
+    <AssemblyName>Zombera.OfflineTests</AssemblyName>
+    <!-- Linked Unity sources use null-conditional / switch expressions; no unsafe code. -->
+    <NoWarn>$(NoWarn);CS0618;CS0169;CS0649</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>C:\Program Files\Unity\Hub\Editor\6000.3.10f1-x86_64\Editor\Data\Managed\UnityEngine\UnityEngine.CoreModule.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <!-- UnitRole and friends: Zombera.Gameplay as built from THIS worktree by compile\Build-Offline.ps1. -->
+    <Reference Include="Zombera.Gameplay">
+      <HintPath>..\compile\out\ours\Zombera.Gameplay\Zombera.Gameplay.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+  <!-- Test fixtures (copies of real civilian sidecars). -->
+  <ItemGroup>
+    <None Include="UmaZombies\Fixtures\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!--
+    Sources under test, linked (never copied) from the UMA-zombies worktree.
+    Wildcards on purpose: later tasks only add .cs files, they never edit this project.
+  -->
+  <ItemGroup>
+    <Compile Include="..\..\..\Assets\01_Game\00_Framework\AI\Scripts\UmaZombies\**\*.cs">
+      <Link>Linked\UmaZombies\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\00_Framework\AI\Scripts\Turning\**\*.cs">
+      <Link>Linked\Turning\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <!-- Unity glue: needs Zombera.Core / Zombera.AI types the harness does not reference. Proved by compile\Build-Offline.ps1. -->
+    <Compile Remove="..\..\..\Assets\01_Game\00_Framework\AI\Scripts\Turning\DeathTurnService*.cs" />
+    <Compile Remove="..\..\..\Assets\01_Game\00_Framework\AI\Scripts\Turning\UnitTurnedEvent.cs" />
+    <Compile Remove="..\..\..\Assets\01_Game\00_Framework\AI\Scripts\Turning\UnitCollapsedEvent.cs" />
+    <Compile Remove="..\..\..\Assets\01_Game\00_Framework\AI\Scripts\Turning\OutbreakCollapseDirector.cs" />
+    <Compile Remove="..\..\..\Assets\01_Game\00_Framework\AI\Scripts\Turning\OutbreakCollapseCandidate.cs" />
+    <Compile Remove="..\..\..\Assets\01_Game\00_Framework\AI\Scripts\Turning\DormantBody.cs" />
+    <Compile Remove="..\..\..\Assets\01_Game\00_Framework\AI\Scripts\Turning\DormantBodyWatcher.cs" />
+    <Compile Include="..\..\..\Assets\Editor\UmaExport\UmaZombie\**\*.cs">
+      <Link>Linked\UmaZombie\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- Local harness sources: shims + tests (including tests\UmaZombies\**). -->
+  <ItemGroup>
+    <Compile Include="Shims\**\*.cs" />
+    <Compile Include="UmaZombies\**\*.cs" />
+    <Compile Include="*.cs" />
+  </ItemGroup>
+
+</Project>

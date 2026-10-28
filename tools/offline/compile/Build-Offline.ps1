@@ -1,11 +1,15 @@
-<#
-  Offline compile check for the grandplan worktree (Windows PowerShell 5.1).
+﻿<#
+  Offline compile check for the UMA-zombies worktree (Windows PowerShell 5.1).
 
   Builds, with the .NET SDK's Roslyn and Unity's own reference assemblies, the eight
   assemblies touched by the uncommitted work -- once from the worktree ("ours") and once
   from HEAD ("baseline"). Nothing is written into A:\Zombera: Unity's generated csproj
   files are only READ as templates for TargetFramework / LangVersion / DefineConstants /
   NoWarn / references.
+
+  Every path is a parameter. -Worktree defaults to the worktree this script lives in
+  ($PSScriptRoot\..\..\..), so the same file works in any checkout. -LiveRoot is the
+  Unity build-input checkout whose *.csproj and Library\ScriptAssemblies are read.
 
   Usage:
       powershell -File tools\offline\compile\Build-Offline.ps1
@@ -14,24 +18,45 @@
 
   Output: tools\offline\compile\out\<label>\<assembly>.log / .errors.txt / .warnings.txt
           and a one-line verdict per assembly on the console.
+  Exit:   0 when every "ours" assembly built, 1 otherwise.
 #>
 [CmdletBinding()]
 param(
     [ValidateSet('all', 'ours', 'baseline')]
     [string]$Only = 'all',
-    [switch]$KeepBaseline
+    [switch]$KeepBaseline,
+    # Defaults are applied after binding: $PSScriptRoot is not set yet while an advanced
+    # script's parameter defaults are evaluated (Windows PowerShell 5.1).
+    [string]$Worktree,
+    [string]$LiveRoot = 'A:\Zombera',
+    [string]$UnityManaged = 'C:\Program Files\Unity\Hub\Editor\6000.3.10f1-x86_64\Editor\Data\Managed\UnityEngine'
 )
 
 $ErrorActionPreference = 'Stop'
 
-$Worktree = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
-$LiveRoot = 'A:\Zombera'
+if ([string]::IsNullOrWhiteSpace($Worktree)) { $Worktree = Join-Path $PSScriptRoot '..\..\..' }
+$Worktree = (Resolve-Path -Path $Worktree).Path
+
+# One build at a time: gen/, baseline/ and out/ are shared, so parallel agents would corrupt each other.
+# Never released explicitly - process exit abandons it, and the next waiter takes it via AbandonedMutexException.
+$compileMutex = New-Object System.Threading.Mutex($false, 'Global\ZomberaUmaZombiesOfflineCompile')
+try { [void]$compileMutex.WaitOne([TimeSpan]::FromMinutes(20)) } catch [System.Threading.AbandonedMutexException] { }
 $GenDir = Join-Path $PSScriptRoot 'gen'
 $BaselineDir = Join-Path $PSScriptRoot 'baseline'
 $OutRoot = Join-Path $PSScriptRoot 'out'
 
-$UnityManaged = 'C:\Program Files\Unity\Hub\Editor\6000.3.10f1-x86_64\Editor\Data\Managed\UnityEngine'
-$ScriptAssemblies = Join-Path $LiveRoot 'Library\ScriptAssemblies'
+# NEVER compile against the live editor's ScriptAssemblies: Roslyn holds the DLLs open for the whole build, and Unity's
+# own recompile then fails with "Copying the file failed: being used by another process" in whichever chat holds the editor.
+# Reference a private snapshot instead, refreshed only when it is missing or older than the live folder's newest DLL.
+$LiveScriptAssemblies = Join-Path $LiveRoot 'Library\ScriptAssemblies'
+$ScriptAssemblies = Join-Path $PSScriptRoot 'script-assemblies-snapshot'
+$liveNewest = Get-ChildItem $LiveScriptAssemblies -Filter *.dll -ErrorAction SilentlyContinue | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+$snapNewest = Get-ChildItem $ScriptAssemblies -Filter *.dll -ErrorAction SilentlyContinue | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+if ($liveNewest -and (-not $snapNewest -or $snapNewest.LastWriteTimeUtc -lt $liveNewest.LastWriteTimeUtc)) {
+    New-Item -ItemType Directory -Force -Path $ScriptAssemblies | Out-Null
+    Copy-Item (Join-Path $LiveScriptAssemblies '*.dll') $ScriptAssemblies -Force
+    Write-Host "script-assemblies snapshot refreshed from $LiveScriptAssemblies"
+}
 
 # The SDK's own MSBuild has no .NET Framework targeting pack. The net461 reference pack
 # (NuGet cache) is used only so GetReferenceAssemblyPaths succeeds; NoStdLib=true makes the
@@ -441,3 +466,15 @@ if ($baselineResults.Count -gt 0 -and $oursResults.Count -gt 0) {
         }
     }
 }
+
+# The harness verdict is about "ours": a baseline failure is information, not the result.
+if ($Only -eq 'baseline') { exit 0 }
+
+$oursFailed = @($oursResults | Where-Object { -not $_.Skipped -and -not $_.Ok })
+if ($oursFailed.Count -gt 0) {
+    Write-Host ''
+    Write-Host ("compile FAIL: {0} assembly/assemblies did not build" -f $oursFailed.Count)
+    exit 1
+}
+
+exit 0

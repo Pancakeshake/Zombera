@@ -1,4 +1,5 @@
 param(
+    # UMA-zombies worktree by default ($PSScriptRoot-relative); pass -Root for another checkout.
     [string]$Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 )
 

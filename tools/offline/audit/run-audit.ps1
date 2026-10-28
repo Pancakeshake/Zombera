@@ -1,4 +1,5 @@
 param(
+    # UMA-zombies worktree by default ($PSScriptRoot-relative); pass -Root for another checkout.
     [string]$Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path,
     [switch]$Baseline
 )
@@ -14,7 +15,7 @@ if ($LASTEXITCODE -ne 0) { throw 'live run failed' }
 
 if (-not $Baseline) { return }
 
-# Baseline self-test: HEAD (the branch has no OutbreakGate) inside tools/offline/audit/baseline.
+# Baseline self-test: HEAD inside tools/offline/audit/baseline (generated, not source).
 $baselineRoot = Join-Path $PSScriptRoot 'baseline'
 $dest = Join-Path $baselineRoot 'HEAD'
 $zip = Join-Path $baselineRoot 'head.zip'

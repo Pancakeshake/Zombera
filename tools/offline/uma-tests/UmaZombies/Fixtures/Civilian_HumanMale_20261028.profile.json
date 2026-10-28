@@ -1,0 +1,318 @@
+{
+    "race": "HumanMale",
+    "seed": 20261028,
+    "atlasSize": 1024,
+    "profile": {
+        "raceName": "HumanMale",
+        "bodyValues": [
+            {
+                "dnaName": "skinGreenness",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "skinBlueness",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "skinRedness",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "height",
+                "dnaValue": 0.40865030884742739
+            },
+            {
+                "dnaName": "headSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "headWidth",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "neckThickness",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "armLength",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "forearmLength",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "armWidth",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "forearmWidth",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "handsSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "feetSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "legSeparation",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "upperMuscle",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "lowerMuscle",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "upperWeight",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "lowerWeight",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "legsSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "belly",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "waist",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "gluteusSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "earsSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "earsPosition",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "earsRotation",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "noseSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "noseCurve",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "noseWidth",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "noseInclination",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "nosePosition",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "nosePronounced",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "noseFlatten",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "chinSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "chinPronounced",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "chinPosition",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "mandibleSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "jawsSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "jawsPosition",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "cheekSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "cheekPosition",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "lowCheekPronounced",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "lowCheekPosition",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "foreheadSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "foreheadPosition",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "lipsSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "mouthSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "eyeRotation",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "eyeSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "breastSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "eyeSpacing",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "bodyFitness",
+                "dnaValue": 0.501960813999176
+            }
+        ],
+        "wardrobeSelection": {
+            "entries": [
+                {
+                    "slotName": "Hair",
+                    "recipeName": "MaleHairSlick01_Recipe"
+                },
+                {
+                    "slotName": "Beard",
+                    "recipeName": "MaleBeard2"
+                },
+                {
+                    "slotName": "Cape",
+                    "recipeName": "Backpack_M_Recipe"
+                },
+                {
+                    "slotName": "Chest",
+                    "recipeName": "Shirt_Shell_Recipe"
+                },
+                {
+                    "slotName": "Feet",
+                    "recipeName": "Boots_Recipe"
+                },
+                {
+                    "slotName": "Helmet",
+                    "recipeName": "Camo_Hat_M_Recipe"
+                },
+                {
+                    "slotName": "Legs",
+                    "recipeName": "Camo_Pants_M_Recipe"
+                },
+                {
+                    "slotName": "Shoulders",
+                    "recipeName": "Backpack_Straps_M_Recipe"
+                }
+            ]
+        },
+        "skinColor": {
+            "r": 0.9300000071525574,
+            "g": 0.7799999713897705,
+            "b": 0.6399999856948853,
+            "a": 1.0
+        },
+        "hairColor": {
+            "r": 0.45219942927360537,
+            "g": 0.3718760013580322,
+            "b": 0.2563261389732361,
+            "a": 1.0
+        },
+        "eyeColor": {
+            "r": 0.3491908311843872,
+            "g": 0.4891781508922577,
+            "b": 0.5999366641044617,
+            "a": 1.0
+        }
+    },
+    "wardrobe": [
+        {
+            "slotName": "Hair",
+            "recipeName": "MaleHairSlick01_Recipe",
+            "guid": "75611b25b76dfcd4facf747f35d19f26",
+            "path": "Assets/UMA/Content/Contrib/MaleHairSlick01/MaleHairSlick01_Recipe.asset"
+        },
+        {
+            "slotName": "Beard",
+            "recipeName": "MaleBeard2",
+            "guid": "506e811243229714bb4e2386dcbc08d3",
+            "path": "Assets/UMA/Content/Example/HumanMale/Recipes/WardrobeRecipes/MaleBeard2.asset"
+        },
+        {
+            "slotName": "Cape",
+            "recipeName": "Backpack_M_Recipe",
+            "guid": "30edf5d5c0f825541b4f48b0096ca533",
+            "path": "Assets/01_Game/03_Characters/Clothing/Cape/Backpack_M/UMA_Backpack_M/Backpack_M_Recipe.asset"
+        },
+        {
+            "slotName": "Chest",
+            "recipeName": "Shirt_Shell_Recipe",
+            "guid": "d98f1e5567902904d966dad908e2e4fc",
+            "path": "Assets/01_Game/03_Characters/Clothing/Chest/Shirt_Shell/UMA_Shirt_Shell/Shirt_Shell_Recipe.asset"
+        },
+        {
+            "slotName": "Feet",
+            "recipeName": "Boots_Recipe",
+            "guid": "7ac8b187eb8f0b6419847626f0e4f613",
+            "path": "Assets/01_Game/03_Characters/Clothing/Feet/Boots/UMA_Boots/Boots_Recipe.asset"
+        },
+        {
+            "slotName": "Helmet",
+            "recipeName": "Camo_Hat_M_Recipe",
+            "guid": "1e987acef69c2ed4cb3e5a059c8a1d2e",
+            "path": "Assets/01_Game/03_Characters/Clothing/Helmet/Camo_Hat_M/UMA_Camo_Hat_M/Camo_Hat_M_Recipe.asset"
+        },
+        {
+            "slotName": "Legs",
+            "recipeName": "Camo_Pants_M_Recipe",
+            "guid": "68265ec5adcb9ae45b7e5586cab91855",
+            "path": "Assets/01_Game/03_Characters/Clothing/Legs/Camo_Pants_M/UMA_Camo_Pants_M/Camo_Pants_M_Recipe.asset"
+        },
+        {
+            "slotName": "Shoulders",
+            "recipeName": "Backpack_Straps_M_Recipe",
+            "guid": "88810033cd79122448520e7108823b68",
+            "path": "Assets/01_Game/03_Characters/Clothing/Shoulders/Backpack_Straps_M/UMA_Backpack_Straps_M/Backpack_Straps_M_Recipe.asset"
+        }
+    ]
+}

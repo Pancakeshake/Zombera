@@ -1,0 +1,296 @@
+{
+    "race": "HumanFemale",
+    "seed": 20262027,
+    "atlasSize": 1024,
+    "profile": {
+        "raceName": "HumanFemale",
+        "bodyValues": [
+            {
+                "dnaName": "height",
+                "dnaValue": 0.5594094395637512
+            },
+            {
+                "dnaName": "headSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "headWidth",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "neckThickness",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "armLength",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "forearmLength",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "armWidth",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "forearmWidth",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "handsSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "feetSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "legSeparation",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "upperMuscle",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "lowerMuscle",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "upperWeight",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "lowerWeight",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "legsSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "belly",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "waist",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "gluteusSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "earsSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "earsPosition",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "earsRotation",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "noseSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "noseCurve",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "noseWidth",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "noseInclination",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "nosePosition",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "nosePronounced",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "noseFlatten",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "chinSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "chinPronounced",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "chinPosition",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "mandibleSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "jawsSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "jawsPosition",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "cheekSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "cheekPosition",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "lowCheekPronounced",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "lowCheekPosition",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "foreheadSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "foreheadPosition",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "lipsSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "mouthSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "eyeRotation",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "eyeSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "breastSize",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "breastCleavage",
+                "dnaValue": 0.501960813999176
+            },
+            {
+                "dnaName": "eyeSpacing",
+                "dnaValue": 0.501960813999176
+            }
+        ],
+        "wardrobeSelection": {
+            "entries": [
+                {
+                    "slotName": "Hair",
+                    "recipeName": "FemalePonyTail_Recipe"
+                },
+                {
+                    "slotName": "Cape",
+                    "recipeName": "Backpack_F_Recipe"
+                },
+                {
+                    "slotName": "Chest",
+                    "recipeName": "White_Shirt_F_Recipe"
+                },
+                {
+                    "slotName": "Feet",
+                    "recipeName": "Camo_Boots_F_Recipe"
+                },
+                {
+                    "slotName": "Helmet",
+                    "recipeName": "Camo_Hat_F_Recipe"
+                },
+                {
+                    "slotName": "Legs",
+                    "recipeName": "Camo_Pants_F_Recipe"
+                },
+                {
+                    "slotName": "Shoulders",
+                    "recipeName": "Backpack_Straps_F_Recipe"
+                }
+            ]
+        },
+        "skinColor": {
+            "r": 0.9800000190734863,
+            "g": 0.8600000143051148,
+            "b": 0.7799999713897705,
+            "a": 1.0
+        },
+        "hairColor": {
+            "r": 0.24203671514987946,
+            "g": 0.19261954724788667,
+            "b": 0.12961037456989289,
+            "a": 1.0
+        },
+        "eyeColor": {
+            "r": 0.3109825849533081,
+            "g": 0.4388551115989685,
+            "b": 0.5393626689910889,
+            "a": 1.0
+        }
+    },
+    "wardrobe": [
+        {
+            "slotName": "Hair",
+            "recipeName": "FemalePonyTail_Recipe",
+            "guid": "b1cd665aba1e0b1419a57a38c1f4d3dc",
+            "path": "Assets/UMA/Content/Contrib/FemalePonyTail/FemalePonyTail_Recipe.asset"
+        },
+        {
+            "slotName": "Cape",
+            "recipeName": "Backpack_F_Recipe",
+            "guid": "bc0487b370928cb4d8cd743e812e7856",
+            "path": "Assets/01_Game/03_Characters/Clothing/Cape/Backpack_F/UMA_Backpack_F/Backpack_F_Recipe.asset"
+        },
+        {
+            "slotName": "Chest",
+            "recipeName": "White_Shirt_F_Recipe",
+            "guid": "132590e586d376849a74006f761f1de9",
+            "path": "Assets/01_Game/03_Characters/Clothing/Chest/White_Shirt_F/UMA_White_Shirt_F/White_Shirt_F_Recipe.asset"
+        },
+        {
+            "slotName": "Feet",
+            "recipeName": "Camo_Boots_F_Recipe",
+            "guid": "3e6a3f8a968b90b4bb0c53e6a4d55277",
+            "path": "Assets/01_Game/03_Characters/Clothing/Feet/Camo_Boots_F/UMA_Camo_Boots_F/Camo_Boots_F_Recipe.asset"
+        },
+        {
+            "slotName": "Helmet",
+            "recipeName": "Camo_Hat_F_Recipe",
+            "guid": "00abf7be811178b4c9be0e0aecb26bc7",
+            "path": "Assets/01_Game/03_Characters/Clothing/Helmet/Camo_Hat_F/UMA_Camo_Hat_F/Camo_Hat_F_Recipe.asset"
+        },
+        {
+            "slotName": "Legs",
+            "recipeName": "Camo_Pants_F_Recipe",
+            "guid": "8cc4204e4e7088941a65fc7f0672a494",
+            "path": "Assets/01_Game/03_Characters/Clothing/Legs/Camo_Pants_F/UMA_Camo_Pants_F/Camo_Pants_F_Recipe.asset"
+        },
+        {
+            "slotName": "Shoulders",
+            "recipeName": "Backpack_Straps_F_Recipe",
+            "guid": "19f37088efad78841b80610053dc3eab",
+            "path": "Assets/01_Game/03_Characters/Clothing/Shoulders/Backpack_Straps_F/UMA_Backpack_Straps_F/Backpack_Straps_F_Recipe.asset"
+        }
+    ]
+}
