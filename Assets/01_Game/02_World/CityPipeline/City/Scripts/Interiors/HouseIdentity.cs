@@ -1,0 +1,139 @@
+// Self-registering house identity (design §1.2): no Update, no scene scans. OnEnable builds one HouseInstance from
+// the transform and the plan asset and registers it with HouseRegistry; OnDisable unregisters it. A missing plan is
+// still registered, with the street-facing marker's footprint (or the renderer bounds) as the containment fallback.
+
+using System.Collections.Generic;
+using UnityEngine;
+using Zombera.Interiors;
+
+namespace Zombera.World.City.Interiors
+{
+    /// <summary>Marks a source building or proxy as a house and keeps the registry in sync with its lifetime.</summary>
+    public sealed class HouseIdentity : MonoBehaviour
+    {
+        private static readonly HashSet<string> _warnedArchetypes = new();
+
+        [SerializeField] private HousePlanAsset _plan;
+
+        private bool _registered;
+        private int _houseId;
+
+        public HousePlanAsset Plan => _plan;
+
+        private void OnEnable()
+        {
+            if (_registered) return;
+
+            var plan = _plan != null ? _plan.Plan : null;
+            if (plan == null) WarnMissingPlan();
+
+            ResolveFallback(plan, out var footprint, out var height);
+            var instance = new HouseInstance
+            {
+                Plan = plan,
+                Position = transform.position,
+                Rotation = transform.rotation,
+                ArchetypeKey = ArchetypeKey(),
+                FallbackFootprintXZ = footprint,
+                FallbackHeight = height,
+                IsInteractive = true,
+            };
+            ResolveFrontDoor(plan, instance);
+
+            _houseId = HouseRegistry.Register(instance);
+            _registered = true;
+        }
+
+        private void OnDisable()
+        {
+            if (!_registered) return;
+            HouseRegistry.Unregister(_houseId);
+            _houseId = 0;
+            _registered = false;
+        }
+
+        private string ArchetypeKey() =>
+            _plan != null && !string.IsNullOrEmpty(_plan.ArchetypeKey) ? _plan.ArchetypeKey : gameObject.name;
+
+        private void WarnMissingPlan()
+        {
+            var key = ArchetypeKey();
+            if (!_warnedArchetypes.Add(key)) return;
+            Debug.LogWarning(
+                "[HouseIdentity] no HousePlanAsset for archetype '" + key + "'; registering footprint fallback.", this);
+        }
+
+        private void ResolveFallback(HousePlanData plan, out Rect footprint, out float height)
+        {
+            var hasBounds = TryGetRendererBounds(out var bounds);
+            var marker = GetComponent<CityBuildingStreetFacingMarker>();
+
+            if (marker != null && marker.footprintXZ.width > 0f && marker.footprintXZ.height > 0f)
+                footprint = marker.footprintXZ;
+            else if (hasBounds)
+                footprint = Rect.MinMaxRect(bounds.min.x, bounds.min.z, bounds.max.x, bounds.max.z);
+            else
+                footprint = new Rect(transform.position.x - 3f, transform.position.z - 3f, 6f, 6f);
+
+            height = plan != null
+                ? plan.storeyCount * plan.storeyHeight
+                : hasBounds ? bounds.size.y : 6f;
+        }
+
+        private bool TryGetRendererBounds(out Bounds bounds)
+        {
+            var renderers = GetComponentsInChildren<Renderer>(true);
+            bounds = default;
+            if (renderers.Length == 0) return false;
+
+            bounds = renderers[0].bounds;
+            for (var i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+            return true;
+        }
+
+        /// <summary>Front door record -> a world floor point and the outward XZ direction of that opening.</summary>
+        private void ResolveFrontDoor(HousePlanData plan, HouseInstance instance)
+        {
+            instance.FrontDoorWorld = Vector3.zero;
+            instance.FrontDoorOutward = Vector3.zero;
+            if (plan == null || plan.doors == null) return;
+
+            for (var i = 0; i < plan.doors.Length; i++)
+            {
+                var door = plan.doors[i];
+                if (door == null || !door.isFront) continue;
+
+                ResolveDoorPoint(plan, door, out var local, out var outward);
+                instance.FrontDoorWorld = transform.TransformPoint(local);
+                instance.FrontDoorOutward = transform.TransformDirection(outward);
+                return;
+            }
+        }
+
+        private static void ResolveDoorPoint(
+            HousePlanData plan, HouseDoorRecord door, out Vector3 local, out Vector3 outward)
+        {
+            if (door.vertical)
+            {
+                var x = plan.originLocal.x + door.line * plan.cellSize;
+                var z = plan.originLocal.z + (door.span + 0.5f) * plan.cellSize;
+                local = new Vector3(x, plan.StoreyBaseLocalY(door.storey), z);
+                outward = new Vector3(OutwardSign(plan, door.storey, door.line - 1, door.span, door.line, door.span), 0f, 0f);
+                return;
+            }
+
+            var hx = plan.originLocal.x + (door.span + 0.5f) * plan.cellSize;
+            var hz = plan.originLocal.z + door.line * plan.cellSize;
+            local = new Vector3(hx, plan.StoreyBaseLocalY(door.storey), hz);
+            outward = new Vector3(0f, 0f, OutwardSign(plan, door.storey, door.span, door.line - 1, door.span, door.line));
+        }
+
+        /// <summary>+1 when only the negative-side cell is occupied (the outside is positive), else -1.</summary>
+        private static float OutwardSign(HousePlanData plan, int storey, int negX, int negZ, int posX, int posZ)
+        {
+            var negativeSide = plan.IsOccupied(storey, negX, negZ);
+            var positiveSide = plan.IsOccupied(storey, posX, posZ);
+            return negativeSide && !positiveSide ? 1f : -1f;
+        }
+    }
+}

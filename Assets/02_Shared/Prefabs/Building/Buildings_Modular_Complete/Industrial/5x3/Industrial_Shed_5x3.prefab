@@ -187,6 +187,7 @@ GameObject:
   m_Component:
   - component: {fileID: 4883033592210619522}
   - component: {fileID: 1236542886703343231}
+  - component: {fileID: 8307396173427158103}
   m_Layer: 0
   m_Name: Industrial_Shed_5x3
   m_TagString: Untagged
@@ -230,6 +231,19 @@ MonoBehaviour:
   m_EditorClassIdentifier: Zombera.World.City::Zombera.World.City.BuildingDoorAnchor
   hasDoor: 1
   doorYawOffset: 270
+--- !u!114 &8307396173427158103
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2323409831314795309}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4aac0e349ff67474c89c0686a3cc2574, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.World.City::Zombera.World.City.Interiors.HouseIdentity
+  _plan: {fileID: 11400000, guid: 5d80b8fb7cd14e54a9458e95534d5cb2, type: 2}
 --- !u!1 &2415917280266587112
 GameObject:
   m_ObjectHideFlags: 0

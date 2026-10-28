@@ -50692,6 +50692,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2164134866665354887}
   - component: {fileID: 2313221574187481483}
+  - component: {fileID: 1270192518133490543}
   m_Layer: 0
   m_Name: CityCore_SkyScraper_6x4_4
   m_TagString: Untagged
@@ -50735,6 +50736,19 @@ MonoBehaviour:
   m_EditorClassIdentifier: Zombera.World.City::Zombera.World.City.BuildingDoorAnchor
   hasDoor: 1
   doorYawOffset: 90
+--- !u!114 &1270192518133490543
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5720487999477176195}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4aac0e349ff67474c89c0686a3cc2574, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.World.City::Zombera.World.City.Interiors.HouseIdentity
+  _plan: {fileID: 11400000, guid: 98a39b88ce7937247a83c5f45b1b6367, type: 2}
 --- !u!1 &5721190122184383141
 GameObject:
   m_ObjectHideFlags: 0

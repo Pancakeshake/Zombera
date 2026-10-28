@@ -42,6 +42,7 @@ GameObject:
   m_Component:
   - component: {fileID: 7228524006446939548}
   - component: {fileID: 5367285351098641896}
+  - component: {fileID: 2494699893888146215}
   m_Layer: 0
   m_Name: Commercial_4x4
   m_TagString: Untagged
@@ -85,6 +86,19 @@ MonoBehaviour:
   m_EditorClassIdentifier: Zombera.World.City::Zombera.World.City.BuildingDoorAnchor
   hasDoor: 1
   doorYawOffset: 270
+--- !u!114 &2494699893888146215
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2373270607085581202}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4aac0e349ff67474c89c0686a3cc2574, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.World.City::Zombera.World.City.Interiors.HouseIdentity
+  _plan: {fileID: 11400000, guid: f02f8d303d624484891f33fb04b62ef1, type: 2}
 --- !u!1 &2734031387286841587
 GameObject:
   m_ObjectHideFlags: 0

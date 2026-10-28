@@ -1,9 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 using Zombera.World.Roads;
-#if UNITY_EDITOR
-using UnityEditor;
-#endif
 
 namespace Zombera.World.City
 {
@@ -185,7 +182,9 @@ namespace Zombera.World.City
         private static void ClearOldFenceContainer(Transform areaTransform)
         {
             var oldFences = areaTransform.Find("Fences");
-            if (oldFences != null) Undo.DestroyObjectImmediate(oldFences.gameObject);
+            // Through CityGeneratedUndo, not Undo.DestroyObjectImmediate: a raw destroy record serializes every
+            // old fence piece, and a pipeline run (SuppressRecords) must push no record at all.
+            if (oldFences != null) CityGeneratedUndo.DestroyGenerated(oldFences.gameObject);
         }
 
         private static Transform CreateFenceContainer(Transform areaTransform)

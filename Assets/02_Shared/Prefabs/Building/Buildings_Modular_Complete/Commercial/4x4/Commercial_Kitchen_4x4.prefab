@@ -509,6 +509,7 @@ GameObject:
   m_Component:
   - component: {fileID: 7710069112449729711}
   - component: {fileID: 1161783490472028395}
+  - component: {fileID: 5782640930897540628}
   m_Layer: 0
   m_Name: Commercial_Kitchen_4x4
   m_TagString: Untagged
@@ -552,6 +553,19 @@ MonoBehaviour:
   m_EditorClassIdentifier: Zombera.World.City::Zombera.World.City.BuildingDoorAnchor
   hasDoor: 1
   doorYawOffset: 180
+--- !u!114 &5782640930897540628
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6627983971304908411}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4aac0e349ff67474c89c0686a3cc2574, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.World.City::Zombera.World.City.Interiors.HouseIdentity
+  _plan: {fileID: 11400000, guid: e8bf255951814d041a3e3af6f63e5192, type: 2}
 --- !u!1 &6700350292463571434
 GameObject:
   m_ObjectHideFlags: 0

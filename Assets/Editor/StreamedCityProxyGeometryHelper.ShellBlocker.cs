@@ -63,6 +63,9 @@ namespace Zombera.Editor
 
             RemoveExistingShellBlocker(proxyRoot.transform);
 
+            // A baked plan gives real doorways; without one, keep today's shell-mesh blocker.
+            if (TryEnsurePlanBlocker(proxyRoot)) return true;
+
             var shellMesh = ResolveShellMesh(proxyRoot.transform);
             if (shellMesh == null)
             {

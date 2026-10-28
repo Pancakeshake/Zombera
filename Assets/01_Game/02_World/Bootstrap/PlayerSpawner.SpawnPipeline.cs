@@ -114,7 +114,7 @@ namespace Zombera.Characters
 
         private void SpawnPlayer()
         {
-            var spawnPosition = ResolveMainSpawnPosition();
+            var spawnPosition = ResolveHouseAwareSpawnPosition();
             if (float.IsNaN(spawnPosition.x))
             {
                 if (ShouldDeferSpawnUntilMapMagicTerrainReady(spawnPosition))
@@ -147,11 +147,12 @@ namespace Zombera.Characters
                 }
             }
 
-            var spawnRotation = spawnPoint != null ? spawnPoint.rotation : Quaternion.identity;
+            var spawnRotation = ResolveSpawnRotation(spawnPosition);
+            LogHouseSpawnFallbackOnce();
 
             LogFocusedSpawnDiagnostics("SpawnPlayer starting", spawnPosition);
 
-            if (_playerSpawnSnapper != null)
+            if (!IsHouseSpawnPosition(spawnPosition) && _playerSpawnSnapper != null)
                 spawnPosition = _playerSpawnSnapper.SnapSpawnPosition(
                     spawnPosition,
                     spawnPoint == null,

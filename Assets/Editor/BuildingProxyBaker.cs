@@ -16,7 +16,7 @@ namespace Zombera.Editor
     ///     <c>&lt;SourceName&gt;_&lt;guid8&gt;_Proxy.prefab</c> inside the relative subfolder
     ///     that mirrors the source (e.g. <c>Residential/1x1/</c>).
     /// </summary>
-    internal static class BuildingProxyBaker
+    internal static partial class BuildingProxyBaker
     {
         internal const string ProxyMeshAssetSuffix = "_ProxyMeshes.asset";
 
@@ -164,6 +164,9 @@ namespace Zombera.Editor
 
                 using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: strip to visual"))
                     StripToVisualHierarchy(proxyRoot.transform);
+
+                // Identity is a non-visual component, so it must be re-added after the strip above.
+                CarryHouseIdentity(sourceRoot, proxyRoot);
 
                 // ONE IMPORT FOR BOTH PROXY ASSETS, NOT ONE EACH.
                 //

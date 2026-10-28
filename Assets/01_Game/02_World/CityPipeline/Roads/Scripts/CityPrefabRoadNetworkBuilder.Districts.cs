@@ -294,24 +294,35 @@ namespace Zombera.World.Roads
             var roadObjectsRoot = ResolveRoadObjectsRoot();
             var settings = ResolveDistrictRoadNetworkSettings();
             var allAreas = CityLotBoundsUtility.CollectFromAreasRoot(container);
+            var config = new CityPrefabResidentialLotBuilder.Config
+            {
+                FencePrefab = ResolveFencePrefab(),
+                // Per-district styles AND shades. Residential takes timber or Colorbond in
+                // its own colour set, industrial takes chain-link; the fallback prefab above
+                // still covers anything unmatched.
+                StreetscapeConfig = streetscapeConfig,
+                CreateEditorFloorVisuals = ResolvedCreateEditorFloorVisuals,
+                FloorVisualHeight = ResolvedFloorVisualHeight,
+                Seed = seed,
+                RoadObjectsRoot = roadObjectsRoot,
+                PlaceFences = false,
+                AllAreas = allAreas,
+                RoadSettings = settings
+            };
 
-            var fencesPlaced = CityPrefabResidentialLotBuilder.PlaceFencesOnly(
-                container,
-                new CityPrefabResidentialLotBuilder.Config
-                {
-                    FencePrefab = ResolveFencePrefab(),
-                    // Per-district styles AND shades. Residential takes timber or Colorbond in
-                    // its own colour set, industrial takes chain-link; the fallback prefab above
-                    // still covers anything unmatched.
-                    StreetscapeConfig = streetscapeConfig,
-                    CreateEditorFloorVisuals = ResolvedCreateEditorFloorVisuals,
-                    FloorVisualHeight = ResolvedFloorVisualHeight,
-                    Seed = seed,
-                    RoadObjectsRoot = roadObjectsRoot,
-                    PlaceFences = false,
-                    AllAreas = allAreas,
-                    RoadSettings = settings
-                });
+            // Same policy as PlaceBuildingsInAreas / PlaceTrees: a pipeline run records nothing, because the
+            // per-area fence containers (and the clears of the previous pass's containers) serialized into one
+            // undo group overflow Unity's undo stack - "Action caused undo stack overflow" at Generate Fences.
+            CityGeneratedUndo.SuppressRecords = !RecordGeneratedContentUndo;
+            int fencesPlaced;
+            try
+            {
+                fencesPlaced = CityPrefabResidentialLotBuilder.PlaceFencesOnly(container, config);
+            }
+            finally
+            {
+                CityGeneratedUndo.SuppressRecords = false;
+            }
 
             Debug.Log("[CityPrefabRoadNetworkBuilder] Fences placed on " + fencesPlaced + " lots.", this);
 #endif

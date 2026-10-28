@@ -1466,6 +1466,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1956222490690085361}
   - component: {fileID: 7932103034553048059}
+  - component: {fileID: 1912899659303834107}
   m_Layer: 0
   m_Name: Residential_1_Bedroom_6x4
   m_TagString: Untagged
@@ -1510,6 +1511,19 @@ MonoBehaviour:
   m_EditorClassIdentifier: Zombera.World.City::Zombera.World.City.BuildingDoorAnchor
   hasDoor: 1
   doorYawOffset: 180
+--- !u!114 &1912899659303834107
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7031701623917073490}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4aac0e349ff67474c89c0686a3cc2574, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.World.City::Zombera.World.City.Interiors.HouseIdentity
+  _plan: {fileID: 11400000, guid: fb560a290dfd28f4e96f6f51ac52bb23, type: 2}
 --- !u!1 &7309040227968305250
 GameObject:
   m_ObjectHideFlags: 0

@@ -594,6 +594,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1723194856392148059}
   - component: {fileID: 5944923163134433966}
+  - component: {fileID: 5321463442954366944}
   m_Layer: 0
   m_Name: Hospital_1_Bedroom_27x4
   m_TagString: Untagged
@@ -637,6 +638,19 @@ MonoBehaviour:
   m_EditorClassIdentifier: Zombera.World.City::Zombera.World.City.BuildingDoorAnchor
   hasDoor: 1
   doorYawOffset: 0
+--- !u!114 &5321463442954366944
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1943538093078254379}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4aac0e349ff67474c89c0686a3cc2574, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.World.City::Zombera.World.City.Interiors.HouseIdentity
+  _plan: {fileID: 11400000, guid: 3ddeb469703fc49408bf99e7aca155c9, type: 2}
 --- !u!1 &2642974511077119405
 GameObject:
   m_ObjectHideFlags: 0

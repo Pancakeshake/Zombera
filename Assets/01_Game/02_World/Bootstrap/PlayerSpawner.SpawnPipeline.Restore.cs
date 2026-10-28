@@ -236,10 +236,11 @@ namespace Zombera.Characters
         {
             rotation = spawnPoint != null ? spawnPoint.rotation : Quaternion.identity;
 
-            var resolved = ResolveMainSpawnPosition();
+            var resolved = ResolveHouseAwareSpawnPosition();
             if (IsResolvableSpawnPosition(resolved))
             {
                 position = resolved;
+                rotation = ResolveSpawnRotation(resolved);
                 return true;
             }
 
