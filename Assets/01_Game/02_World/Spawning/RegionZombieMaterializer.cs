@@ -31,6 +31,9 @@ namespace Zombera.World.Spawning
 
         [Header("Limits")] [SerializeField] private int maxRuntimeZombiesPerRegion = 64;
 
+        [Tooltip("The raw-prefab fallback refuses a point inside an owned house grown by this margin.")]
+        [SerializeField] private float _playerHomeExclusionMargin = 3f;
+
         [Header("Debug")] [SerializeField] private bool logSpawnActions;
 
         /// <summary>
@@ -73,6 +76,22 @@ namespace Zombera.World.Spawning
         }
 
         /// <summary>
+        ///     The pooled spawner region zombies spawn and return through. The serialized field is null on
+        ///     <c>[GameManager].prefab</c>, so this falls back to <see cref="ZombieManager.Instance" />'s
+        ///     spawner once and caches it - never a per-call scene scan, and never the raw-prefab fallback when
+        ///     a manager exists. A null result (no manager at all) keeps that raw fallback alive.
+        /// </summary>
+        private AI.ZombieSpawner ResolveRuntimeSpawner()
+        {
+            if (runtimeZombieSpawner != null) return runtimeZombieSpawner;
+
+            var manager = ZombieManager.Instance;
+            runtimeZombieSpawner = manager != null ? manager.RuntimeSpawner : null;
+
+            return runtimeZombieSpawner;
+        }
+
+        /// <summary>
         ///     Moves the region's runtime zombie buffer toward <paramref name="desiredPopulation" />, spawning at
         ///     most <paramref name="maxSpawnsThisTick" /> new zombies in this call.
         /// </summary>
@@ -84,8 +103,8 @@ namespace Zombera.World.Spawning
         public void SpawnForRegion(Region region, int desiredPopulation, List<ZombieController> runtimeBuffer,
             int maxSpawnsThisTick)
         {
-            // Mandatory top guard: SpawnSingle falls back to Instantiate(zombiePrefabFallback) when the
-            // pooled spawner returns null, and that fallback IS wired on [GameManager].prefab and Boot.
+            // Mandatory top guard: when no manager exists at all, SpawnSingle falls back to
+            // Instantiate(zombiePrefabFallback), and that fallback IS wired on [GameManager].prefab and Boot.
             if (!OutbreakGate.AllowsSpawning)
             {
                 OutbreakGate.LogResolvedStateOnce(this);
@@ -208,14 +227,25 @@ namespace Zombera.World.Spawning
                 return null;
             }
 
-            if (runtimeZombieSpawner != null)
+            var spawner = ResolveRuntimeSpawner();
+
+            if (spawner != null)
             {
-                var spawned = runtimeZombieSpawner.SpawnZombie(defaultZombieType, spawnPosition);
+                var spawned = spawner.SpawnZombie(defaultZombieType, spawnPosition);
 
                 if (spawned != null) return spawned;
+
+                // The pooled spawner is authoritative once it exists. Falling through to the raw prefab here
+                // would spawn an unpooled, unpicked (retopo) body; the spawner's own empty-catalogue
+                // fallback already keeps zombies flowing.
+                return null;
             }
 
             if (zombiePrefabFallback == null) return null;
+
+            // Same home guard as the pooled path. Without it this no-manager fallback would be the one
+            // route that can still put a zombie in the player's house (F11).
+            if (HomeSpawnExclusion.IsExcluded(spawnPosition, _playerHomeExclusionMargin)) return null;
 
             var parent = runtimeParent != null ? runtimeParent : transform;
             var fallback = Instantiate(zombiePrefabFallback, spawnPosition, Quaternion.identity, parent);
@@ -238,9 +268,11 @@ namespace Zombera.World.Spawning
         {
             if (zombie == null) return;
 
-            if (runtimeZombieSpawner != null)
+            var spawner = ResolveRuntimeSpawner();
+
+            if (spawner != null)
             {
-                runtimeZombieSpawner.ReturnToPool(zombie);
+                spawner.ReturnToPool(zombie);
                 return;
             }
 

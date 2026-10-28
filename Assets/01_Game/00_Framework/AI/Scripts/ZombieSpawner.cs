@@ -35,7 +35,7 @@ namespace Zombera.AI
     ///     The type also carries tuning (health, move speed, AI tick interval, perception), applied on spawn
     ///     so choosing a type is not only a choice of model.
     /// </remarks>
-    public sealed class ZombieSpawner : MonoBehaviour
+    public sealed partial class ZombieSpawner : MonoBehaviour
     {
         /// <summary>Maps a zombie type onto the prefab that represents it, for one scene.</summary>
         [Serializable]
@@ -107,6 +107,26 @@ namespace Zombera.AI
             }
 
             var prefab = ResolvePrefabForType(zombieType);
+            return SpawnResolved(prefab, zombieType, position, null);
+        }
+
+        /// <summary>
+        /// Spawns one zombie from an already-resolved prefab. A null <paramref name="yawDegrees" /> keeps the
+        /// historical random yaw; callers that resolve a facing pass it in.
+        /// </summary>
+        private ZombieController SpawnResolved(
+            ZombieController prefab,
+            ZombieType zombieType,
+            Vector3 position,
+            float? yawDegrees)
+        {
+            // Every spawn path ends here (SpawnZombie, SpawnZombieFromPrefab for turns and save loads), so the
+            // outbreak backstop lives here too; SpawnZombie keeps its own early check to skip prefab resolution.
+            if (!OutbreakGate.AllowsSpawning)
+            {
+                OutbreakGate.LogResolvedStateOnce(this);
+                return null;
+            }
 
             if (prefab == null)
             {
@@ -116,9 +136,18 @@ namespace Zombera.AI
                 return null;
             }
 
+            // NO SPAWN INSIDE AN OWNED HOUSE (F11). Returning null makes the population layer retry
+            // elsewhere later; a spawn is never moved, because moving it would still be a spawn the
+            // player never asked for next to their walls.
+            if (IsOwnedHouseExcluded(position)) return null;
+
             var zombie = TakeFromPool(prefab);
 
             if (zombie == null) zombie = CreateInstance(prefab);
+
+            // A pooled instance must not keep the previous occupant's population id. Reset it before the
+            // caller (e.g. a death turn) can set the new one.
+            if (zombie.TryGetComponent(out PopulationPersonId identity)) identity.Value = -1;
 
             LogTypeResolutionOnce(zombieType, prefab);
 
@@ -131,7 +160,7 @@ namespace Zombera.AI
             if (heldForRuntimeNavMesh) zombie.transform.position = position;
             else UnitNavUtils.PlaceUnitOnNavMesh(zombie.gameObject, position, 8f);
 
-            zombie.transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
+            zombie.transform.rotation = Quaternion.Euler(0f, yawDegrees ?? Random.Range(0f, 360f), 0f);
             zombie.gameObject.SetActive(true);
 
             if (heldForRuntimeNavMesh)
@@ -165,6 +194,9 @@ namespace Zombera.AI
         /// </summary>
         public ZombieController ResolvePrefabForType(ZombieType zombieType)
         {
+            // Typeless spawns take this path too: the UMA pick does not depend on the type.
+            if (TryResolveUmaBodyForType(zombieType, out var umaPrefab)) return umaPrefab;
+
             if (zombieType == null) return zombiePrefab;
 
             var overridePrefab = ResolveOverridePrefab(zombieType);

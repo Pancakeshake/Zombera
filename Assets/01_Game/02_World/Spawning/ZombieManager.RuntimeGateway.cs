@@ -6,6 +6,7 @@ using System;
 using UnityEngine;
 using UnityEngine.AI;
 using Zombera.AI;
+using Zombera.AI.Turning;
 using Zombera.Characters;
 using Zombera.Core;
 using Zombera.Data;
@@ -19,6 +20,8 @@ namespace Zombera.Systems
 {
     public sealed partial class ZombieManager
     {
+        private DeathTurnService _deathTurnService;
+
         private void EnsureRuntimeDependenciesResolved()
         {
             var runtimeSpawner = ResolveZombieSpawnerDependency();
@@ -41,7 +44,11 @@ namespace Zombera.Systems
         private ZombieSpawner ResolveZombieSpawnerDependency()
         {
             if (zombieSpawner != null)
+            {
+                ForwardUmaBodyCatalog(zombieSpawner);
+                EnsureDeathTurnService(zombieSpawner);
                 return zombieSpawner;
+            }
 
             // A scene-wide scan over a 2 GB world scene. It only runs while the field is unset, but that is
             // exactly the state a runtime-created spawner starts in, so it is worth its own attribution.
@@ -56,7 +63,44 @@ namespace Zombera.Systems
                 }
             }
 
+            ForwardUmaBodyCatalog(zombieSpawner);
+            EnsureDeathTurnService(zombieSpawner);
+
             return zombieSpawner;
+        }
+
+        /// <summary>
+        ///     Hands this manager's UMA catalogue to the spawner it resolved or auto-created. An auto-created
+        ///     spawner has no serialized catalogue, which is the one path that would otherwise stay on retopo.
+        ///     The spawner owns the rule (its own serialized catalogue wins) and treats a repeat as a no-op.
+        /// </summary>
+        private void ForwardUmaBodyCatalog(ZombieSpawner spawner)
+        {
+            if (spawner == null || _umaBodyCatalog == null) return;
+
+            // A catalogue that lands after the loading-screen plan was built must re-plan the prewarm.
+            if (spawner.SetUmaBodyCatalog(_umaBodyCatalog) && _wavePrewarmPlanBuilt) ResetWavePrewarmPlan();
+        }
+
+        /// <summary>
+        ///     Ensures the death-to-turn service exists without a prefab edit. Idempotent: an existing
+        ///     component is reused, and the resolved spawner is (re)wired on every resolve so a turned
+        ///     zombie spawns through the same body catalogue as the ambient waves.
+        /// </summary>
+        private void EnsureDeathTurnService(ZombieSpawner spawner)
+        {
+            if (spawner == null) return;
+
+            if (_deathTurnService == null) _deathTurnService = GetComponent<DeathTurnService>();
+
+            if (_deathTurnService == null)
+            {
+                _deathTurnService = gameObject.AddComponent<DeathTurnService>();
+                Debug.Log("[ZombieManager] Added DeathTurnService at runtime; wired to the resolved " +
+                          "ZombieSpawner.", this);
+            }
+
+            _deathTurnService.SetSpawner(spawner);
         }
 
         private void QueueRuntimeSpawnerPrewarmIfNeeded(ZombieSpawner resolvedSpawner)

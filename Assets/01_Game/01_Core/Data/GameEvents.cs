@@ -32,6 +32,9 @@ namespace Zombera.Core
     public struct UnitDeathEvent : IGameEvent
     {
         public string UnitId { get; set; }
+
+        /// <summary>Population layer id, or -1 when the unit did not come from the population layer.</summary>
+        public int PersonId { get; set; }
         public UnitRole Role { get; set; }
         public Vector3 Position { get; set; }
         public GameObject UnitObject { get; set; }

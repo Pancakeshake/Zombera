@@ -132,6 +132,7 @@ namespace Zombera.Characters
             CoreEventBus.PublishGlobal(new UnitDeathEvent
             {
                 UnitId = _cachedUnit != null ? _cachedUnit.UnitId : gameObject.name,
+                PersonId = PopulationPersonId.Of(this),
                 Role = _cachedUnit != null ? _cachedUnit.Role : UnitRole.Enemy,
                 Position = transform.position,
                 UnitObject = gameObject,

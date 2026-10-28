@@ -2,8 +2,10 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using Zombera.AI;
+using Zombera.AI.Turning;
 using Zombera.Characters;
 using Zombera.Core;
+using Zombera.Data;
 using Zombera.UI.Menus.CharacterCreation;
 
 namespace Zombera.Systems
@@ -99,13 +101,35 @@ namespace Zombera.Systems
                 if (zombie == null)
                 {
                     var type = zombieManager.ResolveAmbientZombieTypeForSpawn();
-                    zombie = zombieManager.SpawnZombie(type, zombieData.position);
+                    zombie = SpawnZombieForSave(zombieData, type);
                 }
 
                 if (zombie == null) continue;
 
                 ApplyZombieSaveData(zombie, zombieData);
             }
+        }
+
+        /// <summary>
+        /// Respawning path. A saved baked-body id resolves back to the same UMA prefab; an empty or
+        /// unresolvable id keeps the historical type-driven spawn.
+        /// </summary>
+        private ZombieController SpawnZombieForSave(ZombieSaveData data, ZombieType type)
+        {
+            if (!string.IsNullOrEmpty(data.bodyId))
+            {
+                var spawner = zombieManager.RuntimeSpawner;
+                if (spawner != null && spawner.TryResolveUmaBodyById(data.bodyId, out var prefab))
+                    return spawner.SpawnZombieFromPrefab(prefab, type, data.position, 0f);
+            }
+
+            return zombieManager.SpawnZombie(type, data.position);
+        }
+
+        private static string CaptureBakedBodyId(ZombieController zombie)
+        {
+            if (!zombie.TryGetComponent(out BakedBodyId baked)) return string.Empty;
+            return baked.BodyId ?? string.Empty;
         }
 
         private void PopulateZombieSnapshotCandidates(List<ZombieController> zombies)
@@ -154,13 +178,19 @@ namespace Zombera.Systems
                 state = stateMachine != null ? stateMachine.CurrentState.ToString() : "Unknown";
             }
 
+            zombie.TryGetComponent(out DormantBody dormantBody);
+            var isDormant = dormantBody != null && dormantBody.IsDormant;
+
             saveData.zombies.Add(new ZombieSaveData
             {
                 zombieId = zombieUnit != null ? zombieUnit.UnitId : zombie.GetInstanceID().ToString(),
                 position = zombie.transform.position,
                 health = zombieHealth != null ? zombieHealth.CurrentHealth : 0f,
                 state = state,
-                appearanceProfileJson = appearanceJson
+                appearanceProfileJson = appearanceJson,
+                bodyId = CaptureBakedBodyId(zombie),
+                dormant = isDormant,
+                riseRolled = isDormant ? (dormantBody.WillRise ? 1 : 0) : -1
             });
 
             return true;
@@ -185,11 +215,29 @@ namespace Zombera.Systems
             var health = zombie.Health;
             if (health != null && data.health > 0f) health.SetHealth(data.health);
 
+            if (data.dormant) RestoreDormantBody(zombie, data);
+
+            // A baked UMA body has no live avatar, so a captured appearance profile cannot be applied to it.
+            if (zombie.TryGetComponent(out BakedBodyId _)) return;
+
             if (!string.IsNullOrWhiteSpace(data.appearanceProfileJson))
             {
                 var profile = CharacterAppearanceProfile.Deserialize(data.appearanceProfileJson);
                 AppearanceProfileService.TryApplyProfile(zombie.gameObject, profile);
             }
+        }
+
+        /// <summary>
+        ///     Puts a saved found body back on the ground. The death pose is plan data, so it is re-derived
+        ///     from the saved position rather than persisted; only the rise roll is saved.
+        /// </summary>
+        private static void RestoreDormantBody(ZombieController zombie, ZombieSaveData data)
+        {
+            if (!zombie.TryGetComponent(out DormantBody body))
+                body = zombie.gameObject.AddComponent<DormantBody>();
+
+            FoundBodyPlan.Roll(0, data.position, out _, out var deathPose, out _);
+            body.EnterDormant(data.riseRolled == 1, deathPose);
         }
     }
 }

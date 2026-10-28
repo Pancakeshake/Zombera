@@ -13,6 +13,9 @@ namespace Zombera.Core
         [FormerlySerializedAs("Health")] public float health;
         [FormerlySerializedAs("State")] public string state;
         public string appearanceProfileJson = string.Empty;
+        public string bodyId = string.Empty;
+        public bool dormant;
+        public int riseRolled = -1;
     }
 
     [Serializable]

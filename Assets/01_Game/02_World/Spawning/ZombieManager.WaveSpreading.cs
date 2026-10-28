@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using Zombera.AI;
+using Zombera.Data;
 using Zombera.Debugging.DebugLogging;
 
 #endregion
@@ -25,8 +26,12 @@ namespace Zombera.Systems
     /// </remarks>
     public sealed partial class ZombieManager
     {
+        /// <summary>The resolved runtime spawner, or null when none is wired and auto-create is off.</summary>
+        public ZombieSpawner RuntimeSpawner => GetRuntimeZombieSpawner();
+
         private readonly List<ZombieController> _wavePrewarmPrefabBuffer = new();
         private readonly List<float> _wavePrewarmWeightBuffer = new();
+        private readonly List<ZombieController> _wavePrewarmUmaBuffer = new();
 
         private ZombieController[] _wavePrewarmPrefabs;
         private int[] _wavePrewarmTargets;
@@ -46,6 +51,7 @@ namespace Zombera.Systems
             _wavePrewarmLogged = false;
             _wavePrewarmPrefabBuffer.Clear();
             _wavePrewarmWeightBuffer.Clear();
+            _wavePrewarmUmaBuffer.Clear();
         }
 
         /// <summary>
@@ -76,8 +82,8 @@ namespace Zombera.Systems
 
             // The roll falls back to ambientZombieType when no weighted entry qualifies, and null types fall back
             // to the spawner default (region materialisation and typeless spawns use it too).
-            AccumulatePrefabWeight(spawner.ResolvePrefabForType(ambientZombieType), 1f);
-            AccumulatePrefabWeight(spawner.ResolvePrefabForType(null), 1f);
+            AccumulateResolvedPrefabWeight(spawner, ambientZombieType, 1f);
+            AccumulateResolvedPrefabWeight(spawner, null, 1f);
 
             if (_wavePrewarmPrefabBuffer.Count == 0) return false;
 
@@ -96,8 +102,35 @@ namespace Zombera.Systems
 
                 if (entry?.zombieType == null || entry.weight <= 0f) continue;
 
-                AccumulatePrefabWeight(spawner.ResolvePrefabForType(entry.zombieType), entry.weight);
+                AccumulateResolvedPrefabWeight(spawner, entry.zombieType, entry.weight);
             }
+        }
+
+        /// <summary>
+        /// Adds the prefabs an ambient type can resolve to. With UMA bodies on, that is every prefab in the
+        /// session subset, each taking an equal share of the type's weight; otherwise it is the single
+        /// prefab the authored resolution chain returns, exactly as before.
+        /// </summary>
+        private void AccumulateResolvedPrefabWeight(ZombieSpawner spawner, ZombieType zombieType, float weight)
+        {
+            if (!spawner.UsesUmaBodies)
+            {
+                AccumulatePrefabWeight(spawner.ResolvePrefabForType(zombieType), weight);
+                return;
+            }
+
+            _wavePrewarmUmaBuffer.Clear();
+            var count = spawner.CopyUmaSessionPrefabs(_wavePrewarmUmaBuffer);
+
+            if (count == 0)
+            {
+                AccumulatePrefabWeight(spawner.ResolvePrefabForType(zombieType), weight);
+                return;
+            }
+
+            var share = weight / count;
+
+            for (var i = 0; i < count; i++) AccumulatePrefabWeight(_wavePrewarmUmaBuffer[i], share);
         }
 
         private void AccumulatePrefabWeight(ZombieController prefab, float weight)

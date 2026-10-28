@@ -211,7 +211,9 @@ namespace Zombera.Debugging.DebugTools
             if (zombie == null && zombieSpawner != null)
                 zombie = zombieSpawner.SpawnZombie(zombieType, spawnPosition);
 
-            if (zombie == null && zombiePrefab != null)
+            // Only when no pooled spawner exists at all: a raw prefab here would bypass the spawner's body
+            // resolution (UMA) and its OutbreakGate, which is the whole point of the two calls above.
+            if (zombie == null && zombieSpawner == null && zombiePrefab != null)
             {
                 var parent = ResolveSpawnParent();
                 var rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);

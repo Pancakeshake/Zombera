@@ -33,6 +33,10 @@ namespace Zombera.Systems
 
         [SerializeField] private ZombieSpawner zombieSpawner;
         [SerializeField] private ZombieController defaultZombiePrefab;
+
+        [Tooltip("Forwarded to the spawner this manager resolves or auto-creates, so an auto-created spawner still spawns UMA bodies.")]
+        [SerializeField] private UmaZombieBodyCatalog _umaBodyCatalog;
+
         [SerializeField] private ZombieHordeManager hordeManager;
         [SerializeField] private bool autoCreateSpawnerWhenMissing = true;
 
@@ -213,6 +217,12 @@ namespace Zombera.Systems
         public bool ValidationSpawnEnabled => spawnValidationZombieNearPlayerOnWorldStart;
         public bool IsRuntimeSpawningSuppressed => _runtimeSpawnSuppressed;
         public bool IsInitialized { get; private set; }
+
+        /// <summary>
+        ///     The live manager, set in <c>Awake</c> and cleared on destroy. Other world systems (the region
+        ///     materializer) use it to reach the pooled spawner without a per-call scene scan.
+        /// </summary>
+        public static ZombieManager Instance { get; private set; }
 
 
         public void Initialize()

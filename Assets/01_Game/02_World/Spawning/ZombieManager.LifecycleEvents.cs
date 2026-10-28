@@ -20,8 +20,16 @@ namespace Zombera.Systems
     {
         private void Awake()
         {
+            // The provisioner adopts one manager, but a second one must not steal the reference.
+            if (Instance == null) Instance = this;
+
             _spawnValidationPath = new NavMeshPath();
             EnsureRuntimeDependenciesResolved();
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
         }
 
         private void Update()
