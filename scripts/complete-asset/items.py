@@ -108,6 +108,32 @@ ALIASES = {
     "Black_Boots": "Swat Boots",
 }
 
+# -----------------------------------------------------------------------------------------------------------
+# CATEGORIES: the one grouping a human names on the command line (`--category jackets`).
+#
+# THIS IS TARGETING METADATA, NOT A FITTING FACT. No row value is copied here, and nothing in the fit reads it:
+# a category only resolves to the item names the run should rebuild. Every registry row belongs to exactly one
+# category (`selfcheck.py` asserts the partition), so a category can never silently omit an item.
+#
+# The grouping is the garment noun a person says out loud. `Swat Armour` is its own category even though its
+# wardrobe slot is Chest, because "rebuild the shirts" must not pull in a rigid plate; `Swat Helmet`,
+# `Police_Hat` and `Camo_Hat` share hats/helmets because that is the same question ("headwear").
+# -----------------------------------------------------------------------------------------------------------
+CATEGORIES = {
+    "jackets": ("Brown_Leather_Jacket", "Denim_Jacket", "Fur_Rimmed_Jacket", "Hi_Vis_Jacket",
+                "High_Collared_Jacket", "Plaid_Jacket"),
+    "shirts": ("Button_Up_Shirt", "Long_shirt", "Police_Shirt", "Singlet_Shirt", "White_Shirt"),
+    "pants": ("Camo_Pants", "Hi_Vis_Pants", "Leather_Pants", "Police_Pants", "Suit_Pants", "Swat Pants"),
+    "shorts": ("Denim_Shorts", "Gym_Shorts"),
+    "shoes": ("Black_Canvas_Shoes", "Black_Dress_Shoes", "Black_Thongs", "Brown_Cowboy_Boots",
+              "Camo_boots", "Red_Joggers", "Swat Boots"),
+    "gloves": ("Black_Tactical_Gloves", "Boxing_Gloves", "Brown_Leather_Gloves", "Fire_Mans_Gloves",
+               "Rubber_Gloves", "Surgical_Gloves", "Swat_Gloves"),
+    "hats/helmets": ("Camo_Hat", "Fire_Man_Helmet", "Police_Hat", "Police_Helmet", "Swat Helmet"),
+    "armour": ("Swat Armour",),
+    "backpack": ("Backpack",),
+}
+
 # ROWS WHOSE COMMITTED SELECTION IS STAGED, NOT RE-FITTED. These are the rows whose from-source
 # fit did not pass the build-337 judgement (`artifacts/unfreeze/REPORT.md`): a worse scorecard
 # verdict, a detached-garment reading, or a visibly worse render. The committed selection is the

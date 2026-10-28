@@ -29,6 +29,28 @@ STAGES, in order, each one skipped when it does not apply:
 INCREMENTAL RE-FIT is the point. `--from 24 --items NewThing` opens build 24, fits one more item into it, and
 proves by four hashes per neighbour (verts, material slots, image bindings, rig pose) that nothing else moved.
 Cost: ~40 s for one item against ~4 min for a full rebuild.
+
+TARGETED REBUILDS. A fix should rebuild only what it can affect; every row it does not reach stays proven by
+its recorded fingerprint. Three ways to name that set:
+
+    --category jackets                 the rows in one category (see `items.CATEGORIES`)
+    --items "Plaid_Jacket,Denim_Jacket" the rows the user names
+    --affected d5ae62b09               the rows a code change actually reaches, from read-only git
+
+`--affected` maps a changed file through the SAME dispatch tables this pipeline runs: a method script reaches
+only its method's rows (`fit_shoe_rigid.py` -> shoe_rigid), `sleeve_zip.py` -> the rows carrying a
+`sleeve_zip` argv, a changed `items.py` row spec -> that row, and shared code (`pipeline.py`, the equip fit,
+the stager, the cut, the assembler) -> every row, printed with the reason. Add `--dry-run` to print the set
+without launching anything:
+
+    python scripts\\complete-asset\\pipeline.py --affected d5ae62b09 --dry-run
+
+Every targeted run ends with `--verify-records` (automatic for a subset) comparing each BUILT cell's local
+SHA1 with the record: EXACT, CHANGED(expected - the row is being fixed), or DIFF(unexpected). Rows that were
+not rebuilt are reported as `NOT_REBUILT|...|unchanged code + recorded fingerprint`.
+
+The cut preview is OFF by default (`--cut-preview` opts in). Nothing in the build's verdicts reads the PNG;
+the blend and every gate are unchanged either way.
 """
 
 import argparse
@@ -75,6 +97,12 @@ PROMOTE_RETOPO = os.path.join(REPO, "scripts", "blender", "promote_retopo.py")
 RETOPO_ARTIFACTS = os.path.join(REPO, "artifacts", "retopo-reuse")
 HASH = os.path.join(HERE, "hash_fit.py")
 CUT = os.path.join(HERE, "cut_report.py")
+# READ-ONLY per-cell fingerprint (same SHA1 contract the records use). `--verify-records` launches it once
+# over the fitted blend and compares every built cell with its recorded SHA1.
+FINGERPRINT = os.path.join(REPO, "scripts", "blender", "fit_fingerprint.py")
+# The sleeve-zip pass is IMPORTED by `fit_cloth_drape.py` rather than launched on its own, but a change to it
+# reaches exactly the rows that carry a `sleeve_zip` argv - so it belongs in the derived script->rows map.
+SLEEVE_ZIP = os.path.join(REPO, "scripts", "blender", "sleeve_zip.py")
 # The hand-rebuild route for `stage_source`: retopo + re-UV one rebuilt glove into the padded-source contract.
 # Items opt in with `source_method="hand-rebuild"` in items.py.
 GLOVE_RETOPO = os.path.join(HERE, "retopo_glove.py")
@@ -175,6 +203,11 @@ RACE_BODIES = {"male": ["Male"], "female": ["Female"], "both": ["Male", "Female"
 SUFFIX = {"Male": "_M", "Female": "_F"}
 RIG_OF = {"Male": "Hips", "Female": "Hips_Female"}
 BODY_OF = {"Male": "UMA_Human_Male", "Female": "UMA_Human_Female"}
+
+# THE METHOD -> SCRIPT DISPATCH TABLE. `method_command` and the affected-set both read THIS, so a new fit
+# method cannot be dispatched by one and silently missed by the other. The four methods are the registry's
+# `FIT_METHODS`; `selfcheck.py` asserts the two sets are equal.
+METHOD_SCRIPT = {"drape": DRAPE, "posed": POSED, "bodyshell": BODY_SHELL, "shoe_rigid": SHOE_RIGID}
 
 # A build folder is not a scratch directory. Two parallel tasks once took 314/315/316 at the same time: one
 # staged adopted fits into steps/04-fit, the other ran `--until assemble` into the same numbers and overwrote
@@ -1414,7 +1447,7 @@ def method_cells(rows, bodies):
 
 def method_command(cell, assembled, out_blend, report):
     """The exact method invocation for one cell, on the blend the SHIPPED fit consumed."""
-    script = DRAPE if cell["method"] == "drape" else POSED
+    script = METHOD_SCRIPT[cell["method"]]
     flags = [a for a in cell["args"].split() if a]
     source = cell.get("input_blend") or assembled
     command = [source, "--python", script, "--", "--item", cell["item"],
@@ -2843,11 +2876,382 @@ def retain(keep, current, protect=()):
               % ", ".join("build%d" % n for n in sorted(protected)), flush=True)
 
 
+# ---------------------------------------------------------------------------------------- targeting
+# THE AFFECTED SET. A change should rebuild the rows it can reach and nothing else; every row it does not
+# reach stays proven by its recorded fingerprint. The script->rows map below is DERIVED from the tables the
+# pipeline dispatches with (`METHOD_SCRIPT`, the registry's `fit_method` / `sleeve_zip` / `detail_bind` /
+# `openings` / `slot` keys, and the shared stages), never from a hand list that could drift.
+#
+# READ-ONLY GIT ONLY. `git diff` / `git show` / `git ls-files` are the only commands run here; nothing writes
+# a ref, index or worktree.
+BUILD_ROOTS = ("scripts/blender/", "scripts/complete-asset/", "AgentScripts/")
+IGNORED_SUFFIXES = (".tmp", ".pyc", ".log", ".py~rf", ".blend1")
+
+
+def _rel(path):
+    """Repo-relative, forward-slashed path for a script constant (git prints that form)."""
+    return os.path.relpath(os.path.abspath(path), REPO).replace("\\", "/")
+
+
+def git_lines(args):
+    """Read-only git output, one stripped line per element. Refuses rather than guessing when git fails."""
+    proc = subprocess.run(["git", "-C", REPO] + list(args), stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE)
+    if proc.returncode:
+        raise SystemExit("git %s failed: %s" % (" ".join(args),
+                                                 proc.stderr.decode("utf-8", "replace").strip()[:400]))
+    text = proc.stdout.decode("utf-8", "replace")
+    return [line.strip() for line in text.splitlines() if line.strip()]
+
+
+def git_show(ref, path):
+    """The file's text at a commit, or "" when it did not exist there."""
+    proc = subprocess.run(["git", "-C", REPO, "show", "%s:%s" % (ref, path)],
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if proc.returncode:
+        return ""
+    return proc.stdout.decode("utf-8", "replace")
+
+
+def changed_build_paths(ref):
+    """Tracked changes since `ref` PLUS uncommitted/untracked work, limited to code that can build a garment.
+
+    UNTRACKED FILES ARE NARROWED TO KNOWN BUILD PATHS. The worktree routinely holds unrelated scratch scripts
+    under `scripts/blender/props/` or `AgentScripts/`; treating every one of them as a build change would turn
+    every targeted run into a full build. A tracked modification is always considered; a new file is only
+    considered when it is one this pipeline dispatches (or one of the registry/record/verifier files).
+    """
+    tracked = git_lines(["diff", "--name-only", ref, "--"])
+    untracked = git_lines(["ls-files", "--others", "--exclude-standard"])
+    known = {_rel(path) for path in script_reach()}
+    known.update({"scripts/complete-asset/pipeline.py", "scripts/complete-asset/items.py",
+                  "scripts/complete-asset/selfcheck.py", "scripts/complete-asset/garment_record.py",
+                  "scripts/complete-asset/garment_records.json",
+                  "scripts/complete-asset/garment_records.md"})
+    out = []
+    for path in tracked + [p for p in untracked if p in known]:
+        path = path.replace("\\", "/").strip()
+        if not path or path in out:
+            continue
+        if not any(path.startswith(root) for root in BUILD_ROOTS):
+            continue
+        if path.startswith("AgentScripts/") and not path.endswith((".py", ".ps1")):
+            continue
+        if path.lower().endswith(IGNORED_SUFFIXES) or "/__pycache__/" in path:
+            continue
+        out.append(path)
+    return out
+
+
+def all_rows():
+    """Every registry row, resolved. Used only by targeting/self-checks, never by a run's own selection."""
+    rows = []
+    for name in registry.ITEMS:
+        try:
+            rows.append(registry.resolve(name))
+        except registry.ItemError:
+            continue
+    return rows
+
+
+def row_methods(row):
+    """The fit methods a row declares (raw tuples or an already-rewritten dict both accepted)."""
+    methods = set()
+    for cell in (row.get("fit_method") or {}).values():
+        if isinstance(cell, (tuple, list)) and cell:
+            methods.add(cell[0])
+        elif isinstance(cell, dict):
+            methods.add(cell.get("method"))
+    methods.discard(None)
+    return methods
+
+
+def script_reach(rows=None):
+    """script path -> the item names a change to that script can reach.
+
+    DERIVED. The method scripts come from `METHOD_SCRIPT`; the cut openers/probe from the same `slot`,
+    `openings` and `cut` keys `stage_cut` branches on; the weld/bind from `detail_bind`; the sleeve-zip pass
+    from the row's recorded `sleeve_zip` argv. Shared stages reach every row because every row passes
+    through them. A script that is measurement-only (the timing helper) reaches no rows.
+    """
+    rows = all_rows() if rows is None else rows
+    names = frozenset(row["source_object"] for row in rows)
+    reach = {}
+
+    def add(script, items):
+        reach[script] = reach.get(script, frozenset()) | frozenset(items)
+
+    shared = (FIT, STAGE_FIT, CUT_TRANSFER, ASSEMBLE, SKIN, DIAG_RENDER, SHEET, SWITCH_MEASURE, HASH,
+              RETOPO_PROBE, SOURCE_REMESH, PROMOTE_RETOPO, FINGERPRINT)
+    for script in shared:
+        add(script, names)
+    add(TIMING, ())
+    for method, script in METHOD_SCRIPT.items():
+        add(script, [row["source_object"] for row in rows if method in row_methods(row)])
+    add(SLEEVE_ZIP, [row["source_object"] for row in rows if row.get("sleeve_zip")])
+    add(WELD, [row["source_object"] for row in rows if row.get("detail_bind")])
+    add(BIND, [row["source_object"] for row in rows
+               if row.get("detail_bind") and "drape" in row_methods(row)])
+    add(OPEN_CUFFS, [row["source_object"] for row in rows if row.get("slot") == "Hands"])
+    add(OPEN_MISSING, [row["source_object"] for row in rows
+                       if row.get("openings") in OPEN_MISSING_KINDS])
+    add(OPENINGS_PROBE, [row["source_object"] for row in rows
+                         if row.get("openings", "none") != "none"])
+    for script in (REBUILD_GLOVE, GLOVE_RETOPO, GLOVE_KIT):
+        add(script, [row["source_object"] for row in rows
+                     if row.get("source_method") == "hand-rebuild"])
+    return reach
+
+
+def _canon(value):
+    return json.dumps(value, sort_keys=True, default=str)
+
+
+def spec_changed_rows(ref, path="scripts/complete-asset/items.py"):
+    """Rows whose RESOLVED spec differs between `ref` and the working tree.
+
+    The old registry is executed in a private namespace (items.py is pure data + pure functions, no imports),
+    so this compares what a run would actually consume - slot defaults, setdefaults, overrides - not the raw
+    row literals. Comments and the CATEGORIES table therefore never select a row.
+    """
+    old_src = git_show(ref, path)
+    if not old_src:
+        return set(registry.ITEMS)
+    namespace = {"__name__": "items_at_%s" % re.sub(r"[^A-Za-z0-9_]", "_", ref),
+                 "__file__": "<%s:%s>" % (ref, path)}
+    try:
+        exec(compile(old_src, "<%s:%s>" % (ref, path), "exec"), namespace)
+        old_items = namespace["ITEMS"]
+        old_resolve = namespace["resolve"]
+    except Exception as exc:                       # noqa: BLE001 - the message is the useful part
+        raise SystemExit("cannot resolve items.py at %s: %s" % (ref, exc))
+    old = {}
+    for name in old_items:
+        try:
+            old[name] = old_resolve(name)
+        except Exception:                          # noqa: BLE001 - a broken historical row is not ours
+            continue
+    new = {row["source_object"]: row for row in all_rows()}
+    changed = set()
+    for name in set(old) | set(new):
+        if name not in old or name not in new or _canon(old[name]) != _canon(new[name]):
+            changed.add(name)
+    return changed
+
+
+def record_changed_rows(ref, path="scripts/complete-asset/garment_records.json"):
+    """Rows whose record (fingerprint, spec, pin, good_build) differs between `ref` and the working tree.
+
+    Returns None when the BASE blend changed, which can move every fit and therefore selects every row.
+    """
+    old_src = git_show(ref, path)
+    try:
+        new = json.load(open(os.path.join(REPO, path), encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    old = {}
+    if old_src:
+        try:
+            old = json.loads(old_src)
+        except ValueError:
+            old = {}
+    if _canon(old.get("base_blend")) != _canon(new.get("base_blend")):
+        return None
+    old_items = {row.get("item"): row for row in old.get("items", [])}
+    new_items = {row.get("item"): row for row in new.get("items", [])}
+    changed = set()
+    for name in set(old_items) | set(new_items):
+        a, b = old_items.get(name) or {}, new_items.get(name) or {}
+        keys = ("fingerprints", "spec", "good_build", "body_builds", "fit_args", "slot")
+        if any(_canon(a.get(key)) != _canon(b.get(key)) for key in keys):
+            changed.add(name)
+            continue
+        pa = ((old.get("pins") or {}).get(name) or {}).get("build")
+        pb = ((new.get("pins") or {}).get(name) or {}).get("build")
+        if pa != pb:
+            changed.add(name)
+    return changed
+
+
+def affected_set(ref):
+    """(ordered item names, [(path, items, why)]) for the rows a change since `ref` can reach."""
+    reach = script_reach()
+    by_rel = {_rel(script): script for script in reach}
+    order = list(registry.ITEMS)
+    all_names = frozenset(order)
+    selected, reasons = set(), []
+
+    def add(items, path, why):
+        items = set(items)
+        selected.update(items)
+        reasons.append((path, [name for name in order if name in items]
+                        + sorted(items - set(order)), why))
+
+    for path in changed_build_paths(ref):
+        if path == "scripts/complete-asset/pipeline.py":
+            add(all_names, path, "shared: pipeline orchestration/dispatch -> ALL rows")
+        elif path == "scripts/complete-asset/items.py":
+            add(spec_changed_rows(ref, path), path, "resolved row spec changed -> those rows")
+        elif path == "scripts/complete-asset/selfcheck.py":
+            reasons.append((path, [], "tests only: no build rows"))
+        elif path == "scripts/complete-asset/garment_record.py":
+            reasons.append((path, [], "record writer: proof only, no rebuild"))
+        elif path == "scripts/complete-asset/garment_records.json":
+            changed = record_changed_rows(ref, path)
+            if changed is None:
+                add(all_names, path, "record base blend changed -> ALL rows")
+            else:
+                add(changed, path, "record fingerprint/spec/pin changed -> those rows")
+        elif path.startswith("scripts/complete-asset/garment_records."):
+            reasons.append((path, [], "record documentation: no build rows"))
+        elif path in by_rel:
+            script = by_rel[path]
+            items = reach[script]
+            why = ("shared by every row -> ALL rows" if set(items) >= set(order)
+                   else "method/key-specific -> the rows that reach this script")
+            add(items, path, why)
+        elif path.endswith((".py", ".ps1")):
+            add(all_names, path, "unmapped build script -> ALL rows (conservative)")
+        else:
+            reasons.append((path, [], "not build code"))
+
+    names = [name for name in order if name in selected]
+    names += sorted(selected - set(names))
+    return names, reasons
+
+
+def print_affected(names, reasons, ref):
+    """Print every changed file, the rows it reaches, and the union the run will build."""
+    print("\n--- affected set since %s (read-only git)" % ref, flush=True)
+    for path, items, why in reasons:
+        print("  %-58s %-3s %s" % (path, len(items) if items else "-", why), flush=True)
+        if items and len(items) <= 12:
+            print("      %s" % ", ".join(items), flush=True)
+    print("AFFECTED|ref=%s|items=%d|%s" % (ref, len(names), ", ".join(names)), flush=True)
+
+
+def category_items(spec):
+    """`--category jackets,shoes` -> the ordered, de-duplicated item list (unknown names refused)."""
+    chosen, unknown = [], []
+    for raw in spec.split(","):
+        key = raw.strip()
+        if not key:
+            continue
+        if key not in registry.CATEGORIES:
+            unknown.append(key)
+            continue
+        for name in registry.CATEGORIES[key]:
+            if name not in chosen:
+                chosen.append(name)
+    if unknown:
+        raise SystemExit("unknown category %s. Known: %s"
+                         % (", ".join(repr(k) for k in unknown),
+                            ", ".join(sorted(registry.CATEGORIES))))
+    if not chosen:
+        raise SystemExit("--category named no items")
+    return chosen
+
+
+def print_categories(opts):
+    """Say what the categories resolved to BEFORE the run, so the selection is auditable."""
+    for raw in (opts.category or "").split(","):
+        key = raw.strip()
+        if key:
+            print("CATEGORY|%s|items=%d: %s" % (key, len(registry.CATEGORIES[key]),
+                                                ", ".join(registry.CATEGORIES[key])), flush=True)
+
+
+def _fingerprint_json(text):
+    """The last JSON object line a probe printed (Blender noise may precede it)."""
+    for line in reversed((text or "").splitlines()):
+        line = line.strip()
+        if line.startswith("{") and line.endswith("}"):
+            try:
+                return json.loads(line)
+            except ValueError:
+                continue
+    return {}
+
+
+def verify_records(run, ctx):
+    """Compare every BUILT cell's local SHA1 with the record; report the unbuilt rows as still proven.
+
+    EXACT    the built object is the recorded object.
+    CHANGED  it differs, and this is a TARGETED run (a subset of the registry) - the row is being fixed.
+    DIFF     it differs on a full-registry proof run - nothing was meant to move.
+    """
+    if not ctx.fitted or not os.path.isfile(ctx.fitted):
+        run.line("VERIFY_SKIP|no fitted blend to fingerprint")
+        return
+    records = record_rows()
+    targeted = len(ctx.rows) < len(registry.ITEMS)
+    cells = []
+    for row in ctx.rows:
+        item = row["source_object"]
+        for body in run.bodies:
+            tag = TAG_OF[body]
+            fp = ((records.get(item) or {}).get("fingerprints") or {}).get(tag) or {}
+            cells.append({"item": item, "tag": tag,
+                          "object": fp.get("object") or (item + SUFFIX[body]),
+                          "label": "%s_%s" % (item, tag),
+                          "record": fp.get("sha1") or ""})
+    log = run.log("verify-records.log")
+    use_stage("probe")
+    text = blender([ctx.fitted, "--python", FINGERPRINT, "--",
+                    "--objects", ",".join(cell["object"] for cell in cells),
+                    "--labels", ",".join(cell["label"] for cell in cells)], log)
+    data = _fingerprint_json(text)
+    got = data.get("objects") or {}
+    counts = {"EXACT": 0, "CHANGED": 0, "DIFF": 0, "NO_RECORD": 0}
+    for cell in cells:
+        local = (got.get(cell["label"]) or {}).get("sha1") or ""
+        if not cell["record"]:
+            counts["NO_RECORD"] += 1
+            run.line("VERIFY|%s|NO_RECORD|no recorded fingerprint" % cell["label"])
+        elif local and local == cell["record"]:
+            counts["EXACT"] += 1
+            run.line("VERIFY|%s|EXACT|%s" % (cell["label"], local))
+        elif not local:
+            counts["DIFF"] += 1
+            run.line("VERIFY|%s|DIFF(unexpected)|record=%s local=object missing"
+                     % (cell["label"], cell["record"]))
+        elif targeted:
+            counts["CHANGED"] += 1
+            run.line("VERIFY|%s|CHANGED(expected)|being fixed: record=%s local=%s"
+                     % (cell["label"], cell["record"], local))
+        else:
+            counts["DIFF"] += 1
+            run.line("VERIFY|%s|DIFF(unexpected)|record=%s local=%s"
+                     % (cell["label"], cell["record"], local))
+    built = {row["source_object"] for row in ctx.rows}
+    for name in registry.ITEMS:
+        if name not in built:
+            run.line("NOT_REBUILT|%s|unchanged code + recorded fingerprint" % name)
+    run.gate("20 recorded fingerprints (built cells)",
+             (counts["DIFF"] == 0,
+              "exact=%d changed=%d diff=%d no-record=%d"
+              % (counts["EXACT"], counts["CHANGED"], counts["DIFF"], counts["NO_RECORD"])))
+
+
 # ---------------------------------------------------------------------------------------- command line
 def parse_args(argv):
     p = argparse.ArgumentParser(prog="complete-asset",
                                 description="Drop in an item, fit it to a UMA race, prove it with seven gates.")
     p.add_argument("--items", default="", help="comma list of SOURCE OBJECT names; each needs a registry row")
+    p.add_argument("--category", default="", metavar="NAME[,NAME]",
+                   help="rebuild only these categories (see items.CATEGORIES): jackets, shirts, pants, "
+                        "shorts, shoes, gloves, hats/helmets, armour, backpack. Resolves to the same "
+                        "--items list and is printed before the run. Exclusive with --items/--affected")
+    p.add_argument("--affected", default="", metavar="REF_COMMIT",
+                   help="rebuild only the rows a change since REF_COMMIT can reach (read-only git diff/show). "
+                        "Method scripts reach their method's rows, a changed items.py row spec reaches that "
+                        "row, shared code (pipeline.py, the equip fit, the stager, the cut, the assembler) "
+                        "reaches ALL rows and says so. `--dry-run` prints the set without launching anything")
+    p.add_argument("--verify-records", action="store_true",
+                   help="after the fit, fingerprint every built cell and compare it with garment_records.json: "
+                        "EXACT / CHANGED(expected, this row is being fixed) / DIFF(unexpected). Rows not "
+                        "rebuilt print NOT_REBUILT|...|unchanged code + recorded fingerprint. Automatic for a "
+                        "targeted (subset) run")
     p.add_argument("--race", default="", choices=["", "male", "female", "both"],
                    help="which race to fit. Required for a fit: the two rigs sit 1.8 m apart and have separate "
                         "frames, so a default here would silently pick one")
@@ -2882,13 +3286,16 @@ def parse_args(argv):
                         "cut -> openings -> opener; one item's weld -> drape -> bind); different "
                         "items/cells are independent. Max %d." % JOBS_MAX)
     p.add_argument("--no-render", dest="render", action="store_false")
-    # THE CUT PREVIEW IS A DIAGNOSTIC. `cut_transfer.py --render` draws three ortho panels and stacks
-    # them into `cut-<item>.png`; no gate, report or later stage reads that file (see `cut_one_item`).
-    # Default ON, so a plain run produces exactly today's artifacts; a full build passes this flag.
+    # THE CUT PREVIEW IS A DIAGNOSTIC, OFF BY DEFAULT. `cut_transfer.py --render` draws three ortho panels
+    # and stacks them into `cut-<item>.png`; no gate, report or later stage reads that file, and the four
+    # Cycles PNGs were ~98 % of a cut launch (artifacts/buildperf3/REPORT.md). The blend is byte-identical
+    # either way (proved by the 80/80 EXACT build). `--no-cut-preview` remains accepted for old commands.
+    p.add_argument("--cut-preview", dest="cut_preview", action="store_true",
+                   help="draw the per-cut preview PNG (cut_transfer.py --render). OFF by default; nothing in "
+                        "the build's verdicts reads it and it is the contention that stopped the cut stage "
+                        "scaling past ~3 concurrent launches")
     p.add_argument("--no-cut-preview", dest="cut_preview", action="store_false",
-                   help="skip the per-cut preview PNG (cut_transfer.py --render). Default keeps it. "
-                        "Nothing in the build's verdicts reads it; it is the contention that stopped "
-                        "the cut stage scaling past ~3 concurrent launches.")
+                   help=argparse.SUPPRESS)
     p.add_argument("--diag", default="auto", choices=["auto", "none", "all"],
                    help="four-pass material sheet per item (lit / albedo / flat / UV): 'auto' on the first race "
                         "in the plan (the two races share one map set), 'all' on every race, 'none' to skip")
@@ -3078,10 +3485,31 @@ def main(argv):
     if opts.promote_retopo:
         return cmd_promote(opts)
 
-    names = [n.strip() for n in opts.items.split(",") if n.strip()]
+    if opts.affected and (opts.items or opts.category):
+        raise SystemExit("--affected is exclusive with --items/--category: name the rows one way")
+    if opts.items and opts.category:
+        raise SystemExit("--items and --category are exclusive: --category already resolves to an item list")
+
+    affected_reasons = []
+    if opts.affected:
+        names, affected_reasons = affected_set(opts.affected)
+        print_affected(names, affected_reasons, opts.affected)
+        if not names:
+            print("AFFECTED|ref=%s|items=0|nothing to rebuild - every row keeps its recorded fingerprint"
+                  % opts.affected, flush=True)
+            return 0
+        if opts.dry_run:
+            print("\nDRY RUN - affected set printed; nothing launched", flush=True)
+            return 0
+    elif opts.category:
+        names = category_items(opts.category)
+        print_categories(opts)
+        print("  resolved --items: %s" % ", ".join(names), flush=True)
+    else:
+        names = [n.strip() for n in opts.items.split(",") if n.strip()]
     if not names:
-        raise SystemExit("--items is required (or --list / --list-steps / --check). Known items: %s"
-                         % ", ".join(sorted(registry.ITEMS)))
+        raise SystemExit("--items / --category / --affected is required (or --list / --list-steps / --check). "
+                         "Known items: %s" % ", ".join(sorted(registry.ITEMS)))
     if not opts.race:
         raise SystemExit("--race is required: male, female or both. The two rigs need separate frames, so "
                          "there is no safe default")
@@ -3167,8 +3595,11 @@ def main(argv):
                  ", ".join("%s=%d/-t%d" % (stage, stage_jobs(opts.jobs, stage),
                                            stage_threads(opts.jobs, stage) or 0)
                            for stage in ("cut", "method"))), flush=True)
+    elif len(rows) > 4:
+        print("  jobs    : 1 (hint: %d items selected; --jobs 6 is the measured pool for cut/method cells, "
+              "and 1 is the sequential command)" % len(rows), flush=True)
     if not opts.cut_preview:
-        print("  cut png : skipped (--no-cut-preview); no gate or report reads it", flush=True)
+        print("  cut png : OFF by default (--cut-preview opts in); no gate or report reads it", flush=True)
     if _TIMING_DIR[0]:
         print("  timing  : %s" % short(_TIMING_DIR[0]), flush=True)
     if opts.dry_run:
@@ -3238,6 +3669,14 @@ def main(argv):
                 print("\n--- incremental proof", flush=True)
                 touched = ["%s%s" % (r["source_object"], SUFFIX[t]) for r in rows for t in bodies]
                 stage_incremental(run, base, ctx.fitted, touched)
+
+    # ---- THE TARGETED PROOF. A subset run proves itself automatically: every built cell is compared with
+    # its recorded local SHA1, and every row it did not reach is named as still proven. A full-registry run
+    # is a reference proof, so it only fingerprints when asked (`--verify-records`).
+    targeted = len(rows) < len(registry.ITEMS)
+    if not opts.dry_run and (opts.verify_records or targeted) and "fit" in run.ran:
+        print("\n--- recorded fingerprints", flush=True)
+        verify_records(run, ctx)
 
     # ---- the tally. A blend that failed a gate never takes the deliverable's name.
     print("\n--- gates", flush=True)

@@ -2843,11 +2843,13 @@ def check_parallel():
           all(1 <= pipeline.stage_jobs(n, stage) <= n
               for n in range(1, pipeline.JOBS_MAX + 1) for stage in every))
 
-    # THE CUT PREVIEW IS ON BY DEFAULT. The flag must be inert unless asked for, or a plain run stops
-    # producing the PNGs it produced yesterday.
+    # THE CUT PREVIEW IS OFF BY DEFAULT. Nothing in the build's verdicts reads the PNG, and the four
+    # Cycles renders were ~98 % of a cut launch (artifacts/buildperf3/REPORT.md).
     plain = pipeline.parse_args(["--items", "Swat Helmet"])
-    check("the cut preview is ON by default (today's artifacts)", plain.cut_preview is True)
-    check("--no-cut-preview turns it off",
+    check("the cut preview is OFF by default (no unused renders)", plain.cut_preview is False)
+    check("--cut-preview opts in",
+          pipeline.parse_args(["--items", "Swat Helmet", "--cut-preview"]).cut_preview is True)
+    check("--no-cut-preview is still accepted and keeps it off",
           pipeline.parse_args(["--items", "Swat Helmet", "--no-cut-preview"]).cut_preview is False)
     check("--no-render still suppresses the cut preview too",
           pipeline.parse_args(["--items", "Swat Helmet", "--no-render"]).render is False)
@@ -2868,7 +2870,7 @@ def check_parallel():
     check("`-t` is passed only to a pooled launch",
           "if threads:" in src and 'cmd[:2] + ["-t", str(threads)] + cmd[2:]' in src
           and "threads = stage_threads(_JOBS[0], _STAGE[0])" in src)
-    check("the cut render flag is gated by --no-cut-preview",
+    check("the cut render flag is gated by --cut-preview (off by default)",
           "if ctx.opts.render and ctx.opts.cut_preview:" in src)
     check("the cut chain and the method cells write per-item paths",
           "cut_output_path(run, name)" in src
@@ -2983,6 +2985,145 @@ def check_sleeve_zip():
           "cap %.1f mm" % sleeve_zip.STANDOFF_CAP_MM)
 
 
+def check_targeting():
+    """Categories, the affected-set rules, and the derived script->rows map.
+
+    The synthetic diffs monkeypatch only `changed_build_paths` (and `git_show` for the items.py case), so the
+    real rule code runs - no Blender, no blend, no git write.
+    """
+    cats = items.CATEGORIES
+    check("CATEGORIES has the nine agreed names",
+          set(cats) == {"jackets", "shirts", "pants", "shorts", "shoes", "gloves",
+                        "hats/helmets", "armour", "backpack"}, ", ".join(sorted(cats)))
+    seen = {}
+    duplicates = []
+    for category, names in cats.items():
+        for name in names:
+            if name in seen:
+                duplicates.append("%s in %s and %s" % (name, seen[name], category))
+            seen[name] = category
+    unknown = sorted(set(seen) - set(items.ITEMS))
+    missing = sorted(set(items.ITEMS) - set(seen))
+    check("every registry row is in exactly one category",
+          not duplicates and not unknown and not missing,
+          "duplicates=%s unknown=%s missing=%s" % (duplicates[:3], unknown[:3], missing[:3]))
+    check("CATEGORIES do not carry row values (names only)",
+          all(isinstance(n, str) for names in cats.values() for n in names))
+
+    check("--category jackets resolves to the six jacket rows",
+          pipeline.category_items("jackets") == list(cats["jackets"]), repr(cats["jackets"]))
+    check("--category takes a comma list and de-duplicates",
+          pipeline.category_items("armour,backpack,armour") == ["Swat Armour", "Backpack"])
+    check("--category refuses an unknown name",
+          _system_exit(lambda: pipeline.category_items("jackets,hat"))[0])
+    check("--category parses",
+          pipeline.parse_args(["--category", "jackets", "--race", "both"]).category == "jackets")
+
+    # ---- THE DERIVED SCRIPT -> ROWS MAP.
+    reach = pipeline.script_reach()
+    check("the method dispatch table is the registry's own method set",
+          set(pipeline.METHOD_SCRIPT) == set(items.FIT_METHODS),
+          "%s vs %s" % (sorted(pipeline.METHOD_SCRIPT), sorted(items.FIT_METHODS)))
+    check("every map key exists on disk", all(os.path.isfile(path) for path in reach),
+          ", ".join(os.path.basename(path) for path in reach if not os.path.isfile(path)) or "all present")
+
+    # Every script `pipeline.py` launches must be a key. The scan reads the real AST: a `--python <CONST>`
+    # list, the positional script of a `blender(...)`/`powershell(...)` call, and the helper-selected
+    # method scripts. A new launch cannot be added without appearing here.
+    import ast
+    src = open(os.path.abspath(pipeline.__file__), encoding="utf-8").read()
+    tree = ast.parse(src)
+    launched = set(pipeline.METHOD_SCRIPT.values())
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.List, ast.Tuple)):
+            if any(isinstance(e, ast.Constant) and e.value == "--python" for e in node.elts):
+                for element in node.elts:
+                    if isinstance(element, ast.Name):
+                        value = getattr(pipeline, element.id, None)
+                        if isinstance(value, str) and value.lower().endswith((".py", ".ps1")):
+                            launched.add(value)
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id in ("blender", "powershell")):
+            for arg in node.args:
+                if isinstance(arg, ast.Name):
+                    value = getattr(pipeline, arg.id, None)
+                    if isinstance(value, str) and value.lower().endswith((".py", ".ps1")):
+                        launched.add(value)
+    missing_scripts = sorted(os.path.basename(s) for s in launched if s not in reach)
+    check("every Blender script pipeline.py launches appears in the affected map",
+          not missing_scripts, ", ".join(missing_scripts) or "%d scripts" % len(launched))
+
+    zip_items = set(reach[pipeline.SLEEVE_ZIP])
+    check("sleeve_zip.py reaches exactly the sleeve_zip rows",
+          zip_items == {"Denim_Jacket", "Hi_Vis_Jacket", "High_Collared_Jacket", "Plaid_Jacket"},
+          repr(sorted(zip_items)))
+    shoe_items = set(reach[pipeline.SHOE_RIGID])
+    check("fit_shoe_rigid.py reaches exactly the seven shoe_rigid rows",
+          len(shoe_items) == 7 and shoe_items == set(items.CATEGORIES["shoes"]),
+          repr(sorted(shoe_items)))
+    body_shell_rows = {row["source_object"] for row in pipeline.all_rows()
+                       if "bodyshell" in pipeline.row_methods(row)}
+    check("fit_glove_bodyshell.py reaches exactly the body-shell rows",
+          set(reach[pipeline.BODY_SHELL]) == body_shell_rows
+          and body_shell_rows <= set(items.CATEGORIES["gloves"]),
+          "%d rows: %s" % (len(body_shell_rows), ", ".join(sorted(body_shell_rows))))
+    check("weld_detail_islands.py reaches only the detail_bind rows",
+          set(reach[pipeline.WELD]) == {"Police_Shirt"},
+          repr(sorted(reach[pipeline.WELD])))
+
+    # ---- THE AFFECTED RULES ON SYNTHETIC DIFFS.
+    orig_paths, orig_show = pipeline.changed_build_paths, pipeline.git_show
+
+    def affected(path, show=None):
+        pipeline.changed_build_paths = lambda ref: [path]
+        if show is not None:
+            pipeline.git_show = show
+        try:
+            return pipeline.affected_set("synthetic")[0]
+        finally:
+            pipeline.changed_build_paths, pipeline.git_show = orig_paths, orig_show
+
+    try:
+        names = affected("scripts/blender/sleeve_zip.py")
+        check("synthetic diff: sleeve_zip.py -> the 4 zip items (8 cells)",
+              names == ["Denim_Jacket", "Hi_Vis_Jacket", "High_Collared_Jacket", "Plaid_Jacket"],
+              repr(names))
+        names = affected("scripts/blender/fit_shoe_rigid.py")
+        check("synthetic diff: fit_shoe_rigid.py -> the 7 shoes",
+              names == [n for n in items.ITEMS if n in set(items.CATEGORIES["shoes"])], repr(names))
+        names = affected("scripts/blender/EquipClothesOnUmaBody.py")
+        check("synthetic diff: EquipClothesOnUmaBody.py -> all 40 rows",
+              len(names) == len(items.ITEMS), "%d rows" % len(names))
+
+        # One changed row spec. The old source is today's file with ONE resolved value changed, so the
+        # comparison is the real resolve()-at-both-ends diff, not a stubbed row list.
+        current = open(os.path.join(HERE, "items.py"), encoding="utf-8").read()
+        old, changed_one = re.subn(
+            r'("Camo_Hat":\s*dict\(slot="Helmet",\s*median_allowed_m=)0\.050',
+            r"\g<1>0.051", current, count=1)
+        check("synthetic diff: one changed items.py row spec is detected",
+              changed_one == 1, "one Camo_Hat value replaced")
+        names = affected("scripts/complete-asset/items.py", show=lambda ref, path: old)
+        check("synthetic diff: items.py changing one row -> that row",
+              names == ["Camo_Hat"], repr(names))
+    finally:
+        pipeline.changed_build_paths, pipeline.git_show = orig_paths, orig_show
+
+
+def check_verify_records_contract():
+    """The record comparison is EXACT / CHANGED(expected) / DIFF(unexpected), with unbuilt rows named."""
+    src = open(os.path.abspath(pipeline.__file__), encoding="utf-8").read()
+    check("the record proof prints EXACT, CHANGED(expected) and DIFF(unexpected)",
+          "|EXACT|" in src and "|CHANGED(expected)|" in src and "|DIFF(unexpected)|" in src)
+    check("the record proof names unbuilt rows as still proven",
+          "NOT_REBUILT|%s|unchanged code + recorded fingerprint" in src)
+    check("a targeted (subset) run verifies automatically",
+          "opts.verify_records or targeted" in src and "\"fit\" in run.ran" in src)
+    check("--verify-records parses",
+          pipeline.parse_args(["--items", "Swat Helmet", "--race", "both",
+                               "--verify-records"]).verify_records is True)
+
+
 def main():
     print("=" * 96)
     print("COMPLETE ASSET PIPELINE - self-checks")
@@ -3038,6 +3179,10 @@ def main():
     check_tiling_uv()
     print("\n-- parallel launches (--jobs)")
     check_parallel()
+    print("\n-- categories and the affected set")
+    check_targeting()
+    print("\n-- recorded fingerprint proof")
+    check_verify_records_contract()
     print("\n-- opt-in sleeve zip")
     check_sleeve_zip()
 
