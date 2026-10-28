@@ -17,7 +17,7 @@ GOOD build for pruning:
 
 Status counts: **pinned**=40
 `keep_builds` (top level) is the union of every row's good/pinned/best-candidate `build<N>`, the
-folder its approved `_retopo` came from, and any legacy retopo folder: **40 folders, 80.3 GiB** on disk.
+folder its approved `_retopo` came from, and any legacy retopo folder: **41 folders, 81.8 GiB** on disk.
 
 | item | slot | good build | status | checks M | checks F | failing | textures M | textures F | reason |
 |---|---|---|---|---|---|---|---|---|---|
@@ -57,7 +57,7 @@ folder its approved `_retopo` came from, and any legacy retopo folder: **40 fold
 | Suit_Pants | Legs | 383 | pinned | 10/10 | 10/10 | - | base_color=464ced36 metallic=c8320f53 normal=467d5771 roughness=911164f0 | base_color=464ced36 metallic=c8320f53 normal=467d5771 roughness=911164f0 | build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, 0 body vertices outside the cuff, F +5 mm; architect adopted M+F; arti... |
 | Brown_Leather_Jacket | Chest | 347 | pinned | 10/10 | 10/10 | - | base_color=70ec8682 metallic=f0a69b44 normal=c777f197 roughness=925846cc | base_color=70ec8682 metallic=f0a69b44 normal=c777f197 roughness=925846cc | build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN M -> build 320 (build 347 reproduces the d... |
 | Denim_Jacket | Chest | 605 | pinned | 10/10 | 10/10 | - | base_color=639614b1 metallic=0d7f5cd8 normal=8f2c8a2a roughness=e1587cb3 | base_color=639614b1 metallic=0d7f5cd8 normal=8f2c8a2a roughness=e1587cb3 | build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 n... |
-| Fur_Rimmed_Jacket | Chest | 347 | pinned | 8/10 | 9/10 | Male Fur_Rimmed_Jacket: stand-off as designed; Male Fur_Rimmed_Jacket: no body through the cloth; Female Fur_Rimmed_Jacket: stand-off as designed | base_color=d37ccd30 metallic=eecb7355 normal=89b74b82 roughness=e3549941 | base_color=d37ccd30 metallic=eecb7355 normal=89b74b82 roughness=e3549941 | build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN M -> build 348 (drapeseed seed07 (rota... |
+| Fur_Rimmed_Jacket | Chest | 1016 | pinned | 9/10 | 9/10 | Male Fur_Rimmed_Jacket: stand-off as designed; Female Fur_Rimmed_Jacket: stand-off as designed | base_color#1=5a90f9ca base_color#2=3a2f7bcd metallic#1=ff033d02 metallic#2=97307749 normal#1=6ff028a2 normal#2=3c513e9a roughness#1=a35e8319 roughness#2=170c4a74 | base_color#1=5a90f9ca base_color#2=3a2f7bcd metallic#1=ff033d02 metallic#2=97307749 normal#1=6ff028a2 normal#2=3c513e9a roughness#1=a35e8319 roughness#2=170c4a74 | build 1016: the Fur `template` fit method (furpipe_template.py + 9 furpipe modules) rebuilds both bodies from Brown_Leather_Jacket build 347; stage_fit.py --cell .../template stages the method result into steps/04-fit... |
 | Hi_Vis_Jacket | Chest | 605 | pinned | 10/10 | 10/10 | - | base_color=4196468b metallic=29945e3c normal=2d0ebed5 roughness=4c918546 | base_color=4196468b metallic=29945e3c normal=2d0ebed5 roughness=4c918546 | build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 n... |
 | High_Collared_Jacket | Chest | 605 | pinned | 10/10 | 10/10 | - | base_color=7311689d metallic=8e13319b normal=00988169 roughness=1120f1f7 | base_color=7311689d metallic=8e13319b normal=00988169 roughness=1120f1f7 | build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 n... |
 | Plaid_Jacket | Chest | 605 | pinned | 10/10 | 10/10 | - | base_color=6d3719f8 metallic=6540b3dd normal=4cf4d0f9 roughness=1ad2eee3 | base_color=6d3719f8 metallic=6540b3dd normal=4cf4d0f9 roughness=1ad2eee3 | build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 n... |
@@ -103,7 +103,7 @@ _None._
 - `Denim_Shorts` -> build 383 - build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD (circ 0.995/0.995, stretch 1.10/1.06); architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/
 - `Fire_Man_Helmet` -> build 347 - build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
 - `Fire_Mans_Gloves` -> build 347 - build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
-- `Fur_Rimmed_Jacket` -> build 347 - build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/
+- `Fur_Rimmed_Jacket` -> build 1016 - build 1016: the Fur `template` fit method (furpipe_template.py + 9 furpipe modules) rebuilds both bodies from Brown_Leather_Jacket build 347; stage_fit.py --cell ...|template stages the method result into steps/04-fit/fitted.blend. FURPIPE3 fixed the one regression: the neckline and right-cuff fur rim ribbons were wound inside-out (open strips, boundary-loop direction), so `surface faces outward` failed; a final per-island signed-volume pass reverses those 84 faces and the check now PASSES (worst island +0.0003 m3). Positions, weights and UVs are bit-identical to build 1012 (1455 verts / 1336 polys, 3 UV layers, 2 materials); the local fingerprints are c7f26e05e2577b0b1e96d3917aa9e06f4d019eba (M) and 44f82c38a452ae4c7f84487371f60c694f52f4a9 (F), which are ALSO build 1012s - the fingerprint is winding-blind - so the proof of the fix is artifacts/furpipe3/work/compare_1012_1016_*.json. verify-records exact=0 changed=2 diff=0 (the two Fur cells, expected); textures diff=2 (expected: the method adds a second material); delivered report 18/20, failing only stand-off M/F; user adopted ("the jacket is perfect now"); artifacts/furpipe3/REPORT.md
 - `Gym_Shorts` -> build 383 - build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard CLOSE -> GOOD (circ 0.994/0.994, stretch 1.11/1.08); architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/
 - `Hi_Vis_Jacket` -> build 605 - build 605: full 40-item both-race --until fit from build383/steps/03-assemble/assembled.blend with the committed sleeve-zip recipe (commits fe8438a02, d5ae62b09); 604 vs 605 all 80 cells SHA1-equal; 605 vs 399 72/72 non-zip cells local+world EXACT; fit report 753/810 vs 399 751/810 with ONLY Denim M stand-off FAIL->OK and Plaid M body-through FAIL->OK; architect adopted M+F from the sheets; artifacts/jacketproof/REPORT.md, artifacts/jacketzipadopt/
 - `Hi_Vis_Pants` -> build 383 - build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, 0 body vertices outside the cuff, stretch <= 1.20; architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/
@@ -136,8 +136,6 @@ selection, so only these rows can differ body by body.
 - `Brown_Leather_Jacket` M -> build 320 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 320, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
 - `Button_Up_Shirt` F -> build 309 - build 347 reproduces the posed fit SHA1-exactly; this body pin stays on build 309, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
 - `Button_Up_Shirt` M -> build 308 - build 347 reproduces the posed fit SHA1-exactly; this body pin stays on build 308, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
-- `Fur_Rimmed_Jacket` F -> build 329 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 329, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
-- `Fur_Rimmed_Jacket` M -> build 348 - drapeseed seed07 (rotate whole garment x -0.010 deg about the recorded pivot; tear 5.42%) reproduced SHA1-exactly by build 348 (staged: 0 vertex displacement); commit 900c837 + seedadopt working tree; artifacts/drapeseed/Fur_Rimmed_Jacket/seed07, artifacts/seedadopt/
 - `Long_shirt` F -> build 315 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 315, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
 - `Long_shirt` M -> build 314 - build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 314, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
 - `Singlet_Shirt` F -> build 311 - build 347 reproduces the posed fit SHA1-exactly; this body pin stays on build 311, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/
@@ -147,7 +145,7 @@ selection, so only these rows can differ body by body.
 ## keep_builds
 
 Union over all 40 rows of the good/pinned/best-candidate fit build + the retopo folder.
-**40 folders, 80.3 GiB**. Size is everything the folder owns: `<folder>/` recursively
+**41 folders, 81.8 GiB**. Size is everything the folder owns: `<folder>/` recursively
 plus `<folder>.blend` when it exists.
 
 | folder | size | kept for |
@@ -180,6 +178,7 @@ plus `<folder>.blend` when it exists.
 | build909 | 792.6 MiB | Police_Hat |
 | build1000 | 1.0 GiB | Black_Thongs |
 | build1008 | 1.0 GiB | Black_Thongs |
+| build1016 | 1.5 GiB | Fur_Rimmed_Jacket |
 | retopo-build140 | 77.0 MiB | Fire_Mans_Gloves |
 | retopo-build177 | 94.0 MiB | Swat_Gloves |
 | retopo-build218 | 311.6 MiB | Police_Shirt, Police_Pants, Police_Hat |

@@ -1337,16 +1337,21 @@ ITEMS = {
                          sleeve_fit="jacket", jacket_point_clear="normal"),  # front loop only, no cuffs
     "Fur_Rimmed_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
                               source_clean="rips", openings="jacket",  # DIFFERS: auto's stage value is "rips" (2 rip loops), but the registry default would become False and make retopo reuse STALE
-                              # fit_method: both bodies are cloth-drape v4b. F is build329 (artifacts/jacketdrape4);
-                              # M is the adopted drape seed 07 (artifacts/drapeseed, artifacts/seedadopt): the v4
-                              # recipe on build317's assembled blend after a -0.010 deg rotation about world x.
-                              # The input is chaotic, so the pivot is the recorded one, not a re-derived value.
-                              fit_method={"F": ("drape", "--variant v4b --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last --post-sim-hem"),
-                                           "M": ("drape", "--variant v4b --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last --post-sim-hem --no-cuff-shorten --input-xform=rot_x_deg=-0.01;pivot=-0.01614469289779663,-0.04380779713392258,1.073248028755188")},
+                              # fit_method: `template`. Both bodies wear Brown_Leather_Jacket's fitted,
+                              # weighted build-347 cell, dressed in Fur's authored atlas: the T5 chain
+                              # (rims -> wrist cuffs -> FurUV -> olive tile -> clearance -> sliver pushes
+                              # -> open collar -> dense push -> weight-defect fix) rebuilt from pinned
+                              # inputs. Neither an artifact path nor a t5_* output is read.
+                              fit_method={"F": ("template", ""), "M": ("template", "")},
+                              template_source={"M": ("Brown_Leather_Jacket", 347),
+                                               "F": ("Brown_Leather_Jacket", 347)},
                               # lab jacket-sleeve-2: 19/22, inside 5/6 <= 3/1+5, visible 75.0/73.8 %.
                               # fit_args: build 250 shipped with the White_Shirt best set -
                               # artifacts/jacket-sleeve-2/diag.ps1 $flags, build250 report signature.
-                              fit_args=WHITE_SHIRT_BEST_FIT_ARGS,
+                              # The equip pass is only the layout template now; the template method
+                              # replaces the object on both bodies, so the drape-era flags (and their
+                              # neck-levelling guard) are not part of this recipe.
+                              fit_args="",
                                                              sleeve_fit="jacket"),  # collar only
     "Hi_Vis_Jacket": dict(slot="Chest", poly_budget=1000,  # copied from Button_Up_Shirt, untested
                           source_clean="rips", openings="jacket",  # DIFFERS: auto False (0 rips, inert); pin keeps the rips clean explicit
@@ -1696,7 +1701,7 @@ def validate_cap_front(name, placer, front):
         raise ItemError("%r has front_axis %r; must be one of %s" % (name, front, ", ".join(CAP_FRONT_AXES)))
 
 
-FIT_METHODS = ("drape", "posed", "bodyshell", "shoe_rigid")
+FIT_METHODS = ("drape", "posed", "bodyshell", "shoe_rigid", "template")
 # The only method a `detail_bind` row may run: the bind reads a DRAPE output blend and the shell it
 # was draped from. A posed/bodyshell output has no such pair, so it is refused rather than guessed.
 DETAIL_BIND_METHODS = ("drape",)
@@ -1892,6 +1897,42 @@ def validate_fit_method(name, value):
             raise ItemError("%r fit_method[%r] args must be a single-line string" % (name, tag))
 
 
+TEMPLATE_SOURCE_ITEM = "Brown_Leather_Jacket"
+TEMPLATE_SOURCE_BUILD = 347
+
+
+def validate_template_source(name, value, fit_method):
+    """A `template` cell declares its pinned geometry source: (item, build) per race.
+
+    The method rebuilds Fur on Brown_Leather_Jacket's fitted, weighted build-347 cell.  The source is
+    a property of the recipe, so it rides on the row (never on a build number or an artifact path) and
+    every `template` tag must declare it.  Absent on a row with no template cell.
+    """
+    cells = {tag: cell for tag, cell in (fit_method or {}).items()
+             if isinstance(cell, (list, tuple)) and cell and cell[0] == "template"}
+    if value is None:
+        if cells:
+            raise ItemError("%r runs a template cell but declares no template_source; the pinned "
+                            "geometry source is part of the recipe" % name)
+        return
+    if not isinstance(value, dict):
+        raise ItemError("%r template_source is %r; must be a dict keyed M/F" % (name, value))
+    if set(value) != set(cells):
+        raise ItemError("%r template_source tags %s do not match its template cells %s"
+                        % (name, sorted(value), sorted(cells)))
+    for tag, source in value.items():
+        if not isinstance(source, (list, tuple)) or len(source) != 2:
+            raise ItemError("%r template_source[%r] is %r; must be an (item, build) pair"
+                            % (name, tag, source))
+        item, build = source
+        if item != TEMPLATE_SOURCE_ITEM:
+            raise ItemError("%r template_source[%r] names %r; the measured template is %r"
+                            % (name, tag, item, TEMPLATE_SOURCE_ITEM))
+        if not isinstance(build, int) or isinstance(build, bool) or build != TEMPLATE_SOURCE_BUILD:
+            raise ItemError("%r template_source[%r] build is %r; the pinned build is %d"
+                            % (name, tag, build, TEMPLATE_SOURCE_BUILD))
+
+
 def validate_shoe_scale(name, row):
     """`shoe_scale` is `None` or the rigid-shoe numbers; it exists only on a shoe_rigid row.
 
@@ -1970,6 +2011,7 @@ def validate(row):
     name = row.get("source_object")
     placer = row.get("placer")
     validate_fit_method(name, row.get("fit_method", {}))
+    validate_template_source(name, row.get("template_source"), row.get("fit_method", {}))
     validate_sleeve_zip(name, row)
     validate_shoe_scale(name, row)
     validate_strap_conform(name, row)

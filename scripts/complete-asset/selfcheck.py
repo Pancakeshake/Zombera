@@ -1731,13 +1731,13 @@ def check_fit_method():
         ("Plaid_Jacket", "M"): ("drape", 322), ("Plaid_Jacket", "F"): ("drape", 323),
         ("High_Collared_Jacket", "F"): ("drape", 324), ("Hi_Vis_Jacket", "F"): ("drape", 325),
         ("Hi_Vis_Jacket", "M"): ("drape", 326), ("High_Collared_Jacket", "M"): ("drape", 327),
-        ("Denim_Jacket", "F"): ("drape", 328), ("Fur_Rimmed_Jacket", "F"): ("drape", 329),
+        ("Denim_Jacket", "F"): ("drape", 328), ("Fur_Rimmed_Jacket", "F"): ("template", 347),
         ("Long_shirt", "M"): ("drape", 314), ("Long_shirt", "F"): ("drape", 315),
         ("Singlet_Shirt", "M"): ("drape", 316), ("Singlet_Shirt", "F"): ("posed", 311),
         ("White_Shirt", "M"): ("posed", 312),
         # The two seeded drape cells adopted from `artifacts/drapeseed` in `artifacts/seedadopt`; the
         # build number is this pipeline's own reproduction build, not the drape's recorded input blend.
-        ("Denim_Jacket", "M"): ("drape", 348), ("Fur_Rimmed_Jacket", "M"): ("drape", 348),
+        ("Denim_Jacket", "M"): ("drape", 348), ("Fur_Rimmed_Jacket", "M"): ("template", 347),
     }
     for (name, tag), (method, build) in sorted(pinned.items()):
         cell = (items.resolve(name).get("fit_method") or {}).get(tag)
@@ -1781,7 +1781,7 @@ def check_fit_method():
               os.path.isfile(path), path)
         cell = (items.resolve(name).get("fit_method") or {}).get(tag)
         check("fit_method: %s %s has the cell its recorded input belongs to" % (name, tag),
-              bool(cell) and cell[0] == "drape", repr(cell)[:80])
+              bool(cell) and cell[0] in ("drape", "template"), repr(cell)[:80])
     # ACCEPTED BODY-SHELL RECIPE: five glove rows, both bodies. It is a registered method, not an
     # arbitrary script name, and the pipeline drives it last on its own fitted authored glove.
     check("fit_method: bodyshell is a registered recipe", "bodyshell" in items.FIT_METHODS,
@@ -1893,6 +1893,72 @@ def check_fit_method():
     check("fit_method: an equip-only row's command line is unchanged",
           pipeline.fit_command("SRC", "SPEC", "OUT", "REP", ["Male", "Female"], []) == heads,
           " ".join(heads))
+
+
+def check_template_method():
+    """The `template` method: pinned Brown source on the row, dispatch argv, and the pure tile rule."""
+    check("template: the method is registered", "template" in items.FIT_METHODS,
+          repr(items.FIT_METHODS))
+    for tag in ("M", "F"):
+        row = items.resolve("Fur_Rimmed_Jacket")
+        cell = (row.get("fit_method") or {}).get(tag)
+        source = (row.get("template_source") or {}).get(tag)
+        check("template: Fur_Rimmed_Jacket %s selects the method" % tag,
+              bool(cell) and cell[0] == "template", repr(cell)[:80])
+        check("template: Fur_Rimmed_Jacket %s declares the pinned Brown source" % tag,
+              source == (items.TEMPLATE_SOURCE_ITEM, items.TEMPLATE_SOURCE_BUILD), repr(source))
+    try:
+        items.validate_template_source("Fur_Rimmed_Jacket", None,
+                                       {"M": ("template", ""), "F": ("template", "")})
+        refused = False
+    except items.ItemError:
+        refused = True
+    check("template: a template cell without a declared source is refused", refused)
+    for bad in ({"M": ("Brown_Leather_Jacket", 348), "F": ("Brown_Leather_Jacket", 347)},
+                {"M": ("Denim_Jacket", 347), "F": ("Denim_Jacket", 347)},
+                {"M": ("Brown_Leather_Jacket", 347)}):
+        try:
+            items.validate_template_source("Fur_Rimmed_Jacket", bad,
+                                           {"M": ("template", ""), "F": ("template", "")})
+            refused = False
+        except items.ItemError:
+            refused = True
+        check("template: a wrong source is refused: %r" % (bad,), refused)
+    try:
+        items.validate_template_source("Other", {"M": ("Brown_Leather_Jacket", 347)},
+                                       {"M": ("drape", "")})
+        refused = False
+    except items.ItemError:
+        refused = True
+    check("template: a source on a non-template row is refused", refused)
+    script = pipeline.METHOD_SCRIPT.get("template", "")
+    check("template: the pipeline dispatches a real script",
+          bool(script) and os.path.isfile(script), script)
+    check("template: the cell is delivered in fitted.blend",
+          pipeline.delivered_blend("template") == "fitted.blend",
+          pipeline.delivered_blend("template"))
+    cell = {"item": "Fur_Rimmed_Jacket", "body": "Male", "tag": "M", "method": "template",
+            "args": "", "template_source": ("Brown_Leather_Jacket", 347)}
+    cmd = pipeline.method_command(cell, "source.blend", "out.blend", "report.json")
+    check("template: the invocation carries the row's source",
+          "--template-item" in cmd and cmd[cmd.index("--template-item") + 1] == "Brown_Leather_Jacket"
+          and cmd[cmd.index("--template-build") + 1] == "347"
+          and cmd[-4:] == ["--out", "out.blend", "--report", "report.json"], " ".join(cmd))
+    # PURE PARTS OF THE TILE: the seam mask and the feather are deterministic arithmetic, and a
+    # constant image must survive the whole offset+blend path unchanged.
+    import furpipe_tile as tile
+    feather = tile.feather_1d(16, pad=8)
+    check("template tile: the feather is zero at the edge and peaks in the middle",
+          feather[0] == 0.0 and feather[-1] == 0.0 and max(feather) > 0.9
+          and feather[7] == feather[8], feather[:3])
+    check("template tile: median matches the even/odd numpy rule",
+          tile.median([1, 2, 3]) == 2 and tile.median([1, 2, 3, 4]) == 2.5)
+    flat = [[(0.2, 0.3, 0.4) for _ in range(16)] for _ in range(16)]
+    out = tile.blend_seam(flat)
+    check("template tile: a constant tile is unchanged by the seam blend",
+          all(abs(p[c] - flat[0][0][c]) < 1e-12 for row in out for p in row for c in range(3)))
+    check("template tile: blend_seam wraps (no edge value escapes)",
+          all(0.0 <= q <= 1.0 for row in out for p in row for q in p))
 
 
 def check_shoe_recipe():
@@ -3317,6 +3383,7 @@ def check_record_delivered_blends():
     for method, name in (("bodyshell", "fitted-bodyshell.blend"),
                          ("shoe_rigid", "fitted-bodyshell.blend"),
                          ("drape", "fitted.blend"), ("posed", "fitted.blend"),
+                         ("template", "fitted.blend"),
                          ("equip", "fitted.blend")):
         check("record delivered blend: %s -> %s" % (method, name),
               pipeline.delivered_blend(method) == name, pipeline.delivered_blend(method))
@@ -3807,6 +3874,8 @@ def main():
     check_fit_args()
     print("\n-- per-row fit methods")
     check_fit_method()
+    print("\n-- template (Fur-only) fit method")
+    check_template_method()
     print("\n-- rigid authored-shoe recipe")
     check_shoe_recipe()
     print("\n-- opt-in strap conform")

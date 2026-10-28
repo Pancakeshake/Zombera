@@ -18,14 +18,6 @@
       "build": 308,
       "reason": "build 347 reproduces the posed fit SHA1-exactly; this body pin stays on build 308, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
     },
-    "Fur_Rimmed_Jacket|F": {
-      "build": 329,
-      "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 329, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
-    },
-    "Fur_Rimmed_Jacket|M": {
-      "build": 348,
-      "reason": "drapeseed seed07 (rotate whole garment x -0.010 deg about the recorded pivot; tear 5.42%) reproduced SHA1-exactly by build 348 (staged: 0 vertex displacement); commit 900c837 + seedadopt working tree; artifacts/drapeseed/Fur_Rimmed_Jacket/seed07, artifacts/seedadopt/"
-    },
     "Long_shirt|F": {
       "build": 315,
       "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 315, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
@@ -9461,36 +9453,6 @@
       "status": "pinned"
     },
     {
-      "body_builds": {
-        "F": 329,
-        "M": 348
-      },
-      "body_fitted_blend": {
-        "F": "A:\\Zombera\\clothes-fit\\build329\\steps\\04-fit\\fitted.blend",
-        "M": "A:\\Zombera\\clothes-fit\\build348\\steps\\04-fit\\fitted.blend"
-      },
-      "body_pins": {
-        "F": {
-          "build": 329,
-          "checks": {
-            "expected": 10,
-            "passed": 9
-          },
-          "evidence": "report",
-          "fit_args": "--item Fur_Rimmed_Jacket --race female --variant v4b --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last --post-sim-hem",
-          "reason": "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 329, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"
-        },
-        "M": {
-          "build": 348,
-          "checks": {
-            "expected": 10,
-            "passed": 8
-          },
-          "evidence": "report",
-          "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
-          "reason": "drapeseed seed07 (rotate whole garment x -0.010 deg about the recorded pivot; tear 5.42%) reproduced SHA1-exactly by build 348 (staged: 0 vertex displacement); commit 900c837 + seedadopt working tree; artifacts/drapeseed/Fur_Rimmed_Jacket/seed07, artifacts/seedadopt/"
-        }
-      },
       "checks": {
         "Female": {
           "expected": 10,
@@ -9503,11 +9465,10 @@
         "Male": {
           "expected": 10,
           "failing": [
-            "stand-off as designed",
-            "no body through the cloth"
+            "stand-off as designed"
           ],
           "inferred": false,
-          "passed": 8
+          "passed": 9
         }
       },
       "checks_source": "report",
@@ -9515,78 +9476,84 @@
       "expected_checks_per_body": 11,
       "failing": [
         "Male Fur_Rimmed_Jacket: stand-off as designed",
-        "Male Fur_Rimmed_Jacket: no body through the cloth",
         "Female Fur_Rimmed_Jacket: stand-off as designed"
       ],
       "fingerprints": {
         "F": {
           "bounds": {
             "max": [
-              66.696999,
-              53.242191,
-              13.170062
+              67.251015,
+              65.67701,
+              14.376608
             ],
             "min": [
-              -0.31065,
-              -57.223747,
-              -28.891031
+              -4.019927,
+              -64.634094,
+              -24.535126
             ]
           },
-          "build": 329,
           "object": "Fur_Rimmed_Jacket_F",
-          "polys": 948,
-          "sha1": "cf23069b7b77654f5486f1f2414e3f9647d9fe21",
+          "polys": 1336,
+          "sha1": "44f82c38a452ae4c7f84487371f60c694f52f4a9",
           "texture_dir": "",
           "textures": {
-            "base_color": "d37ccd300620e333d23eee290b4fb2984fe87cc6",
-            "metallic": "eecb73553b10c07315c42f4b054118eac5a75b70",
-            "normal": "89b74b82c9aa1cd8b54ded856617b23ce42b6114",
-            "roughness": "e35499411eb59e45e4cf9927adf5444ac40e4736"
+            "base_color#1": "5a90f9cae2171441f789f8041daef660c05cae34",
+            "base_color#2": "3a2f7bcd7a6aeef5fd2298937421d9ada838490a",
+            "metallic#1": "ff033d0231ec950e917f5cb8716c13be14541db2",
+            "metallic#2": "97307749d0592570ddec48d9606b95847de8ac75",
+            "normal#1": "6ff028a2851dbc440f9669425ca13ea925ca7425",
+            "normal#2": "3c513e9a7c43c4e036f51a6a4b6c7bba6aecfd3f",
+            "roughness#1": "a35e8319bb49b31db4293fe8ed8e9374c1c780d8",
+            "roughness#2": "170c4a74212fd7a385974c5db1ff4d934f5b5a4a"
           },
-          "verts": 999
+          "verts": 1455
         },
         "M": {
           "bounds": {
             "max": [
-              72.802345,
-              47.777416,
-              16.323364
+              78.231522,
+              70.609772,
+              17.255184
             ],
             "min": [
-              -8.180163,
-              -59.876362,
-              -32.636284
+              -10.387906,
+              -70.85437,
+              -27.359282
             ]
           },
-          "build": 348,
           "object": "Fur_Rimmed_Jacket_M",
-          "polys": 948,
-          "sha1": "a98389dca8e01cdfbdee904d754c5d8f4812f9eb",
+          "polys": 1336,
+          "sha1": "c7f26e05e2577b0b1e96d3917aa9e06f4d019eba",
           "texture_dir": "",
           "textures": {
-            "base_color": "d37ccd300620e333d23eee290b4fb2984fe87cc6",
-            "metallic": "eecb73553b10c07315c42f4b054118eac5a75b70",
-            "normal": "89b74b82c9aa1cd8b54ded856617b23ce42b6114",
-            "roughness": "e35499411eb59e45e4cf9927adf5444ac40e4736"
+            "base_color#1": "5a90f9cae2171441f789f8041daef660c05cae34",
+            "base_color#2": "3a2f7bcd7a6aeef5fd2298937421d9ada838490a",
+            "metallic#1": "ff033d0231ec950e917f5cb8716c13be14541db2",
+            "metallic#2": "97307749d0592570ddec48d9606b95847de8ac75",
+            "normal#1": "6ff028a2851dbc440f9669425ca13ea925ca7425",
+            "normal#2": "3c513e9a7c43c4e036f51a6a4b6c7bba6aecfd3f",
+            "roughness#1": "a35e8319bb49b31db4293fe8ed8e9374c1c780d8",
+            "roughness#2": "170c4a74212fd7a385974c5db1ff4d934f5b5a4a"
           },
-          "verts": 999
+          "verts": 1455
         }
       },
-      "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
+      "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted.blend",
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build1016\\steps\\04-fit\\fitted.blend",
       "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 347,
-      "good_build_fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
+      "good_build": 1016,
+      "good_build_fit_args": "",
       "item": "Fur_Rimmed_Jacket",
       "keep_builds": [
+        "build1016",
         "build329",
         "build347",
         "build348",
         "retopo-build238"
       ],
-      "reason": "build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; BODY PIN M -> build 348 (drapeseed seed07 (rotate whole garment x -0.010 deg about the recorded pivot; tear 5.42%) reproduced SHA1-exactly by build 348 (staged: 0 vertex displacement); commit 900c837 + seedadopt working tree; artifacts/drapeseed/Fur_Rimmed_Jacket/seed07, artifacts/seedadopt/): 8/10 checks; BODY PIN F -> build 329 (build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 329, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/): 9/10 checks",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Fur_Rimmed_Jacket\" --race both --until fit --build 347",
+      "reason": "build 1016: the Fur `template` fit method (furpipe_template.py + 9 furpipe modules) rebuilds both bodies from Brown_Leather_Jacket build 347; stage_fit.py --cell ...|template stages the method result into steps/04-fit/fitted.blend. FURPIPE3 fixed the one regression: the neckline and right-cuff fur rim ribbons were wound inside-out (open strips, boundary-loop direction), so `surface faces outward` failed; a final per-island signed-volume pass reverses those 84 faces and the check now PASSES (worst island +0.0003 m3). Positions, weights and UVs are bit-identical to build 1012 (1455 verts / 1336 polys, 3 UV layers, 2 materials); the local fingerprints are c7f26e05e2577b0b1e96d3917aa9e06f4d019eba (M) and 44f82c38a452ae4c7f84487371f60c694f52f4a9 (F), which are ALSO build 1012s - the fingerprint is winding-blind - so the proof of the fix is artifacts/furpipe3/work/compare_1012_1016_*.json. verify-records exact=0 changed=2 diff=0 (the two Fur cells, expected); textures diff=2 (expected: the method adds a second material); delivered report 18/20, failing only stand-off M/F; user adopted (\"the jacket is perfect now\"); artifacts/furpipe3/REPORT.md",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Fur_Rimmed_Jacket\" --race both --until fit --build 1016",
       "slot": "Chest",
       "source": {
         "clothes_source_object": "Fur_Rimmed_Jacket",
@@ -9598,33 +9565,79 @@
         "F": {
           "acceptance": "cloth",
           "apertures": null,
+          "atlas_from_authored": false,
+          "atlas_source": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "rips"
           },
-          "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
+          "fit_args": "",
           "fit_method": {
             "F": {
-              "args": "--variant v4b --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last --post-sim-hem",
-              "method": "drape"
+              "args": "",
+              "method": "template"
+            },
+            "M": {
+              "args": "",
+              "method": "template"
             }
           },
-          "fit_method_result": {},
+          "fit_method_result": {
+            "F": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\build317\\steps\\03-assemble\\assembled.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "template",
+              "report": "A:\\Zombera\\clothes-fit\\build1016\\steps\\04-fit\\method\\Fur_Rimmed_Jacket_F.json",
+              "sleeve_zip": "",
+              "source": "A:\\Zombera\\clothes-fit\\build1016\\steps\\04-fit\\method\\Fur_Rimmed_Jacket_F.blend",
+              "staged_co_sha1": "44f82c38a452ae4c7f84487371f60c694f52f4a9",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.000000043772161,
+                "min": 0.9999999571591616,
+                "vertices": 1455,
+                "zero": 0
+              }
+            },
+            "M": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\build317\\steps\\03-assemble\\assembled.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "template",
+              "report": "A:\\Zombera\\clothes-fit\\build1016\\steps\\04-fit\\method\\Fur_Rimmed_Jacket_M.json",
+              "sleeve_zip": "",
+              "source": "A:\\Zombera\\clothes-fit\\build1016\\steps\\04-fit\\method\\Fur_Rimmed_Jacket_M.blend",
+              "staged_co_sha1": "c7f26e05e2577b0b1e96d3917aa9e06f4d019eba",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000409781933,
+                "min": 0.9999999502906576,
+                "vertices": 1455,
+                "zero": 0
+              }
+            }
+          },
           "hem_lift_m": 0.0,
           "islands_expected": null,
           "item_name": "Fur_Rimmed_Jacket_F",
           "jacket_point_clear": null,
           "jacket_ring_map": null,
           "keep_closed": false,
-          "keep_selected": [
-            "M"
-          ],
+          "keep_selected": false,
           "median_allowed_m": 0.05,
           "openings": "jacket",
           "pants": false,
@@ -9644,8 +9657,10 @@
           "set_name": "General",
           "shaped": true,
           "shell_clear": false,
+          "shoe_scale": null,
+          "shoe_source": "Fur_Rimmed_Jacket",
           "shoulder_pad": false,
-          "size_from": "",
+          "size_from": "openings",
           "skip_retopo": false,
           "sleeve_anchor": "",
           "sleeve_fit": "jacket",
@@ -9656,39 +9671,97 @@
           "source_clean": "rips",
           "source_method": false,
           "source_object": "Fur_Rimmed_Jacket",
+          "strap_conform": false,
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "template_source": {
+            "F": [
+              "Brown_Leather_Jacket",
+              347
+            ],
+            "M": [
+              "Brown_Leather_Jacket",
+              347
+            ]
+          },
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "M": {
           "acceptance": "cloth",
           "apertures": null,
+          "atlas_from_authored": false,
+          "atlas_source": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
+          "detail_bind": false,
           "drop_invented": true,
           "explicit_switches": {
             "source_clean": "rips"
           },
-          "fit_args": "--conform-iterations 24 --hem-restore --seat-by shoulders --hem-below-hip 0.03 --collar-dip 0.04 --collar-radius 0.09 --face-clearance --face-clearance-standoff 0.008 --sleeve-trim 0 --sleeve-size --sleeve-size-bodies F --sleeve-size-rings 14",
+          "fit_args": "",
           "fit_method": {
             "F": {
-              "args": "--variant v4b --placement v3 --scale-basis auto --v3-seat auto --depth-fit --seat-mode radial --seat-cut 0.65 --seat-iters 3 --seat-blend 0.45 --seat-clearance 0.018 --pre-clear 0.004 --pre-settle 15 --cuff-reach 0.35 --cuff-target 1.10 --cuff-rule auto --front-pin keep --front-pin-stiffness 1.0 --front-pin-lower 0.30 --front-pin-width 0.06 --conform --conform-limit 0.040 --conform-target 0.028 --conform-step 0.012 --conform-max 0.050 --conform-rounds 5 --clearance-last --post-sim-hem",
-              "method": "drape"
+              "args": "",
+              "method": "template"
+            },
+            "M": {
+              "args": "",
+              "method": "template"
             }
           },
-          "fit_method_result": {},
+          "fit_method_result": {
+            "F": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\build317\\steps\\03-assemble\\assembled.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "template",
+              "report": "A:\\Zombera\\clothes-fit\\build1016\\steps\\04-fit\\method\\Fur_Rimmed_Jacket_F.json",
+              "sleeve_zip": "",
+              "source": "A:\\Zombera\\clothes-fit\\build1016\\steps\\04-fit\\method\\Fur_Rimmed_Jacket_F.blend",
+              "staged_co_sha1": "44f82c38a452ae4c7f84487371f60c694f52f4a9",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.000000043772161,
+                "min": 0.9999999571591616,
+                "vertices": 1455,
+                "zero": 0
+              }
+            },
+            "M": {
+              "args": "",
+              "input": "A:\\Zombera\\clothes-fit\\build317\\steps\\03-assemble\\assembled.blend",
+              "input_recorded": true,
+              "max_displacement_m": 0.0,
+              "method": "template",
+              "report": "A:\\Zombera\\clothes-fit\\build1016\\steps\\04-fit\\method\\Fur_Rimmed_Jacket_M.json",
+              "sleeve_zip": "",
+              "source": "A:\\Zombera\\clothes-fit\\build1016\\steps\\04-fit\\method\\Fur_Rimmed_Jacket_M.blend",
+              "staged_co_sha1": "c7f26e05e2577b0b1e96d3917aa9e06f4d019eba",
+              "weights": {
+                "below_0_999": 0,
+                "below_1e-4": 0,
+                "max": 1.0000000409781933,
+                "min": 0.9999999502906576,
+                "vertices": 1455,
+                "zero": 0
+              }
+            }
+          },
           "hem_lift_m": 0.0,
           "islands_expected": null,
           "item_name": "Fur_Rimmed_Jacket_M",
           "jacket_point_clear": null,
           "jacket_ring_map": null,
           "keep_closed": false,
-          "keep_selected": [
-            "M"
-          ],
+          "keep_selected": false,
           "median_allowed_m": 0.05,
           "openings": "jacket",
           "pants": false,
@@ -9708,8 +9781,10 @@
           "set_name": "General",
           "shaped": true,
           "shell_clear": false,
+          "shoe_scale": null,
+          "shoe_source": "Fur_Rimmed_Jacket",
           "shoulder_pad": false,
-          "size_from": "",
+          "size_from": "openings",
           "skip_retopo": false,
           "sleeve_anchor": "",
           "sleeve_fit": "jacket",
@@ -9720,11 +9795,23 @@
           "source_clean": "rips",
           "source_method": false,
           "source_object": "Fur_Rimmed_Jacket",
+          "strap_conform": false,
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "template_source": {
+            "F": [
+              "Brown_Leather_Jacket",
+              347
+            ],
+            "M": [
+              "Brown_Leather_Jacket",
+              347
+            ]
+          },
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build1016\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -10514,6 +10601,7 @@
     "build909",
     "build1000",
     "build1008",
+    "build1016",
     "retopo-build140",
     "retopo-build177",
     "retopo-build218",
@@ -10549,6 +10637,18 @@
         {
           "bytes": 1089613974,
           "path": "build1008/"
+        }
+      ]
+    },
+    "build1016": {
+      "bytes": 1641558472,
+      "items": [
+        "Fur_Rimmed_Jacket"
+      ],
+      "paths": [
+        {
+          "bytes": 1641558472,
+          "path": "build1016/"
         }
       ]
     },
@@ -11073,8 +11173,8 @@
       ]
     }
   },
-  "keep_builds_size": "80.3 GiB",
-  "keep_builds_size_bytes": 86240387397,
+  "keep_builds_size": "81.8 GiB",
+  "keep_builds_size_bytes": 87881945869,
   "pins": {
     "Backpack": {
       "build": 347,
@@ -11145,8 +11245,8 @@
       "reason": "build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
     },
     "Fur_Rimmed_Jacket": {
-      "build": 347,
-      "reason": "build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 1016,
+      "reason": "build 1016: the Fur `template` fit method (furpipe_template.py + 9 furpipe modules) rebuilds both bodies from Brown_Leather_Jacket build 347; stage_fit.py --cell ...|template stages the method result into steps/04-fit/fitted.blend. FURPIPE3 fixed the one regression: the neckline and right-cuff fur rim ribbons were wound inside-out (open strips, boundary-loop direction), so `surface faces outward` failed; a final per-island signed-volume pass reverses those 84 faces and the check now PASSES (worst island +0.0003 m3). Positions, weights and UVs are bit-identical to build 1012 (1455 verts / 1336 polys, 3 UV layers, 2 materials); the local fingerprints are c7f26e05e2577b0b1e96d3917aa9e06f4d019eba (M) and 44f82c38a452ae4c7f84487371f60c694f52f4a9 (F), which are ALSO build 1012s - the fingerprint is winding-blind - so the proof of the fix is artifacts/furpipe3/work/compare_1012_1016_*.json. verify-records exact=0 changed=2 diff=0 (the two Fur cells, expected); textures diff=2 (expected: the method adds a second material); delivered report 18/20, failing only stand-off M/F; user adopted (\"the jacket is perfect now\"); artifacts/furpipe3/REPORT.md"
     },
     "Gym_Shorts": {
       "build": 383,

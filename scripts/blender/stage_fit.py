@@ -14,13 +14,19 @@ Armature modifier), and re-runs the fit's own `verify()` on the staged result.
         --verify-json <build>/steps/04-fit/fit-method-verify.json \
         --cell "Brown_Leather_Jacket_M|M|drape|A:\...\out.blend"
 
-A repeated `--cell name|tag|method|source` is one object.  `method` is `drape` or `posed`:
+A repeated `--cell name|tag|method|source` is one object.  `method` is `drape`, `posed`,
+`keep`, `shoe_rigid` or `template`:
 
   drape  the adopted stager's cleanup: deform-bone groups only, the drape tool's PIN group
          dropped, zero weight sums flood-filled along mesh edges then every vertex normalised,
          smooth/flat + sharp edges + custom split normals copied, non-Armature modifiers removed.
   posed  the posed fitter already repairs and normalises its own weights, so groups and weights
          are copied verbatim; shading and custom normals are copied; template modifiers kept.
+  template  the `furpipe_template` method output is the delivered object: coords, weights, UVs
+         and shading are copied verbatim like `posed`, and its own material slots are kept (the
+         template's equip object carries the baked atlas only; the method adds the olive tile,
+         which is appended from the cell's own blend).  Every SOURCE UV layer is kept, because
+         the method ships three (UVMap, UVTile, FurUV).  The template's layout is unchanged.
 
 Nothing here moves a vertex: the displacement vs the method output is asserted 0.
 """
@@ -63,7 +69,7 @@ def cell_args():
         if len(parts) != 4:
             raise SystemExit("--cell must be name|tag|method|source, got %r" % text)
         name, tag, method, source = parts
-        if tag not in RIG or method not in ("drape", "posed", "keep", "shoe_rigid"):
+        if tag not in RIG or method not in ("drape", "posed", "keep", "shoe_rigid", "template"):
             raise SystemExit("bad --cell %r" % text)
         opts.cells.append({"name": name, "tag": tag, "method": method, "source": source})
     if not opts.cells:
@@ -158,6 +164,8 @@ def read_source(cell, helpers):
         data["fill"] = fill
     else:
         # The posed fitter already ran flood_fill_weights + normalise; copy its result verbatim.
+        # A `template` cell (`furpipe_template`) is the same contract: its weights are final
+        # (sum 1.000000, <= 4 influences) and must be delivered untouched.
         data["kept_names"] = list(data["groups_before"])
         data["removed_names"] = []
         data["per_vertex"] = [{g.group: float(g.weight) for g in v.groups if g.weight > 0.0}
@@ -199,6 +207,15 @@ def apply_cell(cell, data):
         if len(materials) != len(data["materials"]) or any(m is None for m in materials):
             raise SystemExit("shoe_rigid %r: authored material could not be appended (%r)"
                              % (cell["name"], data.get("materials_resolved")))
+    elif cell["method"] == "template":
+        # THE METHOD'S OWN SLOTS.  The equip template carries the baked atlas only; the method
+        # output adds the olive tile in slot 0.  `append_template_materials` reuses a material the
+        # template already carries (so the baked slot stays the SAME datablock, not a `.001`
+        # copy) and appends only what is absent.
+        materials = list(data.get("materials_resolved") or [])
+        if len(materials) != len(data["materials"]) or any(m is None for m in materials):
+            raise SystemExit("template %r: method material could not be appended (%r)"
+                             % (cell["name"], data.get("materials_resolved")))
     elif sorted(names) != sorted(data["materials"]):
         # Blender appends `.001` when the equip pass re-creates a material the base already carries
         # (measured on Police_Shirt: template `Police_Shirt_baked.001`, the method output
@@ -218,13 +235,16 @@ def apply_cell(cell, data):
                          % (cell["name"], template_uv, source_uv))
     # Extra layers the source carries (e.g. the tiling `UVTile`) are NOT part of the shipped object:
     # the template's layers are the object's UV layout, and the adopted builds carry exactly those.
-    data["uv_dropped"] = [name for name in source_uv if name not in template_uv]
+    # A `template` cell is the exception: the method ships its OWN three layers (UVMap, UVTile,
+    # FurUV) and dropping `FurUV` would deliver less than the method result.
+    data["uv_dropped"] = [] if cell["method"] == "template" else [
+        name for name in source_uv if name not in template_uv]
     if cell["method"] in ("keep", "shoe_rigid"):
         # A committed legacy object predates the template's tiling UV set. Its shipped atlas is the
         # one to keep; dropping the template-only layer is the whole point of a verbatim stage. A
         # shoe_rigid cell is the same contract: the AUTHORED UVMap is the only layer it ships.
         data["uv_dropped"] += [name for name in template_uv if name not in source_uv]
-    if cell["method"] != "keep":
+    if cell["method"] not in ("keep", "template"):
         data["uv_layers"] = [u for u in data["uv_layers"] if u[0] in template_uv]
 
     mesh = bpy.data.meshes.new(old_mesh.name)
@@ -291,7 +311,7 @@ def apply_cell(cell, data):
     assert max(abs(target.matrix_parent_inverse[r][c] - layout["matrix_parent_inverse"][r][c])
                for r in range(4) for c in range(4)) <= tol
     assert sorted(c.name for c in target.users_collection) == layout["collections"]
-    if cell["method"] in ("posed", "keep", "shoe_rigid"):
+    if cell["method"] in ("posed", "keep", "shoe_rigid", "template"):
         assert [(m.name, m.type, getattr(m, "object", None).name if getattr(m, "object", None) else None)
                 for m in target.modifiers] == layout["modifiers"]
 
@@ -401,12 +421,48 @@ def append_shoe_materials(cells, sources):
         data["materials_resolved"] = cache[key]
 
 
+def append_template_materials(cells, sources):
+    """Give a `template` cell its own material slots after the template is re-opened.
+
+    The equip template's Fur object carries only the item's baked atlas; the `template` method
+    output adds the deterministic olive tile in slot 0.  A slot the template ALREADY names is the
+    same material and is reused - appending it from the source blend would only create a `.001`
+    duplicate.  A slot the template does not name (the tile) is appended from the cell's own
+    blend, which brings its PACKED tile images with it.
+    """
+    def find(name):
+        if not name:
+            return None
+        exact = bpy.data.materials.get(name)
+        if exact is not None:
+            return exact
+        base = re.sub(r"\.\d+$", "", name)
+        for material in bpy.data.materials:
+            if re.sub(r"\.\d+$", "", material.name) == base:
+                return material
+        return None
+
+    for cell in cells:
+        if cell["method"] != "template":
+            continue
+        data = sources[cell["name"]]
+        missing = [n for n in data["materials"] if n and find(n) is None]
+        if missing:
+            with bpy.data.libraries.load(cell["source"]) as (data_from, data_to):
+                data_to.materials = [n for n in data_from.materials if n in missing]
+        resolved = [find(name) for name in data["materials"]]
+        data["materials_resolved"] = resolved
+        print("STAGE_FIT_MATERIAL|%s|%s" % (cell["name"], ", ".join(
+            m.name if m else "MISSING" for m in resolved)), flush=True)
+
+
 def main():
     opts = cell_args()
     helpers = load_helpers()
     sources = {cell["name"]: read_source(cell, helpers) for cell in opts.cells}
     bpy.ops.wm.open_mainfile(filepath=opts.template)
     append_shoe_materials(opts.cells, sources)
+    append_template_materials(opts.cells, sources)
     staged = [apply_cell(cell, sources[cell["name"]]) for cell in opts.cells]
     os.makedirs(os.path.dirname(os.path.abspath(opts.out)), exist_ok=True)
     bpy.context.preferences.filepaths.save_version = 0

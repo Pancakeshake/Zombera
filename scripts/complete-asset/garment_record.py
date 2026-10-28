@@ -186,8 +186,20 @@ PINS = {
         'build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
     'Fire_Mans_Gloves': (347,
         'build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
-    'Fur_Rimmed_Jacket': (347,
-        'build 347: M staged shipped (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Fur_Rimmed_Jacket': (1016,
+        'build 1016: the Fur `template` fit method (furpipe_template.py + 9 furpipe modules) rebuilds '
+        'both bodies from Brown_Leather_Jacket build 347; stage_fit.py --cell ...|template stages the '
+        'method result into steps/04-fit/fitted.blend. FURPIPE3 fixed the one regression: the neckline '
+        'and right-cuff fur rim ribbons were wound inside-out (open strips, boundary-loop direction), '
+        'so `surface faces outward` failed; a final per-island signed-volume pass reverses those 84 '
+        'faces and the check now PASSES (worst island +0.0003 m3). Positions, weights and UVs are '
+        'bit-identical to build 1012 (1455 verts / 1336 polys, 3 UV layers, 2 materials); the local '
+        'fingerprints are c7f26e05e2577b0b1e96d3917aa9e06f4d019eba (M) and '
+        '44f82c38a452ae4c7f84487371f60c694f52f4a9 (F), which are ALSO build 1012s - the fingerprint '
+        'is winding-blind - so the proof of the fix is artifacts/furpipe3/work/compare_1012_1016_*.json. '
+        'verify-records exact=0 changed=2 diff=0 (the two Fur cells, expected); textures diff=2 '
+        '(expected: the method adds a second material); delivered report 18/20, failing only stand-off '
+        'M/F; user adopted ("the jacket is perfect now"); artifacts/furpipe3/REPORT.md'),
     'Gym_Shorts': (383,
         'build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard CLOSE -> GOOD (circ 0.994/0.994, stretch 1.11/1.08); architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/'),
     'Hi_Vis_Jacket': (605,
@@ -266,10 +278,6 @@ BODY_PINS = {
         309, "build 347 reproduces the posed fit SHA1-exactly; this body pin stays on build 309, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
     ('Button_Up_Shirt', 'M'): (
         308, "build 347 reproduces the posed fit SHA1-exactly; this body pin stays on build 308, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
-    ('Fur_Rimmed_Jacket', 'F'): (
-        329, "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 329, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
-    ('Fur_Rimmed_Jacket', 'M'): (
-        348, "drapeseed seed07 (rotate whole garment x -0.010 deg about the recorded pivot; tear 5.42%) reproduced SHA1-exactly by build 348 (staged: 0 vertex displacement); commit 900c837 + seedadopt working tree; artifacts/drapeseed/Fur_Rimmed_Jacket/seed07, artifacts/seedadopt/"),
     ('Long_shirt', 'F'): (
         315, "build 347 reproduces the drape fit SHA1-exactly; this body pin stays on build 315, whose stage.json records the method's fit input; commit b0f920542; artifacts/adoptbuild/"),
     ('Long_shirt', 'M'): (

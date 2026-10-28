@@ -74,6 +74,7 @@ DRAPE = os.path.join(REPO, "scripts", "blender", "fit_cloth_drape.py")
 POSED = os.path.join(REPO, "scripts", "blender", "fit_posed_garment.py")
 BODY_SHELL = os.path.join(REPO, "scripts", "blender", "fit_glove_bodyshell.py")
 SHOE_RIGID = os.path.join(REPO, "scripts", "blender", "fit_shoe_rigid.py")
+TEMPLATE = os.path.join(REPO, "scripts", "blender", "furpipe_template.py")
 STAGE_FIT = os.path.join(REPO, "scripts", "blender", "stage_fit.py")
 # DETAIL BIND (`items.py` row key `detail_bind`): the weld/structural-shell stage and the per-island
 # similarity bind. The weld writes the shell the drape reads; the bind runs after the drape and before
@@ -215,7 +216,8 @@ BODY_OF = {"Male": "UMA_Human_Male", "Female": "UMA_Human_Female"}
 # THE METHOD -> SCRIPT DISPATCH TABLE. `method_command` and the affected-set both read THIS, so a new fit
 # method cannot be dispatched by one and silently missed by the other. The four methods are the registry's
 # `FIT_METHODS`; `selfcheck.py` asserts the two sets are equal.
-METHOD_SCRIPT = {"drape": DRAPE, "posed": POSED, "bodyshell": BODY_SHELL, "shoe_rigid": SHOE_RIGID}
+METHOD_SCRIPT = {"drape": DRAPE, "posed": POSED, "bodyshell": BODY_SHELL, "shoe_rigid": SHOE_RIGID,
+                 "template": TEMPLATE}
 
 # THE DELIVERED-BLEND TABLE. `stage_fit` writes each cell's DELIVERED object into the build's
 # `steps/04-fit/<name>`. The equip/drape/posed cells are staged into `fitted.blend`; the body-shell
@@ -227,6 +229,7 @@ METHOD_SCRIPT = {"drape": DRAPE, "posed": POSED, "bodyshell": BODY_SHELL, "shoe_
 DELIVERED_BLEND = {
     "bodyshell": "fitted-bodyshell.blend",
     "shoe_rigid": "fitted-bodyshell.blend",
+    "template": "fitted.blend",
 }
 DELIVERED_BLEND_DEFAULT = "fitted.blend"
 
@@ -1649,6 +1652,7 @@ def method_cells(rows, bodies):
                           # every other row, and `method_command` then appends nothing at all.
                           "sleeve_zip": " ".join(str((row.get("sleeve_zip") or {}).get(tag, "")).split()),
                           "detail_bind": bool(row.get("detail_bind")),
+                          "template_source": (row.get("template_source") or {}).get(tag),
                           "input_blend": inputs.get((row["source_object"], tag), ""),
                           "input_recorded": bool(inputs.get((row["source_object"], tag)))})
     return cells
@@ -1668,6 +1672,13 @@ def method_command(cell, assembled, out_blend, report):
         if cell.get("sleeve_zip"):
             command += ["--sleeve-zip-args", cell["sleeve_zip"]]
         command += ["--out-blend", out_blend, "--report", report]
+    elif cell["method"] == "template":
+        # The pinned geometry source is data on the row, not a script constant.
+        source = cell.get("template_source") or ()
+        if len(source) != 2:
+            raise SystemExit("%s %s: template cell has no template_source" % (cell["item"], cell["tag"]))
+        command += ["--template-item", str(source[0]), "--template-build", str(source[1])]
+        command += ["--out", out_blend, "--report", report]
     else:
         command += ["--out", out_blend, "--report", report]
     return command
