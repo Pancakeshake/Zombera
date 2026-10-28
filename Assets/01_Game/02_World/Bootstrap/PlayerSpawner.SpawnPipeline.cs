@@ -217,7 +217,7 @@ namespace Zombera.Characters
             if (!isLoadingSaveSession && (GameManager.Instance == null || !GameManager.Instance.IsLoadingSession))
             {
                 var rewarpController = instance.GetComponent<UnitController>();
-                var profileJson = CharacterSelectionState.SelectedAppearanceProfileJson;
+                var profileJson = PreparePlayerOutfit(instance, avatarRoot);
                 _spawnAppearanceStylingService?.StartApplySelectedAppearanceNextFrame(instance, profileJson, avatarRoot,
                     rewarpController);
             }
