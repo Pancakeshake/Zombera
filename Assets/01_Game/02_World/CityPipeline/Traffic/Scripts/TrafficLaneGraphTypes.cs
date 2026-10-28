@@ -39,7 +39,8 @@ namespace Zombera.World.Traffic
 
         private TrafficLaneSuccessor[] _successors = Array.Empty<TrafficLaneSuccessor>();
 
-        internal TrafficLane(int id, int roadIndex, int direction, Vector3[] points, float[] cumulativeDistances)
+        internal TrafficLane(int id, int roadIndex, int direction, Vector3[] points, float[] cumulativeDistances,
+            Vector3 startDirection, Vector3 endDirection)
         {
             Id = id;
             RoadIndex = roadIndex;
@@ -47,6 +48,8 @@ namespace Zombera.World.Traffic
             Points = points;
             CumulativeDistances = cumulativeDistances;
             Length = cumulativeDistances.Length > 0 ? cumulativeDistances[^1] : 0f;
+            StartDirection = startDirection;
+            EndDirection = endDirection;
         }
 
         /// <summary>Index into <see cref="TrafficLaneGraph.Lanes" />; successor ids are lane ids.</summary>
@@ -60,12 +63,32 @@ namespace Zombera.World.Traffic
 
         public Vector3[] Points { get; }
 
+        /// <summary>
+        ///     Travel direction of the source road at the lane's first point. The first segment of
+        ///     <see cref="Points" /> merges from the junction node into the lane, so the raw segment tangent
+        ///     is skewed; turn classification must use the road direction instead.
+        /// </summary>
+        public Vector3 StartDirection { get; }
+
+        /// <summary>
+        ///     Travel direction of the source road at the lane's last point. <see cref="Points" /> ends by
+        ///     merging back to the junction node, so the last raw segment is skewed for the same reason.
+        /// </summary>
+        public Vector3 EndDirection { get; }
+
         /// <summary><c>CumulativeDistances[i]</c> is the arc length from <c>Points[0]</c> to <c>Points[i]</c>.</summary>
         public float[] CumulativeDistances { get; }
 
         public float Length { get; }
         public int StartNodeId { get; internal set; } = -1;
         public int EndNodeId { get; internal set; } = -1;
+
+        /// <summary>
+        ///     The opposite-direction lane of the same road piece (same <see cref="RoadIndex" />, reversed
+        ///     points), or -1 when the road has no twin (a one-way road or a piece whose reverse lane was
+        ///     discarded). Set once by the builder; never searched per frame.
+        /// </summary>
+        public int TwinLaneId { get; internal set; } = -1;
 
         public IReadOnlyList<TrafficLaneSuccessor> Successors => _successors;
 

@@ -1,0 +1,51 @@
+using UnityEngine;
+
+namespace Zombera.World.Traffic
+{
+    /// <summary>
+    ///     Runtime state for one pooled car: its pooled instance, the visual binding, the four cached wheel
+    ///     contacts and the smoothed contact-plane pose. Plain C# — <see cref="TrafficSystem" /> is the only
+    ///     <c>Update</c> in the system. The lane-graph state itself (kinematics, reservations) lives in the
+    ///     pure <see cref="TrafficSimCar" />.
+    /// </summary>
+    internal sealed class TrafficCarAgent
+    {
+        /// <summary>Stable id shared with the simulation; list indices shift when a car returns to the pool.</summary>
+        public int Id;
+
+        public GameObject Instance;
+        public TrafficCarVisual Visual;
+
+        public Vector3 Position;
+        public Vector3 Tangent = Vector3.forward;
+
+        /// <summary>Local-space wheel contacts (FL, FR, RL, RR) cached once on the pooled instance.</summary>
+        public Vector3[] Contacts;
+
+        public float WheelbaseMeters = 1f;
+        public float TrackMeters = 1f;
+
+        /// <summary>Pose the last 4-contact sample asked for; smoothed into <see cref="Grounding" />.</summary>
+        public TrafficCarGrounding.Target GroundTarget;
+
+        /// <summary>Smoothed body height and contact-plane pitch/roll applied to the transform.</summary>
+        public TrafficCarGrounding.State Grounding;
+
+        public float HeightSampleCooldown;
+
+        /// <summary>Simulation speed copied from the last step, for the read-only snapshot.</summary>
+        public float SpeedMetersPerSecond;
+
+        /// <summary>True when the player held the car at the end of the last step (directly or via the queue).</summary>
+        public bool IsBlockedByPlayer;
+
+        /// <summary>True while the last step had the car in a give-up U-turn.</summary>
+        public bool IsUTurning;
+
+        /// <summary>Bike rider binding, or null when this prefab never carries a rider.</summary>
+        public TrafficRiderAttachment RiderAttachment;
+
+        /// <summary>True while the bike is waiting for the civilian catalog to hand it a rider body.</summary>
+        public bool RiderPending;
+    }
+}

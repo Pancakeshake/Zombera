@@ -29,6 +29,11 @@ namespace Zombera.World.Traffic
         private readonly int _queryRings;
         private Dictionary<long, List<int>> _cells;
         private SegmentRef[] _segments;
+
+        // Lane start points (one per lane) in the same uniform grid: a lane end can re-choose a
+        // continuation from a start a few metres further away, without scanning every lane.
+        private Dictionary<long, int[]> _startCells;
+
         private int _orphanCount = -1;
         private readonly int _droppedDuplicateRoadCount;
         private readonly int _strandedLaneCount;
@@ -57,6 +62,7 @@ namespace Zombera.World.Traffic
             _queryRings = Mathf.Max(1, queryRings);
             _segments = Array.Empty<SegmentRef>();
             _cells = new Dictionary<long, List<int>>(0);
+            _startCells = new Dictionary<long, int[]>(0);
             _droppedDuplicateRoadCount = Mathf.Max(0, droppedDuplicateRoadCount);
             _oversizedClusterCount = Mathf.Max(0, oversizedClusterCount);
             _maxClusterDiameterMeters = Mathf.Max(0f, maxClusterDiameterMeters);
@@ -101,6 +107,27 @@ namespace Zombera.World.Traffic
                 : Array.Empty<TrafficLaneSuccessor>();
         }
 
+        /// <summary>Opposite-direction lane of the same road piece, or -1 when there is none.</summary>
+        public int GetTwinLane(int laneId)
+        {
+            return IsValidLane(laneId) ? _lanes[laneId].TwinLaneId : -1;
+        }
+
+        /// <summary>
+        ///     Arc position on the twin lane that is the same physical cross-section as
+        ///     <paramref name="distanceAlong" /> on <paramref name="laneId" />: the twin's reversed distance.
+        ///     Returns -1 when the lane has no twin, or the distance when it does.
+        /// </summary>
+        public float GetTwinDistanceAlong(int laneId, float distanceAlong)
+        {
+            var twinId = GetTwinLane(laneId);
+            if (twinId < 0) return -1f;
+
+            var lane = _lanes[laneId];
+            var clamped = Mathf.Clamp(distanceAlong, 0f, lane.Length);
+            return _lanes[twinId].Length - clamped;
+        }
+
         public Vector3 SamplePosition(int laneId, float distanceAlong)
         {
             return IsValidLane(laneId) ? _lanes[laneId].SamplePosition(distanceAlong) : Vector3.zero;
@@ -109,6 +136,47 @@ namespace Zombera.World.Traffic
         public Vector3 SampleTangent(int laneId, float distanceAlong)
         {
             return IsValidLane(laneId) ? _lanes[laneId].SampleTangent(distanceAlong) : Vector3.forward;
+        }
+
+        /// <summary>
+        ///     Fills <paramref name="buffer" /> with the ids of every lane whose first point lies within
+        ///     <paramref name="radiusMeters" /> of <paramref name="position" /> (horizontal distance). Returns
+        ///     the count written; the caller supplies the buffer so a lane-end re-choice allocates nothing.
+        ///     Candidates are not sorted; the successor policy scores them.
+        /// </summary>
+        public int FindLaneStartsNear(Vector3 position, float radiusMeters, int[] buffer)
+        {
+            if (buffer == null || buffer.Length == 0 || _startCells.Count == 0) return 0;
+
+            var radius = Mathf.Max(0f, radiusMeters);
+            if (radius <= 0f) return 0;
+
+            var radiusSq = radius * radius;
+            var firstX = Mathf.FloorToInt((position.x - radius) / _cellSize);
+            var lastX = Mathf.FloorToInt((position.x + radius) / _cellSize);
+            var firstZ = Mathf.FloorToInt((position.z - radius) / _cellSize);
+            var lastZ = Mathf.FloorToInt((position.z + radius) / _cellSize);
+            var count = 0;
+
+            for (var x = firstX; x <= lastX; x++)
+            {
+                for (var z = firstZ; z <= lastZ; z++)
+                {
+                    if (!_startCells.TryGetValue(CellKey(x, z), out var bucket)) continue;
+                    for (var i = 0; i < bucket.Length; i++)
+                    {
+                        var laneId = bucket[i];
+                        var start = _lanes[laneId].Points[0];
+                        var dx = start.x - position.x;
+                        var dz = start.z - position.z;
+                        if (dx * dx + dz * dz > radiusSq) continue;
+                        if (count >= buffer.Length) return count;
+                        buffer[count++] = laneId;
+                    }
+                }
+            }
+
+            return count;
         }
 
         /// <summary>
@@ -207,6 +275,31 @@ namespace Zombera.World.Traffic
 
             _segments = segments.ToArray();
             _cells = cells;
+            _startCells = BuildStartCells();
+        }
+
+        private Dictionary<long, int[]> BuildStartCells()
+        {
+            var builder = new Dictionary<long, List<int>>(Mathf.Max(4, _lanes.Length));
+            for (var laneId = 0; laneId < _lanes.Length; laneId++)
+            {
+                var points = _lanes[laneId].Points;
+                if (points.Length == 0) continue;
+
+                var start = points[0];
+                var key = CellKey(Mathf.FloorToInt(start.x / _cellSize), Mathf.FloorToInt(start.z / _cellSize));
+                if (!builder.TryGetValue(key, out var bucket))
+                {
+                    bucket = new List<int>(4);
+                    builder[key] = bucket;
+                }
+
+                bucket.Add(laneId);
+            }
+
+            var grid = new Dictionary<long, int[]>(builder.Count);
+            foreach (var pair in builder) grid[pair.Key] = pair.Value.ToArray();
+            return grid;
         }
 
         private void AddSegmentToCells(

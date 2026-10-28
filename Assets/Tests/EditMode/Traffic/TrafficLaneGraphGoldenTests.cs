@@ -25,7 +25,11 @@ namespace Zombera.Tests.Traffic
                 WeldRadiusMeters = 1.5f,
                 MinimumLaneLengthMeters = 0.25f,
                 LeftHandTraffic = true,
-                RoadClassFilter = TrafficRoadClassFilter.All
+                RoadClassFilter = TrafficRoadClassFilter.All,
+                // These goldens pin the offset polyline length/position around a corner, which the
+                // junction-node merge intentionally shortens at each end. The merge is covered by
+                // TrafficLaneGraphConnectivityTests; here the old offset geometry is the control.
+                LaneEndsAtJunctionNodes = false
             };
         }
 

@@ -5,10 +5,12 @@ using Zombera.AI;
 using Zombera.Characters;
 using Zombera.Systems;
 using Zombera.World;
+using Zombera.World.Crowd;
 using Zombera.World.Interiors;
 using Zombera.World.Regions;
 using Zombera.World.Simulation;
 using Zombera.World.Spawning;
+using Zombera.World.Traffic;
 
 namespace Zombera.Core
 {
@@ -71,6 +73,10 @@ namespace Zombera.Core
             // Unlike RegionManager, this component is safe to create blind: 'ticksPerFrame' is its only field
             // and it has no serialized references that an AddComponent would leave null.
             _ = FindOrCreateWorldComponent<AITickManager>(ref runtimeRoot);
+
+            // Both self-initialise in Awake and gate their Update on GameState.Playing.
+            _ = FindOrCreateWorldComponent<TrafficSystem>(ref runtimeRoot);
+            _ = FindOrCreateWorldComponent<CivilianCrowdSystem>(ref runtimeRoot);
 
             // Fence proxying is one component for the whole world rather than a marker on every
             // piece, because 51,510 pieces carrying a script to discover themselves would cost

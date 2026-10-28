@@ -24,6 +24,79 @@ namespace Zombera.World.Traffic
         }
 
         /// <summary>
+        ///     Copies the ids of the orphan lanes (outside the largest directed-reachability set) into
+        ///     <paramref name="buffer" /> and returns how many were written. Diagnostic use (offline report);
+        ///     the per-frame path never calls it.
+        /// </summary>
+        public int CopyOrphanLanes(int[] buffer)
+        {
+            if (buffer == null || buffer.Length == 0 || _lanes.Length == 0) return 0;
+
+            var componentOf = BuildStronglyConnectedComponents(out var componentSizes);
+            var condensation = new Condensation(_lanes, componentOf, componentSizes);
+            var reachCounts = condensation.Counts();
+            var largest = 0;
+            for (var i = 0; i < reachCounts.Length; i++)
+            {
+                if (reachCounts[i] > largest) largest = reachCounts[i];
+            }
+
+            var count = 0;
+            for (var laneId = 0; laneId < _lanes.Length && count < buffer.Length; laneId++)
+            {
+                if (reachCounts[componentOf[laneId]] >= largest) continue;
+                buffer[count++] = laneId;
+            }
+
+            return count;
+        }
+
+        /// <summary>
+        ///     Number of strongly connected components in the whole lane graph, in O(V+E). A city whose
+        ///     lane graph is closed has exactly one; more means some lanes cannot be reached from others.
+        /// </summary>
+        public int CountStronglyConnectedComponents()
+        {
+            if (_lanes.Length == 0) return 0;
+            BuildStronglyConnectedComponents(out var componentSizes);
+            return componentSizes.Count;
+        }
+
+        /// <summary>Lane count of the largest strongly connected component, in O(V+E).</summary>
+        public int LargestStronglyConnectedComponentLaneCount()
+        {
+            if (_lanes.Length == 0) return 0;
+            BuildStronglyConnectedComponents(out var componentSizes);
+            var largest = 0;
+            for (var i = 0; i < componentSizes.Count; i++)
+            {
+                if (componentSizes[i] > largest) largest = componentSizes[i];
+            }
+
+            return largest;
+        }
+
+        /// <summary>True when every lane can reach every other lane (vacuously true for an empty graph).</summary>
+        public bool IsStronglyConnected => _lanes.Length == 0 || CountStronglyConnectedComponents() == 1;
+
+        /// <summary>
+        ///     Strongly connected component id per lane, plus one entry per component for its lane count.
+        ///     Diagnostic use (offline report and tests); the per-frame path never calls it.
+        /// </summary>
+        public int[] CopyStronglyConnectedComponents(out int[] componentSizes)
+        {
+            if (_lanes.Length == 0)
+            {
+                componentSizes = System.Array.Empty<int>();
+                return System.Array.Empty<int>();
+            }
+
+            var componentOf = BuildStronglyConnectedComponents(out var sizes);
+            componentSizes = sizes.ToArray();
+            return componentOf;
+        }
+
+        /// <summary>
         ///     Same answer as a DFS from every seed: a seed reaches exactly its own strongly connected
         ///     component plus every component reachable from it in the condensation DAG, so the largest
         ///     set is found by one component pass instead of one traversal per lane.

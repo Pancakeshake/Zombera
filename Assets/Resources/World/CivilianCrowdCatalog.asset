@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d0c1f42eea369e41882c24fcfc506f8, type: 3}
+  m_Name: CivilianCrowdCatalog
+  m_EditorClassIdentifier: Zombera.World::Zombera.World.Crowd.CivilianCrowdCatalog
+  _prefabs:
+  - {fileID: 5589990165093375208, guid: 77f99f006db9e7944b08328584bf3cf7, type: 3}
+  - {fileID: 7868784363334783198, guid: aa55dabf771a6dc4e8daf2b215ce1e82, type: 3}
+  - {fileID: 8612036735189247645, guid: 2d4935d06428d4a45a74e21e53659260, type: 3}
+  - {fileID: 5382740299300885323, guid: 62c340905c8db8d449ffd8222b6bfab8, type: 3}
+  - {fileID: 647993342408729081, guid: 33eae2000f5acb0478e51d3a474dee7b, type: 3}
+  - {fileID: 4213754749573181169, guid: a1ba171054dee7c4282be511ac0e1f35, type: 3}
+  - {fileID: 9124036869797029972, guid: e48d6fc6b42ce4f43baf708dcf23cca1, type: 3}
+  - {fileID: 2601797698223950419, guid: 277068d5915b8d240ac8ffaa75842473, type: 3}
+  - {fileID: 6403243998386576301, guid: 36f1be89683f97249908a53b92df1a4f, type: 3}
+  - {fileID: 7000710996116246721, guid: 4f683363e1ee17c4cba1173cc50faa40, type: 3}
+  - {fileID: 6959920932146888698, guid: d44249fcbb022694e99572fd0b554a7f, type: 3}
+  - {fileID: 1856856843184227081, guid: 65f601f14c8cd534b86bdd0bca0de3ea, type: 3}
+  - {fileID: 7001512565314692451, guid: aa28dfbb72cf7af47a6536da958a1939, type: 3}
+  - {fileID: 8068820513292222619, guid: f345cbee5b23cfa45b0b5a01520a1518, type: 3}
+  - {fileID: 6263703839760442881, guid: f3a68d89ca589e14fb125e007aa64804, type: 3}
+  - {fileID: 5561249081707541979, guid: 49ff74ec91b7e33429cf3f8073ae9049, type: 3}
+  _civilianLocomotionController: {fileID: 9100000, guid: e0f35d336bee9364b90f86d006f41a95, type: 2}
+  _walkClipSpeedMetersPerSecond: 1.4670147
+  _runClipSpeedMetersPerSecond: 2.6459985
+  _riderController: {fileID: 9100000, guid: f0bc396ae7331e1469eecbbd3108f237, type: 2}

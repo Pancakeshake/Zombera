@@ -84,6 +84,7 @@ namespace Zombera.World.Traffic
             EndpointWelder welder,
             TrafficLaneGraphSettings settings)
         {
+            var nodes = welder.NodesArray;
             var forward = CreateLane(
                 plan,
                 lanes.Count,
@@ -91,8 +92,15 @@ namespace Zombera.World.Traffic
                 plan.Road.pointsXZ,
                 plan.StartNodeId,
                 plan.EndNodeId,
+                nodes,
                 settings);
             if (forward != null) AddLane(lanes, welder, forward);
+
+            if (!settings.BuildOppositeDirectionLanes)
+            {
+                if (forward != null) forward.TwinLaneId = -1;
+                return;
+            }
 
             var reversed = ReversePoints(plan.Road.pointsXZ);
             var reverse = CreateLane(
@@ -102,8 +110,14 @@ namespace Zombera.World.Traffic
                 reversed,
                 plan.EndNodeId,
                 plan.StartNodeId,
+                nodes,
                 settings);
             if (reverse != null) AddLane(lanes, welder, reverse);
+
+            // Twin pairing is O(1) per road at build time, so no per-frame lane search is ever needed.
+            if (forward == null || reverse == null) return;
+            forward.TwinLaneId = reverse.Id;
+            reverse.TwinLaneId = forward.Id;
         }
 
         private static void AddLane(List<TrafficLane> lanes, EndpointWelder welder, TrafficLane lane)
@@ -119,6 +133,7 @@ namespace Zombera.World.Traffic
             IReadOnlyList<Vector2> travelPoints,
             int startNodeId,
             int endNodeId,
+            TrafficNode[] nodes,
             TrafficLaneGraphSettings settings)
         {
             // Left-hand traffic: every direction keeps to the LEFT of the centreline. OffsetPolyline's
@@ -127,8 +142,21 @@ namespace Zombera.World.Traffic
             // built from the reversed point order. LeftHandTraffic=false flips the sign (drive on right).
             var halfLane = Mathf.Max(0.1f, plan.LaneWidthMeters * 0.5f);
             var offset = settings.LeftHandTraffic ? halfLane : -halfLane;
-            var offsetPoints = RoadMeshBuilder.OffsetPolyline(travelPoints, offset);
-            if (offsetPoints == null || offsetPoints.Count < 2) offsetPoints = new List<Vector2>(travelPoints);
+            var mergeMeters = settings.LaneEndsAtJunctionNodes ? settings.JunctionMergeLengthMeters : 0f;
+            var mergePoints = InsertMergePoints(travelPoints, mergeMeters);
+            var offsetPoints = RoadMeshBuilder.OffsetPolyline(mergePoints, offset);
+            if (offsetPoints == null || offsetPoints.Count < 2) offsetPoints = new List<Vector2>(mergePoints);
+
+            // Lane ends ARE the road endpoints (welded node positions), not the offset lane centrelines.
+            // Two lanes that share a node therefore have a zero connector gap for every legal turn;
+            // the merge points above carry the lane back out to its proper offset a few metres in.
+            if (settings.LaneEndsAtJunctionNodes)
+            {
+                if (startNodeId >= 0 && startNodeId < nodes.Length)
+                    offsetPoints[0] = new Vector2(nodes[startNodeId].Position.x, nodes[startNodeId].Position.z);
+                if (endNodeId >= 0 && endNodeId < nodes.Length)
+                    offsetPoints[^1] = new Vector2(nodes[endNodeId].Position.x, nodes[endNodeId].Position.z);
+            }
 
             var points = new Vector3[offsetPoints.Count];
             var cumulative = new float[offsetPoints.Count];
@@ -141,11 +169,79 @@ namespace Zombera.World.Traffic
 
             if (cumulative[^1] < Mathf.Max(0.01f, settings.MinimumLaneLengthMeters)) return null;
 
-            return new TrafficLane(laneId, plan.SourceIndex, direction, points, cumulative)
+            return new TrafficLane(laneId, plan.SourceIndex, direction, points, cumulative,
+                NominalDirection(travelPoints, 0, 1), NominalDirection(travelPoints, travelPoints.Count - 1, -1))
             {
                 StartNodeId = startNodeId,
                 EndNodeId = endNodeId
             };
+        }
+
+        /// <summary>
+        ///     Inserts one vertex a merge-length in from each end so the lane has a full-offset body even
+        ///     when the source road is a single segment. The merge is capped at a quarter of the piece so a
+        ///     short piece never collapses onto the centreline.
+        /// </summary>
+        private static List<Vector2> InsertMergePoints(IReadOnlyList<Vector2> points, float mergeLengthMeters)
+        {
+            var output = new List<Vector2>(points.Count + 2);
+            if (points.Count < 2) return output;
+
+            if (mergeLengthMeters <= 0f)
+            {
+                output.AddRange(points);
+                return output;
+            }
+
+            var cumulative = new float[points.Count];
+            for (var i = 1; i < points.Count; i++)
+                cumulative[i] = cumulative[i - 1] + Vector2.Distance(points[i - 1], points[i]);
+            var total = cumulative[^1];
+            var merge = Mathf.Clamp(mergeLengthMeters, 0.01f, total * 0.25f);
+
+            output.Add(points[0]);
+            var inserts = new List<float>(2) { merge };
+            if (total - merge > merge + 0.001f) inserts.Add(total - merge);
+            var insertIndex = 0;
+            for (var i = 1; i < points.Count; i++)
+            {
+                while (insertIndex < inserts.Count && inserts[insertIndex] < cumulative[i] - 0.001f)
+                {
+                    AppendMergePoint(output, InterpolateAt(points[i - 1], points[i],
+                        cumulative[i - 1], cumulative[i], inserts[insertIndex]));
+                    insertIndex++;
+                }
+
+                AppendMergePoint(output, points[i]);
+            }
+
+            return output;
+        }
+
+        private static Vector2 InterpolateAt(Vector2 a, Vector2 b, float start, float end, float distance)
+        {
+            var segment = end - start;
+            if (segment < 0.0001f) return b;
+            return Vector2.Lerp(a, b, (distance - start) / segment);
+        }
+
+        private static void AppendMergePoint(List<Vector2> points, Vector2 point)
+        {
+            if (points.Count > 0 && (points[^1] - point).sqrMagnitude < 1e-10f) return;
+            points.Add(point);
+        }
+
+        /// <summary>Travel direction of the source polyline at an end, skipping zero-length segments.</summary>
+        private static Vector3 NominalDirection(IReadOnlyList<Vector2> points, int index, int step)
+        {
+            for (var i = index; i + step >= 0 && i + step < points.Count; i += step)
+            {
+                var direction = step > 0 ? points[i + step] - points[i] : points[i] - points[i + step];
+                if (direction.sqrMagnitude > 1e-8f)
+                    return new Vector3(direction.x, 0f, direction.y).normalized;
+            }
+
+            return Vector3.forward;
         }
 
         private static List<Vector2> ReversePoints(IReadOnlyList<Vector2> points)

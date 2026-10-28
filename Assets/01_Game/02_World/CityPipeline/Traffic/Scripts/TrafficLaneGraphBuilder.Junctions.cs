@@ -63,7 +63,7 @@ namespace Zombera.World.Traffic
             TrafficLaneGraphSettings settings,
             List<TrafficLaneSuccessor> candidates)
         {
-            var incomingDirection = incoming.SampleTangent(incoming.Length);
+            var incomingDirection = incoming.EndDirection;
             for (var i = 0; i < node.LaneStarts.Count; i++)
             {
                 var outgoing = lanes[node.LaneStarts[i]];
@@ -87,7 +87,7 @@ namespace Zombera.World.Traffic
             TrafficLaneGraphSettings settings,
             List<TrafficLaneSuccessor> candidates)
         {
-            var incomingDirection = incoming.SampleTangent(incoming.Length);
+            var incomingDirection = incoming.EndDirection;
             var bestLaneId = -1;
             var bestAngle = 0f;
             var bestAbsAngle = float.MaxValue;
@@ -135,7 +135,7 @@ namespace Zombera.World.Traffic
 
         private static Vector3 ResolveOutgoingDirection(TrafficLane lane, JunctionArmDirection[] arms)
         {
-            var tangent = lane.SampleTangent(0f);
+            var tangent = lane.StartDirection;
             if (arms == null) return tangent;
 
             var atEnd = lane.Direction == TrafficLane.ReverseDirection;

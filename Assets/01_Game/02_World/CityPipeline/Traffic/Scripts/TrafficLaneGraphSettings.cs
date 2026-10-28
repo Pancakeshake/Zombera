@@ -78,6 +78,29 @@ namespace Zombera.World.Traffic
         /// <summary>Lanes shorter than this are discarded rather than producing a zero-length edge.</summary>
         public float MinimumLaneLengthMeters = 0.25f;
 
+        /// <summary>
+        ///     When true (the game default) every vehicle road is built in both directions and each lane
+        ///     records its twin. False builds a one-way graph (only the forward lane), which is how a road
+        ///     with no opposite lane is represented; a player-blocked car then has nowhere to turn round.
+        /// </summary>
+        public bool BuildOppositeDirectionLanes = true;
+
+        /// <summary>
+        ///     Length over which a lane merges from its junction node into its offset lane centre. Each lane
+        ///     therefore starts and ends exactly ON the road endpoint (the welded node), so any two lanes
+        ///     that share a node have a zero connector gap no matter which way they turn. Without this, a
+        ///     right turn leaves the incoming lane end a full lane width from the outgoing lane start and
+        ///     the motion model's 1.5 m connector limit strands the lane.
+        /// </summary>
+        public float JunctionMergeLengthMeters = 5f;
+
+        /// <summary>
+        ///     When true (the game default), a lane starts and ends exactly on its welded node and merges
+        ///     into the offset lane over <see cref="JunctionMergeLengthMeters" />. False reproduces the old
+        ///     offset-endpoint geometry; the offline harness builds that once as the before/after control.
+        /// </summary>
+        public bool LaneEndsAtJunctionNodes = true;
+
         /// <summary>Turn angles at or below this are classified as straight.</summary>
         public float StraightAngleDegrees = 30f;
 
