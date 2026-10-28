@@ -2,6 +2,7 @@
 
 using UnityEngine;
 using UnityEngine.AI;
+using Zombera.Characters.DirectControl;
 using Zombera.Systems;
 
 #endregion
@@ -31,12 +32,14 @@ namespace Zombera.Characters
         private static readonly Collider[] NeighborOverlapBuffer = new Collider[24];
 
         private UnitController _unitController;
+        private Unit _unit;
         private Vector3 _smoothedFollowSlot;
         private bool _hasSmoothedFollowSlot;
 
         private void Awake()
         {
             _unitController = GetComponent<UnitController>();
+            _unit = GetComponent<Unit>();
         }
 
         public void SetFollowStyle(FollowStyle style)
@@ -47,6 +50,9 @@ namespace Zombera.Characters
         public void TickFollow(Vector3 leaderPosition, Vector3 leaderForward)
         {
             if (_unitController == null) return;
+
+            // A directly controlled unit follows the player's WASD, not its squad leader's slot.
+            if (DirectControlRegistry.IsDirectlyControlled(_unit)) return;
 
             var fwd = leaderForward;
             fwd.y = 0f;

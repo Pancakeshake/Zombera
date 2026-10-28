@@ -205,6 +205,8 @@ namespace Zombera.Characters
             TickSprintBuildUp();
             TickMoveStartRamp();
 
+            if (TryUpdateUsingDirectDrive()) return;
+
             if (TryUpdateUsingNavMeshAgent()) return;
 
             if (ShouldAttemptAgentRecovery())

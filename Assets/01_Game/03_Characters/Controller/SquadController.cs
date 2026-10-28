@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using Zombera.Characters;
+using Zombera.Characters.DirectControl;
 using Zombera.Core;
 
 #endregion
@@ -77,6 +78,9 @@ namespace Zombera.Systems
         protected virtual void TickAI()
         {
             if (unit == null || !unit.IsAlive || unitCombat == null) return;
+
+            // The player drives this unit directly; squad AI must not order it around or swing for it.
+            if (DirectControlRegistry.IsDirectlyControlled(unit)) return;
 
             var nearbyAllyCount = RefreshPerception();
 

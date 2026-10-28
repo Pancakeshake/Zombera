@@ -8,6 +8,7 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
+using Zombera.Characters.DirectControl;
 using Zombera.Combat;
 using Zombera.Core;
 using Random = UnityEngine.Random;
@@ -267,6 +268,14 @@ namespace Zombera.Characters
             if (_dodgeFaceTarget == null) return;
 
             if (_unitController == null) _unitController = GetComponent<UnitController>();
+
+            // The mouse owns facing while the unit is directly controlled, so a face lock must never turn it.
+            if (DirectControlRegistry.IsDirectlyControlled(unit))
+            {
+                _dodgeFaceTarget = null;
+                _dodgeFaceLockExpiresAt = 0f;
+                return;
+            }
 
             if (_unitController == null
                 || !_dodgeFaceTarget.IsAlive

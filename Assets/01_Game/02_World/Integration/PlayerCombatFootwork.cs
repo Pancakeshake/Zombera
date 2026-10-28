@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 using Zombera.Characters;
+using Zombera.Characters.DirectControl;
 using Zombera.Combat;
 
 #endregion
@@ -98,6 +99,13 @@ namespace Zombera.Systems
         private void Update()
         {
             if (_controller == null || _playerUnit == null || !_playerUnit.IsAlive) return;
+
+            // Direct control owns this unit's position and facing; auto footwork would fight the WASD drive.
+            if (DirectControlRegistry.IsDirectlyControlled(_playerUnit))
+            {
+                _dartRetreatAt = -1f;
+                return;
+            }
 
             if ((playerInputController != null && playerInputController.IsRangedCombatActive)
                 || IsMoveOrderFacingSuppressed())

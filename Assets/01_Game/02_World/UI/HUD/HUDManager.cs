@@ -6,6 +6,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using UnityEngine;
 using Zombera.Characters;
+using Zombera.Characters.DirectControl;
 using Zombera.Core;
 using Zombera.Systems;
 using Zombera.UI.SquadManagement;
@@ -285,6 +286,7 @@ namespace Zombera.UI
             }
 
             if (!_isSquadManagementVisible || !WasKeyPressedThisFrame(closeSquadManagementKey)) return;
+            if (DirectControlRegistry.EscConsumedFrame >= Time.frameCount - 1) return;
 
             _isSquadManagementVisible = false;
             squadManagementUI.SetVisible(false);

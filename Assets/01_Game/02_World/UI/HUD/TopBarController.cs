@@ -5,6 +5,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using Zombera.Characters.DirectControl;
 using Zombera.Core;
 using Zombera.Environment;
 
@@ -146,9 +147,9 @@ namespace Zombera.UI
 
         private void Update()
         {
-            // Space = toggle pause
+            // Space = toggle pause (Space is dodge while a unit is directly controlled)
             var kb = Keyboard.current;
-            if (kb != null && kb.spaceKey.wasPressedThisFrame)
+            if (kb != null && kb.spaceKey.wasPressedThisFrame && !DirectControlRegistry.HasActive)
                 TogglePause();
 
             // Refresh day-time label (string rebuilt only when the displayed minute changes).

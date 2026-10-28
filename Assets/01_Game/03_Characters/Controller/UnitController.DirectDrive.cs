@@ -1,0 +1,152 @@
+// Scope: direct (player WASD) drive for UnitController — velocity easing, aim rotation and lifecycle.
+
+#region
+
+using UnityEngine;
+using Zombera.Characters.DirectControl;
+
+#endregion
+
+namespace Zombera.Characters
+{
+    public sealed partial class UnitController
+    {
+        [Header("Direct Control")]
+        [SerializeField] private float directMoveAcceleration = 30f;
+        [SerializeField] private float directAimTurnSpeed = 14f;
+
+        private bool _isDirectDriving;
+        private bool _directDriveResetPathPending;
+        private bool _directDriveSnapPending;
+        private Vector3 _directDriveVelocity;
+        private bool _hasDirectAimPoint;
+        private Vector3 _directAimPoint;
+
+        public bool IsDirectDriving => _isDirectDriving;
+
+        /// <summary>
+        ///     Effective speed for the current frame — base, agility/encumbrance/posture and the sprint and
+        ///     move-start ramps — computed the same way <c>ApplyEffectiveMoveSpeed</c> computes it.
+        /// </summary>
+        public float DirectDriveSpeed => ComputeEffectiveMoveSpeed();
+
+        public void BeginDirectDrive()
+        {
+            if (_isDirectDriving) return;
+
+            _isDirectDriving = true;
+            _directDriveResetPathPending = true;
+            _directDriveSnapPending = false;
+            _directDriveVelocity = Vector3.zero;
+            _hasDirectAimPoint = false;
+            IsMoving = false;
+            HasMoveTarget = false;
+        }
+
+        public void EndDirectDrive()
+        {
+            if (!_isDirectDriving) return;
+
+            _isDirectDriving = false;
+            _directDriveResetPathPending = false;
+            _directDriveVelocity = Vector3.zero;
+            _hasDirectAimPoint = false;
+
+            if (_agent != null)
+            {
+                _agent.updateRotation = true;
+                if (_agent.isOnNavMesh) _agent.velocity = Vector3.zero;
+            }
+
+            Stop();
+        }
+
+        public void SetDirectDriveVelocity(Vector3 worldVelocity)
+        {
+            SetDirectDriveVelocity(worldVelocity, false);
+        }
+
+        /// <summary>
+        ///     Requests a velocity for the next tick. <paramref name="snap" /> applies it as-is instead of easing
+        ///     toward it, which the dodge burst needs so the 0.35 s step is not eaten by the acceleration ramp.
+        /// </summary>
+        public void SetDirectDriveVelocity(Vector3 worldVelocity, bool snap)
+        {
+            _directDriveVelocity = new Vector3(worldVelocity.x, 0f, worldVelocity.z);
+            if (snap) _directDriveSnapPending = true;
+        }
+
+        public void SetDirectAimPoint(Vector3? point)
+        {
+            _hasDirectAimPoint = point.HasValue;
+            if (point.HasValue) _directAimPoint = point.Value;
+        }
+
+        /// <summary>
+        ///     Drives the agent directly for one frame. Returns false when the caller should fall through to
+        ///     the normal agent/fallback tick.
+        /// </summary>
+        private bool TryUpdateUsingDirectDrive()
+        {
+            if (!_isDirectDriving) return false;
+            if (_agent == null || !_agent.isOnNavMesh) return false;
+
+            PrepareAgentForDirectDrive();
+
+            var dt = Time.deltaTime;
+            var easedVelocity = _directDriveSnapPending
+                ? _directDriveVelocity
+                : DirectMoveMath.EaseVelocity(_agent.velocity, _directDriveVelocity, directMoveAcceleration, dt);
+            _directDriveSnapPending = false;
+            _agent.velocity = easedVelocity;
+
+            RotateForDirectDrive(easedVelocity);
+
+            var speed = easedVelocity.magnitude;
+            var moving = speed > 0.05f;
+
+            // Mirror the agent tick's movement-state contract so UpdateAnimator does not zero instantly.
+            IsMoving = moving;
+            HasMoveTarget = false;
+
+            if (moving)
+            {
+                var distanceThisFrame = speed * dt;
+                TryRecordHeavyCarryWalkDistance(distanceThisFrame);
+                TickStamina(distanceThisFrame, IsSprinting);
+            }
+            else
+            {
+                TickStamina(0f, false);
+            }
+
+            UpdateAnimator(moving ? speed : 0f);
+
+            return true;
+        }
+
+        private void PrepareAgentForDirectDrive()
+        {
+            if (_agent.isStopped) _agent.isStopped = false;
+            _agent.updateRotation = false;
+
+            // Reset the path on begin; afterwards only when something (an AI order) started one.
+            if (!_directDriveResetPathPending && !_agent.hasPath && !_agent.pathPending) return;
+
+            _agent.ResetPath();
+            _directDriveResetPathPending = false;
+        }
+
+        private void RotateForDirectDrive(Vector3 velocity)
+        {
+            if (_hasDirectAimPoint)
+            {
+                RotateTowardsPosition(_directAimPoint, directAimTurnSpeed);
+                return;
+            }
+
+            var planarVelocity = new Vector3(velocity.x, 0f, velocity.z);
+            if (planarVelocity.sqrMagnitude > 0.01f) Rotate(planarVelocity);
+        }
+    }
+}

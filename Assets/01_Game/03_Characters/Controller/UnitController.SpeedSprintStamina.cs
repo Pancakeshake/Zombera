@@ -52,11 +52,24 @@ namespace Zombera.Characters
 
         private void ApplyEffectiveMoveSpeed()
         {
-            var sprintMult = Mathf.Lerp(1f, sprintSpeedMultiplier, _sprintBlend);
-            var moveStartRampMult = EvaluateMoveStartRampMultiplier();
-            moveSpeed = Mathf.Max(0.1f, _baseAppliedMoveSpeed * sprintMult * moveStartRampMult);
+            moveSpeed = ComputeEffectiveMoveSpeed();
             if (_agent != null) _agent.speed = moveSpeed;
         }
+
+        /// <summary>
+        ///     Effective speed for the current base, sprint ramp and move-start ramp. Reads no agent state, so a
+        ///     caller outside the tick (direct drive) gets the same value the agent was last given.
+        /// </summary>
+        private float ComputeEffectiveMoveSpeed()
+        {
+            var sprintMult = Mathf.Lerp(1f, sprintSpeedMultiplier, _sprintBlend);
+            return Mathf.Max(0.1f, _baseAppliedMoveSpeed * sprintMult * EvaluateMoveStartRampMultiplier());
+        }
+
+        /// <summary>Move intent, including a direct-drive unit whose request never reaches <see cref="MoveInput" />.</summary>
+        private bool HasMoveIntent =>
+            MoveInput.sqrMagnitude > 0.0001f || HasMoveTarget ||
+            (_isDirectDriving && _directDriveVelocity.sqrMagnitude > 0.0001f);
 
         private float EvaluateMoveStartRampMultiplier()
         {
@@ -70,7 +83,7 @@ namespace Zombera.Characters
         {
             if (_moveStartRampTimer <= 0f) return;
 
-            var hasMoveIntent = MoveInput.sqrMagnitude > 0.0001f || HasMoveTarget;
+            var hasMoveIntent = HasMoveIntent;
             if (!hasMoveIntent) return;
 
             _moveStartRampTimer = Mathf.Max(0f, _moveStartRampTimer - Time.deltaTime);
@@ -106,7 +119,7 @@ namespace Zombera.Characters
                 return;
             }
 
-            var hasMoveIntent = MoveInput.sqrMagnitude > 0.0001f || HasMoveTarget;
+            var hasMoveIntent = HasMoveIntent;
             if (!hasMoveIntent)
             {
                 if (_sprintBlend <= 0f) return;

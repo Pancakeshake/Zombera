@@ -3,6 +3,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using Zombera.Characters;
+using Zombera.Characters.DirectControl;
 using Zombera.Combat;
 using Zombera.Core;
 
@@ -157,6 +158,9 @@ namespace Zombera.Systems
             if (_health != null && _health.IsDead) return false;
             if (_member != null && !_member.IsAvailableForOrders()) return false;
             if (!_unit.IsAlive) return false;
+
+            // A directly controlled member fights only when the player swings; auto-engage stands aside.
+            if (DirectControlRegistry.IsDirectlyControlled(_unit)) return false;
 
             // A dead or downed member does not fight.
             var stance = _member != null ? _member.Stance : MemberStance.Neutral;

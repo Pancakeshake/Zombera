@@ -8,6 +8,7 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
+using Zombera.Characters.DirectControl;
 using Zombera.Combat;
 using Zombera.Core;
 using Random = UnityEngine.Random;
@@ -48,6 +49,9 @@ namespace Zombera.Characters
 
             if (triggerDodgeFromCombatTicks
                 && e.Defender == unit
+                // A passive dodge moves the unit with agent.Move, which fights the WASD drive; the player's own
+                // dodge (Space) owns that movement while direct control is active.
+                && !DirectControlRegistry.IsDirectlyControlled(unit)
                 && e.DidDefenderDodge
                 && IsWithinAttackAnimationDistance(e.Attacker))
             {

@@ -9,6 +9,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using Zombera.BuildingSystem;
 using Zombera.Characters;
+using Zombera.Characters.DirectControl;
 using Zombera.Core;
 using Zombera.Systems;
 using Zombera.UI.SquadManagement;
@@ -194,8 +195,16 @@ namespace Zombera.UI
             if (kb.f6Key.wasPressedThisFrame) { ToggleTab(TabId.Formations); return true; }
             if (kb.f7Key.wasPressedThisFrame) { ToggleTab(TabId.Jobs); return true; }
             if (kb.f8Key.wasPressedThisFrame) { ToggleTab(TabId.Factions); return true; }
-            if (kb.escapeKey.wasPressedThisFrame) { HandleEscapeKey(); return true; }
+            if (kb.escapeKey.wasPressedThisFrame) { HandleEscapeHotkey(); return true; }
             return false;
+        }
+
+        /// <summary>Escape belongs to direct control on the frame it exits; the HUD must not also react to it.</summary>
+        private void HandleEscapeHotkey()
+        {
+            if (DirectControlRegistry.EscConsumedFrame >= Time.frameCount - 1) return;
+
+            HandleEscapeKey();
         }
 
         private void HandleEscapeKey()
