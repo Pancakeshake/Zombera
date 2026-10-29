@@ -159,6 +159,41 @@ namespace Zombera.Audio.Tests
         }
 
         [Test]
+        public void GrazeThenSameFrameBlock_PlaysNothing()
+        {
+            // A blocked graze must be absorbed by the same deferred rule that absorbs a blocked clean hit.
+            var rule = new SfxHitSuppression();
+
+            Assert.That(rule.TryDeferHit(7, 100, At(1f), SfxRouting.GrazeVolumeScale), Is.True);
+            Assert.That(rule.MarkBlocked(7, 100), Is.True);
+            Assert.That(rule.TryTakeReady(100, out _, out var suppressed), Is.True);
+            Assert.That(suppressed, Is.True);
+        }
+
+        [Test]
+        public void GrazeOnOneDefender_BlockOnAnother_ReleasesAtHalfVolume()
+        {
+            var rule = new SfxHitSuppression();
+
+            rule.MarkBlocked(8, 100);
+            Assert.That(rule.TryDeferHit(7, 100, At(1f), SfxRouting.GrazeVolumeScale), Is.True);
+            Assert.That(rule.TryTakeReady(100, out var hit, out var suppressed), Is.True);
+            Assert.That(suppressed, Is.False);
+            Assert.That(hit.DefenderId, Is.EqualTo(7));
+            Assert.That(hit.VolumeScale, Is.EqualTo(SfxRouting.GrazeVolumeScale));
+        }
+
+        [Test]
+        public void CleanHitRecord_DefaultsToFullVolume()
+        {
+            var rule = new SfxHitSuppression();
+
+            Assert.That(rule.TryDeferHit(7, 100, At(1f)), Is.True);
+            Assert.That(rule.TryTakeReady(100, out var hit, out _), Is.True);
+            Assert.That(hit.VolumeScale, Is.EqualTo(1f));
+        }
+
+        [Test]
         public void SteadyState_DoesNotAllocate()
         {
             var rule = new SfxHitSuppression();

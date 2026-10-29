@@ -72,15 +72,31 @@ namespace Zombera.Audio
 
         public bool Play(SfxCue cue, Vector3 position, string sourceTag)
         {
+            return Play(cue, position, sourceTag, 1f);
+        }
+
+        /// <summary>
+        ///     Plays a 3D one-shot with an extra multiplier on the cue's picked volume. The multiplier is
+        ///     clamped to 0..1 so a caller can attenuate a cue (a graze reuses the hit cue at half volume)
+        ///     but never amplify it past the authored level.
+        /// </summary>
+        public bool Play(SfxCue cue, Vector3 position, string sourceTag, float volumeScale)
+        {
             if (cue == null || _sources == null) return false;
             if (IsCulled(cue, position)) return false;
-            return PlayInternal(cue, position, sourceTag, false, null, 0, false);
+            return PlayInternal(cue, position, sourceTag, false, null, 0, false, ClampVolumeScale(volumeScale));
+        }
+
+        /// <summary>Clamps a caller-supplied volume multiplier to Unity's 0..1 source range.</summary>
+        public static float ClampVolumeScale(float volumeScale)
+        {
+            return Mathf.Clamp01(volumeScale);
         }
 
         public bool Play2D(SfxCue cue, string sourceTag)
         {
             if (cue == null || _sources == null) return false;
-            return PlayInternal(cue, transform.position, sourceTag, true, null, 0, false);
+            return PlayInternal(cue, transform.position, sourceTag, true, null, 0, false, 1f);
         }
 
         public int StartLoop(SfxCue cue, Transform follow, string sourceTag)
@@ -89,7 +105,7 @@ namespace Zombera.Audio
             var position = follow != null ? follow.position : ResolveListenerPosition();
             if (IsCulled(cue, position)) return 0;
             var handle = _nextLoopHandle++;
-            return PlayInternal(cue, position, sourceTag, false, follow, handle, true) ? handle : 0;
+            return PlayInternal(cue, position, sourceTag, false, follow, handle, true, 1f) ? handle : 0;
         }
 
         public void StopLoop(int handle)
@@ -123,7 +139,7 @@ namespace Zombera.Audio
         }
 
         private bool PlayInternal(SfxCue cue, Vector3 position, string sourceTag, bool is2D,
-            Transform follow, int handle, bool loop)
+            Transform follow, int handle, bool loop, float volumeScale)
         {
             var clip = cue.GetClip(PickVariant(cue));
             if (clip == null) return false;
@@ -136,7 +152,7 @@ namespace Zombera.Audio
             if (!_gate.TryAcquire(cueKey, now, cue.MaxInstances, cue.MinIntervalSeconds)) return false;
             if (_states[voice].Active) ReleaseVoice(voice);
 
-            ConfigureSource(voice, cue, clip, position, is2D, loop);
+            ConfigureSource(voice, cue, clip, position, is2D, loop, volumeScale);
             _states[voice].Active = true;
             _states[voice].Priority = cue.Priority;
             _states[voice].SqrDistance = is2D ? 0f : SqrDistanceToListener(position);
@@ -145,17 +161,18 @@ namespace Zombera.Audio
             _voiceCueKeys[voice] = cueKey;
             _voiceLoopHandles[voice] = handle;
             _follow[voice] = follow;
-            SfxPlaybackLog.Shared.Record(now, cue.CueId, clip.name, position, sourceTag);
+            SfxPlaybackLog.Shared.Record(now, cue.CueId, clip.name, position, sourceTag, volumeScale);
             return true;
         }
 
-        private void ConfigureSource(int voice, SfxCue cue, AudioClip clip, Vector3 position, bool is2D, bool loop)
+        private void ConfigureSource(int voice, SfxCue cue, AudioClip clip, Vector3 position, bool is2D, bool loop,
+            float volumeScale)
         {
             var source = _sources[voice];
             source.Stop();
             source.clip = clip;
             source.outputAudioMixerGroup = GroupFor(cue.Bus);
-            source.volume = ComputeVolume(cue);
+            source.volume = ComputeVolume(cue) * volumeScale;
             source.pitch = ComputePitch(cue);
             source.spatialBlend = is2D ? 0f : cue.SpatialBlend;
             source.minDistance = cue.MinDistance;

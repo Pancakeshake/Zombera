@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5666646ca4a52644e9d2a14313a1b955, type: 3}
+  m_Name: Thunder.Distant
+  m_EditorClassIdentifier: Zombera.Audio::Zombera.Audio.SfxCue
+  _cueId: Thunder.Distant
+  _clips:
+  - {fileID: 8300000, guid: e9f931ecefcf44546ac57ac07aa4ae27, type: 3}
+  - {fileID: 8300000, guid: d819734392802f04a9ddfbefd1f0d821, type: 3}
+  - {fileID: 8300000, guid: 1dd92d97186b3d2449f107d4005ee82e, type: 3}
+  - {fileID: 8300000, guid: b994a298617a11d4dbe01810c17197f6, type: 3}
+  _bus: 1
+  _volume: 0.55
+  _volumeJitter: 0.1
+  _pitchMin: 0.95
+  _pitchMax: 1.05
+  _spatialBlend: 0
+  _minDistance: 2
+  _maxDistance: 200
+  _maxInstances: 1
+  _minIntervalSeconds: 20
+  _priority: 128
+  _loop: 0

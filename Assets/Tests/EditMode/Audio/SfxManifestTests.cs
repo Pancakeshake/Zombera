@@ -15,7 +15,7 @@ namespace Zombera.Audio.Tests
         {
             var expected = ReadMappingCues();
             var actual = ReadManifestCues().Keys;
-            Assert.That(expected.Count, Is.EqualTo(33), "mapping.md rows");
+            Assert.That(expected.Count, Is.EqualTo(38), "mapping.md rows (33 v1+A1 + 5 A2)");
             CollectionAssert.AreEquivalent(expected, actual);
         }
 
@@ -38,6 +38,8 @@ namespace Zombera.Audio.Tests
         [TestCase("Car.EngineLoop", "_carEngineLoop")]
         [TestCase("Gunshot", "_gunshot")]
         [TestCase("Takedown.KnifeStab", "_takedownKnifeStab")]
+        [TestCase("Amb.RainLight", "_ambRainLight")]
+        [TestCase("Thunder.Strike", "_thunderStrike")]
         public void CueFieldName_MatchesSerializedLibraryField(string cue, string expected)
         {
             Assert.That(SfxContentBuilder.CueFieldName(cue), Is.EqualTo(expected));
@@ -84,7 +86,10 @@ namespace Zombera.Audio.Tests
         private static List<string> ReadMappingCues()
         {
             var cues = new List<string>();
-            var path = Path.Combine(RepoRoot(), "artifacts", "sfx", "mapping.md");
+            var configured = System.Environment.GetEnvironmentVariable("ZOMBERA_SFX_MAPPING");
+            var path = !string.IsNullOrEmpty(configured)
+                ? configured
+                : Path.Combine(RepoRoot(), "artifacts", "sfx", "mapping.md");
             Assert.That(File.Exists(path), Is.True, "mapping.md not found at " + path);
             foreach (var line in File.ReadAllLines(path))
             {

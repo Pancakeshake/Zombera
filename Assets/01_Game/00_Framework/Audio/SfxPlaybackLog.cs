@@ -12,6 +12,9 @@ namespace Zombera.Audio
         public string ClipName;
         public Vector3 Position;
         public string SourceTag;
+
+        /// <summary>Multiplier applied to the cue's picked volume (1 for a normal play, 0.5 for a graze).</summary>
+        public float VolumeScale;
     }
 
     /// <summary>
@@ -30,13 +33,15 @@ namespace Zombera.Audio
 
         public int Count => _count;
 
-        public void Record(float time, string cueId, string clipName, Vector3 position, string sourceTag)
+        public void Record(float time, string cueId, string clipName, Vector3 position, string sourceTag,
+            float volumeScale = 1f)
         {
             _entries[_next].Time = time;
             _entries[_next].CueId = cueId;
             _entries[_next].ClipName = clipName;
             _entries[_next].Position = position;
             _entries[_next].SourceTag = sourceTag;
+            _entries[_next].VolumeScale = volumeScale;
             _next = (_next + 1) % Capacity;
             if (_count < Capacity) _count++;
         }
@@ -81,7 +86,9 @@ namespace Zombera.Audio
                 writer.Write(',');
                 writer.Write(entry.Position.z.ToString("0.0", CultureInfo.InvariantCulture));
                 writer.Write(") tag=");
-                writer.WriteLine(entry.SourceTag);
+                writer.Write(entry.SourceTag);
+                writer.Write(" vol=");
+                writer.WriteLine(entry.VolumeScale.ToString("0.00", CultureInfo.InvariantCulture));
             }
         }
     }

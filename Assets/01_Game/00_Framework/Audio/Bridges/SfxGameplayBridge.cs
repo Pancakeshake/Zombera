@@ -33,6 +33,7 @@ namespace Zombera.Audio
 
         private void OnEnable()
         {
+            CreateWeatherLayer();
             Subscribe();
         }
 
@@ -44,6 +45,7 @@ namespace Zombera.Audio
         /// <summary>The bus or DayNightController may Awake after this bridge; retry at most once per second.</summary>
         private void Update()
         {
+            TickWeather();
             if (_busSubscribed && _clock != null) return;
             if (Time.time < _nextResolveTime) return;
             _nextResolveTime = Time.time + 1f;
@@ -53,6 +55,7 @@ namespace Zombera.Audio
 
         private void OnDisable()
         {
+            DisposeWeatherLayer();
             Unsubscribe();
         }
 
@@ -121,13 +124,19 @@ namespace Zombera.Audio
 
         private void OnTickResolved(CombatTickResolvedEvent gameEvent)
         {
-            if (!GameplayActive() || !gameEvent.DidHit || gameEvent.Defender == null) return;
+            if (!GameplayActive() || gameEvent.Defender == null) return;
 
-            // Deferred to LateUpdate: a blocked hit also resolves as DidHit=true, and the block event's order
-            // relative to this one is a publisher detail. Holding the cue for the rest of the frame makes the
-            // suppression hold whichever arrives first (see SfxGameplayBridge.DirectControl.cs).
+            // A graze is DidHit=false with damage applied, so it plays the hit cue at half volume; a plain
+            // miss resolves to None and stays silent. IsTakedown is not consulted (SfxRouting.ForTick).
+            var decision = SfxRouting.ForTick(gameEvent);
+            if (decision.Kind == SfxCueKind.None) return;
+
+            // Deferred to LateUpdate: a blocked hit also resolves as DidHit=true (and a blocked graze as
+            // DidHit=false/IsGraze=true), and the block event's order relative to this one is a publisher
+            // detail. Holding the cue for the rest of the frame makes the suppression hold whichever arrives
+            // first (see SfxGameplayBridge.DirectControl.cs).
             _hitSuppression.TryDeferHit(gameEvent.Defender.GetInstanceID(), Time.frameCount,
-                gameEvent.Defender.transform.position);
+                gameEvent.Defender.transform.position, decision.VolumeScale);
         }
 
         private void OnDeath(UnitDeathEvent gameEvent)
@@ -179,10 +188,15 @@ namespace Zombera.Audio
 
         private void Play(SfxCueKind kind, Vector3 position, string sourceTag)
         {
+            Play(kind, position, sourceTag, 1f);
+        }
+
+        private void Play(SfxCueKind kind, Vector3 position, string sourceTag, float volumeScale)
+        {
             var cue = Resolve(kind);
             if (cue == null) return;
             var service = ResolveService();
-            if (service != null) service.Play(cue, position, sourceTag);
+            if (service != null) service.Play(cue, position, sourceTag, volumeScale);
         }
 
         private SfxCue Resolve(SfxCueKind kind)

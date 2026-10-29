@@ -45,3 +45,8 @@ MonoBehaviour:
   _takedownFailStruggle: {fileID: 11400000, guid: 7380b96326f759f42aef30ffe6caa901, type: 2}
   _voiceAlarmShout: {fileID: 11400000, guid: a0e1781d875e3b740a2e41236d753f40, type: 2}
   _pickpocketFumble: {fileID: 11400000, guid: 3a5dbdb418d7a024e9bcbd51622a99d6, type: 2}
+  _ambRainLight: {fileID: 11400000, guid: 48124e24e401e2a40a68853503724213, type: 2}
+  _ambRainHeavy: {fileID: 11400000, guid: 5d8b6a1ae4f8e5440a00f7f1508c029d, type: 2}
+  _ambStormWind: {fileID: 11400000, guid: 1a94ab40c8a7cb54b8b3cbae6891b0bd, type: 2}
+  _thunderStrike: {fileID: 11400000, guid: 1249e37dd381cf744b8e940b8240bad6, type: 2}
+  _thunderDistant: {fileID: 11400000, guid: c423fc3f2a1586c439b30c949dfb3e4c, type: 2}

@@ -46,6 +46,32 @@ namespace Zombera.Audio.Tests
         }
 
         [Test]
+        public void Record_KeepsAndWritesVolumeScale()
+        {
+            var log = new SfxPlaybackLog();
+            log.Record(1f, "Melee.HitFlesh", "IMPACT_Meat_RR1", Vector3.zero, "combat.hit", 0.5f);
+
+            var buffer = new SfxPlaybackEntry[1];
+            Assert.That(log.CopyRecent(buffer), Is.EqualTo(1));
+            Assert.That(buffer[0].VolumeScale, Is.EqualTo(0.5f));
+
+            var writer = new StringWriter();
+            log.WriteReport(writer);
+            StringAssert.Contains("vol=0.50", writer.ToString());
+        }
+
+        [Test]
+        public void Record_WithoutScale_DefaultsToFull()
+        {
+            var log = new SfxPlaybackLog();
+            log.Record(1f, "a", "b", Vector3.zero, "c");
+
+            var buffer = new SfxPlaybackEntry[1];
+            Assert.That(log.CopyRecent(buffer), Is.EqualTo(1));
+            Assert.That(buffer[0].VolumeScale, Is.EqualTo(1f));
+        }
+
+        [Test]
         public void Clear_ResetsCount()
         {
             var log = new SfxPlaybackLog();

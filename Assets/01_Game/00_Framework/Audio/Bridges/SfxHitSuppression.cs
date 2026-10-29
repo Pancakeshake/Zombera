@@ -14,6 +14,9 @@ namespace Zombera.Audio
         public int DefenderId;
         public int Frame;
         public Vector3 Position;
+
+        /// <summary>Multiplier for the cue's picked volume: 1 for a clean hit, 0.5 for a graze.</summary>
+        public float VolumeScale;
     }
 
     /// <summary>
@@ -80,13 +83,23 @@ namespace Zombera.Audio
         /// <summary>Holds a hit-flesh cue until <see cref="TryTakeReady" /> releases it in LateUpdate.</summary>
         public bool TryDeferHit(int defenderId, int frame, Vector3 position)
         {
+            return TryDeferHit(defenderId, frame, position, 1f);
+        }
+
+        /// <summary>
+        ///     Holds a hit-flesh cue at <paramref name="volumeScale" /> until <see cref="TryTakeReady" />
+        ///     releases it in LateUpdate. A graze uses the same record so a same-frame block still suppresses it.
+        /// </summary>
+        public bool TryDeferHit(int defenderId, int frame, Vector3 position, float volumeScale)
+        {
             if (_pendingCount >= _pending.Length) return false;
 
             _pending[_pendingCount] = new SfxPendingHit
             {
                 DefenderId = defenderId,
                 Frame = frame,
-                Position = position
+                Position = position,
+                VolumeScale = volumeScale
             };
             _pendingCount++;
             return true;

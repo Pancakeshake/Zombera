@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using Zombera.Characters;
+using Zombera.Core;
 using Zombera.Systems;
 
 namespace Zombera.Audio.Tests
@@ -22,6 +23,33 @@ namespace Zombera.Audio.Tests
         public void ForTickResolved_MapsHit(bool didHit, SfxCueKind expected)
         {
             Assert.That(SfxRouting.ForTickResolved(didHit), Is.EqualTo(expected));
+        }
+
+        [TestCase(false, false, SfxCueKind.None, 0f, TestName = "ForTick_Miss_IsSilent")]
+        [TestCase(false, true, SfxCueKind.MeleeHitFlesh, 0.5f, TestName = "ForTick_Graze_PlaysHitAtHalfVolume")]
+        [TestCase(true, false, SfxCueKind.MeleeHitFlesh, 1f, TestName = "ForTick_Hit_PlaysHitAtFullVolume")]
+        public void ForTick_MapsTickOutcome(bool didHit, bool isGraze, SfxCueKind expectedKind, float expectedScale)
+        {
+            var decision = SfxRouting.ForTick(didHit, isGraze);
+
+            Assert.That(decision.Kind, Is.EqualTo(expectedKind));
+            Assert.That(decision.VolumeScale, Is.EqualTo(expectedScale));
+        }
+
+        [TestCase(true, false)]
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        public void ForTick_IgnoresIsTakedown(bool didHit, bool isGraze)
+        {
+            var plain = new CombatTickResolvedEvent { DidHit = didHit, IsGraze = isGraze };
+            var takedown = new CombatTickResolvedEvent { DidHit = didHit, IsGraze = isGraze, IsTakedown = true };
+
+            var plainDecision = SfxRouting.ForTick(plain);
+            var takedownDecision = SfxRouting.ForTick(takedown);
+
+            Assert.That(takedownDecision.Kind, Is.EqualTo(plainDecision.Kind));
+            Assert.That(takedownDecision.VolumeScale, Is.EqualTo(plainDecision.VolumeScale));
+            Assert.That(takedownDecision.Kind, Is.EqualTo(SfxRouting.ForTick(didHit, isGraze).Kind));
         }
 
         [Test]

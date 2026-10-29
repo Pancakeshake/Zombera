@@ -249,6 +249,48 @@
       ]
     },
     {
+      "cue": "Amb.RainLight", "bus": "Ambient", "loop": true, "spatial": false,
+      "maxInstances": 1, "minInterval": 1.0, "volume": 0.6, "pitchMin": 1.0, "pitchMax": 1.0, "maxDistance": 200,
+      "clips": [
+        "ELEMENTS/Water/Rain/RAIN_Suburban_Medium_loop_stereo.wav"
+      ]
+    },
+    {
+      "cue": "Amb.RainHeavy", "bus": "Ambient", "loop": true, "spatial": false,
+      "maxInstances": 1, "minInterval": 1.0, "volume": 0.75, "pitchMin": 1.0, "pitchMax": 1.0, "maxDistance": 200,
+      "clips": [
+        "ELEMENTS/Water/Rain/RAIN_Suburban_Heavy_loop_stereo.wav"
+      ]
+    },
+    {
+      "cue": "Amb.StormWind", "bus": "Ambient", "loop": true, "spatial": false,
+      "maxInstances": 1, "minInterval": 1.0, "volume": 0.5, "pitchMin": 1.0, "pitchMax": 1.0, "maxDistance": 200,
+      "clips": [
+        "WIND/WIND_Storm_Blowing_01_loop_stereo.wav"
+      ]
+    },
+    {
+      "cue": "Thunder.Strike", "bus": "Ambient", "loop": false, "spatial": false,
+      "maxInstances": 1, "minInterval": 8.0, "volume": 0.9, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 200,
+      "clips": [
+        "THUNDER/THUNDER_Clap_Rumble_01_stereo.wav",
+        "THUNDER/THUNDER_Clap_Rumble_02_stereo.wav",
+        "THUNDER/THUNDER_Clap_Rumble_03_stereo.wav",
+        "THUNDER/THUNDER_Clap_Rumble_04_stereo.wav",
+        "THUNDER/THUNDER_Clap_Rumble_05_stereo.wav"
+      ]
+    },
+    {
+      "cue": "Thunder.Distant", "bus": "Ambient", "loop": false, "spatial": false,
+      "maxInstances": 1, "minInterval": 20.0, "volume": 0.55, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 200,
+      "clips": [
+        "THUNDER/THUNDER_Rumble_01_mono.wav",
+        "THUNDER/THUNDER_Rumble_02_mono.wav",
+        "THUNDER/THUNDER_Rumble_03_mono.wav",
+        "THUNDER/THUNDER_Rumble_04_mono.wav"
+      ]
+    },
+    {
       "cue": "Takedown.KnifeStab", "bus": "SFX", "loop": false, "spatial": true,
       "maxInstances": 2, "minInterval": 0.05, "volume": 0.6, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 15,
       "clips": [

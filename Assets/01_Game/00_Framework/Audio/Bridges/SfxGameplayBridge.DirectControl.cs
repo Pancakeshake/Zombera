@@ -57,7 +57,7 @@ namespace Zombera.Audio
             while (_hitSuppression.TryTakeReady(frame, out var hit, out var suppressed))
             {
                 if (suppressed) continue;
-                Play(SfxRouting.ForTickResolved(true), hit.Position, TagHit);
+                Play(SfxRouting.ForTickResolved(true), hit.Position, TagHit, hit.VolumeScale);
             }
         }
     }

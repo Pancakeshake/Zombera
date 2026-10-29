@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Zombera.Audio
 {
-    /// <summary>Every cue authored for v1 and A1, plus <see cref="None" /> for unmapped branches.</summary>
+    /// <summary>Every cue authored for v1, A1 and A2, plus <see cref="None" /> for unmapped branches.</summary>
     public enum SfxCueKind
     {
         None = 0,
@@ -38,10 +38,15 @@ namespace Zombera.Audio
         TakedownBluntHit,
         TakedownFailStruggle,
         VoiceAlarmShout,
-        PickpocketFumble
+        PickpocketFumble,
+        AmbRainLight,
+        AmbRainHeavy,
+        AmbStormWind,
+        ThunderStrike,
+        ThunderDistant
     }
 
-    /// <summary>Scene-visible index of the 33 v1 + A1 cues. One serialized field per row in mapping.md.</summary>
+    /// <summary>Scene-visible index of the 33 v1 + A1 cues and the 5 A2 weather cues.</summary>
     [CreateAssetMenu(menuName = "Zombera/Audio/Sfx Cue Library", fileName = "SfxCueLibrary")]
     public sealed class SfxCueLibrary : ScriptableObject
     {
@@ -78,6 +83,11 @@ namespace Zombera.Audio
         [SerializeField] private SfxCue _takedownFailStruggle;
         [SerializeField] private SfxCue _voiceAlarmShout;
         [SerializeField] private SfxCue _pickpocketFumble;
+        [SerializeField] private SfxCue _ambRainLight;
+        [SerializeField] private SfxCue _ambRainHeavy;
+        [SerializeField] private SfxCue _ambStormWind;
+        [SerializeField] private SfxCue _thunderStrike;
+        [SerializeField] private SfxCue _thunderDistant;
 
         public SfxCue FootstepConcrete => _footstepConcrete;
         public SfxCue FootstepDirt => _footstepDirt;
@@ -112,6 +122,11 @@ namespace Zombera.Audio
         public SfxCue TakedownFailStruggle => _takedownFailStruggle;
         public SfxCue VoiceAlarmShout => _voiceAlarmShout;
         public SfxCue PickpocketFumble => _pickpocketFumble;
+        public SfxCue AmbRainLight => _ambRainLight;
+        public SfxCue AmbRainHeavy => _ambRainHeavy;
+        public SfxCue AmbStormWind => _ambStormWind;
+        public SfxCue ThunderStrike => _thunderStrike;
+        public SfxCue ThunderDistant => _thunderDistant;
 
         /// <summary>Switch lookup: no dictionary and no allocation.</summary>
         public SfxCue Get(SfxCueKind kind)
@@ -151,6 +166,11 @@ namespace Zombera.Audio
                 case SfxCueKind.TakedownFailStruggle: return _takedownFailStruggle;
                 case SfxCueKind.VoiceAlarmShout: return _voiceAlarmShout;
                 case SfxCueKind.PickpocketFumble: return _pickpocketFumble;
+                case SfxCueKind.AmbRainLight: return _ambRainLight;
+                case SfxCueKind.AmbRainHeavy: return _ambRainHeavy;
+                case SfxCueKind.AmbStormWind: return _ambStormWind;
+                case SfxCueKind.ThunderStrike: return _thunderStrike;
+                case SfxCueKind.ThunderDistant: return _thunderDistant;
                 default: return null;
             }
         }
