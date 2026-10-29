@@ -537,7 +537,7 @@ namespace Zombera.Systems
                 if (!NavMesh.CalculatePath(navStart, navTarget, NavMesh.AllAreas, _spawnValidationPath))
                     return false;
 
-                return _spawnValidationPath.status == NavMeshPathStatus.PathComplete;
+                return IsSpawnPathAcceptable(_spawnValidationPath, navTarget);
             }
         }
 
