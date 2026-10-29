@@ -28,7 +28,12 @@ namespace Zombera.Systems
 
         private void HandleInteractInput()
         {
+            if (Zombera.Interaction.InteractionResolver.HasPending) Zombera.Interaction.InteractionResolver.TickPending();
+
             if (!WasActionPressedThisFrame(interactAction, interactKey)) return;
+
+            // Shared resolver (P2): hover first, then proximity; providers are asked by priority.
+            if (Zombera.Interaction.InteractionResolver.TryHandlePress(BuildInteractionQuery())) return;
 
             // Door takes priority when nearby; fall through to container if no door found.
             if (doorInteractor != null && doorInteractor.Interact()) return;
