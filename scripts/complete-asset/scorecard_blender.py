@@ -656,6 +656,41 @@ def _edge_stretch(rest_v, rest_edges, posed_v):
             "edge_over_2_5": int(sum(1 for r in ratios if r > 2.5))}
 
 
+RIG_FOLLOW_BONES = ("LeftArm", "LeftUpLeg", "LowerBack", "Head")
+
+
+def rig_follow(ob, rig, rest_v, deg=30.0):
+    """Live re-run of the verifier's `follows its rig` test, in metres.
+
+    The recorded check was written by a run whose pose test found no driving bone: it reports
+    0.000 m with bone `-`, which is an instrument artifact, not an unweighted garment.  Turning
+    each of the verifier's bones here and measuring the evaluated mesh separates that from a
+    genuinely unweighted object (which does not move).  Returns None when there is no rig.
+    """
+    if rig is None:
+        return None
+    rest = np.asarray(rest_v, dtype=np.float64)
+    best = 0.0
+    try:
+        for name in RIG_FOLLOW_BONES:
+            pb = rig.pose.bones.get(name)
+            if pb is None:
+                continue
+            reset_pose(rig)
+            pb.rotation_mode = "XYZ"
+            pb.rotation_euler = (math.radians(deg), 0.0, 0.0)
+            bpy.context.view_layer.update()
+            now = evaluated_mesh(ob)[0]
+            if len(now) != len(rest):
+                continue
+            moved = np.linalg.norm(now - rest, axis=1)
+            if len(moved):
+                best = max(best, float(moved.max()))
+    finally:
+        rest_pose()
+    return best
+
+
 def flex_test(ob, rig, kind, rest_v, rest_edges):
     """Rest -> posed edge stretch: glove grip (60 deg), ankle +/-20 deg, hip 45 deg."""
     if rig is None:
@@ -714,7 +749,7 @@ def _uncovered_regions(points, tag, cls, rig):
                 labels.append("finger %s%s" % (chains[best][0][0], chains[best][1]))
             else:
                 labels.append("palm/back of hand")
-    elif cls == "shoes":
+    elif cls in ("shoes", "open_footwear"):
         toes = [rig.matrix_world @ rig.data.bones[n].head_local
                 for n in ("LeftToeBase", "RightToeBase") if n in rig.data.bones]
         ankle = [rig.matrix_world @ rig.data.bones[n].head_local
@@ -818,7 +853,8 @@ def measure_hide(garment_v, garment_polys, garment_edges, slot, tag, cls, rig):
     exposed = np.ones(n_v, dtype=bool)
     normals = slot.get("normals")
     for i, p in enumerate(slot_v):
-        if cls == "shoes" and normals is not None and float(normals[i][2]) < -0.45:
+        if cls in ("shoes", "open_footwear") and normals is not None \
+                and float(normals[i][2]) < -0.45:
             exposed[i] = False      # sole-facing skin: never drawn in game, never a visible hole
             continue
         loc, nor, _idx, d = vis_bvh.find_nearest(Vector(p), 0.30)
@@ -1457,7 +1493,7 @@ def read_run_notes_input(build):
     return None
 
 
-def extract_from_blend(path, item):
+def extract_from_blend(path, item, tag=None):
     """Open a build blend read-only and return the source object (world verts/polys/edges)."""
     if not os.path.exists(path):
         return None
@@ -1476,9 +1512,52 @@ def extract_from_blend(path, item):
             continue
         v, p, e = evaluated_mesh(ob)
         rank = 0 if ob.name.lower() == item.lower() else 1
+        if tag:
+            # A template source is a RACE object in a build with both races: prefer the exact
+            # suffix instead of taking whichever of _M / _F the object walk sees first.
+            if ob.name.upper().endswith("_" + tag.upper()):
+                rank = 0
+            elif base.lower() == item.lower():
+                rank = 1
+            else:
+                continue
         if best is None or rank < best[0]:
             best = (rank, {"name": ob.name, "file": path, "verts": v, "polys": p, "edges": e})
     return best[1] if best else None
+
+
+def build_template_sources(manifest_rows, records):
+    """Resolve the `template_source` mesh for a template-method fit (Fur -> Brown_Leather_Jacket).
+
+    `spec.<race>.template_source` is `[item, build]`; the template is that build's fitted object,
+    which is the shape the fit was actually copied from.  Kept out of `build_sources` because it
+    opens a different blend and the sources cache is keyed by the item's own pre-fit mesh.
+    """
+    out, cache = {}, {}
+    for row in manifest_rows:
+        rec = records.get(row["item"]) or {}
+        spec = (rec.get("spec") or {}).get(row["tag"]) or {}
+        method = ((spec.get("fit_method") or {}).get(row["tag"]) or {}).get("method")
+        pair = (spec.get("template_source") or {}).get(row["tag"])
+        if method != "template" or not pair:
+            continue
+        item, build = pair[0], int(pair[1])
+        path = os.path.join(ROOT, "clothes-fit", "build%d" % build,
+                            "steps", "04-fit", "fitted.blend")
+        key = (path, item, row["tag"])
+        got = cache[key] if key in cache else extract_from_blend(path, item, row["tag"])
+        cache[key] = got
+        if not got:
+            print("TEMPLATE_MISSING %s|%s -> %s build%d" % (row["item"], row["tag"], item, build),
+                  flush=True)
+            continue
+        out["%s|%s" % (row["item"], row["tag"])] = {
+            "verts": np.asarray(got["verts"], dtype=np.float64), "polys": got["polys"],
+            "edges": got["edges"], "name": got["name"], "file": got["file"],
+            "template_item": item, "template_build": build}
+        print("TEMPLATE_SOURCE %-20s %s %s build%d -> %s" % (
+            row["item"], row["tag"], item, build, got["name"]), flush=True)
+    return out
 
 
 def build_sources(manifest_rows, raw_rows, cache_npz, cache_json):
@@ -1554,7 +1633,7 @@ def build_sources(manifest_rows, raw_rows, cache_npz, cache_json):
 # per-cell measurement
 # ------------------------------------------------------------------------------------------------
 def measure_cell(ob, tag, item, source, body, body_bvh, rig, lm, records, cls, slot_frame=None,
-                 mask_payload=None, all_slots=None, game_body=None):
+                 mask_payload=None, all_slots=None, game_body=None, template=None):
     import sys
     sys.path.insert(0, os.path.join(ROOT, "scripts", "complete-asset"))
     import scorecard as SC
@@ -1570,6 +1649,13 @@ def measure_cell(ob, tag, item, source, body, body_bvh, rig, lm, records, cls, s
         "verify": {"passed": checks.get("passed"), "total": checks.get("expected"),
                    "failing": list(checks.get("failing") or [])},
     }
+    # The record stores only the check name.  Re-run the pose test so a `follows its rig` line
+    # written by a run that found no driving bone is not treated as a fit failure (scorecard.py
+    # decides applicability from this live number; a real non-follower stays a failure).
+    if "follows its rig" in row["verify"]["failing"]:
+        moved = rig_follow(ob, rig, fit_v)
+        if moved is not None:
+            row["verify"]["rig_follow_live_m"] = round(float(moved), 6)
     ff = face_against_body(fit_v, fit_polys, body_bvh)
     row.update({"orientation": {"mean_dot": ff["mean_dot"], "inward_pct": ff["inward_pct"]},
                 "clearance": {"inside_pct": ff["inside_pct"], "max_depth_mm": ff["max_depth_mm"],
@@ -1594,7 +1680,8 @@ def measure_cell(ob, tag, item, source, body, body_bvh, rig, lm, records, cls, s
         hide["wardrobe_slot"] = wardrobe
         if cls == "gloves":
             hide["digits"] = digits_weighted(ob, rig)
-        kind = "grip" if cls == "gloves" else ("ankle" if cls == "shoes" else "hip")
+        kind = ("grip" if cls == "gloves"
+                else ("ankle" if cls in ("shoes", "open_footwear") else "hip"))
         hide["flex"] = flex_test(ob, rig, kind, fit_v, fit_edges)
         hide["decision"] = SC.hide_decision({"hide": hide}) if hasattr(SC, "hide_decision") else None
     row["hide"] = hide
@@ -1723,6 +1810,7 @@ def measure_cell(ob, tag, item, source, body, body_bvh, rig, lm, records, cls, s
                                                         / max(arm_src[k]["sleeve_m"], 1e-9))
                         shape["cuff_%s_m" % k] = arm_fit[k]["cuff_to_wrist_m"]
                         shape["armcov_%s_pct" % k] = arm_fit[k]["coverage_pct"]
+                        shape["armcov_%s_src_pct" % k] = arm_src[k]["coverage_pct"]
                 if "sleeve_L_ratio" in shape or "sleeve_R_ratio" in shape:
                     ratios = [shape["sleeve_%s_ratio" % k] for k in ("L", "R")
                               if "sleeve_%s_ratio" % k in shape]
@@ -1733,12 +1821,20 @@ def measure_cell(ob, tag, item, source, body, body_bvh, rig, lm, records, cls, s
                            if "armcov_%s_pct" % k in shape]
                     shape["cuff_to_wrist_worst_m"] = max(cuff) if cuff else None
                     shape["arm_coverage_pct"] = min(cov) if cov else None
+                    src_cov = [shape["armcov_%s_src_pct" % k] for k in ("L", "R")
+                               if "armcov_%s_src_pct" % k in shape]
+                    shape["arm_coverage_src_pct"] = min(src_cov) if src_cov else None
                     long_sleeve = max(shape["sleeve_%s_src_m" % k] for k in ("L", "R")
                                       if "sleeve_%s_src_m" % k in shape)
                     arm_len = arm_fit["L"]["arm_m"] if arm_fit.get("L") else None
-                    # a short-sleeve garment is not asked to cover the forearm
+                    # a short-sleeve garment is not asked to cover the forearm.  The expectation
+                    # is derived from the SOURCE: its own arm coverage (and sleeve length), not
+                    # a fixed 85 % that a short-sleeve source can never reach.
                     if arm_len and long_sleeve < 0.55 * arm_len:
                         shape["arm_coverage_pct"] = None
+                        shape["sleeve_short"] = True
+                    if (shape.get("arm_coverage_src_pct") is not None
+                            and shape["arm_coverage_src_pct"] < 85.0):
                         shape["sleeve_short"] = True
                 blo = [min(p[i] for p in fit_v) for i in range(3)]
                 bhi = [max(p[i] for p in fit_v) for i in range(3)]
@@ -1746,11 +1842,37 @@ def measure_cell(ob, tag, item, source, body, body_bvh, rig, lm, records, cls, s
                 shoulder_half = 0.5 * (bhi[0] - blo[0])
                 half = max(0.05, min(0.35, 0.6 * shoulder_half))
                 hem_fit = hem_level(fit_v, cx, half)
-                hem_src = hem_level(src_aligned, cx, half)
-                if hem_fit is not None and hem_src is not None:
+                # Hem reference: the fit's own source by default, or the TEMPLATE it was copied
+                # from when fit_method=template (Fur -> Brown_Leather_Jacket 347).  The delta is
+                # emitted only on index correspondence: a nearest-vertex Kabsch alignment shifts
+                # the source vertically (Denim: topology_match 0.507, fake -158 mm), which reads
+                # as a hem defect when it is an alignment artifact.
+                hem_ref, hem_kind = src_aligned, "source"
+                hem_corr = "index" if exact else "nearest_vertex"
+                hem_topo = topo
+                if template is not None:
+                    tv = np.asarray(template["verts"], dtype=np.float64)
+                    tpolys = template["polys"]
+                    ttopo = (len(face_set(fit_polys) & face_set(tpolys))
+                             / max(1, len(fit_polys)))
+                    # The template is a COMPLETE fitted garment in the same rig frame as this fit,
+                    # so its hem is an absolute height: no vertex correspondence and no Kabsch
+                    # alignment is involved (alignment is what shifted the old Fur source by
+                    # 126-159 mm).  `same_rig` marks that frame comparison.
+                    hem_ref = tv
+                    hem_kind = "template_source:%s %d" % (template["template_item"],
+                                                          template["template_build"])
+                    hem_corr = "same_rig"
+                    hem_topo = ttopo
+                hem_ref_z = hem_level(hem_ref, cx, half) if hem_ref is not None else None
+                if hem_fit is not None and hem_ref_z is not None:
                     shape["hem_z_m"] = hem_fit
-                    shape["hem_src_z_m"] = hem_src
-                    shape["hem_delta_mm"] = 1000.0 * (hem_fit - hem_src)
+                    shape["hem_src_z_m"] = hem_ref_z
+                    shape["hem_against"] = hem_kind
+                    shape["hem_correspondence"] = hem_corr
+                    shape["hem_topology_match"] = round(float(hem_topo), 4)
+                    if hem_corr in ("index", "same_rig"):
+                        shape["hem_delta_mm"] = 1000.0 * (hem_fit - hem_ref_z)
                 top_z = float(bhi[2])
                 shape["waist_z_m"] = top_z
                 src_top = float(max(p[2] for p in src_aligned))
@@ -1761,10 +1883,10 @@ def measure_cell(ob, tag, item, source, body, body_bvh, rig, lm, records, cls, s
                     ankle_z = min(lm["ankle"]["L"].z, lm["ankle"]["R"].z)
                     if hem_fit is not None:
                         shape["hem_to_ankle_mm"] = 1000.0 * (ankle_z - hem_fit)
-                    if hem_src is not None:
-                        shape["hem_to_ankle_src_mm"] = 1000.0 * (ankle_z - hem_src)
-                    if hem_fit is not None and hem_src is not None:
-                        shape["hem_to_ankle_delta_mm"] = 1000.0 * (hem_src - hem_fit)
+                    if hem_ref_z is not None:
+                        shape["hem_to_ankle_src_mm"] = 1000.0 * (ankle_z - hem_ref_z)
+                    if hem_fit is not None and hem_ref_z is not None:
+                        shape["hem_to_ankle_delta_mm"] = 1000.0 * (hem_ref_z - hem_fit)
                 leg_fit = {k: leg_hem(fit_v, lm, k) for k in ("L", "R")}
                 leg_src = {k: leg_hem(src_aligned, lm, k) for k in ("L", "R")}
                 if all(leg_fit[k] is not None and leg_src[k] is not None for k in ("L", "R")):
@@ -1846,6 +1968,9 @@ def run_measure(out_dir, items_filter=None, limit=None, sources_dir=None, overla
                 os.makedirs(out_dir, exist_ok=True)
                 shutil.copy2(src, os.path.join(out_dir, name))
     sources = build_sources(rows, raw_rows, cache_npz, cache_json)
+    # Template-method fits open a second blend, so resolve them while we are still allowed to
+    # switch files; the viewer is re-opened immediately below.
+    templates = build_template_sources(rows, records)
     if bpy.data.filepath != viewer:
         bpy.ops.wm.open_mainfile(filepath=viewer, load_ui=False)
 
@@ -1896,7 +2021,8 @@ def run_measure(out_dir, items_filter=None, limit=None, sources_dir=None, overla
                                rigs[tag], lms[tag], records, cls, slot_frames[tag],
                                mask_payload=mask_payload,
                                all_slots=all_slots.get(tag),
-                               game_body=games.get(tag))
+                               game_body=games.get(tag),
+                               template=templates.get("%s|%s" % (item, tag)))
             row["class"] = cls
             row["source_build"] = r.get("source_build")
             row["source_used"] = src.get("file") if src else None
