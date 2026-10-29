@@ -38,6 +38,7 @@ namespace Zombera.Characters
             if (_agent == null || !_agent.isOnNavMesh) return false;
 
             TryOpenClosedDoorOnPartialPath();
+            TryReportMovePathStatus();
 
             // A link crossing owns the agent: arrival/stall must not stop it mid-doorway or mid-seam.
             if (TryTraverseOffMeshLink()) return true;
