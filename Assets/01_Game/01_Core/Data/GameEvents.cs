@@ -112,6 +112,19 @@ namespace Zombera.Core
         public Unit Attacker { get; set; }
         public Unit Defender { get; set; }
         public float WindupSeconds { get; set; }
+
+        /// <summary>The full clip length the listener must play for this swing, in seconds.</summary>
+        public float SwingSeconds { get; set; }
+
+        /// <summary>Contact time from this windup event, in seconds. Always inside the announced swing.</summary>
+        public float HitAtSeconds { get; set; }
+
+        /// <summary>
+        ///     The actual clip the manager chose. The listener must play THIS style, not pick its own; otherwise
+        ///     the clock and the animation disagree again.
+        /// </summary>
+        public CombatAttackStyle AttackStyle { get; set; }
+
         public float HitChance01 { get; set; }
     }
 

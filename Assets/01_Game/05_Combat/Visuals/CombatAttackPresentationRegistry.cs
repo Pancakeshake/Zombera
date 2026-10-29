@@ -25,7 +25,24 @@ namespace Zombera.Combat
         ///     APPENDED, not inserted: the earlier members are persisted as integers in attack-presentation
         ///     records and reaction timelines, so the existing values must not shift.
         /// </remarks>
-        SwordSlash = 8
+        SwordSlash = 8,
+
+        // The remaining members are also APPENDED. CombatEncounterManager must name the actual clip it chose,
+        // because the animation listener plays the announced style; a single SwordSlash value cannot distinguish
+        // a 0.367 s link 0 from a 1.667 s link D, and there was no zombie style at all before.
+        SwordLightB = 9,
+        SwordLightC = 10,
+        SwordLightD = 11,
+        ZombieBite = 12,
+        ZombieScratch = 13,
+
+        // Melee P1: class rows. APPENDED after the highest LIVE value (13); never renumber the persisted ints.
+        SwordHeavyA = 14,
+        SwordHeavyB = 15,
+        BluntLight = 16,
+        BluntHeavy = 17,
+        ImprovisedLight = 18,
+        ImprovisedHeavy = 19
     }
 
     public enum CombatReactionArea
@@ -60,7 +77,9 @@ namespace Zombera.Combat
             CombatReactionArea preferredReactionArea,
             float ttlSeconds = 1f)
         {
-            if (encounterId <= 0 || attacker == null || defender == null) return;
+            // Encounter id 0 is the manager's direct-route pseudo-encounter. It must register too, or a
+            // UnitCombat-requested swing has no announced style for the resolve side to consume.
+            if (encounterId < 0 || attacker == null || defender == null) return;
 
             CleanupExpiredSelections();
 
@@ -85,7 +104,7 @@ namespace Zombera.Combat
             attackStyle = CombatAttackStyle.Unknown;
             preferredReactionArea = CombatReactionArea.Chest;
 
-            if (encounterId <= 0 || attacker == null || defender == null) return false;
+            if (encounterId < 0 || attacker == null || defender == null) return false;
 
             CleanupExpiredSelections();
 
@@ -128,7 +147,7 @@ namespace Zombera.Combat
 
         public static void ClearEncounter(int encounterId)
         {
-            if (encounterId <= 0 || PendingSelections.Count == 0) return;
+            if (encounterId < 0 || PendingSelections.Count == 0) return;
 
             SelectionCleanupBuffer.Clear();
             foreach (var pair in PendingSelections)

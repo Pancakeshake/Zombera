@@ -1,0 +1,334 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c418f820b3b45bb42b88ea0e6ac59db5, type: 3}
+  m_Name: CombatSwingCatalog
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Combat.CombatSwingCatalogAsset
+  rows:
+  - AttackStyle: 1
+    StateName: Attack_Jab
+    TriggerName: AttackJabTrigger
+    ClipPath: Assets/02_Shared/Animations/Players/Combat/Armature_Punch_Jab.anim
+    ClipSeconds: 0.867
+    HitFraction: 0.2692
+    HitFractions:
+    - 0.2692
+    MeleeClass: 3
+    StaminaCost: 3
+    PlaybackSpeed: 1
+    RequiresNewState: 0
+    PreferredReactionArea: 1
+    FallbackReactionArea: 0
+    TimedReactions: []
+    PoolWeight: 3
+  - AttackStyle: 2
+    StateName: Attack_Cross
+    TriggerName: AttackCrossTrigger
+    ClipPath: Assets/02_Shared/Animations/Players/Combat/Armature_Punch_Cross.anim
+    ClipSeconds: 1
+    HitFraction: 0.4
+    HitFractions:
+    - 0.4
+    MeleeClass: 3
+    StaminaCost: 3
+    PlaybackSpeed: 1
+    RequiresNewState: 0
+    PreferredReactionArea: 2
+    FallbackReactionArea: 0
+    TimedReactions: []
+    PoolWeight: 2.25
+  - AttackStyle: 3
+    StateName: Attack_Hook
+    TriggerName: AttackHookTrigger
+    ClipPath: Assets/02_Shared/Animations/Players/Combat/Armature_Melee_Hook.anim
+    ClipSeconds: 0.467
+    HitFraction: 0.5714
+    HitFractions:
+    - 0.5714
+    MeleeClass: 3
+    StaminaCost: 3
+    PlaybackSpeed: 1
+    RequiresNewState: 0
+    PreferredReactionArea: 4
+    FallbackReactionArea: 1
+    TimedReactions:
+    - HitTimeSeconds: 0.08
+      ReactionArea: 1
+    PoolWeight: 1.75
+  - AttackStyle: 4
+    StateName: Attack_Uppercut
+    TriggerName: AttackUppercutTrigger
+    ClipPath: Assets/02_Shared/Animations/Players/Combat/Armature_Melee_Uppercut.anim
+    ClipSeconds: 1.067
+    HitFraction: 0.2813
+    HitFractions:
+    - 0.2813
+    MeleeClass: 3
+    StaminaCost: 3
+    PlaybackSpeed: 1
+    RequiresNewState: 0
+    PreferredReactionArea: 2
+    FallbackReactionArea: 2
+    TimedReactions:
+    - HitTimeSeconds: 0.1
+      ReactionArea: 2
+    PoolWeight: 1.35
+  - AttackStyle: 5
+    StateName: Attack_Knee
+    TriggerName: AttackKneeTrigger
+    ClipPath: Assets/02_Shared/Animations/Players/Combat/Armature_Melee_Knee.anim
+    ClipSeconds: 0.867
+    HitFraction: 0.3462
+    HitFractions:
+    - 0.3462
+    MeleeClass: 3
+    StaminaCost: 3
+    PlaybackSpeed: 1
+    RequiresNewState: 0
+    PreferredReactionArea: 5
+    FallbackReactionArea: 0
+    TimedReactions: []
+    PoolWeight: 1.1
+  - AttackStyle: 6
+    StateName: Attack_LowKick
+    TriggerName: AttackLowKickTrigger
+    ClipPath: Assets/02_Shared/Animations/Players/Combat/Armature_Kick.anim
+    ClipSeconds: 1.1
+    HitFraction: 0.2727
+    HitFractions:
+    - 0.2727
+    MeleeClass: 3
+    StaminaCost: 3
+    PlaybackSpeed: 1
+    RequiresNewState: 0
+    PreferredReactionArea: 2
+    FallbackReactionArea: 2
+    TimedReactions:
+    - HitTimeSeconds: 0.11
+      ReactionArea: 2
+    PoolWeight: 0.8
+  - AttackStyle: 7
+    StateName: Attack_Combo
+    TriggerName: AttackComboTrigger
+    ClipPath: Assets/02_Shared/Animations/Players/Combat/Armature_Melee_Combo.anim
+    ClipSeconds: 2.267
+    HitFraction: 0.1324
+    HitFractions:
+    - 0.1324
+    - 0.3824
+    - 0.6618
+    MeleeClass: 3
+    StaminaCost: 7
+    PlaybackSpeed: 1
+    RequiresNewState: 0
+    PreferredReactionArea: 1
+    FallbackReactionArea: 1
+    TimedReactions:
+    - HitTimeSeconds: 0.14
+      ReactionArea: 1
+    - HitTimeSeconds: 1.04
+      ReactionArea: 1
+    - HitTimeSeconds: 1.17
+      ReactionArea: 2
+    PoolWeight: 0.95
+  - AttackStyle: 8
+    StateName: Attack_SwordSlash
+    TriggerName: AttackSwordSlashTrigger
+    ClipPath: Assets/02_Shared/Animations/UAL_Converted/Sword_Light_A.anim
+    ClipSeconds: 0.367
+    HitFraction: 0.7273
+    HitFractions:
+    - 0.7273
+    MeleeClass: 0
+    StaminaCost: 6
+    PlaybackSpeed: 1
+    RequiresNewState: 0
+    PreferredReactionArea: 1
+    FallbackReactionArea: 0
+    TimedReactions: []
+    PoolWeight: 1
+  - AttackStyle: 9
+    StateName: Attack_Sword_LightB
+    TriggerName: 
+    ClipPath: Assets/02_Shared/Animations/UAL_Converted/Sword_Light_B.anim
+    ClipSeconds: 0.433
+    HitFraction: 0.6154
+    HitFractions:
+    - 0.6154
+    MeleeClass: 0
+    StaminaCost: 6
+    PlaybackSpeed: 1
+    RequiresNewState: 0
+    PreferredReactionArea: 1
+    FallbackReactionArea: 0
+    TimedReactions: []
+    PoolWeight: 0
+  - AttackStyle: 10
+    StateName: Attack_Sword_LightC
+    TriggerName: 
+    ClipPath: Assets/02_Shared/Animations/UAL_Converted/Sword_Light_C.anim
+    ClipSeconds: 0.867
+    HitFraction: 0.5385
+    HitFractions:
+    - 0.5385
+    MeleeClass: 0
+    StaminaCost: 14
+    PlaybackSpeed: 1
+    RequiresNewState: 0
+    PreferredReactionArea: 1
+    FallbackReactionArea: 0
+    TimedReactions: []
+    PoolWeight: 0
+  - AttackStyle: 11
+    StateName: Attack_Sword_LightD
+    TriggerName: 
+    ClipPath: Assets/02_Shared/Animations/UAL_Converted/Sword_Light_D.anim
+    ClipSeconds: 1.667
+    HitFraction: 0.45
+    HitFractions:
+    - 0.45
+    MeleeClass: 0
+    StaminaCost: 14
+    PlaybackSpeed: 1
+    RequiresNewState: 0
+    PreferredReactionArea: 1
+    FallbackReactionArea: 0
+    TimedReactions: []
+    PoolWeight: 0
+  - AttackStyle: 12
+    StateName: Attack
+    TriggerName: AttackTrigger
+    ClipPath: Assets/02_Shared/Animations/UAL_Converted/Zombie_Bite.anim
+    ClipSeconds: 1.5
+    HitFraction: 0.45
+    HitFractions:
+    - 0.45
+    MeleeClass: 3
+    StaminaCost: 0
+    PlaybackSpeed: 1
+    RequiresNewState: 0
+    PreferredReactionArea: 1
+    FallbackReactionArea: 0
+    TimedReactions: []
+    PoolWeight: 0.2
+  - AttackStyle: 13
+    StateName: AttackAlt
+    TriggerName: AltAttackTrigger
+    ClipPath: Assets/02_Shared/Animations/UAL_Converted/Zombie_Scratch.anim
+    ClipSeconds: 1.8
+    HitFraction: 0.45
+    HitFractions:
+    - 0.45
+    MeleeClass: 3
+    StaminaCost: 0
+    PlaybackSpeed: 1
+    RequiresNewState: 0
+    PreferredReactionArea: 1
+    FallbackReactionArea: 0
+    TimedReactions: []
+    PoolWeight: 0.8
+  - AttackStyle: 14
+    StateName: Attack_Sword_HeavyA
+    TriggerName: 
+    ClipPath: Assets/02_Shared/Animations/UAL_Converted/Sword_Heavy_A.anim
+    ClipSeconds: 0.73333335
+    HitFraction: 0.45
+    HitFractions:
+    - 0.45
+    MeleeClass: 0
+    StaminaCost: 14
+    PlaybackSpeed: 1
+    RequiresNewState: 0
+    PreferredReactionArea: 1
+    FallbackReactionArea: 0
+    TimedReactions: []
+    PoolWeight: 0
+  - AttackStyle: 15
+    StateName: Attack_Sword_HeavyB
+    TriggerName: 
+    ClipPath: Assets/02_Shared/Animations/UAL_Converted/Sword_Heavy_B.anim
+    ClipSeconds: 0.5
+    HitFraction: 0.45
+    HitFractions:
+    - 0.45
+    MeleeClass: 0
+    StaminaCost: 14
+    PlaybackSpeed: 1
+    RequiresNewState: 0
+    PreferredReactionArea: 1
+    FallbackReactionArea: 0
+    TimedReactions: []
+    PoolWeight: 0
+  - AttackStyle: 16
+    StateName: Attack_Sword_HeavyA
+    TriggerName: 
+    ClipPath: Assets/02_Shared/Animations/UAL_Converted/Sword_Heavy_A.anim
+    ClipSeconds: 0.73333335
+    HitFraction: 0.45
+    HitFractions:
+    - 0.45
+    MeleeClass: 1
+    StaminaCost: 12
+    PlaybackSpeed: 1
+    RequiresNewState: 0
+    PreferredReactionArea: 1
+    FallbackReactionArea: 0
+    TimedReactions: []
+    PoolWeight: 0
+  - AttackStyle: 17
+    StateName: Attack_Sword_HeavyD
+    TriggerName: 
+    ClipPath: Assets/02_Shared/Animations/UAL_Converted/Sword_Heavy_D.anim
+    ClipSeconds: 2.3333335
+    HitFraction: 0.45
+    HitFractions:
+    - 0.45
+    MeleeClass: 1
+    StaminaCost: 22
+    PlaybackSpeed: 1
+    RequiresNewState: 1
+    PreferredReactionArea: 1
+    FallbackReactionArea: 0
+    TimedReactions: []
+    PoolWeight: 0
+  - AttackStyle: 18
+    StateName: Attack_SwordSlash
+    TriggerName: 
+    ClipPath: Assets/02_Shared/Animations/UAL_Converted/Sword_Light_A.anim
+    ClipSeconds: 0.367
+    HitFraction: 0.7273
+    HitFractions:
+    - 0.7273
+    MeleeClass: 2
+    StaminaCost: 4
+    PlaybackSpeed: 1
+    RequiresNewState: 0
+    PreferredReactionArea: 1
+    FallbackReactionArea: 0
+    TimedReactions: []
+    PoolWeight: 0
+  - AttackStyle: 19
+    StateName: Attack_Sword_LightB
+    TriggerName: 
+    ClipPath: Assets/02_Shared/Animations/UAL_Converted/Sword_Light_B.anim
+    ClipSeconds: 0.433
+    HitFraction: 0.6154
+    HitFractions:
+    - 0.6154
+    MeleeClass: 2
+    StaminaCost: 9
+    PlaybackSpeed: 1
+    RequiresNewState: 0
+    PreferredReactionArea: 1
+    FallbackReactionArea: 0
+    TimedReactions: []
+    PoolWeight: 0
+  zombieAltAttackChance: 0.8

@@ -48,8 +48,23 @@ namespace Zombera.Combat
                 return false;
             }
 
-            _elapsedByEncounter[encounterId] = elapsed - TickIntervalSeconds;
+            // KEEP THE FRACTIONAL REMAINDER, but never carry a hitch's debt. Setting this to 0 rounds the period
+            // up to whole frames (ceil(1.65/dt)*dt, 1.667 s at 30 fps). Carrying the raw remainder lets a 5 s
+            // frame release three ticks. The clamp keeps normal frames exact and still makes one hitch one tick.
+            var remainder = elapsed - TickIntervalSeconds;
+            _elapsedByEncounter[encounterId] = Mathf.Min(remainder, TickIntervalSeconds * 0.5f);
             return true;
+        }
+
+        /// <summary>
+        ///     Retry this encounter on the next frame without consuming the interval. Used when the current
+        ///     attacker is still swinging: nothing is rolled and initiative is not changed.
+        /// </summary>
+        public void Defer(int encounterId)
+        {
+            if (!_elapsedByEncounter.ContainsKey(encounterId)) return;
+
+            _elapsedByEncounter[encounterId] = TickIntervalSeconds;
         }
 
         public void ResetEncounterTimer(int encounterId)

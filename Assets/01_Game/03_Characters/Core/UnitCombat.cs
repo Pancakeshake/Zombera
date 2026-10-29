@@ -1,6 +1,5 @@
 #region
 
-using System;
 using System.Collections.Generic;
 using UnityEngine;
 using Zombera.Combat;
@@ -54,15 +53,8 @@ namespace Zombera.Characters
         [SerializeField]
         private bool gateAttacksOnAnimation = true;
 
-        [Tooltip("A state counts as a swing when its name contains this text.")]
-        [SerializeField]
-        private string attackStateNameFilter = "Attack";
-
         private readonly List<IDamageable> _damageableTargetBuffer = new();
-        private readonly HashSet<int> _attackStateHashes = new();
         private float _lastAttackTime = float.MinValue;
-        private Animator _combatAnimator;
-        private bool _attackStateHashesResolved;
 
         private Unit _selfUnit;
 
@@ -98,51 +90,81 @@ namespace Zombera.Characters
         {
             if (IsAttackOnCooldown) return false;
 
-            // ONE SWING PER ANIMATION.
-            //
-            // The cooldown alone is a flat timer, and it does not know how long the swing it just started takes.
-            // Measured: 13 of the 17 attack states are LONGER than the 0.5 s cooldown - Attack_Combo is 2.27 s, so
-            // a unit could land 4.5 hits during a single animation. That is both the "way too much damage" and the
-            // reason hits do not line up with the blade: the damage was never tied to the animation at all.
-            //
-            // Gating on the clip makes the swing itself the rate limit, so a heavy 1.67 s attack is genuinely
-            // slower than a 0.37 s jab without anyone hand-tuning a number per attack.
-            if (gateAttacksOnAnimation && IsAttackAnimationPlaying()) return false;
+            var manager = CombatEncounterManager.Instance;
+            if (manager == null) return false;
+
+            // The manager's swing clock is the gate: a unit can never start a second attack while its first
+            // swing is still running, regardless of frame rate, time scale or Animator state.
+            if (gateAttacksOnAnimation && manager.IsUnitSwinging(_selfUnit)) return false;
 
             var target = ChooseTarget(visibleTargets);
-
             if (target == null) return false;
 
-            // Friendly-fire guard: skip targets on the same faction.
-            if (enableFriendlyFireGuard && _selfUnit != null && target is Component targetComp)
-            {
-                var targetUnit = targetComp.GetComponent<Unit>();
-                if (targetUnit != null && !FactionManager.AreUnitsHostile(_selfUnit, targetUnit))
-                    return false;
-            }
+            var targetUnit = target is Component targetComponent
+                ? targetComponent.GetComponent<Unit>()
+                : null;
 
-            // WALLS. Neither range nor facing can tell whether the target is behind something solid, so a unit
-            // pressed against a wall could hit whatever stood on the far side of it.
-            //
-            // This returns true rather than false: the attack WAS accepted, it simply cannot land from here. That
-            // matches how the unarmed fallback already reports an out-of-range swing ("attack input was accepted,
-            // but no hit lands until target is in believable range"), and it starts the cooldown so a blocked
-            // attacker does not retry every frame while pressed against the wall.
+            // Friendly-fire guard: skip targets on the same faction. A non-Unit target (door, barricade,
+            // destructible) has no faction and stays attackable.
+            if (enableFriendlyFireGuard && _selfUnit != null && targetUnit != null
+                && !FactionManager.AreUnitsHostile(_selfUnit, targetUnit))
+                return false;
+
             if (requireLineOfSight && !HasLineOfSightTo(target)) return true;
 
-            if (weaponSystem != null)
+            // Ranged/bow stays on the legacy route: its projectile owns hit timing and is out of this brief.
+            if (weaponSystem != null && weaponSystem.IsRangedWeaponEquipped)
             {
                 var hit = weaponSystem.TryAttackTarget(target);
                 if (hit) _lastAttackTime = Time.time;
                 return hit;
             }
 
+            // An equipped melee weapon keeps its shipped damage formula (WeaponSystem.TryAttackTarget), but the
+            // manager now owns when that hit lands. This covers both Unit and non-Unit targets.
+            if (IsArmedMelee())
+            {
+                var armed = manager.TryRequestDirectSwing(_selfUnit, target,
+                    () => weaponSystem.TryAttackTarget(target));
+                if (armed) _lastAttackTime = Time.time;
+                return armed;
+            }
+
+            // Unarmed vs a Unit may use the manager's resolve; it rolls the encounter damage and publishes the
+            // resolved event at the announced contact time.
+            if (targetUnit != null)
+            {
+                var unarmed = manager.TryRequestSwing(_selfUnit, targetUnit);
+                if (unarmed) _lastAttackTime = Time.time;
+                return unarmed;
+            }
+
+            // Non-Unit unarmed target: the swing is still clocked by the manager, but the shipped fallback
+            // (range + facing + strength scaling) applies the damage at contact time. The serialized
+            // unarmedFallbackRange / requireFacingForUnarmedFallback fields stay live on this path.
+            if (Mathf.Max(0f, unarmedFallbackDamage) <= 0f) return false;
+
+            var fallback = manager.TryRequestDirectSwing(_selfUnit, target, () => ApplyUnarmedFallback(target));
+            if (fallback) _lastAttackTime = Time.time;
+            return fallback;
+        }
+
+        private bool IsArmedMelee()
+        {
+            return weaponSystem != null && weaponSystem.EquippedWeapon != null
+                   && weaponSystem.EquippedWeapon.weaponCategory == WeaponCategory.Melee;
+        }
+
+        /// <summary>
+        ///     The shipped unarmed fallback, moved to the swing's contact time unchanged: range and optional
+        ///     facing gate, Strength scaling, Melee damage type, and the heavy-carry bookkeeping.
+        /// </summary>
+        private bool ApplyUnarmedFallback(IDamageable target)
+        {
+            if (!CanApplyUnarmedFallbackHit(target)) return false;
+
             var fallbackDamage = Mathf.Max(0f, unarmedFallbackDamage);
             if (fallbackDamage <= 0f) return false;
-
-            if (!CanApplyUnarmedFallbackHit(target))
-                // Attack input was accepted, but no hit lands until target is in believable range/facing.
-                return true;
 
             var scaledDamage = unitStats != null
                 ? unitStats.ApplyStrengthDamageScaling(fallbackDamage)
@@ -150,11 +172,10 @@ namespace Zombera.Characters
 
             var sourceObject = _selfUnit != null ? _selfUnit.gameObject : gameObject;
             DamageSystem.ApplyDamage(target, scaledDamage, DamageType.Melee, sourceObject);
-            _lastAttackTime = Time.time;
 
-            if (unitStats != null && unitInventory != null && unitStats.IsHeavyCarry(unitInventory.CarryRatio))
-                unitStats.RecordWeightedCombatHit(false);
-
+            // P2: the legacy 2.5 weighted Strength award is replaced by the P0 weight row inside
+            // UnitStats.RecordConfirmedHit. This path is non-Unit only (no Unit target = no confirmed
+            // hit), so awarding here would stack a second Strength source on melee.
             return true;
         }
 
@@ -295,78 +316,9 @@ namespace Zombera.Characters
 
 
         /// <summary>
-        ///     True while an attack state is still running on layer 0, meaning the previous swing has not finished.
+        ///     The shipped unarmed fallback's range and facing gate. Kept private and used only by the deferred
+        ///     non-Unit path, so unarmedFallbackRange and requireFacingForUnarmedFallback stay live.
         /// </summary>
-        /// <remarks>
-        ///     READ FROM THE ANIMATOR, NOT FROM A TIMER. A timer would need the clip length, which varies per attack
-        ///     and per unit; the animator already knows because it is playing it. Normalised time below 1.0 means
-        ///     the state is still running.
-        ///
-        ///     THE SWING STATES ARE RESOLVED ONCE AND CACHED. An earlier version looked the name up on every call
-        ///     through the editor-only AnimatorController type, and then fell back to "any state is an attack" when
-        ///     that cast failed - which it does in a build, where runtimeAnimatorController is not an
-        ///     AnimatorController. That fallback would have blocked every attack while the unit stood idle, so the
-        ///     names are collected up front instead and the check is a hash lookup.
-        /// </remarks>
-        private bool IsAttackAnimationPlaying()
-        {
-            if (_combatAnimator == null)
-            {
-                _combatAnimator = GetComponentInChildren<Animator>();
-                _attackStateHashesResolved = false;
-            }
-
-            if (_combatAnimator == null || !_combatAnimator.isActiveAndEnabled) return false;
-
-            if (!_attackStateHashesResolved) ResolveAttackStateHashes();
-            if (_attackStateHashes.Count == 0) return false;
-
-            var state = _combatAnimator.GetCurrentAnimatorStateInfo(0);
-            if (state.normalizedTime >= 1f) return false;
-
-            return _attackStateHashes.Contains(state.shortNameHash);
-        }
-
-        /// <summary>
-        ///     Collects the short-name hashes of every state whose name matches the filter.
-        /// </summary>
-        /// <remarks>
-        ///     The runtime controller is exposed as RuntimeAnimatorController; only the editor build of Unity
-        ///     hands back something castable to AnimatorController. Both are tried, and when neither resolves the
-        ///     set stays empty, which disables the gate rather than blocking every attack - a gate that fails
-        ///     closed would look exactly like "attacks stopped working".
-        /// </remarks>
-        private void ResolveAttackStateHashes()
-        {
-            _attackStateHashesResolved = true;
-            _attackStateHashes.Clear();
-
-            if (string.IsNullOrEmpty(attackStateNameFilter)) return;
-            if (_combatAnimator.runtimeAnimatorController == null) return;
-
-#if UNITY_EDITOR
-            if (_combatAnimator.runtimeAnimatorController is UnityEditor.Animations.AnimatorController editorController)
-            {
-                for (var l = 0; l < editorController.layers.Length; l++)
-                    CollectAttackHashes(editorController.layers[l].stateMachine);
-            }
-#endif
-        }
-
-#if UNITY_EDITOR
-        private void CollectAttackHashes(UnityEditor.Animations.AnimatorStateMachine sm)
-        {
-            foreach (var cs in sm.states)
-            {
-                if (cs.state == null) continue;
-                if (cs.state.name.IndexOf(attackStateNameFilter, StringComparison.OrdinalIgnoreCase) < 0) continue;
-                _attackStateHashes.Add(cs.state.nameHash);
-            }
-
-            foreach (var sub in sm.stateMachines) CollectAttackHashes(sub.stateMachine);
-        }
-#endif
-
         private bool CanApplyUnarmedFallbackHit(IDamageable target)
         {
             if (target is not Component targetComponent) return true;

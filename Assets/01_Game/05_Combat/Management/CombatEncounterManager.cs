@@ -38,8 +38,18 @@ namespace Zombera.Combat
         [SerializeField] private float criticalChance01 = 0.05f;
         [SerializeField] private float criticalMultiplier = 1.5f;
 
-        [Header("Animation Sync")] [SerializeField] [Min(0f)]
-        private float attackWindupSeconds = 0.32f;
+        [Header("Animation Sync")]
+        [Tooltip("Contact point as a fraction of the announced swing. Placeholder at the measured-clip stage; " +
+                 "replace with per-clip contact frames once they exist.")]
+        [SerializeField]
+        [Range(0f, 1f)]
+        private float attackHitFraction = 0.45f;
+
+        [Tooltip("Player.prefab:1139 sword chain window. A windup inside it advances to the next measured link; " +
+                 "at the shipped 1.65 s encounter cadence every encounter swing resets to link 0.")]
+        [SerializeField]
+        [Min(0f)]
+        private float swordComboWindowSeconds = CombatSwingCatalog.SwordComboWindowSeconds;
 
         [Header("Facing Validation")] [SerializeField]
         private bool requireFacingToLandHit = true;
@@ -78,11 +88,15 @@ namespace Zombera.Combat
         [Header("Services")] [SerializeField] private CombatTickScheduler tickScheduler;
 
         private readonly Dictionary<Unit, int> _encounterIdByUnit = new();
+        private readonly Dictionary<long, int> _encounterIdByPair = new();
         private readonly List<int> _encounterIdsBuffer = new(32);
 
         private readonly Dictionary<int, EncounterState> _encountersById = new();
+        private readonly CombatSwingClock _swingClock = new();
 
         private int _nextEncounterId = 1;
+        private int _swordLinkIndex;
+        private float _lastSwordSwingAt = float.NegativeInfinity;
 
         public static CombatEncounterManager Instance { get; private set; }
 
@@ -110,6 +124,9 @@ namespace Zombera.Combat
         {
             if (!IsCombatAllowedForCurrentState()) return;
 
+            // Direct-route swings belong to the manager too, so they resolve even in a scene with no encounter.
+            ProcessPendingDirectSwings();
+
             if (_encountersById.Count == 0 || tickScheduler == null) return;
 
             _encounterIdsBuffer.Clear();
@@ -135,6 +152,14 @@ namespace Zombera.Combat
                 if (tickScheduler.ShouldTick(encounterId, Time.deltaTime))
                     ExecuteTick(state);
 
+                return;
+            }
+
+            // A hitch can jump past both the contact time and the end of the swing. Resolving then would land
+            // a hit after the animation finished, so the swing is dropped instead (fewer attacks is correct).
+            if (Time.time > state.PendingSwingEndsAt + 1e-4f)
+            {
+                AbandonPendingAttack(state);
                 return;
             }
 
@@ -215,6 +240,16 @@ namespace Zombera.Combat
 
             if (!CanStartEncounter(initiator, target)) return false;
 
+            // One encounter per unordered pair. Opening (b,a) after (a,b) must return the SAME id, or the pair
+            // runs two independent round clocks and both sides attack twice as often as their swings allow.
+            var pairKey = PairKey(initiator, target);
+            if (_encounterIdByPair.TryGetValue(pairKey, out var existingId) &&
+                _encountersById.ContainsKey(existingId))
+            {
+                encounterId = existingId;
+                return true;
+            }
+
             var initiatorInEncounter = _encounterIdByUnit.TryGetValue(initiator, out var initiatorEncounterId);
             var targetInEncounter = _encounterIdByUnit.TryGetValue(target, out var targetEncounterId);
 
@@ -258,6 +293,7 @@ namespace Zombera.Combat
             // Important: allow many attackers to engage the same defender by only reserving the
             // encounter slot for the initiator. Defenders may participate in multiple encounters.
             _encounterIdByUnit[initiator] = id;
+            _encounterIdByPair[pairKey] = id;
 
             tickScheduler?.RegisterEncounter(id);
 
@@ -277,6 +313,20 @@ namespace Zombera.Combat
 
             encounterId = id;
             return true;
+        }
+
+        private static long PairKey(Unit a, Unit b)
+        {
+            var first = a.GetInstanceID();
+            var second = b.GetInstanceID();
+            if (first > second)
+            {
+                var swap = first;
+                first = second;
+                second = swap;
+            }
+
+            return ((long)first << 32) | (uint)second;
         }
 
         private bool CanStartEncounter(Unit initiator, Unit target)
@@ -301,6 +351,13 @@ namespace Zombera.Combat
             public Unit PendingAttacker;
             public Unit PendingDefender;
             public float PendingResolveAt;
+            public float PendingSwingEndsAt;
+
+            /// <summary>P2: one swing can resolve several ordered hit parts (Combo = 3) from one roll.</summary>
+            public int PendingPartIndex;
+            public int PendingPartCount = 1;
+            public float PendingSwingStartedAt;
+            public CombatSwingProfile PendingSwingProfile;
 #pragma warning restore S3459
             public CombatResult PendingResult;
             public Unit UnitA;
