@@ -65,7 +65,19 @@ namespace Zombera.Characters
         Vigilance = 14,
         Negotiation = 15,
         Mechanics = 16,
-        Leadership = 17
+        Leadership = 17,
+
+        // ── Appended with the perception / stealth feature. ─────────────────────────────────
+
+        /// <summary>Stealing: pickpocketing, container theft and burglary.</summary>
+        Thieving = 18,
+
+        // Values 19 and 20 are RESERVED for NPC Dialogue's Charm (19) and Intimidation (20).
+        // They are deliberately absent: an enum value has no [FormerlySerializedAs], so reusing a
+        // reserved number for a different stat would silently re-point authored data and saves.
+
+        /// <summary>Silent kills and knockouts from behind.</summary>
+        Takedown = 21
     }
 
     /// <summary>
@@ -138,6 +150,18 @@ namespace Zombera.Characters
         Negotiation = 9,
 
         /// <summary>Squad-level: how many members follow, and how well they hold together.</summary>
-        Leadership = 11
+        Leadership = 11,
+
+        // ── Appended with the perception / stealth feature. ─────────────────────────────────
+
+        /// <summary>Stealing: pickpocketing, container theft and burglary.</summary>
+        Thieving = 12,
+
+        // Values 13 and 14 are RESERVED for NPC Dialogue's Charm (13) and Intimidation (14).
+        // Do not add them here: they are reserved so that feature can append them without
+        // renumbering Thieving or Takedown. Values are append-only.
+
+        /// <summary>Silent kills and knockouts from behind.</summary>
+        Takedown = 15
     }
 }

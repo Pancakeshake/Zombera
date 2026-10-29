@@ -56,6 +56,12 @@ namespace Zombera.Characters
         private const float DefaultMechanicsXpPerRepairPoint = 0.08f;
         private const float DefaultLeadershipXpPerOrder = 4f;
 
+        // Perception / stealth feature. A failed attempt is worth less than a successful one.
+        private const float DefaultThievingXpPerSuccess = 1f;
+        private const float DefaultThievingXpPerFailure = 0.25f;
+        private const float DefaultTakedownXpPerSuccess = 2f;
+        private const float DefaultTakedownXpPerFailure = 0.5f;
+
         // ── Tier 1 — attributes. Trained by living, never assigned to a job. ────────────────
         // Field names are persisted in prefabs, scenes and PlayerSaveData; do not rename
         // without a matching [FormerlySerializedAs] on the save DTO.
@@ -84,6 +90,8 @@ namespace Zombera.Characters
         [SerializeField] private int negotiation = MinSkillLevel;
         [SerializeField] private int mechanics = MinSkillLevel;
         [SerializeField] private int leadership = MinSkillLevel;
+        [SerializeField] private int thieving = MinSkillLevel;
+        [SerializeField] private int takedown = MinSkillLevel;
 
         [Header("Survival")] [SerializeField] private float stamina = 100f;
 
@@ -264,6 +272,8 @@ namespace Zombera.Characters
         [SerializeField] [Min(0f)] private float negotiationExperience;
         [SerializeField] [Min(0f)] private float mechanicsExperience;
         [SerializeField] [Min(0f)] private float leadershipExperience;
+        [SerializeField] [Min(0f)] private float thievingExperience;
+        [SerializeField] [Min(0f)] private float takedownExperience;
 
         [Header("Debug")] [SerializeField] private bool enableLiveXpDebug;
 
@@ -304,6 +314,8 @@ namespace Zombera.Characters
         public int Negotiation => negotiation;
         public int Mechanics => mechanics;
         public int Leadership => leadership;
+        public int Thieving => thieving;
+        public int Takedown => takedown;
         public float Stamina => stamina;
         public float MaxStamina => baseMaxStamina * GetEnduranceStaminaMultiplier();
         public float StaminaRatio => MaxStamina > 0f ? Mathf.Clamp01(stamina / MaxStamina) : 0f;

@@ -40,7 +40,14 @@ namespace Zombera.Characters
         VigilanceWatchPerSecond,
         NegotiationDealClosed,
         MechanicsRepairPerPoint,
-        LeadershipOrderIssued
+        LeadershipOrderIssued,
+
+        // Appended with the perception / stealth feature. One key per outcome, because a failed
+        // attempt trains the skill less than a successful one.
+        ThievingAttemptSuccess,
+        ThievingAttemptFail,
+        TakedownAttemptSuccess,
+        TakedownAttemptFail
     }
 
     [CreateAssetMenu(menuName = "Zombera/Characters/Attribute Configuration", fileName = "AttributeConfiguration")]
@@ -101,7 +108,11 @@ namespace Zombera.Characters
             new() { statKey = UnitStatKey.Vigilance, baseXpRequirement = 22f, growthPerLevel = 4f },
             new() { statKey = UnitStatKey.Negotiation, baseXpRequirement = 24f, growthPerLevel = 5f },
             new() { statKey = UnitStatKey.Mechanics, baseXpRequirement = 26f, growthPerLevel = 5f },
-            new() { statKey = UnitStatKey.Leadership, baseXpRequirement = 30f, growthPerLevel = 6f }
+            new() { statKey = UnitStatKey.Leadership, baseXpRequirement = 30f, growthPerLevel = 6f },
+
+            // Perception / stealth feature. Same 20 + 4/level curve as Stealth.
+            new() { statKey = UnitStatKey.Thieving, baseXpRequirement = 20f, growthPerLevel = 4f },
+            new() { statKey = UnitStatKey.Takedown, baseXpRequirement = 20f, growthPerLevel = 4f }
 
             // UnitStatKey.Toughness is intentionally absent: it is a reserved slot with no progression.
         };
@@ -130,7 +141,11 @@ namespace Zombera.Characters
             new() { key = AttributeXpRateKey.VigilanceWatchPerSecond, rate = 0.04f },
             new() { key = AttributeXpRateKey.NegotiationDealClosed, rate = 12f },
             new() { key = AttributeXpRateKey.MechanicsRepairPerPoint, rate = 0.08f },
-            new() { key = AttributeXpRateKey.LeadershipOrderIssued, rate = 4f }
+            new() { key = AttributeXpRateKey.LeadershipOrderIssued, rate = 4f },
+            new() { key = AttributeXpRateKey.ThievingAttemptSuccess, rate = 1f },
+            new() { key = AttributeXpRateKey.ThievingAttemptFail, rate = 0.25f },
+            new() { key = AttributeXpRateKey.TakedownAttemptSuccess, rate = 2f },
+            new() { key = AttributeXpRateKey.TakedownAttemptFail, rate = 0.5f }
         };
 
         public bool TryGetProgression(UnitStatKey key, out SkillProgressionTuning tuning)

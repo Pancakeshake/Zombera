@@ -89,8 +89,9 @@ namespace Zombera.Characters
         {
             if (unitHealth != null && unitHealth.IsDead) return;
 
-            // Per-frame stealth XP while crouching/crawling.
-            if ((_isCrouching || _isCrawling) && unit?.Stats != null) unit.Stats.RecordUndetectedTime(Time.deltaTime);
+            // Stealth XP is NOT awarded here. PerceptionService awards RecordUndetectedTime only
+            // while the unit is near an observer and actually unseen; a posture test here trained
+            // Stealth for crouching in plain sight (the old CONTENT BUG).
 
             // Keep animator bools in sync in case animator was rebuilt this frame.
             if (_animator != null && _paramsCached)

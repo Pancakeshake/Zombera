@@ -40,6 +40,8 @@ namespace Zombera.Characters
                 case UnitStatKey.Negotiation: return ref negotiation;
                 case UnitStatKey.Mechanics: return ref mechanics;
                 case UnitStatKey.Leadership: return ref leadership;
+                case UnitStatKey.Thieving: return ref thieving;
+                case UnitStatKey.Takedown: return ref takedown;
 
                 // Retired slot, kept only so values 6-10 above did not shift. There is no stored
                 // level to return: Toughness is derived from Constitution at read time.
@@ -74,6 +76,8 @@ namespace Zombera.Characters
                 case UnitStatKey.Negotiation: return ref negotiationExperience;
                 case UnitStatKey.Mechanics: return ref mechanicsExperience;
                 case UnitStatKey.Leadership: return ref leadershipExperience;
+                case UnitStatKey.Thieving: return ref thievingExperience;
+                case UnitStatKey.Takedown: return ref takedownExperience;
 
                 case UnitStatKey.Toughness:
                     throw new InvalidOperationException(
@@ -321,6 +325,21 @@ namespace Zombera.Characters
 
         private float GetLeadershipOrderXpRate() => ResolveXpActivityRate(
             AttributeXpRateKey.LeadershipOrderIssued, 0f, DefaultLeadershipXpPerOrder);
+
+        // Perception / stealth feature. The success and failure rates are separate keys so a
+        // designer can retune one without moving the other.
+
+        private float GetThievingSuccessXpRate() => ResolveXpActivityRate(
+            AttributeXpRateKey.ThievingAttemptSuccess, 0f, DefaultThievingXpPerSuccess);
+
+        private float GetThievingFailureXpRate() => ResolveXpActivityRate(
+            AttributeXpRateKey.ThievingAttemptFail, 0f, DefaultThievingXpPerFailure);
+
+        private float GetTakedownSuccessXpRate() => ResolveXpActivityRate(
+            AttributeXpRateKey.TakedownAttemptSuccess, 0f, DefaultTakedownXpPerSuccess);
+
+        private float GetTakedownFailureXpRate() => ResolveXpActivityRate(
+            AttributeXpRateKey.TakedownAttemptFail, 0f, DefaultTakedownXpPerFailure);
 
         // ── XP debug & validation ────────────────────────────────────────────────────────────
 

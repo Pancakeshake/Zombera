@@ -20,7 +20,7 @@ namespace Zombera.AI
     /// <summary>
     ///     Per-zombie behavior controller using tick-based updates for performance.
     /// </summary>
-    public class ZombieController : MonoBehaviour, IDamageNotifiable
+    public partial class ZombieController : MonoBehaviour, IDamageNotifiable
     {
         [SerializeField] private float aiTickInterval = 0.4f;
         [SerializeField] private ZombieStateMachine stateMachine;
@@ -36,6 +36,7 @@ namespace Zombera.AI
         private bool useAiTickManager = true;
 
         [SerializeField] [Min(0.1f)] private float aiTickManagerResolveRetrySeconds = 1f;
+        [SerializeField] [Min(1)] private int aiTickManagerMaxFailedResolves = 3;
 
         [Header("Movement Safety")] [SerializeField]
         private bool enforceMoveSpeedBounds = true;
@@ -47,9 +48,13 @@ namespace Zombera.AI
         private AITickManager _aiTickManager;
         private bool _registeredWithAiTickManager;
         private float _nextAiTickManagerResolveAt;
+        private int _aiTickManagerFailedResolves;
+        private bool _aiTickManagerResolveDisabled;
 
         private float _tickTimer;
         private UnitController _unitController;
+
+        private static bool _aiTickManagerRetryLogged;
 
         // ReSharper disable once UnusedMember.Global
         public float AITickInterval => aiTickInterval;
@@ -59,6 +64,15 @@ namespace Zombera.AI
         public UnitHealth Health => unitHealth;
         public Unit Unit => unit;
         public UnitController Controller => _unitController;
+
+        /// <summary>Sight range the perception host samples this zombie with (set per archetype on spawn).</summary>
+        public float DetectionRange => detectionRange;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticStateForDomainReload()
+        {
+            _aiTickManagerRetryLogged = false;
+        }
 
         protected virtual void Awake()
         {
@@ -97,6 +111,9 @@ namespace Zombera.AI
             Zombera.Core.RuntimeAiRegistry.RegisterZombie(this);
             _tickTimer = 0f;
             _nextAiTickManagerResolveAt = 0f;
+            _nextPerceptionInvestigateAt = 0f;
+            // Pooled bodies keep their instance id, so a re-used zombie must start from a clean awareness row.
+            ResetPerceptionObserver();
             EnsureAiTickManagerRegistration();
         }
 
@@ -111,6 +128,8 @@ namespace Zombera.AI
         {
             IsActive = true;
             _tickTimer = 0f;
+            _nextPerceptionInvestigateAt = 0f;
+            ResetPerceptionObserver();
             unitHealth?.ResetHealthToMax();
 
             if (unit != null)
@@ -152,7 +171,7 @@ namespace Zombera.AI
             if (sourceUnit == null) sourceUnit = source.GetComponentInParent<Unit>();
             if (sourceUnit != null && sourceUnit.IsAlive)
             {
-                stateMachine.SetChaseTarget(sourceUnit);
+                SetChaseTargetTracked(sourceUnit);
                 stateMachine.SetState(ZombieState.Chase);
             }
         }
@@ -204,7 +223,7 @@ namespace Zombera.AI
 
         private void EnsureAiTickManagerRegistration()
         {
-            if (!useAiTickManager || _registeredWithAiTickManager) return;
+            if (!useAiTickManager || _aiTickManagerResolveDisabled || _registeredWithAiTickManager) return;
 
             var now = Time.unscaledTime;
             if (now < _nextAiTickManagerResolveAt) return;
@@ -222,13 +241,34 @@ namespace Zombera.AI
 
             if (_aiTickManager == null)
             {
+                _aiTickManagerFailedResolves++;
+                if (_aiTickManagerFailedResolves >= Mathf.Max(1, aiTickManagerMaxFailedResolves))
+                {
+                    _aiTickManagerResolveDisabled = true;
+                    LogAiTickManagerResolveDisabledOnce();
+                    return;
+                }
+
                 _nextAiTickManagerResolveAt = now + Mathf.Max(0.1f, aiTickManagerResolveRetrySeconds);
                 return;
             }
 
+            _aiTickManagerFailedResolves = 0;
             _aiTickManager.Register(this);
             _registeredWithAiTickManager = true;
             _nextAiTickManagerResolveAt = 0f;
+        }
+
+        private void LogAiTickManagerResolveDisabledOnce()
+        {
+            if (_aiTickManagerRetryLogged) return;
+
+            _aiTickManagerRetryLogged = true;
+            Debug.Log(
+                "[ZombieController] AITickManager was not found after " +
+                Mathf.Max(1, aiTickManagerMaxFailedResolves) +
+                " resolve attempts; per-zombie Update timers stay in use for the rest of this session.",
+                this);
         }
 
         private void UnregisterFromAiTickManager()
@@ -292,27 +332,6 @@ namespace Zombera.AI
             return FindNearestAliveUnit(nearby, out nearestDistanceSqr);
         }
 
-        private void TryAcquireChaseTarget(Unit nearestEnemy)
-        {
-            if (stateMachine == null || nearestEnemy == null) return;
-
-            var current = stateMachine.CurrentState;
-
-            // AttackDoor / AttackWindow are in this list because a break is a COMMITMENT: the zombie is
-            // mid-swing on something it decided to get through. Re-acquiring a target here would cancel the
-            // break and send it back to Chase — where this very method runs again next tick — so the zombie
-            // would oscillate against a sealed wall and never actually break in.
-            if (current is ZombieState.Chase or ZombieState.Attack
-                or ZombieState.AttackDoor or ZombieState.AttackWindow)
-                return;
-
-            var detectionRangeSqr = detectionRange * detectionRange;
-            if ((nearestEnemy.transform.position - transform.position).sqrMagnitude > detectionRangeSqr) return;
-
-            stateMachine.SetChaseTarget(nearestEnemy);
-            stateMachine.SetState(ZombieState.Chase);
-        }
-
         private void TryRequestEncounter(Unit nearestEnemy, float nearestDistanceSqr)
         {
             if (unit == null || nearestEnemy == null) return;
@@ -326,6 +345,7 @@ namespace Zombera.AI
             var effectiveStartRange = ResolveEncounterStartRange();
             var startRangeSqr = effectiveStartRange * effectiveStartRange;
             if (nearestDistanceSqr > startRangeSqr) return;
+            if (!ShouldRequestEncounter(nearestEnemy)) return;
 
             _ = resolvedEncounterManager.TryStartEncounter(unit, nearestEnemy);
         }

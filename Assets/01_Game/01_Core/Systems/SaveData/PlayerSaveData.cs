@@ -115,5 +115,14 @@ namespace Zombera.Core
         public float mechanicsXp;
         public int leadership;
         public float leadershipXp;
+
+        // ── Appended with the perception / stealth feature ──────────────────────────────────
+        // A save written before these fields existed deserialises them as 0. SetStatProgress
+        // clamps a level of 0 up to MinSkillLevel, so such a save loads both skills at level 1
+        // with 0 XP. UnitStatsSaveTests pins that behaviour.
+        public int thieving;
+        public float thievingXp;
+        public int takedown;
+        public float takedownXp;
     }
 }

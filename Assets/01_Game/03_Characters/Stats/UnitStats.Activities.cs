@@ -85,8 +85,9 @@ namespace Zombera.Characters
         /// </summary>
         /// <remarks>
         ///     No call site yet — this is the trigger the watch/scouting system will drive. Note it is
-        ///     deliberately NOT posture-based: Stealth's existing trigger awards XP for crouching
-        ///     without ever testing whether the unit was actually undetected.
+        ///     deliberately NOT posture-based: the old Stealth trigger awarded XP for crouching
+        ///     without ever testing whether the unit was actually undetected, which is the bug this
+        ///     one must not repeat.
         /// </remarks>
         public void RecordSpottingTime(float seconds)
         {
@@ -102,13 +103,14 @@ namespace Zombera.Characters
         }
 
         /// <summary>
-        ///     Awards Stealth for time spent in a low posture.
+        ///     Awards Stealth for time spent undetected near an observer.
         /// </summary>
         /// <remarks>
-        ///     CONTENT BUG, PRESERVED FOR NOW: the trigger is crouching/crawling only and never tests
-        ///     whether anything was actually looking. Stealth's XP therefore accrues while creeping
-        ///     around in plain sight. The fix belongs with the missing detection system — see
-        ///     <c>Effects.GetStealthDetectionRadiusMultiplier</c>.
+        ///     The trigger is <c>PerceptionService</c>, which awards this only while the unit is near
+        ///     a zombie and unseen. It used to be called every frame from
+        ///     <c>PlayerAnimationController.HandlePostureInput</c> while crouched or crawling, with no
+        ///     detection test at all, so Stealth trained in plain sight. That call is removed — do not
+        ///     add a posture-based replacement.
         /// </remarks>
         public void RecordUndetectedTime(float seconds)
         {
@@ -188,6 +190,28 @@ namespace Zombera.Characters
         public void RecordOrderIssued()
         {
             AddExperienceInternal(UnitStatKey.Leadership, GetLeadershipOrderXpRate());
+        }
+
+        // ── Perception / stealth feature ─────────────────────────────────────────────────────
+
+        /// <summary>
+        ///     One pickpocket, container theft or burglary attempt.
+        /// </summary>
+        /// <remarks>
+        ///     A success trains more than a failure, so the skill rewards competence rather than
+        ///     attempt-spam. Both outcomes still train, because a botched attempt teaches something.
+        /// </remarks>
+        public void RecordThievingAttempt(bool success)
+        {
+            AddExperienceInternal(UnitStatKey.Thieving,
+                success ? GetThievingSuccessXpRate() : GetThievingFailureXpRate());
+        }
+
+        /// <summary>One silent kill or knockout attempt.</summary>
+        public void RecordTakedownAttempt(bool success)
+        {
+            AddExperienceInternal(UnitStatKey.Takedown,
+                success ? GetTakedownSuccessXpRate() : GetTakedownFailureXpRate());
         }
     }
 }
