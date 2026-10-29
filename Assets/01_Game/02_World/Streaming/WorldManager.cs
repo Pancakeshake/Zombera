@@ -86,6 +86,10 @@ namespace Zombera.World
         [SerializeField]
         private bool randomizeWorldSeedEachSession;
 
+        [Tooltip("Inclusive grace-day range rolled from the world seed for a new session; the outbreak opens on day 1 + grace.")]
+        [SerializeField]
+        private OutbreakScheduleSettings outbreakSchedule = new();
+
         private WorldMapSizeTier _pendingMapSizeTier = WorldMapSizeTierDefaults.Default;
         private bool _hasPendingSessionRequest;
         private ulong _pendingSavedPlanFingerprint;

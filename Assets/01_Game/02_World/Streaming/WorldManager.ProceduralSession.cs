@@ -40,6 +40,10 @@ namespace Zombera.World
 
         private void ApplyProceduralSessionMetadata(ProceduralWorldSaveData data)
         {
+            CaptureSavedOutbreakStartDay(data.outbreakStartDay);
+            // A load into an already-initialized world (the save is applied after InitializeWorld) must restore
+            // the day now; a pre-world load leaves it pending and InitializeWorld applies it.
+            if (_worldInitialized) ApplyLoadedOutbreakSchedule();
             worldSeed = data.worldSeed;
             _pendingMapSizeTier = data.mapSizeTier;
             _hasPendingSessionRequest = true;

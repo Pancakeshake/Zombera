@@ -31,6 +31,9 @@ namespace Zombera.Core
         public FactionSystemSaveData factions = new();
         public HouseOwnershipSaveData houseOwnership = new();
 
+        /// <summary>PopulationSavePayload document: seed + world time + one delta per city. Empty when not booted.</summary>
+        public string populationState = string.Empty;
+
         /// <summary>NpcSocialSavePayload document: schemaVersion + one entry per NPC the player has talked to.</summary>
         public string npcSocialState = string.Empty;
     }

@@ -89,6 +89,8 @@ namespace Zombera.World
                 ProceduralWorldSession.Clear();
             }
 
+            ApplyOutbreakScheduleForSession(sessionSeed);
+
             if (!useProceduralStreamingWorld) mapSpawner?.SpawnPrototypeMap();
 
             lootSpawner?.PrimePrototypeLoot();

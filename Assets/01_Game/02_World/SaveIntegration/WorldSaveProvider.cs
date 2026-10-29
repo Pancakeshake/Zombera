@@ -66,6 +66,7 @@ namespace Zombera.Systems
         private void PopulateProceduralWorldData(GameSaveData saveData)
         {
             saveData.proceduralWorld ??= new ProceduralWorldSaveData();
+            saveData.proceduralWorld.outbreakStartDay = OutbreakGate.OutbreakStartDay;
 
             if (worldManager == null) worldManager = Object.FindFirstObjectByType<WorldManager>();
 

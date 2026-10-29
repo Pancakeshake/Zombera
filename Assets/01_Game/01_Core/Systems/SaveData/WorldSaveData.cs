@@ -32,6 +32,10 @@ namespace Zombera.Core
     {
         public bool hasData;
         public int worldSeed;
+
+        /// <summary>First outbreak day this session ran with; 0 when the save predates the grace roll.</summary>
+        public int outbreakStartDay;
+
         public string graphVersion = string.Empty;
         public int formatVersion = 3;
         public WorldMapSizeTier mapSizeTier = WorldMapSizeTierDefaults.Default;
