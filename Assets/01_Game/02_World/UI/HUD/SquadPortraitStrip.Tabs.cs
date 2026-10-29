@@ -352,6 +352,21 @@ namespace Zombera.UI
         }
 
 
+        /// <summary>
+        ///     True for a unit that belongs on the squad portrait roster: the player, or a recruited squad member.
+        /// </summary>
+        /// <remarks>
+        ///     SURVIVOR IS EXCLUDED ON PURPOSE. <c>SurvivorController.Awake</c> gives every spawned survivor
+        ///     <see cref="UnitRole.Survivor" />; only <c>MarkRecruited</c> / <c>SquadMember</c> promotion calls
+        ///     <c>Unit.SetRole(UnitRole.SquadMember)</c>. An unrecruited NPC is not the player's squad, so admitting
+        ///     it put the test NPC from <c>Survivor.prefab</c> on the strip.
+        /// </remarks>
+        public static bool BelongsOnSquadRoster(UnitRole role)
+        {
+            return role is UnitRole.Player or UnitRole.SquadMember;
+        }
+
+
         private static int CompareUnitsForRoster(Unit a, Unit b)
         {
             var roleCompare = GetRolePriority(a.Role).CompareTo(GetRolePriority(b.Role));

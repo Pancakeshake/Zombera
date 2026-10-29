@@ -117,10 +117,18 @@ namespace Zombera.Characters
         public UnitStats Stats => stats;
         public MonoBehaviour OptionalAI => optionalAI;
 
+        /// <summary>
+        ///     Fired after <see cref="SetRole" /> assigns a role different from the current one.
+        /// </summary>
+        public static event Action<Unit> RoleChanged;
+
         public void SetRole(UnitRole unitRole)
         {
+            var roleChanged = role != unitRole;
             role = unitRole;
             ApplyRoleToController();
+
+            if (roleChanged) RoleChanged?.Invoke(this);
         }
 
         public void SetOptionalAI(MonoBehaviour aiComponent)

@@ -1,0 +1,9 @@
+=== PASS A - real Unit.cs as a leaf (stub dependencies): exit=0 errors=0 warnings=0 ===
+Microsoft (R) Visual C# Compiler version 4.3.1-3.22526.13 (41a5af9d)
+Copyright (C) Microsoft Corporation. All rights reserved.
+
+
+=== PASS B - SquadPortraitStrip partials + new test (copied refs, RoleChanged added to the Gameplay copy): exit=0 errors=0 warnings=0 ===
+Microsoft (R) Visual C# Compiler version 4.3.1-3.22526.13 (41a5af9d)
+Copyright (C) Microsoft Corporation. All rights reserved.
+

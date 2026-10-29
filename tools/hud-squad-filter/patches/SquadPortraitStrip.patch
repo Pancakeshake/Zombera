@@ -1,0 +1,12 @@
+diff --git a/Assets/01_Game/02_World/UI/HUD/SquadPortraitStrip.cs b/Assets/01_Game/02_World/UI/HUD/SquadPortraitStrip.cs
+index 73cee2525..71f193556 100644
+--- a/Assets/01_Game/02_World/UI/HUD/SquadPortraitStrip.cs
++++ b/Assets/01_Game/02_World/UI/HUD/SquadPortraitStrip.cs
+@@ -135,6 +135,7 @@ namespace Zombera.UI
+ 
+         private SquadPortraitSlot[] _slots;
+         private float _ticker;
++        private bool _rosterDirty;
+ 
+         /// <summary>Current selected unit for this strip, or null if nothing is selected.</summary>
+         public Unit SelectedUnit =>

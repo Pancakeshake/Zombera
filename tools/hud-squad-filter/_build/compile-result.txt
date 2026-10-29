@@ -1,0 +1,7 @@
+OFFLINE COMPILE RESULT
+compiler: C:\Program Files\Unity\Hub\Editor\6000.3.10f1-x86_64\Editor\Data\DotNetSdkRoslyn\csc.dll (Roslyn 4.3.1)
+PASS A unit.rsp : exit=0 errors=0 warnings=0  (Unit.cs + _build/stubs/UnitDependencyStubs.cs)
+PASS B world.rsp: exit=0 errors=0 warnings=0  (14 SquadPortraitStrip partials, 3 internal support types, new test)
+references: copies under _build/refs/ScriptAssemblies and _build/refs/patched; nunit from _build/refs/nunit
+PASS A excludes Zombera assemblies because the shipped Zombera.Gameplay.dll already defines Unit.
+PASS B uses a copy of Zombera.Gameplay.dll with the new Unit.RoleChanged event added by _build/tools/PatchUnitEvent.cs, so the new member resolves at compile time.

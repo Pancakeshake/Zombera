@@ -1,0 +1,76 @@
+diff --git a/Assets/01_Game/02_World/UI/HUD/SquadPortraitStrip.Lifecycle.cs b/Assets/01_Game/02_World/UI/HUD/SquadPortraitStrip.Lifecycle.cs
+index 58887d12e..3d0eb1e19 100644
+--- a/Assets/01_Game/02_World/UI/HUD/SquadPortraitStrip.Lifecycle.cs
++++ b/Assets/01_Game/02_World/UI/HUD/SquadPortraitStrip.Lifecycle.cs
+@@ -37,6 +37,12 @@ namespace Zombera.UI
+             _ticker = 0f;
+             TickBars();
+ 
++            if (_rosterDirty)
++            {
++                _rosterDirty = false;
++                RefreshBindings();
++            }
++
+             _portraitRetryTicker += Time.unscaledDeltaTime;
+             var retryInterval = Mathf.Max(0.1f, missingPortraitRetryIntervalSeconds);
+             if (_portraitRetryTicker < retryInterval) return;
+@@ -48,6 +54,9 @@ namespace Zombera.UI
+ 
+         private void OnEnable()
+         {
++            Unit.RoleChanged -= HandleUnitRoleChanged;
++            Unit.RoleChanged += HandleUnitRoleChanged;
++
+             var studio = PortraitStudioManager.Instance;
+             if (studio != null)
+             {
+@@ -73,11 +82,39 @@ namespace Zombera.UI
+ 
+         private void OnDisable()
+         {
++            Unit.RoleChanged -= HandleUnitRoleChanged;
++
+             if (SquadManager.Instance != null)
+                 SquadManager.Instance.SelectionChanged -= OnSquadManagerSelectionChanged;
+         }
+ 
+ 
++        /// <summary>
++        ///     Coalesces role changes into one refresh. A unit that just joined the roster and one that just left it
++        ///     are both reasons to rebuild; any other role change (a zombie becoming a bandit) cannot move the strip.
++        /// </summary>
++        private void HandleUnitRoleChanged(Unit unit)
++        {
++            if (unit == null) return;
++            if (!BelongsOnSquadRoster(unit.Role) && !IsOnRoster(unit)) return;
++
++            _rosterDirty = true;
++        }
++
++
++        private bool IsOnRoster(Unit unit)
++        {
++            if (unit == null) return false;
++
++            for (var i = 0; i < _rosterUnits.Count; i++)
++            {
++                if (_rosterUnits[i] == unit) return true;
++            }
++
++            return false;
++        }
++
++
+         private void OnSquadManagerSelectionChanged(IReadOnlyList<SquadMember> selectedMembers)
+         {
+             if (selectedMembers != null && selectedMembers.Count > 0)
+@@ -202,7 +239,7 @@ namespace Zombera.UI
+             {
+                 if (u == null) continue;
+                 if (!u.IsAlive) continue;
+-                if (u.Role is not (UnitRole.Player or UnitRole.SquadMember or UnitRole.Survivor)) continue;
++                if (!BelongsOnSquadRoster(u.Role)) continue;
+ 
+                 var unitKey = GetUnitKey(u);
+                 if (string.IsNullOrWhiteSpace(unitKey) || !seenUnitKeys.Add(unitKey)) continue;

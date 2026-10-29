@@ -1,0 +1,5 @@
+git apply --check from A:/Zombera - 2026-10-29 18:36
+SquadPortraitStrip.patch: exit=0
+SquadPortraitStrip.Tabs.patch: exit=0
+SquadPortraitStrip.Lifecycle.patch: exit=0
+Unit.patch: exit=0

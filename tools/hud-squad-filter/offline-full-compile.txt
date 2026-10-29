@@ -1,0 +1,13 @@
+FULL-ASSEMBLY OFFLINE COMPILE 2026-10-29 18:46 - completed run, exit 0
+tool: tools/offline-world/compile/Build-Offline.ps1 -SourceRoot <scratch copy of live Assets/01_Game, Assets/Editor, Assets/Tests .cs/.asmdef> + 4 patches + new test, -Targets Zombera.Gameplay,Zombera.World,Zombera.Tests.WorldSessionLoad -Flavour Editor
+ASM Zombera.Core errors=0 warnings=242
+ASM Zombera.EasyBuildAdapter errors=0 warnings=244
+ASM Zombera.Gameplay errors=0 warnings=253
+ASM Zombera.Save errors=0 warnings=244
+ASM Zombera.UI errors=0 warnings=247
+ASM Zombera.AI errors=0 warnings=247
+ASM Zombera.World.City errors=0 warnings=253
+ASM Zombera.World errors=0 warnings=264
+ASM Zombera.Tests.WorldSessionLoad errors=0 warnings=0
+HudPortraitStripSquadFilterTests present in the built Zombera.Tests.WorldSessionLoad.dll (in its real asmdef).
+Only test asmdef referencing SquadPortraitStrip / Unit.SetRole / RoleChanged: Assets/Tests/Editor/WorldSessionLoad/Zombera.Tests.WorldSessionLoad.asmdef

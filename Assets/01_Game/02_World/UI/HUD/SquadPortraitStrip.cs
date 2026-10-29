@@ -135,6 +135,7 @@ namespace Zombera.UI
 
         private SquadPortraitSlot[] _slots;
         private float _ticker;
+        private bool _rosterDirty;
 
         /// <summary>Current selected unit for this strip, or null if nothing is selected.</summary>
         public Unit SelectedUnit =>

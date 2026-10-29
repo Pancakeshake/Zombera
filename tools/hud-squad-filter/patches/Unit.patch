@@ -1,0 +1,23 @@
+diff --git a/Assets/01_Game/03_Characters/Core/Unit.cs b/Assets/01_Game/03_Characters/Core/Unit.cs
+index 1486593b5..5498945e9 100644
+--- a/Assets/01_Game/03_Characters/Core/Unit.cs
++++ b/Assets/01_Game/03_Characters/Core/Unit.cs
+@@ -117,10 +117,18 @@ namespace Zombera.Characters
+         public UnitStats Stats => stats;
+         public MonoBehaviour OptionalAI => optionalAI;
+ 
++        /// <summary>
++        ///     Fired after <see cref="SetRole" /> assigns a role different from the current one.
++        /// </summary>
++        public static event Action<Unit> RoleChanged;
++
+         public void SetRole(UnitRole unitRole)
+         {
++            var roleChanged = role != unitRole;
+             role = unitRole;
+             ApplyRoleToController();
++
++            if (roleChanged) RoleChanged?.Invoke(this);
+         }
+ 
+         public void SetOptionalAI(MonoBehaviour aiComponent)
