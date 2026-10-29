@@ -237,13 +237,19 @@ namespace Zombera.Tests.Traffic
             Assert.That(car.IsParked, Is.True);
             Assert.That(car.Kinematics.Speed, Is.EqualTo(0f).Within(0.0001f));
 
+            // The park point is the destination projection clamped clear of the corner, not the lane end.
             var lane = graph.Lanes[car.Kinematics.LaneId];
-            var tangent = lane.SampleTangent(lane.Length);
+            var park = lane.SamplePosition(car.Kinematics.DistanceAlong);
+            var tangent = lane.SampleTangent(car.Kinematics.DistanceAlong);
             var right = Vector3.Cross(Vector3.up, tangent).normalized;
             Assert.That(Vector3.Dot(arrival.DoorSide, right), Is.LessThan(-0.5f),
                 "left-hand traffic must park with the door side on the driver's left");
+            Assert.That(car.Kinematics.DistanceAlong, Is.GreaterThanOrEqualTo(
+                settings.JunctionClearanceMeters - 0.01f));
+            Assert.That(lane.Length - car.Kinematics.DistanceAlong, Is.GreaterThanOrEqualTo(
+                settings.JunctionClearanceMeters - 0.01f));
 
-            var offset = arrival.CurbPoint - lane.SamplePosition(lane.Length);
+            var offset = arrival.CurbPoint - park;
             Assert.That(offset.magnitude, Is.EqualTo(settings.CurbOffsetMeters).Within(0.05f));
             Assert.That(Vector3.Dot(offset.normalized, arrival.DoorSide), Is.GreaterThan(0.9f));
 

@@ -80,6 +80,12 @@ namespace Zombera.World.Traffic
             _laneIds.Reverse();
         }
 
+        /// <summary>Drops the last lane; used when the goal lane is a junction connector the car must not park in.</summary>
+        internal void RemoveLastLane()
+        {
+            if (_laneIds.Count > 0) _laneIds.RemoveAt(_laneIds.Count - 1);
+        }
+
         /// <summary>Copies another route's lane ids; the caller still owns both containers.</summary>
         public void CopyFrom(TrafficRoute other)
         {

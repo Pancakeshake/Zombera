@@ -10,8 +10,10 @@ namespace Zombera.World.Traffic
     public sealed partial class TrafficSystem
     {
         /// <summary>
-        ///     Loads the parked-car pool's prefabs from <c>Resources/World/CityStreetscapeConfig</c> once. The
-        ///     five Generated cars are the only vehicle prefabs the project already ships.
+        ///     Loads the ambient parked-car pool from <c>Resources/World/CityStreetscapeConfig</c> once, then
+        ///     appends the directed-only police prefab from <c>Resources/World/TrafficVehicleCatalog</c> past
+        ///     the ambient range. The five Generated cars are the only vehicle prefabs the project already
+        ///     ships; a missing catalog keeps the tinted Sedan stand-in.
         /// </summary>
         private void LoadCarPrefabs()
         {
@@ -50,6 +52,8 @@ namespace Zombera.World.Traffic
 
                 _prefabs = new GameObject[usable];
                 System.Array.Copy(filtered, _prefabs, usable);
+                // The catalog prefab is appended AFTER the ambient range; ambient spawning cannot see it.
+                LoadPolicePrefabFromCatalog();
             }
         }
 
@@ -108,19 +112,19 @@ namespace Zombera.World.Traffic
         {
             if (_prefabs.Length == 0) return;
 
-            var directed = spawn.Kind != VehicleKind.Civilian;
-            var prefabIndex = directed
-                ? ResolveDirectedPrefabIndex()
-                : Mathf.Clamp(spawn.PrefabIndex, 0, _prefabs.Length - 1);
+            var prefabIndex = spawn.Kind != VehicleKind.Civilian
+                ? ResolveDirectedPrefabIndex(spawn.Kind)
+                : TrafficPrefabPolicy.ResolveAmbientPrefabIndex(spawn.PrefabIndex, _ambientPrefabCount);
             if (prefabIndex < 0 || prefabIndex >= _prefabs.Length) return;
 
             var prefab = _prefabs[prefabIndex];
             // The vehicle kind is the pool variant: a tinted directed instance is never handed back out
             // as an ambient Sedan.
-            var instance = _pool.Take(prefab, (int)spawn.Kind);
+            var instance = _pool.Take(prefab, TrafficPrefabPolicy.PoolVariant(spawn.Kind));
             if (instance == null) return;
 
-            if (directed) ApplyDirectedTint(instance, spawn.Kind);
+            if (TrafficPrefabPolicy.ShouldTintDirectedBody(spawn.Kind, _policePrefabIndex))
+                ApplyDirectedTint(instance, spawn.Kind);
 
             var visual = instance.GetComponent<TrafficCarVisual>();
             if (visual == null) visual = instance.AddComponent<TrafficCarVisual>();

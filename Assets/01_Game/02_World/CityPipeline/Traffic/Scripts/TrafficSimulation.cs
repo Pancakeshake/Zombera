@@ -22,6 +22,7 @@ namespace Zombera.World.Traffic
         private readonly TrafficSimulationSettings _settings;
         private readonly TrafficSpawnIndex _spawnIndex;
         private readonly TrafficJunctionReservations _reservations = new();
+        private readonly TrafficNeighbourIndex _neighbours;
         private readonly System.Random _rng;
 
         private readonly List<TrafficSimCar> _cars;
@@ -40,6 +41,17 @@ namespace Zombera.World.Traffic
         private int _spawnTarget = int.MinValue;
         private float _spawnRecheckCooldown;
         private TrafficRejectionCounts _rejections;
+
+#if ZOMBERA_OFFLINE_SIM
+        /// <summary>
+        ///     Offline-bench only: microseconds this step spent in the neighbour/spacing queries
+        ///     (nearest leader, U-turn merge gap and the player-block chain walk). Compiled out of the
+        ///     game assembly, so the runtime tick pays nothing for the measurement.
+        /// </summary>
+        public double NeighbourSpacingMicroseconds { get; private set; }
+
+        private long _neighbourSpacingTimestampTicks;
+#endif
 
         public TrafficSimulation(TrafficLaneGraph graph, IReadOnlyList<RoadPolyline> polylines,
             TrafficSimulationSettings settings, int randomSeed, int initialCapacity = 16)
@@ -65,6 +77,7 @@ namespace Zombera.World.Traffic
             _spawnClearBuffer = new Vector3[Mathf.Max(1, initialCapacity)];
             _lanePlayerBlocked = new bool[Mathf.Max(1, _graph.LaneCount)];
             _spawnIndex = prebuiltSpawnIndex ?? new TrafficSpawnIndex(_graph);
+            _neighbours = new TrafficNeighbourIndex(_graph);
         }
 
         public TrafficLaneGraph Graph => _graph;
@@ -124,6 +137,9 @@ namespace Zombera.World.Traffic
             _spawned.Clear();
             _despawned.Clear();
             _honked.Clear();
+#if ZOMBERA_OFFLINE_SIM
+            _neighbourSpacingTimestampTicks = 0;
+#endif
             // A request issued between ticks spawned already (so the caller has its id); publish its
             // bind event in this step's list, or ApplySimulation would never see it.
             for (var i = 0; i < _pendingSpawnEvents.Count; i++) _spawned.Add(_pendingSpawnEvents[i]);
@@ -160,6 +176,7 @@ namespace Zombera.World.Traffic
             if (count == 0) return;
 
             CopyKinematics(count);
+            _neighbours.Build(_neighbourKinematics, count);
             for (var i = 0; i < count; i++)
             {
                 var car = _cars[i];
@@ -167,12 +184,14 @@ namespace Zombera.World.Traffic
                 {
                     AdvanceUTurn(car, deltaTime);
                     _neighbourKinematics[i] = car.Kinematics;
+                    _neighbours.Move(i);
                     continue;
                 }
 
                 if (car.IsParked)
                 {
                     _neighbourKinematics[i] = car.Kinematics;
+                    _neighbours.Move(i);
                     continue;
                 }
 
@@ -182,20 +201,33 @@ namespace Zombera.World.Traffic
                     !TryPrepareDirectedMotion(car, out forcedNext, out holdAtLaneEnd))
                 {
                     _neighbourKinematics[i] = car.Kinematics;
+                    _neighbours.Move(i);
                     continue;
                 }
 
-                var gap = NearestGapAhead(i, count);
+#if ZOMBERA_OFFLINE_SIM
+                var neighbourStart = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
+                var connectorLimit = Mathf.Max(_settings.Motion.MaximumConnectorGapMeters,
+                    car.Kinematics.NextJoinRadiusMeters);
+                var gap = _neighbours.NearestGapAhead(i, connectorLimit, out var leaderIndex);
                 gap = Mathf.Min(gap, NearestUTurnMergeGapAhead(car.Kinematics));
                 var playerGap = ResolvePlayerGap(car, hasPlayer, playerPosition);
                 if (IsFinitePlayerGap(playerGap)) MarkPlayerBlockedLane(car.Kinematics.LaneId);
-                var chainBlocked = NearestLeaderIsPlayerBlocked(i, count);
+                var chainBlocked = leaderIndex >= 0 && _cars[leaderIndex].PlayerBlockedLastTick;
+#if ZOMBERA_OFFLINE_SIM
+                _neighbourSpacingTimestampTicks +=
+                    System.Diagnostics.Stopwatch.GetTimestamp() - neighbourStart;
+                NeighbourSpacingMicroseconds = _neighbourSpacingTimestampTicks * 1_000_000.0 /
+                                               System.Diagnostics.Stopwatch.Frequency;
+#endif
                 var junctionBlocked = IsJunctionBlocked(car);
+                var stopDistance = holdAtLaneEnd && car.Route != null ? car.Route.EndDistanceAlong : -1f;
 
                 var result = TrafficCarMotion.Step(_graph, _polylines, ref car.Kinematics, deltaTime,
                     _settings.Motion,
                     new TrafficMotionObstacles(gap, playerGap, junctionBlocked, _playerBlockedLanes),
-                    car.RandomSeed++, forcedNext, holdAtLaneEnd);
+                    car.RandomSeed++, forcedNext, holdAtLaneEnd, stopDistance);
 
                 if (result.UsedJunctionJoin)
                 {
@@ -210,6 +242,7 @@ namespace Zombera.World.Traffic
                 if (car.IsDirected) AdvanceDirectedRoute(car);
                 UpdatePlayerBlock(car, deltaTime, hasPlayer, playerPosition, playerGap, chainBlocked);
                 _neighbourKinematics[i] = car.Kinematics;
+                _neighbours.Move(i);
                 ReleaseReservationAfterJoin(car);
             }
 
@@ -396,23 +429,6 @@ namespace Zombera.World.Traffic
             for (var i = 0; i < count; i++) _neighbourKinematics[i] = _cars[i].Kinematics;
         }
 
-        private float NearestGapAhead(int index, int count)
-        {
-            var follower = _cars[index].Kinematics;
-            var connectorLimit = Mathf.Max(_settings.Motion.MaximumConnectorGapMeters,
-                follower.NextJoinRadiusMeters);
-            var nearest = float.PositiveInfinity;
-            for (var j = 0; j < count; j++)
-            {
-                if (j == index) continue;
-                var gap = TrafficSpacing.GapAhead(_graph, follower, _neighbourKinematics[j],
-                    connectorLimit);
-                if (gap < nearest) nearest = gap;
-            }
-
-            return nearest;
-        }
-
         /// <summary>
         ///     Reserves the lane's end junction once the car is committed to a successor and close enough to
         ///     it, but only when the successor lane is clear. A denied or held junction blocks the car at the
@@ -430,7 +446,8 @@ namespace Zombera.World.Traffic
             if (remaining > _settings.Motion.SuccessorLookAheadMeters) return false;
             if (car.ReservedNodeId == nodeId) return false;
 
-            if (!HasRoomOnLane(car.Kinematics.NextLaneId)) return true;
+            if (!_neighbours.HasRoomOnLane(car.Kinematics.NextLaneId,
+                    _settings.Motion.JunctionExitClearanceMeters)) return true;
             if (!_reservations.TryReserve(nodeId, car.Id, ElapsedSeconds,
                     _settings.Motion.JunctionReservationTimeoutSeconds))
                 return true;
@@ -442,18 +459,6 @@ namespace Zombera.World.Traffic
 
         /// <summary>Simulation clock advanced by <see cref="Step" />; the reservation timeout reads it.</summary>
         public float ElapsedSeconds { get; private set; }
-
-        private bool HasRoomOnLane(int laneId)
-        {
-            for (var i = 0; i < _cars.Count; i++)
-            {
-                var other = _cars[i];
-                if (other.Kinematics.LaneId != laneId) continue;
-                if (other.Kinematics.DistanceAlong < _settings.Motion.JunctionExitClearanceMeters) return false;
-            }
-
-            return true;
-        }
 
         private void ReleaseReservationAfterJoin(TrafficSimCar car)
         {

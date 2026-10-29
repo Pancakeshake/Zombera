@@ -96,7 +96,13 @@ namespace Zombera.World.Traffic
         /// </param>
         /// <param name="holdAtLaneEnd">
         ///     True on the final lane of a directed route: no successor is chosen, so the car brakes to a
-        ///     stop at the lane end instead of driving on around the graph.
+        ///     stop at <paramref name="stopDistanceAlong" /> (or the lane end when that is negative) instead
+        ///     of driving on around the graph.
+        /// </param>
+        /// <param name="stopDistanceAlong">
+        ///     Arc position on the current lane where a directed car must park, or a negative value to use
+        ///     the lane end. Only read while <paramref name="holdAtLaneEnd" /> is true; the braking curve is
+        ///     the same one used for a junction stop line.
         /// </param>
         public static TrafficMotionResult Step(
             TrafficLaneGraph graph,
@@ -107,7 +113,8 @@ namespace Zombera.World.Traffic
             in TrafficMotionObstacles obstacles,
             int randomValue,
             int forcedNextLaneId = -1,
-            bool holdAtLaneEnd = false)
+            bool holdAtLaneEnd = false,
+            float stopDistanceAlong = -1f)
         {
             if (graph == null || !graph.IsValidLane(kinematics.LaneId) || settings == null)
                 return new TrafficMotionResult(Vector3.zero, Vector3.forward, 0f, TrafficMotionState.LaneEnd);
@@ -142,7 +149,10 @@ namespace Zombera.World.Traffic
 
             var connectorLimit = Mathf.Max(settings.MaximumConnectorGapMeters,
                 kinematics.NextJoinRadiusMeters);
-            var remainingLane = Mathf.Max(0f, lane.Length - Mathf.Max(0f, kinematics.DistanceAlong));
+            var laneLimit = holdAtLaneEnd && stopDistanceAlong >= 0f
+                ? Mathf.Clamp(stopDistanceAlong, 0f, lane.Length)
+                : lane.Length;
+            var remainingLane = Mathf.Max(0f, laneLimit - Mathf.Max(0f, kinematics.DistanceAlong));
             var hasNext = graph.IsValidLane(kinematics.NextLaneId);
             var nextGap = hasNext
                 ? TrafficSuccessorPolicy.ConnectorGapMeters(graph, kinematics.LaneId, kinematics.NextLaneId)
@@ -206,9 +216,18 @@ namespace Zombera.World.Traffic
                 Mathf.Max(0.01f, rate) * dt);
 
             var travel = Mathf.Max(0f, kinematics.Speed * dt);
-            if (travel > allowedTravel) travel = Mathf.Max(0f, allowedTravel);
+            var capped = travel > allowedTravel;
+            if (capped) travel = Mathf.Max(0f, allowedTravel);
             if (snapToStopLine) travel = Mathf.Max(0f, remainingLane);
-            kinematics.Speed = dt > 0.00001f ? travel / dt : 0f;
+
+            // A directed car braking to its park point keeps the speed the braking curve just produced
+            // instead of dropping straight to travel/dt: the last fraction of a metre is covered while
+            // the reported speed decays at the braking limit, so the park tick never snaps to zero. Only
+            // the stop point itself may cap the step; an obstacle keeps the ordinary hard-stop behaviour.
+            var directedPark = holdAtLaneEnd && stopDistanceAlong >= 0f &&
+                               allowedTravel >= remainingLane - 0.0001f;
+            if (!capped || !directedPark)
+                kinematics.Speed = dt > 0.00001f ? travel / dt : 0f;
 
             TrafficArcLength.Advance(graph, ref kinematics, travel, connectorLimit,
                 settings.MaximumLaneJoinsPerStep);

@@ -126,6 +126,8 @@ $CarLengths = @{
     "White_Jeep" = 4.75   # same mesh as Black_Jeep, different texture
     "White_Ute"  = 5.30   # trayback ute (HiLux/Colorado class) - ASSUMED, confirm against the model
     "Harley"     = 2.40   # Harley-Davidson cruiser - ASSUMED, confirm against the model
+    # Charger/Taurus-class police sedan: body roof-height/length is 0.30, the extra height is antennas + light bar.
+    "Police_Interceptor" = 5.15   # Ford Taurus-based Police Interceptor Sedan - ASSUMED, confirm against the model
     # Add a row per car. NOTE the length is the VEHICLE's, measured without accessories: the Black_Jeep
     # carries a roof rack that makes the mesh 14% taller than the real truck, and scaling by height would
     # bake that rack into the vehicle's size. Length is the axis no bolt-on accessory changes.
@@ -137,6 +139,8 @@ $CarLengths = @{
 # car name so every later stage - which addresses objects by name - needs no special case.
 $CarSources = @{
     "Harley" = @{ Blend = "C:\Users\codyc\OneDrive\Desktop\GameDev\Blender_Game_Assets\Vehicles\Harley.blend"; Object = "Mesh_0" }
+    # Imported Meshy FBX, already joined/renamed by import-car-fbx.py so every later stage finds one named object.
+    "Police_Interceptor" = @{ Blend = "A:\Zombera\artifacts\cars\police\Police_Interceptor_raw.blend"; Object = "Police_Interceptor" }
 }
 
 $DefaultCars = @("Sedan")

@@ -13,8 +13,8 @@ namespace Zombera.World.Traffic
     /// <remarks>
     ///     This replaces sampling random lanes from the whole region. On the live city (335 roads,
     ///     2,282 lanes) a random lane point lands inside a 60-160 m ring with probability on the order of
-    ///     1e-3, which is why only 1 of 14 cars ever appeared. Each query here costs only the cells over
-    ///     the ring and allocates nothing.
+    ///     1e-3, which is why only a fraction of the car budget ever appeared. Each query here costs only
+    ///     the cells over the ring and allocates nothing.
     /// </remarks>
     public sealed class TrafficSpawnIndex
     {

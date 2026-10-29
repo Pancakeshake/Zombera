@@ -11,15 +11,22 @@ namespace Zombera.Tests.Traffic
         [Test]
         public void TargetCount_ScalesWithOutbreakProgress_AndRoundsDown()
         {
-            Assert.AreEqual(14, TrafficSpawnPolicy.ResolveTargetCount(14, 0f));
-            Assert.AreEqual(7, TrafficSpawnPolicy.ResolveTargetCount(14, 0.5f));
-            Assert.AreEqual(0, TrafficSpawnPolicy.ResolveTargetCount(14, 1f));
+            Assert.AreEqual(40, TrafficSpawnPolicy.ResolveTargetCount(40, 0f));
+            Assert.AreEqual(20, TrafficSpawnPolicy.ResolveTargetCount(40, 0.5f));
+            Assert.AreEqual(0, TrafficSpawnPolicy.ResolveTargetCount(40, 1f));
 
-            Assert.AreEqual(12, TrafficSpawnPolicy.ResolveTargetCount(14, 0.1f), "must round down");
-            Assert.AreEqual(14, TrafficSpawnPolicy.ResolveTargetCount(14, -1f));
-            Assert.AreEqual(0, TrafficSpawnPolicy.ResolveTargetCount(14, 2f));
-            Assert.AreEqual(0, TrafficSpawnPolicy.ResolveTargetCount(14, float.NaN));
+            Assert.AreEqual(36, TrafficSpawnPolicy.ResolveTargetCount(40, 0.1f), "must round down");
+            Assert.AreEqual(40, TrafficSpawnPolicy.ResolveTargetCount(40, -1f));
+            Assert.AreEqual(0, TrafficSpawnPolicy.ResolveTargetCount(40, 2f));
+            Assert.AreEqual(0, TrafficSpawnPolicy.ResolveTargetCount(40, float.NaN));
             Assert.AreEqual(0, TrafficSpawnPolicy.ResolveTargetCount(0, 0f));
+        }
+
+        [Test]
+        public void DefaultCapIsForty()
+        {
+            Assert.AreEqual(40, new TrafficSimulationSettings().MaxActiveCars,
+                "the sim and TrafficSystem serialized field must agree on the default cap");
         }
 
         [Test]

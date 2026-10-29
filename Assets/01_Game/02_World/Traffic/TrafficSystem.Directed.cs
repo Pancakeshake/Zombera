@@ -3,14 +3,14 @@ using UnityEngine;
 namespace Zombera.World.Traffic
 {
     // The Unity binding half of directed (police/armed-response) cars: the request/release surface, the
-    // live-graph routing query, the arrival/failure events and the Sedan-plus-tint stand-in.
+    // live-graph routing query, the arrival/failure events, the catalog-or-Sedan prefab choice and the
+    // Sedan-plus-tint stand-in.
     public sealed partial class TrafficSystem
     {
-        private int _directedPrefabIndex = -1;
-
         /// <summary>
-        ///     Raised when a directed car parks at its goal kerb. The door side is the unit horizontal
-        ///     vector from the car toward the sidewalk.
+        ///     Raised when a directed car parks at its goal kerb. The point is world-space and grounded to
+        ///     the road surface (the same height sampler the car binding uses); the door side is the unit
+        ///     horizontal vector from the car toward the sidewalk.
         /// </summary>
         public event System.Action<int, Vector3, Vector3> CarArrived;
 
@@ -64,7 +64,11 @@ namespace Zombera.World.Traffic
             for (var i = 0; i < arrivals.Count; i++)
             {
                 var arrival = arrivals[i];
-                CarArrived?.Invoke(arrival.CarId, arrival.CurbPoint, arrival.DoorSide);
+                // The pure simulation is XZ-only; ground the kerb point exactly like the car binding
+                // grounds every car, so a consumer's spawn/path query starts on the road, not at y = 0.
+                var grounded = new Vector3(arrival.CurbPoint.x, SampleHeight(arrival.CurbPoint),
+                    arrival.CurbPoint.z);
+                CarArrived?.Invoke(arrival.CarId, grounded, arrival.DoorSide);
             }
 
             var failures = _simulation.FailedThisStep;
@@ -72,26 +76,16 @@ namespace Zombera.World.Traffic
         }
 
         /// <summary>
-        ///     The Sedan prefab stands in for a police car until one exists. Resolved once; falls back to
-        ///     the first available prefab so a reordered asset list cannot disable directed cars.
+        ///     The catalog's police prefab for a directed Police request, otherwise the Sedan stand-in.
+        ///     ArmedResponse keeps the Sedan so its look is unchanged. The stand-in is resolved within the
+        ///     ambient range only, so a reordered asset list cannot accidentally hand out the police model
+        ///     as a tinted civilian.
         /// </summary>
-        private int ResolveDirectedPrefabIndex()
+        private int ResolveDirectedPrefabIndex(VehicleKind kind)
         {
             if (_prefabs.Length == 0) return -1;
-            if (_directedPrefabIndex >= 0 && _directedPrefabIndex < _prefabs.Length)
-                return _directedPrefabIndex;
-
-            for (var i = 0; i < _prefabs.Length; i++)
-            {
-                if (_prefabs[i] == null) continue;
-                if (_prefabs[i].name.IndexOf("Sedan", System.StringComparison.OrdinalIgnoreCase) < 0)
-                    continue;
-                _directedPrefabIndex = i;
-                return i;
-            }
-
-            _directedPrefabIndex = 0;
-            return 0;
+            return TrafficPrefabPolicy.ResolveDirectedPrefabIndex(kind, _policePrefabIndex,
+                ResolveSedanStandInIndex());
         }
 
         /// <summary>

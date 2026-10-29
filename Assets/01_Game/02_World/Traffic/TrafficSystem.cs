@@ -25,7 +25,7 @@ namespace Zombera.World.Traffic
     public sealed partial class TrafficSystem : MonoBehaviour
     {
         [Header("Budget")]
-        [SerializeField, Min(0)] private int maxActiveCars = 14;
+        [SerializeField, Min(0)] private int maxActiveCars = 40;
 
         [Tooltip("At most one car is spawned per this interval, so traffic fades in instead of popping in.")]
         [SerializeField, Min(0.05f)] private float spawnIntervalSeconds = 0.5f;
@@ -93,6 +93,10 @@ namespace Zombera.World.Traffic
         [Tooltip("Lateral offset from the lane centreline to the kerb parking point.")]
         [SerializeField, Min(0f)] private float curbOffsetMeters = 2.5f;
 
+        [Tooltip("Directed cars park this far from either end of the goal lane, keeping the stop clear of " +
+                 "the junction instead of parking in the middle of it.")]
+        [SerializeField, Min(0f)] private float _directedJunctionClearanceMeters = 8f;
+
         [Tooltip("Body tint for a Police directed car (Sedan prefab stand-in).")]
         [SerializeField] private Color policeBodyTint = new(0.07f, 0.11f, 0.28f, 1f);
 
@@ -130,6 +134,13 @@ namespace Zombera.World.Traffic
         /// <summary>Active car count, for diagnostics and a future HUD.</summary>
         public int ActiveCarCount => _cars.Count;
 
+        /// <summary>
+        ///     The serialized ambient-car cap (40 by default). Population reads this instead of mirroring
+        ///     a constant when it maps district density to <see cref="DesiredCount" />, so a scene or
+        ///     prefab override of the field can never disagree with the budget request.
+        /// </summary>
+        public int MaxActiveCars => maxActiveCars;
+
         /// <summary>The lane graph currently driven, or null before the Roads stage is ready.</summary>
         public TrafficLaneGraph Graph => _graph;
 
@@ -138,8 +149,9 @@ namespace Zombera.World.Traffic
 
         /// <summary>
         ///     Optional exact car budget, forwarded to <see cref="TrafficSimulation.DesiredCount" />. Null
-        ///     keeps the outbreak budget; the value is clamped to the cap (<c>maxActiveCars</c>, 14 by
-        ///     default). Safe to set before the simulation exists; it is applied when the graph is adopted.
+        ///     keeps the outbreak budget; the value is clamped to the cap (see
+        ///     <see cref="MaxActiveCars" />, 40 by default). Safe to set before the simulation exists; it is
+        ///     applied when the graph is adopted.
         /// </summary>
         public int? DesiredCount
         {
@@ -254,11 +266,15 @@ namespace Zombera.World.Traffic
                 DespawnSoftRadiusMeters = despawnSoftRadiusMeters,
                 DespawnHardRadiusMeters = despawnHardRadiusMeters,
                 SpawnAttemptsPerInterval = spawnAttemptsPerInterval,
-                PrefabCount = _prefabs.Length,
+                // The ambient range is the parked-car list ONLY. The police prefab is appended after it
+                // (_policePrefabIndex >= _ambientPrefabCount), so the sim's _rng.Next(PrefabCount) cannot
+                // ever pick it; directed cars resolve their own index in BindCar.
+                PrefabCount = _ambientPrefabCount,
                 MaxDirectedCars = maxDirectedCars,
                 DirectedSpawnMinDistanceMeters = directedSpawnMinDistanceMeters,
                 DirectedSpawnMaxDistanceMeters = directedSpawnMaxDistanceMeters,
                 CurbOffsetMeters = curbOffsetMeters,
+                JunctionClearanceMeters = _directedJunctionClearanceMeters,
                 LeftHandTraffic = leftHandTraffic,
                 Motion = new TrafficMotionSettings
                 {

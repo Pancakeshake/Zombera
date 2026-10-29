@@ -311,26 +311,6 @@ namespace Zombera.World.Traffic
             return nearest;
         }
 
-        /// <summary>True when the nearest car ahead was player-blocked at the end of the previous tick.</summary>
-        private bool NearestLeaderIsPlayerBlocked(int index, int count)
-        {
-            var follower = _cars[index].Kinematics;
-            var connectorLimit = Mathf.Max(_settings.Motion.MaximumConnectorGapMeters,
-                follower.NextJoinRadiusMeters);
-            var nearest = float.PositiveInfinity;
-            var leaderIndex = -1;
-            for (var j = 0; j < count; j++)
-            {
-                if (j == index) continue;
-                var gap = TrafficSpacing.GapAhead(_graph, follower, _neighbourKinematics[j], connectorLimit);
-                if (gap >= nearest) continue;
-                nearest = gap;
-                leaderIndex = j;
-            }
-
-            return leaderIndex >= 0 && _cars[leaderIndex].PlayerBlockedLastTick;
-        }
-
         private void ClearPlayerBlockedLanes()
         {
             for (var i = 0; i < _playerBlockedLanes.Count; i++)

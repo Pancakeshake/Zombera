@@ -16,7 +16,7 @@ namespace Zombera.World.Traffic
     /// </summary>
     public sealed class TrafficSimulationSettings
     {
-        public int MaxActiveCars = 14;
+        public int MaxActiveCars = 40;
         public float SpawnIntervalSeconds = 0.5f;
 
         /// <summary>Directed cars the service may hold at once, separate from <see cref="MaxActiveCars" />.</summary>
@@ -42,6 +42,18 @@ namespace Zombera.World.Traffic
 
         /// <summary>Distance from the goal lane end at which a directed car is considered arrived.</summary>
         public float DirectedArrivalToleranceMeters = 1f;
+
+        /// <summary>
+        ///     Directed cars park this far from either end of the goal lane, so the kerb stop is clear of
+        ///     the junction rather than in the middle of it. A lane shorter than twice this uses its midpoint.
+        /// </summary>
+        public float JunctionClearanceMeters = 8f;
+
+        /// <summary>
+        ///     Speed at or below which an arrived directed car is allowed to park. The motion model brakes
+        ///     to the stop point first; this gate keeps the final 0 m/s transition out of the park tick.
+        /// </summary>
+        public float DirectedParkSpeedMetersPerSecond = 0.1f;
 
         /// <summary>Seconds a directed car waits before retrying a broken route.</summary>
         public float DirectedRerouteRetrySeconds = 1f;
@@ -165,7 +177,7 @@ namespace Zombera.World.Traffic
         /// <summary>True once a directed car has stopped at its goal curb point.</summary>
         public bool IsParked;
 
-        /// <summary>Curb-side parking point emitted with the arrival event.</summary>
+        /// <summary>Kerb-side parking point emitted with the arrival event (flat XZ; the host grounds y).</summary>
         public Vector3 CurbPoint;
 
         /// <summary>Unit horizontal vector from the car toward the sidewalk, emitted with the arrival event.</summary>
@@ -219,7 +231,7 @@ namespace Zombera.World.Traffic
 
         public int CarId { get; }
 
-        /// <summary>World point at the kerb where the car stopped.</summary>
+        /// <summary>World-space kerb point where the car stopped; the host grounds its y before raising the event.</summary>
         public Vector3 CurbPoint { get; }
 
         /// <summary>Unit horizontal vector from the car toward the sidewalk.</summary>

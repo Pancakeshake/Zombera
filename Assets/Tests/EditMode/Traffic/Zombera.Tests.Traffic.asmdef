@@ -2,6 +2,7 @@
   "name": "Zombera.Tests.Traffic",
   "rootNamespace": "Zombera.Tests.Traffic",
   "references": [
+    "Zombera.World",
     "Zombera.World.City",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"

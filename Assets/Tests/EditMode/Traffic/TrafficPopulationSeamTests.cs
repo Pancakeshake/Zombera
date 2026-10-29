@@ -90,5 +90,33 @@ namespace Zombera.Tests.Traffic
             simulation.Step(1f / 30f, Vector3.zero, false, Vector3.zero, 0f);
             Assert.That(simulation.TargetCount, Is.EqualTo(8), "a desired count is clamped to the cap");
         }
+
+        [Test]
+        public void DesiredCountIsClampedToTheFortyCarDefault()
+        {
+            var simulation = new TrafficSimulation(BuildStraightGraph(), Roads(), Settings(40), 37);
+            simulation.DesiredCount = 999;
+
+            simulation.Step(1f / 30f, Vector3.zero, false, Vector3.zero, 0f);
+            Assert.That(simulation.TargetCount, Is.EqualTo(40), "40 is the default cap");
+        }
+
+#if UNITY_EDITOR
+        [Test]
+        public void TrafficSystemExposesItsSerializedCap()
+        {
+            var host = new GameObject("traffic-cap-probe");
+            try
+            {
+                var system = host.AddComponent<TrafficSystem>();
+                Assert.That(system.MaxActiveCars, Is.EqualTo(40),
+                    "Population reads this instead of mirroring the 40 default as a constant");
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+#endif
     }
 }

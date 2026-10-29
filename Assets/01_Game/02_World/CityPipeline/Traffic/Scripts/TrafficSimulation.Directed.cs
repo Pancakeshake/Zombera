@@ -216,16 +216,77 @@ namespace Zombera.World.Traffic
         }
 
         /// <summary>
-        ///     The motion model drives to the end of the goal lane so the car can park at the kerb; the route
-        ///     length grows by the same remainder so the estimate still describes the whole drive.
+        ///     Keeps the routing projection of the destination on the goal lane, clamped clear of the
+        ///     junction at either lane end, instead of driving to the lane end. A lane too short for that
+        ///     uses its midpoint; a short lane bounded by junctions at both ends is a junction connector,
+        ///     so it is dropped and the nearest ordinary lane on the route becomes the park lane.
         /// </summary>
         private void SnapDirectedRouteEndToCurb(TrafficRoute route)
         {
             if (route == null || route.IsEmpty) return;
+
+            var clearance = Mathf.Max(0f, _settings.JunctionClearanceMeters);
+            TrimJunctionConnectorLanes(route, clearance);
+
             var goalLane = _graph.Lanes[route.EndLaneId];
-            var extra = Mathf.Max(0f, goalLane.Length - route.EndDistanceAlong);
-            route.EndDistanceAlong = goalLane.Length;
-            route.LengthMeters += extra;
+            var entryAlong = route.Count == 1 ? route.StartDistanceAlong : 0f;
+            route.EndDistanceAlong = ResolveDirectedStopDistance(goalLane.Length, route.EndDistanceAlong,
+                clearance, entryAlong);
+            RecomputeDirectedRouteLength(route);
+        }
+
+        /// <summary>Drops trailing lanes that lie wholly inside a junction cluster: short and junction-bounded.</summary>
+        private void TrimJunctionConnectorLanes(TrafficRoute route, float clearance)
+        {
+            while (route.Count > 1)
+            {
+                var goalLane = _graph.Lanes[route.EndLaneId];
+                if (!IsJunctionConnectorLane(goalLane, clearance)) return;
+                route.RemoveLastLane();
+                route.EndDistanceAlong = _graph.Lanes[route.EndLaneId].Length;
+            }
+        }
+
+        private bool IsJunctionConnectorLane(TrafficLane lane, float clearance)
+        {
+            if (lane.Length >= clearance * 2f) return false;
+            return IsJunctionNode(lane.StartNodeId) && IsJunctionNode(lane.EndNodeId);
+        }
+
+        private bool IsJunctionNode(int nodeId)
+        {
+            return nodeId >= 0 && nodeId < _graph.Nodes.Count && _graph.Nodes[nodeId].Degree >= 3;
+        }
+
+        /// <summary>The destination projection clamped into the lane body; a too-short lane uses its midpoint.</summary>
+        private static float ResolveDirectedStopDistance(float laneLength, float projection, float clearance,
+            float entryAlong)
+        {
+            if (laneLength <= clearance * 2f) return Mathf.Clamp(laneLength * 0.5f, entryAlong, laneLength);
+
+            var low = Mathf.Max(clearance, entryAlong);
+            var high = laneLength - clearance;
+            return high < low ? Mathf.Clamp(entryAlong, 0f, laneLength) : Mathf.Clamp(projection, low, high);
+        }
+
+        /// <summary>Route metres measured to the real park point rather than the routing projection.</summary>
+        private void RecomputeDirectedRouteLength(TrafficRoute route)
+        {
+            var total = 0f;
+            for (var i = 0; i < route.Count; i++)
+            {
+                var lane = _graph.Lanes[route.LaneIdAt(i)];
+                var entry = i == 0 ? Mathf.Clamp(route.StartDistanceAlong, 0f, lane.Length) : 0f;
+                var exit = i == route.Count - 1 ? route.EndDistanceAlong : lane.Length;
+                total += Mathf.Max(0f, exit - entry);
+                if (i + 1 < route.Count)
+                {
+                    total += TrafficSuccessorPolicy.ConnectorGapMeters(_graph, route.LaneIdAt(i),
+                        route.LaneIdAt(i + 1));
+                }
+            }
+
+            route.LengthMeters = total;
         }
 
         private bool IsGraphSuccessor(int laneId, int nextLaneId)
@@ -239,7 +300,7 @@ namespace Zombera.World.Traffic
             return false;
         }
 
-        /// <summary>After a normal motion step: advance the cursor and park the car on the goal lane end.</summary>
+        /// <summary>After a normal motion step: advance the cursor and park the car on its goal lane stop.</summary>
         private void AdvanceDirectedRoute(TrafficSimCar car)
         {
             if (car.Route == null || car.IsParked) return;
@@ -252,16 +313,21 @@ namespace Zombera.World.Traffic
             if (car.Kinematics.LaneId != route.EndLaneId) return;
 
             var lane = _graph.Lanes[route.EndLaneId];
-            if (car.Kinematics.DistanceAlong < lane.Length - Mathf.Max(0.01f,
-                    _settings.DirectedArrivalToleranceMeters)) return;
+            var stopDistance = Mathf.Clamp(route.EndDistanceAlong, 0f, lane.Length);
+            var tolerance = Mathf.Max(0.01f, _settings.DirectedArrivalToleranceMeters);
+            if (car.Kinematics.DistanceAlong < stopDistance - tolerance) return;
 
-            ParkDirectedCar(car, lane);
+            // The motion model brakes down to the stop point; only park once that final creep has ended so
+            // the arrival never snaps a moving car to 0 m/s.
+            if (car.Kinematics.Speed > Mathf.Max(0f, _settings.DirectedParkSpeedMetersPerSecond)) return;
+
+            ParkDirectedCar(car, lane, stopDistance);
         }
 
-        private void ParkDirectedCar(TrafficSimCar car, TrafficLane lane)
+        private void ParkDirectedCar(TrafficSimCar car, TrafficLane lane, float stopDistance)
         {
-            var end = lane.SamplePosition(lane.Length);
-            var tangent = lane.SampleTangent(lane.Length);
+            var end = lane.SamplePosition(stopDistance);
+            var tangent = lane.SampleTangent(stopDistance);
             var forward = new Vector3(tangent.x, 0f, tangent.z);
             if (forward.sqrMagnitude < 0.000001f) forward = Vector3.forward;
             forward.Normalize();
@@ -276,7 +342,7 @@ namespace Zombera.World.Traffic
             car.DoorSide = doorSide;
             car.Position = curbPoint;
             car.Tangent = tangent;
-            car.Kinematics.DistanceAlong = lane.Length;
+            car.Kinematics.DistanceAlong = stopDistance;
             car.Kinematics.Speed = 0f;
             car.State = TrafficMotionState.LaneEnd;
             car.StoppedSeconds = 0f;
