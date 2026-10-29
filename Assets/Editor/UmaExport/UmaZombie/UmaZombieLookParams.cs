@@ -13,8 +13,20 @@ namespace Zombera.Editor
     [Serializable]
     public sealed class UmaZombieLookParams
     {
-        public Color zombieSkinTint = new(0.47f, 0.52f, 0.44f, 1f);
-        public float skinTintStrength = 0.75f;
+        /// <summary>Default skin darkening: the target luminance is this fraction of the civilian's.</summary>
+        public const float DefaultSkinDarken = 0.52f;
+
+        // The F14e calibration against the real Unity renders showed the bake multiplies the warm body
+        // texture in the DISPLAY (sRGB) domain by the linear skin colour, so the neutralising multiplier
+        // is the inverse of the texture's sRGB ratio, not of its linear ratio (F14d inverted the linear
+        // ratio and rendered bright blue). These are that inverse shape, normalised to max channel 1.0:
+        // male texture 1.000/0.741/0.582, female 1.000/0.846/0.725.
+        public Color zombieSkinTintMale = new(0.5736f, 0.7833f, 1.0f, 1f);
+        public Color zombieSkinTintFemale = new(0.7187f, 0.8553f, 1.0f, 1f);
+        public float skinTintStrength = 1.0f;
+
+        /// <summary>Target skin luminance × the civilian's (0..1); ≤ 0 means the 0.52 default.</summary>
+        public float skinDarken = DefaultSkinDarken;
 
         /// <summary>Uniform ± fraction applied to skin after the tint lerp (0.04 = ±4%).</summary>
         public float skinJitter = 0.04f;
@@ -38,6 +50,6 @@ namespace Zombera.Editor
         public bool addDecayOverlaysMale = true;
 
         /// <summary>Bumped when the parameter meaning changes, so stale sidecars can be told apart.</summary>
-        public int version = 1;
+        public int version = 3;
     }
 }

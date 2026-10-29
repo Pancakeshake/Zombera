@@ -190,15 +190,18 @@ namespace Zombera.Editor
         /// <summary>
         ///     Builds the zombie twin identity from a validated civilian sidecar. The profile, wardrobe,
         ///     race, seed and atlas are deep-copied, so applying the zombie look to the twin can never
-        ///     mutate the civilian it came from.
+        ///     mutate the civilian it came from. Non-null <paramref name="bakedSkin" />,
+        ///     <paramref name="bakedHair" /> and <paramref name="bakedEye" /> REPLACE the copied colours with
+        ///     what the bake produced; the civilian's originals are kept in the <c>civilian*Color</c> fields.
         /// </summary>
         public static ZombieSidecar MakeTwin(
-            CivilianSidecar civilian, string civilianPrefabGuid, int lookVersion, string lookHash)
+            CivilianSidecar civilian, string civilianPrefabGuid, int lookVersion, string lookHash,
+            SidecarColor bakedSkin = null, SidecarColor bakedHair = null, SidecarColor bakedEye = null)
         {
             if (civilian == null) throw new ArgumentNullException(nameof(civilian));
 
             var race = civilian.race ?? string.Empty;
-            return new ZombieSidecar
+            var twin = new ZombieSidecar
             {
                 race = civilian.race,
                 seed = civilian.seed,
@@ -210,6 +213,26 @@ namespace Zombera.Editor
                 lookVersion = lookVersion,
                 lookHash = lookHash ?? string.Empty
             };
+
+            ApplyBakedColours(twin, bakedSkin, bakedHair, bakedEye);
+            return twin;
+        }
+
+        // Every reader of a zombie sidecar's profile wants the twin's baked output (the body catalog
+        // copies profile.skinColor onto its entry), so the civilian's values move, not disappear.
+        private static void ApplyBakedColours(
+            ZombieSidecar twin, SidecarColor bakedSkin, SidecarColor bakedHair, SidecarColor bakedEye)
+        {
+            var profile = twin.profile;
+            if (profile == null) return;
+
+            twin.civilianSkinColor = CopyColor(profile.skinColor);
+            twin.civilianHairColor = CopyColor(profile.hairColor);
+            twin.civilianEyeColor = CopyColor(profile.eyeColor);
+
+            if (bakedSkin != null) profile.skinColor = CopyColor(bakedSkin);
+            if (bakedHair != null) profile.hairColor = CopyColor(bakedHair);
+            if (bakedEye != null) profile.eyeColor = CopyColor(bakedEye);
         }
 
         private static void ResolveEntry(int index, SidecarWardrobeAsset entry, IRecipeLocator locator,

@@ -24,6 +24,11 @@ namespace Zombera.OfflineTests
 
         private const int OrderingSeed = 20261027;
         private const float ChannelTolerance = 1e-5f;
+        private const string MaleRaceName = "HumanMale";
+        private const float MaxResultChroma = 0.04f;
+
+        // F14e calibration: implied sRGB skin texel ratio (R=1) measured from the real renders.
+        private static readonly Color MaleTextureRatio = new(1f, 0.741f, 0.582f, 1f);
 
         [Test]
         public void Skin_PreservesPresetLuminanceOrdering()
@@ -38,8 +43,8 @@ namespace Zombera.OfflineTests
                     Assert.That(Mathf.Abs(inputOrder), Is.EqualTo(1f),
                         $"Preset tones {i} and {j} must have different input luminance.");
 
-                    var skinnedI = UmaZombieLook.Skin(PresetSkinTones[i], OrderingSeed, p);
-                    var skinnedJ = UmaZombieLook.Skin(PresetSkinTones[j], OrderingSeed, p);
+                    var skinnedI = UmaZombieLook.Skin(PresetSkinTones[i], OrderingSeed, p, MaleRaceName);
+                    var skinnedJ = UmaZombieLook.Skin(PresetSkinTones[j], OrderingSeed, p, MaleRaceName);
                     var outputOrder = Mathf.Sign(Luminance(skinnedI) - Luminance(skinnedJ));
                     Assert.That(outputOrder, Is.EqualTo(inputOrder),
                         $"Skin() reordered preset {i} and {j}: input sign {inputOrder}, output sign {outputOrder}.");
@@ -48,16 +53,20 @@ namespace Zombera.OfflineTests
         }
 
         [Test]
-        public void Skin_SaturationAtMostQuarter_ForEveryPreset()
+        public void Skin_ResultAfterMaleTexture_StaysNearChromaTarget()
         {
+            // The multiplier itself is blue-ish; what must read grey is the PREDICTED RENDER, so the
+            // chroma assertion goes through the calibrated display-domain render model.
             var p = new UmaZombieLookParams();
 
             for (var i = 0; i < PresetSkinTones.Length; i++)
             {
-                var skinned = UmaZombieLook.Skin(PresetSkinTones[i], OrderingSeed, p);
-                Color.RGBToHSV(skinned, out _, out var saturation, out _);
-                Assert.That(saturation, Is.LessThanOrEqualTo(0.25f + ChannelTolerance),
-                    $"Preset {i} skin saturation {saturation} exceeded 0.25.");
+                var skinned = UmaZombieLook.Skin(PresetSkinTones[i], OrderingSeed, p, MaleRaceName);
+                var rendered = UmaZombieLook.Rendered(MaleTextureRatio, skinned);
+                var chroma = Mathf.Max(rendered.r, Mathf.Max(rendered.g, rendered.b)) -
+                             Mathf.Min(rendered.r, Mathf.Min(rendered.g, rendered.b));
+                Assert.That(chroma, Is.LessThanOrEqualTo(MaxResultChroma + ChannelTolerance),
+                    $"Preset {i} predicted render chroma {chroma} after the male texture exceeded {MaxResultChroma}.");
             }
         }
 
@@ -67,16 +76,16 @@ namespace Zombera.OfflineTests
             var p = new UmaZombieLookParams();
             var unjittered = new UmaZombieLookParams { skinJitter = 0f };
             var civilian = PresetSkinTones[2];
-            var baseline = UmaZombieLook.Skin(civilian, 12345, unjittered);
-            var first = UmaZombieLook.Skin(civilian, 12345, p);
-            var second = UmaZombieLook.Skin(civilian, 12345, p);
+            var baseline = UmaZombieLook.Skin(civilian, 12345, unjittered, MaleRaceName);
+            var first = UmaZombieLook.Skin(civilian, 12345, p, MaleRaceName);
+            var second = UmaZombieLook.Skin(civilian, 12345, p, MaleRaceName);
 
             AssertChannelsEqual(first, second, "Same seed must give the same colour.");
 
             var jitterDiffers = false;
             for (var seed = 0; seed < 8; seed++)
             {
-                var skinned = UmaZombieLook.Skin(civilian, seed, p);
+                var skinned = UmaZombieLook.Skin(civilian, seed, p, MaleRaceName);
                 AssertChannelWithinJitter(skinned.r, baseline.r, p.skinJitter);
                 AssertChannelWithinJitter(skinned.g, baseline.g, p.skinJitter);
                 AssertChannelWithinJitter(skinned.b, baseline.b, p.skinJitter);
@@ -120,7 +129,7 @@ namespace Zombera.OfflineTests
             };
             var civilian = new Color(0.74f, 0.54f, 0.38f, 0.37f);
 
-            var skin = UmaZombieLook.Skin(civilian, 7, p);
+            var skin = UmaZombieLook.Skin(civilian, 7, p, MaleRaceName);
             var hair = UmaZombieLook.Hair(civilian, p);
             var garment = UmaZombieLook.Garment(civilian, 7, 3, p);
             var iris = UmaZombieLook.Iris(p);
@@ -148,9 +157,11 @@ namespace Zombera.OfflineTests
 
             var mutations = new (string Name, Action<UmaZombieLookParams> Apply)[]
             {
-                ("zombieSkinTint", q => q.zombieSkinTint = new Color(0.48f, 0.52f, 0.44f, 1f)),
+                ("zombieSkinTintMale", q => q.zombieSkinTintMale = new Color(0.48f, 0.52f, 0.44f, 1f)),
+                ("zombieSkinTintFemale", q => q.zombieSkinTintFemale = new Color(0.48f, 0.52f, 0.44f, 1f)),
                 ("skinTintStrength", q => q.skinTintStrength = 0.74f),
                 ("skinJitter", q => q.skinJitter = 0.05f),
+                ("skinDarken", q => q.skinDarken = 0.71f),
                 ("irisColor", q => q.irisColor = new Color(0.79f, 0.80f, 0.74f, 1f)),
                 ("eyeBaseColor", q => q.eyeBaseColor = new Color(0.84f, 0.80f, 0.62f, 1f)),
                 ("hairDesaturate", q => q.hairDesaturate = 0.49f),
@@ -161,7 +172,7 @@ namespace Zombera.OfflineTests
                 ("grimeStrength", q => q.grimeStrength = 0.19f),
                 ("lipColor", q => q.lipColor = new Color(0.41f, 0.38f, 0.42f, 1f)),
                 ("addDecayOverlaysMale", q => q.addDecayOverlaysMale = false),
-                ("version", q => q.version = 2)
+                ("version", q => q.version = 4)
             };
 
             foreach (var mutation in mutations)

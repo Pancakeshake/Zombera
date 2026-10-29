@@ -37,21 +37,61 @@ namespace Zombera.Editor
         }
 
         /// <summary>
-        ///     Keeps the civilian's luminance, pulls saturation toward the zombie tint, then applies a
-        ///     deterministic ±<paramref name="p" />.skinJitter scale. Alpha is kept.
+        ///     Darkens the civilian to <paramref name="p" />.skinDarken of its luminance, pulls saturation
+        ///     toward the race's inverse (neutralising) zombie tint, then applies a deterministic
+        ///     ±<paramref name="p" />.skinJitter scale. Both the grey and the tint target the darkened
+        ///     luminance, so the whole result darkens. Alpha is kept.
         /// </summary>
-        public static Color Skin(Color civilian, int seed, UmaZombieLookParams p)
+        /// <param name="raceName">The baked race; an ordinal-ignore-case "Female" fragment picks the female tint.</param>
+        public static Color Skin(Color civilian, int seed, UmaZombieLookParams p, string raceName)
         {
             if (p == null) throw new ArgumentNullException(nameof(p));
 
-            var civilianLuminance = Luminance(civilian);
-            var grey = new Color(civilianLuminance, civilianLuminance, civilianLuminance, civilian.a);
-            var tint = ScaleTintToLuminance(p.zombieSkinTint, civilianLuminance);
+            var targetLuminance = Luminance(civilian) * EffectiveSkinDarken(p.skinDarken);
+            var grey = new Color(targetLuminance, targetLuminance, targetLuminance, civilian.a);
+            var tint = ScaleTintToLuminance(SkinTintForRace(p, raceName), targetLuminance);
             var skin = Color.Lerp(grey, tint, Mathf.Clamp01(p.skinTintStrength));
 
             var jitter = JitterFactor(seed, p.skinJitter);
             var jittered = new Color(skin.r * jitter, skin.g * jitter, skin.b * jitter, civilian.a);
             return ClampRgb(jittered);
+        }
+
+        // The crowd bodies are HumanMale / HumanFemale; anything without "Female" (including an empty
+        // race) takes the male tint, which is also the older single-tint look.
+        private static Color SkinTintForRace(UmaZombieLookParams p, string raceName)
+        {
+            var female = !string.IsNullOrEmpty(raceName) &&
+                         raceName.IndexOf("Female", StringComparison.OrdinalIgnoreCase) >= 0;
+            return female ? p.zombieSkinTintFemale : p.zombieSkinTintMale;
+        }
+
+        // F14e calibration exponents, fitted per channel from the real F14b (tan) and F14d (blue)
+        // Unity renders: rendered_sRGB = texture_sRGB * skin_linear^exponent. p = 1 is a plain
+        // display-domain multiply; the fitted values are within 4% of it. The F14d model assumed a
+        // LINEAR multiply, which predicts neutral for its inverse-linear tint and is why it rendered
+        // blue. Kept public so the offline tests can assert the real rendered colour of a pick.
+        public const float RenderedRedExponent = 0.890f;
+        public const float RenderedGreenExponent = 0.963f;
+        public const float RenderedBlueExponent = 0.974f;
+
+        /// <summary>
+        ///     The calibrated rendered colour of a skin texel: the sRGB-encoded body texture multiplied,
+        ///     in the display domain, by the linear skin colour raised to its per-channel exponent.
+        ///     Purely a prediction/model helper for tuning and tests; it does not run during a bake.
+        /// </summary>
+        public static Color Rendered(Color skinTexelSrgb, Color skin)
+        {
+            return new Color(
+                RenderedChannel(skinTexelSrgb.r, skin.r, RenderedRedExponent),
+                RenderedChannel(skinTexelSrgb.g, skin.g, RenderedGreenExponent),
+                RenderedChannel(skinTexelSrgb.b, skin.b, RenderedBlueExponent),
+                skinTexelSrgb.a);
+        }
+
+        private static float RenderedChannel(float texel, float skin, float exponent)
+        {
+            return Mathf.Clamp01(texel * Mathf.Pow(Mathf.Clamp01(skin), exponent));
         }
 
         /// <summary>The iris colour (pale grey by default), clamped to 0..1.</summary>
@@ -119,6 +159,14 @@ namespace Zombera.Editor
 
             var hash = Fnv1a64(BuildParamsText(p));
             return hash.ToString("x16", CultureInfo.InvariantCulture);
+        }
+
+        // A look asset serialized before skinDarken existed deserializes it as 0; treat that (and any
+        // negative) as the default rather than baking a black twin. Values above 1 mean "no darkening".
+        private static float EffectiveSkinDarken(float configured)
+        {
+            if (configured <= 0f) return UmaZombieLookParams.DefaultSkinDarken;
+            return Mathf.Clamp01(configured);
         }
 
         /// <summary>Scales the tint's RGB so its luminance matches the civilian's, preserving ordering.</summary>
@@ -205,9 +253,11 @@ namespace Zombera.Editor
         private static string BuildParamsText(UmaZombieLookParams p)
         {
             var text = new StringBuilder(320);
-            AppendColor(text, "zombieSkinTint", p.zombieSkinTint);
+            AppendColor(text, "zombieSkinTintMale", p.zombieSkinTintMale);
+            AppendColor(text, "zombieSkinTintFemale", p.zombieSkinTintFemale);
             AppendFloat(text, "skinTintStrength", p.skinTintStrength);
             AppendFloat(text, "skinJitter", p.skinJitter);
+            AppendFloat(text, "skinDarken", EffectiveSkinDarken(p.skinDarken));
             AppendColor(text, "irisColor", p.irisColor);
             AppendColor(text, "eyeBaseColor", p.eyeBaseColor);
             AppendFloat(text, "hairDesaturate", p.hairDesaturate);

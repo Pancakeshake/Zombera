@@ -79,7 +79,8 @@ namespace Zombera.Editor
 
     /// <summary>
     ///     The shape of <c>Zombie_&lt;race&gt;_&lt;seed&gt;.zombie.json</c>: the civilian sidecar flattened
-    ///     plus the twin identity and the look that produced it.
+    ///     plus the twin identity and the look that produced it. <c>profile</c> holds the twin's BAKED
+    ///     output colours; the civilian's originals are kept in the <c>civilian*Color</c> fields.
     /// </summary>
     [Serializable]
     public sealed class ZombieSidecar : CivilianSidecar
@@ -95,5 +96,14 @@ namespace Zombera.Editor
 
         /// <summary>Hash of the look settings that baked the twin.</summary>
         public string lookHash;
+
+        /// <summary>The civilian's original skin, kept beside the twin's baked output in <c>profile</c>.</summary>
+        public SidecarColor civilianSkinColor;
+
+        /// <summary>The civilian's original hair, kept beside the twin's baked output in <c>profile</c>.</summary>
+        public SidecarColor civilianHairColor;
+
+        /// <summary>The civilian's original iris, kept beside the twin's baked output in <c>profile</c>.</summary>
+        public SidecarColor civilianEyeColor;
     }
 }

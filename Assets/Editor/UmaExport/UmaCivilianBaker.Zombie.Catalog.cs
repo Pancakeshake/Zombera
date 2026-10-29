@@ -14,6 +14,7 @@ using System.Text;
 using UnityEditor;
 using UnityEngine;
 using Zombera.AI;
+using Zombera.UI.Menus.CharacterCreation;
 
 namespace Zombera.Editor
 {
@@ -28,16 +29,21 @@ namespace Zombera.Editor
 
         /// <summary>
         ///     Writes <c>Zombie_&lt;race&gt;_&lt;seed&gt;.zombie.json</c> beside a twin. The look version and
-        ///     hash come from the parameters the twin was actually baked with.
+        ///     hash come from the parameters the twin was actually baked with, and the profile colours are
+        ///     the twin's baked output, read back from the profile sidecar the bake captured.
         /// </summary>
         private static void WriteZombieSidecar(CivilianBakeRequest request, CivilianSidecar civilian, UmaZombieTag tag)
         {
             if (civilian == null) return;
 
             var look = tag != null && tag.Look != null ? tag.Look : new UmaZombieLookParams();
+            var baked = ReadBakedTwinProfile(request);
             var twin = ZombieSidecarReader.MakeTwin(
                 civilian, tag != null ? tag.CivilianPrefabGuid : string.Empty,
-                look.version, UmaZombieLook.ParamsHash(look));
+                look.version, UmaZombieLook.ParamsHash(look),
+                baked != null ? ToSidecarColor(baked.skinColor) : null,
+                baked != null ? ToSidecarColor(baked.hairColor) : null,
+                baked != null ? ToSidecarColor(baked.eyeColor) : null);
 
             var relative = ZombieTwinsFolder + "/" + ZombieNamePrefix + request.RaceName + "_" +
                            request.Seed.ToString(CultureInfo.InvariantCulture) + ZombieSidecarSuffix;
@@ -53,6 +59,35 @@ namespace Zombera.Editor
                 Debug.LogWarning("[UmaCivilianBaker] could not write zombie sidecar " + relative + ": " +
                                  exception.Message);
             }
+        }
+
+        /// <summary>
+        ///     The twin's own <c>.profile.json</c> is written by the bake from the CAPTURED profile, i.e. what
+        ///     UMA actually produced, so it is the truthful source for the twin's output colours. Null when
+        ///     the capture sidecar is absent or unreadable; the sidecar then falls back to the civilian's.
+        /// </summary>
+        private static CharacterAppearanceProfile ReadBakedTwinProfile(CivilianBakeRequest request)
+        {
+            var relative = request.TargetFolder + "/" + request.PrefabName + SidecarSuffix;
+            var absolute = ProjectFolder(relative);
+            if (!File.Exists(absolute)) return null;
+
+            try
+            {
+                var sidecar = JsonUtility.FromJson<CivilianProfileSidecar>(File.ReadAllText(absolute));
+                return sidecar != null ? sidecar.profile : null;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("[UmaCivilianBaker] could not read baked twin profile " + relative + ": " +
+                                 exception.Message);
+                return null;
+            }
+        }
+
+        private static SidecarColor ToSidecarColor(Color color)
+        {
+            return new SidecarColor { r = color.r, g = color.g, b = color.b, a = color.a };
         }
 
         /// <summary>

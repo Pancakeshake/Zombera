@@ -50,7 +50,7 @@ namespace Zombera.Editor
             if (!request.IsZombie || profile == null) return;
 
             var look = ZombieLook(request);
-            profile.skinColor = UmaZombieLook.Skin(profile.skinColor, request.Seed, look);
+            profile.skinColor = UmaZombieLook.Skin(profile.skinColor, request.Seed, look, request.RaceName);
             profile.hairColor = UmaZombieLook.Hair(profile.hairColor, look);
             profile.eyeColor = UmaZombieLook.Iris(look);
         }
