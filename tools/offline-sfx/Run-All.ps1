@@ -1,6 +1,6 @@
 #requires -Version 5.1
 <#
-    One-command offline build + test for the staged SFX service (v1/v1b, v2a, v2b, v2c, v3a, v3c, v3d, v3e, v3f, v3g). No Unity, no dotnet test.
+    One-command offline build + test for the staged SFX service (v1/v1b, v2a, v2b, v2c, v3a, v3c, v3d, v3e, v3f, v3g, v3h). No Unity, no dotnet test.
 
       -Stage v1 (default) reads artifacts\sfx\stage; -Stage v2a reads stage-v2a; -Stage v2b reads stage-v2b;
       -Stage v2c reads stage-v2c; -Stage v3a reads stage-v3a; -Stage v3c reads stage-v3c; -Stage v3d reads stage-v3d.
@@ -11,6 +11,8 @@
       -Stage v3g reads stage-v3g, points ZOMBERA_SFX_MAPPING at stage-v3g\mapping.md (50 rows) and loads BOTH
       harness-only stubs: Zombera.AI.StealthContract (still needed by the stealth partial) and
       Zombera.Gameplay.WeaponContract (WeaponEvents.cs; the live Zombera.Gameplay.dll lacks those types).
+      -Stage v3h reads stage-v3h (stage-v3d + graze routing) and points ZOMBERA_SFX_MAPPING at
+      stage-v3h\mapping.md (38 rows); no harness-only stub is needed (v3h has no stealth/weapon partial).
 
       -RunRootOverride <path> redirects every build/log/test output (and the legacy test root) under that path,
       so an earlier frozen stage can be re-verified without writing its own runs\<stage> folder.
@@ -22,7 +24,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g')] [string]$Stage = 'v1',
+    [ValidateSet('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h')] [string]$Stage = 'v1',
     [string]$RunRootOverride = ''
 )
 
@@ -30,7 +32,11 @@ $ErrorActionPreference = 'Stop'
 $labRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = (Resolve-Path (Join-Path $labRoot '..\..')).Path
 $compileRoot = Join-Path $labRoot 'compile'
-if ($Stage -eq 'v3g') {
+if ($Stage -eq 'v3h') {
+    $stageRoot = Join-Path $repoRoot 'artifacts\sfx\stage-v3h'
+    $runRoot = Join-Path $repoRoot 'artifacts\sfx\runs\v3h'
+}
+elseif ($Stage -eq 'v3g') {
     $stageRoot = Join-Path $repoRoot 'artifacts\sfx\stage-v3g'
     $runRoot = Join-Path $repoRoot 'artifacts\sfx\runs\v3g'
 }
@@ -122,10 +128,10 @@ function Initialize-LegacyTestRoot([string]$SourceRoot, [string]$LegacyRoot) {
     return $LegacyRoot
 }
 
-if ($Stage -eq 'v3a' -or $Stage -eq 'v3c' -or $Stage -eq 'v3d' -or $Stage -eq 'v3e' -or $Stage -eq 'v3f' -or $Stage -eq 'v3g') {
+if ($Stage -eq 'v3a' -or $Stage -eq 'v3c' -or $Stage -eq 'v3d' -or $Stage -eq 'v3e' -or $Stage -eq 'v3f' -or $Stage -eq 'v3g' -or $Stage -eq 'v3h') {
     $env:ZOMBERA_SFX_MANIFEST = Join-Path $stageRoot 'Assets\Editor\Audio\sfx-manifest.json'
     Remove-Item Env:ZOMBERA_ROOT -ErrorAction SilentlyContinue
-    if ($Stage -eq 'v3d' -or $Stage -eq 'v3e' -or $Stage -eq 'v3f' -or $Stage -eq 'v3g') {
+    if ($Stage -eq 'v3d' -or $Stage -eq 'v3e' -or $Stage -eq 'v3f' -or $Stage -eq 'v3g' -or $Stage -eq 'v3h') {
         $env:ZOMBERA_SFX_MAPPING = Join-Path $stageRoot 'mapping.md'
     }
     else {
