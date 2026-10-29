@@ -27,6 +27,7 @@ namespace Zombera.World.Traffic
         private readonly List<TrafficSimCar> _cars;
         private readonly Stack<TrafficSimCar> _free = new();
         private readonly List<TrafficSpawnEvent> _spawned = new();
+        private readonly List<TrafficSpawnEvent> _pendingSpawnEvents = new();
         private readonly List<TrafficDespawnEvent> _despawned = new();
         private readonly List<TrafficHonkEvent> _honked = new();
         private readonly List<int> _playerBlockedLanes = new();
@@ -123,6 +124,11 @@ namespace Zombera.World.Traffic
             _spawned.Clear();
             _despawned.Clear();
             _honked.Clear();
+            // A request issued between ticks spawned already (so the caller has its id); publish its
+            // bind event in this step's list, or ApplySimulation would never see it.
+            for (var i = 0; i < _pendingSpawnEvents.Count; i++) _spawned.Add(_pendingSpawnEvents[i]);
+            _pendingSpawnEvents.Clear();
+            BeginDirectedStep(focus);
             if (!IsReady) return;
 
             var dt = Mathf.Max(0f, deltaTime);
@@ -144,6 +150,7 @@ namespace Zombera.World.Traffic
 
             _reservations.Clear();
             _spawnCooldown = 0f;
+            _pendingSpawnEvents.Clear();
         }
 
         private void TickCars(float deltaTime, bool hasPlayer, Vector3 playerPosition)
@@ -163,6 +170,21 @@ namespace Zombera.World.Traffic
                     continue;
                 }
 
+                if (car.IsParked)
+                {
+                    _neighbourKinematics[i] = car.Kinematics;
+                    continue;
+                }
+
+                var forcedNext = -1;
+                var holdAtLaneEnd = false;
+                if (car.IsDirected &&
+                    !TryPrepareDirectedMotion(car, out forcedNext, out holdAtLaneEnd))
+                {
+                    _neighbourKinematics[i] = car.Kinematics;
+                    continue;
+                }
+
                 var gap = NearestGapAhead(i, count);
                 gap = Mathf.Min(gap, NearestUTurnMergeGapAhead(car.Kinematics));
                 var playerGap = ResolvePlayerGap(car, hasPlayer, playerPosition);
@@ -173,7 +195,7 @@ namespace Zombera.World.Traffic
                 var result = TrafficCarMotion.Step(_graph, _polylines, ref car.Kinematics, deltaTime,
                     _settings.Motion,
                     new TrafficMotionObstacles(gap, playerGap, junctionBlocked, _playerBlockedLanes),
-                    car.RandomSeed++);
+                    car.RandomSeed++, forcedNext, holdAtLaneEnd);
 
                 if (result.UsedJunctionJoin)
                 {
@@ -185,12 +207,14 @@ namespace Zombera.World.Traffic
                 car.Tangent = result.Tangent;
                 car.State = result.State;
                 car.StoppedSeconds = result.Speed <= 0.001f ? car.StoppedSeconds + deltaTime : 0f;
+                if (car.IsDirected) AdvanceDirectedRoute(car);
                 UpdatePlayerBlock(car, deltaTime, hasPlayer, playerPosition, playerGap, chainBlocked);
                 _neighbourKinematics[i] = car.Kinematics;
                 ReleaseReservationAfterJoin(car);
             }
 
             RecycleCarsAtDeadEnds();
+            ProcessDirectedFailures();
         }
 
         /// <summary>
@@ -203,6 +227,7 @@ namespace Zombera.World.Traffic
             for (var i = _cars.Count - 1; i >= 0; i--)
             {
                 if (_cars[i].State != TrafficMotionState.LaneEnd) continue;
+                if (_cars[i].IsDirected) continue;
                 RemoveCarAt(i, TrafficDespawnReason.DeadEndRecycle);
                 DeadEndRecycles++;
             }
@@ -220,7 +245,7 @@ namespace Zombera.World.Traffic
             _spawnCooldown -= deltaTime;
             _spawnRecheckCooldown -= deltaTime;
 
-            if (target <= 0 || _cars.Count >= target)
+            if (target <= 0 || AmbientCount() >= target)
             {
                 if (!targetChanged && _spawnRecheckCooldown > 0f) return;
                 _spawnRecheckCooldown = Mathf.Max(0.05f, _settings.SpawnRecheckSeconds);
@@ -239,6 +264,7 @@ namespace Zombera.World.Traffic
             for (var i = _cars.Count - 1; i >= 0; i--)
             {
                 var car = _cars[i];
+                if (car.IsDirected) continue;
                 var distance = TrafficSpawnPolicy.HorizontalDistance(car.Position, focus);
                 if (distance >= _settings.DespawnHardRadiusMeters)
                 {
@@ -246,11 +272,22 @@ namespace Zombera.World.Traffic
                     continue;
                 }
 
-                var aboveTarget = _cars.Count > target;
+                var aboveTarget = AmbientCount() > target;
                 if (!TrafficSpawnPolicy.ShouldDespawn(distance, aboveTarget,
                         _settings.DespawnSoftRadiusMeters, _settings.DespawnHardRadiusMeters)) continue;
                 RemoveCarAt(i, TrafficDespawnReason.OverTarget);
             }
+        }
+
+        private int AmbientCount()
+        {
+            var count = 0;
+            for (var i = 0; i < _cars.Count; i++)
+            {
+                if (!_cars[i].IsDirected) count++;
+            }
+
+            return count;
         }
 
         private void TrySpawnOne(Vector3 focus)
@@ -310,6 +347,18 @@ namespace Zombera.World.Traffic
             car.HonkCount = 0;
             car.IsTurningAround = false;
             car.UTurnElapsed = 0f;
+            car.Kind = VehicleKind.Civilian;
+            car.IsDirected = false;
+            car.IsParked = false;
+            car.Route = null;
+            car.RouteIndex = 0;
+            car.Destination = Vector3.zero;
+            car.Priority = 0f;
+            car.EstimatedSeconds = 0f;
+            car.RequestedAtSeconds = 0f;
+            car.CurbPoint = Vector3.zero;
+            car.DoorSide = Vector3.zero;
+            car.NextRerouteSeconds = 0f;
             _cars.Add(car);
             SpawnedTotal++;
             _spawned.Add(new TrafficSpawnEvent(car.Id, car.PrefabIndex, laneId, distanceAlong, position, tangent));

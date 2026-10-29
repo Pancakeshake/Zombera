@@ -89,6 +89,15 @@ namespace Zombera.World.Traffic
         ///     obeys the nearest of: the road-class speed limit, the gap to its leader, the junction
         ///     reservation, and the player corridor.
         /// </summary>
+        /// <param name="forcedNextLaneId">
+        ///     A directed car's next route lane, or -1 for the ordinary random successor policy. The id is
+        ///     only adopted when the graph already lists it as a successor, so a broken route stops the car
+        ///     instead of teleporting it across a gap.
+        /// </param>
+        /// <param name="holdAtLaneEnd">
+        ///     True on the final lane of a directed route: no successor is chosen, so the car brakes to a
+        ///     stop at the lane end instead of driving on around the graph.
+        /// </param>
         public static TrafficMotionResult Step(
             TrafficLaneGraph graph,
             IReadOnlyList<RoadPolyline> roads,
@@ -96,7 +105,9 @@ namespace Zombera.World.Traffic
             float deltaTime,
             TrafficMotionSettings settings,
             in TrafficMotionObstacles obstacles,
-            int randomValue)
+            int randomValue,
+            int forcedNextLaneId = -1,
+            bool holdAtLaneEnd = false)
         {
             if (graph == null || !graph.IsValidLane(kinematics.LaneId) || settings == null)
                 return new TrafficMotionResult(Vector3.zero, Vector3.forward, 0f, TrafficMotionState.LaneEnd);
@@ -105,19 +116,27 @@ namespace Zombera.World.Traffic
             var lane = graph.Lanes[kinematics.LaneId];
             var usedJunctionJoin = false;
             var isUTurn = false;
-            if (kinematics.NextLaneId < 0 &&
+            if (!holdAtLaneEnd && kinematics.NextLaneId < 0 &&
                 kinematics.DistanceAlong + settings.SuccessorLookAheadMeters >= lane.Length)
             {
-                var choice = TrafficSuccessorPolicy.ChooseNext(graph, kinematics.LaneId, randomValue,
-                    settings.MaximumConnectorGapMeters, settings.JunctionJoinRadiusMeters,
-                    obstacles.PlayerBlockedLaneIds);
-                if (choice.LaneId >= 0)
+                if (forcedNextLaneId >= 0 && IsSuccessor(graph, kinematics.LaneId, forcedNextLaneId))
                 {
-                    kinematics.NextLaneId = choice.LaneId;
-                    kinematics.NextJoinRadiusMeters =
-                        choice.UsesJunctionJoin ? settings.JunctionJoinRadiusMeters : 0f;
-                    usedJunctionJoin = choice.UsesJunctionJoin;
-                    isUTurn = choice.IsUTurn;
+                    kinematics.NextLaneId = forcedNextLaneId;
+                    kinematics.NextJoinRadiusMeters = 0f;
+                }
+                else if (forcedNextLaneId < 0)
+                {
+                    var choice = TrafficSuccessorPolicy.ChooseNext(graph, kinematics.LaneId, randomValue,
+                        settings.MaximumConnectorGapMeters, settings.JunctionJoinRadiusMeters,
+                        obstacles.PlayerBlockedLaneIds);
+                    if (choice.LaneId >= 0)
+                    {
+                        kinematics.NextLaneId = choice.LaneId;
+                        kinematics.NextJoinRadiusMeters =
+                            choice.UsesJunctionJoin ? settings.JunctionJoinRadiusMeters : 0f;
+                        usedJunctionJoin = choice.UsesJunctionJoin;
+                        isUTurn = choice.IsUTurn;
+                    }
                 }
             }
 
@@ -241,6 +260,17 @@ namespace Zombera.World.Traffic
         {
             var braking = Mathf.Max(0.1f, brakingMetersPerSecondSquared);
             return Mathf.Sqrt(2f * braking * Mathf.Max(0f, distanceMeters));
+        }
+
+        private static bool IsSuccessor(TrafficLaneGraph graph, int laneId, int candidateLaneId)
+        {
+            var successors = graph.GetSuccessors(laneId);
+            for (var i = 0; i < successors.Count; i++)
+            {
+                if (successors[i].LaneId == candidateLaneId) return true;
+            }
+
+            return false;
         }
 
         private static bool IsFinite(float value)

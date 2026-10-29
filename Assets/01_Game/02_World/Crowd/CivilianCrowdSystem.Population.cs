@@ -60,6 +60,7 @@ namespace Zombera.World.Crowd
             if (prefab == null) return null;
 
             var instance = TakeFromPool(prefab);
+            EnsureClickCollider(instance);
             var visual = instance.GetComponent<CivilianVisual>();
             instance.transform.SetParent(_crowdRoot, false);
             instance.transform.SetPositionAndRotation(civilian.Position,
@@ -104,13 +105,7 @@ namespace Zombera.World.Crowd
 
             if (bound.Instance == null) return;
             bound.Instance.SetActive(false);
-            if (!_pools.TryGetValue(bound.Prefab, out var pool))
-            {
-                pool = new Queue<GameObject>(8);
-                _pools[bound.Prefab] = pool;
-            }
-
-            pool.Enqueue(bound.Instance);
+            PoolFor(bound.Prefab).Enqueue(bound.Instance);
         }
 
         private void ReturnAllCivilians()
@@ -119,13 +114,7 @@ namespace Zombera.World.Crowd
             {
                 if (bound.Instance == null) continue;
                 bound.Instance.SetActive(false);
-                if (!_pools.TryGetValue(bound.Prefab, out var pool))
-                {
-                    pool = new Queue<GameObject>(8);
-                    _pools[bound.Prefab] = pool;
-                }
-
-                pool.Enqueue(bound.Instance);
+                PoolFor(bound.Prefab).Enqueue(bound.Instance);
             }
 
             _bindings.Clear();

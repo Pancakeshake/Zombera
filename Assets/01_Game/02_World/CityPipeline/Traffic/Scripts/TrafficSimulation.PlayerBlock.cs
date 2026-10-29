@@ -37,6 +37,10 @@ namespace Zombera.World.Traffic
                     !directlyBlocked));
             }
 
+            // A directed (police/armed) car is exempt from the give-up U-turn: it stops and waits for the
+            // player instead of turning around and abandoning its route.
+            if (car.IsDirected) return;
+
             if (car.PlayerBlockedSeconds < motion.PlayerBlockGiveUpSeconds) return;
             if (ElapsedSeconds < car.NextUTurnAttemptSeconds) return;
 

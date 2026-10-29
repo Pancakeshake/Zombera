@@ -60,6 +60,12 @@ namespace Zombera.World.Crowd
         [Header("Sidewalk graph")]
         [SerializeField] [Min(1f)] private float _cornerLinkRadiusMeters = 10f;
 
+        [Header("Holding")]
+        [Tooltip("Most civilians NPC dialogue may hold at once; 0 disables holds.")]
+        [SerializeField] [Min(0)] private int _maxHeld = 4;
+        [Tooltip("Seconds a hold survives before it auto-releases back to sidewalk life.")]
+        [SerializeField] [Min(1f)] private float _holdSafetyTimeoutSeconds = 120f;
+
         [Header("Adoption")]
         [Tooltip("Main-thread adoption/binding work admitted per frame, milliseconds. One whole step is always " +
                  "allowed; the budget bounds how many follow it in the same frame.")]
@@ -310,6 +316,15 @@ namespace Zombera.World.Crowd
                 return false;
             }
 
+            // A hold is exempt from the graph-rebuild Reset, and this path drops the whole simulation, so
+            // the rebuild waits: nothing is lost, and every hold auto-resumes within
+            // HoldSafetyTimeoutSeconds even if it is never released explicitly.
+            if (HeldCivilianCount > 0)
+            {
+                LogWaitReasonOnce(CityRoadWaitReason.Building);
+                return _graph != null && _graph.PathCount > 0;
+            }
+
             // Resolve the scene-owned settings HERE, on the main thread, and capture plain values for the
             // worker: the task must not touch the builder, its settings asset or SampleGroundHeight.
             var builder = _roadSource.Builder;
@@ -381,6 +396,8 @@ namespace Zombera.World.Crowd
                 SpawnIntervalSeconds = Mathf.Max(MinimumIntervalSeconds, _spawnIntervalSeconds),
                 PrefabCount = _catalog != null ? _catalog.Count : 0,
                 ResolveBodyId = _catalog != null ? (Func<string, int>)_catalog.IndexOfBodyId : null,
+                MaxHeld = _maxHeld,
+                HoldSafetyTimeoutSeconds = Mathf.Max(1f, _holdSafetyTimeoutSeconds),
                 Walk = BuildWalkSettings()
             };
         }

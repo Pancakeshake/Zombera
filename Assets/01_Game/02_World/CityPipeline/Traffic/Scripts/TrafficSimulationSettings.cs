@@ -2,6 +2,14 @@ using UnityEngine;
 
 namespace Zombera.World.Traffic
 {
+    /// <summary>Why a car is on the road: ambient traffic or a directed (requested) responder.</summary>
+    public enum VehicleKind : byte
+    {
+        Civilian = 0,
+        Police = 1,
+        ArmedResponse = 2
+    }
+
     /// <summary>
     ///     Tuning for the pure <see cref="TrafficSimulation" />: the active-car budget, the streaming ring
     ///     and the spawn attempt count, plus the motion settings the arc-length car model reads.
@@ -10,6 +18,33 @@ namespace Zombera.World.Traffic
     {
         public int MaxActiveCars = 14;
         public float SpawnIntervalSeconds = 0.5f;
+
+        /// <summary>Directed cars the service may hold at once, separate from <see cref="MaxActiveCars" />.</summary>
+        public int MaxDirectedCars = 4;
+
+        /// <summary>A directed car must spawn at least this far from the focus/player.</summary>
+        public float DirectedSpawnMinDistanceMeters = 120f;
+
+        /// <summary>Outer edge of the directed spawn band; clamped above the minimum.</summary>
+        public float DirectedSpawnMaxDistanceMeters = 200f;
+
+        /// <summary>Candidate spawn points scored by route length before a directed car is created.</summary>
+        public int DirectedCandidateCount = 12;
+
+        /// <summary>Cruise speed the travel-time estimate assumes; actual speed varies by road class.</summary>
+        public float DirectedEstimateCruiseMetersPerSecond = 8f;
+
+        /// <summary>Lateral offset from the lane centreline to the kerb parking point.</summary>
+        public float CurbOffsetMeters = 2.5f;
+
+        /// <summary>Left-hand traffic puts the kerb/sidewalk on the driver's left.</summary>
+        public bool LeftHandTraffic = true;
+
+        /// <summary>Distance from the goal lane end at which a directed car is considered arrived.</summary>
+        public float DirectedArrivalToleranceMeters = 1f;
+
+        /// <summary>Seconds a directed car waits before retrying a broken route.</summary>
+        public float DirectedRerouteRetrySeconds = 1f;
 
         /// <summary>
         ///     Minimum seconds between spawn re-checks while the budget is zero or already met. Without
@@ -102,6 +137,42 @@ namespace Zombera.World.Traffic
 
         /// <summary>The planned manoeuvre; only meaningful while <see cref="IsTurningAround" />.</summary>
         public TrafficUTurnPlan UTurnPlan;
+
+        /// <summary>Civilian for ambient traffic; Police/ArmedResponse for a directed request.</summary>
+        public VehicleKind Kind;
+
+        /// <summary>True while this car follows an explicit <see cref="Route" /> instead of the random policy.</summary>
+        public bool IsDirected;
+
+        /// <summary>Planned lane route; null for ambient cars. Owned by this car and reused across re-routes.</summary>
+        public TrafficRoute Route;
+
+        /// <summary>Index into <see cref="Route" /> of the lane the car is currently on.</summary>
+        public int RouteIndex;
+
+        /// <summary>Directed request destination, kept for a re-route after the graph changes.</summary>
+        public Vector3 Destination;
+
+        /// <summary>Caller priority of the directed request, for telemetry and future pre-emption.</summary>
+        public float Priority;
+
+        /// <summary>Travel-time estimate captured when the directed request was accepted.</summary>
+        public float EstimatedSeconds;
+
+        /// <summary>Simulation time the directed request was accepted.</summary>
+        public float RequestedAtSeconds;
+
+        /// <summary>True once a directed car has stopped at its goal curb point.</summary>
+        public bool IsParked;
+
+        /// <summary>Curb-side parking point emitted with the arrival event.</summary>
+        public Vector3 CurbPoint;
+
+        /// <summary>Unit horizontal vector from the car toward the sidewalk, emitted with the arrival event.</summary>
+        public Vector3 DoorSide;
+
+        /// <summary>Earliest simulation time the next route-break retry may run.</summary>
+        public float NextRerouteSeconds;
     }
 
     /// <summary>One honk raised this step by a car whose player block lasted long enough.</summary>
@@ -130,13 +201,35 @@ namespace Zombera.World.Traffic
         Rebuilt = 2,
 
         /// <summary>The car reached a lane end with no reachable continuation and was respawned.</summary>
-        DeadEndRecycle = 3
+        DeadEndRecycle = 3,
+
+        /// <summary>A directed car could not re-route after its route broke.</summary>
+        DirectedFailed = 4
+    }
+
+    /// <summary>A directed car reached its goal and parked at the kerb.</summary>
+    public readonly struct TrafficArrivalEvent
+    {
+        public TrafficArrivalEvent(int carId, Vector3 curbPoint, Vector3 doorSide)
+        {
+            CarId = carId;
+            CurbPoint = curbPoint;
+            DoorSide = doorSide;
+        }
+
+        public int CarId { get; }
+
+        /// <summary>World point at the kerb where the car stopped.</summary>
+        public Vector3 CurbPoint { get; }
+
+        /// <summary>Unit horizontal vector from the car toward the sidewalk.</summary>
+        public Vector3 DoorSide { get; }
     }
 
     public readonly struct TrafficSpawnEvent
     {
         public TrafficSpawnEvent(int carId, int prefabIndex, int laneId, float distanceAlong,
-            Vector3 position, Vector3 tangent)
+            Vector3 position, Vector3 tangent, VehicleKind kind = VehicleKind.Civilian)
         {
             CarId = carId;
             PrefabIndex = prefabIndex;
@@ -144,10 +237,14 @@ namespace Zombera.World.Traffic
             DistanceAlong = distanceAlong;
             Position = position;
             Tangent = tangent;
+            Kind = kind;
         }
 
         public int CarId { get; }
         public int PrefabIndex { get; }
+
+        /// <summary>Civilian for ambient traffic, or the directed vehicle kind the host must tint.</summary>
+        public VehicleKind Kind { get; }
         public int LaneId { get; }
         public float DistanceAlong { get; }
         public Vector3 Position { get; }

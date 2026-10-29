@@ -50,6 +50,11 @@ namespace Zombera.World.Crowd
         private const float DefaultRunSpeedMaxMetersPerSecond = 3.8f;
         private const float DefaultAccelerationSeconds = 0.5f;
 
+        /// <summary>A hold turns its civilian 180° in this many seconds.</summary>
+        private const float HoldTurnAroundSeconds = 0.3f;
+
+        private const float HoldTurnDegreesPerSecond = 180f / HoldTurnAroundSeconds;
+
         private readonly SidewalkGraph _graph;
         private readonly Func<Vector2, float> _sampleGroundHeight;
         private readonly CivilianWalkSettings _settings;
@@ -76,6 +81,7 @@ namespace Zombera.World.Crowd
         private float _currentSpeed;
         private float _stepSpeed;
         private bool _isFleeing;
+        private bool _held;
 
         public CivilianWalker(
             SidewalkGraph graph,
@@ -179,8 +185,8 @@ namespace Zombera.World.Crowd
             ? 0f
             : (_isFleeing ? _runSpeed : _walkSpeed);
 
-        /// <summary>Idle while paused, Run only while fleeing, Walk otherwise.</summary>
-        public CivilianGait Gait => IsPaused
+        /// <summary>Idle while paused or held, Run only while fleeing, Walk otherwise.</summary>
+        public CivilianGait Gait => IsPaused || _held
             ? CivilianGait.Idle
             : (_isFleeing ? CivilianGait.Run : CivilianGait.Walk);
 
@@ -189,12 +195,57 @@ namespace Zombera.World.Crowd
 
         public void SetFleeing(bool fleeing) => _isFleeing = fleeing;
 
+        /// <summary>True while an NPC interaction freezes this walker for a hold.</summary>
+        public bool IsHeld => _held;
+
+        /// <summary>
+        ///     Freezes the walker in place: <see cref="Tick" /> returns immediately, the animator reads Idle and
+        ///     the pause timer is cleared so a Resume starts walking instead of finishing an old pause.
+        /// </summary>
+        public void SetHeld(bool held)
+        {
+            _held = held;
+            if (!held) return;
+
+            _pauseRemaining = 0f;
+            _speed01 = 0f;
+            _currentSpeed = 0f;
+            _stepSpeed = 0f;
+        }
+
+        /// <summary>
+        ///     Turns a held walker toward a world point at the hold's 180°-in-0.3 s rate, so the facing is
+        ///     smoothed instead of snapping.
+        /// </summary>
+        public void FaceTowards(Vector3 target, float deltaTime)
+        {
+            var dx = target.x - Position.x;
+            var dz = target.z - Position.z;
+            if (dx * dx + dz * dz < 0.000001f) return;
+
+            var targetYaw = Yaw(new Vector2(dx, dz));
+            _yawDegrees = Mathf.MoveTowardsAngle(_yawDegrees, targetYaw,
+                HoldTurnDegreesPerSecond * deltaTime);
+        }
+
+        /// <summary>Snaps the facing straight away from a world point; used when a hold releases into a run.</summary>
+        public void FaceAwayFrom(Vector3 point)
+        {
+            var dx = Position.x - point.x;
+            var dz = Position.z - point.z;
+            if (dx * dx + dz * dz < 0.000001f) return;
+
+            var away = new Vector2(dx, dz).normalized;
+            _yawDegrees = Yaw(away);
+            _lastMoveDirection = away;
+        }
+
         /// <summary>True while stepping across a corner link to the next path.</summary>
         public bool IsCrossingLink => _hasLinkTarget;
 
         public void Tick(float deltaTime)
         {
-            if (deltaTime <= 0f) return;
+            if (_held || deltaTime <= 0f) return;
 
             if (_pauseRemaining > 0f)
             {

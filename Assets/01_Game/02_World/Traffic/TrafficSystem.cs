@@ -80,6 +80,25 @@ namespace Zombera.World.Traffic
                  "allowed; the budget bounds how many follow it in the same frame.")]
         [SerializeField] [Min(0.05f)] private float adoptionBudgetMilliseconds = AdoptionBudget.DefaultMilliseconds;
 
+        [Header("Directed cars (police / armed response)")]
+        [Tooltip("Directed cars the service may hold at once; these are extra to the ambient car budget.")]
+        [SerializeField, Min(0)] private int maxDirectedCars = 4;
+
+        [Tooltip("A directed car spawns at least this far from the focus/player.")]
+        [SerializeField, Min(0f)] private float directedSpawnMinDistanceMeters = 120f;
+
+        [Tooltip("Outer edge of the directed spawn band, clamped above the minimum.")]
+        [SerializeField, Min(0f)] private float directedSpawnMaxDistanceMeters = 200f;
+
+        [Tooltip("Lateral offset from the lane centreline to the kerb parking point.")]
+        [SerializeField, Min(0f)] private float curbOffsetMeters = 2.5f;
+
+        [Tooltip("Body tint for a Police directed car (Sedan prefab stand-in).")]
+        [SerializeField] private Color policeBodyTint = new(0.07f, 0.11f, 0.28f, 1f);
+
+        [Tooltip("Body tint for an ArmedResponse directed car (Sedan prefab stand-in).")]
+        [SerializeField] private Color armedResponseBodyTint = new(0.18f, 0.19f, 0.2f, 1f);
+
         private const float SpawnSummaryDelaySeconds = 10f;
 
         private readonly List<TrafficCarAgent> _cars = new(16);
@@ -201,6 +220,8 @@ namespace Zombera.World.Traffic
                 _simulation.Step(deltaTime, _focus, hasPlayer, playerPosition, OutbreakGate.OutbreakProgress);
             }
 
+            RaiseDirectedEvents();
+
             using (PerfTrace.Measure("Traffic: bind instances", this, log: false))
             {
                 ApplySimulation(deltaTime);
@@ -234,6 +255,11 @@ namespace Zombera.World.Traffic
                 DespawnHardRadiusMeters = despawnHardRadiusMeters,
                 SpawnAttemptsPerInterval = spawnAttemptsPerInterval,
                 PrefabCount = _prefabs.Length,
+                MaxDirectedCars = maxDirectedCars,
+                DirectedSpawnMinDistanceMeters = directedSpawnMinDistanceMeters,
+                DirectedSpawnMaxDistanceMeters = directedSpawnMaxDistanceMeters,
+                CurbOffsetMeters = curbOffsetMeters,
+                LeftHandTraffic = leftHandTraffic,
                 Motion = new TrafficMotionSettings
                 {
                     HighwaySpeedMetersPerSecond = highwaySpeedMetersPerSecond,

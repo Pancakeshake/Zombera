@@ -40,6 +40,12 @@ namespace Zombera.World.Crowd
 
         public CivilianWalkSettings Walk;
 
+        /// <summary>Most civilians an NPC interaction may hold at once; 0 disables holds.</summary>
+        public int MaxHeld = 4;
+
+        /// <summary>Seconds a hold survives before it auto-releases back into ordinary sidewalk life.</summary>
+        public float HoldSafetyTimeoutSeconds = 120f;
+
         public bool IsUsable => MaxCivilians > 0 && PrefabCount > 0 && SpawnIntervalSeconds > 0f;
     }
 
@@ -70,6 +76,15 @@ namespace Zombera.World.Crowd
         public CivilianGait Gait;
         public bool IsFleeing;
         public float StoppedSeconds;
+
+        /// <summary>True while an NPC interaction holds this civilian in place.</summary>
+        public bool IsHeld;
+
+        /// <summary>World point the held civilian is turning to face; updated by <c>UpdateHoldFacing</c>.</summary>
+        public Vector3 HoldFaceTowards;
+
+        /// <summary>Seconds since the hold started, measured against the safety timeout.</summary>
+        public float HeldSeconds;
 
         public bool IsPaused => Walker != null && Walker.IsPaused;
         public bool IsCrossingLink => Walker != null && Walker.IsCrossingLink;
@@ -205,13 +220,16 @@ namespace Zombera.World.Crowd
 
         /// <summary>
         ///     Returns every active civilian to its host and cancels every pending spawn request; used when the
-        ///     sidewalk graph is rebuilt.
+        ///     sidewalk graph is rebuilt. A HELD civilian is exempt: an NPC interaction keeps its body, so it
+        ///     stays active across the rebuild instead of being pooled and reported as despawned.
         /// </summary>
         public void Reset()
         {
             for (var i = _civilians.Count - 1; i >= 0; i--)
             {
                 var civilian = _civilians[i];
+                if (civilian.IsHeld) continue;
+
                 _civilians.RemoveAt(i);
                 _free.Push(civilian);
                 _despawned.Add(new CrowdDespawnEvent(civilian.Id, true));
@@ -248,7 +266,8 @@ namespace Zombera.World.Crowd
             for (var i = _civilians.Count - 1; i >= 0; i--)
             {
                 var civilian = _civilians[i];
-                civilian.Walker.Tick(deltaTime);
+                if (civilian.IsHeld) UpdateHold(civilian, deltaTime);
+                else civilian.Walker.Tick(deltaTime);
                 civilian.PathIndex = civilian.Walker.CurrentPathIndex;
                 civilian.Position = civilian.Walker.Position;
                 civilian.HeadingDegrees = civilian.Walker.HeadingDegrees;
@@ -257,6 +276,9 @@ namespace Zombera.World.Crowd
                     ? civilian.StoppedSeconds + deltaTime
                     : 0f;
 
+                // A held civilian is exempt from EVERY retirement path: despawn radius, above-target
+                // thinning and the outbreak target dropping to 0. Only Release ends a hold.
+                if (civilian.IsHeld) continue;
                 if (!hasFocus) continue;
                 var distance = Vector2.Distance(focusXZ,
                     new Vector2(civilian.Position.x, civilian.Position.z));
@@ -324,6 +346,7 @@ namespace Zombera.World.Crowd
                 _sampleGroundHeight);
 
             var civilian = _free.Count > 0 ? _free.Pop() : new CrowdSimCivilian();
+            ClearHoldState(civilian);
             civilian.Id = _nextCivilianId++;
             civilian.PersonId = hasRequest ? request.PersonId : -1;
             civilian.BodyId = hasRequest ? request.BodyId : null;

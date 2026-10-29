@@ -108,9 +108,19 @@ namespace Zombera.World.Traffic
         {
             if (_prefabs.Length == 0) return;
 
-            var prefab = _prefabs[Mathf.Clamp(spawn.PrefabIndex, 0, _prefabs.Length - 1)];
-            var instance = _pool.Take(prefab);
+            var directed = spawn.Kind != VehicleKind.Civilian;
+            var prefabIndex = directed
+                ? ResolveDirectedPrefabIndex()
+                : Mathf.Clamp(spawn.PrefabIndex, 0, _prefabs.Length - 1);
+            if (prefabIndex < 0 || prefabIndex >= _prefabs.Length) return;
+
+            var prefab = _prefabs[prefabIndex];
+            // The vehicle kind is the pool variant: a tinted directed instance is never handed back out
+            // as an ambient Sedan.
+            var instance = _pool.Take(prefab, (int)spawn.Kind);
             if (instance == null) return;
+
+            if (directed) ApplyDirectedTint(instance, spawn.Kind);
 
             var visual = instance.GetComponent<TrafficCarVisual>();
             if (visual == null) visual = instance.AddComponent<TrafficCarVisual>();
