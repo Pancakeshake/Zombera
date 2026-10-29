@@ -14,7 +14,7 @@ namespace Zombera.UI.Menus
     /// <summary>
     ///     Persistent full-screen black overlay used to hide scene transitions and initialization.
     /// </summary>
-    public sealed class LoadingScreenOverlay : MonoBehaviour
+    public sealed partial class LoadingScreenOverlay : MonoBehaviour
     {
         private const float VisualProgressSpeed = 0.65f;
         private const float BackgroundSwapIntervalSeconds = 5f;
@@ -175,6 +175,8 @@ namespace Zombera.UI.Menus
                 _audioGateHeld = false;
             }
 
+            StopLoadingVideo();
+
             // The backdrop texture is rented from the temporary pool, so it must go back or the pool grows by one
             // full-resolution-sized allocation per loading screen for the lifetime of the process.
             ReleaseLoadingBackdropTexture();
@@ -184,6 +186,7 @@ namespace Zombera.UI.Menus
 
         private void Update()
         {
+            TickEndImageFade();
             TryAdvanceBackgroundImage();
 
             // The step line carries an elapsed counter, so it must be re-rendered on a cadence even when the
@@ -218,6 +221,7 @@ namespace Zombera.UI.Menus
 
             _instance._displayedProgress01 = _instance._currentProgress01;
             _instance.ResetBackgroundCycle();
+            _instance.ConsumeHeldStillRequest();
 
             var initialStep = string.IsNullOrWhiteSpace(status) ? _instance._steps.Current : status.Trim();
 
@@ -417,6 +421,8 @@ namespace Zombera.UI.Menus
             _loadingAspectFitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
             ApplyLoadingAspectRatio();
             ApplyLoadingBackdropBlur();
+            // The video replaces the slide once its first frame is decoded; until then the slideshow shows.
+            TryStartLoadingVideo(root.transform);
 
             var screenTint = new GameObject("ScreenTint");
             screenTint.transform.SetParent(background.transform, false);
@@ -596,6 +602,7 @@ namespace Zombera.UI.Menus
         private void ResetBackgroundCycle()
         {
             _nextBackgroundSwapAt = Time.unscaledTime + BackgroundSwapIntervalSeconds;
+            if (IsBackgroundLocked) return;
 
             if (_loadingTextures == null || _loadingTextures.Length == 0 || _loadingBackgroundImage == null)
                 return;
@@ -608,6 +615,8 @@ namespace Zombera.UI.Menus
 
         private void TryAdvanceBackgroundImage()
         {
+            if (IsBackgroundLocked) return;
+
             if (_loadingBackgroundImage == null || _loadingTextures == null || _loadingTextures.Length <= 1)
                 return;
 

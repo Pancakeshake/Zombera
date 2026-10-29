@@ -48,6 +48,7 @@ namespace Zombera.UI.Menus
         }
 
         private bool _hasCompletedCharacterCreation;
+        private bool _newGameIntroDone;
         private readonly StartFlowRuntimeState _startFlowState = new();
 
         private void HandleStartGameRequested()
@@ -229,6 +230,8 @@ namespace Zombera.UI.Menus
 
             if (GameManagerGateway.Instance != null)
             {
+                if (!_newGameIntroDone && NewGameIntro.TryPlay(HandleNewGameIntroComplete)) return;
+
                 if (!GameManagerGateway.Instance.IsInitialized) GameManagerGateway.Instance.InitializeSystems();
 
                 var request = BuildWorldSessionRequest();
@@ -265,6 +268,12 @@ namespace Zombera.UI.Menus
 
             SceneManager.LoadScene(resolvedWorldSceneName);
             Hide();
+        }
+
+        private void HandleNewGameIntroComplete()
+        {
+            _newGameIntroDone = true;
+            StartSession();
         }
 
         private void PrepareCharacterCreatorsForSceneTransition()

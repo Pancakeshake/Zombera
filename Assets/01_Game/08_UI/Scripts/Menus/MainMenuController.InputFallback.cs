@@ -26,6 +26,7 @@ namespace Zombera.UI.Menus
 
         private bool ShouldSkipPointerFallback()
         {
+            if (NewGameIntro.IsPlaying) return true;
             if (!Application.isPlaying) return true;
             if (!enablePointerFallbackWhenUiEventsFail) return true;
 
