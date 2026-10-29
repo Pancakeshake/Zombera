@@ -50,3 +50,5 @@ MonoBehaviour:
   _ambStormWind: {fileID: 11400000, guid: 1a94ab40c8a7cb54b8b3cbae6891b0bd, type: 2}
   _thunderStrike: {fileID: 11400000, guid: 1249e37dd381cf744b8e940b8240bad6, type: 2}
   _thunderDistant: {fileID: 11400000, guid: c423fc3f2a1586c439b30c949dfb3e4c, type: 2}
+  _meleeParry: {fileID: 11400000, guid: 444aec3beb4ce5f43a2a249fea30ce21, type: 2}
+  _meleeBlockBreak: {fileID: 11400000, guid: 40a99d2c490f21f4a9613aa59ed07879, type: 2}

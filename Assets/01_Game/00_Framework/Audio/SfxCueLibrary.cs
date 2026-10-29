@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Zombera.Audio
 {
-    /// <summary>Every cue authored for v1, A1 and A2, plus <see cref="None" /> for unmapped branches.</summary>
+    /// <summary>Every cue authored for v1, A1, A2 and A3, plus <see cref="None" /> for unmapped branches.</summary>
     public enum SfxCueKind
     {
         None = 0,
@@ -43,10 +43,12 @@ namespace Zombera.Audio
         AmbRainHeavy,
         AmbStormWind,
         ThunderStrike,
-        ThunderDistant
+        ThunderDistant,
+        MeleeParry,
+        MeleeBlockBreak
     }
 
-    /// <summary>Scene-visible index of the 33 v1 + A1 cues and the 5 A2 weather cues.</summary>
+    /// <summary>Scene-visible index of the 33 v1 + A1 cues, 5 A2 weather cues and 2 A3 combat cues.</summary>
     [CreateAssetMenu(menuName = "Zombera/Audio/Sfx Cue Library", fileName = "SfxCueLibrary")]
     public sealed class SfxCueLibrary : ScriptableObject
     {
@@ -88,6 +90,8 @@ namespace Zombera.Audio
         [SerializeField] private SfxCue _ambStormWind;
         [SerializeField] private SfxCue _thunderStrike;
         [SerializeField] private SfxCue _thunderDistant;
+        [SerializeField] private SfxCue _meleeParry;
+        [SerializeField] private SfxCue _meleeBlockBreak;
 
         public SfxCue FootstepConcrete => _footstepConcrete;
         public SfxCue FootstepDirt => _footstepDirt;
@@ -127,6 +131,8 @@ namespace Zombera.Audio
         public SfxCue AmbStormWind => _ambStormWind;
         public SfxCue ThunderStrike => _thunderStrike;
         public SfxCue ThunderDistant => _thunderDistant;
+        public SfxCue MeleeParry => _meleeParry;
+        public SfxCue MeleeBlockBreak => _meleeBlockBreak;
 
         /// <summary>Switch lookup: no dictionary and no allocation.</summary>
         public SfxCue Get(SfxCueKind kind)
@@ -171,6 +177,8 @@ namespace Zombera.Audio
                 case SfxCueKind.AmbStormWind: return _ambStormWind;
                 case SfxCueKind.ThunderStrike: return _thunderStrike;
                 case SfxCueKind.ThunderDistant: return _thunderDistant;
+                case SfxCueKind.MeleeParry: return _meleeParry;
+                case SfxCueKind.MeleeBlockBreak: return _meleeBlockBreak;
                 default: return null;
             }
         }

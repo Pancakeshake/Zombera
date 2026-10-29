@@ -79,6 +79,25 @@
       ]
     },
     {
+      "cue": "Melee.Parry", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 2, "minInterval": 0.05, "volume": 0.85, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 20,
+      "clips": [
+        "WEAPONS/Melee/Swords/SWORD_Hit_Metal_Armor_RR1_mono.wav",
+        "WEAPONS/Melee/Swords/SWORD_Hit_Metal_Armor_RR2_mono.wav",
+        "WEAPONS/Melee/Swords/SWORD_Hit_Metal_Armor_RR3_mono.wav",
+        "WEAPONS/Melee/Swords/SWORD_Hit_Metal_Armor_RR4_mono.wav"
+      ]
+    },
+    {
+      "cue": "Melee.BlockBreak", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 2, "minInterval": 0.05, "volume": 0.95, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 25,
+      "clips": [
+        "WEAPONS/Melee/Hammer/HAMMER_Hit_Wood_Shield_Break_mono.wav",
+        "BREAKS_SNAPS/BREAK_Loud_Short_Crack_mono.wav",
+        "BREAKS_SNAPS/BREAK_Snap_Crack_mono.wav"
+      ]
+    },
+    {
       "cue": "Melee.Dodge", "bus": "SFX", "loop": false, "spatial": true,
       "maxInstances": 3, "minInterval": 0.1, "volume": 0.8, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 25,
       "clips": [
