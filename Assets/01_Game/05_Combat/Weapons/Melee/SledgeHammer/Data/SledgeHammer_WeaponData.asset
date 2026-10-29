@@ -24,3 +24,4 @@ MonoBehaviour:
   reloadTimeSeconds: 0
   animationProfileId: melee
   bowWeaponData: {fileID: 0}
+  meleeWeaponData: {fileID: 11400000, guid: 9d3d76443e690b649bbc76f7b84c04b0, type: 2}

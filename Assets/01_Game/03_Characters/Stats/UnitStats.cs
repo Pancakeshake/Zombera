@@ -101,7 +101,7 @@ namespace Zombera.Characters
         private float strengthXpBaseRequirement = 20f;
 
         [SerializeField] [Min(0f)] private float strengthXpRequirementGrowthPerLevel = 4f;
-        [SerializeField] [Range(1f, 3f)] private float strengthDamageMultiplierAtLevel100 = 3f;
+        [SerializeField] [Range(1f, 2f)] private float strengthDamageMultiplierAtLevel100 = 2f;
         [SerializeField] [Min(0f)] private float strengthHealthBonusPerLevelPercent = 0.2f;
 
         [Header("Strength Activities")] [SerializeField] [Range(0f, 1f)]
@@ -331,7 +331,7 @@ namespace Zombera.Characters
             AutoResolveReferences();
             ClampSkillsToBounds();
             strengthExperience = Mathf.Max(0f, strengthExperience);
-            strengthDamageMultiplierAtLevel100 = Mathf.Clamp(strengthDamageMultiplierAtLevel100, 1f, 3f);
+            strengthDamageMultiplierAtLevel100 = Mathf.Clamp(strengthDamageMultiplierAtLevel100, 1f, 2f);
             weightedUnarmedXpMultiplier = Mathf.Max(1f, weightedUnarmedXpMultiplier);
         }
     #endif

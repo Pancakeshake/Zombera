@@ -268,6 +268,8 @@ namespace Zombera.Characters
 
         // ── Stamina ──────────────────────────────────────────────────────────────────────────
 
+        private float _meleeStaminaWindowUntil;
+
         public void SetStamina(float value)
         {
             baseMaxStamina = Mathf.Max(1f, value);
@@ -281,6 +283,24 @@ namespace Zombera.Characters
             stamina = Mathf.Max(0f, stamina - amount);
             StaminaChanged?.Invoke(stamina, MaxStamina);
         }
+
+        /// <summary>
+        ///     Melee's drain: spends stamina without touching the sprint regen pause, and opens the
+        ///     ~2 s "in melee" window in which UnitController regens at the WALKING rate (option A).
+        /// </summary>
+        public void DrainStaminaNoRegenDelay(float amount)
+        {
+            if (amount <= 0f) return;
+
+            stamina = Mathf.Max(0f, stamina - amount);
+            _meleeStaminaWindowUntil = Time.time + MeleeStaminaWindowSeconds;
+            StaminaChanged?.Invoke(stamina, MaxStamina);
+        }
+
+        /// <summary>True for ~2 s after a melee swing or blocked hit (option A).</summary>
+        public bool IsInMeleeStaminaWindow => Time.time < _meleeStaminaWindowUntil;
+
+        public const float MeleeStaminaWindowSeconds = 2f;
 
         public void RegenStamina(float amount)
         {

@@ -166,9 +166,13 @@ namespace Zombera.Characters
             }
             else if (Time.time >= _staminaRegenCooldownAt)
             {
-                var regenRate = distanceMeters > 0f
+                // Option A: melee never restarts the pause; while the ~2 s melee window is open
+                // (a swing or blocked hit) regen runs at the WALKING rate even when standing still.
+                var regenRate = unitStats.IsInMeleeStaminaWindow
                     ? unitStats.StaminaRegenPerSecondWalk
-                    : unitStats.StaminaRegenPerSecondIdle;
+                    : distanceMeters > 0f
+                        ? unitStats.StaminaRegenPerSecondWalk
+                        : unitStats.StaminaRegenPerSecondIdle;
                 unitStats.RegenStamina(regenRate * Time.deltaTime);
             }
         }

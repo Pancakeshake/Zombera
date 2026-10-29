@@ -27,5 +27,8 @@ namespace Zombera.Characters.DirectControl
         public Unit Attacker { get; set; }
         public Vector3 Position { get; set; }
         public float DamageAfterBlock { get; set; }
+
+        /// <summary>True when the block was a parry: DamageAfterBlock is 0.</summary>
+        public bool Parried { get; set; }
     }
 }

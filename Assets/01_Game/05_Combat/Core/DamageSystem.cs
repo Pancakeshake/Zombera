@@ -172,11 +172,10 @@ namespace Zombera.Combat
 
         private static void AwardAttackerSkillProgressionInternal(UnitStats sourceStats, DamageType damageType)
         {
-            if (damageType == DamageType.Melee)
-            {
-                sourceStats.RecordMeleeHit();
-            }
-            else if (damageType == DamageType.Ranged)
+            // Melee XP is awarded once per melee route by CombatEncounterManager (PLAN §3 bug table);
+            // DamageSystem no longer pays melee XP, so one swing cannot be paid twice. Shooting is
+            // left here untouched for Weapon Handling to move.
+            if (damageType == DamageType.Ranged)
             {
                 sourceStats.RecordRangedHit();
             }

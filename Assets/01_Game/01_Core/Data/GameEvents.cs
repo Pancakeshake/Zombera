@@ -131,6 +131,29 @@ namespace Zombera.Core
         public float Damage { get; set; }
         public float HitChance01 { get; set; }
         public float AttackerStunChance01 { get; set; }
+
+        /// <summary>
+        ///     P2: true when the swing only grazed. <see cref="DidHit"/> is false for a graze (SFX must
+        ///     not treat it as a clean hit), but damage was applied, so audio can tell it from a miss.
+        ///     Appended with a default, so existing subscribers are unchanged.
+        /// </summary>
+        public bool IsGraze { get; set; }
+
+        /// <summary>
+        ///     P2: true only on a FAILED or degraded takedown's normal tick. Successful assassinations
+        ///     and knockouts publish no melee tick at all. Appended with a default.
+        /// </summary>
+        public bool IsTakedown { get; set; }
+    }
+
+    /// <summary>
+    ///     P2: raised once when a takedown knockout ends. A KO is not a death and never raises
+    ///     <c>UnitCollapsedEvent</c>; this is the wake signal.
+    /// </summary>
+    public struct KnockoutEnded : IGameEvent
+    {
+        public Unit Target { get; set; }
+        public Vector3 Position { get; set; }
     }
 
     /// <summary>

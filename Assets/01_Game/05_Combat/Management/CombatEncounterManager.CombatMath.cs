@@ -9,48 +9,9 @@ namespace Zombera.Combat
         //  Attack math + facing + initiative
         // ──────────────────────────────────────────────
 
-        private CombatResult ResolveAttack(Unit attacker, Unit defender)
-        {
-            UnitStats attackerStats = null;
-            if (attacker != null)
-                attackerStats = attacker.Stats != null ? attacker.Stats : attacker.GetComponent<UnitStats>();
-
-            UnitStats defenderStats = null;
-            if (defender != null)
-                defenderStats = defender.Stats != null ? defender.Stats : defender.GetComponent<UnitStats>();
-
-            var accuracy = attackerStats != null
-                ? Mathf.RoundToInt(attackerStats.Melee * 0.4f
-                                   + attackerStats.Shooting * 0.3f
-                                   + attackerStats.Strength * 0.3f)
-                : 50;
-
-            var evasion = defenderStats != null
-                ? Mathf.RoundToInt(defenderStats.Strength * 0.5f + defenderStats.Agility * 0.5f)
-                : 35;
-
-            var damage = baseDamage;
-            if (attackerStats != null)
-            {
-                damage += attackerStats.Melee * 0.2f;
-                damage = attackerStats.ApplyMeleeDamageScaling(damage);
-            }
-
-            var result = CombatResolver.ResolveAttack(
-                accuracy,
-                evasion,
-                damage,
-                hitBias01,
-                criticalChance01,
-                criticalMultiplier);
-
-            // Agility dodge roll — applied after the base hit-chance calculation.
-            if (!result.DidHit || defenderStats == null) return result;
-
-            var dodgeChance = defenderStats.GetAgilityDodgeChance();
-            if (dodgeChance > 0f && Random.value < dodgeChance) result = CreateBlockedHitResult();
-            return result;
-        }
+        // ResolveAttack moved to CombatEncounterManager.Melee.cs in P2: one P0 hit/graze/miss draw on
+        // the injected IRandomSource, then the existing Agility dodge. The legacy 30% Shooting / 30%
+        // Strength formula is gone (PLAN §3 bug table).
 
         private void AlignAttackerToDefender(Unit attacker, Unit defender, bool instant)
         {
@@ -105,7 +66,8 @@ namespace Zombera.Combat
 
             var toDefender = defender.transform.position - attacker.transform.position;
             toDefender.y = 0f;
-            var hitRange = Mathf.Max(0.1f, requiredMeleeHitRange);
+            // P2 / PLAN §6: the equipped melee weapon's reach wins; legacy 1.5 m is the fallback.
+            var hitRange = Mathf.Max(0.1f, ResolveMeleeReach(attacker));
             return toDefender.sqrMagnitude <= hitRange * hitRange;
         }
 

@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ad044b9f587954c459d19bf6c349c12a, type: 3}
+  m_Name: FryingPan_MeleeWeaponData
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Data.MeleeWeaponData
+  meleeClass: 2
+  twoHanded: 0
+  requiredStrength: 1
+  weightKg: 0.8
+  reachMeters: 1.55
+  lightStyle: 18
+  heavyStyle: 19
+  staminaLight: 0
+  staminaHeavy: 0
+  grazeDamageFraction: 0
+  takedown: 0
+  holdStyle: 0

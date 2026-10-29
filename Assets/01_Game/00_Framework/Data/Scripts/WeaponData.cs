@@ -36,5 +36,8 @@ namespace Zombera.Data
         [Header("Category Extensions")]
         [Tooltip("Optional bow tuning override used when this weapon category is Bow.")]
         public BowWeaponData bowWeaponData;
+
+        [Tooltip("Optional melee tuning override used when this weapon category is Melee.")]
+        public MeleeWeaponData meleeWeaponData;
     }
 }

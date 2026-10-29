@@ -18,7 +18,9 @@ namespace Zombera.Characters
 
         public float GetStrengthDamageMultiplier()
         {
-            return Mathf.Lerp(1f, strengthDamageMultiplierAtLevel100, StatT(UnitStatKey.Strength));
+            // P2 / PLAN §4: lerp(1, 2, Eased(GetStatValue(Strength))), bonus-aware and on the shared curve.
+            var strength01 = SkillProgressionCurve.Eased(GetStatValue(UnitStatKey.Strength));
+            return Mathf.Lerp(1f, strengthDamageMultiplierAtLevel100, strength01);
         }
 
         public float GetStrengthKnockbackChanceBonus()

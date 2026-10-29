@@ -366,6 +366,12 @@ namespace Zombera.Characters
             var clampedLevel = Mathf.Clamp(level, MinSkillLevel, MaxSkillLevel);
             if (clampedLevel >= MaxSkillLevel) return 0f;
 
+            // P2 / PLAN §3 decision 1: Shooting, Melee and Strength share the approved front-loaded
+            // curve. Strength is deliberately on the same curve (§4: "same curve as Melee/Shooting").
+            // The legacy AttributeConfiguration curve is bypassed for these three keys only.
+            if (key is UnitStatKey.Shooting or UnitStatKey.Melee or UnitStatKey.Strength)
+                return SkillXpCost.XpToNext(clampedLevel);
+
             if (attributeConfiguration != null)
                 return attributeConfiguration.EvaluateXpRequirement(
                     key,

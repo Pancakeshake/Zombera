@@ -93,6 +93,10 @@ namespace Zombera.Combat
 
         private float ResolveMeleeRange()
         {
+            // P2 / PLAN §6: the authored melee reach wins; the legacy 1.5 m range is the fallback.
+            var meleeData = equippedWeapon?.meleeWeaponData;
+            if (meleeData != null && meleeData.reachMeters > 0f) return meleeData.reachMeters;
+
             var configuredRange = equippedWeapon?.effectiveRange ?? 0f;
             return configuredRange <= 0f ? meleeRange : Mathf.Min(meleeRange, configuredRange);
         }
