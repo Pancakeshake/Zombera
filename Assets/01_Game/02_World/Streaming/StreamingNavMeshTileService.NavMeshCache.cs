@@ -71,8 +71,17 @@ namespace Zombera.World
         ///         both wrong, so agents path around a fence shape that is no longer there. Same rule as v3 - the
         ///         geometry is not live until this moves.
         ///     </para>
+        ///     <para>
+        ///         5 (2026-10-28): the PLAN BLOCKER grew interior wall boxes and door-side wall boxes, and the 48
+        ///         proxies in the saved World scene were re-emitted from the baked plan. A v4 tile was built from a
+        ///         shell-only blocker: exterior walls block but interior walls carry no hole, and NavMesh.Raycast
+        ///         across an interior wall reports blocked=False while the same raycast across an exterior wall
+        ///         reports True. The plan mesh was already in the scene; only the cached NavMesh was old, so no
+        ///         amount of proxy re-patching could change the served tile. Same rule as v3/v4: geometry that the
+        ///         bake reads is not live until this number moves.
+        ///     </para>
         /// </remarks>
-        private const int NavMeshCacheVersion = 4;
+        private const int NavMeshCacheVersion = 5;
 
         /// <summary>
         ///     Registers cached bakes for EVERY requested agent type, or registers nothing at all.

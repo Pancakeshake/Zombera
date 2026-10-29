@@ -48,6 +48,10 @@ namespace Zombera.BuildingSystem
         [Header("State")] [FormerlySerializedAs("StartsOpen")] [SerializeField]
         private bool startsOpen;
 
+        [Tooltip("v1 lock source: a locked leaf never opens by E or by click-path auto-open.")]
+        [SerializeField]
+        private bool _startsLocked;
+
         [Header("Audio")]
         [Tooltip("Optional. Played through an AudioSource already on this object — none is added if absent.")]
         [SerializeField]
@@ -76,6 +80,9 @@ namespace Zombera.BuildingSystem
 
         /// <summary>+1 or -1. The generator sets this; 0 is treated as +1.</summary>
         public int SwingSign => openAngleSign >= 0 ? 1 : -1;
+
+        /// <summary>Lock flag read by the registry when this leaf binds to a house door. No prefab sets it in v1.</summary>
+        public bool IsLocked => _startsLocked;
 
         private void Awake()
         {
@@ -138,6 +145,23 @@ namespace Zombera.BuildingSystem
         public void Close()
         {
             if (IsOpen) Toggle();
+        }
+
+        /// <summary>
+        ///     Snaps the leaf to a state with no swing. Used when a chunk is rented and the registry already holds an
+        ///     open door; no event is raised because the persistent blocker, not this leaf, owns the NavMesh carve.
+        /// </summary>
+        public void SetOpenImmediate(bool open)
+        {
+            if (_swingCoroutine != null)
+            {
+                StopCoroutine(_swingCoroutine);
+                _swingCoroutine = null;
+            }
+
+            RebuildRotations();
+            IsOpen = open;
+            transform.localRotation = open ? _openRot : _closedRot;
         }
 
         private void PlaySwingClip()

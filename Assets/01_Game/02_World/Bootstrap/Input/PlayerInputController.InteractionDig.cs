@@ -32,6 +32,9 @@ namespace Zombera.Systems
 
             if (!WasActionPressedThisFrame(interactAction, interactKey)) return;
 
+            // A hovered door consumes E: toggle in reach, otherwise walk to its approach point and toggle on arrival.
+            if (HandleHoveredDoorInteract()) return;
+
             // Shared resolver (P2): hover first, then proximity; providers are asked by priority.
             if (Zombera.Interaction.InteractionResolver.TryHandlePress(BuildInteractionQuery())) return;
 

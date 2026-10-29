@@ -2,6 +2,7 @@
 // API the static Unity facade and the GrandPlan civilians will call. Query paths allocate nothing after warm-up.
 
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Zombera.Interiors
@@ -12,6 +13,7 @@ namespace Zombera.Interiors
         private readonly HouseOccupancyTracker _occupancy;
         private readonly HouseDoorStateStore _doors;
         private readonly HouseOwnershipStore _ownership;
+        private readonly Dictionary<string, int> _idByStableKey = new(512);
         private HouseInstance[] _nearBuffer = new HouseInstance[0];
         private int _nextId = 1;
 
@@ -28,38 +30,75 @@ namespace Zombera.Interiors
 
         public event Action<HouseOccupancyEvent> OccupantEntered;
         public event Action<HouseOccupancyEvent> OccupantExited;
+        /// <summary>Raised after a house is live in the index; the id is stable across a re-register.</summary>
+        public event Action<int> HouseRegistered;
+        /// <summary>Raised after a house leaves the index; its stable-key id is kept for the next registration.</summary>
+        public event Action<int> HouseUnregistered;
         public event Action<int, int, bool> DoorChanged;
         public event Action<int, HouseOwner> OwnerChanged;
 
         public int HouseCount => _index.Count;
 
-        /// <summary>Registers a house, assigning <see cref="HouseInstance.Id"/> when it is 0. Returns the id.</summary>
+        /// <summary>
+        ///     Registers a house, assigning <see cref="HouseInstance.Id"/> when it is 0. Returns the id. A house that
+        ///     re-registers with the same stable key gets the id it had before, even after being unregistered: a
+        ///     proxy/interactive swap or a tile SetActive toggle must not orphan ownership, doors or occupancy.
+        /// </summary>
         public int Register(HouseInstance h)
         {
             if (h == null) return 0;
-            if (h.Id == 0) h.Id = _nextId++;
+            var stableKey = HouseOwnershipStore.BuildStableKey(h);
+            if (h.Id == 0) h.Id = ResolveRegistrationId(stableKey);
             else if (h.Id >= _nextId) _nextId = h.Id + 1;
 
             if (_index.TryGet(h.Id, out _)) Unregister(h.Id);
             _index.Add(h);
-            _ownership.OnHouseRegistered(h.Id, HouseOwnershipStore.BuildStableKey(h));
+            if (!string.IsNullOrEmpty(stableKey)) _idByStableKey[stableKey] = h.Id;
+            _ownership.OnHouseRegistered(h.Id, stableKey);
+            _doors.OnHouseRegistered(h.Id, stableKey);
+            HouseRegistered?.Invoke(h.Id);
             return h.Id;
         }
 
-        /// <summary>Exits everyone inside, drops the door state and removes the house from the index.</summary>
+        /// <summary>Reuses the id previously bound to this stable key; a key never seen before gets the next id.</summary>
+        private int ResolveRegistrationId(string stableKey)
+        {
+            if (!string.IsNullOrEmpty(stableKey)
+                && _idByStableKey.TryGetValue(stableKey, out var previousId)
+                && !_index.TryGet(previousId, out _))
+                return previousId;
+
+            return _nextId++;
+        }
+
+        /// <summary>Exits everyone inside and removes the house; door state stays by stable key and returns with it.</summary>
         public bool Unregister(int houseId)
         {
             if (!_index.TryGet(houseId, out _)) return false;
             _occupancy.OnHouseRemoved(houseId);
-            _doors.Clear(houseId);
+            _doors.OnHouseUnregistered(houseId);
             _ownership.OnHouseUnregistered(houseId);
             _index.Remove(houseId);
+            HouseUnregistered?.Invoke(houseId);
             return true;
         }
 
         public bool TryGetHouseAt(Vector3 worldPos, out HouseHandle house)
         {
             if (_index.TryFindContaining(worldPos, 0f, out var instance, out _))
+            {
+                house = new HouseHandle(instance);
+                return true;
+            }
+
+            house = default;
+            return false;
+        }
+
+        /// <summary>Looks a live house up by its registration id (the door runtime needs its plan pose).</summary>
+        public bool TryGetHouse(int houseId, out HouseHandle house)
+        {
+            if (_index.TryGet(houseId, out var instance))
             {
                 house = new HouseHandle(instance);
                 return true;

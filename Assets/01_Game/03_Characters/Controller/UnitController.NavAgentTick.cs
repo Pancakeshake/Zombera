@@ -37,13 +37,12 @@ namespace Zombera.Characters
             // NavMeshAgent handles its own movement; just track state and rotation.
             if (_agent == null || !_agent.isOnNavMesh) return false;
 
-            if (HasArrivedAtMoveTarget())
-            {
-                Stop();
-                _arrivalStallTimer = 0f;
-                UpdateAnimator(0f);
-                return true;
-            }
+            TryOpenClosedDoorOnPartialPath();
+
+            // A link crossing owns the agent: arrival/stall must not stop it mid-doorway or mid-seam.
+            if (TryTraverseOffMeshLink()) return true;
+
+            if (TryHandleMoveArrival()) return true;
 
             var hasRoute = _agent.pathPending || _agent.hasPath;
             var speed = _agent.velocity.magnitude;
@@ -73,6 +72,21 @@ namespace Zombera.Characters
             return true;
         }
 
+        private bool TryHandleMoveArrival()
+        {
+            if (!HasArrivedAtMoveTarget()) return false;
+
+            // A pending re-issue or an open door's settle window is still the SAME order: the agent has reached the
+            // end of the partial path (the clamped destination), not the point the player clicked. Stopping here
+            // abandons the order before the carve lands and the re-issued path can continue.
+            if (_doorReissuePending || IsDoorAutoOpenSettling()) return true;
+
+            Stop();
+            _arrivalStallTimer = 0f;
+            UpdateAnimator(0f);
+            return true;
+        }
+
         private bool HasArrivedAtMoveTarget()
         {
             var arrivalTolerance = ResolveActiveArrivalTolerance();
@@ -88,6 +102,22 @@ namespace Zombera.Characters
 
         private bool TryHandleAgentStall(bool hasRoute, bool velocityMoving)
         {
+            // A door link is traversed by the agent itself; velocity can read near zero at the link entry/exit,
+            // and stopping here would abandon the order in the doorway the link was added to open.
+            if (_agent.isOnOffMeshLink)
+            {
+                _arrivalStallTimer = 0f;
+                return false;
+            }
+
+            // An auto-opened door needs a NavMesh update before the re-issued path can pass the doorway; stopping
+            // on the 0.35 s stall timer in that window abandons the order before the door becomes usable.
+            if (IsDoorAutoOpenSettling())
+            {
+                _arrivalStallTimer = 0f;
+                return false;
+            }
+
             // If we have a path but velocity stays near zero, treat as stalled and stop.
             if (!_agent.pathPending && hasRoute && !velocityMoving)
             {

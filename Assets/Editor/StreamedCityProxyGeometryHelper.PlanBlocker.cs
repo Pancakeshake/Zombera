@@ -1,7 +1,8 @@
 // Plan-based proxy blocker: when the proxy root carries a HouseIdentity with a baked plan, the ProxyShellBlocker
-// MeshCollider is built from the plan's ground-storey wall edges as thin boxes (doors, arches and open edges left
-// out) instead of from the shell render mesh. Same child name, layer and component as the shell blocker, and the
-// mesh is added to the existing _ProxyMeshes.asset bundle so the prefab has no loose mesh reference.
+// MeshCollider is built from the plan's ground-storey wall edges as thin boxes instead of from the shell render
+// mesh. Solid/Window edges block the whole cell; a Door edge blocks only its two side walls so the 1.2 m opening
+// stays walkable; Arch and open edges stay fully open. Same child name, layer and component as the shell blocker,
+// and the mesh is added to the existing _ProxyMeshes.asset bundle so the prefab has no loose mesh reference.
 
 #if UNITY_EDITOR
 using System.Collections.Generic;
@@ -38,17 +39,49 @@ namespace Zombera.Editor
             return true;
         }
 
+        /// <summary>
+        ///     Rewrites the EXISTING plan-blocker mesh on a placed proxy in place. Every scene instance of that proxy
+        ///     shares the sub-asset, so one rewrite covers them all and no collider reference changes. Used by the
+        ///     scene re-patcher, which must never replace the sub-asset (that would orphan every other instance).
+        /// </summary>
+        internal bool TryRebuildPlanBlockerInPlace(GameObject proxyRoot, out string failureReason)
+        {
+            failureReason = null;
+            var identity = proxyRoot != null ? proxyRoot.GetComponent<HouseIdentity>() : null;
+            var plan = identity != null && identity.Plan != null ? identity.Plan.Plan : null;
+            if (plan == null)
+            {
+                failureReason = "no HouseIdentity plan";
+                return false;
+            }
+
+            var child = proxyRoot.transform.Find(ShellBlockerChildName);
+            var collider = child != null ? child.GetComponent<MeshCollider>() : null;
+            var mesh = collider != null ? collider.sharedMesh : null;
+            if (mesh == null || mesh.name != PlanBlockerMeshName)
+            {
+                failureReason = "no " + PlanBlockerMeshName + " collider";
+                return false;
+            }
+
+            if (!TryBuildPlanGeometry(plan, out var vertices, out var triangles))
+            {
+                failureReason = "plan produced no boxes";
+                return false;
+            }
+
+            mesh.Clear();
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateBounds();
+            EditorUtility.SetDirty(mesh);
+            return true;
+        }
+
         /// <summary>Ground-storey wall boxes -> one closed mesh, added to the proxy's mesh bundle.</summary>
         private static Mesh BuildPlanBlockerMesh(HousePlanData plan, string bundlePath)
         {
-            var boxes = new List<HouseBox>();
-            HouseProxyBlocker.BuildWallBoxes(plan, PlanBlockerWallThickness, plan.storeyHeight, boxes);
-            KeepGroundStorey(boxes, plan);
-
-            var vertices = new List<Vector3>();
-            var triangles = new List<int>();
-            HouseBlockerMeshBuilder.Build(boxes, vertices, triangles);
-            if (vertices.Count == 0) return null;
+            if (!TryBuildPlanGeometry(plan, out var vertices, out var triangles)) return null;
 
             var mesh = new Mesh { name = PlanBlockerMeshName };
             mesh.SetVertices(vertices);
@@ -59,6 +92,19 @@ namespace Zombera.Editor
             AssetDatabase.AddObjectToAsset(mesh, bundlePath);
             AssetDatabase.ImportAsset(bundlePath, ImportAssetOptions.ForceUpdate);
             return mesh;
+        }
+
+        private static bool TryBuildPlanGeometry(
+            HousePlanData plan, out List<Vector3> vertices, out List<int> triangles)
+        {
+            var boxes = new List<HouseBox>();
+            HouseProxyBlocker.BuildWallBoxes(plan, PlanBlockerWallThickness, plan.storeyHeight, boxes);
+            KeepGroundStorey(boxes, plan);
+
+            vertices = new List<Vector3>();
+            triangles = new List<int>();
+            HouseBlockerMeshBuilder.Build(boxes, vertices, triangles);
+            return vertices.Count > 0;
         }
 
         /// <summary>Storey 0 only: upper storeys get their own NavMeshData in P2, not this ground tile blocker.</summary>

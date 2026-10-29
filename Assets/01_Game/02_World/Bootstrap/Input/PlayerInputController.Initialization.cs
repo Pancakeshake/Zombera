@@ -67,6 +67,7 @@ namespace Zombera.Systems
         private void ResolveInteractionReferences()
         {
             if (containerInteractor == null) containerInteractor = GetComponent<ContainerInteractor>();
+            EnsureDoorInteractorBound();
 
             if (itemPickupInteractor == null) EnsureItemPickupInteractorBound();
 
@@ -94,6 +95,12 @@ namespace Zombera.Systems
                 legacyBuildPlacementController = GetComponent<BuildPlacementController>();
             if (legacyBuildPlacementController == null && autoAttachBuildPlacementControllerForHudBuilds)
                 legacyBuildPlacementController = gameObject.AddComponent<BuildPlacementController>();
+        }
+
+
+        private void EnsureDoorInteractorBound()
+        {
+            if (doorInteractor == null) doorInteractor = GetComponent<DoorInteractor>();
         }
 
 

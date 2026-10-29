@@ -25,11 +25,28 @@ namespace Zombera.Core
 
         private static bool _loggedZombieManagerBinding;
         private static bool _loggedHouseInteriorView;
+        private static bool _loggedHouseDoorRuntime;
 
         /// <summary>
         ///     Adopts a scene-wired <see cref="HouseInteriorViewService"/> when one is already on the runtime root,
         ///     otherwise adds it there. Idempotent: re-provisioning finds the component and does not add a second.
         /// </summary>
+        /// <summary>
+        ///     Adopts a scene-wired <see cref="HouseDoorRuntimeService"/> when one is already on the runtime root,
+        ///     otherwise adds it there. Idempotent: re-provisioning finds the component and does not add a second.
+        /// </summary>
+        private static HouseDoorRuntimeService FindOrCreateHouseDoorRuntime(ref GameObject runtimeRoot)
+        {
+            var service = FindOrCreateWorldComponent<HouseDoorRuntimeService>(ref runtimeRoot);
+
+            if (_loggedHouseDoorRuntime) return service;
+
+            _loggedHouseDoorRuntime = true;
+            Debug.Log("[WorldRuntimeProvisioner] HouseDoorRuntimeService bound on '" + service.gameObject.name +
+                      "' (persistent door blockers).", service);
+            return service;
+        }
+
         private static HouseInteriorViewService FindOrCreateHouseInteriorView(ref GameObject runtimeRoot)
         {
             var view = FindOrCreateWorldComponent<HouseInteriorViewService>(ref runtimeRoot);
@@ -86,6 +103,7 @@ namespace Zombera.Core
             _ = FindOrCreateWorldComponent<FenceProxyManager>(ref runtimeRoot);
 
             _ = FindOrCreateHouseInteriorView(ref runtimeRoot);
+            _ = FindOrCreateHouseDoorRuntime(ref runtimeRoot);
 
             var zombieManager = FindOrCreateZombieManager(ref runtimeRoot);
 

@@ -15,7 +15,7 @@ using Zombera.World.City.Interiors;
 namespace Zombera.World.Interiors
 {
     [DisallowMultipleComponent]
-    public sealed class HouseInteriorViewService : MonoBehaviour
+    public sealed partial class HouseInteriorViewService : MonoBehaviour
     {
         private const float TickSeconds = 0.2f;
         private const float FocusScanSeconds = 2f;
@@ -32,6 +32,9 @@ namespace Zombera.World.Interiors
         {
             public Renderer[] Renderers;
             public bool[] Ceilings;
+            public bool[] Walls;
+            public bool[] ForceRenderingOff;
+            public ShadowCastingMode[] ShadowModes;
         }
 
         private readonly InteriorViewController _controller = new();
@@ -43,8 +46,6 @@ namespace Zombera.World.Interiors
         private readonly List<Renderer> _scanBuffer = new(16);
         private readonly List<string> _pathSegments = new(16);
         private readonly StringBuilder _pathBuilder = new(128);
-        private readonly List<Renderer> _shellRenderers = new(8);
-        private readonly List<ShadowCastingMode> _shellModes = new(8);
         private readonly HashSet<string> _loggedMissingArchetypes = new();
 
         private SquadManager _squad;
@@ -55,19 +56,24 @@ namespace Zombera.World.Interiors
         private float _tickTimer;
         private float _nextFocusScan;
         private bool _subscribed;
+        private bool _houseEventsSubscribed;
 
         private void OnEnable()
         {
             _tickTimer = TickSeconds;
             Subscribe();
+            SubscribeHouseEvents();
             RefreshSources();
         }
 
         private void OnDisable()
         {
             Unsubscribe();
+            UnsubscribeHouseEvents();
             ReleaseChunks();
             RestoreShell();
+            ClearCutawayFilter();
+            PublishFocusOutside();
         }
 
         private void Update()
@@ -90,6 +96,10 @@ namespace Zombera.World.Interiors
         private void TickView()
         {
             if (!_subscribed) Subscribe();
+            if (!_houseEventsSubscribed) SubscribeHouseEvents();
+
+            if (_controller.HouseId > 0 && !HouseRegistry.TryGetHouse(_controller.HouseId, out _))
+                ReleaseHouseView(_controller.HouseId);
 
             var focus = ResolveFocus();
             if (focus == null)
@@ -101,6 +111,7 @@ namespace Zombera.World.Interiors
             if (TryResolveHouse(focus.position, out var houseId, out var storey, out var storeyCount))
             {
                 Apply(_controller.Tick(houseId, storey, storeyCount));
+                RetryChunkDoorBinds(houseId);
                 return;
             }
 
@@ -127,20 +138,44 @@ namespace Zombera.World.Interiors
         {
             if (!transition.HasTransition) return;
 
+            var chunksSynced = false;
             switch (transition.Kind)
             {
                 case InteriorViewTransitionKind.Exited:
                     ReleaseChunks();
                     RestoreShell();
+                    ClearCutawayFilter();
                     break;
                 case InteriorViewTransitionKind.Entered:
-                    if (SyncChunks(transition.HouseId)) HideShell(transition.HouseId);
-                    else RestoreShell();
+                    BeginCutawayFilter(transition.HouseId, transition.Storey);
+                    chunksSynced = SyncChunks(transition.HouseId);
+                    if (chunksSynced)
+                    {
+                        HideShell(transition.HouseId, transition.Storey);
+                    }
+                    else
+                    {
+                        RestoreShell();
+                        ClearCutawayFilter();
+                    }
+
                     break;
                 case InteriorViewTransitionKind.StoreyChanged:
-                    if (!SyncChunks(transition.HouseId)) RestoreShell();
+                    BeginCutawayFilter(transition.HouseId, transition.Storey);
+                    chunksSynced = SyncChunks(transition.HouseId);
+                    if (chunksSynced)
+                    {
+                        HideShell(transition.HouseId, transition.Storey);
+                        break;
+                    }
+
+                    RestoreShell();
+                    ClearCutawayFilter();
                     break;
             }
+
+            // After the transition is applied, so a failed chunk sync (shell restored) publishes "outside".
+            PublishFocusFromTransition(transition, chunksSynced);
         }
 
         private Transform ResolveFocus()
@@ -199,39 +234,6 @@ namespace Zombera.World.Interiors
             }
         }
 
-        private void HideShell(int houseId)
-        {
-            if (_shellHouseId == houseId && _shellRenderers.Count > 0) return;
-            RestoreShell();
-            if (!HouseIdentity.TryGetHouse(houseId, out var identity)) return;
-
-            identity.GetComponentsInChildren(true, _scanBuffer);
-            for (var i = 0; i < _scanBuffer.Count; i++)
-            {
-                var renderer = _scanBuffer[i];
-                if (renderer == null) continue;
-
-                _shellRenderers.Add(renderer);
-                _shellModes.Add(renderer.shadowCastingMode);
-                renderer.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
-            }
-
-            _shellHouseId = houseId;
-        }
-
-        private void RestoreShell()
-        {
-            for (var i = 0; i < _shellRenderers.Count; i++)
-            {
-                var renderer = _shellRenderers[i];
-                if (renderer != null) renderer.shadowCastingMode = _shellModes[i];
-            }
-
-            _shellRenderers.Clear();
-            _shellModes.Clear();
-            _shellHouseId = 0;
-        }
-
         private bool SyncChunks(int houseId)
         {
             if (!TryGetPlan(houseId, out var plan, out var pose))
@@ -244,7 +246,7 @@ namespace Zombera.World.Interiors
             var storeyCount = _controller.StoreyCount;
             for (var index = 0; index < _controller.ChunkCount; index++)
             {
-                var state = _controller.ChunkRenderAt(index);
+                var state = EffectiveChunkState(index);
                 var prefab = PrefabAt(plan, storeyCount, index);
                 if (prefab == null || state == HouseChunkRender.Unloaded)
                 {
@@ -253,7 +255,8 @@ namespace Zombera.World.Interiors
                 }
 
                 var instance = RentOrCreate(index, prefab, pose);
-                ApplyChunkState(instance, state);
+                ApplyChunkState(instance, state, index);
+                BindChunkDoors(houseId, instance);
             }
 
             return true;
@@ -339,36 +342,6 @@ namespace Zombera.World.Interiors
             return created;
         }
 
-        private void ApplyChunkState(GameObject instance, HouseChunkRender state)
-        {
-            var plan = GetRendererPlan(instance);
-            if (state == HouseChunkRender.Visible)
-            {
-                ApplyVisible(plan);
-                return;
-            }
-
-            var mode = ResolveShadowMode(state);
-            for (var i = 0; i < plan.Renderers.Length; i++)
-                if (plan.Renderers[i] != null) plan.Renderers[i].shadowCastingMode = mode;
-        }
-
-        /// <summary>
-        ///     The focus storey keeps its walls and floor but loses its ceiling: otherwise a single-storey
-        ///     house (or the top storey) draws its cap over the cutaway and reads as a flat slab.
-        /// </summary>
-        private static void ApplyVisible(RendererPlan plan)
-        {
-            for (var i = 0; i < plan.Renderers.Length; i++)
-            {
-                var renderer = plan.Renderers[i];
-                if (renderer == null) continue;
-                renderer.shadowCastingMode = plan.Ceilings[i]
-                    ? ShadowCastingMode.ShadowsOnly
-                    : ShadowCastingMode.On;
-            }
-        }
-
         /// <summary>
         ///     Classifies a pooled instance once. Ceilings are decided by hierarchy folder, and a pooled
         ///     instance is only ever reused for the prefab it was created from, so the plan stays valid.
@@ -383,14 +356,20 @@ namespace Zombera.World.Interiors
             {
                 Renderers = new Renderer[_scanBuffer.Count],
                 Ceilings = new bool[_scanBuffer.Count],
+                Walls = new bool[_scanBuffer.Count],
+                ForceRenderingOff = new bool[_scanBuffer.Count],
+                ShadowModes = new ShadowCastingMode[_scanBuffer.Count],
             };
 
             for (var i = 0; i < plan.Renderers.Length; i++)
             {
                 var renderer = _scanBuffer[i];
                 plan.Renderers[i] = renderer;
-                plan.Ceilings[i] = renderer != null
-                                   && HouseCeilingClassifier.IsCeiling(BuildChunkPath(renderer.transform, instance.transform));
+                var path = renderer != null ? BuildChunkPath(renderer.transform, instance.transform) : null;
+                plan.Ceilings[i] = HouseCeilingClassifier.IsCeiling(path);
+                plan.Walls[i] = HouseShadowPolicy.IsWallPath(path);
+                plan.ForceRenderingOff[i] = renderer != null && renderer.forceRenderingOff;
+                plan.ShadowModes[i] = renderer != null ? renderer.shadowCastingMode : ShadowCastingMode.On;
             }
 
             _rendererPlans[instance] = plan;
@@ -414,19 +393,14 @@ namespace Zombera.World.Interiors
             return _pathBuilder.ToString();
         }
 
-        private static ShadowCastingMode ResolveShadowMode(HouseChunkRender state)
-        {
-            if (state == HouseChunkRender.Visible) return ShadowCastingMode.On;
-            if (state == HouseChunkRender.ShadowsOnly) return ShadowCastingMode.ShadowsOnly;
-            return ShadowCastingMode.Off;
-        }
-
         private void ReleaseChunk(int index)
         {
             if (!_live.TryGetValue(index, out var live)) return;
             _live.Remove(index);
+            UnbindChunkDoors(live.Instance);
             if (live.Instance == null) return;
 
+            RestoreChunkRenderers(live.Instance);
             live.Instance.SetActive(false);
             if (_pool.TryReturn(live.Prefab.name))
             {

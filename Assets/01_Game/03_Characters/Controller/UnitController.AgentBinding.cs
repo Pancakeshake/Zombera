@@ -148,6 +148,9 @@ namespace Zombera.Characters
 
         private void ConfigureAgentForRuntimeMovement()
         {
+            // Links (doorways and wide tile seams) are crossed by UnitController.OffMeshLinkTraversal
+            // so the walk/run animation and the turn rate survive the crossing.
+            _agent.autoTraverseOffMeshLink = false;
             _agent.speed = moveSpeed;
             _agent.stoppingDistance = stoppingDistance;
             _agent.angularSpeed = rotationSpeed * 10f;

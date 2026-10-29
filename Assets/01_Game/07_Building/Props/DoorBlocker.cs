@@ -38,6 +38,25 @@ namespace Zombera.BuildingSystem
         private DoorController doorLeaf;
 
         private bool _subscribed;
+        private bool _externallyManaged;
+
+        /// <summary>
+        ///     Hands the carve to the persistent per-house door blocker. While managed, this leaf's own
+        ///     <c>DoorBlockerNode</c> obstacle stays disabled so two obstacles never carve the same doorway.
+        /// </summary>
+        public void SetManagedExternally(bool managed)
+        {
+            _externallyManaged = managed;
+            if (managed)
+            {
+                Unsubscribe();
+                if (obstacle != null) obstacle.enabled = false;
+                return;
+            }
+
+            Subscribe();
+            SyncObstacle();
+        }
 
         private void Awake()
         {
@@ -83,12 +102,13 @@ namespace Zombera.BuildingSystem
         /// </summary>
         private void SyncObstacle()
         {
+            if (_externallyManaged) return;
             Apply(doorLeaf != null && doorLeaf.IsOpen);
         }
 
         private void Apply(bool isOpen)
         {
-            if (!obstacle) return;
+            if (_externallyManaged || !obstacle) return;
 
             var shouldBlock = !isOpen;
             if (obstacle.enabled != shouldBlock)

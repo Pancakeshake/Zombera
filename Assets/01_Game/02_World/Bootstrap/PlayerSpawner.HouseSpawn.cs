@@ -54,6 +54,7 @@ namespace Zombera.Characters
         private bool _hasHouseSpawnPose;
         private bool _loggedHouseSpawnFallback;
         private bool _loggedHouseSpawnReseat;
+        private bool _playerHomeClaimed;
         private Vector3 _houseSpawnPosition;
         private Quaternion _houseSpawnRotation;
 
@@ -160,7 +161,34 @@ namespace Zombera.Characters
             if (!house.ContainsWorld(hit.position, HousePoseContainmentMargin, out _)) return false;
 
             position = hit.position;
+            ClaimPlayerHome(pose.houseId);
             return true;
+        }
+
+        /// <summary>
+        ///     Marks the accepted house as the player's home once per session. A loaded save keeps the home it
+        ///     restored through <see cref="HouseRegistry.SetPendingPlayerHome" /> and is never reassigned.
+        /// </summary>
+        private void ClaimPlayerHome(int houseId)
+        {
+            if (_playerHomeClaimed || isLoadingSaveSession) return;
+
+            _playerHomeClaimed = true;
+            if (HouseRegistry.TryGetPlayerHome(out _)) return;
+
+            HouseRegistry.SetOwner(houseId, HouseOwner.Player);
+            LogPlayerHomeChosen(houseId);
+        }
+
+        private void LogPlayerHomeChosen(int houseId)
+        {
+            var house = FindHouse(houseId);
+            var houseName = house != null && !string.IsNullOrEmpty(house.ArchetypeKey)
+                ? house.ArchetypeKey
+                : "house";
+            Debug.Log(
+                "[PlayerSpawner] player home = " + houseName + " id=" + houseId +
+                " key=" + HouseRegistry.GetHouseSaveKey(houseId), this);
         }
 
         private HouseInstance FindHouse(int houseId)

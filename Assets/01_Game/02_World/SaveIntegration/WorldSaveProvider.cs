@@ -1,5 +1,6 @@
 using UnityEngine;
 using Zombera.Core;
+using Zombera.Interiors;
 using Zombera.World;
 using Zombera.World.CityPipeline.WorldBuilder;
 using Zombera.World.CityPipeline.WorldBuilder.State;
@@ -14,6 +15,8 @@ namespace Zombera.Systems
 
         private WorldBuilderService _worldBuilderService;
         private bool _loggedMissingEnvironmentDay;
+        private readonly System.Collections.Generic.List<string> _doorKeys = new(32);
+        private readonly System.Collections.Generic.List<int> _doorIndices = new(32);
 
         public int Priority => 1000;
 
@@ -23,6 +26,7 @@ namespace Zombera.Systems
             PopulateChunkData(saveData);
             PopulateProceduralWorldData(saveData);
             PopulateEnvironmentData(saveData);
+            PopulatePlayerHomeData(saveData);
         }
 
         public void OnLoad(GameSaveData saveData)
@@ -30,6 +34,7 @@ namespace Zombera.Systems
             EnsureReferences();
             RestoreProceduralWorldData(saveData);
             RestoreEnvironmentData(saveData);
+            RestorePlayerHomeData(saveData);
         }
 
         private void EnsureReferences()
@@ -152,6 +157,101 @@ namespace Zombera.Systems
             env.weatherRngStream = snapshot.RngStream;
             env.hoursUntilNextChange = snapshot.HoursUntilNextChange;
             env.environmentProfileVersion = snapshot.ProfileVersion;
+        }
+
+        private void PopulatePlayerHomeData(GameSaveData saveData)
+        {
+            var data = saveData.houseOwnership ??= new HouseOwnershipSaveData();
+            data.version = HouseOwnershipSaveData.CurrentVersion;
+            data.playerHomeKey = HouseRegistry.TryGetPlayerHomeKey(out var key) ? key : string.Empty;
+            PopulateDoorData(data);
+            PopulateBarricadeData(data);
+        }
+
+        private void PopulateDoorData(HouseOwnershipSaveData data)
+        {
+            data.doors ??= new System.Collections.Generic.List<HouseDoorSaveEntry>();
+            data.doors.Clear();
+            _doorKeys.Clear();
+            _doorIndices.Clear();
+            HouseRegistry.CopyOpenDoors(_doorKeys, _doorIndices);
+
+            for (var i = 0; i < _doorKeys.Count; i++)
+            {
+                data.doors.Add(new HouseDoorSaveEntry
+                {
+                    houseKey = _doorKeys[i],
+                    doorIndex = _doorIndices[i],
+                    open = true,
+                });
+            }
+        }
+
+        private void PopulateBarricadeData(HouseOwnershipSaveData data)
+        {
+            data.barricades ??= new System.Collections.Generic.List<HouseDoorSaveEntry>();
+            data.barricades.Clear();
+            _doorKeys.Clear();
+            _doorIndices.Clear();
+            HouseRegistry.CopyBarricadedDoors(_doorKeys, _doorIndices);
+
+            for (var i = 0; i < _doorKeys.Count; i++)
+            {
+                data.barricades.Add(new HouseDoorSaveEntry
+                {
+                    houseKey = _doorKeys[i],
+                    doorIndex = _doorIndices[i],
+                });
+            }
+        }
+
+        /// <summary>Queues saved doors by stable key; each applies when its house registers or its chunk binds.</summary>
+        private void RestoreDoorData(GameSaveData saveData)
+        {
+            var data = saveData.houseOwnership;
+            if (data == null || data.doors == null || data.doors.Count == 0) return;
+
+            var applied = 0;
+            for (var i = 0; i < data.doors.Count; i++)
+            {
+                var entry = data.doors[i];
+                if (entry == null || string.IsNullOrEmpty(entry.houseKey) || entry.doorIndex < 0) continue;
+
+                HouseRegistry.SetPendingDoorState(entry.houseKey, entry.doorIndex, entry.open);
+                applied++;
+            }
+
+            Debug.Log("[WorldSaveProvider] pending doors=" + applied, this);
+        }
+
+        /// <summary>Queues saved barricades by stable key; v2 saves have no list, so nothing is queued.</summary>
+        private void RestoreBarricadeData(HouseOwnershipSaveData data)
+        {
+            if (data?.barricades == null || data.barricades.Count == 0) return;
+
+            var applied = 0;
+            for (var i = 0; i < data.barricades.Count; i++)
+            {
+                var entry = data.barricades[i];
+                if (entry == null || string.IsNullOrEmpty(entry.houseKey) || entry.doorIndex < 0) continue;
+
+                HouseRegistry.SetPendingDoorBarricade(entry.houseKey, entry.doorIndex, true);
+                applied++;
+            }
+
+            Debug.Log("[WorldSaveProvider] pending barricades=" + applied, this);
+        }
+
+        /// <summary>Queues the saved home; the owner applies when that house streams in. Old saves have no key.</summary>
+        private void RestorePlayerHomeData(GameSaveData saveData)
+        {
+            var data = saveData.houseOwnership;
+            RestoreDoorData(saveData);
+            RestoreBarricadeData(data);
+            if (data == null || !data.TryGetPlayerHomeKey(out var key)) return;
+
+            HouseRegistry.SetPendingPlayerHome(key);
+            Debug.Log("[WorldSaveProvider] pending player home key=" + key, this);
         }
 
         private void RestoreProceduralWorldData(GameSaveData saveData)

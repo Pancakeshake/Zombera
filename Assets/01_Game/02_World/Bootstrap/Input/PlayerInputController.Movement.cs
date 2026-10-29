@@ -233,6 +233,7 @@ namespace Zombera.Systems
 
         private void TryExecuteMoveOrder(MovementExecutionIntent movementIntent, bool discreteClickMove)
         {
+            ClearPendingDoorInteraction();
             if (!TryGetGroundPoint(out var groundPoint)) return;
 
             diggingSystem?.CancelDig();

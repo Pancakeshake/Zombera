@@ -130,8 +130,13 @@ namespace Zombera.Characters
 
         public event Action<UnitController, Animator> VisualsReady;
 
-        /// <summary>World-space velocity of the nav agent (or zero when stopped).</summary>
-        public Vector3 WorldVelocity => _agent != null ? _agent.velocity : Vector3.zero;
+        /// <summary>
+        ///     World-space velocity of the nav agent, or the crossing velocity while an off-mesh link
+        ///     is being traversed (the agent itself reads ~zero during a manual crossing).
+        /// </summary>
+        public Vector3 WorldVelocity =>
+            IsOffMeshTraversalVelocityLive ? _offMeshLinkTraversalVelocity
+            : _agent != null ? _agent.velocity : Vector3.zero;
 
         private void Awake()
         {

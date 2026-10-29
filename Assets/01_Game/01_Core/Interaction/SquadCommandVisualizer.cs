@@ -204,8 +204,11 @@ namespace Zombera.Systems
             if (snapMarkersToGround)
             {
                 var origin = targetPosition + Vector3.up * Mathf.Max(0f, groundRaycastUpOffset);
-                if (Physics.Raycast(origin, Vector3.down, out var hit, Mathf.Max(0.5f, groundRaycastDistance),
-                        groundMask, QueryTriggerInteraction.Ignore))
+                if (MovementDestinationResolver.TryRaycastIgnoringCutaway(
+                        new Ray(origin, Vector3.down),
+                        Mathf.Max(0.5f, groundRaycastDistance),
+                        groundMask,
+                        out var hit))
                     resolved = hit.point;
             }
 

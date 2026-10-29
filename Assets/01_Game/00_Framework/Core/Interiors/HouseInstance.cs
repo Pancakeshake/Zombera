@@ -2,6 +2,7 @@
 // occupancy and the spatial index. Plan space is the building root's local space; with no plan the fallback
 // world-AABB rect and height are used instead.
 
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Zombera.Interiors
@@ -186,6 +187,184 @@ namespace Zombera.Interiors
             return best;
         }
 
+        /// <summary>
+        /// World centre and outward XZ direction of a plan door. Mirrors the plan-edge midpoint rule the baker
+        /// uses, so the persistent blocker and a chunk's leaf agree on where the opening is.
+        /// </summary>
+        public bool TryGetDoorWorld(int doorIndex, out Vector3 center, out Vector3 outward)
+        {
+            center = Position;
+            outward = Vector3.forward;
+            if (!HasUsablePlan || doorIndex < 0 || doorIndex >= Plan.doors.Length) return false;
+
+            var door = Plan.doors[doorIndex];
+            if (door == null) return false;
+
+            ResolveDoorLocal(door, out var local, out outward);
+            center = LocalToWorld(local);
+            outward = Rotate(SafeRotation, outward);
+            return true;
+        }
+
+        /// <summary>
+        ///     Approach point of a door on the side of the opening nearer <paramref name="from" />, 1.1 m off the
+        ///     door centre. Shares <see cref="DoorApproachMath" /> with <see cref="DoorInteractionIntent" />, so the
+        ///     registry API and the input resolver can never disagree about which side is near.
+        /// </summary>
+        public bool TryGetDoorApproach(int doorIndex, Vector3 from, out Vector3 approach)
+        {
+            approach = Position;
+            if (!TryGetDoorWorld(doorIndex, out var center, out var outward)) return false;
+
+            approach = DoorApproachMath.ResolveApproach(center, outward, from);
+            return true;
+        }
+
+        /// <summary>
+        /// Number of baked window openings on every storey, ground floor first. Windows come from the plan's cell
+        /// edges (<see cref="HouseEdgeKind.Window"/>), not from live children, so proxy and real agree.
+        /// </summary>
+        public int WindowCount
+        {
+            get
+            {
+                EnsureWindows();
+                return _windowCache != null ? _windowCache.Length : 0;
+            }
+        }
+
+        /// <summary>
+        /// World centre and outward XZ direction of a window, indexed by the stable order
+        /// (storey, wall side, line, position along the wall). Recomputes only when <see cref="Plan"/> changes.
+        /// </summary>
+        public bool TryGetWindowWorld(int index, out Vector3 centre, out Vector3 outward)
+        {
+            centre = Position;
+            outward = Vector3.forward;
+            if (!EnsureWindows() || index < 0 || index >= _windowCache.Length) return false;
+
+            var window = _windowCache[index];
+            centre = window.Centre;
+            outward = window.Outward;
+            return true;
+        }
+
+        private struct WindowRecord
+        {
+            public Vector3 Centre;
+            public Vector3 Outward;
+        }
+
+        private WindowRecord[] _windowCache;
+        private HousePlanData _windowCachePlan;
+
+        private bool EnsureWindows()
+        {
+            if (ReferenceEquals(_windowCachePlan, Plan) && _windowCache != null) return _windowCache.Length > 0;
+
+            _windowCachePlan = Plan;
+            _windowCache = null;
+            if (!HasUsablePlan) return false;
+
+            var windows = new List<WindowRecord>(Plan.storeyCount * 4);
+            for (var storey = 0; storey < Plan.storeyCount; storey++)
+            for (var side = 0; side < 4; side++)
+                AppendSideWindows(storey, side, windows);
+
+            _windowCache = windows.ToArray();
+            return _windowCache.Length > 0;
+        }
+
+        /// <summary>
+        /// Appends one wall side's windows in line order. Sides are -X, +X, -Z, +Z, so the list is already sorted by
+        /// (storey, side, wall line, position along that wall) without a runtime sort.
+        /// </summary>
+        private void AppendSideWindows(int storey, int side, List<WindowRecord> windows)
+        {
+            var vertical = side < 2;
+            var lineLimit = vertical ? Plan.width : Plan.depth;
+            var spanCount = vertical ? Plan.depth : Plan.width;
+
+            for (var line = 0; line <= lineLimit; line++)
+                AppendLineWindows(storey, side, vertical, line, spanCount, windows);
+        }
+
+        private void AppendLineWindows(
+            int storey, int side, bool vertical, int line, int spanCount, List<WindowRecord> windows)
+        {
+            for (var span = 0; span < spanCount; span++)
+            {
+                if (!TryResolveWindowAt(storey, side, vertical, line, span, out var window)) continue;
+                windows.Add(window);
+            }
+        }
+
+        private bool TryResolveWindowAt(
+            int storey, int side, bool vertical, int line, int span, out WindowRecord window)
+        {
+            window = default;
+            var kind = vertical ? Plan.GetVEdge(storey, line, span) : Plan.GetHEdge(storey, line, span);
+            if (kind != HouseEdgeKind.Window) return false;
+
+            var sign = vertical
+                ? OutwardSign(storey, line - 1, span, line, span)
+                : OutwardSign(storey, span, line - 1, span, line);
+            var positiveOutward = side == 1 || side == 3;
+            if ((sign > 0f) != positiveOutward) return false;
+
+            window = ResolveWindow(storey, vertical, line, span, sign);
+            return true;
+        }
+
+        private WindowRecord ResolveWindow(int storey, bool vertical, int line, int span, float sign)
+        {
+            var y = Plan.StoreyBaseLocalY(storey);
+            var cell = Plan.cellSize;
+            var origin = Plan.originLocal;
+
+            if (vertical)
+            {
+                var local = new Vector3(origin.x + line * cell, y, origin.z + (span + 0.5f) * cell);
+                return new WindowRecord
+                {
+                    Centre = LocalToWorld(local),
+                    Outward = Rotate(SafeRotation, new Vector3(sign, 0f, 0f)),
+                };
+            }
+
+            var horizontal = new Vector3(origin.x + (span + 0.5f) * cell, y, origin.z + line * cell);
+            return new WindowRecord
+            {
+                Centre = LocalToWorld(horizontal),
+                Outward = Rotate(SafeRotation, new Vector3(0f, 0f, sign)),
+            };
+        }
+
+        private void ResolveDoorLocal(HouseDoorRecord door, out Vector3 local, out Vector3 outward)
+        {
+            if (door.vertical)
+            {
+                var x = Plan.originLocal.x + door.line * Plan.cellSize;
+                var z = Plan.originLocal.z + (door.span + 0.5f) * Plan.cellSize;
+                local = new Vector3(x, Plan.StoreyBaseLocalY(door.storey), z);
+                outward = new Vector3(OutwardSign(door.storey, door.line - 1, door.span, door.line, door.span), 0f, 0f);
+                return;
+            }
+
+            var hx = Plan.originLocal.x + (door.span + 0.5f) * Plan.cellSize;
+            var hz = Plan.originLocal.z + door.line * Plan.cellSize;
+            local = new Vector3(hx, Plan.StoreyBaseLocalY(door.storey), hz);
+            outward = new Vector3(0f, 0f, OutwardSign(door.storey, door.span, door.line - 1, door.span, door.line));
+        }
+
+        /// <summary>+1 when only the negative-side cell is occupied (the outside is positive), else -1.</summary>
+        private float OutwardSign(int storey, int negX, int negZ, int posX, int posZ)
+        {
+            var negativeSide = Plan.IsOccupied(storey, negX, negZ);
+            var positiveSide = Plan.IsOccupied(storey, posX, posZ);
+            return negativeSide && !positiveSide ? 1f : -1f;
+        }
+
         private bool FallbackContains(Vector3 world, float margin, out int storey)
         {
             storey = 0;
@@ -193,6 +372,62 @@ namespace Zombera.Interiors
             if (world.x < rect.xMin - margin || world.x > rect.xMax + margin) return false;
             if (world.z < rect.yMin - margin || world.z > rect.yMax + margin) return false;
             return world.y >= Position.y - 0.5f && world.y <= Position.y + FallbackHeight;
+        }
+    }
+
+    /// <summary>
+    ///     Pure door-approach math, kept here so <see cref="HouseInstance.TryGetDoorApproach" /> and
+    ///     <see cref="DoorInteractionIntent" /> share one side test and one near-side point instead of two copies that
+    ///     can drift apart (the registry API previously landed on the side ACROSS the door).
+    /// </summary>
+    internal static class DoorApproachMath
+    {
+        /// <summary>
+        ///     Distance from the door centre to the walk target. The closed door's carve is a doorway-deep box, so
+        ///     1.1 m keeps the target off it while staying well inside the 2.5 m interaction reach.
+        /// </summary>
+        public const float OffsetMeters = 1.1f;
+
+        private const float MinDirectionSqr = 0.0001f;
+
+        /// <summary>+1 on the outward side of the door, -1 on the room side, 0 on the door plane itself.</summary>
+        public static int SideOfDoor(Vector3 center, Vector3 outward, Vector3 point)
+        {
+            var normal = outward;
+            normal.y = 0f;
+            if (normal.sqrMagnitude <= MinDirectionSqr) return 0;
+
+            var offset = point - center;
+            offset.y = 0f;
+            var dot = Vector3.Dot(offset, normal);
+            if (dot > MinDirectionSqr) return 1;
+            if (dot < -MinDirectionSqr) return -1;
+            return 0;
+        }
+
+        /// <summary>
+        ///     The approach point on the SAME side of the door as <paramref name="from" />. The closed door's carve
+        ///     splits the NavMesh at the opening, so a far-side target makes the walk's path partial — which is what
+        ///     made the unit's auto-open logic open the very door the player was walking to.
+        /// </summary>
+        public static Vector3 ResolveApproach(Vector3 center, Vector3 outward, Vector3 from,
+            float offsetMeters = OffsetMeters)
+        {
+            var normal = outward;
+            normal.y = 0f;
+            if (normal.sqrMagnitude <= MinDirectionSqr) return center;
+
+            normal.Normalize();
+            var side = SideOfDoor(center, normal, from);
+            if (side == 0) side = 1;
+            return center + normal * (side * Mathf.Max(0f, offsetMeters));
+        }
+
+        /// <summary>True when a NavMesh sample stayed on the actor's side instead of crossing the closed doorway.</summary>
+        public static bool IsOnActorSide(Vector3 center, Vector3 outward, Vector3 from, Vector3 point)
+        {
+            var actorSide = SideOfDoor(center, outward, from);
+            return actorSide == 0 || SideOfDoor(center, outward, point) == actorSide;
         }
     }
 }

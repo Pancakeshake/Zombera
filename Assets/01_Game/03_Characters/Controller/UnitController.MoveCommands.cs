@@ -64,7 +64,7 @@ namespace Zombera.Characters
 
             if (TryIgnoreDuplicateMoveToRequest(worldPosition, moveToCaller, requestedWorldPosition)) return;
 
-            BeginMoveToRequest(worldPosition);
+            BeginMoveToRequest(worldPosition, requestedWorldPosition);
             ApplyMoveArrivalProfile(arrivalProfile);
 
             if (!canUseAgent)
@@ -144,12 +144,19 @@ namespace Zombera.Characters
             return true;
         }
 
-        private void BeginMoveToRequest(Vector3 worldPosition)
+        private void BeginMoveToRequest(Vector3 resolvedWorldPosition, Vector3 requestedWorldPosition)
         {
             // Movement-state contract: MoveTo requests immediately declare intent and movement activity.
-            MoveTarget = worldPosition;
+            // MoveTarget stays the agent's resolved destination; the player's original click point lives on the
+            // order so a door re-issue can path back to it instead of to the clamped partial-path end.
+            MoveTarget = resolvedWorldPosition;
             HasMoveTarget = true;
             IsMoving = true;
+            _doorAutoOpenChecked = false;
+            _doorReissuePending = false;
+            _doorNextCheckAt = 0f;
+            _doorSettleUntil = 0f;
+            BeginDoorAutoOpenOrder(requestedWorldPosition);
         }
 
         private void TrySetAgentDestination(Vector3 worldPosition, string moveToCaller, Vector3 requestedWorldPosition)
@@ -245,6 +252,14 @@ namespace Zombera.Characters
             IsMoving = false;
             _desiredMoveDirection = Vector3.zero;
             _activeMoveArrivalProfile = MoveArrivalProfile.Precise;
+
+            // A stop ends the order: cancel any outstanding door re-issue so it cannot resurrect the path.
+            _doorReissuePending = false;
+            _doorAutoOpenChecked = false;
+            _doorNextCheckAt = 0f;
+            _doorSettleUntil = 0f;
+            ClearOffMeshTraversal();
+            EndDoorAutoOpenOrder();
 
             if (_agent == null || !_agent.isOnNavMesh) return;
 

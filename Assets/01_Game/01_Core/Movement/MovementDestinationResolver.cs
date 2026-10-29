@@ -1,7 +1,9 @@
 #region
 
 using UnityEngine;
+using UnityEngine.AI;
 using Zombera.Characters;
+using Zombera.Interiors;
 
 #endregion
 
@@ -32,6 +34,13 @@ namespace Zombera.Systems
     /// </summary>
     public static class MovementDestinationResolver
     {
+        private const int HitBufferSize = 32;
+        private const float MaxFocusSnapDistance = 1.5f;
+
+        private static readonly RaycastHit[] _pointerHits = new RaycastHit[HitBufferSize];
+        private static readonly int[] _pointerHitIds = new int[HitBufferSize];
+        private static readonly float[] _pointerHitDistances = new float[HitBufferSize];
+
         public static MovementDestinationResolveResult LastResolveResult { get; private set; }
 
         public static bool TryResolveFromPointer(
@@ -52,12 +61,7 @@ namespace Zombera.Systems
             var mask = profile.ResolveGroundMask(request.GroundMask);
             var ray = request.Camera.ScreenPointToRay(request.PointerScreenPosition);
 
-            if (!Physics.Raycast(
-                    ray,
-                    out var hit,
-                    Mathf.Max(1f, request.RayDistance),
-                    mask,
-                    QueryTriggerInteraction.Ignore))
+            if (!TryRaycastIgnoringCutaway(ray, Mathf.Max(1f, request.RayDistance), mask, out var hit))
             {
                 result.FailureReason = "raycast-miss";
                 LastResolveResult = result;
@@ -67,7 +71,8 @@ namespace Zombera.Systems
             result.RayHitPoint = hit.point;
             result.RequestedPoint = hit.point;
 
-            if (!TryValidateMovementPoint(hit.point, profile, out destination, ref result))
+            var candidate = ResolveFocusFloor(hit.point);
+            if (!TryValidateMovementPoint(candidate, profile, out destination, ref result))
             {
                 LastResolveResult = result;
                 return false;
@@ -81,6 +86,47 @@ namespace Zombera.Systems
                 LogResolveResult("pointer", result);
 
             return true;
+        }
+
+        /// <summary>
+        ///     Non-alloc multi-hit raycast shared by the move destination and the command marker. Colliders the
+        ///     house cutaway has hidden are skipped, so a click passes through the invisible ceiling/shell.
+        /// </summary>
+        public static bool TryRaycastIgnoringCutaway(Ray ray, float distance, LayerMask mask, out RaycastHit hit)
+        {
+            hit = default;
+            var count = Physics.RaycastNonAlloc(ray, _pointerHits, Mathf.Max(1f, distance), mask,
+                QueryTriggerInteraction.Ignore);
+            if (count <= 0) return false;
+
+            var limit = Mathf.Min(count, _pointerHits.Length);
+            for (var i = 0; i < limit; i++)
+            {
+                var collider = _pointerHits[i].collider;
+                _pointerHitIds[i] = collider != null ? collider.GetInstanceID() : 0;
+                _pointerHitDistances[i] = _pointerHits[i].distance;
+            }
+
+            if (!HouseCutawayRaycastFilter.TrySelectNearest(_pointerHitIds, _pointerHitDistances, limit, out var index))
+                return false;
+
+            hit = _pointerHits[index];
+            return true;
+        }
+
+        /// <summary>
+        ///     Snaps a point over the focused house to the focus storey's floor height before NavMesh sampling,
+        ///     so a click that would land on a hidden ceiling reaches the ground-floor point instead.
+        /// </summary>
+        private static Vector3 ResolveFocusFloor(Vector3 point)
+        {
+            if (!HouseCutawayRaycastFilter.TryGetFocusFloor(point.x, point.z, point.y, out var floorY))
+                return point;
+
+            var floorPoint = new Vector3(point.x, floorY, point.z);
+            return NavMesh.SamplePosition(floorPoint, out var navHit, MaxFocusSnapDistance, NavMesh.AllAreas)
+                ? navHit.position
+                : floorPoint;
         }
 
         public static bool TryValidateSlotPosition(

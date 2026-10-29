@@ -28,6 +28,12 @@ namespace Zombera.World
         /// </remarks>
         public int MaxTilesPerRebuildBurst => Mathf.Max(1, maxTilesPerRebuildBurst);
 
+        /// <summary>
+        ///     Agent type the tile bake bakes for in primary-only mode (0 = Unity's default humanoid). Door
+        ///     links must use the same id or their agent will not traverse them.
+        /// </summary>
+        public int PrimaryAgentTypeId => primaryAgentTypeId;
+
         private MovementGroundingProfile ResolveNavMeshBakeProfile()
         {
             return MovementGroundingSettings.Active;

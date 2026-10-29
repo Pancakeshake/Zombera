@@ -245,6 +245,7 @@ namespace Zombera.Systems
             if (!CanProcessGameplayUpdate()) return;
 
             var pointerOverUi = IsPointerOverUi();
+            UpdateDoorHover(pointerOverUi);
             PublishCurrentControlMode(pointerOverUi);
             var legacyMouseInputActive = !externalMouseInputOverride;
             var consumeRightClickCombat = legacyMouseInputActive

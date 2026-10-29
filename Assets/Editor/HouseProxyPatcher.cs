@@ -25,7 +25,7 @@ namespace Zombera.Editor
 {
     public static class HouseProxyPatcher
     {
-        private const string ProxyRoot = "Assets/02_Shared/Proxies/Buildings_Complete";
+        internal const string ProxyRoot = "Assets/02_Shared/Proxies/Buildings_Complete";
         private const string SourceRoot = "Assets/02_Shared/Prefabs/Building/Buildings_Modular_Complete";
         private const string BlockerChildName = "ProxyShellBlocker";
 
