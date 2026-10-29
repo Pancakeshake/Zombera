@@ -146,6 +146,8 @@ namespace Zombera.Systems
                     currentAmmo = weaponSystem.CurrentAmmo
                 };
             }
+
+            Zombera.Social.NpcMemberSaveBridge.Capture(unit, data);
         }
 
         private static void CaptureFormationState(GameSaveData saveData)

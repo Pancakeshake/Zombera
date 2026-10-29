@@ -243,6 +243,7 @@ namespace Zombera.Systems
             }
 
             ApplyWeaponRuntimeState(unit, data.weaponRuntime);
+            Zombera.Social.NpcMemberSaveBridge.Apply(unit, data);
         }
 
         private static void ApplyWeaponRuntimeState(Unit unit, WeaponRuntimeSaveData weaponRuntime)
