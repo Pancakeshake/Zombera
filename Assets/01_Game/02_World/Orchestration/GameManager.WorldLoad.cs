@@ -12,9 +12,22 @@ namespace Zombera.Core
 {
     public sealed partial class GameManager
     {
+        [Tooltip("Yield one frame before queueing the World load. The load is started from the Loading scene's " +
+                 "sceneLoaded callback, inside the synchronous LoadScene's preload flush; without the yield the whole " +
+                 "World load and activation complete in that one frame. Off only to A/B the old path " +
+                 "(PlayTestHarness.ArmWithGameManagerFlag).")]
+        [SerializeField] private bool deferWorldLoadPastSceneLoadedFrame = true;
+
         private IEnumerator LoadWorldSceneAsync(string targetWorldSceneName)
         {
             _worldLoadInProgress = true;
+
+            // Leave the frame that started us. This coroutine is started from the Loading scene's sceneLoaded
+            // callback, which Unity raises INSIDE the synchronous LoadScene's preload flush; anything queued before
+            // the first yield (the catalog LoadAsync, the World LoadSceneAsync) is swept into that flush and the
+            // whole World load + integration completes in one frame. One yield queues them as real async work.
+            if (deferWorldLoadPastSceneLoadedFrame)
+                yield return null;
 
             // [AB F1]
             if (LoadFlowAb.IsOn("F1"))
