@@ -8,6 +8,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using Zombera.BuildingSystem;
 using Zombera.Characters;
+using Zombera.Characters.DirectControl;
 using Zombera.Combat;
 using Zombera.Inventory;
 using Zombera.Systems.Digging;
@@ -26,6 +27,13 @@ namespace Zombera.Systems
         private void HandleSquadSelectionInput(bool pointerOverUi)
         {
             if (squadManager == null) return;
+
+            // Suspended direct control owns selection: keep the latched unit and drop any drag candidate.
+            if (DirectControlRegistry.IsSuspended)
+            {
+                _isDragSelectCandidateActive = false;
+                return;
+            }
 
             TryHandleSelectAllShortcut();
 

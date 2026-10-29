@@ -13,7 +13,7 @@ namespace Zombera.Characters
     ///     Smooth third-person follow camera for the player unit in the world scene.
     ///     Operates in top-down / isometric offset style suitable for squad gameplay.
     /// </summary>
-    public sealed class PlayerFollowCamera : MonoBehaviour
+    public sealed partial class PlayerFollowCamera : MonoBehaviour
     {
         [Header("Target")] [SerializeField] private Transform target;
 
@@ -128,10 +128,10 @@ namespace Zombera.Characters
             var frameDelta = Mathf.Max(0.0001f, Time.unscaledDeltaTime);
             SmoothOrbitAndZoom(frameDelta);
             var focusPoint = ResolveSmoothedFocusPoint(frameDelta);
-            var orbitDistance = Mathf.Max(0.01f, _baseOffsetDistance) * _currentZoomMultiplier;
+            var orbitDistance = Mathf.Max(0.01f, EffectiveBaseDistance) * _currentZoomMultiplier;
             var orbitDirection = GetOrbitDirection();
             var desiredPosition = focusPoint + orbitDirection * orbitDistance;
-            transform.position = Vector3.Lerp(transform.position, desiredPosition, smoothSpeed * frameDelta);
+            transform.position = Vector3.Lerp(transform.position, desiredPosition, EffectiveSmoothSpeed * frameDelta);
 
             var targetLookRotation = Quaternion.LookRotation(focusPoint + Vector3.up - transform.position,
                 Vector3.up);
@@ -249,7 +249,7 @@ namespace Zombera.Characters
             _smoothedFocusPoint = focusPoint;
             _focusPointVelocity = Vector3.zero;
             _hasSmoothedFocusPoint = true;
-            var orbitDistance = Mathf.Max(0.01f, _baseOffsetDistance) * _currentZoomMultiplier;
+            var orbitDistance = Mathf.Max(0.01f, EffectiveBaseDistance) * _currentZoomMultiplier;
             var orbitDirection = GetOrbitDirection();
             var desiredPosition = focusPoint + orbitDirection * orbitDistance;
             transform.position = desiredPosition;
@@ -273,7 +273,7 @@ namespace Zombera.Characters
                 _smoothedFocusPoint,
                 targetPoint,
                 ref _focusPointVelocity,
-                Mathf.Max(0.01f, focusSmoothTime),
+                Mathf.Max(0.01f, EffectiveFocusSmoothTime),
                 Mathf.Infinity,
                 deltaTime);
 

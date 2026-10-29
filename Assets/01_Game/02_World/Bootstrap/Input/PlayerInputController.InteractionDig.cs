@@ -7,6 +7,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using Zombera.BuildingSystem;
 using Zombera.Characters;
+using Zombera.Characters.DirectControl;
 using Zombera.Combat;
 using Zombera.Inventory;
 using Zombera.Systems.Digging;
@@ -32,6 +33,9 @@ namespace Zombera.Systems
 
             if (!WasActionPressedThisFrame(interactAction, interactKey)) return;
 
+            // A seat (vehicle) or other claimant takes E first, e.g. to exit the car.
+            if (DirectControlInteractRouter.TryRoute(ResolveInteractRouteActor())) return;
+
             // A hovered door consumes E: toggle in reach, otherwise walk to its approach point and toggle on arrival.
             if (HandleHoveredDoorInteract()) return;
 
@@ -42,6 +46,12 @@ namespace Zombera.Systems
             if (doorInteractor != null && doorInteractor.Interact()) return;
             if (TryInteractNearestItemPickup()) return;
             containerInteractor?.Interact();
+        }
+
+
+        private Unit ResolveInteractRouteActor()
+        {
+            return DirectControlRegistry.Current != null ? DirectControlRegistry.Current : playerUnit;
         }
 
 

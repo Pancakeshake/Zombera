@@ -8,6 +8,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using Zombera.BuildingSystem;
 using Zombera.Characters;
+using Zombera.Characters.DirectControl;
 using Zombera.Combat;
 using Zombera.Inventory;
 using Zombera.Systems.Digging;
@@ -22,6 +23,9 @@ namespace Zombera.Systems
 
         private void HandleSprintInput()
         {
+            // A seated or in-dialogue unit ignores sprint keys.
+            if (DirectControlRegistry.IsSuspended) return;
+
             if (unitController == null) return;
 
             if (ShouldForceSprintOff())
@@ -123,6 +127,9 @@ namespace Zombera.Systems
 
         private void HandlePostureInput()
         {
+            // A seated or in-dialogue unit ignores posture keys.
+            if (DirectControlRegistry.IsSuspended) return;
+
             if (playerUnit == null) return;
 
             if (WasActionPressedThisFrame(crouchToggleAction, crouchKey))
