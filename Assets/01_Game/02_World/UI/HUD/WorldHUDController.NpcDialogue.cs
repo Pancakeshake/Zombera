@@ -10,7 +10,7 @@ namespace Zombera.UI
     public sealed partial class WorldHUDController
     {
         private const float PanelWidth = 720f;
-        private const float PanelHeight = 268f;
+        private const float PanelHeight = 348f;
         private const float PanelBottomMargin = 168f;
         private const int PanelOptionSlots = 8;
 
@@ -92,8 +92,8 @@ namespace Zombera.UI
             _npcPanelLine.rectTransform.anchorMin = new Vector2(0f, 1f);
             _npcPanelLine.rectTransform.anchorMax = new Vector2(1f, 1f);
             _npcPanelLine.rectTransform.pivot = new Vector2(0.5f, 1f);
-            _npcPanelLine.rectTransform.offsetMin = new Vector2(14f, -118f);
-            _npcPanelLine.rectTransform.offsetMax = new Vector2(-14f, -68f);
+            _npcPanelLine.rectTransform.offsetMin = new Vector2(14f, -122f);
+            _npcPanelLine.rectTransform.offsetMax = new Vector2(-14f, -74f);
             _npcPanelLine.enableWordWrapping = true;
 
             BuildNpcOptionButtons(root);
@@ -124,7 +124,7 @@ namespace Zombera.UI
                 rect.anchorMin = new Vector2(0f, 1f);
                 rect.anchorMax = new Vector2(0f, 1f);
                 rect.pivot = new Vector2(0f, 1f);
-                rect.anchoredPosition = new Vector2(14f + column * 350f, -76f - row * 38f);
+                rect.anchoredPosition = new Vector2(14f + column * 350f, -128f - row * 38f);
                 rect.sizeDelta = new Vector2(340f, 32f);
 
                 var index = i;
@@ -149,9 +149,9 @@ namespace Zombera.UI
 
         private void BuildNpcBars(RectTransform root)
         {
-            _npcTrustFill = MakeNpcBar(root, "Trust", 12f, new Color(0.42f, 0.78f, 0.52f, 1f));
-            _npcFearFill = MakeNpcBar(root, "Fear", 40f, new Color(0.82f, 0.52f, 0.32f, 1f));
-            _npcMoodFill = MakeNpcBar(root, "Mood", 68f, new Color(0.46f, 0.66f, 0.86f, 1f));
+            _npcTrustFill = MakeNpcBar(root, "Trust", 0f, new Color(0.42f, 0.78f, 0.52f, 1f));
+            _npcFearFill = MakeNpcBar(root, "Fear", 200f, new Color(0.82f, 0.52f, 0.32f, 1f));
+            _npcMoodFill = MakeNpcBar(root, "Mood", 400f, new Color(0.46f, 0.66f, 0.86f, 1f));
         }
 
         private static Image MakeNpcBar(RectTransform root, string label, float x, Color colour)
@@ -160,15 +160,15 @@ namespace Zombera.UI
             caption.rectTransform.anchorMin = new Vector2(0f, 0f);
             caption.rectTransform.anchorMax = new Vector2(0f, 0f);
             caption.rectTransform.pivot = new Vector2(0f, 1f);
-            caption.rectTransform.anchoredPosition = new Vector2(14f + x, 62f);
-            caption.rectTransform.sizeDelta = new Vector2(28f, 14f);
+            caption.rectTransform.anchoredPosition = new Vector2(14f + x, 56f);
+            caption.rectTransform.sizeDelta = new Vector2(44f, 14f);
 
             var track = MakeRect(label + "Track", root);
             track.anchorMin = new Vector2(0f, 0f);
             track.anchorMax = new Vector2(0f, 0f);
             track.pivot = new Vector2(0f, 1f);
-            track.anchoredPosition = new Vector2(46f + x, 62f);
-            track.sizeDelta = new Vector2(92f, 8f);
+            track.anchoredPosition = new Vector2(58f + x, 56f);
+            track.sizeDelta = new Vector2(120f, 8f);
             var trackImage = track.gameObject.AddComponent<Image>();
             trackImage.color = new Color(0.16f, 0.20f, 0.24f, 1f);
 

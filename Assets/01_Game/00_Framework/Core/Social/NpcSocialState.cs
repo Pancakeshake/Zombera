@@ -19,6 +19,9 @@ namespace Zombera.Social
         public int SeduceSuccesses;
         public bool KnownName;
 
+        /// <summary>Game day of the last contact; -1 means never, which never decays (old saves load as -1).</summary>
+        public int LastContactDay = -1;
+
         /// <summary>Fresh state for an untouched NPC: base stats from the profile, always a Stranger.</summary>
         public static NpcSocialState CreateDefault(in NpcKey key, NpcProfile profile)
         {
@@ -29,7 +32,8 @@ namespace Zombera.Social
                 LastBegDay = -1,
                 LastRecruitAskDay = -1,
                 LastSeduceDay = -1,
-                RefusedRecruitUntilDay = -1
+                RefusedRecruitUntilDay = -1,
+                LastContactDay = -1
             };
 
             if (profile != null)
@@ -58,6 +62,44 @@ namespace Zombera.Social
             if (SeduceSuccesses < 0)
             {
                 SeduceSuccesses = 0;
+            }
+        }
+
+        /// <summary>
+        /// Lazy idle decay: annoyance falls by <see cref="SocialTuning.AnnoyanceDecayPerDay" /> per whole day
+        /// since the last contact, floored at 0. Called once per context build, which is also the contact
+        /// point, so the clock moves to <paramref name="today" />. A never-contacted state (-1) never decays.
+        /// </summary>
+        public void ApplyIdleDecay(int today)
+        {
+            if (today < 0)
+            {
+                return;
+            }
+
+            if (LastContactDay < 0)
+            {
+                LastContactDay = today;
+                return;
+            }
+
+            if (today <= LastContactDay)
+            {
+                return;
+            }
+
+            int idleDays = today - LastContactDay;
+            int decay = idleDays * SocialTuning.AnnoyanceDecayPerDay;
+            Annoyance = SocialTuning.Clamp(Annoyance - decay, 0, SocialTuning.MaxAnnoyance);
+            LastContactDay = today;
+        }
+
+        /// <summary>Marks contact without changing annoyance; never moves the clock backwards.</summary>
+        public void MarkContact(int today)
+        {
+            if (today >= 0 && today > LastContactDay)
+            {
+                LastContactDay = today;
             }
         }
 

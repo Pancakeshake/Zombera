@@ -17,6 +17,9 @@ namespace Zombera.Social
         public const int RepeatAnnoyance = 1;
         public const int MaxAnnoyance = 10;
 
+        /// <summary>Annoyance lost per whole game day without contact with that NPC (user decision: decay 1/day).</summary>
+        public const int AnnoyanceDecayPerDay = 1;
+
         // Beg amount (P0d F6): the chance table is untouched; only the amount side was retuned so begging
         // stays below SCAVENGE_REFERENCE at high skill. Fractions are of the NPC's carried cash.
         public const float BegBaseFraction = 0.03f;

@@ -94,6 +94,41 @@ namespace Zombera.Tests.Social.Host
         }
 
         [Test]
+        public void StateStore_RoundTripKeepsLastContactDayAndAnnoyance()
+        {
+            var source = new NpcSocialStateStore();
+            NpcKey.TryParse("a:last_contact", out var key);
+            var state = source.GetOrCreate(key, StubProfile());
+            state.LastContactDay = 12;
+            state.Annoyance = 9;
+
+            var target = new NpcSocialStateStore();
+            Assert.IsTrue(target.Restore(source.Capture(), out var error), error);
+            Assert.IsTrue(target.TryGet(key, out var restored));
+            Assert.AreEqual(12, restored.LastContactDay);
+            Assert.AreEqual(9, restored.Annoyance);
+        }
+
+        [Test]
+        public void StateStore_LegacyBlobWithoutLastContactDayLoadsMinusOne()
+        {
+            // Exactly what the pre-lastContactDay store wrote: one touched entry, no lastContactDay.
+            const string legacy =
+                "{\"schemaVersion\":1,\"touched\":[{\"npcKey\":\"a:legacy\",\"trust\":5,\"fear\":1,\"mood\":2," +
+                "\"attraction\":3,\"relationshipStage\":\"Friendly\",\"followerUntilGameHour\":0," +
+                "\"lastBegDay\":-1,\"lastRecruitAskDay\":-1,\"lastSeduceDay\":-1,\"refusedRecruitUntilDay\":-1," +
+                "\"annoyance\":8,\"timesTalked\":2,\"seduceSuccesses\":0,\"knownName\":false}]}";
+
+            NpcKey.TryParse("a:legacy", out var key);
+            var store = new NpcSocialStateStore();
+            Assert.IsTrue(store.Restore(legacy, out var error), error);
+            Assert.IsTrue(store.TryGet(key, out var restored));
+            Assert.AreEqual(-1, restored.LastContactDay);
+            Assert.AreEqual(8, restored.Annoyance);
+            Assert.AreEqual(RelationshipStage.Friendly, restored.Stage);
+        }
+
+        [Test]
         public void OldSave_WithoutNpcSocialState_Loads()
         {
             var save = new GameSaveData();

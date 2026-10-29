@@ -57,6 +57,15 @@ namespace Zombera.Social
         /// <summary>Talker defaults (level 1 = 0% normalised) with the NPC's own state filled in.</summary>
         public static SocialCheckContext Create(NpcProfile profile, NpcSocialState state, int daysSinceOutbreak)
         {
+            int day = daysSinceOutbreak < 0 ? 0 : daysSinceOutbreak;
+
+            // Single lazy-decay point: every check context (conversation open and each resolved option) is
+            // built here, so no ticking is needed and every caller sees the same day's annoyance.
+            if (state != null)
+            {
+                state.ApplyIdleDecay(day);
+            }
+
             var context = new SocialCheckContext
             {
                 Leadership = 1,
@@ -65,7 +74,7 @@ namespace Zombera.Social
                 Intimidation = 1,
                 SquadHasRoom = true,
                 Day = 0,
-                DaysSinceOutbreak = daysSinceOutbreak < 0 ? 0 : daysSinceOutbreak,
+                DaysSinceOutbreak = day,
                 NpcResistLevel = 0
             };
 

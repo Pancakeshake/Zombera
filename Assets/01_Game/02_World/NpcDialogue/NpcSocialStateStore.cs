@@ -1,4 +1,5 @@
 // Scope: npcKey -> NpcSocialState, captured to / restored from the GameSaveData string with the core JSON writer.
+// The per-state field list lives only in NpcSocialStateJson; this store owns the envelope and nothing else.
 using System.Collections.Generic;
 
 namespace Zombera.Social
@@ -43,7 +44,7 @@ namespace Zombera.Social
             foreach (var pair in _states)
             {
                 if (pair.Value == null) continue;
-                WriteState(writer, pair.Value);
+                NpcSocialStateJson.Write(writer, pair.Value);
             }
 
             writer.EndArray();
@@ -82,73 +83,10 @@ namespace Zombera.Social
                 NpcKey key;
                 if (!NpcKey.TryParse(node.GetString("npcKey", null), out key)) continue;
 
-                _states[key] = ReadState(key, node);
+                _states[key] = NpcSocialStateJson.Read(node, key);
             }
 
             return true;
-        }
-
-        private static void WriteState(SocialJsonWriter writer, NpcSocialState state)
-        {
-            writer.BeginObject();
-            writer.WriteName("npcKey");
-            writer.WriteValue(state.Key.Format());
-            writer.WriteName("trust");
-            writer.WriteValue(state.Trust);
-            writer.WriteName("fear");
-            writer.WriteValue(state.Fear);
-            writer.WriteName("mood");
-            writer.WriteValue(state.Mood);
-            writer.WriteName("attraction");
-            writer.WriteValue(state.Attraction);
-            writer.WriteName("relationshipStage");
-            writer.WriteValue(SocialEnumText.Stage(state.Stage));
-            writer.WriteName("followerUntilGameHour");
-            writer.WriteValue(state.FollowerUntilGameHour);
-            writer.WriteName("lastBegDay");
-            writer.WriteValue(state.LastBegDay);
-            writer.WriteName("lastRecruitAskDay");
-            writer.WriteValue(state.LastRecruitAskDay);
-            writer.WriteName("lastSeduceDay");
-            writer.WriteValue(state.LastSeduceDay);
-            writer.WriteName("refusedRecruitUntilDay");
-            writer.WriteValue(state.RefusedRecruitUntilDay);
-            writer.WriteName("annoyance");
-            writer.WriteValue(state.Annoyance);
-            writer.WriteName("timesTalked");
-            writer.WriteValue(state.TimesTalked);
-            writer.WriteName("seduceSuccesses");
-            writer.WriteValue(state.SeduceSuccesses);
-            writer.WriteName("knownName");
-            writer.WriteValue(state.KnownName);
-            writer.EndObject();
-        }
-
-        private static NpcSocialState ReadState(in NpcKey key, SocialJsonValue node)
-        {
-            var state = new NpcSocialState
-            {
-                Key = key,
-                Trust = node.GetInt("trust", 0),
-                Fear = node.GetInt("fear", 0),
-                Mood = node.GetInt("mood", 0),
-                Attraction = node.GetInt("attraction", 0),
-                FollowerUntilGameHour = node.GetFloat("followerUntilGameHour", 0f),
-                LastBegDay = node.GetInt("lastBegDay", -1),
-                LastRecruitAskDay = node.GetInt("lastRecruitAskDay", -1),
-                LastSeduceDay = node.GetInt("lastSeduceDay", -1),
-                RefusedRecruitUntilDay = node.GetInt("refusedRecruitUntilDay", -1),
-                Annoyance = node.GetInt("annoyance", 0),
-                TimesTalked = node.GetInt("timesTalked", 0),
-                SeduceSuccesses = node.GetInt("seduceSuccesses", 0),
-                KnownName = node.GetBool("knownName", false)
-            };
-
-            RelationshipStage stage;
-            if (SocialEnumText.TryParseStage(node.GetString("relationshipStage", null), out stage)) state.Stage = stage;
-
-            state.Clamp();
-            return state;
         }
     }
 }
