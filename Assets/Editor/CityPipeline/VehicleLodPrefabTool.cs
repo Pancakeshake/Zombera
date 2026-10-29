@@ -38,7 +38,7 @@ using UnityEngine.SceneManagement;
 namespace Zombera.Editor
 {
     /// <summary>Builds URP materials and LODGroup prefabs for the LOD-chained vehicles.</summary>
-    public static class VehicleLodPrefabTool
+    public static partial class VehicleLodPrefabTool
     {
         private const string SourceRoot = "Assets/02_Shared/Meshes/Vehicles";
         private const string MaterialRoot = "Assets/02_Shared/Materials/Vehicles";
@@ -272,6 +272,11 @@ namespace Zombera.Editor
                     levels[i] = ApplyMaterialAndCollect(instance, material);
                     if (i == 0) { sizeMeters = MeasureSize(levels[0]); }
                 }
+
+                // Consumers place a vehicle by writing position.y from the terrain and yawing on +Z, so the
+                // prefab itself must already stand at tyre contact with its nose on +Z. No guessed transform:
+                // a failed normalise fails the build (see VehicleLodPrefabTool.Normalize.cs).
+                if (!NormalizeVehicleFrame(root, levels[0], report)) { return null; }
 
                 var group = root.AddComponent<LODGroup>();
                 group.SetLODs(BuildLods(levels, sizeMeters));

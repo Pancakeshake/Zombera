@@ -15,7 +15,8 @@
     "JBooth.MicroSplat.Core.Editor",
     "Unity.AI.Navigation",
     "Unity.Splines",
-    "Unity.Mathematics"
+    "Unity.Mathematics",
+    "Unity.Collections"
   ],
   "includePlatforms": [
     "Editor"
