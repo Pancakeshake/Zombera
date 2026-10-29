@@ -20,21 +20,25 @@ namespace Zombera.Systems
     public sealed partial class PlayerInputController
     {
 
-        private void HandleCombatInputIfReady(bool consumeRightClickCombat, bool pointerOverUi)
+        private void HandleCombatInputIfReady(bool consumeRightClickCombat, bool pointerOverUi,
+            bool suppressPointerCombat)
         {
             if (unitCombat == null || playerUnit == null) return;
 
-            HandleCombatInput(consumeRightClickCombat, pointerOverUi);
+            HandleCombatInput(consumeRightClickCombat, pointerOverUi, suppressPointerCombat);
         }
 
 
-        private void HandleCombatInput(bool consumeRightClickCombat, bool pointerOverUi)
+        private void HandleCombatInput(bool consumeRightClickCombat, bool pointerOverUi, bool suppressPointerCombat)
         {
-            var rightClickThisFrame = TryReadSecondaryMouseButtonState(out var rightPressed, out _, out _)
+            // Direct mode owns LMB attacks and RMB block; reload (R) still runs.
+            var rightClickThisFrame = !suppressPointerCombat
+                                      && TryReadSecondaryMouseButtonState(out var rightPressed, out _, out _)
                                       && rightPressed
                                       && !consumeRightClickCombat
                                       && !pointerOverUi;
-            var leftClickThisFrame = TryReadPrimaryMouseState(out var leftPressed, out _, out _)
+            var leftClickThisFrame = !suppressPointerCombat
+                                     && TryReadPrimaryMouseState(out var leftPressed, out _, out _)
                                      && leftPressed
                                      && !pointerOverUi;
             var rKeyThisFrame = WasActionPressedThisFrame(InputActionNameReload)

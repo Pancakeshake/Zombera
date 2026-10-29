@@ -26,8 +26,8 @@ namespace Zombera.Tests.DirectControl
         {
             var tuning = DirectDefenseTuning.Default;
 
-            Assert.That(tuning.blockDamageReduction, Is.EqualTo(0.6f).Within(Tolerance));
             Assert.That(tuning.blockMoveSpeedMultiplier, Is.EqualTo(0.5f).Within(Tolerance));
+            Assert.That(tuning.blockMinRaiseStamina, Is.EqualTo(8f).Within(Tolerance));
             Assert.That(tuning.dodgeDistance, Is.EqualTo(3f).Within(Tolerance));
             Assert.That(tuning.dodgeDurationSeconds, Is.EqualTo(0.35f).Within(Tolerance));
             Assert.That(tuning.dodgeCooldownSeconds, Is.EqualTo(0.9f).Within(Tolerance));
@@ -268,6 +268,253 @@ namespace Zombera.Tests.DirectControl
             state.SetBlockHeld(true, 0f);
 
             Assert.That(state.CanAttack, Is.False);
+        }
+
+        [Test]
+        public void BlockStartedTime_IsNegativeInfinityBeforeAnyBlock()
+        {
+            var state = NewState();
+
+            Assert.That(float.IsNegativeInfinity(state.BlockStartedTime), Is.True);
+        }
+
+        [Test]
+        public void BlockStartedTime_RecordsTheRisingEdge()
+        {
+            var state = NewState();
+
+            state.SetBlockHeld(true, 3.25f);
+
+            Assert.That(state.BlockStartedTime, Is.EqualTo(3.25f).Within(Tolerance));
+        }
+
+        [Test]
+        public void BlockStartedTime_UnchangedWhileHeld()
+        {
+            var state = NewState();
+
+            state.SetBlockHeld(true, 1f);
+            state.Tick(2f);
+            state.Tick(3f);
+
+            Assert.That(state.BlockStartedTime, Is.EqualTo(1f).Within(Tolerance));
+        }
+
+        [Test]
+        public void BlockStartedTime_TakesNewValueOnReRaise()
+        {
+            var state = NewState();
+
+            state.SetBlockHeld(true, 1f);
+            state.SetBlockHeld(false, 2f);
+            state.SetBlockHeld(true, 4.5f);
+
+            Assert.That(state.BlockStartedTime, Is.EqualTo(4.5f).Within(Tolerance));
+        }
+
+        [Test]
+        public void RaiseAllowed_False_NeverRaisesTheBlock()
+        {
+            var state = NewState();
+
+            state.SetBlockHeld(true, 0f, false);
+            state.Tick(0.5f);
+
+            Assert.That(state.IsBlocking, Is.False);
+        }
+
+        [Test]
+        public void RaiseAllowed_False_KeepsAnAlreadyRaisedBlockUp()
+        {
+            var state = NewState();
+            state.SetBlockHeld(true, 0f, true);
+            Assert.That(state.IsBlocking, Is.True);
+
+            state.SetBlockHeld(true, 0.1f, false);
+            Assert.That(state.IsBlocking, Is.True, "an up block drains to 0 instead of dropping instantly");
+
+            state.Tick(0.2f);
+            Assert.That(state.IsBlocking, Is.True);
+        }
+
+        [Test]
+        public void RaiseAllowed_True_RaisesOnTheFirstPressAfterItWasFalse()
+        {
+            var state = NewState();
+
+            state.SetBlockHeld(true, 0f, false);
+            state.Tick(0.1f);
+            Assert.That(state.IsBlocking, Is.False);
+
+            state.SetBlockHeld(true, 0.5f, true);
+
+            Assert.That(state.IsBlocking, Is.True);
+            Assert.That(state.BlockStartedTime, Is.EqualTo(0.5f).Within(Tolerance));
+        }
+
+        [Test]
+        public void ForceBlockBreak_DropsTheBlockImmediately()
+        {
+            var state = NewState();
+            state.SetBlockHeld(true, 1f);
+
+            state.ForceBlockBreak(1f, 0.5f, 1f);
+
+            Assert.That(state.IsBlocking, Is.False);
+        }
+
+        [Test]
+        public void ForceBlockBreak_HeldDuringLockoutIsNotBlocking()
+        {
+            var state = NewState();
+            state.SetBlockHeld(true, 0f);
+            state.ForceBlockBreak(1f, 0.5f, 0f);
+
+            state.Tick(0.6f);
+
+            Assert.That(state.IsBlocking, Is.False);
+            Assert.That(state.IsBlockLockedOut, Is.True);
+            Assert.That(state.IsStunned, Is.False);
+        }
+
+        [Test]
+        public void ForceBlockBreak_HeldThroughLockout_StaysUnblocked()
+        {
+            var state = NewState();
+            state.SetBlockHeld(true, 0f);
+            state.ForceBlockBreak(1f, 0.5f, 0f);
+
+            for (var t = 0.1f; t <= 2f; t += 0.1f)
+                state.SetBlockHeld(true, t);
+
+            Assert.That(state.IsBlocking, Is.False, "a held button must not re-raise the broken block");
+        }
+
+        [Test]
+        public void ForceBlockBreak_ReleaseThenPressAfterLockout_BlocksWithNewStart()
+        {
+            var state = NewState();
+            state.SetBlockHeld(true, 0f);
+            state.ForceBlockBreak(1f, 0.5f, 0f);
+
+            state.SetBlockHeld(false, 0.5f);
+            state.Tick(1f);
+            Assert.That(state.IsBlocking, Is.False);
+
+            state.SetBlockHeld(true, 1.1f);
+
+            Assert.That(state.IsBlocking, Is.True);
+            Assert.That(state.BlockStartedTime, Is.EqualTo(1.1f).Within(Tolerance));
+        }
+
+        [Test]
+        public void ForceBlockBreak_ReleaseAndPressDuringLockout_BlocksWhenLockoutEnds()
+        {
+            var state = NewState();
+            state.SetBlockHeld(true, 0f);
+            state.ForceBlockBreak(1f, 0.5f, 0f);
+
+            state.SetBlockHeld(false, 0.2f);
+            state.SetBlockHeld(true, 0.3f);
+            state.Tick(0.99f);
+            Assert.That(state.IsBlocking, Is.False);
+
+            state.Tick(1f);
+
+            Assert.That(state.IsBlocking, Is.True);
+            Assert.That(state.BlockStartedTime, Is.EqualTo(1f).Within(Tolerance));
+        }
+
+        [Test]
+        public void ForceBlockBreak_ReleaseAndPressDuringLockout_WithRaiseRefused_StaysDown()
+        {
+            var state = NewState();
+            state.SetBlockHeld(true, 0f);
+            state.ForceBlockBreak(1f, 0.5f, 0f);
+
+            // T8b scenario with the new hysteresis: the press during the lockout happens at ~0 stamina,
+            // so the 0-stamina block may not come back and re-break with another stun.
+            state.SetBlockHeld(false, 0.2f, false);
+            state.SetBlockHeld(true, 0.3f, false);
+            state.Tick(1f);
+            state.Tick(2f);
+
+            Assert.That(state.IsBlocking, Is.False, "the 0-stamina re-break cannot happen");
+
+            state.SetBlockHeld(true, 2.5f, true);
+
+            Assert.That(state.IsBlocking, Is.True, "a press once stamina is back still blocks");
+        }
+
+        [Test]
+        public void ForceBlockBreak_HeldForTenSeconds_NeverReRaises()
+        {
+            var state = NewState();
+            state.SetBlockHeld(true, 0f);
+            state.ForceBlockBreak(1f, 0.5f, 0f);
+
+            const float step = 1f / 60f;
+            for (var t = step; t <= 10f; t += step)
+            {
+                state.SetBlockHeld(true, t);
+                state.Tick(t);
+                Assert.That(state.IsBlocking, Is.False, "the block must never come back without a fresh press");
+            }
+
+            Assert.That(state.IsBlockLockedOut, Is.False, "the lockout itself did expire");
+        }
+
+        [Test]
+        public void Stun_RefusesAttackDodgeAndMovement()
+        {
+            var state = NewState();
+            state.ForceBlockBreak(1f, 0.5f, 0f);
+
+            Assert.That(state.IsStunned, Is.True);
+            Assert.That(state.CanAttack, Is.False);
+            Assert.That(state.MoveSpeedMultiplier, Is.EqualTo(0f).Within(Tolerance));
+            Assert.That(state.TryStartDodge(DodgeForward, 0.1f), Is.False);
+            Assert.That(state.IsDodging, Is.False);
+        }
+
+        [Test]
+        public void Stun_EndsWhenTheStunTimeElapses()
+        {
+            var state = NewState();
+            state.ForceBlockBreak(5f, 0.5f, 1f);
+
+            state.Tick(1.499f);
+            Assert.That(state.IsStunned, Is.True);
+            Assert.That(state.CanAttack, Is.False);
+
+            state.Tick(1.5f);
+            Assert.That(state.IsStunned, Is.False);
+            Assert.That(state.CanAttack, Is.True);
+            Assert.That(state.MoveSpeedMultiplier, Is.EqualTo(1f).Within(Tolerance));
+            Assert.That(state.IsBlockLockedOut, Is.True);
+        }
+
+        [Test]
+        public void Dodge_IsAllowedDuringLockoutOnceStunIsOver()
+        {
+            var state = NewState();
+            state.ForceBlockBreak(10f, 0.5f, 0f);
+            state.Tick(0.5f);
+
+            Assert.That(state.IsStunned, Is.False);
+            Assert.That(state.IsBlockLockedOut, Is.True);
+            Assert.That(state.TryStartDodge(DodgeForward, 0.5f), Is.True);
+        }
+
+        [Test]
+        public void ForceBlockBreak_NegativeDurationsClampToZero()
+        {
+            var state = NewState();
+            state.ForceBlockBreak(-1f, -2f, 3f);
+
+            Assert.That(state.IsBlockLockedOut, Is.False);
+            Assert.That(state.IsStunned, Is.False);
+            Assert.That(state.CanAttack, Is.True);
         }
     }
 }

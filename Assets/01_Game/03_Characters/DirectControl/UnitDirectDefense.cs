@@ -1,10 +1,11 @@
-// Scope: per-unit block/dodge state, melee resistance contribution and animator wiring for direct control.
+// Scope: per-unit block/dodge state, the dodge i-frame resistance and animator wiring for direct control.
 
 #region
 
 using UnityEngine;
 using Zombera.Characters;
 using Zombera.Combat;
+using Zombera.Combat.Melee;
 using Zombera.Core;
 
 #endregion
@@ -12,11 +13,12 @@ using Zombera.Core;
 namespace Zombera.Characters.DirectControl
 {
     /// <summary>
-    ///     Runs the unit's block/dodge state machine, mirrors it into a melee damage-resistance
-    ///     contribution on <see cref="UnitHealth" /> and pushes the animator parameters when they exist.
+    ///     Runs the unit's block/dodge state machine, contributes the dodge i-frame to a melee
+    ///     damage-resistance on <see cref="UnitHealth" /> (melee owns the block reduction), drains the
+    ///     hold stamina and pushes the animator parameters when they exist.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class UnitDirectDefense : MonoBehaviour
+    public sealed class UnitDirectDefense : MonoBehaviour, IMeleeBlockState
     {
         private static readonly int BlockingHash = Animator.StringToHash("IsBlocking");
         private static readonly int DodgeLeftTriggerHash = Animator.StringToHash("DodgeLeftTrigger");
@@ -28,6 +30,8 @@ namespace Zombera.Characters.DirectControl
         private DirectDefenseState _state;
         private Unit _unit;
         private UnitHealth _health;
+        private UnitStats _stats;
+        private UnitController _controller;
         private Animator _animator;
         private Animator _parameterAnimator;
         private bool _hasBlockingParameter;
@@ -37,6 +41,7 @@ namespace Zombera.Characters.DirectControl
         private float _appliedResistance;
 
         public bool IsBlocking => State.IsBlocking;
+        public float BlockStartedTime => State.BlockStartedTime;
         public bool IsDodging => State.IsDodging;
         public bool IsInvulnerable => State.IsInvulnerable;
         public bool CanAttack => State.CanAttack;
@@ -64,6 +69,26 @@ namespace Zombera.Characters.DirectControl
             }
         }
 
+        private UnitStats Stats
+        {
+            get
+            {
+                if (_stats == null) _stats = GetComponent<UnitStats>();
+
+                return _stats;
+            }
+        }
+
+        private UnitController Controller
+        {
+            get
+            {
+                if (_controller == null) _controller = GetComponent<UnitController>();
+
+                return _controller;
+            }
+        }
+
         /// <summary>Idempotent GetComponent-or-AddComponent; logs once, when it actually adds the component.</summary>
         public static UnitDirectDefense Ensure(Unit unit)
         {
@@ -87,12 +112,48 @@ namespace Zombera.Characters.DirectControl
 
         public void SetBlockHeld(bool held)
         {
-            State.SetBlockHeld(held, Time.time);
+            var stats = Stats;
+            var raiseAllowed = stats == null ||
+                DirectBlockStamina.CanRaise(stats.Stamina, _tuning.blockMinRaiseStamina);
+
+            State.SetBlockHeld(held, Time.time, raiseAllowed);
+        }
+
+        public void ForceBlockBreak(float lockoutSeconds)
+        {
+            BreakBlock(lockoutSeconds, false);
+        }
+
+        /// <summary>
+        ///     One path for every break: applies the state break, then announces it only when a live
+        ///     block was actually up (a break while already down is not an event).
+        /// </summary>
+        private void BreakBlock(float lockoutSeconds, bool outOfStamina)
+        {
+            var wasBlocking = State.IsBlocking;
+            State.ForceBlockBreak(lockoutSeconds, MeleeDefenseRules.BlockBreakStunSeconds, Time.time);
+
+            if (!wasBlocking) return;
+
+            CoreEventBus.PublishGlobal(new UnitBlockBrokenEvent
+            {
+                Unit = Self,
+                Position = transform.position,
+                OutOfStamina = outOfStamina
+            });
         }
 
         public bool TryDodge(Vector3 worldDir)
         {
+            var stats = Stats;
+            var cost = stats != null
+                ? MeleeDefenseRules.DodgeStaminaCost(stats.GetStatValue(UnitStatKey.Agility))
+                : 0f;
+
+            if (stats != null && stats.Stamina + 1e-4f < cost) return false;
             if (!State.TryStartDodge(worldDir, Time.time)) return false;
+
+            stats?.DrainStaminaNoRegenDelay(cost);
 
             FireDodgeTrigger(worldDir);
             PublishDodged(worldDir);
@@ -115,8 +176,26 @@ namespace Zombera.Characters.DirectControl
             var state = State;
             state.Tick(Time.time);
 
+            TickBlockStamina(state);
             ReconcileResistance(state);
             PushBlockingParameter(state);
+        }
+
+        /// <summary>Drains the hold cost and keeps the sprint-style regen pause open while blocking.</summary>
+        private void TickBlockStamina(DirectDefenseState state)
+        {
+            if (!state.IsBlocking) return;
+
+            var stats = Stats;
+            if (stats == null) return;
+
+            stats.DrainStamina(DirectBlockStamina.HoldDrain(MeleeDefenseRules.HoldStaminaPerSecond, Time.deltaTime));
+
+            var controller = Controller;
+            if (controller != null) controller.HoldStaminaRegen(Time.time);
+
+            if (DirectBlockStamina.Breaks(stats.Stamina))
+                BreakBlock(MeleeDefenseRules.BlockBreakLockoutSeconds, true);
         }
 
         private void OnDisable()
@@ -134,11 +213,7 @@ namespace Zombera.Characters.DirectControl
             if (_health == null) _health = GetComponent<UnitHealth>();
             if (_health == null) return;
 
-            var target = state.IsInvulnerable
-                ? 1f
-                : state.IsBlocking
-                    ? Mathf.Clamp01(_tuning.blockDamageReduction)
-                    : 0f;
+            var target = state.IsInvulnerable ? 1f : 0f;
 
             var delta = target - _appliedResistance;
             if (Mathf.Abs(delta) > 0.0001f)

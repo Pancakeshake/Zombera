@@ -140,7 +140,9 @@ namespace AgentScripts
             }
 
             AppendUnit(sb, unit);
+            AppendNav(sb, unit);
             AppendDefense(sb, unit);
+            AppendStamina(sb, unit);
             AppendAnimator(sb, unit);
             AppendNearestZombie(sb, unit);
             return sb.ToString();
@@ -176,6 +178,91 @@ namespace AgentScripts
                           $"meleeMultiplier={health.GetDamageMultiplier(DamageType.Melee):F3}");
         }
 
+        private static void AppendNav(StringBuilder sb, Unit unit)
+        {
+            var agent = unit.GetComponent<UnityEngine.AI.NavMeshAgent>();
+            if (agent == null || !agent.enabled) { sb.AppendLine("[nav] <no agent>"); return; }
+            sb.Append($"[nav] onNavMesh={agent.isOnNavMesh} isOnOffMeshLink={agent.isOnOffMeshLink} " +
+                      $"hasPath={agent.hasPath} pathPending={agent.pathPending} pathStatus={agent.pathStatus} " +
+                      $"isStopped={StoppedValue(agent)} remaining={RemainingValue(agent)} dest={Format(agent.destination)} " +
+                      $"agentVelRaw={Format(agent.velocity)} desiredVel={Format(agent.desiredVelocity)}");
+            AppendNavLink(sb, agent);
+            AppendNavTraversal(sb, unit);
+            AppendNavPosition(sb, agent, unit);
+            sb.AppendLine($" t={Time.time:F2} frame={Time.frameCount}");
+        }
+
+        private static void AppendNavLink(StringBuilder sb, UnityEngine.AI.NavMeshAgent agent)
+        {
+            if (!agent.isOnOffMeshLink) return;
+            var link = agent.currentOffMeshLinkData;
+            var owner = agent.navMeshOwner as UnityEngine.Object;
+            sb.Append($" link.valid={link.valid} link.start={Format(link.startPos)} link.end={Format(link.endPos)} " +
+                      $"link.owner='{(owner != null ? owner.name : "<null>")}' " +
+                      $"link.type={link.linkType} link.len={Vector3.Distance(link.startPos, link.endPos):F2}");
+        }
+
+        private static void AppendNavPosition(StringBuilder sb, UnityEngine.AI.NavMeshAgent agent, Unit unit)
+        {
+            var position = unit.transform.position;
+            var seamDist = SeamDistance(position, out var seamAxis);
+            sb.Append($" pos={Format(position)} nextPos={Format(agent.nextPosition)} " +
+                      $"seamDist={seamDist:F2} seamAxis={seamAxis}");
+        }
+
+        /// <summary>
+        ///     Planar distance from <paramref name="position" /> to the nearest 1000 m world seam line
+        ///     (x = k*1000 or z = k*1000), and the quantised axis that line belongs to.
+        /// </summary>
+        private static float SeamDistance(Vector3 position, out char axis)
+        {
+            var dx = Mathf.Abs(position.x - Mathf.Round(position.x / 1000f) * 1000f);
+            var dz = Mathf.Abs(position.z - Mathf.Round(position.z / 1000f) * 1000f);
+            var xIsCloser = dx <= dz;
+            axis = xIsCloser ? 'x' : 'z';
+            return xIsCloser ? dx : dz;
+        }
+
+        private static void AppendNavTraversal(StringBuilder sb, Unit unit)
+        {
+            var controller = unit.Controller;
+            if (controller == null) { sb.Append(" omlActive=absent omlVel=absent"); return; }
+            var type = controller.GetType();
+            var activeField = FindPrivateField(type, "_offMeshLinkTraversalActive");
+            var velocityField = FindPrivateField(type, "_offMeshLinkTraversalVelocity");
+            sb.Append($" omlActive={BoolFieldText(activeField, controller)} omlVel={VectorFieldText(velocityField, controller)}");
+        }
+
+        private static string StoppedValue(UnityEngine.AI.NavMeshAgent agent) =>
+            agent.isOnNavMesh ? agent.isStopped.ToString() : "n/a";
+
+        private static string RemainingValue(UnityEngine.AI.NavMeshAgent agent) =>
+            agent.hasPath ? agent.remainingDistance.ToString("F2") : "n/a";
+
+        private static FieldInfo FindPrivateField(Type type, string name)
+        {
+            const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            for (var current = type; current != null; current = current.BaseType)
+            {
+                var field = current.GetField(name, flags);
+                if (field != null) return field;
+            }
+
+            return null;
+        }
+
+        private static string BoolFieldText(FieldInfo field, object target)
+        {
+            if (field == null) return "absent";
+            return field.GetValue(target) is bool value ? value.ToString() : "absent";
+        }
+
+        private static string VectorFieldText(FieldInfo field, object target)
+        {
+            if (field == null) return "absent";
+            return field.GetValue(target) is Vector3 value ? Format(value) : "absent";
+        }
+
         private static void AppendDefense(StringBuilder sb, Unit unit)
         {
             var type = FindType(DefenseTypeName);
@@ -185,6 +272,13 @@ namespace AgentScripts
             sb.AppendLine($"[defense] IsBlocking={Describe(ReadBoolMember(defense, "IsBlocking"))} " +
                           $"IsDodging={Describe(ReadBoolMember(defense, "IsDodging"))} " +
                           $"IsInvulnerable={Describe(ReadBoolMember(defense, "IsInvulnerable"))}");
+        }
+
+        private static void AppendStamina(StringBuilder sb, Unit unit)
+        {
+            var stats = unit.Stats;
+            if (stats == null) { sb.AppendLine("[stamina] <no stats>"); return; }
+            sb.AppendLine($"[stamina] cur={stats.Stamina:F2} max={stats.MaxStamina:F2} t={Time.time:F2}");
         }
 
         private static void AppendAnimator(StringBuilder sb, Unit unit)

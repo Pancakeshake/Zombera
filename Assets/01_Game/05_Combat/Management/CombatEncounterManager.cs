@@ -163,7 +163,8 @@ namespace Zombera.Combat
                 return;
             }
 
-            if (alignAttackerToDefenderBeforeAttack && smoothFacingDuringWindup)
+            if (alignAttackerToDefenderBeforeAttack && smoothFacingDuringWindup
+                && !IsManualAttacker(state.PendingAttacker))
                 AlignAttackerToDefender(state.PendingAttacker, state.PendingDefender, false);
 
             if (Time.time >= state.PendingResolveAt)
@@ -299,8 +300,8 @@ namespace Zombera.Combat
 
             if (pauseNavigationDuringEncounter)
             {
-                initiator.Controller?.Stop();
-                target.Controller?.Stop();
+                if (!IsManualAttacker(initiator)) initiator.Controller?.Stop();
+                if (!IsManualAttacker(target)) target.Controller?.Stop();
             }
 
             CoreEventBus.PublishGlobal(new CombatEncounterStartedEvent

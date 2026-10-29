@@ -31,4 +31,14 @@ namespace Zombera.Characters.DirectControl
         /// <summary>True when the block was a parry: DamageAfterBlock is 0.</summary>
         public bool Parried { get; set; }
     }
+
+    /// <summary>Raised when a live block breaks, by a hit or by running out of hold stamina.</summary>
+    public struct UnitBlockBrokenEvent : IGameEvent
+    {
+        public Unit Unit { get; set; }
+        public Vector3 Position { get; set; }
+
+        /// <summary>True when the hold drained to 0 stamina, false when a hit broke the block.</summary>
+        public bool OutOfStamina { get; set; }
+    }
 }

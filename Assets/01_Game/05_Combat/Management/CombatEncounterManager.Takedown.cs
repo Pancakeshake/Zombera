@@ -58,7 +58,6 @@ namespace Zombera.Combat
             if (!dead)
             {
                 DamageSystem.ApplyDamage(target.Health, damage, DamageType.Melee, attacker.gameObject);
-                PublishBlockedHit(attacker, target, damage);
                 if (eligible) AwardMeleeXp(attacker, target, MeleeOutcome.Hit, eligible, Time.time);
             }
 
@@ -117,7 +116,6 @@ namespace Zombera.Combat
             var lethalDamage = Mathf.Max(normalDamage, target.Health.CurrentHealth / multiplier);
             DamageSystem.ApplyDamage(target.Health, lethalDamage, DamageType.Melee,
                 attacker != null ? attacker.gameObject : null);
-            PublishBlockedHit(attacker, target, lethalDamage);
         }
 
         /// <summary>

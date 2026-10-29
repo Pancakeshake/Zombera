@@ -246,14 +246,16 @@ namespace Zombera.Systems
 
             var pointerOverUi = IsPointerOverUi();
             UpdateDoorHover(pointerOverUi);
+            var directControlActive = TickDirectControl(pointerOverUi);
             PublishCurrentControlMode(pointerOverUi);
             var legacyMouseInputActive = !externalMouseInputOverride;
             var consumeRightClickCombat = legacyMouseInputActive
-                && ProcessLegacyInputBeforeCombat(pointerOverUi);
+                && ProcessLegacyInputBeforeCombat(pointerOverUi, directControlActive);
 
             CancelDigIfMoving();
 
-            if (legacyMouseInputActive) ProcessLegacyCombatInput(pointerOverUi, consumeRightClickCombat);
+            if (legacyMouseInputActive)
+                ProcessLegacyCombatInput(pointerOverUi, consumeRightClickCombat, directControlActive);
 
             TickBowRangedCombatState();
             HandleWeightTrainingInput(pointerOverUi);
@@ -265,9 +267,13 @@ namespace Zombera.Systems
             if (legacyMouseInputActive) HandleSquadCommandInput();
         }
 
-        private bool ProcessLegacyInputBeforeCombat(bool pointerOverUi)
+        private bool ProcessLegacyInputBeforeCombat(bool pointerOverUi, bool directControlActive)
         {
             HandleSquadSelectionInput(pointerOverUi);
+
+            // Direct mode replaces click-to-move, dig/engage and the 2 m auto-engage; everything else still runs.
+            if (directControlActive) return false;
+
             var hasNearbyEnemies = HasNearbyLiveEnemies();
             var consumeRightClickCombat = HandleDigInput(hasNearbyEnemies, pointerOverUi);
             HandleMovementInput(pointerOverUi);
@@ -275,10 +281,10 @@ namespace Zombera.Systems
             return consumeRightClickCombat;
         }
 
-        private void ProcessLegacyCombatInput(bool pointerOverUi, bool consumeRightClickCombat)
+        private void ProcessLegacyCombatInput(bool pointerOverUi, bool consumeRightClickCombat, bool directControlActive)
         {
             UpdateAttackHoverCursor(pointerOverUi);
-            HandleCombatInputIfReady(consumeRightClickCombat, pointerOverUi);
+            HandleCombatInputIfReady(consumeRightClickCombat, pointerOverUi, directControlActive);
         }
 
         private void PublishCurrentControlMode(bool pointerOverUi)
@@ -321,6 +327,8 @@ namespace Zombera.Systems
         {
             _ = ActiveControllers.Remove(this);
 
+            ExitDirectControl();
+
             DisableOptionalInputActions();
             DisableRebindableInputActions();
 
@@ -359,7 +367,11 @@ namespace Zombera.Systems
         {
             if (unitController == null) return false;
 
-            if (playerUnit != null && !playerUnit.IsAlive) return false;
+            if (playerUnit != null && !playerUnit.IsAlive)
+            {
+                ExitDirectControl();
+                return false;
+            }
 
             ApplyMovementLockStops();
             UpdateLeftClickStateTracking();
@@ -405,6 +417,7 @@ namespace Zombera.Systems
 
             if (diggingSystem != null && diggingSystem.IsDigging) diggingSystem.CancelDig();
 
+            ExitDirectControl();
             _pendingEncounterTarget = null;
             _combatFacingAssistTarget = null;
             cursorManager?.ForceDefaultCursor();

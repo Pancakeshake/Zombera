@@ -13,7 +13,8 @@ namespace Zombera.Characters
     {
         [Header("Direct Control")]
         [SerializeField] private float directMoveAcceleration = 30f;
-        [SerializeField] private float directAimTurnSpeed = 14f;
+        [SerializeField] [Tooltip("Degrees per second.")] private float directAimTurnSpeed = 720f;
+        [SerializeField] [Tooltip("Degrees per second.")] private float directCameraFacingTurnSpeed = 540f;
 
         private bool _isDirectDriving;
         private bool _directDriveResetPathPending;
@@ -21,6 +22,8 @@ namespace Zombera.Characters
         private Vector3 _directDriveVelocity;
         private bool _hasDirectAimPoint;
         private Vector3 _directAimPoint;
+        private bool _hasDirectFacingDirection;
+        private Vector3 _directFacingDirection;
 
         public bool IsDirectDriving => _isDirectDriving;
 
@@ -39,6 +42,7 @@ namespace Zombera.Characters
             _directDriveSnapPending = false;
             _directDriveVelocity = Vector3.zero;
             _hasDirectAimPoint = false;
+            _hasDirectFacingDirection = false;
             IsMoving = false;
             HasMoveTarget = false;
         }
@@ -51,6 +55,7 @@ namespace Zombera.Characters
             _directDriveResetPathPending = false;
             _directDriveVelocity = Vector3.zero;
             _hasDirectAimPoint = false;
+            _hasDirectFacingDirection = false;
 
             if (_agent != null)
             {
@@ -76,10 +81,29 @@ namespace Zombera.Characters
             if (snap) _directDriveSnapPending = true;
         }
 
+        /// <summary>
+        ///     Sets the ground-flat direction to turn toward while direct driving; <c>null</c> clears it. An aim
+        ///     point still takes priority, so combat facings can override the camera.
+        /// </summary>
+        public void SetDirectFacingDirection(Vector3? flatDirection)
+        {
+            _hasDirectFacingDirection = flatDirection.HasValue;
+            if (flatDirection.HasValue) _directFacingDirection = flatDirection.Value;
+        }
+
         public void SetDirectAimPoint(Vector3? point)
         {
             _hasDirectAimPoint = point.HasValue;
             if (point.HasValue) _directAimPoint = point.Value;
+        }
+
+        /// <summary>Keeps the regen pause open while a block is held, like a sprint does.</summary>
+        public void HoldStaminaRegen(float now)
+        {
+            _staminaRegenCooldownAt = DirectBlockStamina.HoldRegenCooldown(
+                _staminaRegenCooldownAt,
+                now,
+                unitStats != null ? unitStats.StaminaRegenDelaySeconds : 0f);
         }
 
         /// <summary>
@@ -142,6 +166,17 @@ namespace Zombera.Characters
             if (_hasDirectAimPoint)
             {
                 RotateTowardsPosition(_directAimPoint, directAimTurnSpeed);
+                return;
+            }
+
+            if (_hasDirectFacingDirection)
+            {
+                var yaw = DirectFacingMath.StepYaw(
+                    transform.eulerAngles.y,
+                    DirectFacingMath.YawDegrees(_directFacingDirection),
+                    directCameraFacingTurnSpeed,
+                    Time.deltaTime);
+                transform.rotation = Quaternion.Euler(0f, yaw, 0f);
                 return;
             }
 

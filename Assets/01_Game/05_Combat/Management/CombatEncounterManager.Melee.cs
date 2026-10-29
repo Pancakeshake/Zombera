@@ -119,9 +119,8 @@ namespace Zombera.Combat
         }
 
         /// <summary>
-        ///     Melee's blocked-hit event, published only from the IMeleeBlockState path. The legacy
-        ///     PublishBlockedHit(...) calls stay in place for direct-control's later switch-over;
-        ///     before that unit type implements the interface this method cannot fire.
+        ///     Melee's blocked-hit event, published only from the IMeleeBlockState path, so a blocked
+        ///     hit has exactly one publisher.
         /// </summary>
         private static void PublishMeleeBlockedHit(Unit attacker, Unit defender, in MeleeBlockResult result)
         {

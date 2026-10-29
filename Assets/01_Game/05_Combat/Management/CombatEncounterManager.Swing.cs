@@ -149,7 +149,6 @@ namespace Zombera.Combat
             var canApply = pending.Result.DidHit || pending.Result.IsGraze;
             var didHit = canApply && pending.ApplyHit != null && pending.ApplyHit();
             var damage = health != null ? Mathf.Max(0f, before - health.CurrentHealth) : 0f;
-            if (didHit) PublishBlockedHit(pending.Attacker, pending.Defender, damage);
 
             CoreEventBus.PublishGlobal(new CombatTickResolvedEvent
             {

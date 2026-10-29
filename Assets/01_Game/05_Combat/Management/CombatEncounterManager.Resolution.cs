@@ -53,9 +53,12 @@ namespace Zombera.Combat
             var handedOver = false;
             var now = Time.time;
 
-            if (_swingClock.IsSwinging(attacker.GetInstanceID(), now))
+            // A directly controlled unit never swings on the encounter's clock — the player swings by clicking.
+            // It counts as busy, so the turn is handed to its opponent in this same tick and the opponent's
+            // cadence is unchanged; the manual side can never be the one BeginEncounterSwing is called for.
+            if (IsManualAttacker(attacker) || _swingClock.IsSwinging(attacker.GetInstanceID(), now))
             {
-                if (_swingClock.IsSwinging(defender.GetInstanceID(), now))
+                if (IsManualAttacker(defender) || _swingClock.IsSwinging(defender.GetInstanceID(), now))
                 {
                     tickScheduler?.Defer(state.EncounterId);
                     return;
@@ -70,8 +73,8 @@ namespace Zombera.Combat
 
             if (pauseNavigationDuringEncounter)
             {
-                attacker.Controller?.Stop();
-                defender.Controller?.Stop();
+                if (!IsManualAttacker(attacker)) attacker.Controller?.Stop();
+                if (!IsManualAttacker(defender)) defender.Controller?.Stop();
             }
 
             // If a survivor can be in multiple melee encounters, force their outgoing strike
@@ -85,7 +88,7 @@ namespace Zombera.Combat
                 return;
             }
 
-            if (alignAttackerToDefenderBeforeAttack)
+            if (alignAttackerToDefenderBeforeAttack && !IsManualAttacker(attacker))
                 AlignAttackerToDefender(attacker, defender, !smoothFacingDuringWindup);
 
             BeginEncounterSwing(state, attacker, defender);
@@ -268,7 +271,8 @@ namespace Zombera.Combat
         private void ApplyResolvedSwing(int encounterId, Unit attacker, Unit defender, CombatResult result,
             int partCount)
         {
-            if (alignAttackerToDefenderBeforeAttack)
+            // The mouse owns a directly controlled attacker's facing; its opponent is still aligned.
+            if (alignAttackerToDefenderBeforeAttack && !IsManualAttacker(attacker))
                 AlignAttackerToDefender(attacker, defender, !smoothFacingDuringWindup);
 
             var blockedByPositioning = (requireFacingToLandHit && !IsAttackerFacingDefender(attacker, defender))
@@ -347,7 +351,6 @@ namespace Zombera.Combat
 
             CombatAttackPresentationRegistry.RegisterIncomingReactionHint(defender, preferredReactionArea);
             DamageSystem.ApplyDamage(defender.Health, damage, DamageType.Melee, attacker.gameObject);
-            PublishBlockedHit(attacker, defender, damage);
 
             // One confirmed-hit award per applied part: the falloff ring turns Combo's three parts
             // into 3 / 1.8 / 0.9 XP on one target rather than three full awards.
