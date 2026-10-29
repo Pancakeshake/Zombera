@@ -28,6 +28,10 @@ namespace Zombera.Characters
             {
                 UnitRole.Zombie or UnitRole.Enemy => Factions.FactionIds.ZombieHorde,
                 UnitRole.Bandit => Factions.FactionIds.BanditRaiders,
+
+                // DEFECT FIX (P2): a survivor used to fall through to player.colony, so every neutral NPC in
+                // the world seeded as an ally and could never be recruited from a neutral standing.
+                UnitRole.Survivor => Factions.FactionIds.SurvivorNeutral,
                 _ => Factions.FactionIds.PlayerColony
             };
         }

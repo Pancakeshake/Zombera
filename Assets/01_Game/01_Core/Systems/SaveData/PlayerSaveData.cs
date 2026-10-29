@@ -47,6 +47,10 @@ namespace Zombera.Core
         public string appearanceProfileJson = string.Empty;
         public List<EquipmentSaveData> equipment = new();
         public WeaponRuntimeSaveData weaponRuntime = new();
+
+        // Social identity of a recruited NPC (P2). Additive: old saves load both as null.
+        public string npcKey;
+        public string npcProfileJson;
     }
 
     [Serializable]

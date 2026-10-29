@@ -23,12 +23,24 @@ namespace Zombera.Systems
         // ReSharper disable once UnusedMember.Local
         private SquadMember PrepareSquadMember(SurvivorController survivor)
         {
+            return PrepareSquadMember(survivor, addFollowControllerOnRecruit);
+        }
+
+        /// <summary>
+        ///     Static twin of the private conversion, for callers that have no <see cref="RecruitmentSystem" />
+        ///     instance in the scene (the component is instantiated nowhere). Adds Unit -> FollowController ->
+        ///     SquadMember, refreshes references and sets the squad role; it does NOT register with the roster.
+        /// </summary>
+        public static SquadMember PrepareSquadMember(SurvivorController survivor, bool addFollowController = true)
+        {
+            if (survivor == null) return null;
+
             var recruitObject = survivor.gameObject;
             var recruitUnit = recruitObject.GetComponent<Unit>();
 
             if (recruitUnit == null) recruitUnit = recruitObject.AddComponent<Unit>();
 
-            if (addFollowControllerOnRecruit && recruitObject.GetComponent<FollowController>() == null)
+            if (addFollowController && recruitObject.GetComponent<FollowController>() == null)
                 recruitObject.AddComponent<FollowController>();
 
             var squadMember = recruitObject.GetComponent<SquadMember>();

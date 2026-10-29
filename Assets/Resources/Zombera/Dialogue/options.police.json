@@ -1,0 +1,392 @@
+[
+  {
+    "id": "police_surrender",
+    "schemaVersion": 1,
+    "label": "Surrender",
+    "icon": "Hand",
+    "order": 1,
+    "roles": [
+      "police"
+    ],
+    "skills": {},
+    "baseChance": 95,
+    "modifiers": {
+      "trust": 0.0,
+      "fear": 0.0,
+      "mood": 0.0,
+      "attraction": 0.0,
+      "wealth": 0.0,
+      "wealthCenter": 0,
+      "hunger": 0.0,
+      "fearZombies30": 0.0,
+      "stageDeltas": {},
+      "traitDeltas": {},
+      "armedDelta": 0,
+      "drawnDelta": 0,
+      "aimingDelta": 0,
+      "witnessedTheftDelta": 0,
+      "factionStanding": 0.0,
+      "alreadyFollowing": 0,
+      "playerOwnsHome": 0,
+      "fearAtLeast50": 0,
+      "fearAtLeast60": 0,
+      "hungerAtLeast70": 0
+    },
+    "requirements": {
+      "minTrust": -100,
+      "minStage": "Stranger",
+      "cooldownDays": 0,
+      "adultOnly": false,
+      "squadCapacity": false,
+      "romanceOpen": false,
+      "minWantedStars": 1,
+      "maxWantedStars": 3,
+      "requiresCurrency": false
+    },
+    "consequences": {
+      "accept": {
+        "stateDeltas": {},
+        "standingDelta": 0,
+        "xp": {},
+        "effect": "None"
+      },
+      "crit_success": {
+        "stateDeltas": {},
+        "standingDelta": 0,
+        "xp": {},
+        "effect": "None"
+      },
+      "refuse": {
+        "stateDeltas": {},
+        "standingDelta": 0,
+        "xp": {},
+        "effect": "None"
+      },
+      "crit_fail": {
+        "stateDeltas": {},
+        "standingDelta": 0,
+        "xp": {},
+        "effect": "None"
+      }
+    },
+    "critBand": 0.15,
+    "noCheck": true
+  },
+  {
+    "id": "police_bribe",
+    "schemaVersion": 1,
+    "label": "Offer a bribe",
+    "icon": "Coin",
+    "order": 2,
+    "roles": [
+      "police"
+    ],
+    "skills": {
+      "charm": 0.25,
+      "negotiation": 0.25
+    },
+    "baseChance": 40,
+    "modifiers": {
+      "trust": 0.0,
+      "fear": 0.0,
+      "mood": 0.0,
+      "attraction": 0.0,
+      "wealth": 0.0,
+      "wealthCenter": 0,
+      "hunger": 0.0,
+      "fearZombies30": 0.0,
+      "stageDeltas": {},
+      "traitDeltas": {
+        "greedy": 20,
+        "pious": -25
+      },
+      "armedDelta": 0,
+      "drawnDelta": 0,
+      "aimingDelta": 0,
+      "witnessedTheftDelta": 0,
+      "factionStanding": 0.0,
+      "alreadyFollowing": 0,
+      "playerOwnsHome": 0,
+      "fearAtLeast50": 0,
+      "fearAtLeast60": 0,
+      "hungerAtLeast70": 0
+    },
+    "requirements": {
+      "minTrust": -100,
+      "minStage": "Stranger",
+      "cooldownDays": 0,
+      "adultOnly": false,
+      "squadCapacity": false,
+      "romanceOpen": false,
+      "minWantedStars": 1,
+      "maxWantedStars": 2,
+      "requiresCurrency": true
+    },
+    "consequences": {
+      "accept": {
+        "stateDeltas": {},
+        "standingDelta": 0,
+        "xp": {
+          "negotiation": 6
+        },
+        "effect": "None"
+      },
+      "crit_success": {
+        "stateDeltas": {},
+        "standingDelta": 0,
+        "xp": {
+          "negotiation": 6
+        },
+        "effect": "None"
+      },
+      "refuse": {
+        "stateDeltas": {},
+        "standingDelta": 0,
+        "xp": {},
+        "effect": "None"
+      },
+      "crit_fail": {
+        "stateDeltas": {},
+        "standingDelta": 0,
+        "xp": {},
+        "effect": "None"
+      }
+    },
+    "critBand": 0.15
+  },
+  {
+    "id": "police_talk_down",
+    "schemaVersion": 1,
+    "label": "Talk your way out",
+    "icon": "Speech",
+    "order": 3,
+    "roles": [
+      "police"
+    ],
+    "skills": {
+      "charm": 0.45
+    },
+    "baseChance": 20,
+    "modifiers": {
+      "trust": 0.0,
+      "fear": 0.0,
+      "mood": 0.0,
+      "attraction": 0.0,
+      "wealth": 0.0,
+      "wealthCenter": 0,
+      "hunger": 0.0,
+      "fearZombies30": 0.0,
+      "stageDeltas": {},
+      "traitDeltas": {
+        "kind": 10,
+        "suspicious": -15
+      },
+      "armedDelta": 0,
+      "drawnDelta": 0,
+      "aimingDelta": 0,
+      "witnessedTheftDelta": 0,
+      "factionStanding": 0.0,
+      "alreadyFollowing": 0,
+      "playerOwnsHome": 0,
+      "fearAtLeast50": 0,
+      "fearAtLeast60": 0,
+      "hungerAtLeast70": 0
+    },
+    "requirements": {
+      "minTrust": -100,
+      "minStage": "Stranger",
+      "cooldownDays": 0,
+      "adultOnly": false,
+      "squadCapacity": false,
+      "romanceOpen": false,
+      "minWantedStars": 1,
+      "maxWantedStars": 2,
+      "requiresCurrency": false
+    },
+    "consequences": {
+      "accept": {
+        "stateDeltas": {},
+        "standingDelta": 0,
+        "xp": {
+          "charm": 6
+        },
+        "effect": "None"
+      },
+      "crit_success": {
+        "stateDeltas": {},
+        "standingDelta": 0,
+        "xp": {
+          "charm": 6
+        },
+        "effect": "None"
+      },
+      "refuse": {
+        "stateDeltas": {},
+        "standingDelta": 0,
+        "xp": {},
+        "effect": "None"
+      },
+      "crit_fail": {
+        "stateDeltas": {},
+        "standingDelta": 0,
+        "xp": {},
+        "effect": "None"
+      }
+    },
+    "critBand": 0.15
+  },
+  {
+    "id": "police_intimidate",
+    "schemaVersion": 1,
+    "label": "Intimidate the officer",
+    "icon": "Fist",
+    "order": 4,
+    "roles": [
+      "police"
+    ],
+    "skills": {
+      "intimidation": 0.45
+    },
+    "baseChance": 10,
+    "modifiers": {
+      "trust": 0.0,
+      "fear": 0.0,
+      "mood": 0.0,
+      "attraction": 0.0,
+      "wealth": 0.0,
+      "wealthCenter": 0,
+      "hunger": 0.0,
+      "fearZombies30": 0.0,
+      "stageDeltas": {},
+      "traitDeltas": {
+        "cowardly": 20,
+        "brave": -20
+      },
+      "armedDelta": 10,
+      "drawnDelta": 15,
+      "aimingDelta": 20,
+      "witnessedTheftDelta": 0,
+      "factionStanding": 0.0,
+      "alreadyFollowing": 0,
+      "playerOwnsHome": 0,
+      "fearAtLeast50": 0,
+      "fearAtLeast60": 0,
+      "hungerAtLeast70": 0
+    },
+    "requirements": {
+      "minTrust": -100,
+      "minStage": "Stranger",
+      "cooldownDays": 0,
+      "adultOnly": false,
+      "squadCapacity": false,
+      "romanceOpen": false,
+      "minWantedStars": 1,
+      "maxWantedStars": 1,
+      "requiresCurrency": false
+    },
+    "consequences": {
+      "accept": {
+        "stateDeltas": {},
+        "standingDelta": 0,
+        "xp": {
+          "intimidation": 6
+        },
+        "effect": "None"
+      },
+      "crit_success": {
+        "stateDeltas": {},
+        "standingDelta": 0,
+        "xp": {
+          "intimidation": 6
+        },
+        "effect": "None"
+      },
+      "refuse": {
+        "stateDeltas": {},
+        "standingDelta": 0,
+        "xp": {},
+        "effect": "None"
+      },
+      "crit_fail": {
+        "stateDeltas": {},
+        "standingDelta": 0,
+        "xp": {},
+        "effect": "None"
+      }
+    },
+    "critBand": 0.15
+  },
+  {
+    "id": "police_flee",
+    "schemaVersion": 1,
+    "label": "Run",
+    "icon": "Run",
+    "order": 5,
+    "roles": [
+      "police"
+    ],
+    "skills": {},
+    "baseChance": 95,
+    "modifiers": {
+      "trust": 0.0,
+      "fear": 0.0,
+      "mood": 0.0,
+      "attraction": 0.0,
+      "wealth": 0.0,
+      "wealthCenter": 0,
+      "hunger": 0.0,
+      "fearZombies30": 0.0,
+      "stageDeltas": {},
+      "traitDeltas": {},
+      "armedDelta": 0,
+      "drawnDelta": 0,
+      "aimingDelta": 0,
+      "witnessedTheftDelta": 0,
+      "factionStanding": 0.0,
+      "alreadyFollowing": 0,
+      "playerOwnsHome": 0,
+      "fearAtLeast50": 0,
+      "fearAtLeast60": 0,
+      "hungerAtLeast70": 0
+    },
+    "requirements": {
+      "minTrust": -100,
+      "minStage": "Stranger",
+      "cooldownDays": 0,
+      "adultOnly": false,
+      "squadCapacity": false,
+      "romanceOpen": false,
+      "minWantedStars": 1,
+      "maxWantedStars": 2,
+      "requiresCurrency": false
+    },
+    "consequences": {
+      "accept": {
+        "stateDeltas": {},
+        "standingDelta": 0,
+        "xp": {},
+        "effect": "None"
+      },
+      "crit_success": {
+        "stateDeltas": {},
+        "standingDelta": 0,
+        "xp": {},
+        "effect": "None"
+      },
+      "refuse": {
+        "stateDeltas": {},
+        "standingDelta": 0,
+        "xp": {},
+        "effect": "None"
+      },
+      "crit_fail": {
+        "stateDeltas": {},
+        "standingDelta": 0,
+        "xp": {},
+        "effect": "None"
+      }
+    },
+    "critBand": 0.15,
+    "noCheck": true
+  }
+]

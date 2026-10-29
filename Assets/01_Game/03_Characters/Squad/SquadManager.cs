@@ -20,6 +20,9 @@ namespace Zombera.Systems
         [SerializeField] private CommandSystem commandSystem;
         [SerializeField] private bool fallbackToAllMembersWhenSelectionEmpty = false;
 
+        [Header("Squad Size")]
+        [SerializeField] [Min(0)] private int _maxSquadSize = 6;
+
         [Header("Move Command Guard")]
         [SerializeField] [Min(0f)] private float duplicateMoveCommandSuppressionSeconds = 0.2f;
 
@@ -69,6 +72,33 @@ namespace Zombera.Systems
         public IReadOnlyList<SquadMember> SquadMembers => _squadMembers;
         public IReadOnlyList<SquadMember> SelectedMembers => _selectedMembers;
         public bool HasSelection => _selectedMembers.Count > 0;
+
+        /// <summary>
+        ///     Roster cap: the serialized base size plus the best Leadership bonus any member brings.
+        ///     Enforced by <see cref="Zombera.Social.RecruitService" /> only - <see cref="RegisterMember" />
+        ///     stays unconditional so startup and save-load spawns are never refused.
+        /// </summary>
+        public int EffectiveSquadCap => Mathf.Max(0, _maxSquadSize) + Mathf.FloorToInt(BestLeadershipSquadSizeBonus());
+
+        public bool HasRoomForRecruit => _squadMembers.Count < EffectiveSquadCap;
+
+        private float BestLeadershipSquadSizeBonus()
+        {
+            var best = 0f;
+            for (var i = 0; i < _squadMembers.Count; i++)
+            {
+                var member = _squadMembers[i];
+                if (member == null) continue;
+
+                var stats = member.Unit != null ? member.Unit.Stats : null;
+                if (stats == null) continue;
+
+                var bonus = stats.GetLeadershipSquadSizeBonus();
+                if (bonus > best) best = bonus;
+            }
+
+            return best;
+        }
 
         public event Action<IReadOnlyList<SquadMember>> SelectionChanged;
 

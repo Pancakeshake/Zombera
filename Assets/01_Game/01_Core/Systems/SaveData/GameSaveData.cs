@@ -29,5 +29,8 @@ namespace Zombera.Core
         public CraftingSaveData crafting = new();
         public JobSystemSaveData jobs = new();
         public FactionSystemSaveData factions = new();
+
+        /// <summary>NpcSocialSavePayload document: schemaVersion + one entry per NPC the player has talked to.</summary>
+        public string npcSocialState = string.Empty;
     }
 }

@@ -1,0 +1,167 @@
+// Scope: lazy, LRU-256 profile cache + the seed-source adapters (authored + region survivor; P3 adds population/crowd).
+using System.Collections.Generic;
+
+namespace Zombera.Social
+{
+    /// <summary>Adapter seam for a profile that does not come from the survivor seed (P3: population, crowd).</summary>
+    public interface INpcProfileSource
+    {
+        bool TryGetProfile(in NpcKey key, out NpcProfile profile);
+    }
+
+    public sealed class NpcProfileRegistry
+    {
+        private const int Capacity = 256;
+
+        private struct CacheEntry
+        {
+            public NpcProfile Profile;
+            public long Stamp;
+        }
+
+        private readonly Dictionary<NpcKey, CacheEntry> _cache = new Dictionary<NpcKey, CacheEntry>(Capacity);
+        private readonly HashSet<NpcKey> _cashSeeded = new HashSet<NpcKey>();
+        private readonly NamePoolSet _names;
+        private readonly int _worldSeed;
+        private readonly List<INpcProfileSource> _sources;
+        private long _stamp;
+        private NpcSeedInputs _lastSeedInputs;
+        private bool _lastBuiltFromSeed;
+
+        public NpcProfileRegistry(NamePoolSet names, int worldSeed, List<INpcProfileSource> sources)
+        {
+            _names = names;
+            _worldSeed = worldSeed;
+            _sources = sources;
+        }
+
+        /// <summary>money-trade's wallet seam; set by <see cref="NpcDialogueService" /> once the session exists.</summary>
+        public ISocialCashService CashService { get; set; }
+
+        public int Count => _cache.Count;
+
+        /// <summary>
+        ///     Authored data wins; then a registered source; then deterministic generation from the key's seed.
+        ///     <paramref name="authored" /> is the asset attached to the talkable (may be null).
+        /// </summary>
+        public NpcProfile Get(in NpcKey key, NpcAuthoredProfile authored)
+        {
+            if (!key.IsValid) return null;
+            if (_cache.TryGetValue(key, out var cached))
+            {
+                cached.Stamp = ++_stamp;
+                _cache[key] = cached;
+                return cached.Profile;
+            }
+
+            var profile = Build(key, authored);
+            if (profile == null) return null;
+
+            Insert(key, profile);
+            TrySeedCash(key);
+            return profile;
+        }
+
+        private void TrySeedCash(in NpcKey key)
+        {
+            var service = CashService;
+            if (service == null || !_lastBuiltFromSeed) return;
+            if (!_cashSeeded.Add(key)) return;
+
+            service.SeedNpc(key.Format(), in _lastSeedInputs);
+        }
+
+        private NpcProfile Build(in NpcKey key, NpcAuthoredProfile authored)
+        {
+            _lastBuiltFromSeed = false;
+            if (authored != null)
+            {
+                var built = authored.ToProfile();
+                if (key.Prefix == NpcKey.AuthoredPrefix) built.Key = key;
+                return built;
+            }
+
+            if (_sources != null)
+            {
+                for (var i = 0; i < _sources.Count; i++)
+                {
+                    if (_sources[i] != null && _sources[i].TryGetProfile(key, out var supplied) && supplied != null)
+                        return supplied;
+                }
+            }
+
+            return Generate(key);
+        }
+
+        /// <summary>
+        ///     Region-survivor generation. The body id is unknown at runtime (UMA appearance is not exposed
+        ///     yet), so sex is derived from the seed and marked TODO(uma-body-id); the same is true of
+        ///     {place}, which needs the world street-name resolver (TODO(place-names)).
+        /// </summary>
+        private NpcProfile Generate(in NpcKey key)
+        {
+            var seed = SeedFor(key);
+            var inputs = new NpcSeedInputs
+            {
+                Seed = seed,
+                BodyId = (seed & 1UL) == 0UL ? "HumanMale" : "HumanFemale",
+                HouseKind = NpcHouseKind.Other,
+                Storeys = 0,
+                WorkKind = NpcWorkKind.Resident,
+                HouseholdSize = 1,
+                HomePlace = string.Empty,
+                SeedSource = "survivor",
+                PersonId = -1,
+                NpcKey = key.Format()
+            };
+
+            _lastSeedInputs = inputs;
+            _lastBuiltFromSeed = true;
+            return NpcProfileGenerator.Generate(inputs, _names);
+        }
+
+        private ulong SeedFor(in NpcKey key)
+        {
+            // FNV-1a over the key value, mixed with the world seed. Never hash our own two ways elsewhere.
+            var hash = 1469598103934665603UL ^ unchecked((ulong)(uint)_worldSeed);
+            var value = key.Value;
+            for (var i = 0; i < value.Length; i++)
+            {
+                hash ^= value[i];
+                hash *= 1099511628211UL;
+            }
+
+            hash ^= key.Prefix;
+            hash *= 1099511628211UL;
+            return SocialHash.SplitMix64(hash);
+        }
+
+        /// <summary>Injects a profile read back from a save, so a recruited NPC keeps the name it was given.</summary>
+        public void Seed(in NpcKey key, NpcProfile profile)
+        {
+            if (!key.IsValid || profile == null) return;
+            Insert(key, profile);
+            _cashSeeded.Add(key);
+        }
+
+        private void Insert(in NpcKey key, NpcProfile profile)
+        {
+            if (_cache.Count >= Capacity) EvictOldest();
+            _cache[key] = new CacheEntry { Profile = profile, Stamp = ++_stamp };
+        }
+
+        private void EvictOldest()
+        {
+            var oldestKey = default(NpcKey);
+            var oldestStamp = long.MaxValue;
+            foreach (var pair in _cache)
+            {
+                if (pair.Value.Stamp >= oldestStamp) continue;
+                oldestStamp = pair.Value.Stamp;
+                oldestKey = pair.Key;
+            }
+
+            if (oldestStamp != long.MaxValue) _cache.Remove(oldestKey);
+        }
+    }
+}

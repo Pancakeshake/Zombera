@@ -1,0 +1,107 @@
+[
+  {
+    "personId": 1042,
+    "seedSource": "population",
+    "firstName": "Dale",
+    "lastName": "Fenwick",
+    "nickname": null,
+    "age": 52,
+    "sex": "male",
+    "occupation": "hardware store owner",
+    "traits": ["greedy", "suspicious", "proud"],
+    "likes": ["a fair trade", "quiet customers", "a locked door"],
+    "dislikes": ["haggling", "crowds", "people who touch the shelves"],
+    "wealth": 63,
+    "cash": 340,
+    "baseStats": {
+      "trust": -30,
+      "fear": 35,
+      "mood": -15,
+      "hunger": 25,
+      "attraction": 5
+    },
+    "romanceOpen": false,
+    "faction": "civilians",
+    "homeHouseId": 217,
+    "homePlace": "Alder Street, Deadspring",
+    "backstoryHooks": [
+      "He sold his brother a generator at triple price the day the power failed, and the brother has not forgiven him.",
+      "His storeroom still holds a case of nails nobody needs and a shotgun nobody has asked about.",
+      "He keeps a ledger of every debt in town and reads it at night like scripture."
+    ],
+    "voice": {
+      "register": "plain",
+      "verbosity": "terse"
+    }
+  },
+  {
+    "personId": 9001,
+    "seedSource": "authored",
+    "firstName": "Marisol",
+    "lastName": "Vance",
+    "nickname": "Mari",
+    "age": 34,
+    "sex": "female",
+    "occupation": "paramedic",
+    "traits": ["calm", "loyal", "kind"],
+    "likes": ["steady hands", "black coffee", "people who keep their word"],
+    "dislikes": ["panic", "wasted supplies", "being thanked"],
+    "wealth": 38,
+    "cash": 85,
+    "baseStats": {
+      "trust": 20,
+      "fear": 22,
+      "mood": 8,
+      "hunger": 30,
+      "attraction": 20
+    },
+    "romanceOpen": true,
+    "faction": "survivors",
+    "homeHouseId": 58,
+    "homePlace": "Rowan Row, Blackspring",
+    "backstoryHooks": [
+      "She stitched a stranger's arm in a stairwell and has not slept properly since.",
+      "Her ambulance partner is still unaccounted for, and she keeps the route they planned folded in her pocket.",
+      "She will not leave Blackspring while the clinic on Rowan Row still has patients."
+    ],
+    "voice": {
+      "register": "plain",
+      "verbosity": "normal"
+    }
+  },
+  {
+    "personId": 3311,
+    "seedSource": "population",
+    "firstName": "Toby",
+    "lastName": "Ellis",
+    "nickname": "Tobe",
+    "age": 21,
+    "sex": "male",
+    "occupation": "community college student",
+    "traits": ["cowardly", "talkative", "trusting"],
+    "likes": ["instant noodles", "cheap headphones", "company"],
+    "dislikes": ["silence", "the dark", "being alone in a room"],
+    "wealth": 6,
+    "cash": 9,
+    "baseStats": {
+      "trust": 12,
+      "fear": 78,
+      "mood": -42,
+      "hunger": 84,
+      "attraction": 18
+    },
+    "romanceOpen": true,
+    "faction": "civilians",
+    "homeHouseId": 402,
+    "homePlace": "Juniper Lane, Deadspring",
+    "backstoryHooks": [
+      "He hid in a dorm laundry room for two days and can describe every sound outside the door.",
+      "His phone still holds a voicemail from his mother that he cannot bring himself to play.",
+      "He knows which campus buildings have rooftop access because he once planned to film a drone shot from them."
+    ],
+    "voice": {
+      "register": "street",
+      "verbosity": "chatty"
+    }
+  }
+]
