@@ -360,7 +360,13 @@ namespace Zombera.World.Regions
             if (!region.RuntimeMaterialized) return;
 
             zombieSpawner?.ConvertRegionRuntimeToData(region);
-            survivorSpawner?.ConvertRegionRuntimeToData(region);
+
+            // A main-character-only world start materialises nothing to convert, and the conversion's first act is
+            // to CLEAR region.survivorGroups - which would erase abstract population that was never materialised.
+            // Any runtime survivor (e.g. from a later recruitment) makes the conversion meaningful again.
+            if (!WorldStartPopulation.ShouldPreserveAbstractSurvivors(
+                    WorldStartPopulation.OnlyMainCharacter, region.RuntimeSurvivors.Count))
+                survivorSpawner?.ConvertRegionRuntimeToData(region);
 
             region.RuntimeZombies.Clear();
             region.RuntimeSurvivors.Clear();

@@ -103,6 +103,7 @@ namespace Zombera.Systems
         [SerializeField] private float outbreakFullZombiesPerSecond = OutbreakGate.DefaultFullSpawnRate;
         [SerializeField] [Min(1)] private int outbreakSpawnBurstCapacity = OutbreakGate.DefaultSpawnBudgetCapacity;
         [SerializeField] [Min(1)] private int outbreakMinimumSpawnBatch = OutbreakGate.DefaultMinimumSpawnBatch;
+        [SerializeField] [Range(0f, 1f)] private float outbreakRegionSpawnShare = OutbreakGate.DefaultRegionSpawnShare;
 
         [Header("Runtime Spawner Bootstrap")] [SerializeField]
         private bool prewarmRuntimeSpawnerPool = true;
@@ -237,8 +238,8 @@ namespace Zombera.Systems
             _outbreakOpenPrewarmHandled = false;
             _runtimeSpawnSuppressed = false;
             OutbreakGate.ResetLoggedStateForSession();
-            OutbreakGate.ConfigureSpawnBudget(
-                outbreakTrickleZombiesPerSecond, outbreakFullZombiesPerSecond, outbreakSpawnBurstCapacity);
+            OutbreakGate.ConfigureSpawnBudget(outbreakTrickleZombiesPerSecond, outbreakFullZombiesPerSecond,
+                outbreakSpawnBurstCapacity, outbreakRegionSpawnShare);
             OutbreakGate.MinimumSpawnBatch = outbreakMinimumSpawnBatch;
             OutbreakGate.ResetSpawnBudgetForSession();
             _cachedBudgetStep = -1;

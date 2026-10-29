@@ -36,6 +36,10 @@ namespace Zombera.World.Spawning
 
         [Header("Debug")] [SerializeField] private bool logSpawnActions;
 
+        // Earliest time the next region-bucket ask is allowed. Set only after a denial, so a granted ask
+        // cannot delay the next region that still needs topping up.
+        private float _nextRegionBudgetAttemptTime;
+
         /// <summary>
         ///     Binds the prefab used when no pooled <c>runtimeZombieSpawner</c> is available.
         /// </summary>
@@ -122,8 +126,25 @@ namespace Zombera.World.Spawning
 
             // Budget BEFORE any spawn attempt: SpawnSingle owns the raw-prefab fallback, so a denial must
             // stop here instead of reading as "the pooled spawner failed" and instantiating anyway.
+            // REGION bucket, not the wave bucket: region top-ups must not drain the credit waves need.
+            //
+            // BACK OFF ON A DENIAL. Every layer evaluation calls this, and an empty region bucket used to
+            // produce a denied ask per call (~18/s in the round-7 player log). A denied ask now waits the
+            // gate's fixed back-off before the next one, which bounds denials to 2/s; a granted ask clears
+            // the wait so the next region is not delayed.
             spawnBudget = 0;
-            if (wanted > 0) OutbreakGate.TryConsumeSpawnBudget(wanted, out spawnBudget);
+            if (wanted > 0)
+            {
+                var now = Time.time;
+
+                if (now >= _nextRegionBudgetAttemptTime)
+                {
+                    if (OutbreakGate.TryConsumeRegionSpawnBudget(wanted, out spawnBudget))
+                        _nextRegionBudgetAttemptTime = 0f;
+                    else
+                        _nextRegionBudgetAttemptTime = now + OutbreakGate.DefaultRegionDeniedBackoffSeconds;
+                }
+            }
 
             var spawnedThisTick = 0;
 
@@ -138,7 +159,8 @@ namespace Zombera.World.Spawning
                 spawnedThisTick++;
             }
 
-            if (spawnedThisTick < spawnBudget) OutbreakGate.RefundSpawnBudget(spawnBudget - spawnedThisTick);
+            if (spawnedThisTick < spawnBudget)
+                OutbreakGate.RefundRegionSpawnBudget(spawnBudget - spawnedThisTick);
 
             for (var i = runtimeBuffer.Count - 1; i >= targetCount; i--)
             {
