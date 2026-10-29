@@ -249,14 +249,49 @@ namespace Zombera.Interiors
             return true;
         }
 
-        private struct WindowRecord
+        /// <summary>
+        /// Number of EXTERIOR SOLID wall segments on every storey, ground floor first: one per cell edge that has
+        /// house cells on one side and outside on the other. Window, door and interior walls are excluded, so
+        /// proxy and real instances sharing a plan report the same fortification targets.
+        /// </summary>
+        public int WallSegmentCount
+        {
+            get
+            {
+                EnsureWallSegments();
+                return _wallCache != null ? _wallCache.Length : 0;
+            }
+        }
+
+        /// <summary>
+        /// World centre, outward XZ direction and width of one exterior solid wall segment, in the same stable
+        /// order as windows (storey, side -X/+X/-Z/+Z, wall line, span).
+        /// </summary>
+        public bool TryGetWallSegmentWorld(int index, out Vector3 centre, out Vector3 outward, out float width)
+        {
+            centre = Position;
+            outward = Vector3.forward;
+            width = 0f;
+            if (!EnsureWallSegments() || index < 0 || index >= _wallCache.Length) return false;
+
+            var wall = _wallCache[index];
+            centre = wall.Centre;
+            outward = wall.Outward;
+            width = wall.Width;
+            return true;
+        }
+
+        private struct EdgeRecord
         {
             public Vector3 Centre;
             public Vector3 Outward;
+            public float Width;
         }
 
-        private WindowRecord[] _windowCache;
+        private EdgeRecord[] _windowCache;
         private HousePlanData _windowCachePlan;
+        private EdgeRecord[] _wallCache;
+        private HousePlanData _wallCachePlan;
 
         private bool EnsureWindows()
         {
@@ -266,45 +301,63 @@ namespace Zombera.Interiors
             _windowCache = null;
             if (!HasUsablePlan) return false;
 
-            var windows = new List<WindowRecord>(Plan.storeyCount * 4);
-            for (var storey = 0; storey < Plan.storeyCount; storey++)
-            for (var side = 0; side < 4; side++)
-                AppendSideWindows(storey, side, windows);
-
-            _windowCache = windows.ToArray();
+            _windowCache = BuildEdges(HouseEdgeKind.Window, exteriorOnly: false);
             return _windowCache.Length > 0;
         }
 
+        private bool EnsureWallSegments()
+        {
+            if (ReferenceEquals(_wallCachePlan, Plan) && _wallCache != null) return _wallCache.Length > 0;
+
+            _wallCachePlan = Plan;
+            _wallCache = null;
+            if (!HasUsablePlan) return false;
+
+            _wallCache = BuildEdges(HouseEdgeKind.Solid, exteriorOnly: true);
+            return _wallCache.Length > 0;
+        }
+
         /// <summary>
-        /// Appends one wall side's windows in line order. Sides are -X, +X, -Z, +Z, so the list is already sorted by
+        /// Builds one edge list in (storey, side -X/+X/-Z/+Z, wall line, span) order. Solid edges are additionally
+        /// required to be exterior, which drops interior walls whose two neighbouring cells are both occupied.
+        /// </summary>
+        private EdgeRecord[] BuildEdges(HouseEdgeKind kind, bool exteriorOnly)
+        {
+            var edges = new List<EdgeRecord>(Plan.storeyCount * 4);
+            for (var storey = 0; storey < Plan.storeyCount; storey++)
+            for (var side = 0; side < 4; side++)
+                AppendSideEdges(storey, side, kind, exteriorOnly, edges);
+            return edges.ToArray();
+        }
+
+        /// <summary>
+        /// Appends one wall side's edges in line order. Sides are -X, +X, -Z, +Z, so the list is already sorted by
         /// (storey, side, wall line, position along that wall) without a runtime sort.
         /// </summary>
-        private void AppendSideWindows(int storey, int side, List<WindowRecord> windows)
+        private void AppendSideEdges(int storey, int side, HouseEdgeKind kind, bool exteriorOnly,
+            List<EdgeRecord> edges)
         {
             var vertical = side < 2;
             var lineLimit = vertical ? Plan.width : Plan.depth;
             var spanCount = vertical ? Plan.depth : Plan.width;
 
             for (var line = 0; line <= lineLimit; line++)
-                AppendLineWindows(storey, side, vertical, line, spanCount, windows);
-        }
-
-        private void AppendLineWindows(
-            int storey, int side, bool vertical, int line, int spanCount, List<WindowRecord> windows)
-        {
             for (var span = 0; span < spanCount; span++)
             {
-                if (!TryResolveWindowAt(storey, side, vertical, line, span, out var window)) continue;
-                windows.Add(window);
+                if (!TryResolveEdgeAt(storey, side, vertical, line, span, kind, exteriorOnly, out var edge)) continue;
+                edges.Add(edge);
             }
         }
 
-        private bool TryResolveWindowAt(
-            int storey, int side, bool vertical, int line, int span, out WindowRecord window)
+        private bool TryResolveEdgeAt(int storey, int side, bool vertical, int line, int span,
+            HouseEdgeKind kind, bool exteriorOnly, out EdgeRecord edge)
         {
-            window = default;
-            var kind = vertical ? Plan.GetVEdge(storey, line, span) : Plan.GetHEdge(storey, line, span);
-            if (kind != HouseEdgeKind.Window) return false;
+            edge = default;
+            var edgeKind = vertical ? Plan.GetVEdge(storey, line, span) : Plan.GetHEdge(storey, line, span);
+            if (edgeKind != kind) return false;
+            if (exteriorOnly &&
+                !(vertical ? Plan.IsExteriorVEdge(storey, line, span) : Plan.IsExteriorHEdge(storey, line, span)))
+                return false;
 
             var sign = vertical
                 ? OutwardSign(storey, line - 1, span, line, span)
@@ -312,11 +365,11 @@ namespace Zombera.Interiors
             var positiveOutward = side == 1 || side == 3;
             if ((sign > 0f) != positiveOutward) return false;
 
-            window = ResolveWindow(storey, vertical, line, span, sign);
+            edge = ResolveEdge(storey, vertical, line, span, sign);
             return true;
         }
 
-        private WindowRecord ResolveWindow(int storey, bool vertical, int line, int span, float sign)
+        private EdgeRecord ResolveEdge(int storey, bool vertical, int line, int span, float sign)
         {
             var y = Plan.StoreyBaseLocalY(storey);
             var cell = Plan.cellSize;
@@ -325,18 +378,20 @@ namespace Zombera.Interiors
             if (vertical)
             {
                 var local = new Vector3(origin.x + line * cell, y, origin.z + (span + 0.5f) * cell);
-                return new WindowRecord
+                return new EdgeRecord
                 {
                     Centre = LocalToWorld(local),
                     Outward = Rotate(SafeRotation, new Vector3(sign, 0f, 0f)),
+                    Width = cell,
                 };
             }
 
             var horizontal = new Vector3(origin.x + (span + 0.5f) * cell, y, origin.z + line * cell);
-            return new WindowRecord
+            return new EdgeRecord
             {
                 Centre = LocalToWorld(horizontal),
                 Outward = Rotate(SafeRotation, new Vector3(0f, 0f, sign)),
+                Width = cell,
             };
         }
 

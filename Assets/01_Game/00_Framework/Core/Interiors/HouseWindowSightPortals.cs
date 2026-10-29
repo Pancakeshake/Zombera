@@ -1,0 +1,298 @@
+// Sight portals for the baked house plan: a sight ray that stops on a plan wall continues through a Window edge
+// (sight x 0.7) or through an open, un-barricaded Door edge (sight x 1.0). Walls keep blocking.
+//
+// The portal depth matches the blocker the ray actually hits: StreamedCityProxyGeometryHelper builds
+// ProxyShellBlocker boxes at PlanBlockerWallThickness = 0.2 m, so a portal owns half that plus 5 cm either side.
+// Window rects are cached per plan reference (the same lazy pattern HouseInstance uses for its window index);
+// a query reuses one house buffer, so a per-ray call allocates nothing after the first call for a plan.
+
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using Zombera.Perception;
+
+namespace Zombera.Interiors
+{
+    /// <summary>Answers sight-portal queries against every registered house's baked plan.</summary>
+    public sealed class HouseWindowSightPortals : ISightPortalSet
+    {
+        /// <summary>Bottom of a window opening above its storey floor (plan default).</summary>
+        public const float SillMeters = 0.9f;
+
+        /// <summary>Top of a window opening above its storey floor (plan default); also the door head height.</summary>
+        public const float HeadMeters = 2.1f;
+
+        /// <summary>Glass transmits 70% of the sight value.</summary>
+        public const float WindowTransmission01 = 0.7f;
+
+        /// <summary>An open doorway transmits a sight ray unchanged.</summary>
+        public const float DoorTransmission01 = 1f;
+
+        /// <summary>Proxy plan-blocker wall thickness (StreamedCityProxyGeometryHelper.PlanBlockerWallThickness).</summary>
+        public const float WallThicknessMeters = 0.2f;
+
+        /// <summary>Extra either-side depth so a ray that grazes a wall face still counts as inside the portal.</summary>
+        public const float PortalDepthMarginMeters = 0.05f;
+
+        /// <summary>Window ends are inset so the corner post of a window edge stays solid.</summary>
+        public const float WindowEndInsetMeters = 0.05f;
+
+        /// <summary>Half of the 1.2 m doorway HouseProxyBlocker leaves in a Door edge.</summary>
+        public const float DoorHalfWidthMeters = 0.6f;
+
+        private const float PortalHalfDepthMeters = WallThicknessMeters * 0.5f + PortalDepthMarginMeters;
+        private const float DoorHalfWidthSquared = DoorHalfWidthMeters * DoorHalfWidthMeters;
+        private const float SearchRadiusMeters = 0.6f;
+        private const int MaxHousesPerQuery = 8;
+
+        private readonly HouseHandle[] _houses = new HouseHandle[MaxHousesPerQuery];
+        private readonly Dictionary<HousePlanData, WindowSpan[]> _windowSpansByPlan = new();
+        private static HouseWindowSightPortals _active;
+        private bool _loggedRegisteredLine;
+
+        /// <summary>
+        /// Makes one portal set the registry's current provider. Idempotent: a second call adopts the live
+        /// instance instead of stacking a second subscription or replacing it.
+        /// </summary>
+        public static HouseWindowSightPortals Register()
+        {
+            if (SightPortalRegistry.Current is HouseWindowSightPortals existing)
+            {
+                _active = existing;
+                existing.SubscribeToHouseRegistration();
+                existing.WarmUp();
+                return existing;
+            }
+
+            var portals = new HouseWindowSightPortals();
+            _active = portals;
+            portals.SubscribeToHouseRegistration();
+            portals.WarmUp();
+            SightPortalRegistry.Current = portals;
+            return portals;
+        }
+
+        /// <summary>Clears the registry only when the current provider is ours; safe to call twice.</summary>
+        public static void Unregister()
+        {
+            var active = _active;
+            _active = null;
+            if (active == null) return;
+
+            HouseRegistry.HouseRegistered -= active.OnHouseRegistered;
+            if (ReferenceEquals(SightPortalRegistry.Current, active)) SightPortalRegistry.Current = null;
+        }
+
+        /// <summary>Domain-reload-off play mode keeps static state: drop a portal set left by the previous run.</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetForDomainReloadOff()
+        {
+            Unregister();
+            if (SightPortalRegistry.Current is HouseWindowSightPortals) SightPortalRegistry.Current = null;
+        }
+
+        /// <inheritdoc />
+        public bool TryGetSightPortal(float worldX, float worldY, float worldZ, out float sightTransmission01)
+        {
+            sightTransmission01 = 0f;
+            var world = new Vector3(worldX, worldY, worldZ);
+            var count = HouseRegistry.FindHousesNear(world, SearchRadiusMeters, _houses);
+            for (var i = 0; i < count; i++)
+            {
+                var house = _houses[i];
+                var instance = house.Instance;
+                if (instance == null) continue;
+                if (!_loggedRegisteredLine) LogRegisteredOnce(instance);
+                if (TryWindowPortal(instance, world, out sightTransmission01)) return true;
+                if (TryDoorPortal(instance, house.Id, world, out sightTransmission01)) return true;
+            }
+
+            return false;
+        }
+
+        private bool TryWindowPortal(HouseInstance instance, Vector3 world, out float transmission)
+        {
+            transmission = 0f;
+            var plan = instance.Plan;
+            if (plan == null) return false;
+
+            var spans = GetWindowSpans(plan);
+            if (spans.Length == 0) return false;
+
+            var local = instance.WorldToLocal(world);
+            for (var i = 0; i < spans.Length; i++)
+            {
+                if (!spans[i].Contains(local)) continue;
+                transmission = WindowTransmission01;
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool TryDoorPortal(HouseInstance instance, int houseId, Vector3 world, out float transmission)
+        {
+            transmission = 0f;
+            var plan = instance.Plan;
+            if (plan == null || plan.doors == null) return false;
+
+            for (var i = 0; i < plan.doors.Length; i++)
+            {
+                if (plan.doors[i] == null) continue;
+                if (!HouseRegistry.IsDoorOpen(houseId, i)) continue;
+                if (HouseRegistry.IsDoorBarricaded(houseId, i)) continue;
+                if (!MatchesDoor(instance, i, world)) continue;
+                transmission = DoorTransmission01;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>Door centre is the edge midpoint at the storey floor; the head band matches a window's.</summary>
+        private static bool MatchesDoor(HouseInstance instance, int doorIndex, Vector3 world)
+        {
+            if (!instance.TryGetDoorWorld(doorIndex, out var centre, out var outward)) return false;
+
+            var height = world.y - centre.y;
+            if (height < 0f || height > HeadMeters) return false;
+
+            var dx = world.x - centre.x;
+            var dz = world.z - centre.z;
+            var across = dx * outward.x + dz * outward.z;
+            if (across < -PortalHalfDepthMeters || across > PortalHalfDepthMeters) return false;
+
+            var alongSquared = dx * dx + dz * dz - across * across;
+            return alongSquared <= DoorHalfWidthSquared;
+        }
+
+        private WindowSpan[] GetWindowSpans(HousePlanData plan)
+        {
+            if (_windowSpansByPlan.TryGetValue(plan, out var spans)) return spans;
+
+            spans = BuildWindowSpans(plan);
+            _windowSpansByPlan[plan] = spans;
+            return spans;
+        }
+
+        private static WindowSpan[] BuildWindowSpans(HousePlanData plan)
+        {
+            var spans = new List<WindowSpan>(plan.storeyCount * 4);
+            for (var storey = 0; storey < plan.storeyCount; storey++)
+            {
+                AppendVerticalSpans(plan, storey, spans);
+                AppendHorizontalSpans(plan, storey, spans);
+            }
+
+            return spans.Count > 0 ? spans.ToArray() : Array.Empty<WindowSpan>();
+        }
+
+        /// <summary>Window edges on x-lines: a fixed local x, a span along z, one Y band per storey.</summary>
+        private static void AppendVerticalSpans(HousePlanData plan, int storey, List<WindowSpan> spans)
+        {
+            var bottom = plan.StoreyBaseLocalY(storey) + SillMeters;
+            var top = plan.StoreyBaseLocalY(storey) + HeadMeters;
+            for (var line = 0; line <= plan.width; line++)
+            {
+                var across = plan.originLocal.x + line * plan.cellSize;
+                for (var span = 0; span < plan.depth; span++)
+                {
+                    if (plan.GetVEdge(storey, line, span) != HouseEdgeKind.Window) continue;
+                    var min = plan.originLocal.z + span * plan.cellSize + WindowEndInsetMeters;
+                    var max = plan.originLocal.z + (span + 1) * plan.cellSize - WindowEndInsetMeters;
+                    if (max <= min) continue;
+                    spans.Add(new WindowSpan(true, across, min, max, bottom, top));
+                }
+            }
+        }
+
+        /// <summary>Window edges on z-lines: a fixed local z, a span along x, one Y band per storey.</summary>
+        private static void AppendHorizontalSpans(HousePlanData plan, int storey, List<WindowSpan> spans)
+        {
+            var bottom = plan.StoreyBaseLocalY(storey) + SillMeters;
+            var top = plan.StoreyBaseLocalY(storey) + HeadMeters;
+            for (var line = 0; line <= plan.depth; line++)
+            {
+                var across = plan.originLocal.z + line * plan.cellSize;
+                for (var span = 0; span < plan.width; span++)
+                {
+                    if (plan.GetHEdge(storey, line, span) != HouseEdgeKind.Window) continue;
+                    var min = plan.originLocal.x + span * plan.cellSize + WindowEndInsetMeters;
+                    var max = plan.originLocal.x + (span + 1) * plan.cellSize - WindowEndInsetMeters;
+                    if (max <= min) continue;
+                    spans.Add(new WindowSpan(false, across, min, max, bottom, top));
+                }
+            }
+        }
+
+        private void SubscribeToHouseRegistration()
+        {
+            HouseRegistry.HouseRegistered -= OnHouseRegistered;
+            HouseRegistry.HouseRegistered += OnHouseRegistered;
+        }
+
+        /// <summary>Sizes the registry's shared near-house buffer before the first sight ray needs it.</summary>
+        private void WarmUp() => HouseRegistry.FindHousesNear(Vector3.zero, 0f, _houses);
+
+        /// <summary>First live house is the first point at which a truthful window count exists: log once.</summary>
+        private void OnHouseRegistered(int houseId)
+        {
+            // Prewarm the plan's window rects here, off the sight-ray path, so even the first ray for a
+            // newly streamed house does not allocate.
+            var instance = HouseRegistry.TryGetHouse(houseId, out var house) ? house.Instance : null;
+            if (instance != null && instance.Plan != null) GetWindowSpans(instance.Plan);
+
+            LogRegisteredOnce(instance);
+        }
+
+        /// <summary>
+        /// Logs once, from the first house that has windows: either a house registered after <see cref="Register"/>,
+        /// or (when every house was already registered at OnEnable) the first house a sight ray resolves.
+        /// </summary>
+        private void LogRegisteredOnce(HouseInstance instance)
+        {
+            if (_loggedRegisteredLine || instance == null || instance.WindowCount <= 0) return;
+            _loggedRegisteredLine = true;
+
+            // The offline host references UnityEngine but cannot execute its engine externs, so logging is
+            // compiled for Unity only; the portal logic and its tests are identical either way.
+#if UNITY_5_3_OR_NEWER
+            Debug.Log("[HouseWindowSightPortals] registered windows=" + instance.WindowCount +
+                      " houses=" + HouseRegistry.HouseCount);
+#endif
+        }
+
+        /// <summary>One plan-local window opening; the across-wall axis is implied by its vertical flag.</summary>
+        private readonly struct WindowSpan
+        {
+            private readonly bool _vertical;
+            private readonly float _across;
+            private readonly float _alongMin;
+            private readonly float _alongMax;
+            private readonly float _bottom;
+            private readonly float _top;
+
+            public WindowSpan(bool vertical, float across, float alongMin, float alongMax, float bottom, float top)
+            {
+                _vertical = vertical;
+                _across = across;
+                _alongMin = alongMin;
+                _alongMax = alongMax;
+                _bottom = bottom;
+                _top = top;
+            }
+
+            public bool Contains(Vector3 local)
+            {
+                if (local.y < _bottom || local.y > _top) return false;
+
+                var along = _vertical ? local.z : local.x;
+                if (along < _alongMin || along > _alongMax) return false;
+
+                var across = _vertical ? local.x : local.z;
+                var offset = across - _across;
+                return offset >= -PortalHalfDepthMeters && offset <= PortalHalfDepthMeters;
+            }
+        }
+    }
+}

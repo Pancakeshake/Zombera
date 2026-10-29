@@ -135,6 +135,14 @@ namespace Zombera.Interiors
         public static bool TryGetWindowWorld(int houseId, int index, out Vector3 centre, out Vector3 outward) =>
             _core.TryGetWindowWorld(houseId, index, out centre, out outward);
 
+        /// <summary>Exterior solid wall count from the baked plan edges; false when unknown or none.</summary>
+        public static bool TryGetWallSegmentCount(int houseId, out int count) =>
+            _core.TryGetWallSegmentCount(houseId, out count);
+
+        /// <summary>World centre/outward/width of one exterior solid wall segment; false for unknown house or index.</summary>
+        public static bool TryGetWallSegmentWorld(int houseId, int index, out Vector3 centre, out Vector3 outward,
+            out float width) => _core.TryGetWallSegmentWorld(houseId, index, out centre, out outward, out width);
+
         /// <summary>Copies one house's open flags by plan index; returns how many doors are open.</summary>
         public static int CopyDoorOpenStates(int houseId, bool[] dest) => _core.CopyDoorOpenStates(houseId, dest);
 

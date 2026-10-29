@@ -36,12 +36,14 @@ namespace Zombera.World.Interiors
         {
             HouseRegistry.HouseRegistered += OnHouseRegistered;
             HouseRegistry.HouseUnregistered += OnHouseUnregistered;
+            HouseWindowSightPortals.Register();
         }
 
         private void OnDisable()
         {
             HouseRegistry.HouseRegistered -= OnHouseRegistered;
             HouseRegistry.HouseUnregistered -= OnHouseUnregistered;
+            HouseWindowSightPortals.Unregister();
             ReleaseEverything();
         }
 

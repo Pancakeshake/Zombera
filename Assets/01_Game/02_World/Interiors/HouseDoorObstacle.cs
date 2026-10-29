@@ -4,6 +4,7 @@
 
 using UnityEngine;
 using UnityEngine.AI;
+using Zombera.Interiors;
 
 namespace Zombera.World.Interiors
 {
@@ -24,7 +25,10 @@ namespace Zombera.World.Interiors
             _obstacle.size = size;
             _obstacle.enabled = !open;
 
-            _hover.size = new Vector3(Mathf.Max(size.x, 0.7f), size.y, Mathf.Max(size.z, 0.7f));
+            // Cover the whole 1.2 m x 2.1 m opening (wider is harmless): a sight ray through any part of the
+            // doorway must hit this trigger, otherwise a closed proxy door leaks sight.
+            _hover.size = HouseDoorSightRules.TriggerSize(size);
+            _hover.center = new Vector3(0f, HouseDoorSightRules.TriggerCenterOffsetY(size), 0f);
             _hover.enabled = true;
             _target.Set(houseId, doorIndex);
         }
