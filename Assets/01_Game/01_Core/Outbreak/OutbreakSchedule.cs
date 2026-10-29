@@ -23,7 +23,13 @@ namespace Zombera.Systems
         Saved = 2,
 
         /// <summary><c>-outbreakStartDay</c> overrode every other source.</summary>
-        CommandLine = 3
+        CommandLine = 3,
+
+        /// <summary>
+        ///     An Editor/test override set through <see cref="OutbreakGate.SetTestOverrideStartDay" />; never set
+        ///     in a player build by game code.
+        /// </summary>
+        TestOverride = 4
     }
 
     /// <summary>
@@ -84,16 +90,44 @@ namespace Zombera.Systems
         ///     <see cref="OutbreakScheduleSource.CommandLine" />; otherwise the requested start day and source
         ///     are kept and the day is clamped to at least 1.
         /// </summary>
+        /// <remarks>
+        ///     Kept for every caller that has no test override (the shipped default): it delegates to the
+        ///     overload below with <paramref name="testOverrideStartDay" /> = 0, so a run without an override
+        ///     resolves exactly as it always has.
+        /// </remarks>
         public static int ResolveStartDay(
             int requestedStartDay,
             OutbreakScheduleSource requestedSource,
             int commandLineStartDay,
             out OutbreakScheduleSource source)
         {
+            return ResolveStartDay(
+                requestedStartDay, requestedSource, commandLineStartDay, 0, out source);
+        }
+
+        /// <summary>
+        ///     Same precedence with an Editor/test override: command line (&gt; 0) wins and reports
+        ///     <see cref="OutbreakScheduleSource.CommandLine" />; otherwise the test override (&gt; 0) reports
+        ///     <see cref="OutbreakScheduleSource.TestOverride" />; otherwise the requested day and source are
+        ///     kept and the day is clamped to at least 1. Pure and Unity-free so popsim links the same rule.
+        /// </summary>
+        public static int ResolveStartDay(
+            int requestedStartDay,
+            OutbreakScheduleSource requestedSource,
+            int commandLineStartDay,
+            int testOverrideStartDay,
+            out OutbreakScheduleSource source)
+        {
             if (commandLineStartDay > 0)
             {
                 source = OutbreakScheduleSource.CommandLine;
                 return commandLineStartDay;
+            }
+
+            if (testOverrideStartDay > 0)
+            {
+                source = OutbreakScheduleSource.TestOverride;
+                return testOverrideStartDay;
             }
 
             source = requestedSource;
