@@ -5,6 +5,7 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.Serialization;
 using Zombera.Characters;
+using Zombera.Core;
 using Zombera.Systems;
 using Zombera.World.Regions;
 using Zombera.World.Simulation;
@@ -56,25 +57,110 @@ namespace Zombera.World.Spawning
         ///         Idempotent: <see cref="PrewarmPool" /> loops <c>while (_survivorPool.Count &lt; count)</c>, so a
         ///         repeat bind with the same pool size instantiates nothing.
         ///     </para>
+        ///     <para>
+        ///         WHEN THE WORLD START IS MAIN-CHARACTER-ONLY THE PREWARM IS DEFERRED, NOT PAID. If the owning
+        ///         <see cref="PlayerSpawner" /> does not exist yet (the provisioner creates this graph first) the
+        ///         count is remembered and <see cref="Start" /> retries once, once the spawner has published.
+        ///     </para>
         /// </remarks>
         public void BindPrefab(SurvivorController prefab)
         {
             survivorPrefab = prefab;
 
-            if (usePooling) PrewarmPool(initialPoolSize);
+            if (!usePooling) return;
+
+            if (!TryPublishWorldStartPopulation(false))
+            {
+                // The runtime provisioner creates this spawner BEFORE it creates a missing PlayerSpawner, so the
+                // owner of the setting does not exist yet. Do not prewarm on a guess: ask again from Start, by
+                // which time the spawner exists and has published.
+                _deferredPoolPrewarmCount = initialPoolSize;
+                return;
+            }
+
+            PrewarmPool(initialPoolSize);
         }
 
         private readonly Queue<SurvivorController> _survivorPool = new();
         private GameObject _poolRoot;
+
+        private PlayerSpawner _worldStartPopulationSource;
+        private bool _worldStartPopulationLookupAttempted;
+        private bool _worldStartPopulationLookupRetried;
+        private bool _loggedMainCharacterOnlySkip;
+        private int _deferredPoolPrewarmCount;
 
         private void Awake()
         {
             if (usePooling) PrewarmPool(initialPoolSize);
         }
 
+        private void Start()
+        {
+            if (_deferredPoolPrewarmCount <= 0) return;
+
+            var count = _deferredPoolPrewarmCount;
+            _deferredPoolPrewarmCount = 0;
+
+            TryPublishWorldStartPopulation(true);
+            PrewarmPool(count);
+        }
+
+        /// <summary>
+        ///     Resolves the <see cref="PlayerSpawner" /> that owns the world-start decision at most twice (once here,
+        ///     once as a retry from <see cref="Start" />) and publishes through it.
+        /// </summary>
+        /// <returns>True when the owner was found and the decision is published.</returns>
+        /// <remarks>
+        ///     The published static is the answer the spawner reads; the lookup exists because a runtime-provisioned
+        ///     spawner graph can be created before the spawner that owns the setting, and this is the earliest
+        ///     consumer that must know whether to prewarm its pool. It is never called per frame or per spawn, and
+        ///     the result is cached, so the scene-wide search this needs happens at most once per session.
+        /// </remarks>
+        private bool TryPublishWorldStartPopulation(bool retry)
+        {
+            if (_worldStartPopulationSource != null)
+            {
+                _worldStartPopulationSource.PublishWorldStartPopulation();
+                return true;
+            }
+
+            if (_worldStartPopulationLookupAttempted && (!retry || _worldStartPopulationLookupRetried)) return false;
+
+            _worldStartPopulationLookupAttempted = true;
+
+            if (retry) _worldStartPopulationLookupRetried = true;
+
+            _worldStartPopulationSource = FindFirstObjectByType<PlayerSpawner>();
+
+            if (_worldStartPopulationSource == null) return false;
+
+            _worldStartPopulationSource.PublishWorldStartPopulation();
+            return true;
+        }
+
+        private void LogMainCharacterOnlySkipOnce()
+        {
+            if (_loggedMainCharacterOnlySkip) return;
+
+            _loggedMainCharacterOnlySkip = true;
+            Debug.Log(
+                "[SurvivorSpawner] World start population is main character only: region survivor spawning and " +
+                "pool prewarm are skipped. Runtime recruitment is unaffected.",
+                this);
+        }
+
         public void SpawnForRegion(Region region, List<SurvivorGroup> groups, List<SurvivorController> runtimeBuffer)
         {
             if (region == null || runtimeBuffer == null) return;
+
+            TryPublishWorldStartPopulation(false);
+
+            if (WorldStartPopulation.OnlyMainCharacter)
+            {
+                LogMainCharacterOnlySkipOnce();
+                return;
+            }
 
             var desiredCount = groups?
                 .Where(group => group != null)
@@ -160,6 +246,12 @@ namespace Zombera.World.Spawning
         private void PrewarmPool(int count)
         {
             if (survivorPrefab == null || count <= 0) return;
+
+            if (WorldStartPopulation.OnlyMainCharacter)
+            {
+                LogMainCharacterOnlySkipOnce();
+                return;
+            }
 
             while (_survivorPool.Count < count)
             {

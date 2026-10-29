@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using Zombera.Core;
 using Zombera.World.Regions;
 using Random = UnityEngine.Random;
 
@@ -234,6 +235,10 @@ namespace Zombera.World.Simulation
 
                     continue;
                 }
+
+                // A main-character-only world start does not invent abstract groups. Authored/saved groups above
+                // are still imported and synced, so this skips seeding without erasing existing population.
+                if (WorldStartPopulation.OnlyMainCharacter) continue;
 
                 var groupCount = Random.Range(
                     Mathf.Min(initialGroupsPerRegion.x, initialGroupsPerRegion.y),

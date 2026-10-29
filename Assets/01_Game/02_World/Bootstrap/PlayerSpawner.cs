@@ -109,6 +109,14 @@ namespace Zombera.Characters
         [SerializeField] private ZombieType validationZombieType;
         [SerializeField] private bool logValidationZombieSpawn;
 
+        [Header("World start population")]
+        [Tooltip(
+            "When enabled, a FRESH world session starts with the main character only: the startup squad and " +
+            "region survivors are disabled, and the survivor pool is not prewarmed. Loading a saved game still " +
+            "restores its squad and survivor population.")]
+        [SerializeField]
+        private bool spawnOnlyMainCharacterAtWorldStart = true;
+
         [Header("Startup Squad (Test)")]
         [Tooltip("Spawns controllable squad NPCs at world start alongside the player.")]
         [SerializeField]
@@ -400,7 +408,28 @@ namespace Zombera.Characters
         public Unit SpawnedPlayer { get; private set; }
 
         public bool HasFinalizedWorldPlayerSpawn { get; private set; }
-        public bool isLoadingSaveSession { get; set; }
+
+        /// <summary>
+        ///     Publishes the world-start population decision as early as this partial can reach.
+        /// </summary>
+        /// <remarks>
+        ///     <see cref="Awake" /> lives in <c>PlayerSpawner.Bootstrap.cs</c> and already owns an <c>OnEnable</c>,
+        ///     so <c>Start</c> is the earliest hook in this file. It runs before the loading gate reads
+        ///     <c>GetExpectedStartupSquadTotalRosterCount()</c> and before any region is materialised, and the
+        ///     survivor spawner publishes again through <see cref="PublishWorldStartPopulation" /> when it is
+        ///     provisioned earlier than this (its pool prewarm is deferred a frame if no spawner exists yet).
+        ///     <para>
+        ///         The unit guard matters: <see cref="Awake" /> destroys a spawner found on a Unit, but a deferred
+        ///         <c>Destroy</c> still lets <c>Start</c> run this frame for the startup squad prefabs. Those copies
+        ///         hold the default switch and would otherwise publish the wrong decision over the real one.
+        ///     </para>
+        /// </remarks>
+        private void Start()
+        {
+            if (IsAttachedToUnit()) return;
+
+            PublishWorldStartPopulation();
+        }
 
 
         // Implementation is split across concern partials:
@@ -408,6 +437,7 @@ namespace Zombera.Characters
         // PlayerSpawner.Deferred.cs
         // PlayerSpawner.SpawnPipeline.cs
         // PlayerSpawner.Utility.cs
+        // PlayerSpawner.WorldStartPopulation.cs
         // PlayerSpawner.Editor.cs
     }
 }

@@ -49,8 +49,15 @@ namespace Zombera.Characters
 
         private StartupSquadSpawnConfig BuildStartupSquadConfig()
         {
+            // The world-start population setting disables the squad for a fresh session, exactly as
+            // spawnStartupSquadOnWorldStart = false does. The serialized switch itself is already published
+            // that way by PublishWorldStartPopulation; this keeps the decision local to the spawn request as
+            // well, so a stale switch value can never spawn the squad anyway.
+            var startupSquadEnabled =
+                spawnStartupSquadOnWorldStart && !WorldStartPopulation.OnlyMainCharacter;
+
             return new StartupSquadSpawnConfig(
-                spawnStartupSquadOnWorldStart,
+                startupSquadEnabled,
                 startupSquadTotalCount,
                 minimumStartupSquadTotalCount,
                 startupInitialCharacterCount,
@@ -259,6 +266,14 @@ namespace Zombera.Characters
 
         private void EnsureStartupTestSquad(Unit playerUnit)
         {
+            if (WorldStartPopulation.OnlyMainCharacter)
+            {
+                LogFocusedSpawnDiagnostics(
+                    "EnsureStartupTestSquad skipped: world start population is main character only",
+                    playerUnit != null ? playerUnit.transform.position : transform.position);
+                return;
+            }
+
             if (isLoadingSaveSession || (GameManager.Instance != null && GameManager.Instance.IsLoadingSession))
             {
                 LogFocusedSpawnDiagnostics("EnsureStartupTestSquad skipped: loading existing save session", playerUnit != null ? playerUnit.transform.position : transform.position);
